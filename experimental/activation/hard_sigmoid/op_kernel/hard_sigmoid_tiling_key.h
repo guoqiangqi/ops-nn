@@ -23,11 +23,25 @@
 #ifndef _HARD_SIGMOID_TILING_KEY_H_
 #define _HARD_SIGMOID_TILING_KEY_H_
 
-#include "kernel_tiling/kernel_tiling.h"
+#include "ascendc/host_api/tiling/template_argument.h"
 
-// 定义模板参数：数据类型和缓冲模式
-#define ASCENDC_TPL_ARGS_DECL \
-    ASCENDC_TPL_DATATYPE_DECL(D_T_X) \
-    ASCENDC_TPL_UINT_DECL(BUFFER_MODE)
+#define ELEMENTWISE_TPL_SCH_MODE_0 0
+#define ELEMENTWISE_TPL_SCH_MODE_1 1
+
+ASCENDC_TPL_ARGS_DECL(
+    HardSigmoid,
+    ASCENDC_TPL_UINT_DECL(schMode, 1,
+        ASCENDC_TPL_UI_LIST,
+        ELEMENTWISE_TPL_SCH_MODE_0,
+        ELEMENTWISE_TPL_SCH_MODE_1),
+);
+
+ASCENDC_TPL_SEL(
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_UINT_SEL(schMode,
+            ASCENDC_TPL_UI_LIST,
+            ELEMENTWISE_TPL_SCH_MODE_0,
+            ELEMENTWISE_TPL_SCH_MODE_1)),
+);
 
 #endif

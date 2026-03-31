@@ -7,10 +7,19 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
+/**
+ * 我们正常的版权申明，下面是我们的备注
+ *
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+
 #include <iostream>
 #include <vector>
+#include <cmath>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_hard_sigmoid.h"
+#include "aclnn_hard_sigmoid.h"
 
 
 #define CHECK_RET(cond, return_expr) \
@@ -65,6 +74,37 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     return 0;
 }
 
+// CPU 参考实现：HardSigmoid
+float HardSigmoidCPU(float x) {
+    if (x <= -3.0f) {
+        return 0.0f;
+    } else if (x >= 3.0f) {
+        return 1.0f;
+    } else {
+        return (x + 3.0f) / 6.0f;
+    }
+}
+
+// 验证结果
+bool VerifyResult(const std::vector<float>& result, const std::vector<float>& input, float tolerance = 1e-5f) {
+    if (result.size() != input.size()) {
+        LOG_PRINT("Error: result size mismatch\n");
+        return false;
+    }
+
+    bool allPass = true;
+    for (size_t i = 0; i < result.size(); i++) {
+        float expected = HardSigmoidCPU(input[i]);
+        float diff = std::abs(result[i] - expected);
+        if (diff > tolerance) {
+            LOG_PRINT("Mismatch at index %zu: input=%.6f, expected=%.6f, got=%.6f, diff=%.6f\n",
+                     i, input[i], expected, result[i], diff);
+            allPass = false;
+        }
+    }
+    return allPass;
+}
+
 int main() {
   // 1. （固定写法）device/stream初始化, 参考acl对外接口列表
   // 根据自己的实际device填写deviceId
@@ -81,10 +121,20 @@ int main() {
   void* outputDeviceAddr = nullptr;
   aclTensor* input = nullptr;
   aclTensor* output = nullptr;
+
   // 测试数据: 包含边界值和典型值
   // x <= -3: 输出0, x >= 3: 输出1, -3 < x < 3: 输出(x+3)/6
-  std::vector<float> inputHostData = {-5.0f, -3.0f, -1.5f, 0.0f, 1.5f, 3.0f, 5.0f, 2.0f};
-  std::vector<float> outputHostData = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  std::vector<float> inputHostData = {
+      -5.0f,  // 应输出 0.0
+      -3.0f,  // 应输出 0.0 (边界)
+      -1.5f,  // 应输出 0.25
+      0.0f,   // 应输出 0.5
+      1.5f,   // 应输出 0.75
+      3.0f,   // 应输出 1.0 (边界)
+      5.0f,   // 应输出 1.0
+      2.0f    // 应输出 0.833...
+  };
+  std::vector<float> outputHostData(inputHostData.size(), 0.0f);
 
   // 创建input aclTensor
   ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
@@ -128,9 +178,20 @@ int main() {
   for (size_t i = 0; i < inputHostData.size(); i++) {
     LOG_PRINT("%.2f ", inputHostData[i]);
   }
-  LOG_PRINT("\n\n输出结果:\n");
+  LOG_PRINT("\n\n详细结果:\n");
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] = %.6f (input = %.2f)\n", i, resultData[i], inputHostData[i]);
+    float expected = HardSigmoidCPU(inputHostData[i]);
+    LOG_PRINT("result[%ld] = %.6f (input=%.2f, expected=%.6f)\n",
+             i, resultData[i], inputHostData[i], expected);
+  }
+
+  // 验证正确性
+  bool passed = VerifyResult(resultData, inputHostData);
+  LOG_PRINT("\n========================================\n");
+  if (passed) {
+    LOG_PRINT("✓ 测试通过！所有结果正确。\n");
+  } else {
+    LOG_PRINT("✗ 测试失败！存在结果不匹配。\n");
   }
   LOG_PRINT("========================================\n");
 
@@ -147,5 +208,6 @@ int main() {
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-  return 0;
+
+  return passed ? 0 : 1;
 }

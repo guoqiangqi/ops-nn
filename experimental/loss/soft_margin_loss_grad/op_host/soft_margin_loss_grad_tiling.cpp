@@ -20,7 +20,6 @@
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "../op_kernel/soft_margin_loss_grad_tiling_data.h"
-#include "../op_kernel/soft_margin_loss_grad_tiling_key.h"
 
 namespace optiling {
 

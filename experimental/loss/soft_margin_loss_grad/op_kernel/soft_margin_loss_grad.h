@@ -21,15 +21,14 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "soft_margin_loss_grad_tiling_data.h"
-#include "soft_margin_loss_grad_tiling_key.h"
 
 namespace NsSoftMarginLossGrad {
 
 using namespace AscendC;
 
-template <typename T, int BUFFER_MODE>
 class SoftMarginLossGrad {
-    static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
+    using T = float;
+    static constexpr int32_t BUFFER_NUM = 1;
 
 public:
     __aicore__ inline SoftMarginLossGrad(){};
@@ -60,8 +59,7 @@ private:
     T scale_ = static_cast<T>(1.0);
 };
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::Init(
+__aicore__ inline void SoftMarginLossGrad::Init(
     GM_ADDR grad_output, GM_ADDR predict, GM_ADDR target, GM_ADDR grad_input,
     const SoftMarginLossGradTilingData* tilingData)
 {
@@ -80,8 +78,7 @@ __aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::Init(
     pipe.InitBuffer(gradInputQueue, BUFFER_NUM, ubLength_ * sizeof(T));
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::CopyIn(int64_t progress, int64_t currentNum)
+__aicore__ inline void SoftMarginLossGrad::CopyIn(int64_t progress, int64_t currentNum)
 {
     AscendC::LocalTensor<T> gradOutputLocal = gradOutputQueue.template AllocTensor<T>();
     AscendC::LocalTensor<T> predictLocal = predictQueue.template AllocTensor<T>();
@@ -102,8 +99,7 @@ __aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::CopyIn(int64_t progre
     targetQueue.EnQue(targetLocal);
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::CopyOut(int64_t progress, int64_t currentNum)
+__aicore__ inline void SoftMarginLossGrad::CopyOut(int64_t progress, int64_t currentNum)
 {
     AscendC::LocalTensor<T> gradInputLocal = gradInputQueue.template DeQue<T>();
 
@@ -117,8 +113,7 @@ __aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::CopyOut(int64_t progr
     gradInputQueue.FreeTensor(gradInputLocal);
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::Compute(int64_t currentNum)
+__aicore__ inline void SoftMarginLossGrad::Compute(int64_t currentNum)
 {
     AscendC::LocalTensor<T> gradOutputLocal = gradOutputQueue.template DeQue<T>();
     AscendC::LocalTensor<T> predictLocal = predictQueue.template DeQue<T>();
@@ -140,7 +135,7 @@ __aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::Compute(int64_t curre
     AscendC::Adds(tmp1, tmp2, one, currentNum);
 
     // 计算 1 / (1 + exp(target * predict))
-    AscendC::Div(tmp2, one, tmp1, currentNum);
+    AscendC::Reciprocal(tmp2, tmp1, currentNum);
 
     // 计算 -target
     T negOne = static_cast<T>(-1.0);
@@ -165,8 +160,7 @@ __aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::Compute(int64_t curre
     predictQueue.FreeTensor(tmp2);
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void SoftMarginLossGrad<T, BUFFER_MODE>::Process()
+__aicore__ inline void SoftMarginLossGrad::Process()
 {
     int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
     for (int64_t i = 0; i < loopCount; i++) {

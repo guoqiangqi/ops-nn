@@ -17,13 +17,12 @@
 
 #include "soft_margin_loss_grad.h"
 
-template <typename D_T_X, int BUFFER_MODE>
 __global__ __aicore__ void soft_margin_loss_grad(GM_ADDR grad_output, GM_ADDR predict, GM_ADDR target,
                                                    GM_ADDR grad_input, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SoftMarginLossGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftMarginLossGradTilingData, tilingData, tiling);
-    NsSoftMarginLossGrad::SoftMarginLossGrad<D_T_X, BUFFER_MODE> op;
+    NsSoftMarginLossGrad::SoftMarginLossGrad op;
     op.Init(grad_output, predict, target, grad_input, &tilingData);
     op.Process();
 }

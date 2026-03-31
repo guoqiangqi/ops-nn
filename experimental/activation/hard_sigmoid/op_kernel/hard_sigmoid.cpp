@@ -16,22 +16,21 @@
  */ 
  
 /*!
- * \file hard_sigmoid_arch32.cpp
- * \brief HardSigmoid 算子 kernel 入口（arch32 架构）
+ * \file hard_sigmoid.cpp
+ * \brief HardSigmoid 算子 kernel 入口
  *
- * 模板参数说明（与 hard_sigmoid_tiling_key.h 中 ASCENDC_TPL_ARGS_DECL 定义对应）：
- *   - D_T_X: 数据类型，由 ASCENDC_TPL_DATATYPE_DECL 定义
- *   - BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲），由 ASCENDC_TPL_UINT_DECL 定义
+ * 模板参数说明：
+ *   - schMode: 调度模式（0=单缓冲, 1=双缓冲）
  */
 
 #include "hard_sigmoid.h"
 
-template <typename D_T_X, int BUFFER_MODE>
+template <uint32_t schMode>
 __global__ __aicore__ void hard_sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(HardSigmoidTilingData);
     GET_TILING_DATA_WITH_STRUCT(HardSigmoidTilingData, tilingData, tiling);
-    NsHardSigmoid::HardSigmoid<D_T_X, BUFFER_MODE> op;
+    NsHardSigmoid::HardSigmoid<DTYPE_X> op;
     op.Init(x, y, &tilingData);
     op.Process();
 }

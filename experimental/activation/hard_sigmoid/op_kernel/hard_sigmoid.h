@@ -17,7 +17,7 @@
 
 /*!
  * \file hard_sigmoid.h
- * \brief HardSigmoid 算子 kernel 类定义（arch32 架构）
+ * \brief HardSigmoid 算子 kernel 类定义
  *
  * 算子公式：
  *   if x <= -3, HardSigmoid(x) = 0
@@ -26,7 +26,6 @@
  *
  * 模板参数说明：
  *   - T: 数据类型（float/half）
- *   - BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲）
  */
 #ifndef HARD_SIGMOID_H
 #define HARD_SIGMOID_H
@@ -40,9 +39,9 @@ namespace NsHardSigmoid {
 
 using namespace AscendC;
 
-template <typename T, int BUFFER_MODE>
+template <typename T>
 class HardSigmoid {
-    static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
+    static constexpr int32_t BUFFER_NUM = 2;
 
 public:
     __aicore__ inline HardSigmoid(){};
@@ -67,8 +66,8 @@ private:
     int64_t ubLength_ = 0;
 };
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void HardSigmoid<T, BUFFER_MODE>::Init(GM_ADDR x, GM_ADDR y, const HardSigmoidTilingData* tilingData)
+template <typename T>
+__aicore__ inline void HardSigmoid<T>::Init(GM_ADDR x, GM_ADDR y, const HardSigmoidTilingData* tilingData)
 {
     int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * AscendC::GetBlockIdx();
     blockLength_ = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
@@ -81,8 +80,8 @@ __aicore__ inline void HardSigmoid<T, BUFFER_MODE>::Init(GM_ADDR x, GM_ADDR y, c
     pipe.InitBuffer(outputQueueY, BUFFER_NUM, ubLength_ * sizeof(T));
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void HardSigmoid<T, BUFFER_MODE>::CopyIn(int64_t progress, int64_t currentNum)
+template <typename T>
+__aicore__ inline void HardSigmoid<T>::CopyIn(int64_t progress, int64_t currentNum)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.template AllocTensor<T>();
     AscendC::DataCopyParams copyParams;
@@ -94,8 +93,8 @@ __aicore__ inline void HardSigmoid<T, BUFFER_MODE>::CopyIn(int64_t progress, int
     inputQueueX.EnQue(xLocal);
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void HardSigmoid<T, BUFFER_MODE>::CopyOut(int64_t progress, int64_t currentNum)
+template <typename T>
+__aicore__ inline void HardSigmoid<T>::CopyOut(int64_t progress, int64_t currentNum)
 {
     AscendC::LocalTensor<T> yLocal = outputQueueY.template DeQue<T>();
     AscendC::DataCopyParams copyParams;
@@ -107,8 +106,8 @@ __aicore__ inline void HardSigmoid<T, BUFFER_MODE>::CopyOut(int64_t progress, in
     outputQueueY.FreeTensor(yLocal);
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void HardSigmoid<T, BUFFER_MODE>::Compute(int64_t currentNum)
+template <typename T>
+__aicore__ inline void HardSigmoid<T>::Compute(int64_t currentNum)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.template DeQue<T>();
     AscendC::LocalTensor<T> yLocal = outputQueueY.template AllocTensor<T>();
@@ -125,9 +124,11 @@ __aicore__ inline void HardSigmoid<T, BUFFER_MODE>::Compute(int64_t currentNum)
     T addValue = static_cast<T>(3.0);
     AscendC::Adds(tmpLocal, xLocal, addValue, currentNum);
 
-    // 计算 (x + 3) / 6
-    T divValue = static_cast<T>(6.0);
-    AscendC::Muls(yLocal, tmpLocal, static_cast<T>(1.0) / divValue, currentNum);
+    // 计算 (x + 3) / 6，使用 Muls 乘以 1/6
+    // 先在编译时计算 1.0/6.0，再转换为 T 类型，避免 half 类型除法
+    constexpr float invSix = 1.0f / 6.0f;
+    T mulValue = static_cast<T>(invSix);
+    AscendC::Muls(yLocal, tmpLocal, mulValue, currentNum);
 
     // 应用上下界限制：max(0, min(1, (x+3)/6))
     T lowerBound = static_cast<T>(0.0);
@@ -140,8 +141,8 @@ __aicore__ inline void HardSigmoid<T, BUFFER_MODE>::Compute(int64_t currentNum)
     inputQueueX.FreeTensor(tmpLocal);
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void HardSigmoid<T, BUFFER_MODE>::Process()
+template <typename T>
+__aicore__ inline void HardSigmoid<T>::Process()
 {
     int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
     for (int64_t i = 0; i < loopCount; i++) {
