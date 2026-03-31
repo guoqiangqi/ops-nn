@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <dlfcn.h>
+#include "acl/acl.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/quant_batch_matmul_v3/op_api/quant_matmul_checker.h"
 #include "securec.h"
@@ -945,15 +946,21 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    auto reformatedX1 = SetTensorToNDFormat(x1);
+    const aclTensor *transDataX1 = nullptr;
     const aclTensor *reformatedX2 = x2;
+    std::vector<uint16_t> resultData(10, 0);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
         ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         if (x1Scale != nullptr && !x1Scale->IsEmpty()){
             OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
-            reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
-            CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            transDataX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
+
+            ret = aclrtMemcpy(resultData.data(), 20, transDataX1, 20, ACL_MEMCPY_DEVICE_TO_HOST);
+            for (int64_t i = 0; i < 10; i++) {
+                printf("result[%ld] is: %u\n", i, resultData[i]);
+            }
+            CHECK_RET(transDataX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
     } else {
         if (!isA8W4F) {
@@ -974,7 +981,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     const aclTensor *reformatedX2Scale = GetNDFormat(x2Scale);
     const aclTensor *reformatedBias = GetNDFormat(bias);
     const aclTensor *reformatedYScale = GetNDFormat(yScale);
-    const TupleInput inputTuple = std::tie(reformatedX1, reformatedX2);
+    const TupleInput inputTuple = std::tie(transDataX1, reformatedX2);
     const TupleQuant quantTuple = std::tie(reformatedX1Scale, reformatedX2Scale, reformatedYScale, x1Offset,
                                            x2Offset, yOffset, reformatedBias, groupSizeReal, interfaceType);
     bool isA8W4I = isA8W4IntAfterPre(x1, x2);   // 前处理是将x2的数据类型转成了INT4
@@ -983,7 +990,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
 
     auto castedScale = ProcessScaleTensor(reformatedX2Scale);
     int64_t dtype = 0;
-    TupleTensor inOutTuple = std::tie(reformatedX1, reformatedX2, out);
+    TupleTensor inOutTuple = std::tie(transDataX1, reformatedX2, out);
     GetDtypeAndTranspose(inOutTuple, dtype, transposeX1, transposeX2);
 
     QuantMatmulChecker qmmV3Checker(inputTuple, quantTuple, boolsTrans, out);
@@ -1001,15 +1008,16 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
                                              nullptr, dtype, -1, transposeX1, transposeX2, groupSize, executor);
     } else {
         // 调用l0算子QuantBatchMatmulV3进行计算
-        matmulRet = l0op::QuantBatchMatmulV3(reformatedX1, reformatedX2, castedScale, x2Offset, reformatedBias,
+        matmulRet = l0op::QuantBatchMatmulV3(transDataX1, reformatedX2, castedScale, x2Offset, reformatedBias,
                                              reformatedX1Scale, dtype, transposeX1, transposeX2, groupSizeReal, executor);
     }
+    const aclTensor *transDataOut = nullptr;
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && x1Scale != nullptr && !x1Scale->IsEmpty()) {
         OP_LOGD("Npu_Arch = 2002 pertoken mode need transData out");
-        matmulRet = l0op::TransData(matmulRet, Format::FORMAT_ND, 0, executor);
+        transDataOut = l0op::TransData(matmulRet, Format::FORMAT_ND, 0, executor);
     }
 
-    CHECK_RET(PostMatmulCalcProcess(matmulRet, x1, x2, out, executor) == ACLNN_SUCCESS, ret);
+    CHECK_RET(PostMatmulCalcProcess(transDataOut, x1, x2, out, executor) == ACLNN_SUCCESS, ret);
     return ACLNN_SUCCESS;
 }
 }  // namespace
