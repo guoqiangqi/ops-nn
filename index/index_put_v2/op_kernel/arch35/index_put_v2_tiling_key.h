@@ -17,9 +17,9 @@
 #define INDEX_PUT_V2_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
-#include "index_tiling_date.h"
+#include "index_put_v2_tiling_data.h"
 
-namespace Index {
+namespace IndexPutV2 {
 
 // 数据类型定义
 #define TPL_UINT8 0

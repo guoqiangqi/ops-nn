@@ -27,6 +27,9 @@
 #include "util/platform_util.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "../../op_kernel/arch35/index_put_v2_tiling_data.h"
+#include "register/op_def_registry.h"
+#include "op_common/op_host/util/const_util.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -149,7 +152,7 @@ private:
     uint32_t isNoCon = 0;
     uint32_t isAccumulate = 0;
 
-    IndexPutV2SimdTilingData tilingData_; 
+    IndexPutV2SimdTilingData* tilingData_; 
 };
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_V2_SIMD_TILING_H

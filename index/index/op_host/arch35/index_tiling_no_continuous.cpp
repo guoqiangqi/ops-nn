@@ -366,7 +366,7 @@ void IndexNonContinuousTiling::SetTilingData()
     m_tilingData_->inputLength = inputLength_;
     m_tilingData_->outputLength = outputLength_;
     m_tilingData_->valueDimNum = valueDimNum_;
-    m_tilingData_->accumulateMode = isAccumulate_ ? 1 : 0;
+    m_tilingData_->accumulateMode = isAccumulate ? 1 : 0;
 }
 
 void IndexNonContinuousTiling::PrintTilingData()
@@ -476,7 +476,7 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
     indexstrideList.push_back(indexStride4_);
 
     if (isIndexPut_ == false) {
-        isAccumulate_ = false;
+        isAccumulate = false;
         m_tilingData_->accumulateMode = 0;
         GetTensorInfo(yShape_, yStride_, OUT_Y_IDX, true);
         auto yDimNum = yShape_.GetDimNum();
@@ -491,10 +491,10 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
         auto* accumuMode = attrs->GetAttrPointer<bool>(0);
         if (*accumuMode) {
             m_tilingData_->accumulateMode = 1;
-            isAccumulate_ = true;
+            isAccumulate = true;
             OP_LOGD("IndexPutV2", "accumulate mode enabled.");
         } else {
-            isAccumulate_ = false;
+            isAccumulate = false;
             m_tilingData_->accumulateMode = 0;
             OP_LOGD("IndexPutV2", "accumulate mode disable.");
         }
@@ -523,13 +523,13 @@ ge::graphStatus IndexNonContinuousTiling::DoLibApiTiling() {
 }
 
 void IndexNonContinuousTiling::GenIndexTilingKey() {
-    uint64_t contigKey = 0;
+    // uint64_t contigKey = 0;
     auto firstInput = context_->GetInputDesc(0);
     auto paramsDtype = firstInput->GetDataType();
     int32_t dtypeSize = ge::GetSizeByDataType(paramsDtype);
     xDType = static_cast<uint64_t>(dtypeSize);
 
-    auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
+    // auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
     // auto idxDtype = idxInput->GetDataType();
     // if (idxDtype == ge::DT_INT64) {
     //     isIndexInt64 = 1;
@@ -554,7 +554,7 @@ void IndexNonContinuousTiling::GenNonContinuousTilingKey() {
     }
     auto firstInput = context_->GetInputDesc(0);
     auto paramsDtype = firstInput->GetDataType();
-    uint64_t tilingKey;
+    // uint64_t tilingKey;
 
     if (typeMap.find(paramsDtype) != typeMap.end()) {
         xDType = typeMap[paramsDtype];
@@ -562,8 +562,8 @@ void IndexNonContinuousTiling::GenNonContinuousTilingKey() {
         OP_LOGE("IndexPutV2Simt", "input x dtype error!");
     }
 
-    auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
-    auto idxDtype = idxInput->GetDataType();
+    // auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
+    // auto idxDtype = idxInput->GetDataType();
     // if (idxDtype == ge::DT_INT64) {
     //     isIndexInt64 = 1;
     // }

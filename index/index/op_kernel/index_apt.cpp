@@ -89,6 +89,11 @@ using namespace Index;
 // #define TILING_KEY_FULL_LOAD_DIM2_MODE0 220
 // #define TILING_KEY_FULL_LOAD_DIM2_MODE1 221
 // #define DIM2 2
+template <typename T>
+struct GetComputeType {
+    using type = typename std::conditional<sizeof(T) == B8, int8_t, T>::type;
+};
+
 
 template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, uint32_t IS_PERF, uint32_t IS_SIMD, uint32_t IS_NOCON, uint32_t IS_ACCUMULATE>
 __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
@@ -104,6 +109,8 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
   TPipe tPipe;
   REGISTER_TILING_DEFAULT(IndexSimdTilingData);
   KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+  using updateType = typename GetComputeType<DTYPE_X>::type;
+
   if constexpr (IS_SIMD == 1) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimdTilingData, tilingData, tiling);
     IndexSimd<DTYPE_INDICES> op;
@@ -209,36 +216,36 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
     Process<int64_t, DTYPE_INDICES, uint64_t>(
         (__gm__ int64_t*)output, (__gm__ int64_t*)inputX, indices,
         (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (IsSameType<DTYPE_X, bool>::value) {
-      if constexpr (FULL_LOAD_TYPE == FULL_LOAD_1D) {
-          GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
-          KernelIndexFullLoad<int8_t, int32_t, DTYPE_INDICES, 1, 1> op(tPipe, tilingData);
-          op.Init(inputX, indexedSizes, indices, output);
-          op.Process();
-      } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_0) {
-          GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
-          KernelIndexFullLoad<int8_t, int32_t, DTYPE_INDICES, 0, DIM2> op(tPipe, tilingData);
-          op.Init(inputX, indexedSizes, indices, output);
-          op.Process();
-      } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_1) {
-          GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
-          KernelIndexFullLoad<int8_t, int32_t, DTYPE_INDICES, 1, DIM2> op(tPipe, tilingData);
-          op.Init(inputX, indexedSizes, indices, output);
-          op.Process();
-      }
+  // } else if constexpr (IsSameType<DTYPE_X, bool>::value) {
+  //     if constexpr (FULL_LOAD_TYPE == FULL_LOAD_1D) {
+  //         GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
+  //         KernelIndexFullLoad<int8_t, int32_t, DTYPE_INDICES, 1, 1> op(tPipe, tilingData);
+  //         op.Init(inputX, indexedSizes, indices, output);
+  //         op.Process();
+  //     } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_0) {
+  //         GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
+  //         KernelIndexFullLoad<int8_t, int32_t, DTYPE_INDICES, 0, DIM2> op(tPipe, tilingData);
+  //         op.Init(inputX, indexedSizes, indices, output);
+  //         op.Process();
+  //     } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_1) {
+  //         GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
+  //         KernelIndexFullLoad<int8_t, int32_t, DTYPE_INDICES, 1, DIM2> op(tPipe, tilingData);
+  //         op.Init(inputX, indexedSizes, indices, output);
+  //         op.Process();
+  //     }
   } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_1D) {
       GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
-      KernelIndexFullLoad<DTYPE_X, int32_t, DTYPE_INDICES, 1, 1> op(tPipe, tilingData);
+      KernelIndexFullLoad<updateType, int32_t, DTYPE_INDICES, 1, 1> op(tPipe, tilingData);
       op.Init(inputX, indexedSizes, indices, output);
       op.Process();
   } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_0) {
       GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
-      KernelIndexFullLoad<DTYPE_X, int32_t, DTYPE_INDICES, 0, DIM2> op(tPipe, tilingData);
+      KernelIndexFullLoad<updateType, int32_t, DTYPE_INDICES, 0, DIM2> op(tPipe, tilingData);
       op.Init(inputX, indexedSizes, indices, output);
       op.Process();
   } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_1) {
       GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
-      KernelIndexFullLoad<DTYPE_X, int32_t, DTYPE_INDICES, 1, DIM2> op(tPipe, tilingData);
+      KernelIndexFullLoad<updateType, int32_t, DTYPE_INDICES, 1, DIM2> op(tPipe, tilingData);
       op.Init(inputX, indexedSizes, indices, output);
       op.Process();
   }
