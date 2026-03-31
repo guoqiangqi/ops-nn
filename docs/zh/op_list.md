@@ -77,12 +77,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/erfinv/README.md">erfinv</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>高斯误差函数erf的反函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -247,12 +247,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/hard_swish_grad/README.md">hard_swish_grad</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>分段线性激活函数HardSwish的梯度函数<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -337,12 +337,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/mish/README.md">mish</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>一个自正则化的非单调神经网络激活函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -356,13 +356,13 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu/README.md">prelu</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu/README.md">p_relu</a></td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>一种激活函数，当Tensor中value大于0，取该value，小于0时取权重与value的乘积。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -612,7 +612,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>Swish激活函数的反向传播，用于计算Swish激活函数的梯度。</a>。</td>
+    <td>Swish激活函数的反向传播，用于计算Swish激活函数的梯度。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1692,7 +1692,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>算子功能：根据indices在给定变量内，将updates应用于变量的单个值或切片。</a>。</td>
+    <td>算子功能：根据indices在给定变量内，将updates应用于变量的单个值或切片。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -2863,6 +2863,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在指定三维输出shape信息的情况下，完成输入张量的3D自适应平均池化计算。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/adaptive_avg_pool2d/README.md">adaptive_avg_pool2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>在指定二维输出shape信息的情况下，完成输入张量的2D自适应平均池化计算。</td>
   </tr>
   <tr>
     <td>pooling</td>
