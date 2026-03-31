@@ -105,7 +105,7 @@ ge::graphStatus UnsortedSegmentSumDeterministicBigInnerDimTiling::DoOpTiling()
     baseS_ = std::min(DEFAULT_HANDLE_ROWS, inputOuterDim_);    
     int64_t colsNumInUB = FindMaxColsInUb(); 
     if (colsNumInUB <= 0) {
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(
+        OP_LOGE(
             context_->GetNodeName(), "One column data size is too large, current module does not support !!!");
         return ge::GRAPH_PARAM_INVALID;
     }

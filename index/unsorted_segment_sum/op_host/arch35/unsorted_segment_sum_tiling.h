@@ -67,6 +67,7 @@ protected:
     std::set<uint64_t> FindUniqueCut(uint64_t usedCoreNum);
     std::tuple<uint64_t, uint64_t> AutoTiling(
         uint64_t usedCoreNum, uint64_t colNumAlign, uint64_t colLimitSize, bool colTileNumMin = false);
+    ge::graphStatus GetCastType();
 
 public:
     uint64_t ubSize_ = 0;
