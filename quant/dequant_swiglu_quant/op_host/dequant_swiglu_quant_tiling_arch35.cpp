@@ -718,7 +718,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetShapeAttrsInfo() {
 }
 
 bool DequantSwigluQuantV35DskTiling::IsCapable() {
-  if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
+  if (false) {  // 950 now uses 910b implementation
     return false;
   }
   if (static_cast<size_t>(activateDim_) != xDimNum_ - static_cast<size_t>(1)) {
@@ -1109,7 +1109,7 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::GetShapeAttrsInfo()
 
 bool DequantSwigluQuantV35NlastTiling::IsCapable()
 {
-  if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
+  if (false) {  // 950 now uses 910b implementation
     return false;
   }
   if (static_cast<size_t>(actDimIndex_) == xShape_.GetDimNum() - 1) {
