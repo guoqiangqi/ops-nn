@@ -70,19 +70,19 @@ for i in range(total_elements):
 
 ```mermaid
 flowchart TD
-    A[开始] --> B[Init 初始化阶段<br/>x_shape = get_input_shape(0)<br/>mask_shape = get_input_shape(1)<br/>updates_shape = get_input_shape(2)<br/>x_dtype = get_input_dtype(0)]
-    B --> C[验证输入约束<br/>check_input_type(x_dtype, [...])<br/>check_shape_rule(x_shape, mask_shape)]
-    C --> D[计算元素数<br/>total_elements = get_shape_size(x_shape)<br/>updates_elements = get_shape_size(updates_shape)]
-    D --> E[定义输入张量<br/>x_tensor = tvm.placeholder(...)<br/>mask_tensor = tvm.placeholder(...)<br/>updates_tensor = tvm.placeholder(...)]
-    E --> F{tilingkey 规划<br/>updates_elements == 1?}
-    F -->|是: tilingkey=0| G[分支0: updates为标量<br/>scalar_val = updates[0]<br/>y[i] = tvm.if_then_else(<br/>  mask[i]==True,<br/>  scalar_val,<br/>  x[i])]
-    F -->|否: tilingkey=1| H[分支1: updates为张量<br/>cumsum = tvm.sum(<br/>  mask[k]==True?1:0)<br/>y[i] = tvm.if_then_else(<br/>  mask[i]==True,<br/>  updates[cumsum],<br/>  x[i])]
-    G --> I[构建计算图<br/>schedule = tvm.create_schedule(y.op)]
+    A[开始] --> B[Init初始化<br/>get_input_shape<br/>get_input_dtype]
+    B --> C[验证约束<br/>check_input_type<br/>check_shape_rule]
+    C --> D[计算元素数<br/>get_shape_size]
+    D --> E[定义张量<br/>tvm.placeholder]
+    E --> F{tilingkey规划}
+    F -->|updates为标量| G[分支0<br/>scalar_val=updates0<br/>y_i=if_then_else]
+    F -->|updates为张量| H[分支1<br/>cumsum=tvm_sum<br/>y_i=if_then_else]
+    G --> I[构建计算图<br/>create_schedule]
     H --> I
-    I --> J{Tile 循环<br/>for tile_idx in range(tile_num)}
-    J -->|是| K[CopyIn 阶段<br/>x_ub = tbe.allocate(...)<br/>mask_ub = tbe.allocate(...)<br/>x_ub_load = tvm.compute(<br/>  load_x(i))<br/>mask_ub_load = tvm.compute(<br/>  load_mask(i))]
-    K --> L[Compute 阶段<br/>根据 tilingkey 选择分支<br/>分支0: compute_scalar_branch()<br/>分支1: compute_tensor_branch()]
-    L --> M[CopyOut 阶段<br/>y_gm_store = tvm.compute(<br/>  store_y(i))]
+    I --> J{Tile循环}
+    J -->|是| K[CopyIn<br/>tbe_allocate<br/>tvm_compute]
+    K --> L[Compute<br/>选择分支计算]
+    L --> M[CopyOut<br/>tvm_compute]
     M --> J
     J -->|否| N[结束]
 ```
@@ -236,14 +236,14 @@ tilingkey 由 Host 侧根据 updates 的元素数动态决定，适配泛化输�
 
 ```mermaid
 flowchart TD
-    A[Init 阶段<br/>coreId_ = GetBlockIdx()<br/>xGm_.SetGlobalBuffer(x)<br/>maskGm_.SetGlobalBuffer(mask)<br/>updatesGm_.SetGlobalBuffer(updates)<br/>yGm_.SetGlobalBuffer(y)<br/>pipe.InitBuffer(xInQue_, ...)<br/>pipe.InitBuffer(maskInQue_, ...)<br/>pipe.InitBuffer(yOutQue_, ...)] --> B{tilingkey 分支<br/>tilingKey_ == 0?}
-    B -->|是: tilingkey=0<br/>updates为标量| C[分支0: ComputeScalar<br/>scalarVal = updatesGm_.GetValue(0)<br/>for i in dataNum:<br/>  if mask[i]: y[i]=scalarVal<br/>  else: y[i]=x[i]]
-    B -->|否: tilingkey=1<br/>updates为张量| D[分支1: ComputeTensor<br/>gmOffset = coreId_*coreDataNum<br/>for i in dataNum:<br/>  if mask[i]: y[i]=updates[gmOffset+i]<br/>  else: y[i]=x[i]]
-    C --> E{Tile 循环<br/>for i in range(tileNum_)}
+    A[Init阶段<br/>GetBlockIdx<br/>SetGlobalBuffer<br/>InitBuffer] --> B{tilingkey分支}
+    B -->|key=0标量| C[分支0ComputeScalar<br/>GetValue0<br/>for循环赋值]
+    B -->|key=1张量| D[分支1ComputeTensor<br/>gmOffset计算<br/>for循环赋值]
+    C --> E{Tile循环}
     D --> E
-    E -->|是| F[CopyIn 阶段<br/>xLocal = xInQue_.AllocTensor()<br/>maskLocal = maskInQue_.AllocTensor()<br/>DataCopyPad(xLocal, xGm_[offset])<br/>DataCopyPad(maskLocal, maskGm_[offset])<br/>xInQue_.EnQue(xLocal)<br/>maskInQue_.EnQue(maskLocal)]
-    F --> G[Compute 阶段<br/>xLocal = xInQue_.DeQue()<br/>maskLocal = maskInQue_.DeQue()<br/>yLocal = yOutQue_.AllocTensor()<br/>// 根据分支计算y<br/>xInQue_.FreeTensor(xLocal)<br/>maskInQue_.FreeTensor(maskLocal)<br/>yOutQue_.EnQue(yLocal)]
-    G --> H[CopyOut 阶段<br/>yLocal = yOutQue_.DeQue()<br/>DataCopyPad(yGm_[offset], yLocal)<br/>yOutQue_.FreeTensor(yLocal)]
+    E -->|是| F[CopyIn<br/>AllocTensor<br/>DataCopyPad<br/>EnQue]
+    F --> G[Compute<br/>DeQue<br/>AllocTensor<br/>计算y<br/>FreeTensor<br/>EnQue]
+    G --> H[CopyOut<br/>DeQue<br/>DataCopyPad<br/>FreeTensor]
     H --> E
     E -->|否| I[结束]
 ```
