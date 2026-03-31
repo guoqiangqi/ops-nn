@@ -96,9 +96,9 @@ __aicore__ inline void USSKernelDeterministicBigInnerDim<X_T, IDS_T>::Init(GM_AD
     SyncAll();
     pipe_->Reset();
 
-    uint32_t xQueueSize = Ops::Base::CeliAlign(static_cast<uint32_t>(baseS_* baseA_ * sizeof(float)), UB_AGLIN);
-    uint32_t segmentIdQueueSize = Ops::Base::CeliAlign(static_cast<uint32_t>(baseS_* sizeof(IDS_T)), UB_AGLIN);
-    uint32_t sortedIdIndexBufSize = Ops::Base::CeliAlign(static_cast<uint32_t>(baseS_* sizeof(uint32_t)), UB_AGLIN);
+    uint32_t xQueueSize = Ops::Base::CeilAlign(static_cast<uint32_t>(baseS_* baseA_ * sizeof(float)), UB_AGLIN);
+    uint32_t segmentIdQueueSize = Ops::Base::CeilAlign(static_cast<uint32_t>(baseS_* sizeof(IDS_T)), UB_AGLIN);
+    uint32_t sortedIdIndexBufSize = Ops::Base::CeilAlign(static_cast<uint32_t>(baseS_* sizeof(uint32_t)), UB_AGLIN);
     xQueSize_ = xQueueSize;
     pipe_->InitBuffer(xQueue_, 1, xQueueSize);
     pipe_->InitBuffer(segmentIdQueue_, 1, segmentIdQueueSize);
@@ -148,7 +148,7 @@ __aicore__ inline void USSKernelDeterministicBigInnerDim<X_T, IDS_T>::Process()
 
     for (uint64_t aLoop = 0; aLoop < aLoopNum; aLoop++) {
         uint64_t cols = (aLoop == aLoopNum - 1) ? (curCoreCols - aLoop * baseA_) : baseA_;
-        uint64_t colsAlign = Ops::Base::CeliAlign(static_cast<uint64_t>(cols * sizeof(X_T)), ONE_BLOCK_SIZE) / sizeof(X_T);
+        uint64_t colsAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(cols * sizeof(X_T)), ONE_BLOCK_SIZE) / sizeof(X_T);
         for (uint64_t sLoop = 0; sLoop < sLoopNum; sLoop++) {
             uint64_t rows = (sLoop == sLoopNum - 1) ? (inputOuterDim_ - sLoop * baseS_) : baseS_;
             CopyInData(blockOffset, sLoop, aLoop, cols, rows, colsAlign, xLocalOffsetStart);

@@ -183,9 +183,9 @@ __aicore__ inline void KernelUSSDeterministic<T, U>::Init(GM_ADDR x, GM_ADDR seg
     pipe_.Reset();
 
     curCoreProcessNum_ = blockId_ == (usedCoreNum_ - 1) ? tailCoreProcessNum_ : normalCoreProcessNum_;   
-    uint32_t xQueueSize = Ops::Base::CeliAlign(static_cast<uint32_t>(rowsNumInUb_* innerDim_ * sizeof(T)), UB_AGLIN_VALUE);
-    uint32_t segmentIdQueueSize = Ops::Base::CeliAlign(static_cast<uint32_t>(rowsNumInUb_* sizeof(U)), UB_AGLIN_VALUE);
-    uint32_t sortedIdIndexBufSize = Ops::Base::CeliAlign(static_cast<uint32_t>(rowsNumInUb_* sizeof(uint32_t)), UB_AGLIN_VALUE);
+    uint32_t xQueueSize = Ops::Base::CeilAlign(static_cast<uint32_t>(rowsNumInUb_* innerDim_ * sizeof(T)), UB_AGLIN_VALUE);
+    uint32_t segmentIdQueueSize = Ops::Base::CeilAlign(static_cast<uint32_t>(rowsNumInUb_* sizeof(U)), UB_AGLIN_VALUE);
+    uint32_t sortedIdIndexBufSize = Ops::Base::CeilAlign(static_cast<uint32_t>(rowsNumInUb_* sizeof(uint32_t)), UB_AGLIN_VALUE);
 
     pipe_.InitBuffer(xQueue_, 1, xQueueSize);        
     pipe_.InitBuffer(segmentIdQueue_, 1, segmentIdQueueSize);        
