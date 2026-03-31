@@ -114,11 +114,6 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
         OP_LOGE(inputParams_.opName, "DoOpTiling fail");
         return ge::GRAPH_FAILED;
     }
-    AdaptiveSlidingWindowTiling::LoadBalanceDataReset();
-    if (!AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()) {
-        OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock fail");
-        return ge::GRAPH_FAILED;
-    }
     AdaptiveSlidingWindowTiling::SetBf16Compat();
     AdaptiveSlidingWindowTiling::CalL1Tiling();
     if (inputParams_.isPertoken) {
@@ -276,6 +271,12 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
     adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
     adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.totalBlockCnt) % aicoreParams_.aicNum;
+
+    AdaptiveSlidingWindowTiling::LoadBalanceDataReset();
+    if (!AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()) {
+        OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock fail");
+        return false;
+    }
     IsAFullLoad();
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
