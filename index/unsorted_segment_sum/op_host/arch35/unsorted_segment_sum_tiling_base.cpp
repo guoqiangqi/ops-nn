@@ -20,6 +20,7 @@
 #include "util/platform_util.h"
 #include "util/math_util.h"
 #include "unsorted_segment_sum_tiling_arch35.h"
+#include "unsorted_segment_sum_tiling.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -80,7 +81,7 @@ std::tuple<int64_t, int64_t> UnsortedSegmentSumBaseTiling::FlatInput(const gert:
     return std::make_tuple(outer, inner);
 }
 
-uint32_t UnsortedSegmentSumBaseTiling::GetSortTmpSize(uint32_t lastAxisNum, bool isDescend)
+uint32_t UnsortedSegmentSumBaseTiling::GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend)
 {
     std::vector<int64_t> shapeVec = {lastAxisNum};
     ge::Shape srcShape(shapeVec);
@@ -91,7 +92,7 @@ uint32_t UnsortedSegmentSumBaseTiling::GetSortTmpSize(uint32_t lastAxisNum, bool
     config.hasDstIndex = true;
     uint32_t maxValue = 0;
     uint32_t minValue = 0;
-    AscendC::GetSortMaxMinTmpSize(srcShape, idType_, ge::DT_UINT32, false, config, maxValue, minValue);
+    AscendC::GetSortMaxMinTmpSize(srcShape, dataType, ge::DT_UINT32, false, config, maxValue, minValue);
     return maxValue;
 }
 
