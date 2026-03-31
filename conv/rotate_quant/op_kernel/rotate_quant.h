@@ -38,6 +38,7 @@ constexpr static int32_t STRIDE_8 = 8;
 constexpr static int32_t BLOCK_SIZE_64 = 64;
 constexpr static int32_t SPEED_N = 15000;
 constexpr static int32_t SPEED_STEP_LOOP = 12;
+constexpr static int32_t MAX_REG_COUNT = 15;
 
 struct InitParams {
     GM_ADDR x;
@@ -219,7 +220,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AicProcess()
         return;
     }
     for (int32_t i = 0; i < loopM_; i += stepLoop_) {
-        if ((i % 90 == stepLoop_)) {
+        if ((i % (MAX_REG_COUNT * stepLoop_) == stepLoop_) && (i != stepLoop_)) {
             CrossCoreWaitFlag(SYNC_V2C_0);
         }
         int32_t blockStart = i * singleLoopRows;
@@ -359,7 +360,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AivProcess()
             Compute_V0(ubRows, ubNums, srcShape1, dstShape1);
             CopyOut_V0(currIdx, ubRows, ubNums, event_mte3_v, offsetLoop, offsetScale);
         }
-        if ((idx % 90 == 0)) {
+        if ((idx % (MAX_REG_COUNT * stepLoop_) == 0) && (idx != 0)) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(SYNC_V2C_0);
         }
     }
