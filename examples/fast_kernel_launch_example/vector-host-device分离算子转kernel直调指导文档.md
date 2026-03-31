@@ -1,4 +1,4 @@
-# Ascend C 算子从分离架构迁移到kernel直调指南
+# Ascend C 算子从分离架构转kernel直调指南
 
 ## 1. 概述
 
@@ -52,7 +52,7 @@ fast_kernel_launch_example/csrc/dequant_swiglu_quant/ascend910b/
 ├── dequant_swiglu_quant.cpp                 # 统一入口（Schema + Meta + Kernel + NPU实现）
 ├── dequant_swiglu_quant.h                   # PyTorch 工具函数（类型校验、设备检查等）
 ├── dequant_swiglu_quant_tiling.h            # Tiling 类（GE-free 版本）
-└── op_kernel/                               # Kernel 侧代码（基本不变）
+└── op_kernel/                               # Kernel 侧代码（如果.h文件过多可以放在op_kernel目录下，如果文件少可以不需要op_kernel目录）
     ├── dequant_swiglu_quant_tilingdata.h    # TilingData struct
     ├── dequant_swiglu_quant_static_base.h   # Kernel 基类
     └── dequant_swiglu_quant_static_bf16.h   # Kernel 特化
@@ -170,9 +170,9 @@ protected:
 | `context_->SetTilingKey(key)` | 函数返回值 `tilingKey` |
 | `context_->SetBlockDim(dim)` | 函数返回值 `blockDim` |
 | `tilingData_.set_xxx(val)` | `tilingData_->xxx = val` |
-| `OP_LOGE(context_, ...)` | `std::cout << "ERROR ..." << std::endl` |
-| `OP_LOGI(context_, ...)` | `std::cout << "INFO ..." << std::endl` |
-| `OP_CHECK_IF(cond, OP_LOGE(...), return false)` | `if (cond) { std::cout << "ERROR" << std::endl; return false; }` |
+| `OP_LOGE(context_, ...)` | `OP_LOGE("算子名", ...)` |
+| `OP_LOGI(context_, ...)` | `OP_LOGI("算子名", ...)` |
+| `OP_LOGD(context_, ...)` | `OP_LOGD("算子名", ...)` |
 
 ### 3.3 TilingData 结构改造
 
@@ -370,7 +370,7 @@ add_sources("--npu-arch=dav-2201")
 | `context_->GetAttrs()->GetBool(idx)` | `inAttrs.xxx` |
 | `context_->SetTilingKey(key)` | 函数返回值 `tilingKey` |
 | `tilingData_.set_xxx(val)` | `tilingData_->xxx = val` |
-| `OP_LOGE(context_, ...)` | `std::cout << "ERROR ..." << std::endl` |
+| `OP_LOGE(context_, ...)` | `OP_LOGE("算子名", ...)` |
 
 ### 5.4 步骤四：迁移 Kernel 代码
 
@@ -704,7 +704,7 @@ add_sources("--npu-arch=dav-2201")
 | 9 | Tiling 入口函数 | `DoTiling()` 改为接收 `vector<DsqTensorDescTiling>` + `DsqAttrTiling` |
 | 10 | 平台信息获取 | 使用 `PlatformAscendCManager::GetInstance()` |
 | 11 | Shape/Attr 访问 | 从 struct 直接读取，不用 `context_->GetInputShape()` |
-| 12 | 日志输出 | `OP_LOGE`/`OP_LOGI` 改为 `std::cout` |
+| 12 | 日志输出 | `OP_LOGE(context_, ...)`/`OP_LOGI(context_, ...)` 改为 `OP_LOGE("算子名", ...)`/`OP_LOGI("算子名", ...)` |
 | 13 | TilingData 定义 | 宏定义改为标准 C++ struct |
 | 14 | TilingData 赋值 | `set_xxx()` 改为直接赋值 `xxx =` |
 | 15 | TilingData 访问 | `get_xxx()` 改为直接访问 `xxx` |
@@ -783,7 +783,7 @@ Meta 函数是 PyTorch 图模式的基础，必须正确实现：
 
 ### 10.7 调试建议
 
-1. 使用 `std::cout` 输出 Tiling 中间结果
+1. 使用 `OP_LOGI("算子名", ...)` 输出 Tiling 中间结果
 2. 在 Python 测试中添加 CPU golden reference 对比
 3. 使用 `TORCH_CHECK` 进行参数校验
 
