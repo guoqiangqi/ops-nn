@@ -63,7 +63,7 @@ protected:
     ge::graphStatus CheckInputDtype();
     bool ShapeStartsWith(const gert::Shape shape, const gert::Shape prefix);
     std::tuple<int64_t, int64_t> FlatInput(const gert::Shape shape, const gert::Shape prefix);
-    uint32_t GetSortTmpSize(uint32_t lastAxisNum, bool isDescend);
+    uint32_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend);
     std::set<uint64_t> FindUniqueCut(uint64_t usedCoreNum);
     std::tuple<uint64_t, uint64_t> AutoTiling(
         uint64_t usedCoreNum, uint64_t colNumAlign, uint64_t colLimitSize, bool colTileNumMin = false);
