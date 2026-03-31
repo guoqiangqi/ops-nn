@@ -66,23 +66,68 @@ for i in range(total_elements):
 - 输出 y 与输入 x 的 shape、dtype 完全一致
 - 实现算子泛化功能，满足各类合法输入场景的计算需求，适配泛化数据验收要求
 
-#### TBE 版本整体执行流程（源码融入流程图）
+#### TBE 版本整体执行流程（与源码一致）
+
+**TBE 初始化阶段源码**（`masked_scatter_tbe.py`）：
+
+```python
+# 1. 获取输入 shape 和数据类型
+x_shape = get_input_shape(0)
+mask_shape = get_input_shape(1)  
+updates_shape = get_input_shape(2)
+x_dtype = get_input_dtype(0)
+
+# 2. 验证输入约束
+check_input_type(x_dtype, [float16, float32, int8, uint8, int16, int32, bfloat16])
+check_shape_rule(x_shape, mask_shape)
+
+# 3. 计算总元素数
+total_elements = get_shape_size(x_shape)
+updates_elements = get_shape_size(updates_shape)
+
+# 4. 定义输入张量
+x_tensor = tvm.placeholder(x_shape, name='x', dtype=x_dtype)
+mask_tensor = tvm.placeholder(mask_shape, name='mask', dtype='bool')
+updates_tensor = tvm.placeholder(updates_shape, name='updates', dtype=x_dtype)
+
+# 5. 计算 tilingkey
+tilingkey = 0 if updates_elements == 1 else 1
+
+# 6. 根据 tilingkey 选择计算分支并定义输出
+if tilingkey == 0:
+    # 分支0: updates 为标量
+    scalar_val = updates_tensor[0]
+    y_tensor = tvm.compute(x_shape, lambda i: tvm.if_then_else(
+        mask_tensor[i] == True, scalar_val, x_tensor[i]), name='y')
+else:
+    # 分支1: updates 为张量
+    reduce_axis = tvm.reduce_axis((0, x_shape[0]), name='k')
+    def compute_y(i):
+        cumsum = tvm.sum(tvm.if_then_else(mask_tensor[reduce_axis] == True, 1, 0), axis=reduce_axis)
+        return tvm.if_then_else(mask_tensor[i] == True, updates_tensor[cumsum], x_tensor[i])
+    y_tensor = tvm.compute(x_shape, compute_y, name='y')
+
+# 7. 构建计算图
+schedule = tvm.create_schedule(y_tensor.op)
+```
+
+**TBE 执行流程图**：
 
 ```mermaid
 flowchart TD
-    A[开始] --> B[Init初始化<br/>get_input_shape<br/>get_input_dtype]
+    A[开始] --> B[Init阶段<br/>get_input_shape<br/>get_input_dtype]
     B --> C[验证约束<br/>check_input_type<br/>check_shape_rule]
     C --> D[计算元素数<br/>get_shape_size]
-    D --> E[定义张量<br/>tvm.placeholder]
-    E --> F{tilingkey规划}
-    F -->|updates为标量| G[分支0<br/>scalar_val=updates0<br/>y_i=if_then_else]
-    F -->|updates为张量| H[分支1<br/>cumsum=tvm_sum<br/>y_i=if_then_else]
+    D --> E[定义输入张量<br/>tvm_placeholder]
+    E --> F{tilingkey判断<br/>updates_elements等于1}
+    F -->|是| G[分支0标量<br/>scalar_val等于updates0<br/>y_i等于if_then_else]
+    F -->|否| H[分支1张量<br/>reduce_axis定义<br/>cumsum计算<br/>y_i等于if_then_else]
     G --> I[构建计算图<br/>create_schedule]
     H --> I
     I --> J{Tile循环}
-    J -->|是| K[CopyIn<br/>tbe_allocate<br/>tvm_compute]
-    K --> L[Compute<br/>选择分支计算]
-    L --> M[CopyOut<br/>tvm_compute]
+    J -->|是| K[CopyIn<br/>tbe_allocate分配UB<br/>tvm_compute搬运数据]
+    K --> L[Compute<br/>根据tilingkey执行<br/>分支0或分支1计算]
+    L --> M[CopyOut<br/>tvm_compute搬运结果]
     M --> J
     J -->|否| N[结束]
 ```
