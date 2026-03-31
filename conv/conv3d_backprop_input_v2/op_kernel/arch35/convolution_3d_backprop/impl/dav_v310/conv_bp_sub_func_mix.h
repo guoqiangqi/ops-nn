@@ -799,8 +799,13 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
         mte3Param.srcStride = 0;
         mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
 #if (__NPU_ARCH__ != 5102)
-        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
+        if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
+            DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
+            self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), mte3Param);
+        } else {
+            DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
             self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+        }
 #endif
     }
 }
@@ -1101,7 +1106,8 @@ __aicore__ inline void GroupTransdataWeight(Intf *self, uint32_t kIdx, uint32_t 
         curCin1Idx) << self->ctx.tiling_->c0BitsB << SHIFT_BIT_4;
     // 调用指令不支持hif8，暂时隔离开，否则编译不通过
     if constexpr(!std::is_same<typename Intf::SrcBT, hifloat8_t>::value &&
-        !std::is_same<typename Intf::SrcBT, fp8_e4m3fn_t>::value) {
+        !std::is_same<typename Intf::SrcBT, fp8_e4m3fn_t>::value &&
+        !std::is_same<typename Intf::SrcBT, int8_t>::value) {
         GroupTransdataWeightCore<Intf>(self, curCinSize, curCoutSize, srcGmOffset, srcUbOffset, useB1Tbuf);
     }
 }
@@ -1368,7 +1374,8 @@ __aicore__ inline void C04TransdataWeight(Intf *self, const uint32_t kIdx, uint3
 
         // 调用指令不支持hif8，暂时隔离开，否则编译不通过
         if constexpr(!std::is_same<typename Intf::SrcBT, hifloat8_t>::value &&
-            !std::is_same<typename Intf::SrcBT, fp8_e4m3fn_t>::value) {
+            !std::is_same<typename Intf::SrcBT, fp8_e4m3fn_t>::value &&
+            !std::is_same<typename Intf::SrcBT, int8_t>::value) {
             // 每个AIV只在第一次计算时需要清零
             if (GetSubBlockIdx() == self->ctx.c04LoadToB1IterIdx_) {
                 InitUbZero4C04<Intf>(self, b1CinSize); // VDup
