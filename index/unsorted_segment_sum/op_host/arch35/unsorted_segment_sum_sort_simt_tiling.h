@@ -49,7 +49,7 @@ private:
     uint64_t GetTilingKey() const override;
     void DumpTilingInfo() override;
     ge::graphStatus CalcTiling();
-    int64_t GetSortBufferSize(int64_t indexSize);
+    int64_t GetSortBufferSize(ge::DataType dataType, int64_t indexSize);
 private:
     UnsortedSegmentSumSortSimtTilingData tilingData_;
 };
