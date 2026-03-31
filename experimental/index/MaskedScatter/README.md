@@ -217,6 +217,224 @@ def compute_tensor_branch(x, mask, updates):
 
 #### 各阶段核心逻辑
 
+**CopyIn 阶段源码**（TBE Python）：
+
+```python
+# CopyIn 阶段：GM → UB 数据搬入
+# 计算 GM 内存偏移、分配 UB 内存、搬运数据
+
+def copyin_stage(x_tensor, mask_tensor, updates_tensor, offset, data_num):
+    """
+    CopyIn 阶段：将数据从 GM 搬运到 UB
+    
+    参数：
+        x_tensor: 输入张量 x
+        mask_tensor: 布尔掩码 mask
+        updates_tensor: 更新张量 updates
+        offset: 当前 Tile 的 GM 偏移
+        data_num: 当前 Tile 处理的数据量
+    """
+    
+    # 1. 计算 GM 内存偏移
+    # gmOffset = blockIdx * coreDataNum + tileIdx * tileSize
+    gm_offset = offset
+    
+    # 2. 分配 UB 内存（tbe.allocate）
+    # UB 内存大小需要 32 字节对齐
+    x_ub = tbe.allocate(
+        shape=(data_num,),
+        dtype=x_tensor.dtype,
+        name='x_ub',
+        scope='local.UB'
+    )
+    mask_ub = tbe.allocate(
+        shape=(data_num,),
+        dtype='uint8',
+        name='mask_ub',
+        scope='local.UB'
+    )
+    
+    # 3. 搬运数据 GM→UB（tvm.compute）
+    # 使用 tvm.compute 定义数据搬运操作
+    def load_x(i):
+        return x_tensor[gm_offset + i]
+    
+    def load_mask(i):
+        return tvm.cast(mask_tensor[gm_offset + i], 'uint8')
+    
+    x_ub_load = tvm.compute(
+        (data_num,),
+        load_x,
+        name='x_ub_load'
+    )
+    mask_ub_load = tvm.compute(
+        (data_num,),
+        load_mask,
+        name='mask_ub_load'
+    )
+    
+    # 4. 数据压入输入队列（逻辑上的队列操作）
+    return x_ub_load, mask_ub_load
+```
+
+**Compute 阶段源码**（TBE Python，分支0 + 分支1）：
+
+```python
+# Compute 阶段：UB 内核心计算（掩码匹配与元素赋值）
+
+def compute_stage_scalar(x_ub, mask_ub, updates_tensor, data_num):
+    """
+    分支0: updates 为标量
+    所有 mask==True 位置填同一个标量值
+    """
+    scalar_val = updates_tensor[0]
+    
+    def compute_y(i):
+        return tvm.if_then_else(
+            mask_ub[i] != 0,       # mask==True
+            scalar_val,            # 填标量值
+            x_ub[i]                # 保持 x 值
+        )
+    
+    y_ub = tvm.compute(
+        (data_num,),
+        compute_y,
+        name='y_ub_scalar'
+    )
+    return y_ub
+
+
+def compute_stage_tensor(x_ub, mask_ub, updates_tensor, data_num, gm_offset):
+    """
+    分支1: updates 为张量
+    按 mask 中 True 的顺序依次从 updates 取值
+    """
+    
+    # 计算 mask 中 True 的累计数量（用于 updates 索引）
+    reduce_axis = tvm.reduce_axis((0, data_num), name='k')
+    
+    def compute_y(i):
+        # 计算当前位置之前有多少个 True
+        cumsum_before = tvm.sum(
+            tvm.if_then_else(mask_ub[reduce_axis] != 0, 1, 0),
+            axis=reduce_axis
+        )
+        
+        # 当前位置的 updates 索引 = gm_offset + cumsum_before
+        updates_idx = gm_offset + cumsum_before
+        
+        return tvm.if_then_else(
+            mask_ub[i] != 0,                    # mask==True
+            updates_tensor[updates_idx],        # 按索引取 updates
+            x_ub[i]                             # 保持 x 值
+        )
+    
+    y_ub = tvm.compute(
+        (data_num,),
+        compute_y,
+        name='y_ub_tensor'
+    )
+    return y_ub
+```
+
+**CopyOut 阶段源码**（TBE Python）：
+
+```python
+# CopyOut 阶段：UB → GM 数据搬出
+
+def copyout_stage(y_ub, y_tensor, offset, data_num):
+    """
+    CopyOut 阶段：将计算结果从 UB 搬运到 GM
+    
+    参数：
+        y_ub: UB 中的输出张量
+        y_tensor: GM 中的输出张量
+        offset: 当前 Tile 的 GM 偏移
+        data_num: 当前 Tile 处理的数据量
+    """
+    
+    # 1. 从输出队列取出计算结果（逻辑上的队列操作）
+    # y_ub 已从 Compute 阶段获得
+    
+    # 2. 搬运数据 UB→GM（tvm.compute）
+    def store_y(i):
+        return y_ub[i]
+    
+    y_gm_store = tvm.compute(
+        (data_num,),
+        store_y,
+        name='y_gm_store'
+    )
+    
+    # 3. 释放输出 UB 内存（隐式释放）
+    # TVM 会自动管理 UB 内存生命周期
+    
+    return y_gm_store
+```
+
+**Process 阶段（Tile 循环）源码**（TBE Python）：
+
+```python
+# Process 阶段：核心循环（逐 Tile 处理，实现流水并行）
+
+def process_stage(x_tensor, mask_tensor, updates_tensor, y_tensor, 
+                  tilingkey, total_elements, core_data_num, tile_num, tile_size):
+    """
+    Process 阶段：逐 Tile 循环处理
+    
+    参数：
+        tilingkey: 0=标量, 1=张量
+        total_elements: 总元素数
+        core_data_num: 单核处理数据量
+        tile_num: Tile 分块数
+        tile_size: 每个 Tile 的大小
+    """
+    
+    # 多核任务均分：每个核心处理 core_data_num 个元素
+    core_offset = get_block_idx() * core_data_num
+    
+    # 逐 Tile 循环处理
+    for tile_idx in range(tile_num):
+        # 设置当前 Tile 处理数据量
+        if tile_idx == tile_num - 1:
+            process_data_num = core_data_num % tile_size
+            if process_data_num == 0:
+                process_data_num = tile_size
+        else:
+            process_data_num = tile_size
+        
+        tile_offset = core_offset + tile_idx * tile_size
+        
+        # 边界检查
+        if tile_offset >= total_elements:
+            break
+        if tile_offset + process_data_num > total_elements:
+            process_data_num = total_elements - tile_offset
+        
+        # CopyIn 阶段：GM → UB
+        x_ub, mask_ub = copyin_stage(
+            x_tensor, mask_tensor, updates_tensor,
+            tile_offset, process_data_num
+        )
+        
+        # Compute 阶段：根据 tilingkey 选择分支
+        if tilingkey == 0:
+            # 分支0: updates 为标量
+            y_ub = compute_stage_scalar(
+                x_ub, mask_ub, updates_tensor, process_data_num
+            )
+        else:
+            # 分支1: updates 为张量
+            y_ub = compute_stage_tensor(
+                x_ub, mask_ub, updates_tensor, process_data_num, tile_offset
+            )
+        
+        # CopyOut 阶段：UB → GM
+        y_gm = copyout_stage(
+            y_ub, y_tensor, tile_offset, process_data_num
+        )
+```
+
 **CopyIn 阶段**：负责将全局内存 GM 中的输入张量（x、mask、updates），按当前 Tile 的分块偏移，搬运到片上 UB 内存中，并压入流水队列，为 Compute 阶段提供数据。
 
 **Compute 阶段**：从输入队列取出数据，在 UB 内存中完成掩码匹配与元素赋值的核心计算，完成后将结果压入输出队列，释放输入内存。
