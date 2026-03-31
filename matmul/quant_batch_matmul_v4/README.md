@@ -100,13 +100,13 @@
       out_{pq} = \sum_{0}^{\left \lfloor \frac{k}{blockSize} \right \rfloor} (x1_{pr}@x2_{rq}*(x1Scale_{pr}*x2Scale_{rq}))
       $$
 
-    - x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1，x1Scale为FLOAT8_E8M0，x2Scale为FLOAT8_E8M0，无x1Offset，无x2Offset，可选参数bias的dtype为BFLOAT16，out为BFLOAT16:
+    - x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1，x1Scale为FLOAT8_E8M0，x2Scale为FLOAT8_E8M0，无x1Offset，无x2Offset，可选参数bias的dtype为BFLOAT16/FLOAT16，out为BFLOAT16/FLOAT16:
 
       $$
       out = (x1 * x1Scale)@(x2 * x2Scale) + bias
       $$
 
-    - x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1，无x1Scale，x2Scale为BFLOAT16，无x1Offset，无x2Offset，无bias, yScale为UINT64，out为BFLOAT16:
+    - x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1，无x1Scale，x2Scale为BFLOAT16/FLOAT16，无x1Offset，无x2Offset，无bias, yScale为UINT64，out为BFLOAT16/FLOAT16:
 
       $$
       out = (x1@(x2 * x2Scale)) * yScale
