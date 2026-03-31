@@ -24,18 +24,16 @@ constexpr int64_t DOUBLE = 2;
 constexpr int64_t MAX_INDEX_NUM = 1024;
 using namespace AscendC;
 
-template <typename TX, typename Index>
+template <typename TX, typename Index, typename CAST_T, uint32_t castType>
 class KernelUnsortedSegmentSortSimt
 {
 public:
     __aicore__ inline KernelUnsortedSegmentSortSimt(const UnsortedSegmentSumSortSimtTilingData* tiling, TPipe* pipe)
-        : tilingData_(tiling), pipe_(pipe){};
+            : tilingData_(tiling), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output);
     __aicore__ inline void Process();
     __aicore__ inline void CopyInX(int64_t baseCoreOffset, int64_t loopIdx, int64_t stride, int64_t length);
     __aicore__ inline void CopyInIndex(int64_t baseCoreOffset, int64_t loopIdx, int64_t stride, int64_t length);
-    __aicore__ inline int32_t GetUniqueCount(
-        LocalTensor<uint32_t>& cumSumLocal, LocalTensor<Index>& sortedSegmentLocal);
     __aicore__ inline void ProcessEachLoop(uint32_t maxIndexNum);
 private:
     TPipe* pipe_;
@@ -48,34 +46,46 @@ private:
     TBuf<TPosition::VECCALC> sortedIndexBuf_;
     TBuf<TPosition::VECCALC> sortedSengmentIdsBuf_;
     TBuf<TPosition::VECCALC> sortTmpBuf_;
+    TBuf<TPosition::VECCALC> sortedKeyBuf_;
+    TBuf<TPosition::VECCALC> castKeyIdxBuf_;
+
     uint32_t shiftOffset_ = 0;
 };
-template <typename TX, typename Index>
-__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output)
+template <typename TX, typename Index, typename CAST_T, uint32_t castType>
+__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, CAST_T, castType>::Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output)
 {
     InitGm<TX>(output, tilingData_->outputOuterDim * tilingData_->innerDim);
 
     xGm_.SetGlobalBuffer((__gm__ TX*)(x));
     segmentIdsGm_.SetGlobalBuffer((__gm__ Index*)(segmentIds));
     outputGm_.SetGlobalBuffer((__gm__ TX*)(output));
-    uint32_t ubBlockSize = Ops::Base::GetUbBlockSize();
-    shiftOffset_ = ubBlockSize / sizeof(Index);
-    uint32_t inputOutputSize = Ops::Base::CeilAlign(
-        static_cast<uint32_t>(tilingData_->innerDim * tilingData_->maxIndexNum * sizeof(TX)), ubBlockSize);
+    uint32_t ubBlockSize = platform::GetUbBlockSize();
+    shiftOffset_ = ubBlockSize / sizeof(CAST_T);
+    uint32_t inputOutputSize = ops::CeilAlign(
+            static_cast<uint32_t>(tilingData_->innerDim * tilingData_->maxIndexNum * sizeof(TX)), ubBlockSize);
     uint32_t alignIndexSize =
-        Ops::Base::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(Index)), ubBlockSize);
+            ops::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(Index)), ubBlockSize);
+    uint32_t alignCastIndexSize =
+            ops::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(CAST_T)), ubBlockSize);
     uint32_t sortedIndexSize =
-        Ops::Base::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(uint32_t)), ubBlockSize);
+            ops::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(uint32_t)), ubBlockSize);
     pipe_->InitBuffer(inQueueX_, DOUBLE, inputOutputSize);
     pipe_->InitBuffer(inQueueIndex_, DOUBLE, alignIndexSize);
     pipe_->InitBuffer(sortedIndexBuf_, sortedIndexSize);
-    pipe_->InitBuffer(sortedSengmentIdsBuf_, alignIndexSize + DOUBLE * ubBlockSize);
+
     pipe_->InitBuffer(sortTmpBuf_, tilingData_->sortTmpSize);
+
+    if constexpr (castType == CAST_NO) {
+        pipe_->InitBuffer(sortedSengmentIdsBuf_, alignIndexSize + DOUBLE * ubBlockSize);
+    } else {
+        pipe_->InitBuffer(sortedSengmentIdsBuf_, alignCastIndexSize + DOUBLE * ubBlockSize);
+        pipe_->InitBuffer(castKeyIdxBuf_, alignCastIndexSize);
+    }
     return;
 }
-template <typename TX, typename Index>
-__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index>::CopyInX(
-    int64_t baseCoreOffset, int64_t loopIdx, int64_t stride, int64_t length)
+template <typename TX, typename Index, typename CAST_T, uint32_t castType>
+__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, CAST_T, castType>::CopyInX(
+        int64_t baseCoreOffset, int64_t loopIdx, int64_t stride, int64_t length)
 {
     LocalTensor<TX> xLocal = inQueueX_.AllocTensor<TX>();
     int64_t offset = baseCoreOffset + loopIdx * stride;
@@ -85,14 +95,14 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index>::CopyInX(
     dataCoptExtParams.blockLen = length * sizeof(TX);
     dataCoptExtParams.srcStride = 0;
     dataCoptExtParams.dstStride = 0;
-    
+
     DataCopyPad(xLocal, xGm_[offset], dataCoptExtParams, dataCopyPadExtParams);
     inQueueX_.EnQue(xLocal);
     return;
 }
-template <typename TX, typename Index>
-__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index>::CopyInIndex(
-    int64_t baseCoreOffset, int64_t loopIdx, int64_t stride, int64_t length)
+template <typename TX, typename Index, typename CAST_T, uint32_t castType>
+__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, CAST_T, castType>::CopyInIndex(
+        int64_t baseCoreOffset, int64_t loopIdx, int64_t stride, int64_t length)
 {
     LocalTensor<Index> indexLocal = inQueueIndex_.AllocTensor<Index>();
     int64_t offset = baseCoreOffset + loopIdx * stride;
@@ -102,90 +112,52 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index>::CopyInIndex(
     dataCoptExtParams.blockLen = length * sizeof(Index);
     dataCoptExtParams.srcStride = 0;
     dataCoptExtParams.dstStride = 0;
-    
+
     DataCopyPad(indexLocal, segmentIdsGm_[offset], dataCoptExtParams, dataCopyPadExtParams);
     inQueueIndex_.EnQue(indexLocal);
     return;
 }
-template <typename TX, typename Index>
-__aicore__ inline int32_t KernelUnsortedSegmentSortSimt<TX, Index>::GetUniqueCount(
-    LocalTensor<uint32_t>& cumSumLocal, LocalTensor<Index>& sortedSegmentLocal)
-{
-    __ubuf__ Index* sortedSengmentAddr = (__ubuf__ Index*)sortedSegmentLocal.GetPhyAddr();
-    __ubuf__ int32_t* cumSumAddr = (__ubuf__ int32_t*)cumSumLocal.GetPhyAddr();
-    uint32_t vl = Ops::Base::GetVRegSize() / sizeof(Index);
-    uint16_t loopCnt = (uint16_t)(Ops::Base::CeilDiv(static_cast<uint32_t>(tilingData_->maxIndexNum + 1), vl));
-    uint32_t maskCount = tilingData_->maxIndexNum + 1;
-    uint32_t offset = shiftOffset_;
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<int32_t> orderReg;
-        AscendC::MicroAPI::RegTensor<int32_t> selReg;
-        AscendC::MicroAPI::RegTensor<Index> indicesReg;
-        AscendC::MicroAPI::RegTensor<Index> indicesShiftOneReg;
-        AscendC::MicroAPI::MaskReg cmpMask;
-        AscendC::MicroAPI::MaskReg maskRegUpdate;
-        AscendC::MicroAPI::UnalignReg u0;
-        MicroAPI::UnalignReg ureg;
-        AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
-        int32_t vciStart = 0;
-        for (uint16_t i = 0; i < loopCnt; ++i) {
-            vciStart = i * vl;
-            auto sortedIndicesAddrUpdate = sortedSengmentAddr + offset + i * vl;
-            AscendC::MicroAPI::Arange(orderReg, vciStart);
-            maskRegUpdate = AscendC::MicroAPI::UpdateMask<Index>(maskCount);
-            AscendC::MicroAPI::DataCopy(indicesReg, sortedIndicesAddrUpdate);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, sortedIndicesAddrUpdate - 1);
-            AscendC::MicroAPI::DataCopyUnAlign<Index>(indicesShiftOneReg, u0, sortedIndicesAddrUpdate - 1);
-            AscendC::MicroAPI::Compare<Index, CMPMODE::NE>(cmpMask, indicesReg, indicesShiftOneReg, maskRegUpdate);
 
-            if constexpr (IsSameType<Index, int64_t>::value) {
-                AscendC::MicroAPI::MaskReg maskHalf;
-                AscendC::MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
-                // vSQZ
-                AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(
-                    selReg, orderReg, maskHalf);
-            } else {
-                // vSQZ
-                AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(
-                    selReg, orderReg, cmpMask);
-            }
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                cumSumAddr, selReg, ureg);
-        }
-        AscendC::MicroAPI::DataCopyUnAlignPost(cumSumAddr, ureg);
-    }
-    return ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
-}
-template <typename TX, typename Index>
-__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index>::ProcessEachLoop(uint32_t maxIndexNum)
+template <typename TX, typename Index, typename CAST_T, uint32_t castType>
+__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, CAST_T, castType>::ProcessEachLoop(uint32_t maxIndexNum)
 {
     LocalTensor<Index> indexLocal = inQueueIndex_.DeQue<Index>();
     LocalTensor<TX> xLocal = inQueueX_.DeQue<TX>();
     LocalTensor<uint32_t> sortedIndexLocal = sortedIndexBuf_.Get<uint32_t>();
-    LocalTensor<Index> sortedSegmentLocal = sortedSengmentIdsBuf_.Get<Index>();
-    LocalTensor<uint8_t> shareTmpBufferLocal = sortTmpBuf_.Get<uint8_t>();
-    LocalTensor<Index> dstSortedResult = sortedSegmentLocal[shiftOffset_];
+    LocalTensor<CAST_T> sortedSegmentLocal = sortedSengmentIdsBuf_.Get<CAST_T>();
 
-    Duplicate(sortedSegmentLocal, static_cast<Index>(-1), shiftOffset_ * DOUBLE + tilingData_->maxIndexNum);
+    Duplicate(sortedSegmentLocal, static_cast<CAST_T>(-1), shiftOffset_ * DOUBLE + maxIndexNum);
     static constexpr SortConfig config{SortType::RADIX_SORT, false};
-    AscendC::Sort<Index, false, config>(
-        dstSortedResult, sortedIndexLocal, indexLocal, shareTmpBufferLocal, maxIndexNum);
-    LocalTensor<uint32_t> cumSumLocal = sortTmpBuf_.Get<uint32_t>();
-    int32_t uniqueIndexNum = GetUniqueCount(cumSumLocal, sortedSegmentLocal);
+    LocalTensor<CAST_T> dstSortedResult = sortedSegmentLocal[shiftOffset_];
 
-    uint32_t currentMaxThread = 
-        (tilingData_->maxThread) >= SORT_THREAD_DIM_LAUNCH_BOUND ? SORT_THREAD_DIM_LAUNCH_BOUND : tilingData_->maxThread;
+    if constexpr (castType == CAST_NO) {
+        LocalTensor<uint8_t> shareTmpBufferLocal = sortTmpBuf_.Get<uint8_t>();
+        AscendC::Sort<CAST_T, false, config>(
+            dstSortedResult, sortedIndexLocal, indexLocal, shareTmpBufferLocal, maxIndexNum);
+    } else {
+        LocalTensor<CAST_T> indicesCastLocal = castKeyIdxBuf_.Get<CAST_T>();
+        LocalTensor<int32_t> noDupRes = sortTmpBuf_.Get<int32_t>();
+        IndicesSortCast<Index, CAST_T, castType>(indexLocal, indicesCastLocal, noDupRes, maxIndexNum);
+        LocalTensor<uint8_t> shareTmpBufferLocal = sortTmpBuf_.Get<uint8_t>();
+        AscendC::Sort<CAST_T, false, config>(
+            dstSortedResult, sortedIndexLocal, indicesCastLocal, shareTmpBufferLocal, maxIndexNum);
+    }
+
+    LocalTensor<int32_t> cumSumLocal = sortTmpBuf_.Get<int32_t>();
+    int32_t uniqueIndexNum = ComputeUniqueIdNum<CAST_T>(sortedSegmentLocal, cumSumLocal, maxIndexNum);
+
+    uint32_t currentMaxThread =
+            (tilingData_->maxThread) >= SORT_THREAD_DIM_LAUNCH_BOUND ? SORT_THREAD_DIM_LAUNCH_BOUND : tilingData_->maxThread;
     int32_t threadBlock = currentMaxThread / tilingData_->innerDim;
-    threadBlock = 
-        threadBlock < uniqueIndexNum ? threadBlock : uniqueIndexNum;
+    threadBlock =
+    threadBlock < uniqueIndexNum ? threadBlock : uniqueIndexNum;
     __ubuf__ uint32_t* sortedIndexAddr = (__ubuf__ uint32_t*)sortedIndexLocal.GetPhyAddr();
-    __ubuf__ Index* sortedSengmentAddr = (__ubuf__ Index*)dstSortedResult.GetPhyAddr();
+    __ubuf__ CAST_T* sortedSengmentAddr = (__ubuf__ CAST_T*)dstSortedResult.GetPhyAddr();
     __ubuf__ TX* inputAddr = (__ubuf__ TX*)xLocal.GetPhyAddr();
     __ubuf__ uint32_t* cumSumAddr = (__ubuf__ uint32_t*)cumSumLocal.GetPhyAddr();
     __gm__ TX* outputGm = (__gm__ TX*)outputGm_.GetPhyAddr();
 
-    AscendC::Simt::VF_CALL<SegmentReduceSortSimt<TX, Index>>(
+    AscendC::Simt::VF_CALL<SegmentReduceSortSimt<TX, CAST_T>>(
         Simt::Dim3({static_cast<uint32_t>(tilingData_->innerDim), static_cast<uint32_t>(threadBlock)}), inputAddr,
         sortedIndexAddr, sortedSengmentAddr, cumSumAddr, outputGm, uniqueIndexNum, tilingData_->innerDim,
         tilingData_->outputOuterDim);
@@ -194,8 +166,8 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index>::ProcessEachLoop
     inQueueX_.FreeTensor(xLocal);
     return;
 }
-template <typename TX, typename Index>
-__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index>::Process()
+template <typename TX, typename Index, typename CAST_T, uint32_t castType>
+__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, CAST_T, castType>::Process()
 {
     int64_t blockIdx = GetBlockIdx();
     if (blockIdx >= tilingData_->usedCoreNum) {
@@ -203,7 +175,7 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index>::Process()
     }
 
     int64_t currLoopTimes =
-        (blockIdx == tilingData_->usedCoreNum - 1) ? tilingData_->tailCoreUbLoopTimes : tilingData_->oneCoreUbLoopTimes;
+         (blockIdx == tilingData_->usedCoreNum - 1) ? tilingData_->tailCoreUbLoopTimes : tilingData_->oneCoreUbLoopTimes;
     int64_t baseCoreOffset =
         blockIdx * tilingData_->oneCoreUbLoopTimes * tilingData_->maxIndexNum * tilingData_->innerDim;
     int64_t baseCoreOffsetIndex = blockIdx * tilingData_->oneCoreUbLoopTimes * tilingData_->maxIndexNum;
