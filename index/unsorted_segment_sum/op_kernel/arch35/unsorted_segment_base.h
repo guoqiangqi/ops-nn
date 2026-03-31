@@ -303,8 +303,8 @@ __aicore__ inline uint32_t ComputeUniqueIdNum(LocalTensor<IDX_T> indicesLocal, L
     __local_mem__ IDX_T* indicesAddr = (__local_mem__ IDX_T*)indicesLocal[(UB_AGLIN_VALUE_32 / sizeof(IDX_T))].GetPhyAddr();
     __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
-    constexpr int64_t vfLen = platform::GetVRegSize() / sizeof(IDX_T);
-    uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
+    constexpr int64_t vfLen = Ops::Base::GetVRegSize() / sizeof(IDX_T);
+    uint16_t loopCnt = Ops::Base::CeilDiv(dataLen + 1, vfLen);
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();

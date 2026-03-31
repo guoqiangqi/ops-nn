@@ -59,7 +59,7 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, CAST_T, castType
     xGm_.SetGlobalBuffer((__gm__ TX*)(x));
     segmentIdsGm_.SetGlobalBuffer((__gm__ Index*)(segmentIds));
     outputGm_.SetGlobalBuffer((__gm__ TX*)(output));
-    uint32_t ubBlockSize = platform::GetUbBlockSize();
+    uint32_t ubBlockSize = Ops::Base::GetUbBlockSize();
     shiftOffset_ = ubBlockSize / sizeof(CAST_T);
     uint32_t inputOutputSize = Ops::Base::CeilAlign(
             static_cast<uint32_t>(tilingData_->innerDim * tilingData_->maxIndexNum * sizeof(TX)), ubBlockSize);
