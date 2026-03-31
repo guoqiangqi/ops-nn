@@ -1322,13 +1322,23 @@ bool IsConv2DBpFilterTo3Dcase(const ConvBackpropParams &params) {
 
   int64_t deterministicValue = 0;
   rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
+  OP_LOGI("##deterministicValue: %ld", deterministicValue);
+  std::cout << "##deterministicValue: " << deterministicValue << std::endl;
   if (retRts != RT_ERROR_NONE) {
+    OP_LOGI("##retRts != RT_ERROR_NONE");
+    std::cout << "##retRts != RT_ERROR_NONE" << std::endl;
     deterministicValue = 0;
   }
+  OP_LOGI("###deterministicValue: %ld", deterministicValue);
+  std::cout << "###deterministicValue: " << deterministicValue << std::endl;
   if (static_cast<bool>(deterministicValue) && 
       IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_FILTER_DETERMINISTIC_WHITE_LIST)) {
+    OP_LOGI("###to3D");
+    std::cout << "###to3D: " << std::endl;
     return true;
   }
+    OP_LOGI("###to2D");
+    std::cout << "###to2D: " << std::endl;
   return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_FILTER_V3_WHITE_LIST);
 }
 
