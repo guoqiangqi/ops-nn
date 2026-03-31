@@ -43,8 +43,6 @@ MaskedScatter 算子 TBE 实现中主要使用以下 API：
 | `tvm.if_then_else` | 条件判断 | 判断 mask 是否为 True，决定使用 updates 还是 x |
 | `tvm.reduce_axis` | 定义归约轴 | 计算 mask 中 True 的累计数量，用于 updates 索引 |
 | `tvm.sum` | 累加计算 | 统计 mask 中 True 的个数，确定 updates 读取位置 |
-| `tbe.dsl.broadcast` | 广播操作 | 处理输入数据的 shape 对齐（本算子不涉及广播） |
-| `tbe.dsl.vadd` | 向量加法 | 用于索引计算的辅助操作 |
 | `tbe.common.utils.get_shape_size` | 获取 shape 大小 | 计算输入张量的元素总数 |
 | `tbe.common.utils.check_input_type` | 输入类型检查 | 验证输入数据类型是否符合要求 |
 | `tbe.common.utils.check_shape_rule` | shape 规则检查 | 验证 x 与 mask shape 是否一致 |
@@ -83,7 +81,7 @@ flowchart TD
     H --> J[Process 阶段: 有广播]
     I --> K{Tile 循环}
     J --> K
-    K -->|i &lt; tileNum| L[CopyIn 阶段<br/>tbe.dsl.vadd<br/>tvm.if_then_else]
+    K -->|i &lt; tileNum| L[CopyIn 阶段<br/>tbe.allocate<br/>tvm.compute]
     L --> M[计算 GM 内存偏移]
     M --> N[分配 UB 内存<br/>tbe.allocate]
     O[搬运数据 GM→UB<br/>tvm.compute] --> P[数据压入输入队列]
