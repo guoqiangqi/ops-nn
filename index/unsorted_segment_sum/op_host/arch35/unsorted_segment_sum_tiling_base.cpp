@@ -31,6 +31,11 @@ static constexpr uint32_t INPUT_SEGMENT_IDS_INDEX = 1;
 static constexpr uint32_t INPUT_NUM_SEGMENTS_INDEX = 2;
 static constexpr uint32_t OUTPUT_DATA_INDEX = 0;
 static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint32_t>(16 * 1024 * 1024);
+static constexpr uint64_t CAST_INT32_2_INT16 = 1;   // int32 Cast int16
+static constexpr uint64_t CAST_INT64_2_INT32 = 2;   // int64 Cast int32
+static constexpr uint64_t CAST_INT64_2_INT16 = 3;   // int64 Cast int16
+static constexpr uint64_t CAST_INT32_2_UINT8 = 4;   // int32 Cast uint8
+static constexpr uint64_t CAST_INT64_2_UINT8 = 5;   // int64 Cast uint8
 
 static const std::map<ge::DataType, uint32_t> dataTypeMap = {{ge::DT_FLOAT, 0}, {ge::DT_FLOAT16, 1}, {ge::DT_BF16, 2},
                                                              {ge::DT_INT32, 3}, {ge::DT_INT64, 4},   {ge::DT_UINT32, 5},
