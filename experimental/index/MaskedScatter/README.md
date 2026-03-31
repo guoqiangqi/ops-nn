@@ -121,6 +121,100 @@ uint32_t tilingkey = (updatesElements == 1) ? 0 : 1;
 
 **本方案实现**：同时支持分支0和分支1，tilingkey 由 Host 侧根据 updates shape 动态决定，适配泛化输入场景。
 
+#### TBE 初始化阶段源码
+
+TBE 初始化阶段主要完成输入张量定义、Tiling 参数计算、分支选择等工作：
+
+```python
+# TBE 初始化阶段伪代码（Python）
+
+# 1. 获取输入 shape 和数据类型
+x_shape = get_input_shape(0)           # 输入张量 x
+mask_shape = get_input_shape(1)        # 布尔掩码 mask
+updates_shape = get_input_shape(2)     # 更新张量 updates
+x_dtype = get_input_dtype(0)           # 数据类型
+
+# 2. 验证输入约束
+check_input_type(x_dtype, [float16, float32, int8, uint8, int16, int32, bfloat16])
+check_shape_rule(x_shape, mask_shape)  # x 与 mask shape 必须一致
+
+# 3. 计算总元素数
+total_elements = get_shape_size(x_shape)
+updates_elements = get_shape_size(updates_shape)
+
+# 4. 定义输入张量（tvm.placeholder）
+x_tensor = tvm.placeholder(x_shape, name='x', dtype=x_dtype)
+mask_tensor = tvm.placeholder(mask_shape, name='mask', dtype='bool')
+updates_tensor = tvm.placeholder(updates_shape, name='updates', dtype=x_dtype)
+
+# 5. 计算 tilingkey（Host 侧）
+if updates_elements == 1:
+    tilingkey = 0  # 分支0: updates 为标量
+else:
+    tilingkey = 1  # 分支1: updates 为张量
+
+# 6. 根据 tilingkey 选择计算分支
+if tilingkey == 0:
+    # 分支0: 无广播，所有 True 位置填同一个标量值
+    compute_func = compute_scalar_branch
+else:
+    # 分支1: 有广播，按 True 顺序依次取值
+    compute_func = compute_tensor_branch
+
+# 7. 定义输出张量
+y_tensor = compute_func(x_tensor, mask_tensor, updates_tensor)
+
+# 8. 构建计算图
+schedule = tvm.create_schedule(y_tensor.op)
+```
+
+**分支0（tilingkey=0）核心计算逻辑**：
+```python
+# 分支0: updates 为标量，所有 mask==True 位置填同一个值
+def compute_scalar_branch(x, mask, updates):
+    # 获取标量值
+    scalar_val = updates[0]
+    
+    # 定义计算：mask==True 填标量，mask==False 保持 x
+    def compute_y(i):
+        return tvm.if_then_else(
+            mask[i] == True,
+            scalar_val,           # mask==True: 填标量值
+            x[i]                  # mask==False: 保持原 x 值
+        )
+    
+    # 创建输出张量
+    y = tvm.compute(x.shape, compute_y, name='y')
+    return y
+```
+
+**分支1（tilingkey=1）核心计算逻辑**：
+```python
+# 分支1: updates 为张量，按 mask 中 True 的顺序依次取值
+def compute_tensor_branch(x, mask, updates):
+    # 计算 mask 中 True 的累计数量（用于 updates 索引）
+    # 定义归约轴计算累计和
+    reduce_axis = tvm.reduce_axis((0, x.shape[0]), name='k')
+    
+    # 定义计算：mask==True 按索引取 updates，mask==False 保持 x
+    def compute_y(i):
+        # 计算当前位置之前有多少个 True（用于 updates 索引）
+        cumsum_mask = tvm.sum(
+            tvm.if_then_else(mask[reduce_axis] == True, 1, 0),
+            axis=reduce_axis
+        )
+        
+        return tvm.if_then_else(
+            mask[i] == True,
+            updates[cumsum_mask],  # mask==True: 按累计数索引取 updates
+            x[i]                   # mask==False: 保持原 x 值
+        )
+    
+    # 创建输出张量
+    y = tvm.compute(x.shape, compute_y, name='y')
+    return y
+```
+
 #### 各阶段核心逻辑
 
 **CopyIn 阶段**：负责将全局内存 GM 中的输入张量（x、mask、updates），按当前 Tile 的分块偏移，搬运到片上 UB 内存中，并压入流水队列，为 Compute 阶段提供数据。
