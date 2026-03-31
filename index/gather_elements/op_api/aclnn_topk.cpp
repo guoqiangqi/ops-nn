@@ -477,7 +477,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
 
     // 进行top计算
     std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
-    if (sortDimValue == k && GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && CanDealWith(selfTranspose, k)) {
+    if (sortDimValue == k && Ops::NN::AclnnUtil::IsRegbase() && CanDealWith(selfTranspose, k) && IsSortEnable(selfTranspose)) {
       uint64_t *magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get());
       OP_LOGI("check magic num11", "magic num=%zu", *magicNum);        
       topkOut = l0op::Sort(selfTranspose, -1, largest, true, indicesDType, uniqueExecutor.get());
@@ -506,7 +506,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     // 将结果indices_transpose进行transpose，转换成正确的shape
     indicesCastInt32 = l0op::Transpose(std::get<1>(topkOut), axes, uniqueExecutor.get());
   } else {
-    if (k > 0 && k < MAX_AICORE_CALC_DIM && GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
+    if (k > 0 && k < MAX_AICORE_CALC_DIM && !Ops::NN::AclnnUtil::IsRegbase()) {
       OP_LOGI("aclnnTopkGetWorkspaceSize", "version is not ASCEND950!!!");  
       uint64_t *magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get());
       OP_LOGI("check magic num15", "magic num=%zu", *magicNum);  
@@ -524,7 +524,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       indicesCastInt32 = l0op::GatherElements(indicesCastFirst, positiveDim, indicesCast, uniqueExecutor.get());
     } else {
       std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
-      if (sortDimValue == k && GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && CanDealWith(selfCast, k)) {
+      if (sortDimValue == k && Ops::NN::AclnnUtil::IsRegbase() && CanDealWith(selfCast, k) && IsSortEnable(selfCast)) {
         topkOut = l0op::Sort(selfCast, -1, largest, true, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
         uint64_t *magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get());
