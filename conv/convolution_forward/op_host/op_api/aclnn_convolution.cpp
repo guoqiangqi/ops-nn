@@ -5275,6 +5275,11 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(
             auto resForBmm = CommonPostProcessForBmm(output, convTranspose1DOut, uniqueExecutor.get());
             CHECK_RET(resForBmm == ACLNN_SUCCESS, resForBmm);
         } else {
+            OP_LOGD("########## Change output dtype ###########");
+            bool flag = output->GetDataType() == op::DataType::DT_BF16;
+            if (flag) {
+                output->SetDataType(op::DataType::DT_FLOAT);
+            }
             std::shared_ptr<AclnnConvolution::ConvolutionImpl> convImpl = AclnnConvolution::CreateConvolutionImpl(
                 input, weight, bias, stride, padding, dilation, transposed, false, outputPadding, groups, cubeMathType,
                 output, uniqueExecutor.get());
@@ -5290,6 +5295,10 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(
             ret = convImpl->Impl();
             if (ret != ACLNN_SUCCESS) {
                 return ret;
+            }
+
+            if (flag) {
+                output->SetDataType(op::DataType::DT_BF16);
             }
 
             ret = convImpl->PostProcess();
