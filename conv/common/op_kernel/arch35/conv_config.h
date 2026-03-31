@@ -263,8 +263,11 @@ public:
         GlobalTensor<typename ConvDataType::BiasT> biasgm;
         GlobalTensor<typename ConvDataType::ScaleT> scalegm;
         GlobalTensor<typename ConvDataType::ScaleT> scale1gm;
+        GlobalTensor<typename ConvDataType::ReluWeightT> reluWeightGM;
+        GlobalTensor<typename ConvDataType::ReluWeightT> reluWeight1GM;
         TQue<QuePosition::A1, 1> queueBiasL1; // BiasL1
         TQue<QuePosition::A1, 1> queueScaleL1; // ScaleL1
+        TQue<QuePosition::A1, 1> queueReluWeightL1; // ReluWeightL1
         TQue<TPosition::C2, 1> queueBiasBT; // BT
         TQue<QuePosition::CO1, 1> queueCL0;
         TBuf<TPosition::A2> al0Buf;
@@ -275,6 +278,7 @@ public:
         LocalTensor<typename ConvDataType::WeightT> bl1;
         LocalTensor<typename ConvDataType::BiasT> biasL1;
         LocalTensor<typename ConvDataType::ScaleT> scaleL1;
+        LocalTensor<typename ConvDataType::ReluWeightT> reluWeightL1;
         LocalTensor<typename ConvDataType::FmapT> wholeAl0Tensor;
         LocalTensor<typename ConvDataType::FmapT> al0;
         LocalTensor<typename ConvDataType::WeightT> wholeBl0Tensor;
@@ -287,7 +291,9 @@ public:
 
         uint8_t enableBias = false;  // 是否有bias
         uint8_t enableVectorQuant = false;  // 是否有vector类型scale，双输出场景下任一scale为vector类型，即为true
+        uint8_t enableVectorRelu = false;  // 是否有vector类型relu_weight，双输出场景下任一relu_weight为vector类型，即为true
         uint64_t scale1L1offset = 0; // 双输出时scale1在L1上的偏移
+        uint64_t reluWeight1L1offset = 0; // 双输出时reluWeight1在L1上的偏移
         uint64_t deqScalar0 = DEQ_SCALAR_ONE;  // m1 = 1.0, other bits are 0.
         uint64_t deqScalar1 = DEQ_SCALAR_ONE;  // m1 = 1.0, other bits are 0.
         uint64_t preReluScalar0 = 0;

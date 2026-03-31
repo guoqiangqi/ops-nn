@@ -106,6 +106,7 @@ protected:
     uint64_t weightStartAddr = 0;
     uint64_t biasStartAddr = 0;
     uint64_t scaleStartAddr = 0;
+    uint64_t reluWeightStartAddr = 0;
     uint64_t outputStartAddr = 0;
 
     uint64_t hwIn = 0;
@@ -218,6 +219,10 @@ __aicore__ __forceinline__ void ConvCommon<CONV, RUN_INFO>::
         if (convOps->conv2dApiTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
             convOps->conv2dApiTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
             scaleStartAddr = convOps->nIdxStart;
+        }
+        if (convOps->conv2dApiTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ||
+            convOps->conv2dApiTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+            reluWeightStartAddr = convOps->nIdxStart;
         }
     }
 }
@@ -365,13 +370,16 @@ __aicore__ __forceinline__ void ConvCommon<CONV, RUN_INFO>::
                     convOps->fixpipeParams.scale0.SetGlobalBuffer(
                         reinterpret_cast<__gm__ typename CONV::SCALE_T*>(extendParams->scale0));
                 }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-                if (convOps->conv2dApiTiling->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
-                    convOps->fixpipeParams.reluWeight0.SetGlobalBuffer(
-                        reinterpret_cast<__gm__ typename CONV::RELU_WEIGHT_T*>(extendParams->reluWeight0));
-                }
-#endif
                 if constexpr (CONV::IS_EXTEND_CONV2D) {
+                    if (convOps->conv2dApiTiling->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                        convOps->fixpipeParams.reluWeight0.SetGlobalBuffer(
+                            reinterpret_cast<__gm__ typename CONV::RELU_WEIGHT_T*>(extendParams->reluWeight0));
+                    } else if (convOps->conv2dApiTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                        // copy relu_weight form om to gm
+                        convOps->fixpipeParams.reluWeight0.SetGlobalBuffer(
+                            reinterpret_cast<__gm__ typename CONV::RELU_WEIGHT_T*>(extendParams->reluWeight0 +
+                            reluWeightStartAddr * sizeof(typename CONV::RELU_WEIGHT_T)));
+                    }
                     if (convOps->dualOutput) {
                         if (convOps->conv2dApiTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                             convOps->fixpipeParams.scale1.SetGlobalBuffer(
@@ -381,12 +389,14 @@ __aicore__ __forceinline__ void ConvCommon<CONV, RUN_INFO>::
                             convOps->fixpipeParams.scale1.SetGlobalBuffer(
                                 reinterpret_cast<__gm__ typename CONV::SCALE_T*>(extendParams->scale1));
                         }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
                         if (convOps->conv2dApiTiling->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                             convOps->fixpipeParams.reluWeight1.SetGlobalBuffer(
                                 reinterpret_cast<__gm__ typename CONV::RELU_WEIGHT_T*>(extendParams->reluWeight1));
+                        } else if (convOps->conv2dApiTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                            convOps->fixpipeParams.reluWeight1.SetGlobalBuffer(
+                                reinterpret_cast<__gm__ typename CONV::RELU_WEIGHT_T*>(extendParams->reluWeight1 +
+                                reluWeightStartAddr * sizeof(typename CONV::RELU_WEIGHT_T)));
                         }
-#endif
                     }
                 }
             } else {

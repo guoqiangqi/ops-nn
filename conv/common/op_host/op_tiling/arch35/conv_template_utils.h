@@ -224,6 +224,7 @@ constexpr uint64_t CONV_INNER_BATCH_MULTI = 2;
 
 constexpr uint32_t FP16_DTYPE_SIZE = 2;
 constexpr uint32_t INT64_DTYPE_SIZE_COMPARE_FP16 = 4;
+constexpr uint32_t FLOAT_DTYPE_SIZE_COMPARE_FP16 = 2;
 
 // idxList
 constexpr size_t IDX_LIST_N_IDX = 0;

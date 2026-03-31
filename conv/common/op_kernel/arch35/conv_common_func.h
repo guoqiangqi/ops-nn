@@ -110,12 +110,14 @@ struct SetFixpipeParams {
                     self->ctx.deqScalar0 = fixpipeParams.scale0.GetValue(0);
                 }
             }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
             if (self->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                 float m2 = fixpipeParams.reluWeight0.GetValue(0);
                 self->ctx.preReluScalar0 = reinterpret_cast<uint64_t&>(m2);
+            } else if (self->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                // copy from fixpipe paramIn to global tensor
+                self->ctx.reluWeightGM.SetGlobalBuffer(fixpipeParams.reluWeight0.GetPhyAddr(0),
+                                                       fixpipeParams.reluWeight0.GetSize());
             }
-#endif
             if constexpr (Intf::isExtendConv2d) {
                 if (self->ctx.convTiling->dualOutput &&
                     self->ctx.convTiling->quantMode1 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
@@ -123,12 +125,13 @@ struct SetFixpipeParams {
                     if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
                         self->ctx.deqScalar1 = fixpipeParams.scale1.GetValue(0);
                     }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
                     if (self->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                         float m2 = fixpipeParams.reluWeight1.GetValue(0);
                         self->ctx.preReluScalar1 = reinterpret_cast<uint64_t&>(m2);
+                    } else if (self->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                        self->ctx.reluWeight1GM.SetGlobalBuffer(fixpipeParams.reluWeight1.GetPhyAddr(0),
+                                                                fixpipeParams.reluWeight1.GetSize());
                     }
-#endif
                 }
                 if (self->ctx.convTiling->quantMode0 != static_cast<uint8_t>(QuantModeType::NO_QUANT) ||
                     self->ctx.convTiling->quantMode1 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
@@ -137,6 +140,10 @@ struct SetFixpipeParams {
                 if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
                     self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     self->ctx.enableVectorQuant = true;
+                }
+                if (self->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ||
+                    self->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                    self->ctx.enableVectorRelu = true;
                 }
             } else {
                 if (self->ctx.convTiling->quantMode0 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
@@ -180,6 +187,10 @@ struct GetTensorC {
             if (self->ctx.enableVectorQuant && !self->ctx.convTiling->fixpParamsFullLoadFlag) {
                 self->ctx.queueScaleL1.FreeTensor(self->ctx.scaleL1);
             }
+
+            if (self->ctx.enableVectorRelu && !self->ctx.convTiling->fixpParamsFullLoadFlag) {
+                self->ctx.queueReluWeightL1.FreeTensor(self->ctx.reluWeightL1);
+            }
         }
     }
 };
@@ -201,29 +212,47 @@ struct ConvPreProcess {
                     self->ctx.queueBiasL1.EnQue(self->ctx.biasL1);
                     self->ctx.biasL1 = self->ctx.queueBiasL1.template DeQue<typename Intf::BiasT>();
                 }
-                if (self->ctx.convTiling->fixpParamsFullLoadFlag && self->ctx.enableVectorQuant) {
-                    if constexpr (Intf::groupType != static_cast<int8_t>(ConvGroupType::NORMAL_CONV)) {
-                        event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
-                        SetFlag<HardEvent::FIX_MTE2>(eventId);
-                        WaitFlag<HardEvent::FIX_MTE2>(eventId);
+                if (self->ctx.convTiling->fixpParamsFullLoadFlag) {
+                    if (self->ctx.enableVectorQuant || self->ctx.enableVectorRelu) {
+                        if constexpr (Intf::groupType != static_cast<int8_t>(ConvGroupType::NORMAL_CONV)) {
+                            event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
+                            SetFlag<HardEvent::FIX_MTE2>(eventId);
+                            WaitFlag<HardEvent::FIX_MTE2>(eventId);
+                        }
                     }
-                    self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
-                    if constexpr (Intf::isExtendConv2d) {
-                        if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+
+                    if (self->ctx.enableVectorQuant) {
+                        self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
+                        if constexpr (Intf::isExtendConv2d) {
+                            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                                self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1, self->ctx.scalegm,
+                                    self->ctx.singleCoreCo, 0);
+                            }
+                            if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                                self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1[self->ctx.scale1L1offset],
+                                    self->ctx.scale1gm, self->ctx.singleCoreCo, 0);
+                            }
+                        } else {
                             self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1, self->ctx.scalegm,
                                 self->ctx.singleCoreCo, 0);
                         }
-                        if (self->ctx.convTiling->dualOutput &&
-                            self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
-                            self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1[self->ctx.scale1L1offset],
-                                self->ctx.scale1gm, self->ctx.singleCoreCo, 0);
-                        }
-                    } else {
-                        self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1, self->ctx.scalegm,
-                            self->ctx.singleCoreCo, 0);
+                        self->ctx.queueScaleL1.EnQue(self->ctx.scaleL1);
+                        self->ctx.scaleL1 = self->ctx.queueScaleL1.template DeQue<typename Intf::ScaleT>();
                     }
-                    self->ctx.queueScaleL1.EnQue(self->ctx.scaleL1);
-                    self->ctx.scaleL1 = self->ctx.queueScaleL1.template DeQue<typename Intf::ScaleT>();
+
+                    if (self->ctx.enableVectorRelu) {
+                        self->ctx.reluWeightL1 =
+                            self->ctx.queueReluWeightL1.template AllocTensor<typename Intf::ReluWeightT>();
+                        if (self->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                            self->ctx.loadReluWeightL1Ins.LoadChannelWiseL1FullLoad(self->ctx.reluWeightL1,
+                                self->ctx.reluWeightGM, self->ctx.singleCoreCo, 0);
+                        }
+                        if (self->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                            self->ctx.loadReluWeightL1Ins.LoadChannelWiseL1FullLoad(
+                                self->ctx.reluWeightL1[self->ctx.reluWeight1L1offset],
+                                self->ctx.reluWeight1GM, self->ctx.singleCoreCo, 0);
+                        }
+                    }
                 }
             }
         }
@@ -244,6 +273,9 @@ struct ConvPostProcess {
                 if (self->ctx.convTiling->fixpParamsFullLoadFlag && self->ctx.enableVectorQuant) {
                     self->ctx.queueScaleL1.FreeTensor(self->ctx.scaleL1);
                 }
+            }
+            if (self->ctx.convTiling->fixpParamsFullLoadFlag && self->ctx.enableVectorRelu) {
+                self->ctx.queueReluWeightL1.FreeTensor(self->ctx.reluWeightL1);
             }
 
             self->ctx.isFirstIterate = true;
@@ -359,6 +391,7 @@ struct End {
             if constexpr (!Intf::isDeQuantFlag) {
                 self->ctx.queueBiasL1.FreeAllEvent();
                 self->ctx.queueScaleL1.FreeAllEvent();
+                self->ctx.queueReluWeightL1.FreeAllEvent();
                 self->ctx.queueBiasBT.FreeAllEvent();
             }
 
@@ -446,20 +479,35 @@ __aicore__ inline void InitBuffer(Intf *self)
     }
 
     if constexpr (Intf::isExtendConv2d) {
-        uint64_t scaleL1SpaceSize = 0;
-        uint64_t scale0L1Size = self->ctx.convTiling->fixpParamsFullLoadFlag ? AlignB(
-            self->ctx.singleCoreCo * Intf::sizeOfScale, BLOCK_L0_N * Intf::sizeOfScale) :
-            self->ctx.convTiling->nL0 * Intf::sizeOfScale;
-        if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
-            scaleL1SpaceSize += scale0L1Size;
-        }
-        if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
-            self->ctx.scale1L1offset = scaleL1SpaceSize / Intf::sizeOfScale;
-            scaleL1SpaceSize += scale0L1Size;
-        }
         if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
             self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            uint64_t scaleL1SpaceSize = 0;
+            uint64_t scale0L1Size = self->ctx.convTiling->fixpParamsFullLoadFlag ? AlignB(
+                self->ctx.singleCoreCo * Intf::sizeOfScale, BLOCK_L0_N * Intf::sizeOfScale) :
+                self->ctx.convTiling->nL0 * Intf::sizeOfScale;
+            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                scaleL1SpaceSize += scale0L1Size;
+            }
+            if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                self->ctx.scale1L1offset = scaleL1SpaceSize / Intf::sizeOfScale;
+                scaleL1SpaceSize += scale0L1Size;
+            }
             self->ctx.pipe.InitBuffer(self->ctx.queueScaleL1, 1, AlignB(scaleL1SpaceSize, C0_SIZE));
+        }
+        if (self->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ||
+            self->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+            uint32_t reluWeightL1SpaceSize = 0;
+            uint32_t reluWeight0L1Size = self->ctx.convTiling->fixpParamsFullLoadFlag ? AlignB(
+                self->ctx.singleCoreCo * Intf::sizeOfReluWeight, BLOCK_L0_N * Intf::sizeOfReluWeight) :
+                self->ctx.convTiling->nL0 * Intf::sizeOfReluWeight;
+            if (self->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                reluWeightL1SpaceSize += reluWeight0L1Size;
+            }
+            if (self->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                self->ctx.reluWeight1L1offset = reluWeightL1SpaceSize / Intf::sizeOfReluWeight;
+                reluWeightL1SpaceSize += reluWeight0L1Size;
+            }
+            self->ctx.pipe.InitBuffer(self->ctx.queueReluWeightL1, 1, AlignB(reluWeightL1SpaceSize, C0_SIZE));
         }
     } else if constexpr (Intf::isQuantScene) {
         if (self->ctx.convTiling->hasScale != 0) {
