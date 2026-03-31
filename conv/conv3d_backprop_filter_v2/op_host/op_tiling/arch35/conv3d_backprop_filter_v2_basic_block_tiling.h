@@ -81,15 +81,15 @@ struct BasicBlockTilingParamsArch35 {
     uint32_t dbL1B = 1;
     uint32_t dbL0C = 1;
     uint32_t iterateOrder = 0;
-    uint32_t coreBindDirection = 1;
+    uint32_t coreBindDirection;
     uint32_t streamkType = 1;
     uint32_t coreStreamK = 1;
     int32_t splitWo = 512;
     int32_t splitWi = 1;
     int32_t tailWo = 0;
     int32_t tailWi = 0;
-    uint32_t groupEnlarge = 0;
-    uint32_t isSplitKernelHW = 0;
+    bool groupEnlarge = false;
+    bool isSplitKernelHW = false;
 };
 
 struct MatMulInfoArch35 {
