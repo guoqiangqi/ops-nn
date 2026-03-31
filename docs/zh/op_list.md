@@ -77,12 +77,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/erfinv/README.md">erfinv</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>高斯误差函数erf的反函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -247,12 +247,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/hard_swish_grad/README.md">hard_swish_grad</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>分段线性激活函数HardSwish的梯度函数<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -337,12 +337,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/mish/README.md">mish</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>一个自正则化的非单调神经网络激活函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -356,13 +356,13 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu/README.md">prelu</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu/README.md">p_relu</a></td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>一种激活函数，当Tensor中value大于0，取该value，小于0时取权重与value的乘积。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -612,7 +612,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>Swish激活函数的反向传播，用于计算Swish激活函数的梯度。</a>。</td>
+    <td>Swish激活函数的反向传播，用于计算Swish激活函数的梯度。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1692,7 +1692,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>算子功能：根据indices在给定变量内，将updates应用于变量的单个值或切片。</a>。</td>
+    <td>算子功能：根据indices在给定变量内，将updates应用于变量的单个值或切片。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -2717,32 +2717,32 @@
   <tr>
     <td>norm</td>
     <td><a href="../../norm/sync_batch_norm_backward_elemt/README.md">sync_batch_norm_backward_elemt</a></td>
-    <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>SyncBatchNormBackwardElemt算子用于计算输入张量的元素级梯度，以便在反向传播过程中更新模型参数。</td>
   </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/sync_batch_norm_backward_reduce/README.md">sync_batch_norm_backward_reduce</a></td>
-    <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>SyncBatchNormBackwardReduce用于反向传播过程中计算BatchNorm操作的所需的权重梯度gradWeight和中间量sumDyXmu。</td>
   </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/sync_batch_norm_gather_stats/README.md">sync_batch_norm_gather_stats</a></td>
-    <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>SyncBatchNormGatherStats算子用于收集所有device的均值和方差，更新全局的均值和方差。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2753,6 +2753,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/sync_bn_training_update/README.md">sync_bn_training_update</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>SyncBNTrainingUpdate算子用于更新在BatchNormTraining过程中的全局的均值。</td>
   </tr>
   <tr>
     <td>optim</td>
@@ -2853,6 +2863,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在指定三维输出shape信息的情况下，完成输入张量的3D自适应平均池化计算。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/adaptive_avg_pool2d/README.md">adaptive_avg_pool2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>在指定二维输出shape信息的情况下，完成输入张量的2D自适应平均池化计算。</td>
   </tr>
   <tr>
     <td>pooling</td>
@@ -3093,6 +3113,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>根据传入的分组索引的起始值，对传入的数据进行分组的float8的动态量化。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/dynamic_block_mx_quant/README.md">dynamic_block_mx_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入变量，以数据块（32*32）为基本块进行MX量化转换为目的数据类型。</td>
   </tr>
   <tr>
     <td>quant</td>
