@@ -205,11 +205,6 @@ ge::graphStatus AdaptiveSlidingWindowTiling::DoOpTiling()
         OP_LOGE(inputParams_.opName, "DoOpTiling fail");
         return ge::GRAPH_FAILED;
     }
-    LoadBalanceDataReset();
-    if (!OptimizeEdgeBasicBlock()) {
-        OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock fail");
-        return ge::GRAPH_FAILED;
-    }
     CalL1Tiling();
     if (inputParams_.isPertoken) {
         CalcUbTiling();
@@ -324,6 +319,12 @@ bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
     adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
     adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
     adaptiveWin_.tailWinBlockCnt = adaptiveWin_.totalBlockCnt % aicoreParams_.aicNum;
+
+    LoadBalanceDataReset();
+    if (!OptimizeEdgeBasicBlock()) {
+        OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock fail");
+        return false;
+    }
     IsABFullLoad();
     if (isABFullLoad_) {
         adaptiveWin_.useTailWinLogic = false;
@@ -591,7 +592,8 @@ bool AdaptiveSlidingWindowTiling::IsMxBackwardTrans() const
 
 void AdaptiveSlidingWindowTiling::IsAFullLoad()
 {
-    if (inputParams_.batchA != 1UL || IsMxKOdd() || IsMxBackwardTrans() || isTilingOut_ || inputParams_.isPerBlock || inputParams_.cDtype == ge::DT_INT32) {
+    if (inputParams_.batchA != 1UL || IsMxKOdd() || IsMxBackwardTrans() || isTilingOut_ || inputParams_.isPerBlock ||
+        inputParams_.cDtype == ge::DT_INT32) {
         isAFullLoad_ = false;
         return;
     }
@@ -1013,32 +1015,31 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlock()
     auto& secSplitValid = adaptiveWin_.mTail >= adaptiveWin_.nTail ? nTile : mTile;
     uint64_t tileMax = aicoreParams_.aicNum / adaptiveWin_.tailWinBlockCnt;
     uint64_t baseMAlignNum =
-        inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
+        inputParams_.transA ?
+            GetShapeWithDataType(inputParams_.isPerBlock ? L2_ALIGN_SIZE : L1_ALIGN_SIZE, inputParams_.aDtype) :
+            CUBE_BLOCK;
     uint64_t baseNAlignNum =
-        !inputParams_.transB ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype) : CUBE_BLOCK;
+        !inputParams_.transB ?
+            GetShapeWithDataType(inputParams_.isPerBlock ? L2_ALIGN_SIZE : L1_ALIGN_SIZE, inputParams_.bDtype) :
+            CUBE_BLOCK;
     uint64_t mTileMax =
         std::min(tileMax, MathUtil::CeilDivision(std::min(inputParams_.mSize, adaptiveWin_.baseM), baseMAlignNum));
     uint64_t nTileMax =
         std::min(tileMax, MathUtil::CeilDivision(std::min(inputParams_.nSize, adaptiveWin_.baseN), baseNAlignNum));
     uint64_t preSplitMax = adaptiveWin_.mTail >= adaptiveWin_.nTail ? mTileMax : nTileMax;
     uint64_t secSplitMax = adaptiveWin_.mTail >= adaptiveWin_.nTail ? nTileMax : mTileMax;
-    if (inputParams_.isPerBlock) {
-        while ((CalUsedCoreNum(preSplit + 1, secSplit) <= aicoreParams_.aicNum && preSplit < preSplitMax) ||
-               (CalUsedCoreNum(preSplit, secSplit + 1) <= aicoreParams_.aicNum && secSplit < secSplitMax)) {
-            preSplitValid = CalUsedCoreNum(preSplit + 1, secSplit) <= aicoreParams_.aicNum && preSplit < preSplitMax ?
-                                ++preSplit :
-                                preSplitValid;
-            secSplitValid = CalUsedCoreNum(preSplit, secSplit + 1) <= aicoreParams_.aicNum && secSplit < secSplitMax ?
-                                ++secSplit :
-                                secSplitValid;
+    while ((preSplit < preSplitMax && CalUsedCoreNum(preSplit + 1UL, secSplit) <= aicoreParams_.aicNum) ||
+           (secSplit < secSplitMax && CalUsedCoreNum(preSplit, secSplit + 1UL) <= aicoreParams_.aicNum)) {
+        if (preSplit < preSplitMax && CalUsedCoreNum(preSplit + 1UL, secSplit) <= aicoreParams_.aicNum) {
+            ++preSplit;
+            if (inputParams_.isPerBlock || !IsInValidWeighNzTailSplit(preSplit, true)) {
+                preSplitValid = preSplit;
+            }
         }
-    } else {
-        while (CalUsedCoreNum(preSplit + 1, secSplit) <= aicoreParams_.aicNum) {
-            preSplit += 1UL;
-            preSplitValid = !IsInValidWeighNzTailSplit(preSplit, true) ? preSplit : preSplitValid;
-            if (CalUsedCoreNum(preSplit, secSplit + 1) <= aicoreParams_.aicNum) {
-                secSplit += 1UL;
-                secSplitValid = !IsInValidWeighNzTailSplit(secSplit, false) ? secSplit : secSplitValid;
+        if (secSplit < secSplitMax && CalUsedCoreNum(preSplit, secSplit + 1UL) <= aicoreParams_.aicNum) {
+            ++secSplit;
+            if (inputParams_.isPerBlock || !IsInValidWeighNzTailSplit(secSplit, false)) {
+                secSplitValid = secSplit;
             }
         }
     }
@@ -1051,10 +1052,9 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad()
     adaptiveWin_.mTailTile = 1UL;
     uint64_t nTile = 1UL;
     uint64_t nTileValid = 1UL;
-    constexpr uint64_t MIN_BASEN_PER_TILE = 16UL; // 尾窗口切分后N方向不少于16
     if (adaptiveWin_.tailWinBlockCnt != 0UL) {
         while (CalUsedCoreNum(adaptiveWin_.mTailTile, (nTile + 1UL)) <= aicoreParams_.aicNum &&
-               adaptiveWin_.baseN / (nTile + 1UL) >= MIN_BASEN_PER_TILE) {
+               adaptiveWin_.baseN / (nTile + 1UL) >= CUBE_BLOCK) {
             nTile += 1UL;
             if (IsInValidWeighNzTailSplit(nTile, true)) {
                 continue;
@@ -1187,7 +1187,7 @@ the divisor is zero: WINDOW_LEN %% nCnt.",
 
 bool AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
 {
-    if (compileInfo_.supportMmadS8S4 || isAFullLoad_ || (inputParams_.transA && !inputParams_.transB) ||
+    if (compileInfo_.supportMmadS8S4 || (inputParams_.transA && !inputParams_.transB) ||
         (inputParams_.isPerBlock && inputParams_.groupSizeM != 1UL)) {
         return true;
     }
@@ -1217,6 +1217,22 @@ bool AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
         if (!GetOuterNAxisTailCnt(adaptiveWin_.nBaseTailSplitCnt, adaptiveWin_.nTailMain)) {
             return false;
         };
+    }
+    if (adaptiveWin_.mBaseTailSplitCnt > 1UL && adaptiveWin_.mBaseTailSplitCnt == adaptiveWin_.mBlockCnt) {
+        OP_TILING_CHECK(adaptiveWin_.mTailMain == 0UL,
+                        CUBE_INNER_ERR_REPORT(
+                        inputParams_.opName,
+                        "mTailMain must be greater than 0 when mBaseTailSplitCnt is greater than 1.",),
+                        return false);
+        adaptiveWin_.baseM = adaptiveWin_.mTailMain;
+    }
+    if (adaptiveWin_.nBaseTailSplitCnt > 1UL && adaptiveWin_.nBaseTailSplitCnt == adaptiveWin_.nBlockCnt) {
+        OP_TILING_CHECK(adaptiveWin_.nTailMain == 0UL,
+                        CUBE_INNER_ERR_REPORT(
+                        inputParams_.opName,
+                        "nTailMain must be greater than 0 when nBaseTailSplitCnt is greater than 1."),
+                        return false);
+        adaptiveWin_.baseN = adaptiveWin_.nTailMain;
     }
     return true;
 }

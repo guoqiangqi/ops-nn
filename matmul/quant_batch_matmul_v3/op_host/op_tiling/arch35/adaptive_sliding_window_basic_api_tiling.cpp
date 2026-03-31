@@ -114,11 +114,6 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
         OP_LOGE(inputParams_.opName, "DoOpTiling fail");
         return ge::GRAPH_FAILED;
     }
-    AdaptiveSlidingWindowTiling::LoadBalanceDataReset();
-    if (!AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()) {
-        OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock fail");
-        return ge::GRAPH_FAILED;
-    }
     AdaptiveSlidingWindowTiling::SetBf16Compat();
     AdaptiveSlidingWindowTiling::CalL1Tiling();
     if (inputParams_.isPertoken) {
@@ -276,6 +271,12 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
     adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
     adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.totalBlockCnt) % aicoreParams_.aicNum;
+
+    AdaptiveSlidingWindowTiling::LoadBalanceDataReset();
+    if (!AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()) {
+        OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock fail");
+        return false;
+    }
     IsAFullLoad();
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
@@ -293,8 +294,13 @@ void AdaptiveSlidingWindowBasicAPITiling::IsAFullLoad()
         isAFullLoad_ = false;
         return;
     }
-    uint64_t singleCoreASize =
-        GetSizeWithDataType(static_cast<uint64_t>(adaptiveWin_.baseM) * inputParams_.kSize, inputParams_.aDtype);
+    uint64_t tmpAlignKSize =
+        inputParams_.transA ?
+            ops::CeilAlign(inputParams_.kSize, CUBE_BLOCK) :
+            ops::CeilAlign(inputParams_.kSize, GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype));
+    tmpAlignKSize = inputParams_.isMxPerGroup ? ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE) : tmpAlignKSize;
+    
+    uint64_t singleCoreASize = GetSizeWithDataType(adaptiveWin_.baseM * tmpAlignKSize, inputParams_.aDtype);
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
