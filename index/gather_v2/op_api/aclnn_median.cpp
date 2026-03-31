@@ -33,6 +33,7 @@
 #include "opdev/common_types.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
+#include "op_api/aclnn_util.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
@@ -48,18 +49,20 @@ extern "C" {
 #endif
 
 static const int32_t MAX_INT32 = 2147483647;
+static const int32_t MIN_INT32 = -2147483648;
+static const int64_t MIN_INT64 = -9223372036854775807LL - 1;
 static const int32_t MAX_CONVERT_NUM = 16777216;
 static constexpr size_t DIM_ZERO = 0;
 static const int64_t SMALLSORTLIMIT = 16;
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_910B = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_INT_AND_BF16 = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_UINT8,
   op::DataType::DT_INT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64};
 
 static const std::initializer_list<op::DataType> FLOAT_DTYPE_LIST_910B = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_910 = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_INT = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
   op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64};
 
@@ -67,16 +70,16 @@ static const std::initializer_list<op::DataType> FLOAT_DTYPE_LIST_910 = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-      GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
-    return DTYPE_SUPPORT_LIST_910B;
+  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
+      Ops::NN::AclnnUtil::IsRegbase()) {
+    return DTYPE_SUPPORT_LIST_WITH_INT_AND_BF16;
   }
-  return DTYPE_SUPPORT_LIST_910;
+  return DTYPE_SUPPORT_LIST_WITH_INT;
 }
 
 static inline const std::initializer_list<op::DataType>& GetFloatList() {
-  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-      GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
+      Ops::NN::AclnnUtil::IsRegbase()) {
     return FLOAT_DTYPE_LIST_910B;
   }
   return FLOAT_DTYPE_LIST_910;
@@ -335,20 +338,20 @@ static const aclTensor *GetFirstNanIndices(const aclTensor *sortValues, const ac
                                            aclOpExecutor *executor) {
   // nan的Equal结果是false，非nan的Equal结果是true
   auto equalTensor = l0op::Equal(sortValues, sortValues, executor);
-  OP_CHECK(equalTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Equal return nullptr."), nullptr);
+  OP_CHECK(equalTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Equal return nullptr."), return nullptr);
 
   auto endIndices= sortValues->GetViewShape().GetDim(dim) - 1;
   const aclTensor *endTensor = executor->ConvertToTensor(executor->AllocScalar(endIndices), sortIndices->GetDataType());
-  OP_CHECK(endTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), nullptr);
+  OP_CHECK(endTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), return nullptr);
 
   auto maskedFillTensor = l0op::MaskedFill(sortIndices, equalTensor, endTensor, executor);
-  OP_CHECK(maskedFillTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MaskedFill return nullptr."), nullptr);
+  OP_CHECK(maskedFillTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MaskedFill return nullptr."), return nullptr);
 
   int64_t appendDim[1] = {dim};
   auto dimArray = executor->AllocIntArray(appendDim, 1);
-  OP_CHECK(dimArray != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray return nullptr."), nullptr);
+  OP_CHECK(dimArray != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray return nullptr."), return nullptr);
   auto reduceMinTensor = l0op::ReduceMin(maskedFillTensor, dimArray, true, executor);
-  OP_CHECK(reduceMinTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ReduceMin return nullptr."), nullptr);
+  OP_CHECK(reduceMinTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ReduceMin return nullptr."), return nullptr);
 
   return reduceMinTensor;
 }
@@ -416,6 +419,39 @@ static std::tuple<const aclTensor*, const aclTensor*> GetMedianSortResult(const 
   return std::tie(lastValueResult, lastIndicesResult);
 }
 
+static aclnnStatus DealMedianEmptyTensor(const aclTensor *self, aclTensor *out, aclOpExecutor *executor) {
+  OP_LOGI("start DealMedianEmptyTensor.");
+  auto outShape = out->GetViewShape();
+  op::FVector<int64_t, op::MAX_DIM_NUM> fillDims = op::ToShapeVector(outShape);
+  auto shapes = executor->AllocIntArray(fillDims.data(), outShape.GetDimNum());
+  const aclTensor *dimTensor = executor->ConvertToTensor(shapes, op::DataType::DT_INT64);
+
+  const aclScalar *valueScalar;
+  if (self->GetDataType() == op::DataType::DT_INT64) {
+    valueScalar = executor->AllocScalar(MIN_INT64);
+  } else if (self->GetDataType() == op::DataType::DT_INT32) {
+    valueScalar = executor->AllocScalar(MIN_INT32);
+  } else if (self->GetDataType() == op::DataType::DT_FLOAT || self->GetDataType() == op::DataType::DT_FLOAT16 || self->GetDataType() == op::DataType::DT_BF16) {
+    valueScalar = executor->AllocScalar(NAN);
+  } else {
+    valueScalar = executor->AllocScalar(0);
+  }
+  
+  const aclTensor *valueTensor = executor->ConvertToTensor(valueScalar, out->GetDataType());
+  auto fillTensor = l0op::Fill(dimTensor, valueTensor, shapes, executor);
+  CHECK_RET(fillTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto dstCopyResult = l0op::ViewCopy(fillTensor, out, executor);
+  CHECK_RET(dstCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  return ACLNN_SUCCESS;
+}
+
+static void CheckFormat(const aclTensor* self) {
+    ge::Format selfStorageFormat = self->GetStorageFormat();
+    if (selfStorageFormat == ge::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGW("aclnnMedian/aclnnMedianDim doesn't support format NZ.");
+    }
+}
+
 aclnnStatus aclnnMedianGetWorkspaceSize(const aclTensor *self, aclTensor *valuesOut, uint64_t *workspaceSize,
                                         aclOpExecutor **executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
@@ -430,9 +466,19 @@ aclnnStatus aclnnMedianGetWorkspaceSize(const aclTensor *self, aclTensor *values
   auto ret = CheckParams(self, valuesOut);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+  // 检查格式
+  CheckFormat(self);
+
   // 空Tensor处理
-  if (self->IsEmpty() || valuesOut->IsEmpty()) {
+  if (valuesOut->IsEmpty()) {
     *workspaceSize = 0;
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+  }
+  if (self->IsEmpty()) {
+    ret = DealMedianEmptyTensor(self, valuesOut, uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
   }
@@ -510,6 +556,9 @@ aclnnStatus aclnnMedianDimGetWorkspaceSize(const aclTensor *self, int64_t dim, b
   auto ret = CheckParamsDim(self, dim, keepDim, valuesOut, indicesOut);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+  // 检查格式
+  CheckFormat(self);
+
   // 空Tensor处理
   if (self->IsEmpty() || valuesOut->IsEmpty() || indicesOut->IsEmpty()) {
     *workspaceSize = 0;
@@ -530,7 +579,7 @@ aclnnStatus aclnnMedianDimGetWorkspaceSize(const aclTensor *self, int64_t dim, b
   int64_t sortDimSize = self->GetViewShape().GetDim(static_cast<size_t>(realDim));
   const aclTensor *lastValueResult = nullptr;
   const aclTensor *lastIndicesResult = nullptr;
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && dimSize > 1 &&
+  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002 && dimSize > 1 &&
       self->GetDataType() == op::DataType::DT_FLOAT && sortDimSize <= SMALLSORTLIMIT) {
     // small rank dim
     // Transpose
@@ -632,7 +681,7 @@ static int64_t GetTensorSize(const aclTensor *self) {
 static const aclTensor *GetNanMedianDimIndexTensor(const aclTensor *selfReshape, int64_t dim, aclOpExecutor *executor) {
   // nan的Equal结果是false，非nan的Equal结果是true
   auto selfEqualTensor = l0op::Equal(selfReshape, selfReshape, executor);
-  OP_CHECK(selfEqualTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Equal return nullptr."), nullptr);
+  OP_CHECK(selfEqualTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Equal return nullptr."), return nullptr);
 
   auto dimSize = selfReshape->GetStorageShape().GetDim(dim);
 
@@ -646,39 +695,39 @@ static const aclTensor *GetNanMedianDimIndexTensor(const aclTensor *selfReshape,
   } else {
     equalCasted = l0op::Cast(selfEqualTensor, op::DataType::DT_INT32, executor);
   }
-  OP_CHECK(equalCasted != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Cast return nullptr."), nullptr);
+  OP_CHECK(equalCasted != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Cast return nullptr."), return nullptr);
 
   // 通过l0算子ReduceSumOp求非nan元素的个数
   const int64_t reduceDim[] = {dim};
   auto reduceDimArray = executor->AllocIntArray(reduceDim, 1);
   auto reduceSumTensor = l0op::ReduceSumOp(equalCasted, reduceDimArray, true, executor);
-  OP_CHECK(reduceSumTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "reducesumop return nullptr."), nullptr);
+  OP_CHECK(reduceSumTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "reducesumop return nullptr."), return nullptr);
 
   // 减1
   auto one = 1;
   const aclTensor *oneTensor = executor->ConvertToTensor(&one, 1, dtype);
-  OP_CHECK(oneTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), nullptr);
+  OP_CHECK(oneTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), return nullptr);
 
   auto subOneTensor = l0op::Sub(reduceSumTensor, oneTensor, executor);
-  OP_CHECK(subOneTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Sub return nullptr."), nullptr);
+  OP_CHECK(subOneTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Sub return nullptr."), return nullptr);
   // 调用l0算子将减1的结果除以2
   const aclTensor* resultTensor = nullptr;
   if (dimSize >= MAX_CONVERT_NUM) {
     int64_t rightShiftisor = 1;
     const aclTensor *otherTensor = executor->ConvertToTensor(&rightShiftisor, 1, dtype);
-    OP_CHECK(otherTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), nullptr);
+    OP_CHECK(otherTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), return nullptr);
 
     // 调用l0算子rightShift计算中位数索引
     resultTensor = l0op::RightShift(subOneTensor, otherTensor, executor);
-    OP_CHECK(resultTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "rightShift return nullptr."), nullptr);
+    OP_CHECK(resultTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "rightShift return nullptr."), return nullptr);
   } else {
     int64_t Divisor = 2;
     const aclTensor *otherTensor = executor->ConvertToTensor(&Divisor, 1, dtype);
-    OP_CHECK(otherTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), nullptr);
+    OP_CHECK(otherTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor return nullptr."), return nullptr);
 
     // 调用l0算子rightShift计算中位数索引
     resultTensor = l0op::Div(subOneTensor, otherTensor, executor);
-    OP_CHECK(resultTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Div return nullptr."), nullptr);
+    OP_CHECK(resultTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Div return nullptr."), return nullptr);
   }
 
   return resultTensor;

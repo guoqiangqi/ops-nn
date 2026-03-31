@@ -13,7 +13,6 @@
 | <term>Atlas 推理系列产品</term>                             |    √     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
 
-
 ## 功能说明
 
 - 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNorm算子将RmsNorm前的Add算子融合起来，减少搬入搬出操作。
@@ -52,7 +51,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
 
 ## aclnnInplaceAddRmsNormGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -77,7 +76,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x1Ref</td>
+      <td>x1Ref（aclTensor*）</td>
       <td>输入/输出</td>
       <td>表示用于Add计算的第一个输入和归一化后的最终输出结果。分别对应公式中的`x1Ref`和`RmsNorm(x)`。</td>
       <td>不支持空Tensor。</td>
@@ -87,7 +86,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>×</td>
     </tr>
     <tr>
-      <td>x2Ref</td>
+      <td>x2Ref（aclTensor*）</td>
       <td>输入/输出</td>
       <td>表示用于Add计算的第二个输入和Add计算的结果。分别对应公式中的`x2Ref`和`x`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape需要与`x1Ref`保持一致。</li></ul></td>
@@ -97,7 +96,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>×</td>
     </tr>
     <tr>
-      <td>gamma</td>
+      <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示RmsNorm的缩放因子（权重）。对应公式中的`gamma`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape需要与`x1Ref`后几维保持一致，后几维为`x1Ref`需要norm的维度。</li></ul></td>
@@ -107,17 +106,17 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>×</td>
     </tr>
     <tr>
-      <td>epsilon</td>
+      <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
       <td>建议值为1e-6。</td>
-      <td>DOUBLE</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>rstdOut</td>
+      <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差。对应公式中的`Rms(x)`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape与`x1Ref`前几维保持一致，前几维表示不需要norm的维度。rstdOut shape与x1Ref shape，gamma shape关系举例：若x1Ref shape:(2，3，4，8)，gamma shape:(8)，rstdOut shape(2，3，4，1)；若x1Ref shape:(2，3，4，8)，gamma shape:(4，8)，rstdOut shape(2，3，1，1)。</li></ul></td>
@@ -127,7 +126,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>×</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -137,7 +136,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -153,7 +152,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     - 参数`x1Ref`、`x2Ref`、`gamma`的数据类型不支持BFLOAT16。
     - 参数`rstdOut`在当前产品使用场景下无效。
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -186,7 +185,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
 
 ## aclnnInplaceAddRmsNorm
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -223,7 +222,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)）
 

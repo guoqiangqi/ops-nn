@@ -12,11 +12,10 @@
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品 </term>    |     √    |
 |  <term>Atlas 训练系列产品</term>    |     √    |
-|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
-- 接口功能：完成[aclnnGlu](../../sigmoid/docs/aclnnGlu.md)的反向。
+- 接口功能：完成[aclnnGlu](../../glu/docs/aclnnGlu.md)的反向。
 - 计算公式：
 
   $$
@@ -27,8 +26,8 @@
 
   假设输出的GLUGrad有两部分组成：out=[a_grad, b_grad]，则：
   sig_b = sigmoid(b)
-  **a_grad** = y_grad * sig_b
-  **b_grad** = a_grad * (a - a * sig_b)
+  **a_grad**=y_grad*sig_b
+  **b_grad**=a_grad*(a-a*sig_b)
   其中：y_grad为gradOut，a表示的是输入张量根据指定dim进行均分后的前部分张量，b表示后半部分张量。
 
 ## 函数原型
@@ -58,13 +57,13 @@ aclnnStatus aclnnGluBackward(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1410px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 260px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -80,7 +79,7 @@ aclnnStatus aclnnGluBackward(
     </tr></thead>
   <tbody>
     <tr>
-      <td>gradOut</td>
+      <td>gradOut（aclTensor*）</td>
       <td>输入</td>
       <td>表示梯度更新系数，公式中的y_grad。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型必须与self的数据类型一致，shape为$(*_1,M,*_2)$其中$*$表示self中对应维度，$M = N /2$。</li></ul></td>
@@ -90,7 +89,7 @@ aclnnStatus aclnnGluBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>待进行GluBackward计算的入参。</td>
       <td>tensor的维度必须大于0，且shape必须在入参dim对应的维度上可以整除2，shape表示为$(*_1,N,*_2)$其中$*$表示任何数量的附加维，$N$表示dim指定的维度大小。</td>
@@ -100,17 +99,17 @@ aclnnStatus aclnnGluBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>dim</td>
+      <td>dim（int64_t）</td>
       <td>输入</td>
       <td>表示要拆分输入self的维度。</td>
       <td>取值范围[-self.dim，self.dim-1]。</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
      <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算出参。</td>
       <td>数据类型和shape必须与self的一致。</td>
@@ -120,7 +119,7 @@ aclnnStatus aclnnGluBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -130,7 +129,7 @@ aclnnStatus aclnnGluBackward(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>

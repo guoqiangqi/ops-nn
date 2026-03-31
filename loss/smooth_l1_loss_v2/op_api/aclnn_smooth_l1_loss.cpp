@@ -132,8 +132,15 @@ static bool CheckShape(const aclTensor* self,const aclTensor* target, int64_t re
   return true;
 }
 
+static inline bool CheckBeta(float beta)
+{
+    OP_CHECK(beta >= 0,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "beta should be greater than or equal to 0"),
+             return false);
+    return true;
+}
 static aclnnStatus CheckParams(const aclTensor *self, const aclTensor *target, 
-                               int64_t reduction, aclTensor *result) {
+                               int64_t reduction, float beta, aclTensor *result) {
   // 1. 检查参数是否为空指针
   CHECK_RET(CheckNotNullTensor(self, target, result), ACLNN_ERR_PARAM_NULLPTR);
 
@@ -154,16 +161,15 @@ static aclnnStatus CheckParams(const aclTensor *self, const aclTensor *target,
   // 6. 检查tensor的format是否合理，nz添加warning打印
   CheckFormat(self);
 
+  // 7. 检查beta
+    CHECK_RET(CheckBeta(beta), ACLNN_ERR_PARAM_INVALID);
+
   return ACLNN_SUCCESS;
 }
 
 static const aclTensor *InputPreProcess(const aclTensor *input, int64_t reduction,
                                         op::DataType promoteType, aclOpExecutor *executor) {
-  auto inputContiguous = l0op::Contiguous(input, executor);
-  OP_CHECK(inputContiguous != nullptr,
-           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Contiguous return nullptr."), return nullptr);
-
-  auto inputCast = l0op::Cast(inputContiguous, promoteType, executor);
+  auto inputCast = l0op::Cast(input, promoteType, executor);
   OP_CHECK(inputCast != nullptr,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The cast return nullptr."), return nullptr);
 
@@ -248,7 +254,7 @@ aclnnStatus aclnnSmoothL1LossGetWorkspaceSize(const aclTensor *self, const aclTe
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
   // 固定写法，参数检查
-  auto ret = CheckParams(self, target, reduction, result);
+  auto ret = CheckParams(self, target, reduction, beta, result);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
   // SmoothL1Loss算子的空tensor在kernel中支持，对标竞品根据算子实际情况补充
@@ -260,15 +266,20 @@ aclnnStatus aclnnSmoothL1LossGetWorkspaceSize(const aclTensor *self, const aclTe
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
   }
-  ret = CheckShapeBroadcast(&self, &target, uniqueExecutor.get());
+  auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+  CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  auto targetContiguous = l0op::Contiguous(target, uniqueExecutor.get());
+  CHECK_RET(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  ret = CheckShapeBroadcast(&selfContiguous, &targetContiguous, uniqueExecutor.get());
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
   auto promoteType = op::PromoteType(self->GetDataType(), target->GetDataType());
-  auto selfpost = InputPreProcess(self, reduction, promoteType, uniqueExecutor.get());
+  auto selfpost = InputPreProcess(selfContiguous, reduction, promoteType, uniqueExecutor.get());
   OP_CHECK(selfpost != nullptr,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The self with InputPreProcess return nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
 
-  auto targetpost = InputPreProcess(target, reduction, promoteType, uniqueExecutor.get());
+  auto targetpost = InputPreProcess(targetContiguous, reduction, promoteType, uniqueExecutor.get());
   OP_CHECK(targetpost != nullptr,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The target with InputPreProcess return nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);

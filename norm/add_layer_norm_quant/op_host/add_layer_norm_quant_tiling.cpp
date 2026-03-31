@@ -13,7 +13,7 @@
  * \brief
  */
 #include <vector>
-#include "tiling_base/tiling_util.h"
+#include "op_host/tiling_util.h"
 #include "add_layer_norm_quant_tiling.h"
 
 namespace optiling {
@@ -86,9 +86,9 @@ static ge::graphStatus CanUseRegbase(gert::TilingContext* context, bool& useRegb
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        auto npuArch = ascendcPlatform.GetCurNpuArch();
+        auto npuArchType = ascendcPlatform.GetCurNpuArch();
         useRegbase = (IsRegbaseSocVersion(context) ||
-                      npuArch == NpuArch::DAV_5102);
+                      npuArchType == NpuArch::DAV_5102);
     } else {
         auto compileInfo = reinterpret_cast<const AddLayerNormQuantCompileInfo*>(context->GetCompileInfo());
         OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
@@ -143,13 +143,6 @@ inline TILING_TYPE AddLayerNormQuantTilingImpl(
     int64_t biasNum = biasType == BIAS_TYPE::BROADCAST_BIAS ? 1 : 0;
     auto numColAligned = (numCol + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
 
-    uint64_t tmpUbSize = 3 * numColAligned * bufferNum * dtSize + 2 * numColAligned * sizeof(float) +
-                         biasNum * numColAligned * dtSize + ROW_FACTOR * sizeof(float) * 4 + 32 + UB_RESERVED_BYTE;
-    if (firstdimPerCore == 1 && tmpUbSize < maxUbSize) {
-        rowPerTime = 1;
-        colPerTime = numCol;
-        return TILING_TYPE::SINGLE_ROW;
-    }
     // try Normal case:
     float avaUb = static_cast<float>(static_cast<float>(maxUbSize) - 1024);
     float liveTensorFactor = static_cast<float>(14 * numColAligned + 6 * numColAligned + 8 + 32 + 256 + 4);
@@ -159,6 +152,16 @@ inline TILING_TYPE AddLayerNormQuantTilingImpl(
         colPerTime = numCol;
         return TILING_TYPE::NORMAL;
     }
+
+    // try Single case:
+    uint64_t tmpUbSize = 3 * numColAligned * bufferNum * dtSize + 2 * numColAligned * sizeof(float) +
+                         biasNum * numColAligned * dtSize + ROW_FACTOR * sizeof(float) * 4 + 32 + UB_RESERVED_BYTE;
+    if (tmpUbSize < maxUbSize) {
+        rowPerTime = 1;
+        colPerTime = numCol;
+        return TILING_TYPE::SINGLE_ROW;
+    }
+
     // try Silce case
     int64_t numPerBlock = 1;
     if (dtSize > 0) {
@@ -535,10 +538,15 @@ inline ge::graphStatus GenSimplifiedKey4AddLayerNormQuant(gert::TilingContext* c
     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X1_IDX));
     int32_t x1Dtype = static_cast<int32_t>(context->GetInputDesc(X1_IDX)->GetDataType());
 
+    int32_t biasDtype = -1;
     int32_t scale1Dtype = -1;
     int32_t scale2Dtype = -1;
     int32_t offset1Dtype = -1;
     int32_t offset2Dtype = -1;
+    OP_CHECK_IF(
+ 	    context->GetOptionalInputDesc(BIAS_IDX) != nullptr,
+ 	    OP_LOGW(context, "Optional input bias exist"),
+ 	    biasDtype = static_cast<int32_t>(context->GetOptionalInputDesc(BIAS_IDX)->GetDataType()));
     OP_CHECK_IF(
         context->GetOptionalInputDesc(SCALE1_IDX) != nullptr,
         OP_LOGW(context, "Optional input scale1 exist"),
@@ -567,7 +575,7 @@ inline ge::graphStatus GenSimplifiedKey4AddLayerNormQuant(gert::TilingContext* c
         .append("/")
         .append(std::to_string(x1Dtype)) // beta
         .append("/")
-        .append(std::to_string(x1Dtype)) // bias
+        .append(std::to_string(biasDtype)) // bias
         .append("/")
         .append(std::to_string(scale1Dtype)) // scale1
         .append("/")

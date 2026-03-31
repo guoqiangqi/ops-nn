@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：计算张量列表x除以张量scalar。
@@ -52,7 +51,7 @@ aclnnStatus aclnnForeachDivScalar(
 
 ## aclnnForeachDivScalarGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
@@ -77,7 +76,7 @@ aclnnStatus aclnnForeachDivScalar(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示除法运算的第一个输入张量列表，对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
@@ -87,7 +86,7 @@ aclnnStatus aclnnForeachDivScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>scalar</td>
+      <td>scalar（aclTensor*）</td>
       <td>输入</td>
       <td>表示除法运算的第二个输入张量，对应公式中的`scalar`。</td>
       <td><ul><li>不支持空Tensor。</li><li>元素个数为1。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当`x`的数据类型为FLOAT32、FLOAT16时，数据类型与`x`的数据类型保持一致。</li><li>当`x`的数据类型为BFLOAT16时，数据类型支持FLOAT32。</li></ul></li></ul></td>
@@ -97,7 +96,7 @@ aclnnStatus aclnnForeachDivScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示张量x除以张量scalar的输出张量列表，对应公式中的`y`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
@@ -107,7 +106,7 @@ aclnnStatus aclnnForeachDivScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -117,7 +116,7 @@ aclnnStatus aclnnForeachDivScalar(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -129,7 +128,7 @@ aclnnStatus aclnnForeachDivScalar(
   </tbody>
   </table>
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -179,7 +178,7 @@ aclnnStatus aclnnForeachDivScalar(
 
 ## aclnnForeachDivScalar
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -216,7 +215,7 @@ aclnnStatus aclnnForeachDivScalar(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 

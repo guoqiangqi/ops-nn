@@ -38,19 +38,19 @@ public:
         const LayerNormV4TilingDataSingleRead* __restrict tilingData)
     {
         // load tiling data
-        blockDim = tilingData->blockDim;
         colSize = tilingData->colSize;
         rowSize = tilingData->rowSize;
+        numBlocks = tilingData->numBlocks;
         eps = tilingData->eps;
-        coefficient = tilingData->coefficient;
         rowAlign = tilingData->rowAlign;
         nRow = tilingData->nRow;
+        coefficient = tilingData->coefficient;
         tailNRow = tilingData->tailNRow;
-        loopCount = tilingData->loopCount;
         tailLoop = tilingData->tailLoop;
+        loopCount = tilingData->loopCount;
         tileLength = tilingData->tileLength;
-        blockLength = tilingData->blockLength;
         nullptrGamma = tilingData->nullptrGamma;
+        blockLength = tilingData->blockLength;
         nullptrBeta = tilingData->nullptrBeta;
 
         // calculate xGm and paramGm offset and size
@@ -67,7 +67,7 @@ public:
         // calculate xGm size
         if (GetBlockIdx() < tailLoop) {
             xGmSize = (loopCount + 1) * blockLength;
-        } else if (GetBlockIdx() < blockDim - 1) {
+        } else if (GetBlockIdx() < numBlocks - 1) {
             xGmSize = loopCount * blockLength;
         } else {
             xGmSize = loopCount * blockLength + tailNRow * rowSize;
@@ -81,7 +81,7 @@ public:
         // calculate paramGm size
         if (GetBlockIdx() < tailLoop) {
             paramGmSize = (loopCount + 1) * nRow;
-        } else if (GetBlockIdx() < blockDim - 1) {
+        } else if (GetBlockIdx() < numBlocks - 1) {
             paramGmSize = loopCount * nRow;
         } else {
             paramGmSize = loopCount * nRow + tailNRow;
@@ -116,7 +116,7 @@ public:
         }
 
         // do tail baisc block
-        if (tailNRow > 0 && GetBlockIdx() == (blockDim - 1)) {
+        if (tailNRow > 0 && GetBlockIdx() == (numBlocks - 1)) {
             uint32_t currentBlockOffset = Count * blockLength;
             uint32_t currentParamOffset = Count * nRow;
             ProcessBasicBlock(tailNRow, currentBlockOffset, currentParamOffset);
@@ -248,14 +248,14 @@ private:
 
         // store rstdLocal to rstdGm
         {
-            event_t eventIdSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-            SetFlag<HardEvent::S_MTE3>(eventIdSToMte3);
-            WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+            event_t eventIdSToMte3V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+            SetFlag<HardEvent::S_MTE3>(eventIdSToMte3V1);
+            WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3V1);
             DataCopyExtParams dataCopyParams;
-            dataCopyParams.blockCount = 1;
+            dataCopyParams.dstStride = 0;
             dataCopyParams.blockLen = nRow * sizeof(float);
             dataCopyParams.srcStride = 0;
-            dataCopyParams.dstStride = 0;
+            dataCopyParams.blockCount = 1;
             DataCopyPad(rstdGm[currentParamOffset], rstdLocal, dataCopyParams);
         }
         outQueueRstd.FreeTensor(rstdLocal);
@@ -334,18 +334,18 @@ private:
     TQue<QuePosition::VECIN, 1> inQueueX;
     TQue<QuePosition::VECOUT, 1> outQueueY, outQueueMean, outQueueRstd;
 
-    GlobalTensor<Tfm> xGm;
     GlobalTensor<Tfm> yGm;
+    GlobalTensor<Tfm> xGm;
+    GlobalTensor<float> rstdGm;
     GlobalTensor<Tweight> gammaGm;
     GlobalTensor<Tweight> betaGm;
     GlobalTensor<float> meanGm;
-    GlobalTensor<float> rstdGm;
 
-    uint64_t acc_val = 0;
     float value = 0.0;
+    uint64_t acc_val = 0;
 
     // tilingData
-    uint32_t blockDim = 0;
+    uint32_t numBlocks = 0;
     uint32_t colSize = 0;
     uint32_t rowSize = 0;
     float eps = 0.0;

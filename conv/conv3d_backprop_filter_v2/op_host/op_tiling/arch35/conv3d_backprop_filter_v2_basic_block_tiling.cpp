@@ -18,12 +18,14 @@
 #include <numeric>
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
+#include <platform/soc_spec.h>
 #include "error_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "common/op_host/op_tiling/platform_util.h"
 #include "common/op_host/op_tiling/math_util.h"
 #include "conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
 #include "conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_key.h"
+#include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -31,6 +33,14 @@ namespace {
 constexpr size_t Y_INDEX = 2;
 constexpr size_t FILTER_INDEX = 0;
 constexpr size_t OUTPUT_BP_INDEX = 0;
+constexpr size_t FILTER_SIZE_INDEX = 1;
+const int32_t kFilterSizeDim = 1;
+const int32_t kConv3DbpDim = 5;
+const int32_t kPadsDim = 6;
+const int32_t strideIndex = 0;
+const int32_t dilationIndex = 2;
+const int32_t groupIndex = 3;
+const int32_t enabelHF32Index = 3;
 } // namespace
 
 namespace Ops {
@@ -38,7 +48,7 @@ namespace NN {
 namespace Conv {
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095()
 {
-    return platformInfo_.socVersion == platform_ascendc::SocVersion::ASCEND950;
+    return platformInfo_.npuArch == NpuArch::DAV_3510;
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::Reset()
@@ -81,6 +91,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::SetPlatformCompileInfo()
     platformInfo_.l0c_size = compileInfoPtr->l0c_size;
     platformInfo_.l1_size = compileInfoPtr->l1_size;
     platformInfo_.ub_size = compileInfoPtr->ub_size;
+    platformInfo_.npuArch = compileInfoPtr->npuArch;
     OP_LOGD(
         opName_,
         "get platform info success: core_num:%u, l0a_size:%lu, l0b_size:%lu, l0c_size:%lu, l1_size:%lu, ub_size:%lu",
@@ -265,7 +276,7 @@ void Conv3DDWV2BasicBlockTilingArch35::UpdateSingleCoreInfo()
     }
 }
 
-void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock910D()
+void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
 {
     if (mmInfo_.mValue > BASIC_BLOCK_SIZE_256) {
         blockTiling_.blockBaseM = Ops::Base::CeilAlign(
@@ -331,7 +342,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetBaseK(uint64_t baseM, uint64_t bas
 void Conv3DDWV2BasicBlockTilingArch35::InitBaseMNK()
 {
     if (IsSocVersion91095()) {
-        InitBaseBlock910D();
+        InitBaseBlock();
     }
 }
 
@@ -429,10 +440,15 @@ bool Conv3DDWV2BasicBlockTilingArch35::checkLargeSpecs()
     constexpr int32_t MAX_DILATION_W = 255;
     constexpr int32_t MAX_STRIDE_H = 63;
     constexpr int32_t MAX_STRIDE_W = 63;
+    constexpr int32_t MAX_PADDING_W = 255;
+    constexpr int32_t MAX_PADDING_H = 255;
     constexpr int32_t LOAD3D_KSTART_MAX = 65535;
 
-    if (runInfo_.kh > MAX_KERNEL_H || runInfo_.kw > MAX_KERNEL_W || runInfo_.dilation_h > MAX_DILATION_H ||
-        runInfo_.dilation_w > MAX_DILATION_W || runInfo_.stride_h > MAX_STRIDE_H || runInfo_.stride_w > MAX_STRIDE_W) {
+    if (runInfo_.kh > MAX_KERNEL_H || runInfo_.kw > MAX_KERNEL_W ||
+        runInfo_.dilation_h > MAX_DILATION_H || runInfo_.dilation_w > MAX_DILATION_W ||
+        runInfo_.stride_h > MAX_STRIDE_H || runInfo_.stride_w > MAX_STRIDE_W ||
+        runInfo_.pad_l > MAX_PADDING_W || runInfo_.pad_r > MAX_PADDING_W ||
+        runInfo_.pad_u > MAX_PADDING_H || runInfo_.pad_d > MAX_PADDING_H) {
         return true;
     }
 
@@ -680,25 +696,20 @@ void Conv3DDWV2BasicBlockTilingArch35::ShrinkBaseBlock()
     uint64_t bL0Max = platformInfo_.l0b_size / dtypeByte_ / DB_ON;
 
     uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, fractalSize0);
-    if (alignedKValue < blockTiling_.blockBaseK) {
-        blockTiling_.blockBaseK = alignedKValue;
-    } else {
-        // 根据调小后的BaseM和BaseN调大BaseK
-        uint64_t newBaseKa = std::max(
-                                 aL0Max / blockTiling_.blockBaseM / fractalSize0,
-                                 static_cast<uint64_t>(1)) * fractalSize0;
-        uint64_t newBaseKb = std::max(
-                                 bL0Max / blockTiling_.blockBaseN / fractalSize0,
-                                 static_cast<uint64_t>(1)) * fractalSize0;
-        uint64_t newBaseK = std::min(std::min(newBaseKa, newBaseKb), alignedKValue);
-        blockTiling_.blockBaseK = std::min(newBaseK, static_cast<uint64_t>(blockTiling_.blockBaseK));
-
-        // K在不超过L0约束情况下，优先满足搬运对齐
-        if (static_cast<uint32_t>(blockTiling_.splitWo) < blockTiling_.blockBaseK
-            && static_cast<uint64_t>(blockTiling_.splitWo) % fractalSize0 == static_cast<uint64_t>(0)) {
-            blockTiling_.blockBaseK = blockTiling_.blockBaseK / static_cast<uint32_t>(blockTiling_.splitWo) *
-                                      static_cast<uint32_t>(blockTiling_.splitWo);
-        }
+    // 根据调小后的BaseM和BaseN调大BaseK
+    uint64_t newBaseKa = std::max(
+                             aL0Max / blockTiling_.blockBaseM / fractalSize0,
+                             static_cast<uint64_t>(1)) * fractalSize0;
+    uint64_t newBaseKb = std::max(
+                             bL0Max / blockTiling_.blockBaseN / fractalSize0,
+                             static_cast<uint64_t>(1)) * fractalSize0;
+    uint64_t newBaseK = std::min(std::min(newBaseKa, newBaseKb), alignedKValue);
+    blockTiling_.blockBaseK = std::min(newBaseK, static_cast<uint64_t>(blockTiling_.blockBaseK));
+    // K在不超过L0约束情况下，优先满足搬运对齐
+    if (static_cast<uint32_t>(blockTiling_.splitWo) < blockTiling_.blockBaseK
+        && static_cast<uint64_t>(blockTiling_.splitWo) % fractalSize0 == static_cast<uint64_t>(0)) {
+        blockTiling_.blockBaseK = blockTiling_.blockBaseK / static_cast<uint32_t>(blockTiling_.splitWo) *
+                                  static_cast<uint32_t>(blockTiling_.splitWo);
     }
 }
 
@@ -1127,18 +1138,10 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
 {
     conv_bp_v2_kernel::TConv3DDwTiling& tiling = tilingData_.dwTiling;
     std::stringstream ss;
+    // 删除shape stride dilation 相关打印 pads下移
     ss << "batch: " << tiling.batch << " cin: " << tiling.cin << " cout: " << tiling.cout
         << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G
-        << " dout: " << tiling.dout << " ho: " << tiling.ho << " wo: " << tiling.wo
-        << " di: " << tiling.di << " hi: " << tiling.hi << " wi: " << tiling.wi
-        << " dk: " << tiling.dk << " hk: " << tiling.hk << " wk: " << tiling.wk
         << " group: " << tiling.group << " realGroup: " << tiling.realGroup
-        << " strideD: " << tiling.strideD << " strideH: " << tiling.strideH
-        << " strideW: " << tiling.strideW << " padFront: " << tiling.padFront
-        << " padBack: " << tiling.padBack << " padUp: " << tiling.padUp
-        << " padDown: " << tiling.padDown << " padLeft: " << tiling.padLeft
-        << " padRight: " << tiling.padRight << " dilationD: " << tiling.dilationD
-        << " dilationH: " << tiling.dilationH << " dilationW: " << tiling.dilationW
         << " channelSize: " << tiling.channelSize << " al0Pbuffer: " << tiling.al0Pbuffer
         << " bl0Pbuffer: " << tiling.bl0Pbuffer << " cl0Pbuffer: " << tiling.cl0Pbuffer
         << " al1Pbuffer: " << tiling.al1Pbuffer << " bl1Pbuffer: " << tiling.bl1Pbuffer
@@ -1152,6 +1155,41 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
         << " splitWoSize: " << tiling.splitWo << " isSplitKernelHW: " << tiling.isSplitKernelHW
         << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreCin: " << tiling.singleCoreCin;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
+    PrintInputsAttrs(tiling);
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DDwTiling& tiling){
+    const auto op_name = context_->GetNodeName();
+    auto inputInfo = GetTensorInfo(context_, OUTPUT_BP_INDEX, true, kConv3DbpDim);
+    auto filterSizesInfo = GetTensorInfo(context_, FILTER_SIZE_INDEX, true, kFilterSizeDim); // dw filter_size dim 1
+    auto outBackpropInfo = GetTensorInfo(context_, Y_INDEX, true, kConv3DbpDim);
+    auto outputInfo = GetTensorInfo(context_, FILTER_INDEX, false, kConv3DbpDim);
+
+    OP_LOGD(op_name, "input shape: %s, format: %s, dtype: %s; filter_sizes shape: %s, format: %s, dtype: %s; out_backprop shape: %s, format: %s, dtype: %s; output shape: %s, format: %s, dtype: %s;", 
+            DebugString(inputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(inputInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(inputInfo.dtype).c_str(),
+            DebugString(filterSizesInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(filterSizesInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(filterSizesInfo.dtype).c_str(),
+            DebugString(outBackpropInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outBackpropInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(outBackpropInfo.dtype).c_str(),
+            DebugString(outputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outputInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str()
+            );
+
+    auto stridesShape = GetAttrVector(context_, strideIndex, kConv3DbpDim, "strides"); // stride idx 0
+    // pads打印需要修改，可能从padding获取
+    std::vector<int64_t> padsShape{tiling.padFront, tiling.padBack, tiling.padUp, tiling.padDown, tiling.padLeft, tiling.padRight};
+    auto dilationsShape = GetAttrVector(context_, dilationIndex, kConv3DbpDim, "dilations"); // dilation idx 2
+
+    auto attrs = context_->GetAttrs();
+    const auto groups = attrs->GetAttrPointer<int64_t>(groupIndex); // groups idx 3
+    const auto enableHf32 = attrs->GetAttrPointer<bool>(enabelHF32Index); // enable_hf32 idx 5
+    OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
+
+    OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
+            DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
+            *groups, *enableHf32);
+    return true;
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()

@@ -21,21 +21,15 @@ using Ops::NN::MathUtil;
 
 namespace optiling {
 namespace matmul_v3_advanced {
-constexpr uint64_t FP32_SPLIT_K_THRESHOLD = 8192UL;
 using namespace strategy;
 
-// 注册BASIC_FULL_LOAD作为基础API实现的全载模板策略
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, ASCEND950, BASIC_ASWT);
+// 注册BASIC_ASWT作为基础API实现的模板策略
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, DAV_3510, BASIC_ASWT);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, DAV_RESV, BASIC_ASWT); // supportMmadS8S4平台
 
 bool MatMulV3BasicAswtTiling::IsCapable()
 {
-    // FP32大K场景需要核内切K 基础API暂未实现
-    if (args_.aDtypeSize == DATA_SIZE_FP32 && !args_.isHf32 && args_.bFormat == ge::FORMAT_ND &&
-        args_.kValue > FP32_SPLIT_K_THRESHOLD) {
-        OP_LOGD(args_.opName, "fp32 big k is not supported for basic api");
-        return false;
-    }
-    OP_LOGI(args_.opName, "MatMulV3 tiling enable state basic api");
+    OP_LOGI(args_.opName, "operator launched with BasicAswt module.");
     return true;
 }
 
@@ -48,12 +42,13 @@ void MatMulV3BasicAswtTiling::FullLoadPre()
     return;
 }
 
-uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() const {
+uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() const
+{
     return std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * DB_SIZE);
 }
 
 // A全载切换基础API的条件
-bool MatMulV3BasicAswtTiling::CheckAL1FullLoad91095(uint64_t kAlignedValue, uint64_t mAlignedValue)
+bool MatMulV3BasicAswtTiling::CheckAL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t mAlignedValue) const
 {
     uint64_t al1Size = kAlignedValue * mAlignedValue * args_.aDtypeSize;
     // 单核上只有一轮，走basic api模板， 头开销较小，无需走全载模板
@@ -97,7 +92,7 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad()
         kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     }
     // check AL1FullLoad
-    return CheckAL1FullLoad91095(kAlignedValue, mAlignedValue);
+    return CheckAL1FullLoadDav3510(kAlignedValue, mAlignedValue);
 }
 
 void MatMulV3BasicAswtTiling::CalcTailBasicBlockBL1Full()
@@ -130,8 +125,8 @@ void MatMulV3BasicAswtTiling::CalcTailBasicBlockAL1Full()
     }
 }
 
-void MatMulV3BasicAswtTiling::AdjustAL1Tiling91095Basic([[maybe_unused]] uint64_t biasBatchDimAll /* args */) {
-    //biasBatchDimAll 没有被使用，但是编译器不发出警告
+void MatMulV3BasicAswtTiling::AdjustAL1Tiling3510Basic([[maybe_unused]] uint64_t biasBatchDimAll /* args */) {
+    // biasBatchDimAll没有被使用，但编译器不会发出警告
     uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     uint64_t mAlignedValue = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     // aL1 LoadSize
@@ -148,7 +143,7 @@ void MatMulV3BasicAswtTiling::AdjustAL1Tiling91095Basic([[maybe_unused]] uint64_
         // 如果stepKa > 2 && stepKb = 2, 则baseN不变， stepKb -> 2 stepKa > 2
         runInfo_.baseN = (runInfo_.stepKb == std::min(runInfo_.stepKa, 2UL)) ? runInfo_.baseN >> 1 : runInfo_.baseN;
         runInfo_.stepKb = std::min(runInfo_.stepKa, 2UL); // 最小为2保证baseK * 2 * adtype = 256B
-        runInfo_.depthB1 = DB_SIZE * runInfo_.stepKb; // stepN = DB_SIZE
+        runInfo_.depthB1 = DB_SIZE * runInfo_.stepKb;     // stepN = DB_SIZE
         runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, BASIC_BLOCK_SIZE_16);
         bL1loadSize = runInfo_.depthB1 * runInfo_.baseN * runInfo_.baseK * args_.aDtypeSize;
     }
@@ -166,7 +161,8 @@ void MatMulV3BasicAswtTiling::AdjustAL1Tiling91095Basic([[maybe_unused]] uint64_
     }
     // b矩阵开启4buffer
     uint64_t bL14Buffer = runInfo_.baseK * runInfo_.stepKb * runInfo_.baseN * args_.aDtypeSize * BASIC_L1_BUFFER_NUM;
-    runInfo_.l1BufferNum = bL14Buffer + aL1Size + baseBiasSize > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
+    runInfo_.l1BufferNum =
+        bL14Buffer + aL1Size + baseBiasSize * BASIC_L1_BUFFER_NUM > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.singleCoreN = runInfo_.baseN;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
 }
@@ -178,13 +174,13 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad(uint64_t bBatchDimAll, uint64_t bias
     // adjust tiling common
     MatMulV3TilingHelper::AdjustAL1TilingCommon(bBatchDimAll, compileInfo_, args_, runInfo_);
     // 复用A全载的标记位, 无需再使用函数指针隔离, 不支持的平台无需设置走基础API的标记
-    AdjustAL1Tiling91095Basic(biasBatchDimAll);
+    AdjustAL1Tiling3510Basic(biasBatchDimAll);
     CalcTailBasicBlockAL1Full();
     fullLoad_ = MatMulV3FullLoad::A_FULL_LOAD;
     return;
 }
 
-bool MatMulV3BasicAswtTiling::CheckBL1FullLoad91095(uint64_t kAlignedValue, uint64_t nAlignedValue)
+bool MatMulV3BasicAswtTiling::CheckBL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t nAlignedValue) const
 {
     uint64_t bl1Size = kAlignedValue * nAlignedValue * args_.bDtypeSize;
     // 单核上只有一轮，走basic api模板， 头开销较小，无需走全载模板
@@ -223,12 +219,12 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad()
         kAlignedValue = ops::CeilAlign(args_.kValue, BLOCK_BYTE_SIZE / args_.bDtypeSize);
         nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
     }
-    return CheckBL1FullLoad91095(kAlignedValue, nAlignedValue);
+    return CheckBL1FullLoadDav3510(kAlignedValue, nAlignedValue);
 }
 
-void MatMulV3BasicAswtTiling::AdjustBL1Tiling91095Basic([[maybe_unused]] uint64_t biasBatchDimAll /* args */)
+void MatMulV3BasicAswtTiling::AdjustBL1Tiling3510Basic([[maybe_unused]] uint64_t biasBatchDimAll /* args */)
 {
-    //biasBatchDimAll 没有被使用，但是编译器不发出警告
+    // biasBatchDimAll 没有被使用，但是编译器不发出警告
     uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     uint64_t nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
     uint64_t bL1Size = kAlignedValue * nAlignedValue * args_.bDtypeSize;
@@ -248,14 +244,15 @@ void MatMulV3BasicAswtTiling::AdjustBL1Tiling91095Basic([[maybe_unused]] uint64_
     runInfo_.singleCoreM = runInfo_.baseM;
     // 内轴*dtype是256 * 2的整数倍表明tiling减半不影响MTE2搬运效率
     if (!args_.isATrans || (runInfo_.baseM * args_.aDtypeSize) % (BASIC_BLOCK_SIZE_256 * NUM_TWO) == 0) {
-            runInfo_.baseM = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ?
-                                runInfo_.baseM : ops::CeilAlign(runInfo_.baseM >> 1, BASIC_BLOCK_SIZE_16);
+        runInfo_.baseM = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ?
+                             runInfo_.baseM :
+                             ops::CeilAlign(runInfo_.baseM >> 1, BASIC_BLOCK_SIZE_16);
     }
     // 重新计算是否满足aL1开启4buffer loc开启db
-    uint64_t aL14Buffer = static_cast<uint64_t>(runInfo_.baseK) *  runInfo_.stepKa * runInfo_.baseM * \
-                            args_.aDtypeSize * BASIC_L1_BUFFER_NUM;
-    runInfo_.l1BufferNum = aL14Buffer + bL1Size + baseBiasSize > compileInfo_.l1Size ?
-                            DB_SIZE : BASIC_L1_BUFFER_NUM;
+    uint64_t aL14Buffer = static_cast<uint64_t>(runInfo_.baseK) * runInfo_.stepKa * runInfo_.baseM * args_.aDtypeSize *
+                          BASIC_L1_BUFFER_NUM;
+    runInfo_.l1BufferNum =
+        aL14Buffer + bL1Size + baseBiasSize * BASIC_L1_BUFFER_NUM > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.singleCoreM = runInfo_.baseM;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     runInfo_.mixInfo.ubDB = runInfo_.baseM * runInfo_.baseN * dtypeSize <= compileInfo_.ubSize ? DB_SIZE : 1UL;
@@ -267,7 +264,7 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad(uint64_t aBatchDimAll, uint64_t bias
     MatMulV3TilingHelper::ResetFullLoadLoadBalance(runInfo_);
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoBL1FullLoad.");
     MatMulV3TilingHelper::AdjustBL1TilingCommon(aBatchDimAll, compileInfo_, args_, runInfo_);
-    AdjustBL1Tiling91095Basic(biasBatchDimAll);
+    AdjustBL1Tiling3510Basic(biasBatchDimAll);
     CalcTailBasicBlockBL1Full();
     fullLoad_ = MatMulV3FullLoad::B_FULL_LOAD;
     return;
@@ -290,6 +287,8 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         runInfo_.stepKa =
             remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
         runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
+        runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
+        runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
     }
     return ge::GRAPH_SUCCESS;
 }

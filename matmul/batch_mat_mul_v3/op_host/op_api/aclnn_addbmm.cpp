@@ -22,7 +22,7 @@
 
 #include "level0/add.h"
 #include "level0/axpy.h"
-#include "batch_matmul.h"
+#include "matmul/common/op_host/op_api/batch_matmul.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -69,16 +69,16 @@ static inline bool CheckAddbmmOutputNotNull(const aclTensor* out)
     return true;
 }
 
-static inline bool CheckSocVersionIsSupportBf16(void)
+static inline bool CheckNpuArchIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
 }
 
 static inline bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclTensor* out)
 {
-    bool bf16flag = CheckSocVersionIsSupportBf16();
+    bool bf16flag = CheckNpuArchIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto dtypeList = bf16flag ? dtypeSupportList : dtypeSupportListWithoutBf16;
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
@@ -161,6 +161,13 @@ static bool CheckBroadCast(
         return false;
     }
 
+    if (broadcastShape != bmmLastTwoShape) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Shape of out should be %s, but current is %s.",
+            op::ToString(bmmLastTwoShape).GetString(), op::ToString(broadcastShape).GetString());
+        return false;
+    }
+
     return true;
 }
 
@@ -192,9 +199,9 @@ static aclnnStatus CheckInputParams(
     CHECK_RET(CheckAddbmmOutputNotNull(out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    auto socRule = SocMatMulRule::getInstance();
-    CHECK_RET(socRule != nullptr, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(socRule->CheckInput(batch1, batch2, self, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    auto archRule = BuildRule();
+    CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(archRule->CheckInput(batch1, batch2, self, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查batch1和batch2是否满足Shape、广播、Empty条件
     CHECK_RET(CheckShape(self, batch1, batch2), ACLNN_ERR_PARAM_INVALID);
@@ -260,10 +267,15 @@ public:
     aclnnStatus Impl() override{
         FVector<int64_t> fillShape = {(matA->GetViewShape())[SECOND_DIM], (matB->GetViewShape())[THIRD_DIM]};
         const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
+        CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
         aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
+        CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const aclScalar* valueScalar = executor->AllocScalar(0);
+        CHECK_RET(valueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const aclTensor* valueTensor = executor->ConvertToTensor(valueScalar, output->GetDataType());
+        CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const aclTensor* fillTensor = l0op::Fill(dims, valueTensor, shapeArray, executor);
+        CHECK_RET(fillTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
         convOut = fillTensor;
         return ACLNN_SUCCESS;
     };
@@ -325,6 +337,7 @@ public:
 
         const int64_t dim[] = {0};
         const aclTensor* reduceSumOut = l0op::ReduceSumOp(bmmOut, executor->AllocIntArray(dim, 1), false, executor);
+        CHECK_RET(reduceSumOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // mulOut = reduceSumOut * alpha
         const aclTensor* mulOut = l0op::Muls(reduceSumOut, alpha->ToFloat(), executor);
@@ -360,6 +373,7 @@ public:
         CHECK_RET(biasBmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const int64_t dim[] = {0};
         biasBmmOut = l0op::ReduceSumOp(biasBmmOut, executor->AllocIntArray(dim, 1), false, executor);
+        CHECK_RET(biasBmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         convOut = biasBmmOut;
         return ACLNN_SUCCESS;
     };

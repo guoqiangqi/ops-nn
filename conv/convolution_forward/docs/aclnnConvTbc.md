@@ -1,5 +1,7 @@
 # aclnnConvTbc
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_forward)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -7,6 +9,9 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                       |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>       |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>       |    √     |
+|  <term>Atlas 200I/500 A2 推理产品</term>                      |     ×    |
+|  <term>Atlas 推理系列产品</term>                              |     ×    |
+|  <term>Atlas 训练系列产品</term>                              |     ×    |
 
 ## 功能说明
 
@@ -29,7 +34,7 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(
     const aclTensor       *self,
     const aclTensor       *weight,
     const aclTensor       *bias,
-    int64_t                pad,
+    const int64_t          pad,
     aclTensor             *out,
     int8_t                 cubeMathType,
     uint64_t              *workspaceSize,
@@ -46,11 +51,11 @@ aclnnStatus aclnnConvTbc(
 
 ## aclnnConvTbcGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table>
   <tr>
-  <th style="width:170px">参数名</th>
+  <th style="width:220px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
   <th style="width:400px">使用说明</th>
@@ -60,37 +65,37 @@ aclnnStatus aclnnConvTbc(
   <th style="width:145px">非连续 Tensor</th>
   </tr>
   <tr>
-  <td>self</td>
+  <td>self（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 self，表示卷积输入。</td>
-  <td><ul><li>shape 为 (N,C<sub>in</sub>,H<sub>in</sub>)。</li><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>N≥0，C≥1，H≥0。</li></ul></td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。<li>shape 为（N,C<sub>in</sub>,H<sub>in</sub>）。</li></li><li>N≥0，C≥1，H≥0。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
   <td>3</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>weight</td>
+  <td>weight（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 weight，表示卷积权重。</td>
-  <td><ul><li>shape 为 (C<sub>out</sub>,C<sub>in</sub>,K)。</li><li>支持空 Tensor。</li><li>数据类型与 self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>所有维度≥1。</li></ul></td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型与 self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>shape 为（C<sub>out</sub>,C<sub>in</sub>,K）。</li><li>所有维度≥1。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
   <td>3</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>bias</td>
+  <td>bias（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 bias，表示卷积偏置。</td>
-  <td><ul><li>一维且与 weight 第一维相等，不允许传入空指针。</li><li>数据类型与 self、weight 一致。</li></ul></td>
+  <td><ul><li>数据类型与 self、weight 一致。</li><li>一维且与 weight 第一维相等，不允许传入空指针。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND</td>
   <td>1</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>pad</td>
+  <td>pad（int64_t）</td>
   <td>输入</td>
   <td>表示 H 维度上左右的填充个数。</td>
   <td>大小应在 [0,255] 的范围内。</td>
@@ -100,27 +105,27 @@ aclnnStatus aclnnConvTbc(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>out</td>
+  <td>out（aclTensor*）</td>
   <td>输出</td>
   <td>公式中的 out，表示卷积输出。</td>
-  <td><ul><li>shape 为 (N,C<sub>out</sub>,H<sub>out</sub>)。</li><li>数据类型与 self 一致。</li><li>支持空 Tensor。</li><li>通道数等于 weight 第一维，其他维度≥0。</li></ul></td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型与 self 一致。</li><li>shape 为（N,C<sub>out</sub>,H<sub>out</sub>）。</li><li>通道数等于 weight 第一维，其他维度≥0。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
   <td>3</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>cubeMathType</td>
+  <td>cubeMathType（int8_t）</td>
   <td>输入</td>
   <td>用于判断 Cube 单元应该使用哪种计算逻辑进行运算。</td>
-  <td><ul><li> 0 (KEEP_DTYPE): 保持输入数据类型进行计算。</li></ul><ul><li> 1 (ALLOW_FP32_DOWN_PRECISION): 允许 FLOAT 降低精度计算，提升性能。</li></ul><ul><li> 2 (USE_FP16): 使用 FLOAT16 精度进行计算。</li></ul><ul><li> 3 (USE_HF32): 使用 HIFLOAT32（混合精度）进行计算。</li></ul></td>
+  <td><ul><li> 0（KEEP_DTYPE）：保持输入数据类型进行计算。</li></ul><ul><li> 1（ALLOW_FP32_DOWN_PRECISION）：允许 FLOAT 降低精度计算，提升性能。</li></ul><ul><li> 2（USE_FP16）：使用 FLOAT16 精度进行计算。</li></ul><ul><li> 3（USE_HF32）：使用 HFLOAT32（混合精度）进行计算。</li></ul></td>
   <td>INT8</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>workspaceSize</td>
+  <td>workspaceSize（uint64_t*）</td>
   <td>输出</td>
   <td>返回需要在 Device 侧申请的 workspace 大小。</td>
   <td>-</td>
@@ -130,7 +135,7 @@ aclnnStatus aclnnConvTbc(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>executor</td>
+  <td>executor（aclOpExecutor**）</td>
   <td>输出</td>
   <td>返回 op 执行器，包含算子计算流程。</td>
   <td>-</td>
@@ -141,18 +146,23 @@ aclnnStatus aclnnConvTbc(
   </tr>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
   一段接口完成入参校验，出现以下场景时报错：
 
-  <table>
+  <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
+    <col style="width:250px">
+    <col style="width:130px">
+    <col style="width:1050px">
+    </colgroup>
+   <thead>
   <tr>
-  <td align="center">返回值</td>
-  <td align="center">错误码</td>
-  <td align="center">描述</td>
-  </tr>
+  <td>返回值</td>
+  <td>错误码</td>
+  <td>描述</td>
+  </tr></thead>
   <tr>
   <td align="left">ACLNN_ERR_PARAM_NULLPTR</td>
   <td align="left">161001</td>
@@ -185,7 +195,7 @@ aclnnStatus aclnnConvTbc(
 
 ## aclnnConvTbc
 
-- **参数说明：**
+- **参数说明**
 
   <table>
   <tr>
@@ -215,7 +225,7 @@ aclnnStatus aclnnConvTbc(
   </tr>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
@@ -224,12 +234,10 @@ aclnnStatus aclnnConvTbc(
 - 确定性计算
   - aclnnConvTbc默认确定性实现。
 
-  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
-    <col style="width:70px">
-    <col style="width:200px">
-    <col style="width:200px">
-    <col style="width:200px">
-    <col style="width:200px">
+<table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+    <col style="width:150px">
+    <col style="width:500px">
+    <col style="width:500px">
     </colgroup>
    <thead>
     <tr>
@@ -258,17 +266,13 @@ aclnnStatus aclnnConvTbc(
      <th scope="row">bias</th>
      <td>-</td>
      <td>
-        <ul>
-          当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
-        </ul>
+        当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
      </td>
    </tr>
    <tr>
      <th scope="row">out</th>
      <td>
-        <ul>
-          out 支持 N、C、L 维度大于等于 0（等于 0 的场景仅在 self 的 N 或 C 或 L 维度等于 0 时支持）。
-        </ul>
+        out 支持 N、C、L 维度大于等于 0（等于 0 的场景仅在 self 的 N 或 C 或 L 维度等于 0 时支持）。
      </td>
      <td>
         <ul>
@@ -281,17 +285,17 @@ aclnnStatus aclnnConvTbc(
      <th scope="row">cubeMathType</th>
      <td>
         <ul>
-          <li>为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。</li>
-          <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
-          <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
-          <li>为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
-        <ul>
+          <li>为 0（KEEP_DTYPE）时，当输入是 FLOAT 暂不支持。</li>
+          <li>为 1（ALLOW_FP32_DOWN_PRECISION）时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
+          <li>为 2（USE_FP16）时，当输入是 BFLOAT16 不支持该选项。</li>
+          <li>为 3（USE_HF32）时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
+        </ul>
      </td>
      <td>
         <ul>
-          <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
-          <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
-          <li>为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
+          <li>为 1（ALLOW_FP32_DOWN_PRECISION）时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
+          <li>为 2（USE_FP16）时，当输入是 BFLOAT16 不支持该选项。</li>
+          <li>为 3（USE_HF32）时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
         </ul>
      </td>
    </tr>
@@ -300,7 +304,8 @@ aclnnStatus aclnnConvTbc(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考 <a href="../../../docs/zh/context/编译与运行样例.md">编译与运行样例</a>。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <memory>

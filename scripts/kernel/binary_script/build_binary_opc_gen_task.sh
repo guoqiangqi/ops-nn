@@ -4,8 +4,8 @@
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -55,7 +55,7 @@ function get_binary_config_file() {
 
 function get_simplified_key_config_file() {
   if [ $# -ne 4 ]; then
-    echo "eroor invalid param number:$#, must be 4" >&2
+    echo "error invalid param number:$#, must be 4" >&2
     return 1
   fi
   local workdir="$1"
@@ -91,10 +91,10 @@ function get_simplified_key_config_file() {
 }
 
 main() {
-  echo "[INFO]excute file: $0"
-  if [ $# -lt 4 ]; then
-    echo "[ERROR]input error"
-    echo "[ERROR]bash $0 {op_type} {soc_version} {output_path} {task_path}"
+  echo "[INFO] excute file: $0"
+  if [ $# -lt 8 ]; then
+    echo "[ERROR] input error"
+    echo "[ERROR] bash $0 {op_type} {soc_version} {output_path} {task_path} {enable_debug} {enable_oom} {enable_dump_cce} {enable_mssanitizer} bisheng_flags={bisheng_flags} kernel_template_input={kernel_template_input}"
     exit 1
   fi
   local workdir=$(
@@ -110,7 +110,10 @@ main() {
   local task_path=$4
   local enable_debug=$5
   local enable_oom=$6
-  local is_need_gen_opc_info=TRUE
+  local enable_dump_cce=$7
+  local enable_mssanitizer=$8
+  local bisheng_flags="${9#*=}"
+  local kernel_template_input="${10#*=}"
   local python_arg=${HI_PYTHON}
   if [ "${python_arg}" = "" ]; then
     python_arg="python3"
@@ -153,7 +156,7 @@ main() {
     op_name="${op_name%_apt}"
   fi
 
-  # 检查并处理以 "_apt" 结尾的 op_file_name
+  # 检查并处理以 "_910b" 结尾的 op_file_name
   if [[ "$op_name" == *_910b ]]; then
     op_name="${op_name%_910b}"
   fi
@@ -189,13 +192,13 @@ main() {
   fi
   if [ -f "${binary_compile_json_file}" ]; then
     echo "[INFO] op:${op_type} will clean ${binary_compile_json_file}"
-    rm -f {binary_compile_json_file}
+    rm -f ${binary_compile_json_file}
   fi
 
   # step 4: get simplified_key_mode from binary_simplified_key_mode.ini
   local simplified_key_file=$(get_simplified_key_config_file ${workdir} ${op_type} ${op_name} ${soc_version_lower})
   local key_mode_default=0
-  if [ -z ${simplified_key_file} ] || [ ! -f ${simplified_key_file} ]; then
+  if [ -z "${simplified_key_file}" ] || [ ! -f "${simplified_key_file}" ]; then
     echo "[INFO] No simplified_key_file found. Using default key_mode_default=0"
   else
     if file "$simplified_key_file" | grep -q "CRLF"; then
@@ -249,7 +252,7 @@ main() {
   var_array=(${val//,/ })
   impl_list_array=(${impl_list//,/ })
   if [ ${#var_array[@]} -ge 2 ]; then
-    impl_list_array=$val
+    impl_list_array="${var_array[@]}"
   fi
 
   opc_soc_version=$(trans_soc ${soc_version})
@@ -279,13 +282,34 @@ main() {
         else
           cmd="asc_opc ${op_python_path} --main_func=${op_func} --input_param=${new_file} --soc_version=${opc_soc_version} --output=${binary_bin_path} --impl_mode=${impl_mode} ${simplified_key_param} --op_mode=dynamic"
         fi
-        if [ "${enable_debug}" = "Debug" ]; then
-          cmd="${cmd} --op_debug_config=debug"
+        if [[ -n "$bisheng_flags" ]]; then
+          echo "bisheng_flags is: ${bisheng_flags}"
+          cmd="${cmd} --op_debug_config=${bisheng_flags}"
+        else
+          op_debug_configs=()
+          if [ "${enable_mssanitizer}" = "TRUE" ]; then
+            op_debug_configs+=("sanitizer")
+          fi
+          if [ "${enable_oom}" = "TRUE" ]; then
+            op_debug_configs+=("oom")
+          fi
+          if [ "${enable_dump_cce}" = "TRUE" ]; then
+            op_debug_configs+=("dump_cce")
+          fi
+          if [ ${#op_debug_configs[@]} -gt 0 ]; then
+              OLD_IFS="${IFS}"
+              IFS=','
+              cmd="${cmd} --op_debug_config=${op_debug_configs[*]}"
+              IFS="$OLD_IFS"
+          fi
         fi
-        if [ "${enable_oom}" = "TRUE" ]; then
-          cmd="${cmd} --op_debug_config=oom"
+        if [[ "$cmd" == *"dump_cce"* ]]; then
+          cmd="${cmd} --debug_dir=${output_path}/kernel_metas/${op_type}_${i}"
         fi
-
+        if [[ -n "$kernel_template_input" ]]; then
+          echo "kernel_template_input is: ${kernel_template_input}"
+          cmd="${cmd} --kernel-template-input=${kernel_template_input}"
+        fi
         echo "[INFO] op:${op_type} do opc cmd is ${cmd}"
         echo ${cmd} >> ${opc_task_cmd_file}
         cmd="${python_arg} gen_output_json.py ${new_file} ${binary_bin_path} ${binary_compile_json_file}"
@@ -297,4 +321,4 @@ main() {
   exit 0
 }
 set -o pipefail
-main "$@" | gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'
+main "$@"

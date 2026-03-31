@@ -16,8 +16,11 @@
 #include "arch35/dual_level_quant_batch_matmul_basic_block_controller.h"
 #include "dual_level_quant_batch_matmul_tiling_data.h"
 #include "dual_level_quant_batch_matmul_tiling_key.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
-#include "kernel_utils.h"
+#else
+#include "kernel_operator.h"
+#endif
 
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS DTYPE_Y

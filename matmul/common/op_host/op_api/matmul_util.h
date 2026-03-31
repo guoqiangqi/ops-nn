@@ -14,8 +14,21 @@
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
 
+#define DEPRECATED_API_WARN_ONCE(oldApiName, deprecatedDate, newApiName)                 \
+    do {                                                                                 \
+        static bool isFirstWarn = true;                                                  \
+        if (isFirstWarn){                                                                \
+            OP_LOGW("%s is scheduled to be deprecated in a post-%s version update, "                                            \
+                        "and will be replaced by the %s. "                                                                      \
+                        "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", \
+                        (oldApiName), (deprecatedDate), (newApiName));                   \
+            isFirstWarn = false;                                                         \
+        }                                                                                \
+    } while(0)
+
 namespace Ops {
 namespace NN {
+using namespace op;
 // These are used to check repo hit
 const int32_t FP16_BF16_FLAG = 1;
 const int32_t FP32_FLAG = 0;
@@ -69,9 +82,9 @@ struct MmOpInfo {
 };
 
 struct TensorInfo {
-  const aclTensor* tensor;
-  op::DataType dataType;
-  op::Format format;
+  const aclTensor* tensor = nullptr;
+  op::DataType dataType = op::DataType::DT_FLOAT;
+  op::Format format = Format::FORMAT_ND;
 };
 
 op::Shape SwapLastTwoDimValue(const op::Shape tensorShape, int64_t last = 1UL, int64_t secondLast = 2UL);
@@ -89,14 +102,23 @@ bool IsTransposeLastTwoDims(const aclTensor* tensor);
 bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& mmOpInfo,
                                       int8_t cubeMathType);
 
-bool IsSliceNonContiguous(const aclTensor* tensor, const aclTensor* mat2);
+bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2);
 
 bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoDim);
 
 bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo);
 
+bool CheckGemmV3WithAlphaBeta(const aclTensor* bias, const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType);
+
 const aclTensor* ExecGemmV3Op(const aclTensor* self, const aclTensor* mat2, const aclTensor* c, MmOpInfo& mmOpInfo,
                               aclOpExecutor* executor);
+
+const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
+                                           const aclTensor* self,
+                                           const aclTensor* mat2,
+                                           const aclScalar* alpha,
+                                           const aclScalar* beta,
+                                           aclOpExecutor* executor);
 
 const aclTensor* ExecMmOp(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType, aclOpExecutor* executor);
 
@@ -248,24 +270,24 @@ protected:
 
 // ======================================================================================================
 
-// SoC规则基类：抽象不同SoC的校验和数据类型推导逻辑
-class SocMatMulRuleBase {
+// NpuArch规则基类：抽象不同NpuArch的校验和数据类型推导逻辑
+class NpuArchMatMulRuleBase {
 protected:
     static const op::DataType FP16 = op::DataType::DT_FLOAT16;
     static const op::DataType FP32 = op::DataType::DT_FLOAT;
     static const op::DataType BF16 = op::DataType::DT_BF16;
 
-    // 存储SoC版本
-    op::SocVersion socVersion;
+    // 存储NpuArch
+    NpuArch npuArch_;
 
     // 保护构造函数：禁止直接实例化基类（只能通过派生类构造）
-    SocMatMulRuleBase(op::SocVersion ascendSocVersion) : socVersion(ascendSocVersion) {}
+    NpuArchMatMulRuleBase(NpuArch npuArch) : npuArch_(npuArch) {}
 
 public:
     // 虚析构函数：确保派生类析构正常调用
-    virtual ~SocMatMulRuleBase() = default;
+    virtual ~NpuArchMatMulRuleBase() = default;
 
-    // 校验规则接口：检查当前输入是否符合SoC的约束
+    // 校验规则接口：检查当前输入是否符合NpuArch的约束
     // 返回：校验通过返回true，否则返回false
     virtual bool CheckInput(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType) = 0;
 
@@ -277,9 +299,9 @@ public:
 
     // 初步推导后的类型及兼容记录
     struct PromoteResult {
-        op::DataType type;
-        bool isError;
-        const char* logMessage;
+        op::DataType type = op::DataType::DT_FLOAT;
+        bool isError = false;
+        const char* logMessage = nullptr;
 
         constexpr PromoteResult(op::DataType dataType, bool err, const char* msg) : type(dataType), isError(err), logMessage(msg) {}
     };
@@ -319,13 +341,13 @@ protected:
     aclnnStatus GetUpperDtype(const aclTensor* matA, const aclTensor* matB, int8_t cubeMathType, op::DataType& upperDtype);
 };
 
-// 适用soc: ASCEND910B, ASCEND910_93, ASCEND950,
-class Ascend910BMatMulRule : public SocMatMulRuleBase {
+// 适用arch: DAV_2201, DAV_3510
+class Dav2201MatMulRule : public NpuArchMatMulRuleBase {
 public:
-    Ascend910BMatMulRule(op::SocVersion soc_version)
-        : SocMatMulRuleBase(soc_version) {}
+    Dav2201MatMulRule(NpuArch npu_arch)
+        : NpuArchMatMulRuleBase(npu_arch) {}
 
-    ~Ascend910BMatMulRule() override = default;
+    ~Dav2201MatMulRule() override = default;
 
     bool CheckInput(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType) override;
 
@@ -342,13 +364,13 @@ private:
     op::DataType UpdateBiasDtype(op::DataType upperDtype, op::DataType biasOriDtype) const;
 };
 
-// 适用其他soc
-class Ascend310AMatMulRule : public SocMatMulRuleBase {
+// 适用其他arch
+class DefaultMatMulRule : public NpuArchMatMulRuleBase {
 public:
-    Ascend310AMatMulRule(op::SocVersion soc_version)
-        : SocMatMulRuleBase(soc_version) {}
+    DefaultMatMulRule(NpuArch npu_arch)
+        : NpuArchMatMulRuleBase(npu_arch) {}
 
-    ~Ascend310AMatMulRule() override = default;
+    ~DefaultMatMulRule() override = default;
 
     bool CheckInput(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType) override;
 
@@ -365,21 +387,7 @@ private:
     op::DataType PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype) const;
 };
 
-// 单例
-class SocMatMulRule {
-public:
-    static std::shared_ptr<SocMatMulRuleBase> getInstance() {
-        if(instance == nullptr) {
-            instance = BuildRule();
-        }
-        return std::move(instance);
-    }
-
-private:
-    static std::shared_ptr<SocMatMulRuleBase> instance;
-
-    static std::shared_ptr<SocMatMulRuleBase> BuildRule() ;
-};
+std::shared_ptr<NpuArchMatMulRuleBase> BuildRule();
 
 // =====================================================================================================
 

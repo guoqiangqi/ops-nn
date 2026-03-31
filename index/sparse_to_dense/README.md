@@ -1,11 +1,15 @@
 # SparseToDense
 
-##  产品支持情况
+## 产品支持情况
 
-| 产品 | 是否支持 |
-| ---- | :----:|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|×|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|×|
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    ×     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×   |
 
 ## 功能说明
 
@@ -13,7 +17,7 @@
 
 - 示例：
 
-  ```
+  ```cpp
   # If sparse_values is scalar
   dense[i] = (i == sparse_indices ? sparse_values : default_value)
 
@@ -71,6 +75,7 @@
       <td>UINT8、INT8、UINT16、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、BFLOAT16。</td>
       <td>ND</td>
     </tr>
+      <tr>
       <td>default_value</td>
       <td>输入</td>
       <td>公式中的`default_value`，Device侧的aclTensor，数据类型与values相同。</td>
@@ -92,7 +97,6 @@
       <td>ND</td>
     </tr>
   </tbody></table>
-
 
 ## 约束说明
 

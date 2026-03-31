@@ -1,11 +1,15 @@
 # Maskedscatterwithposition
 
-##  产品支持情况
+## 产品支持情况
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| Atlas A3 训练系列产品/Atlas A3 推理系列产品     |    ×     |
-| Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件 |    ×     |
+| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    ×     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×   |
 
 ## 功能说明
 
@@ -17,7 +21,6 @@
   - position=[[0, 0, 0, 1, 2]]
   - updates=[[0, 1, 2, 3, 4] ,[5, 6, 7, 8, 9]]
   - maskedscatterwithposition(x, masked, position, updates)的结果是[[0, 0, 0, 0, 1],[0, 0, 0, 2, 3]]。
-  注意整型、布尔都是有界的。
 
 ## 参数说明
 
@@ -66,14 +69,13 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>y</td>
+      <td>x</td>
       <td>输出</td>
       <td>输出结果。</td>
       <td>FLOAT、FLOAT16、BFLOAT16、UINT8、INT8、INT16、INT32、INT64、DOUBLE、BOOL</td>
       <td>ND</td>
     </tr>
   </tbody></table>
-
 
 ## 约束说明
 
@@ -83,4 +85,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_masked_scatter_with_position.cpp](./examples/test_aclnn_masked_scatter_with_position.cpp) | 通过[aclnnInplaceMaskedScatter](../masked_scatter/op_host/op_api/aclnn_masked_scatter.cpp)接口方式调用MaskedScatterWithPosition算子的L0接口。 |
+| aclnn调用 | [test_aclnn_masked_scatter_with_position.cpp](./examples/test_aclnn_masked_scatter_with_position.cpp) | 通过[aclnnInplaceMaskedScatter](../masked_scatter/op_api/aclnn_masked_scatter.cpp)接口方式调用MaskedScatterWithPosition算子的L0接口。 |

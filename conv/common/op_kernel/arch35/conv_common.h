@@ -20,16 +20,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "conv_config.h"
 
-#if defined(FORMAT_X)
-#if FORMAT_X == FORMAT_NCHW || FORMAT_X == FORMAT_NHWC
-#include "../../conv2d_v2/arch35/conv2d_v2_api.h"
-using namespace conv2d;
-#elif FORMAT_X == FORMAT_NCDHW || FORMAT_X == FORMAT_NDHWC
-#include "../../conv3d_v2/arch35/conv3d_v2_api.h"
-using namespace conv3d;
-#endif
-#endif
-
 using namespace conv;
 
 constexpr uint8_t SINGLE_BLOCK_SIZE = 32;
@@ -73,10 +63,9 @@ public:
                                                 const uint64_t& wholeDim, const uint64_t &realWholeDim,
                                                 DimDataToFill& curStruct);
 
-    // Calc singleCore N dim data for weight NZ
-    __aicore__ __forceinline__ bool CalcNDimDataWeightNZ(const uint64_t& blockPerDim, const uint64_t& dim,
-                                                         const uint64_t& wholeDim, const uint64_t& realWholeDim,
-                                                         DimDataToFill& curStruct);
+    // Calc singleCore N dim data with align by N0
+    __aicore__ __forceinline__ bool CalcNDimDataAlign(const uint64_t& blockPerDim, const uint64_t& dim,
+                                                      const uint64_t& wholeDim, DimDataToFill& curStruct);
 
     __aicore__ __forceinline__ void CalcStartAddrCommon(const uint32_t din, const uint32_t dout);
 
@@ -160,22 +149,21 @@ __aicore__ __forceinline__ bool ConvCommon<CONV, RUN_INFO>::
 }
 
 template <class CONV, class RUN_INFO>
-__aicore__ __forceinline__ bool ConvCommon<CONV, RUN_INFO>::CalcNDimDataWeightNZ(const uint64_t& blockPerDim,
-                                                                                 const uint64_t& dim,
-                                                                                 const uint64_t& wholeDim,
-                                                                                 const uint64_t& realWholeDim,
-                                                                                 DimDataToFill& curStruct)
+__aicore__ __forceinline__ bool ConvCommon<CONV, RUN_INFO>::CalcNDimDataAlign(const uint64_t& blockPerDim,
+                                                                              const uint64_t& dim,
+                                                                              const uint64_t& wholeDim,
+                                                                              DimDataToFill& curStruct)
 {
     const uint64_t dimIdx = (blockIdx / blockPerDim) % dim;
-    const uint64_t maxDimPerCore = AlignB(CeilDiv(wholeDim, dim), N0);
-    const uint64_t realDim = CeilDiv(realWholeDim, maxDimPerCore);
+    const uint64_t maxDimPerCore = AlignB(CeilDiv(AlignB(wholeDim, N0), dim), N0);
+    const uint64_t realDim = CeilDiv(wholeDim, maxDimPerCore);
 
     if (unlikely(dimIdx >= realDim)) {
         return false;
     }
 
     curStruct.isDimTail = (dimIdx == (realDim - 1));
-    curStruct.singleCoreDim = !curStruct.isDimTail ? maxDimPerCore : realWholeDim - (realDim - 1) * maxDimPerCore;
+    curStruct.singleCoreDim = !curStruct.isDimTail ? maxDimPerCore : wholeDim - (realDim - 1) * maxDimPerCore;
     curStruct.dimIdxStart = dimIdx * maxDimPerCore;
     return true;
 }

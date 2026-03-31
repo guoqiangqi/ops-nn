@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 
 /*!
  * \file conv3d_tiling_engine.h
@@ -24,7 +24,6 @@
 #include "conv3d_tiling_utils.h"
 #include "conv3d_common_utils.h"
 #include "log/log.h"
-#include "graph/types.h"
 #include "../../op_kernel/conv3d_v2_tiling_data.h"
 
 namespace Ops {
@@ -34,8 +33,11 @@ namespace Conv3dTilingEngineApi {
 constexpr uint8_t ATTRS_D_DIM_IDX_NCDHW = 0;
 constexpr uint8_t ATTRS_H_DIM_IDX_NCDHW = 1;
 constexpr uint8_t ATTRS_W_DIM_IDX_NCDHW = 2;
+// Threshold for doDim to determine whether to use filtered block dimensions
+// When doDim > 6, filtered result helps avoid idle cores; otherwise use original result
+constexpr uint32_t DO_DIM_FILTER_THRESHOLD = 6;
 
-constexpr uint64_t MAX_64_BIT_NUM = 0xFFFFFFFFFFFFFFFFU;
+using ::Conv3dCommon::MAX_64_BIT_NUM;
 constexpr uint8_t CONV_ATTRS_DIM = 3;
 
 struct Conv3dPlatformInfo {
@@ -71,6 +73,11 @@ class Conv3dTilingEngine {
 public:
     explicit Conv3dTilingEngine(const std::string &logTag = "Conv3DV2");
 
+    bool Init();
+    bool IsInitialized() const;
+    void SetInitialized(bool value) { initOk_ = value; }
+    uint8_t GetOutputOrder() const;
+
     Conv3dPlatformInfo platformInfo_;
 
     optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo shapeInfo_;
@@ -80,14 +87,15 @@ public:
 
     bool isPointWise = false;
 
-    optiling::Conv3dOpsTiling::BlockDimRange blockDimRanges_;
-    optiling::Conv3dOpsTiling::BlockDimConstParas blockDimConst_;
-    std::vector<uint32_t> blockDimInit_;
-    optiling::Conv3dOpsTiling::BlockDimRes blockDimRes_;
+    optiling::Conv3dOpsTiling::NumBlocksRange numBlocksRanges_;
+    optiling::Conv3dOpsTiling::NumBlocksConstParas numBlocksConst_;
+    std::vector<uint32_t> numBlocksInit_;
+    optiling::Conv3dOpsTiling::NumBlocksRes numBlocksRes_;
+    optiling::Conv3dOpsTiling::NumBlocksRes numBlocksResOpt_;
 
     Conv3dApiTiling::Conv3dTiling conv3dApiTiling_;
 
-    int8_t outputOrder_ = Conv3dApiTiling::M_Mode;
+    uint8_t outputOrder_ = static_cast<uint8_t>(Conv3dApiTiling::M_Mode);
 
     void SetOrgWeightShape(const std::vector<int64_t> &orgWeightShapeList);
     void SetOrgFmapShape(const std::vector<int64_t> &orgFmapShapeList);
@@ -100,13 +108,18 @@ public:
     void SetDataType(Conv3dApiTiling::ConvDtype fmapDtype,
                      Conv3dApiTiling::ConvDtype weightDtype,
                      Conv3dApiTiling::ConvDtype outDtype);
+    void SetFormat(Conv3dApiTiling::ConvFormat fmapFormat,
+                   Conv3dApiTiling::ConvFormat weightFormat,
+                   Conv3dApiTiling::ConvFormat outFormat);
     void SetBias(bool hasBias, Conv3dApiTiling::ConvDtype biasDtype);
+    void SetBiasShape(const std::vector<int64_t> &biasShape);
     void SetScale(bool hasScale, Conv3dApiTiling::ConvDtype scaleDtype);
+    void SetScaleShape(const std::vector<int64_t> &scaleShape);
     void SetHF32(bool enable);
 
     bool GetConv3DV2TilingData(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData);
-    uint32_t GetBlockDim() const;
-    void GetBlockDimDetail(uint32_t &batchDim, uint32_t &mDim, uint32_t &nDim,
+    uint32_t GetNumBlocks() const;
+    void GetNumBlocksDetail(uint32_t &batchDim, uint32_t &mDim, uint32_t &nDim,
                            uint32_t &doDim, uint32_t &groupDim) const;
 
     void PrintOpTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const;
@@ -115,35 +128,46 @@ public:
     void PrintApiTilingDataScalarInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const;
 
     // Decision pipeline pieces
-    void GetBlockDimRange();
-    void GetBlockDimInit();
-    void BlockDimDecision();
-    void CoreBlockDimDecision();
-    void BlockDimDecisionBackTrack(const std::vector<std::vector<uint32_t>> &inputRanges,
+    void GetNumBlocksRange();
+    void GetNumBlocksInit();
+    void NumBlocksDecision();
+    void CoreNumBlocksDecision();
+    void InitNumBlocksRes(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes);
+    void NumBlocksDecisionBackTrack(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksResTmp,
+                                   const std::vector<std::vector<uint32_t>> &inputRanges,
                                    uint32_t rangeIdx,
                                    std::vector<uint32_t> &record);
     uint64_t CalcTotalCost(uint32_t batchDim, uint32_t mDim, uint32_t nDim,
                            uint32_t doDim, uint32_t groupDim);
-    void BlockDimFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
+    void NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
                            const std::vector<uint32_t> &mixRange);
-    void GetBlockDimRangeforGroupRange(std::vector<uint32_t> &groupRange);
+    void NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t> &inputRange) const;
+    void GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange) const;
     void GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
 
     // Checks and computations (return bool for success/failure)
     bool GetGroupConvOpt();
-    bool ComputeBlockDim();
+    bool ComputeNumBlocks();
     bool ComputeApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
     bool GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
     void SetSingleOutputShapeByMode();
+    void SetSingleOutputShapeByModeOpt();
     void GetConv3dApiTilingPartSetAttrAndShape();
     void GetConv3dApiTilingSetGroupsInfo();
     bool InitOutputOrder();
-    uint64_t CalcMinL1LoadSize(int8_t outputOrder);
+    uint64_t CalcMinL1LoadSize(uint8_t outputOrder);
     bool CheckInputLimitsHwMode();
-    bool CheckDims(const std::vector<int64_t>& shape);
+    bool CheckDims(const std::vector<int64_t>& shape) const;
+    bool CheckValidFormatCombo(Conv3dApiTiling::ConvFormat expectFmap,
+                               Conv3dApiTiling::ConvFormat expectWeight,
+                               Conv3dApiTiling::ConvFormat expectOut,
+                               const char *errMsg);
 
 private:
     std::string logTag_ {"Conv3DV2"};
+    bool initOk_ = false;
+    std::vector<int64_t> biasShape_;
+    std::vector<int64_t> scaleShape_;
 
     bool InitPlatformInfoFromAscendC();
 
@@ -154,12 +178,14 @@ public:
     bool CheckFmapShape();
     bool CheckWeightShape();
     bool CheckParamsDtype();
+    bool CheckInputFormat();
+    bool CheckPointWiseParams();
     bool CheckLoad3DLimits();
     bool CheckInputShapeWithPad();
-    bool CheckInputShapeWithPadDetail(int64_t &idPad, int64_t &ihPad, int64_t &iwPad);
-    bool CheckGroupOptAgainstWeightShape(uint64_t weightD, uint64_t weightN1);
+    bool CheckBiasShape();
+    bool CheckScaleShape();
     bool CheckParamsOverflow();
-    bool CheckShapeSizeLimits();
+    void CheckShapeSizeLimits();
     void CheckFmapShapeSizeLimits();
     void CheckWeightShapeSizeLimits();
     void CheckOutputShapeSizeLimits();

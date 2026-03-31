@@ -1,6 +1,6 @@
 # SwishGrad
 
-##  产品支持情况
+## 产品支持情况
 
 | 产品 | 是否支持 |
 | ---- | :----:|
@@ -44,7 +44,6 @@ $$
       <td>fp16、fp32、bf16</td>
       <td>ND,FRACTAL_NZ,NC1HWC0</td>
     </tr>  
-    <tr>  
     <tr>
       <td>x</td>
       <td>输入</td>
@@ -83,7 +82,7 @@ $$
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_swish_grad.cpp](./examples/test_aclnn_swish_grad.cpp) | 通过[test_aclnn_swish_grad](./docs/test_aclnn_swish_grad.md)接口方式调用SwishGrad算子。 |
+| aclnn调用 | [test_aclnn_swish_grad.cpp](./examples/test_aclnn_swish_grad.cpp) | 通过[test_aclnn_swish_grad](./docs/aclnnSwishBackward.md)接口方式调用SwishGrad算子。 |
 
 ## 贡献说明
 

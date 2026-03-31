@@ -1,11 +1,17 @@
 # aclnnBinaryCrossEntropyWithLogitsBackward
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/sigmoid_cross_entropy_with_logits_grad_v2)
+
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     x    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -17,37 +23,37 @@
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize(
- const aclTensor *gradOutput,
- const aclTensor *self,
- const aclTensor *target,
- const aclTensor *weightOptional,
- const aclTensor *posWeightOptional,
- int64_t          reduction,
- aclTensor       *out,
- uint64_t        *workspaceSize,
- aclOpExecutor  **executor)
+    const aclTensor *gradOutput,
+    const aclTensor *self,
+    const aclTensor *target,
+    const aclTensor *weightOptional,
+    const aclTensor *posWeightOptional,
+    int64_t          reduction,
+    aclTensor       *out,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
- void             *workspace,
- uint64_t          workspaceSize,
- aclOpExecutor    *executor,
- const aclrtStream stream)
+    void             *workspace,
+    uint64_t          workspaceSize,
+    aclOpExecutor    *executor,
+    const aclrtStream stream)
 ```
 
 ## aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize
 
 - **参数说明：**
 
-    <table style="undefined;table-layout: fixed; width: 1290px"><colgroup>
-    <col style="width: 183px">
+    <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
+    <col style="width: 180px">
     <col style="width: 120px">
-    <col style="width: 293px">
-    <col style="width: 192px">
-    <col style="width: 152px">
-    <col style="width: 101px">
-    <col style="width: 104px">
+    <col style="width: 250px">
+    <col style="width: 350px">
+    <col style="width: 220px">
+    <col style="width: 115px">
+    <col style="width: 120px">
     <col style="width: 145px">
     </colgroup>
     <thead>
@@ -63,77 +69,77 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
       </tr></thead>
     <tbody>
       <tr>
-        <td>gradOutput</td>
+        <td>gradOutput（aclTensor*）</td>
         <td>输入</td>
         <td>网络反向传播前一步的梯度值。</td>
-        <td>shape可以broadcast到self的shape</td>
+        <td>shape可以<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>-</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>self</td>
+        <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>网络正向前一层的计算结果。</td>
         <td>-</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
-        <td>-</td>
+        <td>1-8</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>target</td>
+        <td>target（aclTensor*）</td>
         <td>输入</td>
         <td>样本的标签值。</td>
-        <td>取值范围为0~1</td>
-        <td>与self一致</td>
+        <td>取值范围为0~1。</td>
+        <td>与self保持一致</td>
         <td>ND</td>
-        <td>与self一致</td>
+        <td>与self保持一致</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>weightOptional</td>
+        <td>weightOptional（aclTensor*）</td>
         <td>输入</td>
         <td>二分交叉熵权重。</td>
-        <td><ul><li>shape可以broadcast到self的shape</li><li>当weightOptional为空时，会以self的shape创建一个全1的Tensor</li></ul></td>
-        <td>与self一致</td>
+        <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</li><li>当weightOptional为空时，会以self的shape创建一个全1的Tensor。</li></ul></td>
+        <td>与self保持一致</td>
         <td>ND</td>
         <td>-</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>posWeightOptional</td>
+        <td>posWeightOptional（aclTensor*）</td>
         <td>输入</td>
         <td>正类的权重。</td>
-        <td><ul><li>shape可以broadcast到self的shape</li><li>当posWeightOptional为空时，会以self的shape创建一个全1的Tensor</li></ul></td>
-        <td>与self一致</td>
+        <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</li><li>当posWeightOptional为空时，会以self的shape创建一个全1的Tensor。</li></ul></td>
+        <td>与self保持一致</td>
         <td>ND</td>
         <td>-</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>reduction</td>
+        <td>reduction（int64_t）</td>
         <td>输入</td>
         <td>表示对二元交叉熵反向求梯度计算结果做的reduce操作。</td>
-        <td>仅支持0,1,2三个值：<ul><li>0表示不做任何操作</li><li>1表示对结果取平均值</li><li>2表示对结果求和</li></ul></td>
+        <td>支持0(none)|1(mean)|2(sum)。<ul><li>0表示不做任何操作。</li><li>1表示对结果取平均值。</li><li>2表示对结果求和。</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>out</td>
+        <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>存储梯度计算结果。</td>
-        <td><a href="../../../docs/zh/context/数据格式.md">数据格式</a>需要与self一致。</td>
+        <td><a href="../../../docs/zh/context/数据格式.md">数据格式</a>需要与self保持一致。</td>
+        <td>与self保持一致</td>
         <td>-</td>
-        <td>-</td>
-        <td>与self一致</td>
+        <td>与self保持一致</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>workspaceSize</td>
+        <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -143,7 +149,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
         <td>-</td>
       </tr>
       <tr>
-        <td>executor</td>
+        <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -189,17 +195,16 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
       <td>self、target、out的shape不一致。</td>
       </tr>
       <tr>
-      <td>当weightOptional和posWeightOptional不为空指针，其shape不能broadcast到self的shape。</td>
+      <td>当weightOptional和posWeightOptional不为空指针，其shape不能<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</td>
       </tr>
       <tr>
-      <td>gradOutput不能broadcast到self的shape。</td>
+      <td>gradOutput不能<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</td>
       </tr>
       <tr>
       <td>reduction的值非0,1,2三值之一。</td>
       </tr>
     </tbody>
     </table>
-
 
 ## aclnnBinaryCrossEntropyWithLogitsBackward
 
@@ -245,11 +250,15 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性计算：
+
   - aclnnBinaryCrossEntropyWithLogitsBackward默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

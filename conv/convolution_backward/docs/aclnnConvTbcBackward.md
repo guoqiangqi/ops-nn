@@ -1,18 +1,15 @@
 # aclnnConvTbcBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_backward)
-
 ## 产品支持情况
 
-| 产品                                                                | 是否支持 |
-|:------------------------------------------------------------------|:----:|
-| <term>昇腾910_95 AI处理器</term>                                       |  √   |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>                      |  √   |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |  √   |
-| <term>Atlas 200I/500 A2 推理产品</term>                               |  ×   |
-| <term>Atlas 推理系列产品 </term>                                        |  ×   |
-| <term>Atlas 训练系列产品</term>                                         |  √   |
-| <term>Atlas 200/300/500 推理产品</term>                               |  ×   |
+| 产品                                                     | 是否支持 |
+| :------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                   |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+| <term>Atlas 推理系列产品</term>    |     ×    |
+| <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -184,8 +181,8 @@ aclnnStatus aclnnConvTbcBackward(
        <ul>
        <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
        <li>1：ALLOW_FP32_DOWN_PRECISION，允许将输入数据降精度计算。</li>
-       <li>2：USE_FP16，允许转换为数据类型FLOAT16进行计算。</li>
-       <li>3：USE_HF32，允许转换为数据类型HFLOAT32计算。</li>
+       <li>2：USE_FP16，允许转换为数据类型FLOAT16进行计算。当输入数据类型是FLOAT，转换为FLOAT16计算。</li>
+       <li>3：USE_HF32，允许转换为数据类型HFLOAT32计算。当输入是FLOAT16，仍使用FLOAT16计算。</li>
        </ul>
      </td>
      <td>-</td>
@@ -229,7 +226,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
       <ul><li>支持空Tensor。</li>
       <li>数据类型与bias类型一致。</li>
-      <li>shape为(C<sub>out</sub>)。</li>
+      <li>shape为(C<sub>out</sub>)。</li></ul>
     </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
@@ -360,7 +357,6 @@ aclnnStatus aclnnConvTbcBackward(
     </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -370,17 +366,17 @@ aclnnStatus aclnnConvTbcBackward(
 - 确定性计算
   - aclnnConvTbcBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
-  <table style="undefined;table-layout: fixed; width: 1396px"><colgroup>
-  <col style="width: 168px">
-  <col style="width: 404px">
-  <col style="width: 429px">
-  <col style="width: 395px">
+<table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
+  <col style="width: 150px">
+  <col style="width: 440px">
+  <col style="width: 410px">
+  <col style="width: 400px">
     </colgroup>
    <thead>
     <tr>
      <th>约束类型</th>
-     <th><term>昇腾910_95 AI处理器</term></th>
-     <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Ascend 950PR/Ascend 950DT</term></th>
+     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
      <th><term>Atlas 训练系列产品</term></th>
    </tr>
    </thead>
@@ -394,19 +390,19 @@ aclnnStatus aclnnConvTbcBackward(
       </ul>
      </td>   
      <td colspan="2">
-        <ul>支持 N、C、L 维度大于等于 0（等于 0 的场景仅在 self 的 N 或 C 或 L 维度等于 0 时支持）。</ul>
+        支持 N、C、L 维度大于等于 0（等于 0 的场景仅在 self 的 N 或 C 或 L 维度等于 0 时支持）。
      </td>
    </tr>
    <tr>
      <th scope="row">input约束</th>
      <td>
-      <ul>input 支持 N、C 维度大于等于 0，支持 L 维度大于等于 0（等于 0 的场景仅在 out 推导的 L 维度也等于 0 时支持）。</ul>
+      input 支持 N、C 维度大于等于 0，支持 L 维度大于等于 0（等于 0 的场景仅在 out 推导的 L 维度也等于 0 时支持）。
       </td>   
      <td>
-        <ul>input 数据类型不支持 HIFLOAT8。支持 N、C、L 维度大于等于 0。</ul>
+        input 数据类型不支持 HIFLOAT8。支持 N、C、L 维度大于等于 0。
      </td>
      <td>
-        <ul>input 数据类型不支持 BFLOAT16、HIFLOAT8。支持 N、C、L 维度大于等于 0。</ul>
+        input 数据类型不支持 BFLOAT16、HIFLOAT8。支持 N、C、L 维度大于等于 0。
      </td>
    </tr>
    <tr>
@@ -418,26 +414,22 @@ aclnnStatus aclnnConvTbcBackward(
         </ul>
      </td>   
      <td>
-        <ul>
           weight 数据类型不支持 HIFLOAT8。支持 N、C、L 维度大于等于 0。
-        </ul>
      </td>
      <td>
-        <ul>
           weight 数据类型不支持 BFLOAT16、HIFLOAT8。支持 N、C、L 维度大于等于 0。
-        </ul>
      </td>
    </tr>
    <tr>
      <th scope="row">dtype约束</th>
      <td>
-        <ul>只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。</ul>
+        只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。
      </td>   
      <td>
-        <ul>不支持HIFLOAT8、FLOAT8_E4M3FN。</ul>
+        不支持HIFLOAT8、FLOAT8_E4M3FN。
      </td>
      <td>
-        <ul>不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</ul>
+        不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
      </td>
    </tr>
    <tr>
@@ -445,8 +437,8 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
         <ul>
         <li>枚举值为1：当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li>
-        <li>枚举值为2：当输入是BFLOAT16时不支持该选项。</li>
-        <li>枚举值为3：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。</li>
+        <li>枚举值为2：当输入是BFLOAT16时不支持该选项。当输入为其他数据类型时不做处理。</li>
+        <li>枚举值为3：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li>
         </ul>
      </td>
      <td>
@@ -463,6 +455,14 @@ aclnnStatus aclnnConvTbcBackward(
         <li>枚举值为3：暂时不支持。</li>
         </ul>
      </td>
+   </tr>
+   <tr>
+     <th scope="row">其他约束</th>
+     <td>
+        <ul>padding区域梯度的计算行为取决于输入shape，根据算子优化策略的不同，padding区域梯度可能直接置0。</ul>
+     </td>
+     <td>-</td>
+     <td>-</td>
    </tr>
    </tbody>
 </table>

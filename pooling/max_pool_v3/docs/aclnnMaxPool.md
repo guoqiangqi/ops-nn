@@ -8,11 +8,10 @@
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    √     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -93,7 +92,7 @@ aclnnStatus aclnnMaxPool(
       <td>输入</td>
       <td>待计算张量。</td>
       <td>-</td>
-      <td>FLOAT16、FLOAT、BF16、INT32、INT64、UINT8、INT16、INT8、UINT16。</td>
+      <td>FLOAT16、FLOAT、BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。</td>
       <td>ND</td>
       <td>3-4</td>
       <td>√</td>
@@ -163,7 +162,7 @@ aclnnStatus aclnnMaxPool(
       <td>输出</td>
       <td>输出的tensor。</td>
       <td>数据类型和self一致。shape由上述公式推导出。数据格式和维度与输入self一致。</td>
-      <td>FLOAT16、FLOAT、BF16、INT32、INT64、UINT8、INT16、INT8、UINT16。</td>
+      <td>FLOAT16、FLOAT、BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。</td>
       <td>ND</td>
       <td>3-4</td>
       <td>√</td>
@@ -189,9 +188,9 @@ aclnnStatus aclnnMaxPool(
       <td>-</td>
     </tr>
   </tbody></table>
-  <term>Atlas 训练系列产品</term>：参数self、out的数据类型不支持FLOAT、BF16、INT32、INT64、UINT8、INT16、INT8、UINT16。
+ - <term>Atlas 训练系列产品</term>：参数self、out的数据类型不支持FLOAT、BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。
 
-  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：参数self、out的数据类型不支持BF16、INT32、INT64、UINT8、INT16、INT8、UINT16。
+ - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：参数self、out的数据类型不支持BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -241,10 +240,10 @@ aclnnStatus aclnnMaxPool(
       <td>单个空间轴方向pad填充量之和需小于等于对应方向kernelShape。</td>
     </tr>
     <tr>
-      <td>dilation的长度不等于0、1、2或4。</td>
+      <td>dilations的长度不等于0、1、2或4。</td>
     </tr>
     <tr>
-      <td>dilation的数值不等于1。</td>
+      <td>dilations的数值不等于1。</td>
     </tr>
   </tbody>
   </table>
@@ -296,6 +295,7 @@ aclnnStatus aclnnMaxPool(
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
+#include <cstdio>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

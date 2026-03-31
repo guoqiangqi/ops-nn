@@ -21,7 +21,7 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "log/log.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 
 namespace optiling
 {
@@ -58,7 +58,6 @@ TILING_DATA_FIELD_DEF(uint64_t, isDeterministic);
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreHandleCol);
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreColsLoopSize);
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreColsTailUbFactor);
-TILING_DATA_FIELD_DEF(uint64_t, ubSize);
 TILING_DATA_FIELD_DEF(uint64_t, perCoreHandleRows); //反量化按var[0]分核或indices分核
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreHandleRows);
 TILING_DATA_FIELD_DEF(uint64_t, rowsInUb);
@@ -83,9 +82,11 @@ TILING_DATA_FIELD_DEF(uint64_t, normBlockCol);  // 整核分块列数
 TILING_DATA_FIELD_DEF(uint64_t, tailBlockCol);  // 列尾核分块列数
 TILING_DATA_FIELD_DEF(uint64_t, ubFactorRow);   // UB每次循环搬运的行数
 TILING_DATA_FIELD_DEF(uint64_t, ubFactorCol);   // UB每次循环搬运的列数
+TILING_DATA_FIELD_DEF(uint64_t, indicesCastMode);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterAdd, ScatterAddTilingData)
+REGISTER_TILING_DATA_CLASS(ScatterSub, ScatterAddTilingData)
 
 ge::graphStatus ScatterAddTilingForAscendC(gert::TilingContext* context);
 
@@ -112,22 +113,22 @@ protected:
     ge::graphStatus TilingCopyCompute();
     ge::graphStatus TilingSimtSort();
     ge::graphStatus TilingSimdCompute();
-    std::set<uint64_t> FindUniqueCut(uint64_t usedCoreNum);
+    std::set<uint64_t> FindUniqueCut(uint64_t usedCoreNum) const;
     std::tuple<uint64_t, uint64_t> SimdTiling(uint64_t usedCoreNum, uint64_t colNumAlign, uint64_t colLimitSize, bool colTileNumMin=false);
     void DoBlockTiling(uint64_t baseCol);
-    uint64_t CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd);
+    uint64_t CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd) const;
     ge::graphStatus TilingSimdSupportAtomicAddSortCompute();
     ge::graphStatus TilingSimdSupportAtomicAddCompute();
     ge::graphStatus TilingSimdNotSupportAtomicAddCompute(bool supportAtomicAdd);
     ge::graphStatus ScatterAddDeterministicTiling();
     ge::graphStatus getRestAvailableSize(uint64_t sampleNum, uint64_t valueTypeBytes, uint64_t originalSize,
-        uint64_t postAxisSize, ge::DataType idType);
-    uint64_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend);
+        uint64_t postAxisSize, ge::DataType idType) const;
+    uint64_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend) const;
     void DumpTilingInfo() override;
     void SetTilingData();
     ge::graphStatus CheckInputDtype();
     ge::graphStatus CheckUpdatesShape(const gert::Shape& varShape, const gert::Shape& indicesShape,
-                                    const gert::Shape& updatesShape);
+                                    const gert::Shape& updatesShape) const;
     ge::graphStatus GetCastType();
 
 private:

@@ -20,7 +20,7 @@
 #include <utility>
 #include <unordered_set>
 #include <chrono>
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base_utils.h"
 #include "../conv2d_v2_tiling.h"
@@ -64,7 +64,7 @@ protected:
     ge::graphStatus ParseAndCheckInfo();
     ge::graphStatus Conv2DInfoInitAndCheck();
 
-    void SetBlockDimRes();
+    void SetNumBlocksRes();
     bool GetTilingFromRepo();
     bool QueryTilingBank(std::string socHardWareVersion, uint32_t aicoreNum);
     bool TranslateRepoTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
@@ -129,10 +129,10 @@ private:
     ConvOpsConstParams convOpsConstParams_;
     conv_tiling::PlatformInfo apiInputPlatformInfo;
     ConvParamInfo paramInfo_;
-    // blockdim decision
-    BlockDimRange blockDimRanges;
-    vector<uint32_t> blockDimInit;
-    BlockDimRes blockDimRes;
+    // NumBlocks decision
+    NumBlocksRange numBlocksRanges;
+    vector<uint32_t> numBlocksInit;
+    NumBlocksRes numBlocksRes;
     bool useTilingRepo_ = false;
     ConvBase convBase_;
 
@@ -155,7 +155,7 @@ private:
     ge::graphStatus CheckParamsDtype();
     ge::graphStatus CheckLoad3DLimits();
     ge::graphStatus CheckDmaLimits();
-    ge::graphStatus CheckL1SizeLimitsKernelFullLoad();
+    ge::graphStatus CheckL1SizeLimitsKernelFullLoad(bool isC04);
     ge::graphStatus CheckL1SizeLimitsKernelSplit();
     ge::graphStatus CheckInstructionLimits();
     ge::graphStatus CheckDisContinuousInstrLimits();
@@ -184,7 +184,7 @@ private:
     void GetDescInfo();
     bool EnableOptGroup();
     void GetGroupsInfo();
-    void PrintTilingInfo();
+    void PrintTilingInfo() const;
     void PrintOpTilingData();
     void PrintLibApiTilingData();
     void PrintLibApiTilingDataPartOne(std::stringstream &ss);
@@ -193,7 +193,6 @@ private:
     void Conv2dApiTilingSetShape();
     void Conv2dApiTilingSetAttrs();
     void SetApiInputPlatformInfo();
-    ge::graphStatus GetQuantConv2dCompileInfo();
     ge::graphStatus GetPlatformInfoInner();
     ge::graphStatus InitConv2dApiTiling();
     ge::graphStatus SetTilingKey();

@@ -33,10 +33,10 @@ int64_t ConvTilingAlgorithmMmode::Process()
     return 0;
 }
 
-bool ConvTilingAlgorithmMmode::CheckMinL1Tiling()
+bool ConvTilingAlgorithmMmode::CheckMinL1Tiling() const
 {
     if (tilingIns_->shapeInfo.orgWo == 0) {
-        TILING_LOG_ERROR("zero div in CheckMinL1Tiling.");
+        OP_LOGE(tilingIns_->nodeType, "zero div in CheckMinL1Tiling.");
         return false;
     }
     uint64_t minHoAL1 = min(tilingIns_->cubeInfo.m0 / tilingIns_->shapeInfo.orgWo + CONST_VALUE_2,
@@ -60,7 +60,7 @@ bool ConvTilingAlgorithmMmode::CheckMinL1Tiling()
     }
 
     if (curUsedL1Size > tilingIns_->platformInfo.l1Size) {
-        TILING_LOG_ERROR("when w fullyload, minL1LoadSize > L1size.");
+        OP_LOGE(tilingIns_->nodeType, "when w fully load, minimum L1 Load Size > L1 platform size.");
         return false;
     }
     return true;
@@ -137,7 +137,7 @@ bool ConvTilingAlgorithmMmode::CheckL1Buffer()
     return l1SizeCur <= tilingIns_->platformInfo.l1Size;
 }
 
-int64_t ConvTilingAlgorithmMmode::InitCalcL1Params()
+int64_t ConvTilingAlgorithmMmode::InitCalcL1FullLoadParams()
 {
     this->l1TilingCalc.ci0HkWk = tilingIns_->shapeInfo.singlekH * tilingIns_->shapeInfo.singlekW *
         tilingIns_->cubeInfo.k0;
@@ -156,21 +156,40 @@ int64_t ConvTilingAlgorithmMmode::InitCalcL1Params()
         tilingIns_->shapeInfo.orgWi * tilingIns_->cubeInfo.k0 * this->fMapDTypeSize) / this->fMapDTypeSize !=
         (tilingIns_->shapeInfo.singlekD * tilingIns_->shapeInfo.singleCi1 * hiL1FullLoad *
         tilingIns_->shapeInfo.orgWi * tilingIns_->cubeInfo.k0)) {
-        TILING_LOG_ERROR("fmap size in l1 is overflow uint64, initcalc l1 params failed!");
+        OP_LOGE(tilingIns_->nodeType, "fmap size in l1 is overflow uint64, initcalc l1 params failed!");
         return -1;
     }
-    this->l1TilingCalc.fmapFullLoadL1Size = tilingIns_->shapeInfo.singlekD * this->l1TilingCalc.kAL1FullLoadSize *
-        hiL1FullLoad * tilingIns_->shapeInfo.orgWi * this->fMapDTypeSize * tilingIns_->innerBatch;
+    if (!tilingIns_->isC04Flag) {
+        this->l1TilingCalc.fmapFullLoadL1Size = tilingIns_->shapeInfo.singlekD * this->l1TilingCalc.kAL1FullLoadSize *
+            hiL1FullLoad * tilingIns_->shapeInfo.orgWi * this->fMapDTypeSize * tilingIns_->innerBatch;
+    } else if (tilingIns_->descInfo.fMapType.format == ConvFormat::NHWC && (tilingIns_->shapeInfo.orgkH *
+            tilingIns_->shapeInfo.orgkW == 1)) {
+        this->l1TilingCalc.fmapFullLoadL1Size = AlignB(this->l1TilingCalc.kAL1FullLoadSize * hiL1FullLoad *
+                                                    tilingIns_->shapeInfo.orgWi *
+                                                    this->fMapDTypeSize * tilingIns_->innerBatch, C0_SIZE);
+    } else {
+        this->l1TilingCalc.fmapFullLoadL1Size = AlignB(this->l1TilingCalc.kAL1FullLoadSize * hiL1FullLoad *
+                                                    tilingIns_->shapeInfo.orgWi * this->fMapDTypeSize,
+                                                    C0_SIZE)  * tilingIns_->innerBatch;
+    }
 
     if ((tilingIns_->shapeInfo.singlekD * tilingIns_->shapeInfo.singleCi1 * this->l1TilingCalc.ci0HkWk *
         tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 * this->weightDTypeSize) / weightDTypeSize !=
         (tilingIns_->shapeInfo.singlekD * tilingIns_->shapeInfo.singleCi1 * this->l1TilingCalc.ci0HkWk *
         tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0)) {
-        TILING_LOG_ERROR("weight size in l1 is overflow uint64, initcalc l1 params failed!");
+        OP_LOGE(tilingIns_->nodeType, "weight size in l1 is overflow uint64, initcalc l1 params failed!");
         return -1;
     }
     this->l1TilingCalc.weightFullLoadL1Size = tilingIns_->shapeInfo.singlekD * this->l1TilingCalc.kBL1FullLoadSize *
         tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 * this->weightDTypeSize;
+    return 0;
+}
+
+int64_t ConvTilingAlgorithmMmode::InitCalcL1Params()
+{
+    if (InitCalcL1FullLoadParams() == -1){
+        return -1;
+    }
 
     // cal min/kfullload fmap size in L1(mL0)
     uint64_t hoL1MinLoad = min((this->l0TilingParams.mL0 / tilingIns_->shapeInfo.orgWo) + 2,
@@ -183,7 +202,7 @@ int64_t ConvTilingAlgorithmMmode::InitCalcL1Params()
     this->l1TilingCalc.fmapKL1FullLoadSize = static_cast<uint64_t>(tilingIns_->shapeInfo.singlekD) *
         this->l1TilingCalc.kAL1FullLoadSize * hiL1MinLoad * static_cast<uint64_t>(tilingIns_->shapeInfo.orgWi) *
         static_cast<uint64_t>(this->dbValue.pbAL1) * this->fMapDTypeSize * static_cast<uint64_t>(tilingIns_->innerBatch);
-    // cal min/kfullload weiht size in L1
+    // cal min/kfullload weight size in L1
     this->l1TilingCalc.weightMinLoadL1Size = max(kBL1MinLoad * this->l0TilingParams.nL0 *
         this->dbValue.pbBL1 * this->weightDTypeSize, tilingIns_->platformInfo.l0BSize);
     this->l1TilingCalc.weightKL1FullLoadSize = tilingIns_->shapeInfo.singlekD * this->l1TilingCalc.kBL1FullLoadSize *
@@ -849,11 +868,25 @@ void ConvTilingAlgorithmMmode::L0TilingDecision()
     CalFormulaicInnerBatch();
 }
 
+uint64_t ConvTilingAlgorithmMmode::GetBatchLimitFromL0ASize()
+{
+    if (tilingIns_->descInfo.fMapType.format == ConvFormat::NHWC && (tilingIns_->shapeInfo.orgkH *
+        tilingIns_->shapeInfo.orgkW == 1)) {
+        return tilingIns_->platformInfo.l0ASize / (CONST_VALUE_2 * this->fMapDTypeSize *
+                        tilingIns_->shapeInfo.orgWi * tilingIns_->shapeInfo.orgHi * l0TilingParams.kL0);
+    } else {
+        return tilingIns_->platformInfo.l0ASize / (CONST_VALUE_2 * this->fMapDTypeSize *
+                                                l0TilingParams.mL0 * l0TilingParams.kL0);
+    }
+}
+
 void ConvTilingAlgorithmMmode::CalFormulaicInnerBatch()
 {
-    if (tilingIns_->isC04Flag || tilingIns_->attrInfo.groups > 1 || tilingIns_->isDmaFlag ||
+    if (tilingIns_->attrInfo.groups > 1 || tilingIns_->isDmaFlag ||
         tilingIns_->descInfo.fMapType.format == ConvFormat::NCDHW ||
-        tilingIns_->descInfo.fMapType.format == ConvFormat::NDHWC) {
+        tilingIns_->descInfo.fMapType.format == ConvFormat::NDHWC ||
+        tilingIns_->shapeInfo.singleM > static_cast<int64_t>(l0TilingParams.mL0)) {
+        // tilingIns_->shapeInfo.singleM > l0TilingParams.mL0 ensure full load M
         return;
     }
     if (tilingIns_->isC04Flag && tilingIns_->disContinuousFlag) {
@@ -866,19 +899,26 @@ void ConvTilingAlgorithmMmode::CalFormulaicInnerBatch()
     }
     tilingIns_->enableInnerBatch = true;
  
-    uint64_t innerBatchLimit1 = tilingIns_->platformInfo.l0ASize / (CONST_VALUE_2 * this->fMapDTypeSize *
-                                                                    l0TilingParams.mL0 * l0TilingParams.kL0);
+    uint64_t innerBatchLimit1 = GetBatchLimitFromL0ASize();
     uint64_t innerBatchLimit2 = tilingIns_->platformInfo.l0CSize / (l0TilingParams.mL0 * l0TilingParams.nL0 *
                                 DTYPE_SIZE_TAB.at(tilingIns_->cubeInfo.madType) * CONST_VALUE_2);
     uint64_t currentBiasL1Size = tilingIns_->hasBias ?
         (this->l1TilingFlag.isBiasFullLoad ? tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 *
         this->biasDTypeSize : this->l0TilingParams.nL0 * this->biasDTypeSize) : 0;
-    uint64_t innerBatchLimit3 = (tilingIns_->platformInfo.l1Size - currentBiasL1Size -
-                                l0TilingParams.nL0 * static_cast<uint64_t>(tilingIns_->shapeInfo.orgkH *
-                                tilingIns_->shapeInfo.orgkW) * l0TilingParams.kL0 * this->weightDTypeSize *
-                                CONST_VALUE_2) / (static_cast<uint64_t>(tilingIns_->shapeInfo.orgWi *
-                                tilingIns_->shapeInfo.orgHi) * l0TilingParams.kL0 *
-                                this->fMapDTypeSize * CONST_VALUE_2);
+
+    uint64_t currentWeightL1Size = this->weightDTypeSize * CONST_VALUE_2 * l0TilingParams.nL0 * 
+                                           l0TilingParams.kL0 * static_cast<uint64_t>(tilingIns_->shapeInfo.orgkH * tilingIns_->shapeInfo.orgkW);
+    uint64_t currentFmapK;
+    if (tilingIns_->isC04Flag) {
+            currentFmapK = CONST_VALUE_2 * AlignB(static_cast<uint64_t>(tilingIns_->shapeInfo.orgWi * tilingIns_->shapeInfo.orgHi) * C04_CIN_SIZE * this->fMapDTypeSize, 
+                                                l0TilingParams.kL0 * this->fMapDTypeSize);
+    } else {
+        currentFmapK = static_cast<uint64_t>(tilingIns_->shapeInfo.orgWi * tilingIns_->shapeInfo.orgHi) * l0TilingParams.kL0 * this->fMapDTypeSize * CONST_VALUE_2;
+    }
+    bool isL1SizeOverFlow = currentBiasL1Size + currentWeightL1Size > tilingIns_->platformInfo.l1Size;
+    uint64_t innerBatchLimit3 = isL1SizeOverFlow ? 0 :
+        (tilingIns_->platformInfo.l1Size - currentBiasL1Size - currentWeightL1Size) / currentFmapK;
+
     uint64_t innerBatchLimit4 = tilingIns_->shapeInfo.singleBatch;
     if (innerBatchLimit1 == 0 || innerBatchLimit2 == 0 || innerBatchLimit3 == 0 || innerBatchLimit4 == 0) {
         tilingIns_->enableInnerBatch = false;
@@ -886,6 +926,7 @@ void ConvTilingAlgorithmMmode::CalFormulaicInnerBatch()
     }
     tilingIns_->innerBatch = static_cast<uint32_t>(min(min(innerBatchLimit1, innerBatchLimit2),
         min(innerBatchLimit3, innerBatchLimit4)));
+    // Distribute batchs as evenly as possible across each core.
     tilingIns_->innerBatch = min(tilingIns_->innerBatch,
         static_cast<uint32_t>(CeilDiv(static_cast<uint64_t>(tilingIns_->shapeInfo.singleBatch),
         CeilDiv(static_cast<uint64_t>(tilingIns_->shapeInfo.singleBatch), tilingIns_->innerBatch))));

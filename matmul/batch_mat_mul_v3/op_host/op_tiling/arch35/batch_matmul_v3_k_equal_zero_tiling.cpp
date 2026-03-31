@@ -23,10 +23,14 @@ namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
 
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3KEqZeroTiling, ASCEND950, BATCH_MATMUL_INPUT_K_EQUAL_ZERO);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3KEqZeroTiling, DAV_3510, BATCH_MATMUL_INPUT_K_EQUAL_ZERO);
 
 bool BatchMatMulV3KEqZeroTiling::IsCapable()
 {
+    if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGD(args_.opName, "[k_equal_zero] The NZ format is not supported in this strategy.");
+        return false;
+    }
     if (args_.hasBias) {
         return false;
     }

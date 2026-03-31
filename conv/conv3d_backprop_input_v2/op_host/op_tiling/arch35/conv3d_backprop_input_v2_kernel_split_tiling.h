@@ -17,7 +17,7 @@
 
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "conv3d_backprop_input_v2_common.h"
 
@@ -84,6 +84,7 @@ protected:
 
 private:
     void SetParamForKernelSplit(bool isKernelSplitOnlyH = true);
+    bool CheckKernelSplitHW11Enable();
     int32_t CalFmapHForKernelSplit(const int32_t& mL1Size, bool isKernelSplitOnlyH = false) const;
     bool IsBaseShapeFitKernelSplitHW(const uint32_t bestBaseMN);
     bool CheckKernelSplitHWEnable(

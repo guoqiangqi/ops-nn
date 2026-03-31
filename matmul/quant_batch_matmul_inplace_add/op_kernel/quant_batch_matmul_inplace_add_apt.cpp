@@ -12,7 +12,11 @@
  * \file quant_batch_matmul_inplace_add_apt.cpp
  * \brief
  */
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "arch35/quant_batch_matmul_inplace_add_tiling_data.h"
 #include "arch35/quant_batch_matmul_inplace_add_tiling_key.h"
 #include "arch35/qbmmia_mx_basic_api_cmct.h"
@@ -25,6 +29,7 @@ __global__ __aicore__ void quant_batch_matmul_inplace_add(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x2_scale, GM_ADDR yIn, GM_ADDR x1_scale, GM_ADDR y, GM_ADDR workspace,
     GM_ADDR tiling)
 {
+    TPipe tPipe;
     REGISTER_TILING_DEFAULT(QMMIA::QuantBatchMatmulInplaceAddTilingData);
     GET_TILING_DATA(tilingData, tiling);
     if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {

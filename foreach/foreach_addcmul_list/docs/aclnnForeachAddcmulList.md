@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：先对张量列表x2和张量列表x3执行逐元素乘法，并将结果乘以张量scalars，最后将之前计算的结果与张量列表x1执行逐元素相加。
@@ -53,7 +52,7 @@ aclnnStatus aclnnForeachAddcmulList(
 
 ## aclnnForeachAddcmulListGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -78,7 +77,7 @@ aclnnStatus aclnnForeachAddcmulList(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x1</td>
+      <td>x1（aclTensorList*）</td>
       <td>输入</td>
       <td>表示混合运算中加法的第一个输入张量列表。对应公式中的`x1`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
@@ -88,7 +87,7 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>√</td>
     </tr>
     <tr>
-      <td>x2</td>
+      <td>x2（aclTensorList*）</td>
       <td>输入</td>
       <td>表示混合运算中乘法的第二个输入张量列表。对应公式中的`x2`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`一致。</li></ul></td>
@@ -98,7 +97,7 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>√</td>
     </tr>
     <tr>
-      <td>x3</td>
+      <td>x3（aclTensorList*）</td>
       <td>输入</td>
       <td>表示混合运算中乘法的第三个输入张量列表。对应公式中的`x3`。</td>
      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`一致。</li></ul></td>
@@ -108,7 +107,7 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>√</td>
     </tr>
     <tr>
-      <td>scalars</td>
+      <td>scalars（aclTensor*）</td>
       <td>输入</td>
       <td>表示混合运算中乘法的第一个输入张量。对应公式中的`scalars`。</td>
       <td><ul><li>不支持空Tensor。</li><li>元素个数与`x1`中Tensor的个数相等。</li><li>数据类型和数据格式与入参`x1`一致。</li></ul></td>
@@ -118,7 +117,7 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示混合运算的输出张量列表。对应公式中的`y`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
@@ -128,7 +127,7 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -138,7 +137,7 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -150,7 +149,7 @@ aclnnStatus aclnnForeachAddcmulList(
   </tbody>
   </table>
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -197,7 +196,7 @@ aclnnStatus aclnnForeachAddcmulList(
 
 ## aclnnForeachAddcmulList
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -234,7 +233,7 @@ aclnnStatus aclnnForeachAddcmulList(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 

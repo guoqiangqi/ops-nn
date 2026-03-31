@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file kernel_matmul_mix_with_weight_prologue.h
+ * \file kernel_matmul_a_prefetch_b_antiquant.h
  * \brief
  */
 #ifndef KERNEL_MATMUL_A_PREFETCH_B_ANTIQUANT_H
@@ -17,7 +17,11 @@
 
 #include "../utils/integral_constant.h"
 #include "../utils/tuple_utils.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "kernel_operator_list_tensor_intf.h"
 #include "lib/matmul_intf.h"
 #include "../prologue/constant.h"

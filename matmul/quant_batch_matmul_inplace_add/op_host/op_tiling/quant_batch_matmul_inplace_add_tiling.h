@@ -19,7 +19,7 @@
 #include <graph/utils/type_utils.h>
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "../quant_batch_matmul_inplace_add_host_utils.h"
 #include "../../op_kernel/arch35/quant_batch_matmul_inplace_add_tiling_data.h"
 #include "../../op_kernel/arch35/quant_batch_matmul_inplace_add_tiling_key.h"
@@ -45,7 +45,9 @@ private:
     bool AnalyzeDtype() override;
     bool AnalyzeInputs() override;
     bool CheckDtype();
-    bool IsFp8Dtype(const ge::DataType dtype);
+    bool IsFp8Dtype(const ge::DataType dtype) const;
+    bool CheckParamsForMxQuant(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape) const;
+    bool CheckShapeVaild(const gert::Shape &x1Shape, const gert::Shape &x2Shape) const;
     QMMIA::QuantBatchMatmulInplaceAddTilingData tilingDataSelf_;
     QMMIA::QuantBatchMatmulInplaceAddTilingData& tilingData_;
 };

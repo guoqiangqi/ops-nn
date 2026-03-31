@@ -6,13 +6,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    ×     |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
 | <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    √     |
-
 
 ## 功能说明
 
@@ -102,7 +101,7 @@
 
 ## aclnnRenormGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -127,7 +126,7 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行重归一化计算的输入，对应公式中的`input`。</td>
       <td>支持空Tensor。</td>
@@ -137,7 +136,7 @@
       <td>√</td>
     </tr>
     <tr>
-      <td>p</td>
+      <td>p（aclScalar*）</td>
       <td>输入</td>
       <td>表示范数，对应公式中的`p`。</td>
       <td>取值大于等于0。</td>
@@ -147,17 +146,17 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>dim</td>
+      <td>dim（int64_t）</td>
       <td>输入</td>
       <td>表示指定求norm的维度方向。对应公式中的`i`。</td>
       <td>取值范围为：[-self的维度数量，self的维度数量-1]。</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>maxNorm</td>
+      <td>maxNorm（aclScalar*）</td>
       <td>输入</td>
       <td>表示最大允许的归一化值。对应公式中的`maxNorm`。</td>
       <td><ul><li>取值大于等于0。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）大于`maxNorm`，则将该维度的值关于`p`范数归一化并乘上`maxNorm`。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）小于`maxNorm`，则该维度张量保持不变输出。</li></ul></td>
@@ -167,7 +166,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示最终输出，对应公式中的`output`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型、shape与入参`self`保持一致。</li></ul></td>
@@ -177,7 +176,7 @@
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回用户需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -187,7 +186,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -201,7 +200,7 @@
 
   - <term>Atlas 训练系列产品</term>：参数`self`、`out`的数据类型不支持BFLOAT16。
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -252,7 +251,7 @@
 
 ## aclnnRenorm
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -289,13 +288,13 @@
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## aclnnInplaceRenormGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -320,7 +319,7 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>selfRef</td>
+      <td>selfRef（aclTensor*）</td>
       <td>输入/输出</td>
       <td>表示进行重归一化计算的输入和最终输出，对应公式中的`input`和`output`。</td>
       <td>支持空Tensor。</td>
@@ -330,7 +329,7 @@
       <td>√</td>
     </tr>
     <tr>
-      <td>p</td>
+      <td>p（aclScalar*）</td>
       <td>输入</td>
       <td>表示范数，对应公式中的`p`。</td>
       <td>取值大于等于0。</td>
@@ -340,17 +339,17 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>dim</td>
+      <td>dim（int64_t）</td>
       <td>输入</td>
       <td>表示指定求norm的维度方向。对应公式中的`i`。</td>
       <td>取值范围为：[-selfRef的维度数量，selfRef的维度数量-1]。</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>maxNorm</td>
+      <td>maxNorm（aclScalar*）</td>
       <td>输入</td>
       <td>表示最大允许的归一化值。对应公式中的`maxNorm`。</td>
       <td><ul><li>取值大于等于0。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）大于`maxNorm`，则将该维度的值关于`p`范数归一化并乘上`maxNorm`。</li><li>如果运算时对应维度的`p`范数（由`p`值确定）小于`maxNorm`，则该维度张量保持不变输出。</li></ul></td>
@@ -360,7 +359,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回用户需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -370,7 +369,7 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -384,7 +383,7 @@
 
   - <term>Atlas 训练系列产品</term>：参数`selfRef`的数据类型不支持BFLOAT16。
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -429,7 +428,7 @@
 
 ## aclnnInplaceRenorm
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -466,7 +465,7 @@
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -583,7 +582,7 @@
       ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
   
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       // 调用aclnnRenorm第一段接口
@@ -720,7 +719,7 @@
       maxNorm = aclCreateScalar(&maxNormValue, aclDataType::ACL_FLOAT);
       CHECK_RET(maxNorm != nullptr, return ret);
   
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       // 调用aclnnInplaceRenorm第一段接口
@@ -767,4 +766,3 @@
       return 0;
   }
   ```
-

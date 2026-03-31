@@ -6,13 +6,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾950 AI处理器</term>                             |    √     |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    √     |
+| <term>Atlas 推理系列产品</term>                             |    √     |
 | <term>Atlas 训练系列产品</term>                              |    √     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -21,7 +20,7 @@
 - 计算公式：
 
   $$
-  \ell(self, target)= L = \{l_{1},...,l_{n}\}^{T}, \ell_{n} = -  weight_{n}[target_{n}·log(self_{n}) + (1 - target_{n}·log(1-self_{n}))]
+  \ell(self, target)= L = \{l_{1},...,l_{n}\}^{T}, \ell_{n} = -  weight_{n}[target_{n}·log(self_{n}) + ((1 - target_{n})·log(1-self_{n}))]
   $$
 
   当reduction不为None时：
@@ -50,7 +49,8 @@ aclnnStatus aclnnBinaryCrossEntropyGetWorkspaceSize(
 ```
 
 ```Cpp
-aclnnStatus aclnnBinaryCrossEntropy(void *workspace,
+aclnnStatus aclnnBinaryCrossEntropy(
+  void          *workspace,
   uint64_t       workspaceSize,
   aclOpExecutor *executor,
   aclrtStream    stream)
@@ -62,13 +62,13 @@ aclnnStatus aclnnBinaryCrossEntropy(void *workspace,
 
     | <div style="width:150px">参数名</div>  | <div style="width:120px">输入/输出</div>  | <div style="width:250px">描述</div> |<div style="width:250px">使用说明</div>| <div style="width:150px">数据类型</div>  | <div style="width:102px">数据格式</div> | <div style="width:102px">维度(shape)</div> | <div style="width:145px">非连续Tensor</div> |
     | ------------------| ------------------ | --------------|-------------------- | ----------------- | --------------------- | ---------------|---------------------------|
-    | self | 输入 | 表示预测的概率值，公式中的输入`self`。 | 取值在0~1之间|  FLOAT16、FLOAT、BFLOAT16|ND|-|×|
-    | target | 输入 | 表示目标张量，公式中的输入`target`。 | 取值在0~1之间|  与`self`一致|ND|与`self`一致|×|
-    | weight | 输入 | 表示权重张量，公式中的输入`weight`。 |weight可以是nullptr，等价于所有权重值都是1 |  与`self`一致|ND|与`self`一致|×|
-    | reduction | 输入 | 表示规约方式，公式中的输入`reduction`，输出规约的枚举值。 | 支持三种枚举值：<ul><li>当取值为0，即为Reduction::None</li><li>当取值为1，即为Reduction::Mean</li><li>当取值为2，即为Reduction::Sum</li></ul>| - |-|-|-|
-    | out | 输出 | 表示计算输出，公式中的$\ell(self,target)$。 | 如果reduction = None，shape与`self`一致，其他情况shape为[1]|  与`self`一致|ND|-|-|
-    | workspaceSize | 输出 | 返回需要在Device侧申请的workspace大小。 | -|  -|-|-|-|
-    | executor | 输出 | 返回op执行器，包含了算子计算流程。 | -|  -|-|-|-|
+    | self（aclTensor*） | 输入 | 表示预测的概率值，公式中的输入`self`。 | 取值在0~1之间|  FLOAT16、FLOAT、BFLOAT16|ND|1-8|√|
+    | target（aclTensor*） | 输入 | 表示目标张量，公式中的输入`target`。 | 取值在0~1之间|  与`self`一致|ND|与`self`一致|√|
+    | weight（aclTensor*） | 输入 | 表示权重张量，公式中的输入`weight`。 |weight可以是nullptr，等价于所有权重值都是1 |  与`self`一致|ND|与`self`一致|√|
+    | reduction（int64_t） | 输入 | 表示规约方式，公式中的输入`reduction`，输出规约的枚举值。 | 支持0(none)，1(mean)，2(sum)。<ul><li>当取值为0，即为Reduction::None，表示不做任何操作。</li><li>当取值为1，即为Reduction::Mean，表示对结果取平均值。</li><li>当取值为2，即为Reduction::Sum，表示对结果求和。</li></ul>| INT64 |-|-|-|
+    | out（aclTensor*） | 输出 | 表示计算输出，公式中的$\ell(self,target)$。 | 如果reduction = 0，shape与`self`一致，其他情况shape为[1]|  与`self`一致|ND|与`self`保持一致|√|
+    | workspaceSize（uint64_t*） | 输出 | 返回需要在Device侧申请的workspace大小。 | -|  -|-|-|-|
+    | executor（aclOpExecutor**） | 输出 | 返回op执行器，包含了算子计算流程。 | -|  -|-|-|-|
 
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
 

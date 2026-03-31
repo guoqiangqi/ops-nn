@@ -4,15 +4,14 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -32,7 +31,7 @@
   log\_prob计算公式为：
 
   $$
-  lse_n = log*\sum_{c=1}^{C}exp(x_{n,c})
+  lse_n = log\sum_{c=1}^{C}exp(x_{n,c})
   $$
 
   $$
@@ -42,7 +41,7 @@
   zloss计算公式为：
 
   $$
-  zloss_n = lseSquareScaleForZloss * （lse_n）^2 
+  zloss_n = lseSquareScaleForZloss * (lse_n)^2 
   $$
 
   其中，N为batch数，C为标签数。
@@ -53,28 +52,28 @@
 
 ```Cpp
 aclnnStatus aclnnCrossEntropyLossGetWorkspaceSize(
- const aclTensor *input,
- const aclTensor *target,
- const aclTensor *weightOptional,
- char            *reductionOptional,
- int64_t          ignoreIndex,
- double           labelSmoothing,
- double           lseSquareScaleForZloss,
- bool             returnZloss,
- const aclTensor *lossOut,
- const aclTensor *logProbOut,
- const aclTensor *zlossOut,
- const aclTensor *lseForZlossOut,
- uint64_t        *workspaceSize,
- aclOpExecutor  **executor)
+    const aclTensor *input,
+    const aclTensor *target,
+    const aclTensor *weightOptional,
+    char            *reductionOptional,
+    int64_t          ignoreIndex,
+    double           labelSmoothing,
+    double           lseSquareScaleForZloss,
+    bool             returnZloss,
+    const aclTensor *lossOut,
+    const aclTensor *logProbOut,
+    const aclTensor *zlossOut,
+    const aclTensor *lseForZlossOut,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnCrossEntropyLoss(
- void          *workspace,
- uint64_t       workspaceSize,
- aclOpExecutor *executor,
- aclrtStream    stream)
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream)
 ```
 
 ## aclnnCrossEntropyLossGetWorkspaceSize
@@ -103,37 +102,37 @@ aclnnStatus aclnnCrossEntropyLoss(
       </tr></thead>
     <tbody>
     <tr>
-    <td>input</td>
+    <td>input（aclTensor*）</td>
     <td>输入</td>
     <td>公式中的input。</td>
     <td>-</td>
     <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
     <td>(N,C)<br>N为批处理大小，C为标签数，必须大于0</td>
-    <td>-</td>
+    <td>√</td>
     </tr>
     <tr>
-    <td>target</td>
+    <td>target（aclTensor*）</td>
     <td>输入</td>
     <td>表示标签，公式中的y。</td>
     <td>-</td>
     <td>INT32、INT64</td>
     <td>ND</td>
-    <td>(N)<br>N与input第零维相等，数值在[0, C)之间.</td>
-    <td>-</td>
+    <td>(N)<br>N与input第零维相等。数值范围为[0, C)，当指定了ignoreIndex时，target的值也可以等于ignoreIndex。</td>
+    <td>√</td>
     </tr>
     <tr>
-    <td>weightOptional</td>
+    <td>weightOptional（aclTensor*）</td>
     <td>输入</td>
     <td>表示为每个类别指定的缩放权重，公式中的weight。</td>
     <td>如果不给定，则不对target加权.</td>
     <td>FLOAT</td>
     <td>ND</td>
     <td>(C)</td>
-    <td>-</td>
+    <td>√</td>
     </tr>
     <tr>
-    <td>reductionOptional</td>
+    <td>reductionOptional（char*）</td>
     <td>输入</td>
     <td>表示loss的归约方式。</td>
     <td>支持["mean", "sum", "none"]。</td>
@@ -143,57 +142,57 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>-</td>
     </tr>
     <tr>
-    <td>ignoreIndex</td>
+    <td>ignoreIndex（int64_t）</td>
     <td>输入</td>
-    <td>指定忽略的标签。</td>
-    <td>数值必须小于C，当小于零时视为无忽略标签。</td>
+    <td>指定被忽略的标签值。</td>
     <td>-</td>
+    <td>INT64</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
     </tr>
     <tr>
-    <td>labelSmoothing</td>
+    <td>labelSmoothing（double）</td>
     <td>输入</td>
     <td>表示计算loss时的平滑量。</td>
     <td>数值在[0.0, 1.0]之间。</td>
-    <td>-</td>
+    <td>DOUBLE</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
     </tr>
     <tr>
-    <td>lseSquareScaleForZloss</td>
+    <td>lseSquareScaleForZloss（double）</td>
     <td>输入</td>
     <td>表示zloss计算所需的scale。公式中的lse_square_scale_for_zloss。</td>
     <td>数值在[0, 1)之间。当前暂不支持。</td>
-    <td>-</td>
+    <td>DOUBLE</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
     </tr>
     <tr>
-    <td>returnZloss</td>
+    <td>returnZloss（bool）</td>
     <td>输入</td>
     <td>控制是否返回zloss输出。</td>
     <td>需要输出zLoss时传入True，否则传入False。当前暂不支持。</td>
-    <td>-</td>
+    <td>BOOL</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
     </tr>
     <tr>
-    <td>lossOut</td>
+    <td>lossOut（aclTensor*）</td>
     <td>输出</td>
     <td>表示输出损失。</td>
-    <td>reductionOptional为“None”时，shape为[N]，与input第零维一致；否则shape为[1]。</td>
+    <td>reductionOptional为“none”时，shape为[N]，与input第零维一致；否则shape为[1]。</td>
     <td>与input相同</td>
     <td>ND</td>
     <td>-</td>
     <td>-</td>
     </tr>
     <tr>
-    <td>logProbOut</td>
+    <td>logProbOut（aclTensor*）</td>
     <td>输出</td>
     <td>输出给反向计算的输出。</td>
     <td>-</td>
@@ -203,27 +202,27 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>-</td>
     </tr>
     <tr>
-    <td>zlossOut</td>
+    <td>zlossOut（aclTensor*）</td>
     <td>输出</td>
     <td>表示辅助损失。</td>
-    <td>当前暂不支持。</td>
+    <td>当前暂不支持，计算时必须传入，但不参与计算。</td>
     <td>与input相同</td>
     <td>ND</td>
     <td>与lossOut一致</td>
     <td>-</td>
     </tr>
     <tr>
-    <td>lseForZlossOut</td>
+    <td>lseForZlossOut（aclTensor*）</td>
     <td>输出</td>
     <td>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None。</td>
-    <td>当前暂不支持。</td>
+    <td>当前暂不支持，计算时必须传入，但不参与计算。</td>
     <td>与input相同</td>
     <td>ND</td>
     <td>(N)</td>
     <td>-</td>
     </tr>
     <tr>
-    <td>workspaceSize</td>
+    <td>workspaceSize（uint64_t*）</td>
     <td>输出</td>
     <td>返回需要在Device侧申请的workspace大小。</td>
     <td>-</td>
@@ -233,7 +232,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>-</td>
     </tr>
     <tr>
-    <td>executor</td>
+    <td>executor（aclOpExecutor**）</td>
     <td>输出</td>
     <td>返回op执行器，包含了算子计算流程。</td>
     <td>-</td>

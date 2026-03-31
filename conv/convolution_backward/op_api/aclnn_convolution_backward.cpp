@@ -159,8 +159,8 @@ static bool IsC04WhiteListCase(const ConvolutionBackwardInputTensor &inputTensor
       return false;
     }
   }
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  return (socVersion == SocVersion::ASCEND910B &&
+  NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  return (npuArch == NpuArch::DAV_2201 &&
           (inputTensor.input->GetDataType() == DataType::DT_FLOAT16 ||
            inputTensor.input->GetDataType() == DataType::DT_BF16) &&
           inputTensor.input->GetViewShape().GetDim(0) == 1024 && inputTensor.input->GetViewShape().GetDim(1) == 3 &&
@@ -358,6 +358,33 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
            " return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
   return ACLNN_SUCCESS;
 }
+
+static aclnnStatus BiasPreProcess(ConvolutionBackwardInputTensor &inputTensor, const string &tensorName,
+                                   ConvolutionBackwardParams &params, const op::DataType promoteDtype, aclOpExecutor *executor) {
+  if (params.cubeMathType == USE_FP16 && inputTensor.gradOutput->GetDataType() == op::DataType::DT_FLOAT && promoteDtype == op::DataType::DT_FLOAT) {
+    auto castedTensor = l0op::Cast(inputTensor.gradOutput, op::DataType::DT_FLOAT16, executor);
+    OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast DataType to DT_FLOAT16 return nullptr.",
+             tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
+    inputTensor.gradOutput = castedTensor;
+    castedTensor = l0op::Cast(inputTensor.gradOutput, op::DataType::DT_FLOAT, executor);
+    OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast DataType to DT_FLOAT return nullptr.",
+             tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
+    inputTensor.gradOutput = castedTensor;
+  }
+  return ACLNN_SUCCESS;
+}
+
+static aclnnStatus BiasReDtypeProcess(const aclTensor *&outputTensor, const string &tensorName,
+                                   ConvolutionBackwardParams &params, const op::DataType promoteDtype, aclOpExecutor *executor) {
+  if (params.cubeMathType == USE_FP16 && outputTensor->GetDataType() == op::DataType::DT_FLOAT && promoteDtype == op::DataType::DT_FLOAT) {
+    auto castedTensor  = l0op::Cast(outputTensor, op::DataType::DT_FLOAT16, executor);
+    OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast DataType to DT_FLOAT16 return nullptr.",
+             tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
+    outputTensor = castedTensor;
+  }
+  return ACLNN_SUCCESS;
+}
+
 static aclnnStatus OutputPostProcessTransposed(const aclTensor *&outputTensor, const aclTensor *&l0ResultTensor,
                                                const string &tensorName, aclOpExecutor *executor) {
   OP_LOGD("%s's l0func result before cast: %s", tensorName.c_str(), l0ResultTensor->ToString().GetString());
@@ -820,6 +847,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
                                      ConvolutionBackwardResult &outputTensor, ConvolutionBackwardParams &params,
                                      aclOpExecutor *executor) {
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  DataType promoteDtype = CalcPromoteType(inputTensor);
   // Index 为 2：进行bias grad运算
   if ((*params.outputMask)[2]) {
     OP_LOGD("Enter bias grad Calculate");
@@ -833,6 +861,8 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
               op::ToString(outputTensor.gradBias->GetDataType()).GetString()),
             return ACLNN_ERR_INNER_NULLPTR);
     }
+    CHECK_RET(BiasPreProcess(inputTensor, "bias", params, promoteDtype, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+
     auto gradContiguous = l0op::Contiguous(inputTensor.gradOutput, executor);
     op::Format gradOutputFormat = inputTensor.gradOutput->GetStorageFormat();
     int64_t reshapeListVal0 = inputTensor.gradOutput->GetViewShape().GetDim(1);
@@ -871,6 +901,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     OP_CHECK(gradBiasResult != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with gradOutput failed."),
             return ACLNN_ERR_INNER_NULLPTR);
+    BiasReDtypeProcess(gradBiasResult, "gradBias", params, promoteDtype, executor);
     OP_LOGD("gradBiasResult: %s", gradBiasResult->ToString().GetString());
     CHECK_RET(
         OutputPostProcess(outputTensor.gradBias, gradBiasResult, "gradBias", params.groups, executor) == ACLNN_SUCCESS,
@@ -1512,7 +1543,11 @@ static bool IsConvBpSupportMatmulMode(const aclTensor *inputTensor, const Convol
 
 static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
   const ConvolutionBackwardParams &params)
-{
+{ 
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArch != NpuArch::DAV_2201) {
+    return false;
+  }
   // matmul暂时不支持8bit
   auto is8bit = [](const aclTensor *tensor) -> bool {
     auto dtype = tensor->GetDataType();
@@ -1707,7 +1742,7 @@ static aclnnStatus GenConvMmDwInputByMode(BatchMatmulInput &batchMmInput,
   return ACLNN_SUCCESS;
 }
 
-static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutputNDFp32,
+static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutput,
                                        ConvolutionBackwardResult &outputTensor,
                                        aclOpExecutor *executor,
                                        [[maybe_unused]] Conv3DBp2MmMode conv2MmMode)
@@ -1721,10 +1756,10 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutputNDFp32,
     CHECK_RET(mmDwOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto mmDwOutputND = l0op::ReFormat(mmDwOutput2d, op::Format::FORMAT_ND);
-    mmDwOutputNDFp32 = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(),
+    mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(),
       mmDwOutputND->GetViewOffset());
-    CHECK_RET(mmDwOutputNDFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    mmDwOutputNDFp32->SetDataType(DataType::DT_FLOAT);
+    CHECK_RET(mmDwOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    mmDwOutput->SetDataType(gradWeight->GetDataType());
 
   return ACLNN_SUCCESS;
 }
@@ -1741,13 +1776,13 @@ static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTen
     return status;
   }
   OP_LOGD("Enter backprop filter Calculate with matmul mode");
-  aclTensor *mmDwOutputNDFp32 = nullptr;
-  status = GenConvMmDwOutputByMode(mmDwOutputNDFp32, outputTensor, executor, conv2MmMode);
+  aclTensor *mmDwOutput = nullptr;
+  status = GenConvMmDwOutputByMode(mmDwOutput, outputTensor, executor, conv2MmMode);
   if (status != ACLNN_SUCCESS) {
     OP_LOGD("GenConvMmDwOutputByMode False");
     return status;
   }
-  auto gradWeightNND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, mmDwOutputNDFp32, batchMmInput.isLeftTranspose,
+  auto gradWeightNND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, mmDwOutput, batchMmInput.isLeftTranspose,
     batchMmInput.isRightTranspose, params.cubeMathType, executor);
   OP_CHECK(gradWeightNND != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ExecBatchMatmulOp for 3ddw return nullptr."),
@@ -2531,9 +2566,7 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor &
                                                 ConvolutionBackwardOutput &outputTensor,
                                                 ConvolutionBackwardParams &params, aclOpExecutor *executor) {
   ConvolutionBackwardResult resultTensor = {outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradBias};
-  auto inputDim = inputTensor.input->GetViewShape().GetDimNum();
-
-  // inputDim 为 3 时，进行1D卷积反向
+  auto inputDim = inputTensor.input->GetViewShape().GetDimNum(); // inputDim 为 3 时，进行1D卷积反向
   if (inputDim == CONV1DINPUTDIM) {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
       auto ret = CheckCubeMathTypeFor3D(inputTensor, params);
@@ -2548,8 +2581,7 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor &
       auto ret = CalculateConv1DTransposeBackward(inputTensor, resultTensor, params, executor);
       CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     }
-    // inputDim 为 4 时，非ASCEND950平台进行2D卷积反向
-  } else if (inputDim == CONV2DINPUTDIM) {
+  } else if (inputDim == CONV2DINPUTDIM) { // inputDim 为 4 时，非ASCEND950平台进行2D卷积反向
     auto ret = CalculateConv2DBp(inputTensor, resultTensor, params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
   } else if (inputDim == CONV3DINPUTDIM) {
@@ -2686,21 +2718,37 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
                                         outputPadding, groups, outputMask, cubeMathType};
 
     // 固定写法，参数检查
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    Ops::NN::Conv::ConvolutionBackwardChecker convolutionBackwardChecker(inputTensor, outputTensor, params, socVersion);
+    const NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    Ops::NN::Conv::ConvolutionBackwardChecker convolutionBackwardChecker(inputTensor, outputTensor, params, npuArch);
     auto ret = convolutionBackwardChecker.CheckParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    if (gradOutput != nullptr) {
+      auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
+      CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.gradOutput = gradOutputContiguous;
+    }
+
+    if (input != nullptr) {
+      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
+      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.input = inputContiguous;
+    }
+    if (weight != nullptr) {
+      auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
+      CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.weight = weightContiguous;
+    }
+
     // 检查conv3ddw确定性计算
     if ((*outputMask)[1] && (input->GetViewShape().GetDimNum() == CONV3DINPUTDIM ||
-      (input->GetViewShape().GetDimNum() == CONV2DINPUTDIM && Ops::NN::AclnnUtil::IsRegbase(curArch)))) {
+      (input->GetViewShape().GetDimNum() == CONV2DINPUTDIM && npuArch == NpuArch::DAV_3510))) {
       int64_t deterministicValue = 0;
       rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
       if (retRts != RT_ERROR_NONE) {
         deterministicValue = 0;
       }
-      if (!(Ops::NN::AclnnUtil::IsRegbase(curArch)) && curArch != NpuArch::DAV_2201) {
+      if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_2201) {
         CHECK_RET(CheckDeterministic(deterministicValue, groups), ACLNN_ERR_PARAM_INVALID);
       }
     }
@@ -2852,10 +2900,31 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
     Ops::NN::Conv::ConvTbcBackwardOutput outputTensor = {gradInput, gradWeight, gradBias};
     Ops::NN::Conv::ConvTbcBackwardParams tbcparams = {pad, cubeMathType};
     // 固定写法，参数检查
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    Ops::NN::Conv::ConvTbcBackwardChecker convTbcBackwardChecker(inputTensor, outputTensor, tbcparams, socVersion);
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    Ops::NN::Conv::ConvTbcBackwardChecker convTbcBackwardChecker(inputTensor, outputTensor, tbcparams, npuArch);
     auto ret = convTbcBackwardChecker.CheckTbcParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    if (self != nullptr) {
+      auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+      CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.self = selfContiguous;
+    }
+    if (weight != nullptr) {
+      auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
+      CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.weight = weightContiguous;
+    }
+    if (input != nullptr) {
+      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
+      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.input = inputContiguous;
+    }
+    if (bias != nullptr) {
+      auto biasContiguous = l0op::Contiguous(bias, uniqueExecutor.get());
+      CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.bias = biasContiguous;
+    }
 
     // 设置param
     FVector<int64_t> newStride = {1};

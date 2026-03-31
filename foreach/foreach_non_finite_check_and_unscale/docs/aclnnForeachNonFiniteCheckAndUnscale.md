@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     √    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：遍历scaledGrads中的所有Tensor，检查是否存在Inf或NaN，如果存在则将foundInf设置为1.0，否则foundInf保持不变，并对scaledGrads中的所有Tensor进行反缩放。
@@ -53,7 +52,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
 
 ## aclnnForeachNonFiniteCheckAndUnscaleGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
@@ -78,7 +77,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
       </tr></thead>
     <tbody>
     <tr>
-      <td>scaledGrads</td>
+      <td>scaledGrads（aclTensorList*）</td>
       <td>输入/输出</td>
       <td>表示进行反缩放计算的输入和输出张量列表，对应公式中的`scaledGrads`。</td>
       <td><ul><li>不支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>支持的最大长度为256个。</li></ul></td>
@@ -88,7 +87,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
       <td>√</td>
     </tr>
     <tr>
-      <td>foundInf</td>
+      <td>foundInf（aclTensor*）</td>
       <td>输入/输出</td>
       <td>表示用来标记输入scaledGrads中是否存在Inf或-Inf的张量，对应公式中的`foundInf`。</td>
       <td><ul><li>不支持空Tensor。</li><li>仅包含一个元素。</li></ul></td>
@@ -98,7 +97,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
       <td>√</td>
     </tr>
     <tr>
-      <td>invScale</td>
+      <td>invScale（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行反缩放计算的张量，对应公式中的`invScale`。</td>
       <td><ul><li>不支持空Tensor。</li><li>仅包含一个元素。</li></ul></td>
@@ -108,7 +107,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -118,7 +117,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -130,7 +129,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
   </tbody>
   </table>
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -174,7 +173,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
 
 ## aclnnForeachNonFiniteCheckAndUnscale
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -211,7 +210,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 

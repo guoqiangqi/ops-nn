@@ -7,6 +7,11 @@
 | ---- | :----:|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
 |Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
+|Atlas 200I/500 A2推理产品|×|
+|Atlas 推理系列产品|×|
+|Atlas 训练系列产品|×|
+|Kirin X90 处理器系列产品|√|
+|Kirin 9030 处理器系列产品|√|
 
 ## 功能说明
 
@@ -74,6 +79,7 @@
     </tr>
   </tbody></table>
 
+- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 ## 约束说明
 
 - 不支持空tensor。
@@ -83,4 +89,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式调用  | [参考示例算子调用](../../../examples/add_example/examples/test_geir_add_example.cpp) | 通过[算子IR](op_graph/gemm_v2_proto.h)等方式调用GemmV2算子。 |
+| 图模式调用  | [test_geir_gemm_v2](./examples/test_geir_gemm_v2.cpp) | 通过[算子IR](op_graph/gemm_v2_proto.h)等方式调用GemmV2算子。 |

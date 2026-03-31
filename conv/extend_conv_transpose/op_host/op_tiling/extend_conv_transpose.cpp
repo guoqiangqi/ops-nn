@@ -18,7 +18,7 @@
 #include <numeric>
 #include <graph/utils/type_utils.h>
 #include <register/op_impl_registry.h>
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "error_util.h"
@@ -53,6 +53,8 @@ static ge::graphStatus TilingParseForExtendConvTranspose(gert::TilingParseContex
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
     compileInfoPtr->core_num = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->shortSocVersion = ascendcPlatform.GetSocVersion();
+	compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
+    OP_LOGD(context->GetNodeName(), "compileInfoPtr npuarch: %d", compileInfoPtr->npuArch);
     return ge::GRAPH_SUCCESS;
 }
 

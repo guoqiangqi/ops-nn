@@ -4,13 +4,12 @@
 
 | 产品                                                                            | 是否支持 |
 | :------------------------------------------------------------------------------ | :------: |
-| <term>昇腾910_95 AI处理器</term>                                                |    ×     |
+| <term>Ascend 950PR/Ascend 950DT</term>                                                |    ×     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>                          |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>    |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                                          |    ×     |
-| <term>Atlas 推理系列产品 </term>                                                 |    ×     |
+| <term>Atlas 推理系列产品</term>                                                 |    ×     |
 | <term>Atlas 训练系列产品</term>                                                  |    ×     |
-| <term>Atlas 200/300/500 推理产品</term>                                          |    ×     |
 
 ## 功能说明
 
@@ -123,7 +122,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradCOptional</td>
       <td>可选输入</td>
       <td>表示LSTMCell正向输出细胞状态的梯度。</td>
-      <td><ul><li>数据类型与gradHy一致。</td>
+      <td>数据类型与gradHy一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[batch，hidden_size]</td>
@@ -133,7 +132,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>cx</td>
       <td>输入</td>
       <td>表示LSTMCell正向输入细胞状态。</td>
-      <td><ul><li>数据类型与gradHy一致。</td>
+      <td>数据类型与gradHy一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[batch，hidden_size]</td>
@@ -143,7 +142,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>cy</td>
       <td>输入</td>
       <td>表示LSTMCell正向输出细胞状态。</td>
-      <td><ul><li>数据类型与gradHy一致。</td>
+      <td>数据类型与gradHy一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[batch，hidden_size]</td>
@@ -153,7 +152,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>storage</td>
       <td>输入</td>
       <td>表示LSTMCell正向输出四个门的激活值。</td>
-      <td><ul><li>数据类型与input一致。</td>
+      <td>数据类型与input一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[batch，4 * hidden_size]</td>
@@ -173,7 +172,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradGatesOut</td>
       <td>输出</td>
       <td>表示LSTMCell正向中四个门预激活值的梯度。</td>
-      <td><ul><li>数据类型与input一致。</td>
+      <td>数据类型与input一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[batch, 4 * hidden_size]</td>
@@ -183,7 +182,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradCxOut</td>
       <td>输出</td>
       <td>表示LSTMCell正向中输入细胞状态的梯度。</td>
-      <td><ul><li>数据类型与input一致。</td>
+      <td>数据类型与input一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[batch，hidden_size]</td>
@@ -193,7 +192,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradBiasOut</td>
       <td>输出</td>
       <td>表示LSTM正向中输入偏置的梯度。</td>
-      <td><ul><li>数据类型与input一致。</td>
+      <td>数据类型与input一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[4 * hidden_size]</td>
@@ -384,7 +383,7 @@ int main() {
   // 形状定义
   std::vector<int64_t> bShape = {hiddenSize * 4};
   std::vector<int64_t> dhShape = {n, hiddenSize};
-  std::vector<int64_t> gatesShape = {n, 4 * hiddenSize};;
+  std::vector<int64_t> gatesShape = {n, 4 * hiddenSize};
 
   // 设备地址指针
   void* dhyDeviceAddr = nullptr;

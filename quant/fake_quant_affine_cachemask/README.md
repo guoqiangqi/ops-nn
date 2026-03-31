@@ -1,6 +1,6 @@
 # FakeQuantAffineCachemask
 
-##  产品支持情况
+## 产品支持情况
 
 | 产品 | 是否支持 |
 | ---- | :----:|
@@ -10,6 +10,8 @@
 |Atlas 200I/500 A2推理产品|×|
 |Atlas 推理系列产品|×|
 |Atlas 训练系列产品|×|
+|Kirin X90 处理器系列产品|√|
+|Kirin 9030 处理器系列产品|√|
 
 ## 功能说明
 
@@ -104,6 +106,7 @@
     </tr>
   </tbody></table>
 
+- Kirin X90/Kirin 9030 处理器系列产品: `zero_point`支持INT32、FLOAT、FLOAT16。
 
 ## 约束说明
 

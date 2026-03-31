@@ -24,10 +24,12 @@
 #include "../../../mat_mul_v3/op_host/op_tiling/matmul_v3_simplifiedkey.h"
 #include "../../../mat_mul_v3/op_host/op_tiling/matmul_v3_platform_common.h"
 #include "register/op_def_registry.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "arch35/gemmv3_tiling.h"
+#include "gemm_v3_base_tiling.h"
 
 using namespace optiling::matmul_v3;
+using optiling::gemm_v3::GemmV3BaseTiling;
 using Ops::NN::Optiling::TilingRegistry;
 using Ops::NN::TilingPrepareForOpCache;
 
@@ -37,11 +39,14 @@ static const size_t MAX_LEN_SIMPLIFIED_KEY = 256;
 static const int32_t INPUT0_INDEX = 0;
 static const int32_t INPUT1_INDEX = 1;
 static const int32_t BIAS_INDEX = 2;
+static const int32_t GEMMV3_BASE_TILING_PRIORITY = 0;
+static const int32_t MATMUL_V3_BASE_TILING_PRIORITY = 1;
 }
 
 namespace optiling {
 
-REGISTER_TILING_TEMPLATE("GemmV3", MatmulV3BaseTiling, 0);
+REGISTER_TILING_TEMPLATE("GemmV3", GemmV3BaseTiling, GEMMV3_BASE_TILING_PRIORITY);
+REGISTER_TILING_TEMPLATE("GemmV3", MatmulV3BaseTiling, MATMUL_V3_BASE_TILING_PRIORITY);
 
 static ge::graphStatus GemmV3TilingFunc(gert::TilingContext *context) {
   OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("GemmV3", "context is null"), return ge::GRAPH_FAILED);
@@ -73,6 +78,7 @@ static ge::graphStatus TilingPrepareForGemmV3(gert::TilingParseContext *context)
   compileInfoPtr->supportL12BtBf16 = (dataMoveL12Bt.find("bf16") != std::string::npos);
   compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
   compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
+  compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
   compileInfoPtr->btSize = compileInfoPtr->supportL0c2out ? 1024UL : 0UL;                       // 1024 is btSize
   compileInfoPtr->btSize = compileInfoPtr->supportL12BtBf16 ? 4096UL : compileInfoPtr->btSize;  // 4096 is btSize
   ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
@@ -86,8 +92,8 @@ static ge::graphStatus TilingPrepareForGemmV3(gert::TilingParseContext *context)
   }
   OP_LOGI(
       context->GetNodeName(),
-      "parse compile info success soc:%d, l1Size:%lu, l2Size:%lu, coreNum:%lu, supportL0c2out:%d, supportL12BtBf16:%d",
-      static_cast<int>(compileInfoPtr->socVersion), compileInfoPtr->l1Size, compileInfoPtr->l2Size,
+      "parse compile info success soc:%d, npu arch: %u, l1Size:%lu, l2Size:%lu, coreNum:%lu, supportL0c2out:%d, supportL12BtBf16:%d",
+      static_cast<int>(compileInfoPtr->socVersion), compileInfoPtr->npuArch, compileInfoPtr->l1Size, compileInfoPtr->l2Size,
       compileInfoPtr->aicNum, compileInfoPtr->supportL0c2out, compileInfoPtr->supportL12BtBf16);
   return ge::GRAPH_SUCCESS;
 }

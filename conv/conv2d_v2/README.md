@@ -85,7 +85,7 @@
 <td>输出</td>
 <td>公式中的输出张量 y。</td>
 <td>FLOAT16、FLOAT、BFLOAT16、HIFLOAT8</td>
-<td>NCDHW、NDHWC</td>
+<td>NCHW、NHWC</td>
 </tr>
 <tr>
 <td>strides</td>
@@ -151,7 +151,6 @@
   - 当 `x` 数据类型为 `HIFLOAT8` 时，`filter` 的数据类型必须与 `x` 一致。`N` 维度大小应该大于等于 0。`H`、`W` 维度大小应该大于等于 0（等于 0 的场景仅在输出 `y` 的 `H`、`W` 维度也等于 0 时支持）。`C` 维度大小应该大于等于 0（等于 0 的场景仅在输出 `y` 的任意维度也等于 0 时支持）。
   - 对于 `filter` 输入，`H`、`W` 的大小应该在 [1, 511] 的范围内。`N` 维度大小应该大于等于 0（等于 0 的场景仅在 `bias`、`output` 的 `N` 维度也等于 0 时支持），`C` 维度大小的支持情况与输入 `x` 的 `C` 维度一致。
   - 当 `x` 和 `filter` 数据类型是 `HIFLOAT8` 时，`bias` 数据类型会转成 `FLOAT` 参与计算。
-
 
   <table>
   <tr>

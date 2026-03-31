@@ -238,22 +238,8 @@ static QuantBatchMatmulV5TestParam casesParams950[] = {
     // {"ascend950_test_quant_bmm_v5_HIF8HIF8FP32_doublescale", {16, 32}, {16, 32}, {1}, {}, {1}, {16}, {}, {}, {}, {16, 16}, {32, 1}, {32, 1}, ACL_HIFLOAT8, ACL_HIFLOAT8, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 0, ACLNN_SUCCESS},
     // {"ascend950_test_quant_bmm_v5_HIF8HIF8HIF8_doublescale", {32, 16}, {32, 16}, {1}, {}, {1}, {16}, {}, {}, {}, {16, 16}, {16, 1}, {16, 1}, ACL_HIFLOAT8, ACL_HIFLOAT8, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, true, false, 0, ACLNN_SUCCESS},
     // {"ascend950_test_quant_bmm_v5_FP4E2M1FP4E2M1FP16_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E2M1, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, true, 32, ACLNN_SUCCESS},
-    // {"ascend950_test_quant_bmm_v5_FP4E2M1FP4E1M2FP16_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E2M1, ACL_FLOAT4_E1M2, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, true, 32, ACLNN_SUCCESS},
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E1M2FP16_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E1M2, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, true, 32, ACLNN_SUCCESS},
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP16_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, true, 32, ACLNN_SUCCESS},
     // {"ascend950_test_quant_bmm_v5_FP4E2M1FP4E2M1BF16_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E2M1, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_BF16, false, true, 32, ACLNN_SUCCESS},
-    // {"ascend950_test_quant_bmm_v5_FP4E2M1FP4E1M2BF16_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E2M1, ACL_FLOAT4_E1M2, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_BF16, false, true, 32, ACLNN_SUCCESS},
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E1M2BF16_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E1M2, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_BF16, false, true, 32, ACLNN_SUCCESS},
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1BF16_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_BF16, false, true, 32, ACLNN_SUCCESS},
     // {"ascend950_test_quant_bmm_v5_FP4E2M1FP4E2M1FP32_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E2M1, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_SUCCESS},
-    // {"ascend950_test_quant_bmm_v5_FP4E2M1FP4E1M2FP32_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E2M1, ACL_FLOAT4_E1M2, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_SUCCESS},
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E1M2FP32_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E1M2, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_SUCCESS},
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_SUCCESS},
-
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_even_number_error", {16, 63}, {16, 63}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {63, 1}, {63, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 4295032864, ACLNN_ERR_PARAM_INVALID},
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_shape_error", {15, 64}, {15, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 4295032864, ACLNN_ERR_PARAM_INVALID},
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_scale_shape_error", {16, 66}, {16, 66}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {66, 1}, {66, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 4295032864, ACLNN_ERR_PARAM_INVALID},
-    // {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_scale_even_number_error", {16, 96}, {16, 96}, {16, 3}, {}, {16, 3}, {16}, {}, {}, {}, {16, 16}, {96, 1}, {96, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 4295032864, ACLNN_ERR_PARAM_INVALID},
 
     // {"ascend950_test_quant_bmm_v5_FP8E4M3FP8E4M3FP32_mxfp8", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT8_E4M3FN, ACL_FLOAT8_E4M3FN, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_SUCCESS},
     // {"ascend950_test_quant_bmm_v5_FP8E4M3FP8E5M2FP32_mxfp8", {16, 64}, {16, 64}, {16, 1, 2}, {}, {16, 1, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT8_E4M3FN, ACL_FLOAT8_E5M2, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_SUCCESS},
@@ -279,8 +265,8 @@ static QuantBatchMatmulV5TestParam casesParams950[] = {
     {"ascend950_test_quant_bmm_v5_A8W8C8_pertensor_illegal_bias_with_batch_error", {2, 2, 16, 32}, {32, 16}, {1}, {}, {}, {16}, {}, {}, {}, {16, 16}, {1024, 512,32, 1}, {16, 1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, false, 0, ACLNN_ERR_PARAM_INVALID},
     {"ascend950_test_quant_bmm_v5_A8W8C8_pertensor_offset_dtype_error", {16, 32}, {32, 16}, {1}, {1}, {}, {16}, {}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_INT32, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_INT8, false, false, 0, ACLNN_ERR_PARAM_INVALID},
     {"ascend950_test_quant_bmm_v5_A8W8FP16_pertoken_perchannel_pertoken_dtype_error", {16, 32}, {32, 16}, {16}, {}, {16}, {16}, {}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_FLOAT, ACL_HIFLOAT8, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, false, 0, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_A8W8FP16_pertoken_perchannel_x1_min_dim_error", {32}, {32, 16}, {16}, {}, {16}, {16}, {}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, false, 0, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_A8W8FP16_pertoken_perchannel_x2_min_dim_error", {16, 32}, {16}, {16}, {}, {16}, {16}, {}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, false, 0, ACLNN_ERR_PARAM_INVALID},
+    {"ascend950_test_quant_bmm_v5_A8W8FP16_pertoken_perchannel_x1_min_dim_error", {32}, {32, 16}, {16}, {}, {16}, {16}, {}, {}, {}, {16, 16}, {1}, {16, 1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, false, 0, ACLNN_ERR_PARAM_INVALID},
+    {"ascend950_test_quant_bmm_v5_A8W8FP16_pertoken_perchannel_x2_min_dim_error", {16, 32}, {16}, {16}, {}, {16}, {16}, {}, {}, {}, {16, 16}, {32, 1}, {1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, false, 0, ACLNN_ERR_PARAM_INVALID},
     {"ascend950_test_quant_bmm_v5_A8W8FP16_pertoken_perchannel_k_error", {16, 32}, {33, 16}, {16}, {}, {16}, {16}, {}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, false, 0, ACLNN_ERR_PARAM_INVALID},
     {"ascend950_test_quant_bmm_v5_A8W8C8_perchannel_input_batch_dim_error", {3, 16, 32}, {2, 32, 16}, {16}, {16}, {}, {16}, {}, {}, {}, {2, 16, 16}, {512, 32, 1}, {512, 16, 1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_INT8, false, false, 0, ACLNN_ERR_PARAM_INVALID},
     {"ascend950_test_quant_bmm_v5_A8W8FP16_pertoken_perchannel_x1_max_dim_error", {1, 1, 1, 1, 1, 16, 32}, {32, 16}, {16}, {}, {16}, {16}, {}, {}, {}, {1, 1, 1, 1, 1, 16, 16}, {512, 512, 512, 512, 512, 32, 1}, {16, 1}, ACL_INT8, ACL_INT8, ACL_UINT64, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, false, 0, ACLNN_ERR_PARAM_INVALID},
@@ -311,19 +297,6 @@ static QuantBatchMatmulV5TestParam casesParams950[] = {
     {"ascend950_test_quant_bmm_v5_HIF8HIF8HIF8_scale_shape_error", {16, 32}, {32, 16}, {2}, {}, {1}, {16}, {}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_HIFLOAT8, ACL_HIFLOAT8, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_HIFLOAT8, false, false, 0, ACLNN_ERR_PARAM_INVALID},
     {"ascend950_test_quant_bmm_v5_HIF8HIF8HIF8_pertoken_shape_error", {16, 32}, {32, 16}, {1}, {}, {2}, {16}, {}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_HIFLOAT8, ACL_HIFLOAT8, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_HIFLOAT8, false, false, 0, ACLNN_ERR_PARAM_INVALID},
     {"ascend950_test_quant_bmm_v5_FP8FP4FP16_mxfp4_pergroup_x1_dtype_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT8_E5M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, true, 0, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4FP8FP16_mxfp4_pergroup_x2_dtype_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_INT8, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, true, 0, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4FP4FP16_mxfp4_pergroup_scale_dtype_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, true, 0, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4FP4FP16_mxfp4_pergroup_pertoken_dtype_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, true, 0, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4FP4FP16_mxfp4_pergroup_bias_dtype_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_INT32, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, false, true, 0, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4FP4C8_mxfp4_pergroup_output_dtype_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_INT8, false, true, 0, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_pergroup_scale_dim_error", {16, 64}, {16, 64}, {16}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_pergroup_scale_shape_m_error", {16, 64}, {16, 64}, {15, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_pergroup_scale_shape_k_error", {16, 64}, {16, 64}, {16, 3}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_pergroup_pertoken_dim_error", {16, 64}, {16, 64}, {16, 2}, {}, {16}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_pergroup_pertoken_shape_m_error", {16, 64}, {16, 64}, {16, 2}, {}, {15, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1FP32_mxfp4_pergroup_pertoken_shape_k_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 3}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1BF16_mxfp4_pergroup_transpose_true_true_error", {64, 16}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {16, 1}, {64, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_BF16, true, true, 32, ACLNN_ERR_PARAM_INVALID},
-    {"ascend950_test_quant_bmm_v5_FP4E1M2FP4E2M1BF16_mxfp4_pergroup_transpose_false_false_error", {16, 64}, {64, 16}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {16, 1}, ACL_FLOAT4_E1M2, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_BF16, false, false, 32, ACLNN_ERR_PARAM_INVALID},
     {"ascend950_test_quant_bmm_v5_HIFLOAT8FP8E4M3FP32_mxfp8_x1_dtype_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_HIFLOAT8, ACL_FLOAT8_E4M3FN, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_ERR_PARAM_INVALID},
     // {"ascend950_test_quant_bmm_v5_FP8E4M3FP8E4M3FP32_mxfp8_x2_dtype_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT8_E4M3FN, ACL_INT8, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_ERR_PARAM_INVALID},
     // {"ascend950_test_quant_bmm_v5_yScale_not_null_error", {16, 64}, {16, 64}, {16, 2}, {}, {16, 2}, {16}, {16}, {}, {}, {16, 16}, {64, 1}, {64, 1}, ACL_FLOAT8_E4M3FN, ACL_INT8, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT8_E8M0, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, false, true, 32, ACLNN_ERR_PARAM_NULLPTR},
@@ -498,44 +471,6 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_multi_thread)
 //     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 // }
 
-// TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_case_torch_fp8e4m3_in_fp8_out_pertensor)
-// {
-//     TensorDesc x1_desc = TensorDesc({16, 32}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, {32, 1}, 0, {12 * 32}).ValueRange(-1, 1);
-//     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, {64, 1}, 0, {32 * 64}).ValueRange(-1, 1);
-//     TensorDesc scale_desc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
-//     TensorDesc out_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
-//     auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-//                         OUTPUT(out_desc));
-//     uint64_t workspace_size = 0;
-//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-//     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-// }
-
-// TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_case_torch_fp8e5m2_in_fp8_out_pertensor)
-// {
-//     TensorDesc x1_desc = TensorDesc({16, 32}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND, {32, 1}, 0, {12 * 32}).ValueRange(-1, 1);
-//     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND, {64, 1}, 0, {32 * 64}).ValueRange(-1, 1);
-//     TensorDesc scale_desc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
-//     TensorDesc out_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
-//     auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-//                         OUTPUT(out_desc));
-//     uint64_t workspace_size = 0;
-//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-//     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-// }
-
-// TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_case_torch_hif8_in_hif8_out_pertensor)
-// {
-//     TensorDesc x1_desc = TensorDesc({16, 32}, ACL_HIFLOAT8, ACL_FORMAT_ND, {32, 1}, 0, {12 * 32}).ValueRange(-1, 1);
-//     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_HIFLOAT8, ACL_FORMAT_ND, {64, 1}, 0, {32 * 64}).ValueRange(-1, 1);
-//     TensorDesc scale_desc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
-//     TensorDesc out_desc = TensorDesc({16, 64}, ACL_HIFLOAT8, ACL_FORMAT_ND);
-//     auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-//                         OUTPUT(out_desc));
-//     uint64_t workspace_size = 0;
-//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-//     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-// }
 
 // TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_case_torch_fp8e4m3_in_fp32_out_double_scale)
 // {
@@ -575,6 +510,82 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_1)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// MXFP4 + E8M0，x1/x2 均为 ND
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend3510_test_mxfp4_nd_micro_scaling_ok)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc x1_desc = TensorDesc({2, 3072}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({1608, 3072}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1_scale_desc = TensorDesc({2, 48, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc x2_scale_desc = TensorDesc({1608, 48, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({2, 1608}, ACL_BF16, ACL_FORMAT_ND);
+    const int64_t groupSizeMx = 32;
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr,
+                              false, true, groupSizeMx),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// MXFP4 + E8M0，x2 为 ND：允许 transposeX1=true（逻辑 m/k 与 x1 为 [2,3072]、transpose false 等价）
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend3510_test_mxfp4_nd_micro_scaling_ok_transpose_x1)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc x1_desc = TensorDesc({3072, 2}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({1608, 3072}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1_scale_desc = TensorDesc({48, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc x2_scale_desc = TensorDesc({1608, 48, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({2, 1608}, ACL_BF16, ACL_FORMAT_ND);
+    const int64_t groupSizeMx = 32;
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr,
+                              true, true, groupSizeMx),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// FLOAT4+E8M0：x1/x2 内轴（view 最后一维）须为偶数 — 本例 x1 最后一维为 63
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend3510_test_mxfp4_nd_invalid_odd_inner_axis)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc x1_desc = TensorDesc({16, 63}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({128, 63}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1_scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc x2_scale_desc = TensorDesc({128, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 128}, ACL_BF16, ACL_FORMAT_ND);
+    const int64_t groupSizeMx = 32;
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr,
+                              false, true, groupSizeMx),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// FLOAT4+E8M0：k 维须大于 2
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend3510_test_mxfp4_nd_invalid_k_le_2)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc x1_desc = TensorDesc({8, 2}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({16, 2}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1_scale_desc = TensorDesc({8, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc x2_scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({8, 16}, ACL_BF16, ACL_FORMAT_ND);
+    const int64_t groupSizeMx = 32;
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr,
+                              false, true, groupSizeMx),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_2)
@@ -880,7 +891,7 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_22)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_1)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_1)
 {
     // A8W4 msd方案 支持fp16输出
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -893,10 +904,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_1)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_2)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_2)
 {
     // A8W4 msd方案 支持bf16输出
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -909,10 +920,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_2)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_3)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_3)
 {
     // A8W4 msd方案 x1scale_desc shape 必须是[m,1]
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -925,10 +936,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_3)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_4)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_4)
 {
     // A8W4 msd方案 x1scale_desc shape 必须是[m,1]
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -941,10 +952,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_4)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_5)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_5)
 {
     // A8W4 msd方案 x1_desc shpae [1] 必须等于 x2_desc shape [0]
     TensorDesc x1_desc = TensorDesc({1, 8191}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -957,10 +968,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_5)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_6)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_6)
 {
     // A8W4 msd方案 x2scale_desc shape 必须为 [k // 256, n]
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -973,10 +984,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_6)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_7)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_7)
 {
     // A8W4 msd方案 x2scale_desc shape 必须为 [k // 256, n]
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -989,10 +1000,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_7)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_8)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_8)
 {
     // A8W4 msd方案 out_desc shape 必须是 [m,n]
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -1005,10 +1016,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_8)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_9)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_9)
 {
     // A8W4 msd方案 out_desc shape 必须是 [m,n]
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -1021,10 +1032,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_9)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_10)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_10)
 {
     // A8W4 msd方案 x1scale_desc 类型必须是FLOAT
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -1037,10 +1048,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_10)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_11)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_11)
 {
     // A8W4 msd方案 x2scale_desc 类型必须是 UINT64
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -1053,10 +1064,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_11)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_12)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_12)
 {
     // A8W4 msd方案 yoffset_desc 类型必须是 FLOAT
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -1069,10 +1080,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_12)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_13)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_13)
 {
     // A8W4 msd方案 out_desc类型必须是 FLOAT16 / BF16
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -1085,10 +1096,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_13)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_14)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_14)
 {
     // A8W4 msd方案 x2 shape的n维度没有65535限制
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -1101,10 +1112,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_14)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_15)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerGroup_15)
 {
     // A8W4 msd方案 x2 shape的x2NDim 必须大于1
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -1117,7 +1128,39 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_15)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerChannel_1)
+{
+    // A8W4 msd方案 支持fp16输出
+    TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({8192, 128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1); // INT32 = INT4 * 8, 128 = 1024 / 8
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({1024}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({1024}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 1024}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, nullptr, yoffset_desc, nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_PerChannel_2)
+{
+    // A8W4 msd方案 支持bf16输出
+    TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({8192, 128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1); // INT32 = INT4 * 8, 128 = 1024 / 8
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({1024}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({1024}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 1024}, ACL_BF16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, nullptr, yoffset_desc, nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_PERGROUP_1)
@@ -1202,4 +1245,38 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_PERGROUP_4)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend910D_A4W4_test_case_PERTOKEN_PERGROUP_0)
+{
+    // A4W4 pertoken-pergroup_scale out: bf16
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc x1_desc = TensorDesc({9, 1024}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({256, 1024}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1scale_desc = TensorDesc({9,1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({4, 256}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2offset_desc = TensorDesc({4, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({9, 256}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t groupSize = 256L;
+    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, x2offset_desc, nullptr, nullptr, false, true, groupSize), OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend910D_A4W4_test_case_PERTOKEN_PERGROUP_1)
+{
+    // A4W4 pertoken-pergroup_scale out: float16
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc x1_desc = TensorDesc({9, 1024}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({256, 1024}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1scale_desc = TensorDesc({9,1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({4, 256}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2offset_desc = TensorDesc({4, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({9, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int64_t groupSize = 256L;
+    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, x2offset_desc, nullptr, nullptr, false, true, groupSize), OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }

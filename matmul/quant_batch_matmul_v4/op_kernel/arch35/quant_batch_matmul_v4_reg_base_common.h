@@ -18,7 +18,7 @@
 
 #include "lib/matmul_intf.h"
 #include "quant_batch_matmul_v4_constant.h"
-#include "quant_batch_matmul_v4_tiling_data.h"
+#include "quant_batch_matmul_v4_tiling_data_apt.h"
 #include "quant_batch_matmul_v4_vf.h"
 
 using AscendC::BLOCK_CUBE;
@@ -58,6 +58,7 @@ namespace QuantBatchMatmulV4
 using AscendC::IsSameType;
 
 constexpr uint8_t MAX_AL1_BUF_NUM = 4;
+constexpr int32_t ALIGNED_32_SIZE = 32;
 template <TPosition POSITION, CubeFormat FORMAT, typename TYPE, bool ISTRANS = false,
           LayoutMode LAYOUT = LayoutMode::NONE, bool IBSHARE = false>
 struct MatmulL1GmType : MatmulType<POSITION, FORMAT, TYPE, ISTRANS, LAYOUT, IBSHARE> {
@@ -357,11 +358,6 @@ protected:
     static constexpr int32_t BLOCK_NUM_REG = VECTOR_REG_WIDTH / ONE_BLK_SIZE;
 
     TBuf<QuePosition::TSCM> l1Tbuf_;
-    TBuf<QuePosition::VECIN> vecQueWeight_;
-    TBuf<QuePosition::VECIN> vecQueScale_;
-    TBuf<QuePosition::VECIN> vecQueOffset_;
-    TBuf<QuePosition::VECOUT> vecQueWeightOut_;
-    TBuf<QuePosition::VECIN> vecQueScaleMask_;
 
      AscendC::TEventID eventIdsScaleAMte1ToMte2_[DOUBLE_BUFFER];
      AscendC::TEventID eventIdsScaleBMte1ToMte2_[DOUBLE_BUFFER];
@@ -465,8 +461,6 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         }
     }
-    pipe_->InitBuffer(vecQueWeightOut_, vecWeightOutLen_);
-    pipe_->InitBuffer(vecQueWeight_, vecWeightInLen_);
 
     // 申请 scale 和 offset 在 UB 上的 buffer 空间
     if constexpr (antiQuantType == QuantType::PER_TENSOR) {
@@ -476,12 +470,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         }
     } else {
         vecScaleOffsetLen_ = GetVecScaleLen(vecPingpong_);
-        pipe_->InitBuffer(vecQueScale_, vecScaleOffsetLen_);
-        if constexpr (hasAntiQuantOffset) {
-            pipe_->InitBuffer(vecQueOffset_, vecScaleOffsetLen_);
-        }
     }
-    pipe_->InitBuffer(vecQueScaleMask_, PERGROUP_NZ_MASK_REG); // 32: 一个maskReg的大小
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
@@ -575,7 +564,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     DataCopyPadExtParams<wType> padParams;
     int64_t gmOffset;  // GM 上 B 矩阵的地址偏移（以元素个数为单位）
     if constexpr (bTrans) {
-        if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value || IsSameType<wType, fp4x2_e1m2_t>::value) {
+        if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
             if constexpr (weightNz && (antiQuantType == QuantType::MX)) { // MXA8W4, NZ,(k1,n1,n0,k0)
                 intriParams.blockCount = bubKLen / C0_SIZE_B8;     // k1
                 intriParams.blockLen = bubNLen * BLOCK_CUBE;  // n1 * n0 * k0
@@ -665,9 +654,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                                                                                 int32_t bubKOffset,
                                                                                                 int32_t outerExtend)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t, fp4x2_e1m2_t>(), "only support fp4x2_e2m1_t and fp4x2_e1m2_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
 
-    if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value || IsSameType<wType, fp4x2_e1m2_t>::value) {
+    if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
         uint32_t calTailCount_ = innerExtend % VECTOR_REG_WIDTH;
         if (calTailCount_) {
             predictTailVcvt_ = calTailCount_;
@@ -707,7 +696,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     params.groupNumUb = bubKLen / tiling_->groupSize;
     params.vLLoopNumInGroup = tiling_->groupSize * C0_SIZE_B8 / VECTOR_REG_WIDTH;
     params.n1LoopNum = CeilDiv(bubNLen, C0_SIZE_B8);
-    params.bubNLen = bubNLen;
+    params.bubNLen = CeilAlign(bubNLen, ALIGNED_32_SIZE);
     params.scaleN1Stride = C0_SIZE_B8;
     params.weightInGroupIdStride = tiling_->groupSize * C0_SIZE_B8 / 2;
     params.weighInN1Stride = params.weightInGroupIdStride * params.groupNumUb;
@@ -739,7 +728,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         params.outDimOffset =
             AscendC::ONE_BLOCK_SIZE - params.innerExtend * params.repeatStride * AscendC::ONE_BLOCK_SIZE;
         params.outerStrideScale = CeilAlign(params.innerExtend * OFFSET_8, AscendC::BLOCK_CUBE);
-        params.outerStrideWeight = bubKLen >> 1;
+        params.outerStrideWeight = CeilAlign(bubKLen >> 1, ALIGNED_32_SIZE);
         params.maskWeight = bubKLen;
         params.offsetBaseAddr = offsetBaseAddr1_;
         params.scaleBaseAddr = scaleBaseAddr1_;
@@ -805,7 +794,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 {
     DataCopyParams params;
     if constexpr (bTrans) {
-        if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value || IsSameType<wType, fp4x2_e1m2_t>::value) {
+        if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
             if constexpr (weightNz && (antiQuantType == QuantType::MX)) {
                 CopyVecOut2L1WeightNz(l1Offset, ubLocal, bubKLen, bubNLen);
             } else {
@@ -1004,7 +993,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     if (idx_ >= tiling_->BL1Pingpong) {
         WaitFlag<HardEvent::V_MTE2>(ubBufIdx_);
     }
-    int32_t bubNLen = Min(vecNBL1Len_, tiling_->nBubSize);
+    int32_t bubNLen = CeilAlign(Min(vecNBL1Len_, tiling_->nBubSize), ALIGNED_32_SIZE);
     CopyInScaleOffset(nBL1Offset, bubNLen, 0, 0, kBL1Offset, 1);
     MovWeightAndCompute(kBL1Offset, nBL1Offset, bubKLen, bubNLen);
 
@@ -1436,7 +1425,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                                                                                  int32_t bubNLen,
                                                                                                  int32_t bubKLen)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t, fp4x2_e1m2_t>(), "only support fp4x2_e2m1_t and fp4x2_e1m2_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
 
     uint16_t outExtend;
     uint32_t scaleExtend;
@@ -1532,15 +1521,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                                                                                  int32_t bubNLen,
                                                                                                  int32_t bubKLen)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t, fp4x2_e1m2_t>(), "only support fp4x2_e2m1_t and fp4x2_e1m2_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
     uint32_t shiftLeftSize = 0;
     uint32_t andMask = 0;
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
         shiftLeftSize = E2M1_SHIFT_LEFT_SIZE;
         andMask = E2M1_AND_MASK;
-    } else if constexpr (IsSameType<wType, fp4x2_e1m2_t>::value) {
-        shiftLeftSize = E1M2_SHIFT_LEFT_SIZE;
-        andMask = E1M2_AND_MASK;
     }
     uint16_t innerExtend = CeilDiv(bubKLen * bubNLen, VECTOR_REG_WIDTH);
     uint32_t maskB8Tail0 = 0;
@@ -1595,7 +1581,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     uint64_t weightOutUbOffset;
     uint64_t weightInUbOffset;  // B矩阵反量化前数据类型为 INT4 时, 在 UB 上的存储格式仍是 INT8
     uint64_t scaleUbOffset;
-    if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value || IsSameType<wType, fp4x2_e1m2_t>::value) {  // A8W4
+    if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {  // A8W4
         if constexpr (weightNz) {
             weightOutUbOffset = ubBufIdx_ * VEC_MAX_ELEM_B8;
         } else {

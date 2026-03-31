@@ -22,7 +22,7 @@
 
 #define protected public
 #define private public
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -48,7 +48,8 @@ public:
     std::string caseName;
     std::string kernelUtDir;
     std::string prefix;
-    int64_t coreNum;
+    int64_t aicNum;
+    int64_t aivNum;
     int64_t x1Dim;
     int64_t x2Dim;
     int64_t yDim;
@@ -135,7 +136,7 @@ static void SplitStr2Vec(const string &input, const string &delimiter, vector<st
 }
 
 static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext *tilingContext, string &compileInfoStr,
-                             int64_t coreNum = -1)
+                             int64_t aicNum = -1, int64_t aivNum = -1)
 {
     map<string, string> soc_version_infos = {{"SoC_version", socVersion},};
     map<string, string> soc2Arch = {
@@ -209,10 +210,13 @@ static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext 
         aicoreSpec["cube_freq"] = "1650";
     }
 
-    if (coreNum > 0) {
-        socInfos["ai_core_cnt"] = std::to_string(coreNum);
-        socInfos["cube_core_cnt"] = std::to_string(coreNum);
-        socInfos["vector_core_cnt"] = std::to_string(coreNum * 2);
+    if (aicNum > 0) {
+        socInfos["ai_core_cnt"] = std::to_string(aicNum);
+        socInfos["cube_core_cnt"] = std::to_string(aicNum);
+        socInfos["vector_core_cnt"] = std::to_string(aicNum * 2);
+    }
+    if (aivNum > 0) {
+        socInfos["vector_core_cnt"] = std::to_string(aivNum);
     }
 
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
@@ -239,8 +243,7 @@ static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::strin
                                           {"INT4", ge::DT_INT4},       {"UINT64", ge::DT_UINT64},
                                           {"INT32", ge::DT_INT32},     {"INT64", ge::DT_INT64}, {"FLOAT8-E8M0", ge::DT_FLOAT8_E8M0},
                                           {"HIFLOAT8", ge::DT_HIFLOAT8},{"FLOAT8-E5M2", ge::DT_FLOAT8_E5M2},
-                                          {"FLOAT8-E4M3", ge::DT_FLOAT8_E4M3FN}, {"FLOAT4-E2M1", ge::DT_FLOAT4_E2M1},
-                                          {"FLOAT4-E1M2", ge::DT_FLOAT4_E1M2}};
+                                          {"FLOAT8-E4M3", ge::DT_FLOAT8_E4M3FN}, {"FLOAT4-E2M1", ge::DT_FLOAT4_E2M1}};
 
     std::string line;
     while (std::getline(csvData, line)) {
@@ -257,11 +260,17 @@ static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::strin
         param.caseName = testParam[idx++];
         param.kernelUtDir = testParam[idx++];
         param.prefix = testParam[idx++];
-        auto coreNum = testParam[idx++];
-        if (coreNum.empty()) {
-            param.coreNum = -1;
+        auto aicNum = testParam[idx++];
+        if (aicNum.empty()) {
+            param.aicNum = -1;
         } else {
-            param.coreNum = stol(coreNum);
+            param.aicNum = stol(aicNum);
+        }
+        auto aivNum = testParam[idx++];
+        if (aivNum.empty()) {
+            param.aivNum = -1;
+        } else {
+            param.aivNum = stol(aivNum);
         }
         param.x1Dim = stol(testParam[idx++]);
         param.x2Dim = stol(testParam[idx++]);
@@ -475,7 +484,7 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &c
 
     string compileInfoStr;
     gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
-    InitPlatformInfo(socVersion, tilingContext, compileInfoStr, coreNum);
+    InitPlatformInfo(socVersion, tilingContext, compileInfoStr, aicNum, aivNum);
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
@@ -698,7 +707,8 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         }
 
         bool isMxfp8 = quantMode == 2 && (x1Dtype == ge::DT_FLOAT8_E4M3FN || x1Dtype == ge::DT_FLOAT8_E5M2) && (x2Dtype == ge::DT_FLOAT8_E4M3FN || x2Dtype == ge::DT_FLOAT8_E5M2);
-        if ((quantMode == 3 || quantMode == 4 || isMxfp8 || (quantMode == 0 && !pertokenFlag) || (quantMode == 1 && (scaleDtype == ge::DT_UINT64 || yDtype == ge::DT_INT32))) && !weightNz) {
+        bool isMxfp4 = quantMode == 2 && x1Dtype == ge::DT_FLOAT4_E2M1 && x2Dtype == ge::DT_FLOAT4_E2M1;
+        if ((quantMode == 3 || quantMode == 4 || isMxfp8 || isMxfp4 || (quantMode == 0 && !pertokenFlag) || (quantMode == 1 && (scaleDtype == ge::DT_UINT64 || yDtype == ge::DT_INT32))) && !weightNz) {
             DequantBmm::QuantBatchMatmulV3BasicAPITilingData& actualTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingContext->GetRawTilingData()->GetData());
             DequantBmm::QuantBatchMatmulV3BasicAPITilingData& expectTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingDataInt.data());
             // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
@@ -760,7 +770,7 @@ static void ThreadFunc(const QuantBatchMatmulV3TilingTestParam *params, size_t t
     }
 }
 
-mutex compileMutex;
+static mutex compileMutex;
 
 static void ThreadFuncPrepare(const QuantBatchMatmulV3TilingTestParam *params, size_t testcaseNum, size_t threadIdx,
                        size_t threadNum, map<size_t, QuantBatchMatmulV3CompileInfo> &compileInfos)

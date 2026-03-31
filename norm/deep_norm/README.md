@@ -10,7 +10,8 @@
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>    |     √    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
-
+|  <term>Kirin X90 处理器系列产品</term> | √ |
+|  <term>Kirin 9030 处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -47,7 +48,7 @@
       <td>x</td>
       <td>输入</td>
       <td>输入数据，通常为神经网络的中间层输出，公式中的输入`x`。</td>
-      <ul><li>输入数据，通常为神经网络的中间层输出，公式中的输入`x`。</li><li>shape支持2-8维度。</li></ul></td>
+      <td><ul><li>输入数据，通常为神经网络的中间层输出，公式中的输入`x`。</li><li>shape支持2-8维度。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -110,6 +111,8 @@
   </tbody></table>
 
   - <term>Atlas 推理系列产品</term>：所有输入参数和输出参数y的数据类型不支持BFLOAT16。
+
+  - Kirin X90/Kirin 9030处理器系列产品：所有输入参数和输出参数y的数据类型不支持BFLOAT16。
 
 ## 约束说明
 

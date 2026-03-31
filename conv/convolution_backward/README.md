@@ -7,10 +7,9 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                   |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
-
+| <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+| <term>Atlas 推理系列产品</term>    |     √    |
+| <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -33,6 +32,7 @@
   $$
   
   卷积反向传播需要计算对卷积正向的输入张量 $x$、卷积核权重张量 $w$ 和偏置 $b$ 的梯度。  
+
   - 对于 $x$ 的梯度 $\frac{\partial L}{\partial x}$：
   
     $$

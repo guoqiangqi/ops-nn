@@ -120,7 +120,7 @@ protected:
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig &MM_CFG>
 __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Process()
 {
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     const TCubeTiling &tiling = tilingPtr_->matmulTiling.matmulTiling;
     const uint32_t &batchA1 = tilingPtr_->multiBatchInfo.aBatchDim0;
     const uint32_t &batchA2 = tilingPtr_->multiBatchInfo.aBatchDim1;
@@ -370,7 +370,7 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK
 __aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::
 SetOrgShape()
 {
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     // ND2NZ后需要设置对齐后的shape信息
     if constexpr (A_TYPE::format == CubeFormat::NZ && B_TYPE::format == CubeFormat::NZ) {
         mm_.SetOrgShape(block_.params_.alignedOriM, block_.params_.alignedOriN, block_.params_.alignedKaSize,
@@ -724,21 +724,21 @@ BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TY
     // ND2NZ
     if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_B) {
         MatrixBtoNZV2<B_T>(innerParams_.workspaceGMNZ, innerParams_.bGMND, tilingPtr_->matmulTiling.matmulTiling,
-            innerParams_.isTransposeB, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum);
+            innerParams_.isTransposeB, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum, tilingPtr_->multiBatchInfo.cBatchDimAll);
     } else if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_A) {
         MatrixAtoNZV2<A_T>(innerParams_.workspaceGMNZ, innerParams_.aGMND, tilingPtr_->matmulTiling.matmulTiling,
-            innerParams_.isTransposeA, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum);
+            innerParams_.isTransposeA, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum, tilingPtr_->multiBatchInfo.cBatchDimAll);
     } else if (innerParams_.nd2nzFlag == ND2NZ_SELECT::BOTH_AB) {
         if (!innerParams_.alignedA) {
             MatrixAtoNZV2<A_T>(innerParams_.workspaceGMNZ, innerParams_.aGMND, tilingPtr_->matmulTiling.matmulTiling,
-                innerParams_.isTransposeA, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum);
+                innerParams_.isTransposeA, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum, tilingPtr_->multiBatchInfo.cBatchDimAll);
         }
         event_t eventMTE3MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         WaitFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         if (!innerParams_.alignedB) {
             MatrixBtoNZV2<B_T>(innerParams_.workspaceGMabNZ, innerParams_.bGMND, tilingPtr_->matmulTiling.matmulTiling,
-                innerParams_.isTransposeB, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum);
+                innerParams_.isTransposeB, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum, tilingPtr_->multiBatchInfo.cBatchDimAll);
         }
     }
     SyncAll();

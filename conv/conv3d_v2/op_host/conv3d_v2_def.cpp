@@ -98,8 +98,8 @@ static const std::map<std::string, std::vector<ge::Format>> conv3dv2OffsetWForma
 };
 static const std::map<std::string, std::vector<ge::Format>> conv3dv2OutputFormat = {
     {"ascend910b", {ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NCDHW,
-                    ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0,
-                    ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0}},
+                    ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
+                    ge::FORMAT_NCDHW, ge::FORMAT_NCDHW}},
     {"ascend950", {ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
                       ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC,
                       ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC}}
@@ -226,11 +226,7 @@ private:
         if (strcmp(dst_version, "default") != 0) {
             this->AICore().AddConfig(dst_version, aicoreConfig);
         } else {
-            std::string tmpVersion(version);
-            if (strcmp(version, "ascend950") == 0) {
-                tmpVersion = "ascend910_95";
-            }
-            this->AICore().AddConfig(tmpVersion.c_str(), aicoreConfig);
+            this->AICore().AddConfig(version, aicoreConfig);
         }
     }
 };

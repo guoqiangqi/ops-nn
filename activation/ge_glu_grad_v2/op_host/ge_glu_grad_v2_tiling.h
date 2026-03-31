@@ -16,6 +16,7 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_GE_GLU_GRAD_V2_TILING_H_
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "op_host/tiling_base.h"
 
 namespace optiling {
 

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
 */
@@ -25,7 +25,9 @@
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
-
+#include "op_api/aclnn_util.h"
+#include "pooling/pool_3d_common/op_api/pool_3d_util.h"
+using namespace Pool3DCommon;
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -37,7 +39,7 @@ static const std::initializer_list<op::DataType> SELF_OUT_DTYPE_NULL_LIST = {};
 // 输入为ND场景下，1980不支持任何数据类型
 static const std::initializer_list<op::DataType> SELF_OUT_DTYPE_SUPPORT_910_LIST = {};
 static const std::initializer_list<op::DataType> SELF_OUT_DTYPE_SUPPORT_910B_LIST = {op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> SELF_OUT_DTYPE_SUPPORT_950_LIST = {
+static const std::initializer_list<op::DataType> SELF_OUT_DTYPE_SUPPORT_REGBASE_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 // 输入为5HD场景下
 static const std::initializer_list<op::DataType> MASK_SELF_OUT_DTYPE_SUPPORT_910_LIST = {
@@ -48,7 +50,7 @@ static const std::initializer_list<op::DataType> MASK_SELF_OUT_DTYPE_SUPPORT_910
 static const std::initializer_list<op::DataType> MASK_INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT8};
 static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT8};
-static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_950_LIST = {
+static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_REGBASE_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT64};
 
 static const int DIMENTION_3 = 3;
@@ -75,19 +77,18 @@ static const int KERNEL_SIZE_64 = 64;
 static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion(
     const bool isMask, const bool isMask2ND)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    switch (socVersion) {
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND910B: {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (curArch) {
+        case NpuArch::DAV_2201: {
             return (
                 isMask    ? MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST :
                 isMask2ND ? MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST :
                             SELF_OUT_DTYPE_SUPPORT_910B_LIST);
         }
-        case SocVersion::ASCEND950: {
-            return SELF_OUT_DTYPE_SUPPORT_950_LIST;
+        case NpuArch::DAV_3510: {
+            return SELF_OUT_DTYPE_SUPPORT_REGBASE_LIST;
         }
-        case SocVersion::ASCEND910: {
+        case NpuArch::DAV_1001: {
             return (isMask ? MASK_SELF_OUT_DTYPE_SUPPORT_910_LIST : SELF_OUT_DTYPE_SUPPORT_910_LIST);
         }
         default: {
@@ -98,13 +99,12 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySoc
 
 static const inline std::initializer_list<op::DataType> GetIndicesDtypeSupportListBySocVersion(const bool isMask)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    switch (socVersion) {
-        case SocVersion::ASCEND950:
-            return INDICES_DTYPE_SUPPORT_950_LIST;
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910:
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (curArch) {
+        case NpuArch::DAV_3510:
+            return INDICES_DTYPE_SUPPORT_REGBASE_LIST;
+        case NpuArch::DAV_2201:
+        case NpuArch::DAV_1001:
         default: {
             return (isMask ? MASK_INDICES_DTYPE_SUPPORT_LIST : INDICES_DTYPE_SUPPORT_LIST);
         }
@@ -149,7 +149,7 @@ static bool CheckDtypeValid(
 static bool CheckFormat(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclTensor* gradInput)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if ((self->GetStorageFormat() != gradOutput->GetStorageFormat()) ||
         (self->GetStorageFormat() != gradInput->GetStorageFormat())) {
         OP_LOGE(
@@ -164,7 +164,7 @@ static bool CheckFormat(
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(gradInput->GetStorageFormat()) ||
         op::IsPrivateFormat(gradOutput->GetStorageFormat()) || op::IsPrivateFormat(indices->GetStorageFormat())) {
-        if (socVersion == SocVersion::ASCEND950) {
+        if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW or NHWC");
         } else {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support NCHW");
@@ -369,7 +369,7 @@ static bool CheckShape(
     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, bool ceilMode,
     aclTensor* gradInput, const bool isMask, bool isMask2ND)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     OP_CHECK(
         CheckAttrSize1Or2(kernelSize),
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The size of kernelSize must be one or two, but got %zu.", kernelSize->Size()),
@@ -422,7 +422,7 @@ static bool CheckShape(
     const aclIntArray& dilationRef = *dilation;
     const int64_t dilationH = dilationRef[0];
     const int64_t dilationW = (dilationRef.Size() == 1) ? dilationH : dilationRef[1];
-    if (socVersion == SocVersion::ASCEND950) {
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         OP_CHECK(
             ((dilationH > 0) && (dilationW > 0)),
             OP_LOGE(
@@ -472,78 +472,6 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-static inline const aclTensor* View3Das4D(const aclTensor* input, aclOpExecutor* executor)
-{
-    // NCL -> unsqueeze -> reformat -> NCHW
-    // unsqueeze input into 4D
-    const int64_t dim = 0;
-    auto unsqueezedInput = l0op::UnsqueezeNd(input, dim, executor);
-    CHECK_RET(unsqueezedInput != nullptr, nullptr);
-    // reformat to NCHW
-    auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCHW);
-    CHECK_RET(reformatInput != nullptr, nullptr);
-
-    return reformatInput;
-}
-
-static inline const aclTensor* View3Das5D(const aclTensor* input, aclOpExecutor* executor)
-{
-    // CHW -> unsqueeze -> reformat -> NCDHW
-    // unsqueeze input into 4D
-    const aclTensor* unsqueezedInput = l0op::UnsqueezeNd(input, 1, executor);
-    CHECK_RET(unsqueezedInput != nullptr, nullptr);
-    // unsqueeze input into 5D
-    auto unsqueezedInput5D = l0op::UnsqueezeNd(unsqueezedInput, static_cast<int64_t>(0), executor);
-    CHECK_RET(unsqueezedInput5D != nullptr, nullptr);
-    // reformat to NCDHW
-    auto reformatInput = l0op::ReFormat(unsqueezedInput5D, op::Format::FORMAT_NCDHW);
-    CHECK_RET(reformatInput != nullptr, nullptr);
-
-    return reformatInput;
-}
-
-static inline const aclTensor* View4Das5D(const aclTensor* input, aclOpExecutor* executor)
-{
-    // NCHW -> unsqueeze -> reformat -> NCDHW
-    // unsqueeze input into 5D
-    auto unsqueezedInput = l0op::UnsqueezeNd(input, 2, executor);
-    CHECK_RET(unsqueezedInput != nullptr, nullptr);
-    // reformat to NCDHW
-    auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCDHW);
-    CHECK_RET(reformatInput != nullptr, nullptr);
-
-    return reformatInput;
-}
-
-static inline const aclTensor* View5Das3D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor)
-{
-    // NCDHW -> squeeze -> reformat -> CHW
-    // squeeze out into 4D
-    const aclTensor* squeezedInput = l0op::SqueezeNd(input, 2, executor);
-    CHECK_RET(squeezedInput != nullptr, nullptr);
-    // squeeze out into 3D
-    auto squeezedInput3D = l0op::SqueezeNd(squeezedInput, static_cast<int64_t>(0), executor);
-    CHECK_RET(squeezedInput != nullptr, nullptr);
-    // reformat to NCL
-    auto reformatInput = l0op::ReFormat(squeezedInput3D, format);
-    CHECK_RET(reformatInput != nullptr, nullptr);
-
-    return reformatInput;
-}
-
-static inline const aclTensor* View5Das4D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor)
-{
-    // NCDHW -> squeeze -> reformat -> NCHW
-    // squeeze out into 3D
-    auto squeezedInput = l0op::SqueezeNd(input, 2, executor);
-    CHECK_RET(squeezedInput != nullptr, nullptr);
-    // reformat to NCHW
-    auto reformatInput = l0op::ReFormat(squeezedInput, format);
-    CHECK_RET(reformatInput != nullptr, nullptr);
-
-    return reformatInput;
-}
-
 static inline const aclTensor* View4Das3D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor)
 {
     // NCHW -> squeeze -> reformat -> NCL
@@ -565,9 +493,9 @@ static op::DataType GetCastDtypeForMask(const aclTensor* self, bool isMask2ND)
     bf16转fp32场景：l0op::MaxPoolGradWithArgmaxV1不支持bf16，910B或910_93通过转fp32方式支持bf16
     其他场景：GetCastDtypeForMask返回为输入原数据类型，调l0op::Cast不会做cast
     */
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto selfType = self->GetDataType();
-    if ((socVersion == SocVersion::ASCEND910) && (selfType == op::DataType::DT_FLOAT)) {
+    if ((curArch == NpuArch::DAV_1001) && (selfType == op::DataType::DT_FLOAT)) {
         return op::DataType::DT_FLOAT16;
     }
     if (selfType == op::DataType::DT_BF16) {
@@ -981,9 +909,9 @@ aclnnStatus aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize(
     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, bool ceilMode,
     aclTensor* gradInput, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     OP_CHECK(
-        socVersion != SocVersion::ASCEND950,
+        !(Ops::NN::AclnnUtil::IsRegbase(curArch)),
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Please use aclnnMaxPool2dWithIndicesBackward."),
         return ACLNN_ERR_PARAM_INVALID);
     // 如果kernelSize符合切ND要求，在这里把isMask设置为false
@@ -1001,8 +929,7 @@ aclnnStatus aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize(
     const aclIntArray& kernelRef = *kernelSize;
     const int64_t kH = kernelRef[0];
     const int64_t kW = (kernelRef.Size() == 1) ? kH : kernelRef[1];
-    if (!(kH == 1 && kW == 1) && (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                                  GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93)) {
+    if (!(kH == 1 && kW == 1) && (curArch == NpuArch::DAV_2201)) {
         L2_DFX_PHASE_1(
             aclnnMaxPool2dWithMaskBackward,
             DFX_IN(gradOutput, self, indices, kernelSize, stride, padding, dilation, ceilMode), DFX_OUT(gradInput));
@@ -1033,12 +960,12 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize(
     aclTensor* gradInput, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     aclnnStatus ret;
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     L2_DFX_PHASE_1(
         aclnnMaxPool2dWithIndicesBackward,
         DFX_IN(gradOutput, self, indices, kernelSize, stride, padding, dilation, ceilMode), DFX_OUT(gradInput));
 
-    if (socVersion == SocVersion::ASCEND950) {
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         ret = ExecMaxPool2dWithIndicesBackwardGetWorkspaceSizeV3(
             gradOutput, self, indices, kernelSize, stride, padding, dilation, ceilMode, gradInput, workspaceSize,
             executor);

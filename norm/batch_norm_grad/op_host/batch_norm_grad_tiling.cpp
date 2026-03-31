@@ -15,7 +15,7 @@
 
 #include "batch_norm_grad_tiling.h"
 #include "register/op_impl_registry.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace AscendC;
 
@@ -258,7 +258,10 @@ ge::graphStatus BatchNormGradTilingBase::GetShapesAndCheckValid()
         aDim = dyStorageShape.GetDim(INDEX_4);
         r0Dim = 1;
     }
-
+    if (r1Dim != 1 && aDim == 1 && r0Dim == 1) {
+        r0Dim = r1Dim;
+        r1Dim = 1;
+    }
     // 小shape 校验
     OP_CHECK_IF(CheckSmallShapesValid() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_, "Input small shapes are invalid."), return ge::GRAPH_FAILED);
@@ -640,14 +643,14 @@ ge::graphStatus BatchNormGradRAFullLoadTilingBase::DoOpTiling()
 void BatchNormGradRAFullLoadTilingBase::SetBlockFactors(int64_t aDim_, int64_t dtypeSize)
 {
     int64_t aFactor = std::max((aDim_ + coreNum - 1) / coreNum, static_cast<int64_t>(blockSize / dtypeSize));
-    int64_t blockDim = (aDim_ + aFactor - 1) / aFactor;
-    aFactor = (aDim_ + blockDim - 1) / blockDim;
+    int64_t numBlocks = (aDim_ + aFactor - 1) / aFactor;
+    aFactor = (aDim_ + numBlocks - 1) / numBlocks;
     int64_t mainBlockFactor = aFactor;
     int64_t mainBlockCount = aDim_ / aFactor;
     int64_t tailBlockFactor = aDim_ - mainBlockCount * mainBlockFactor;
     int64_t tailBlockCount = tailBlockFactor > 0 ? 1 : 0;
 
-    tilingData.set_blockDim(blockDim);
+    tilingData.set_numBlocks(numBlocks);
     tilingData.set_mainBlockFactor(mainBlockFactor);
     tilingData.set_tailBlockFactor(tailBlockFactor);
     tilingData.set_mainBlockCount(mainBlockCount);
@@ -722,7 +725,7 @@ ge::graphStatus BatchNormGradRAFullLoadTilingBase::PostTiling()
 {
     uint64_t tilingKey = GetTilingKey();
     context_->SetTilingKey(tilingKey);
-    context_->SetBlockDim(tilingData.get_blockDim());
+    context_->SetBlockDim(tilingData.get_numBlocks());
     size_t *workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
@@ -782,14 +785,14 @@ ge::graphStatus BatchNormGradRARecomputeTilingBase::DoOpTiling()
 void BatchNormGradRARecomputeTilingBase::SetBlockFactors(int64_t aDim_, int64_t dtypeSize)
 {
     int64_t aFactor = std::max((aDim_ + coreNum - 1) / coreNum, static_cast<int64_t>(blockSize / dtypeSize));
-    int64_t blockDim = (aDim_ + aFactor - 1) / aFactor;
-    aFactor = (aDim_ + blockDim - 1) / blockDim;
+    int64_t numBlocks = (aDim_ + aFactor - 1) / aFactor;
+    aFactor = (aDim_ + numBlocks - 1) / numBlocks;
     int64_t mainBlockFactor = aFactor;
     int64_t mainBlockCount = aDim_ / aFactor;
     int64_t tailBlockFactor = aDim_ - mainBlockCount * mainBlockFactor;
     int64_t tailBlockCount = tailBlockFactor > 0 ? 1 : 0;
 
-    tilingData.set_blockDim(blockDim);
+    tilingData.set_numBlocks(numBlocks);
     tilingData.set_mainBlockFactor(mainBlockFactor);
     tilingData.set_tailBlockFactor(tailBlockFactor);
     tilingData.set_mainBlockCount(mainBlockCount);
@@ -813,7 +816,7 @@ ge::graphStatus BatchNormGradRARecomputeTilingBase::PostTiling()
 {
     uint64_t tilingKey = GetTilingKey();
     context_->SetTilingKey(tilingKey);
-    context_->SetBlockDim(tilingData.get_blockDim());
+    context_->SetBlockDim(tilingData.get_numBlocks());
     size_t *workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;

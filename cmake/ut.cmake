@@ -7,6 +7,22 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+function(add_opbase_ut_common)
+    if(TARGET opbase_ut_common)
+        return()
+    endif()
+    add_library(opbase_ut_common STATIC
+        $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
+        $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+        $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
+    )
+    target_link_libraries(opbase_ut_common PRIVATE
+        ascendalog
+        unified_dlog
+    )
+    target_link_directories(opbase_ut_common PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
+endfunction()
+
 
 function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
 
@@ -15,7 +31,7 @@ function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
     set(UT_CONV3DV2_TILING_INC ${PROJECT_SOURCE_DIR}/common/inc/op_host
                                ${PROJECT_SOURCE_DIR}
                                ${PROJECT_SOURCE_DIR}/common/include)
-
+    add_opbase_ut_common()
     # add op tiling ut test cases obj
     add_library(${OP_TILING_MODULE_NAME}_cases_obj OBJECT)
     add_dependencies(${OP_TILING_MODULE_NAME}_cases_obj json)
@@ -57,13 +73,14 @@ function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
     target_link_libraries(${OP_TILING_MODULE_NAME}_static_lib PRIVATE
         ${OP_TILING_MODULE_NAME}_common_obj
         ${OP_TILING_MODULE_NAME}_cases_obj
+        opbase_ut_common
     )
 endfunction()
 
 function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
     # set variables
     set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
-
+    add_opbase_ut_common()
     # add op tiling ut test cases obj
     add_library(${OP_INFERSHAPE_MODULE_NAME}_cases_obj OBJECT)
     add_dependencies(${OP_INFERSHAPE_MODULE_NAME}_cases_obj json)
@@ -104,6 +121,7 @@ function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_static_lib PRIVATE
         ${OP_INFERSHAPE_MODULE_NAME}_common_obj
         ${OP_INFERSHAPE_MODULE_NAME}_cases_obj
+        opbase_ut_common
     )
 endfunction()
 
@@ -219,6 +237,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     target_link_libraries(${OP_GRAPH_MODULE_NAME}_static_lib PRIVATE
             ${OP_GRAPH_MODULE_NAME}_cases_obj
             ${GRAPH_PLUGIN_NAME}_obj
+            ${CUBE_UTILS_PLUGIN_NAME}_obj
             es_math
             es_nn
     )
@@ -473,17 +492,11 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                     message(STATUS "get_opfile_from_opsinfo kernel_cpp_name is ${kernel_cpp_name}")
                 else()
                     gen_aclnn_with_opdef()
-                    if(NOT TARGET opbuild_custom_gen_aclnn_all)
-                        message(STATUS "no need build binary, for all the ops donot have any operator def")
-                        break()
-                    endif()
 
                     merge_ini_files(TARGET merge_ini_${compute_unit}_${opName}
                         OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
                         COMPUTE_UNIT ${compute_unit}
                     )
-
-                    add_dependencies(merge_ini_${compute_unit}_${opName} opbuild_custom_gen_aclnn_all)
 
                     add_ops_info_target_v1(
                         TARGET ops_info_gen_${lowerSocVersion}_${opName}
@@ -515,6 +528,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 )
         target_sources(${opName}_${socVersion}_tiling_tmp PUBLIC
             $<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>
+            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
+            $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
             # 只要尝试跑ophost ut，legacy_common_manager.cpp就不会编译到tiling obj里，此时需要把打桩代码编译进去
             $<$<OR:$<BOOL:${UT_TEST_ALL}>,$<BOOL:${OP_HOST_UT}>>:${OPS_NN_DIR}/tests/ut/common/legacy_common_manager_stub.cpp>
         )
@@ -524,15 +539,14 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 _GLIBCXX_USE_CXX11_ABI=0
                 )
         target_link_libraries(${opName}_${socVersion}_tiling_tmp PRIVATE
-                -Wl,--no-as-needed
-                    $<$<TARGET_EXISTS:opsbase>:opsbase>
-                -Wl,--as-needed
                 $<BUILD_INTERFACE:dlog_headers>
                 -Wl,--whole-archive
                     tiling_api
                 -Wl,--no-whole-archive
                 gcov
                 metadef
+                register
+                opp_registry
                 )
 
         ## gen ascendc tiling head files
@@ -654,175 +668,6 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     endforeach()
 endfunction()
 
-function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOptions)
-    set(DEPENDENCY_OPS ${ARGN})
-
-    get_filename_component(UT_DIR ${CMAKE_CURRENT_SOURCE_DIR} DIRECTORY)
-    get_filename_component(TESTS_DIR ${UT_DIR} DIRECTORY)
-    get_filename_component(OP_NAME_DIR ${TESTS_DIR} DIRECTORY)
-    get_filename_component(OP_NAME ${OP_NAME_DIR} NAME)
-    list(FIND ASCEND_OP_NAME ${OP_NAME} INDEX)
-    ## if "--ops" is not NULL, opName not include, jump over. if "--ops" is NULL, include all.
-    if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND INDEX EQUAL -1)
-        return()
-    endif()
-
-    set(COMPILED_OPS_UT "${opName}")
-    set(COMPILED_OP_DIRS_UT ${OP_NAME_DIR})
-    if(DEPENDENCY_OPS)
-        foreach(depOp ${DEPENDENCY_OPS})
-            list(APPEND COMPILED_OPS_UT ${depOp})
-            get_filename_component(DEP_OP_NAME_DIR ${OP_NAME_DIR}/../${depOp} ABSOLUTE)
-            list(APPEND COMPILED_OP_DIRS_UT ${DEP_OP_NAME_DIR})
-        endforeach()
-    endif()
-    set(COMPILED_OPS_UT "${COMPILED_OPS_UT}" CACHE STRING "Compiled Ops" FORCE)
-
-    set(KERNEL_COPY_TARGET "ascendc_kernel_ut_src_copy_${opName}")
-    ## kernel src copy
-    if(NOT TARGET ${KERNEL_COPY_TARGET})
-        kernel_src_copy(
-            TARGET ${KERNEL_COPY_TARGET}
-            OP_LIST ${COMPILED_OPS_UT}
-            IMPL_DIR ${COMPILED_OP_DIRS_UT}
-            DST_DIR ${ASCEND_KERNEL_SRC_DST}
-        )
-    endif()
-
-    ## get/standardize opType
-    set(opType "")
-    file(GLOB jsonFiles "${PROJECT_SOURCE_DIR}/*/${opName}/op_host/config/*/${opName}_binary.json")
-    list(LENGTH jsonFiles numFiles)
-    if(numFiles EQUAL 0)
-        string(REPLACE "_" ";" opTypeTemp "${opName}")
-        foreach(word IN LISTS opTypeTemp)
-            string(SUBSTRING "${word}" 0 1 firstLetter)
-            string(SUBSTRING "${word}" 1 -1 restOfWord)
-            string(TOUPPER "${firstLetter}" firstLetter)
-            string(TOLOWER "${restOfWord}" restOfWord)
-            set(opType "${opType}${firstLetter}${restOfWord}")
-        endforeach()
-    endif()
-    if(NOT numFiles EQUAL 0)
-        foreach(jsonFile ${jsonFiles})
-            get_op_type_from_binary_json(${jsonFile} resultVar)
-            set(opType ${resultVar})
-            message(STATUS "Current file opType: ${opType}")
-        endforeach()
-    endif()
-
-    foreach(oriSocVersion ${supportedSocVersion})
-        ## standardize socVersion
-        STRING(REPLACE "ascend" "Ascend" socVersion "${oriSocVersion}")
-
-        ## add tiling tmp so: ${opName}_${socVersion}_tiling_tmp.so
-        add_library(${opName}_${socVersion}_tiling_tmp SHARED)
-        add_dependencies(${opName}_${socVersion}_tiling_tmp json)
-        target_include_directories(${opName}_${socVersion}_tiling_tmp PRIVATE
-                ${OPBASE_INC_DIRS}
-                ${OP_TILING_INCLUDE}
-                ${PROJECT_SOURCE_DIR}/common/inc
-                ${JSON_INCLUDE}
-                )
-        target_sources(${opName}_${socVersion}_tiling_tmp PUBLIC
-            $<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>
-            # 只要尝试跑ophost ut，legacy_common_manager.cpp就不会编译到tiling obj里，此时需要把打桩代码编译进去
-            $<$<OR:$<BOOL:${UT_TEST_ALL}>,$<BOOL:${OP_HOST_UT}>>:${OPS_NN_DIR}/tests/ut/common/legacy_common_manager_stub.cpp>
-        )
-
-        target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE
-                LOG_CPP
-                _GLIBCXX_USE_CXX11_ABI=0
-                )
-        target_link_libraries(${opName}_${socVersion}_tiling_tmp PRIVATE
-                -Wl,--no-as-needed
-                    $<$<TARGET_EXISTS:opsbase>:opsbase>
-                -Wl,--as-needed
-                -Wl,--whole-archive
-                    tiling_api
-                -Wl,--no-whole-archive
-                $<BUILD_INTERFACE:dlog_headers>
-                gcov
-                metadef
-                )
-
-        ## gen ascendc tiling head files
-        set(tilingFile ${CMAKE_CURRENT_BINARY_DIR}/${opName}_tiling_data.h)
-        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${opName}_tiling_def.h")
-            set(compileOptions -include "${CMAKE_CURRENT_SOURCE_DIR}/${opName}_tiling_def.h")
-        else()
-            set(compileOptions -include ${tilingFile})
-        endif()
-        set(CUSTOM_TILING_DATA_KEYS "")
-        string(REGEX MATCH "-DUT_CUSTOM_TILING_DATA_KEYS=([^ ]+)" matchedPart "${otherCompileOptions}")
-        if(CMAKE_MATCH_1)
-            set(CUSTOM_TILING_DATA_KEYS ${CMAKE_MATCH_1})
-            string(REGEX REPLACE "-DUT_CUSTOM_TILING_DATA_KEYS=[^ ]+" "" modifiedString ${otherCompileOptions})
-            set(otherCompileOptions ${modifiedString})
-        endif()
-        string(REPLACE " " ";" options "${otherCompileOptions}")
-        foreach(option IN LISTS options)
-            set(compileOptions ${compileOptions} ${option})
-        endforeach()
-        message("compileOptions: ${compileOptions}")
-        set(gen_tiling_head_file ${OPS_NN_DIR}/tests/ut/op_kernel/scripts/gen_tiling_head_file.sh)
-        set(gen_tiling_so_path ${CMAKE_CURRENT_BINARY_DIR}/lib${opName}_${socVersion}_tiling_tmp.so)
-        set(gen_tiling_head_tag ${opName}_${socVersion}_gen_head)
-        set(gen_cmd "bash ${gen_tiling_head_file} ${opType} ${opName} ${gen_tiling_so_path} ${CUSTOM_TILING_DATA_KEYS}")
-        message("gen tiling head file to ${tilingFile}, command:")
-        message("${gen_cmd}")
-        add_custom_command(OUTPUT ${tilingFile}
-                COMMAND rm -f ${tilingFile}
-                COMMAND bash -c ${gen_cmd}
-                WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-                DEPENDS ${opName}_${socVersion}_tiling_tmp
-                )
-        add_custom_target(${gen_tiling_head_tag} ALL
-                DEPENDS ${tilingFile}
-                )
-
-        set(kernelFile ${ASCEND_KERNEL_SRC_DST}/${opName}/${opFileValue}.cpp)
-        set_source_files_properties(${kernelFile} PROPERTIES GENERATED TRUE)
-
-        ## add object: ${opName}_${socVersion}_cases_obj
-        file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/test_${opName}*.cpp)
-        add_library(${opName}_${socVersion}_cases_obj OBJECT)
-        target_sources(${opName}_${socVersion}_cases_obj PRIVATE
-            ${kernelFile}
-            ${OPKERNEL_CASES_SRC}
-        )
-        add_dependencies(${opName}_${socVersion}_cases_obj ${gen_tiling_head_tag} ${KERNEL_COPY_TARGET})
-        target_compile_options(${opName}_${socVersion}_cases_obj PRIVATE
-            -g ${compileOptions} -DUT_SOC_VERSION="${socVersion}"
-        )
-        target_include_directories(${opName}_${socVersion}_cases_obj PRIVATE
-                ${ASCEND_DIR}/include/base/context_builder
-                ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel
-                ${PROJECT_SOURCE_DIR}/tests/ut/common
-                )
-        target_link_libraries(${opName}_${socVersion}_cases_obj PRIVATE
-                $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
-                tikicpulib::${socVersion}
-                gtest
-                )
-
-        ## add object: nn_op_kernel_ut_${oriSocVersion}_cases_obj
-        if(NOT TARGET ${OP_KERNEL_MODULE_NAME}_${oriSocVersion}_cases_obj)
-            add_library(${OP_KERNEL_MODULE_NAME}_${oriSocVersion}_cases_obj OBJECT
-                $<TARGET_OBJECTS:${opName}_${socVersion}_cases_obj>
-                )
-        endif()
-        target_link_libraries(${OP_KERNEL_MODULE_NAME}_${oriSocVersion}_cases_obj PRIVATE
-                $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
-                $<TARGET_OBJECTS:${opName}_${socVersion}_cases_obj>
-                )
-
-        list(FIND fastOpTestSocVersions "${oriSocVersion}" index)
-        if(index EQUAL -1)
-            set(fastOpTestSocVersions ${fastOpTestSocVersions} ${oriSocVersion} CACHE STRING "fastOp Test SocVersions" FORCE)
-        endif()
-    endforeach()
-endfunction()
 
 if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
   function(AddAicpuOpTestCase opName)
@@ -864,7 +709,6 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
             gtest
             c_sec
             Eigen3::EigenNn
-            $<$<TARGET_EXISTS:opsbase>:opsbase>
             )
 
     ## add object: nn_op_kernel_ut_cases_obj
@@ -885,7 +729,6 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
             gtest
             c_sec
             Eigen3::EigenNn
-      $<$<TARGET_EXISTS:opsbase>:opsbase>
             )
   endfunction()
 endif()

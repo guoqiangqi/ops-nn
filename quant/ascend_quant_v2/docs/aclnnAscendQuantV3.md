@@ -57,8 +57,7 @@ aclnnStatus aclnnAscendQuantV3(
 
 ## aclnnAscendQuantV3GetWorkspaceSize
 
-- **参数说明：**
-
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -83,7 +82,7 @@ aclnnStatus aclnnAscendQuantV3(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>需要执行量化的输入。对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据格式为ND时，如果`dstType`为3，shape的最后一维需要能被8整除；如果`dstType`为29，shape的最后一维需要能被2整除。</li><li>数据格式为NZ时，shape只支持3维，shape的最后一维需要能被8整除。</li></ul></td>
@@ -93,7 +92,7 @@ aclnnStatus aclnnAscendQuantV3(
       <td>√</td>
     </tr>
     <tr>
-      <td>scale</td>
+      <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>量化中的scale值。对应公式中的`scale`。</td>
       <td><ul><li>支持空Tensor。</li><li>`scale`支持1维张量或多维张量，shape与输入`x`和属性`axis`有关（当`scale`的shape为1维张量时，`scale`的第0维需要等于x的第`axis`维或等于1；当`scale`的shape为多维张量时，`scale`的维数需要和`x`保持一致，`scale`的第`axis`维需要等于x的第`axis`维或等于1，且`scale`其他维度为1）。</li><li>数据类型、数据格式需要和`x`的数据类型和数据格式一致。</li><li>当数据格式为NZ时，`scale`的所有元素值为1。</li></ul></td>
@@ -103,67 +102,67 @@ aclnnStatus aclnnAscendQuantV3(
       <td>√</td>
     </tr>
     <tr>
-      <td>offset</td>
+      <td>offset（aclTensor*）</td>
       <td>输入</td>
       <td>可选参数，反量化中的offset值。对应公式中的`offset`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scale`保持一致。</li><li>数据格式为NZ时，值为空，offset的数据类型和x保持一致。</li></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scale`保持一致。</li><li>数据格式为NZ时，值为空，offset的数据类型和x保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NZ</td>
       <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>sqrtMode</td>
+      <td>sqrtMode（bool）</td>
       <td>输入</td>
       <td>指定scale参与计算的逻辑。对应公式中的`sqrtMode`。</td>
       <td>当取值为true时，公式为y = round((x * scale * scale) + offset)；当取值为false时，公式为y = round((x * scale) + offset)。</td>
-      <td>BOOL</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>roundMode</td>
+      <td>roundMode（char*）</td>
       <td>输入</td>
       <td>指定cast到INT8输出的转换方式。</td>
-      <td><ul><li>支持取值round/ceil/trunc/floor/hybrid。</li><li>当输入`x`的数据格式为NZ时，支持取值round。</li></td>
-      <td>STRING</td>
+      <td><ul><li>支持取值round/ceil/trunc/floor/hybrid。</li><li>当输入`x`的数据格式为NZ时，支持取值round。</li></ul></td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>dstType</td>
+      <td>dstType（int32_t）</td>
       <td>输入</td>
       <td>指定输出的数据类型。</td>
-      <td><ul><li>支持取值2，3，29，34，35，36，分别表示INT8、INT32、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。</li><li>当输入`x`的数据格式为NZ时，支持取值3，表示INT32。</li></td>
-      <td>INT32</td>
+      <td><ul><li>支持取值2，3，29，34，35，36，分别表示INT8、INT32、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。</li><li>当输入`x`的数据格式为NZ时，支持取值3，表示INT32。</li></ul></td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>  
     <tr>
-      <td>axis</td>
+      <td>axis（int32_t）</td>
       <td>输入</td>
       <td>指定`scale`和`offset`对应`x`的维度。当输入`x`的数据格式为NZ时，取值为-1。</td>
       <td>-</td>
-      <td>INT32</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>y</td>
+      <td>y（aclTensor*）</td>
       <td>输出</td>
       <td>量化的计算输出。对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>类型为INT32时，shape的最后一维是`x`最后一维的1/8，其余维度和`x`一致；其他类型时，shape与`x`一致。</li></td>
+      <td><ul><li>支持空Tensor。</li><li>类型为INT32时，shape的最后一维是`x`最后一维的1/8，其余维度和`x`一致；其他类型时，shape与`x`一致。</li></ul></td>
       <td>INT8、INT32、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND、NZ</td>
       <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -173,7 +172,7 @@ aclnnStatus aclnnAscendQuantV3(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -193,12 +192,10 @@ aclnnStatus aclnnAscendQuantV3(
     - 入参`dstType`支持取值2，3，29，分别表示INT8、INT32、INT4。当输入`x`的数据格式为NZ时，支持取值3，表示INT32。
     - 入参`axis`支持指定x的最后两个维度（假设输入x维度是xDimNum，axis取值范围是[-2，-1]或[xDimNum-2，xDimNum-1]）。
 
-
   - <term>Ascend 950PR/Ascend 950DT</term>：
-    - 参数`x`、`scale`、`offset`的数据格式为NZ时，数据类型仅支持FLOAT32时。
+    - 参数`x`、`scale`、`offset`的数据格式不支持NZ。
     - 入参`roundMode`：`dstType`表示FLOAT8_E5M2或FLOAT8_E4M3FN时，只支持round。`dstType`表示HIFLOAT8时，支持round和hybrid。`dstType`表示其他类型时，支持round，ceil，trunc和floor。
     - 入参`axis`支持指定x的最后两个维度（假设输入x维度是xDimNum，axis取值范围是[-2，-1]或[xDimNum-2，xDimNum-1]）。
-
 
   - <term>Atlas 推理系列产品</term>：
     - 入参`x`、`scale`、`offset`的数据类型不支持BFLOAT16，数据格式不支持NZ。
@@ -207,8 +204,7 @@ aclnnStatus aclnnAscendQuantV3(
     - 入参`dstType`仅支持取值2，表示INT8。
     - 入参`axis`只支持指定x的最后一个维度（假设输入x维度是xDimNum，axis取值是-1或xDimNum-1）。
 
-
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -244,7 +240,8 @@ aclnnStatus aclnnAscendQuantV3(
       <td>x的维数不在1到8维之间。</td>
     </tr>
     <tr>
-      <td>roundMode不在有效取值范围。</tr>
+      <td>roundMode不在有效取值范围。</td>
+    </tr>
     <tr>
       <td>dstType不在有效取值范围。</td>
     </tr>
@@ -298,7 +295,7 @@ aclnnStatus aclnnAscendQuantV3(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -421,7 +418,7 @@ int main()
     bool sqrtMode = false;
     const char* roundMode = "round";
 
-    // 3. 调用CANN算子库API，需要修改为具体的API
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnAscendQuantV3第一段接口

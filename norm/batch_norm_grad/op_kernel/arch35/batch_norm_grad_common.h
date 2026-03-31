@@ -97,6 +97,11 @@ __aicore__ inline void LoadOneTensor(const __local_mem__ void *input, MicroAPI::
     }
 }
 
+__aicore__ inline void LoadOneTensorBrcVL(const __local_mem__ void *input, MicroAPI::RegTensor<float> &dst, uint32_t offset)
+{
+    DataCopy<float, MicroAPI::LoadDist::DIST_BLK>(dst, (__local_mem__ float *)(input) + offset);
+}
+
 template <typename T>
 __aicore__ inline void LoadsTensorForDtypeT(const __local_mem__ void* src, MicroAPI::RegTensor<float>& dst,
                                             MicroAPI::MaskReg& preg, uint32_t offset)
@@ -225,7 +230,7 @@ __aicore__ inline void CopyIn(const LocalTensor<T> &dstTensor, const GlobalTenso
 
 __aicore__ inline int64_t GetCacheID(const int64_t idx)
 {
-    return bcnt1(idx ^ (idx + 1)) - 1;
+    return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1;
 }
 
 constexpr float POS_INF = 3.40282366920938E+38;

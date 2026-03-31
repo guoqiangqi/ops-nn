@@ -20,7 +20,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "tiling/tiling_api.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 
@@ -38,6 +38,7 @@ BEGIN_TILING_DATA_DEF(ScatterNdAddTilingData)
   TILING_DATA_FIELD_DEF(uint64_t, sliceSize);
   TILING_DATA_FIELD_DEF_ARR(uint64_t, OPTILING_MAX_SHAPE_RANK, outPutShape);
   TILING_DATA_FIELD_DEF_ARR(uint64_t, OPTILING_MAX_RANK_COUNT, strideList);
+  TILING_DATA_FIELD_DEF(uint64_t, indiceCastMode);
   /* for determinstic */
   TILING_DATA_FIELD_DEF(int64_t, varInAxis);
   TILING_DATA_FIELD_DEF(int64_t, indexRankSize);
@@ -60,6 +61,7 @@ BEGIN_TILING_DATA_DEF(ScatterNdAddTilingData)
 
   TILING_DATA_FIELD_DEF(int64_t, ubQuantaIndxFactor);
   TILING_DATA_FIELD_DEF(int64_t, ubRowFactor);
+  TILING_DATA_FIELD_DEF(int64_t, ubRowOptiFactor);
   TILING_DATA_FIELD_DEF(int64_t, eachCoreIndexCount);
   TILING_DATA_FIELD_DEF(int64_t, tailCoreIndexCount);
   TILING_DATA_FIELD_DEF(int64_t, eachCoreVarCount);
@@ -68,6 +70,7 @@ BEGIN_TILING_DATA_DEF(ScatterNdAddTilingData)
   TILING_DATA_FIELD_DEF(int64_t, isDeterminstic);
   TILING_DATA_FIELD_DEF(int64_t, isSimdNonDeterminstic);
   TILING_DATA_FIELD_DEF(int64_t, isSort);
+  TILING_DATA_FIELD_DEF(int64_t, isOpti);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterNdAdd, ScatterNdAddTilingData)
@@ -88,7 +91,7 @@ protected:
     {
         return true;
     }
-    ge::graphStatus GetPlatformInfo();
+    ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus GetShapeAttrsInfo() override;
     uint32_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend);
     int64_t GetRestAvailableSize(int64_t sampleNum, int64_t valueTypeBytes,
@@ -99,12 +102,14 @@ protected:
     void DoOpTilingForDeterminstic();
     void DoOpTilingForSimdNonDetermin();
     void SelectTiling();
+    void DumpTilingInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
-
+    ge::graphStatus GetCastType();
+    
     // customized functions
     ge::graphStatus GenerateTilingKey();
 
@@ -113,11 +118,14 @@ private:
   void BlockTiling();
   void SetTilingData();
   void SetStride();
+  std::string TilingDataToString();
 
 private:
     int64_t totalCoreNum_ {0};
     ge::DataType updateDtype_;
     ge::DataType indiceDtype_;
+    ge::DataType indiceCastDtype_;
+    uint64_t indiceCastMode_ = 0;  // 0: 不Cast；1：int32 Cast int16；2：int64 Cast int32；3：int64 Cast int16
     uint64_t updateShapeSize {0};
     uint64_t indiceShapeSize {0};
     uint64_t outputShapeSize = 1;
@@ -138,6 +146,7 @@ private:
     int64_t afterAxis_ = 1;
     int64_t varTypeSize_ = 0;
     int64_t indicesTypeSize_ = 0;
+    int64_t indiceCastDtypeSize_ = 0;
     int64_t indicesFactor_ = 0;
     int64_t ubRowFactor_ = 0;
     int64_t afterAxisFactor_ = 0;
@@ -156,6 +165,7 @@ private:
     int64_t tailUpdateLoopSize_ = 0;
     int64_t tailUpdateTailNum_ = 0;
     int64_t isSplitAfterAxis_ = 0;
+    int64_t ubRowOptiFactor_ = 0;
 
     int64_t eachCoreIndexCount_ = 0;
     int64_t tailCoreIndexCount_ = 0;
@@ -164,8 +174,8 @@ private:
     int64_t isDeterminstic_ = 0;
     int64_t isSimdNonDeterminstic_ = 0;
     int64_t isSort_ = 0;
-
-    ge::DataType indicesType_ = ge::DT_UNDEFINED;
+    int64_t isOpti_ = 0;
+    
     const char* opName = "ScatterNdAdd";
     ScatterNdAddTilingData tilingData;
 };

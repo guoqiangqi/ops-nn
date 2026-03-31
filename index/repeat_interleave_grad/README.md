@@ -1,16 +1,15 @@
 # RepeatInterleaveGrad
 
-##  产品支持情况
+## 产品支持情况
 
-| 产品 | 是否支持 |
-| ---- | :----:|
-|Ascend 950PR/Ascend 950DT|√|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
-|Atlas 200I/500 A2推理产品|×|
-|Atlas 推理系列产品|×|
-|Atlas 训练系列产品|×|
-|Atlas 200/300/500 推理产品|×|
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    ×     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×   |
 
 ## 功能说明
 
@@ -58,7 +57,7 @@
     <tr>
       <td>axis</td>
       <td>可选属性</td>
-      <td><ul><li>表示ReduceSum作用的维度。取值范围为[-n, n)，其中n为y_grad的维度。</li><li>默认值为-1。</li></td>
+      <td><ul><li>表示ReduceSum作用的维度。取值范围为[-n, n)，其中n为y_grad的维度。</li><li>默认值为-1。</li></ul></td>
       <td>int64_t</td>
       <td>-</td>
     </tr>

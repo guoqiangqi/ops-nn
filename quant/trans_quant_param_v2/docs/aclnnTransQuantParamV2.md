@@ -65,7 +65,6 @@ aclnnStatus aclnnTransQuantParamV2(
 
 - **参数说明：**
 
-
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
   <col style="width: 120px">
@@ -89,7 +88,7 @@ aclnnStatus aclnnTransQuantParamV2(
     </tr></thead>
   <tbody>
     <tr>
-      <td>scale</td>
+      <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>量化中的scale值。对应公式中的`scale`。</td>
       <td><ul><li>不支持空Tensor。</li><li>用户需要保证scale数据中不存在NaN和Inf。</li><li>shape的约束请参见<a href="#约束说明">约束说明</a>。</li></ul></td>
@@ -99,7 +98,7 @@ aclnnStatus aclnnTransQuantParamV2(
       <td>×</td>
     </tr>
     <tr>
-      <td>offset</td>
+      <td>offset（aclTensor*）</td>
       <td>输入</td>
       <td>可选参数，量化中的offset值。对应公式中的`offset`。</td>
       <td><ul><li>不支持空Tensor。</li><li>用户需要保证offset数据中不存在NaN和Inf。</li><li>shape的约束请参见<a href="#约束说明">约束说明</a>。</li></ul></td>
@@ -109,7 +108,7 @@ aclnnStatus aclnnTransQuantParamV2(
       <td>×</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>量化的计算输出。对应公式中的`out`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape的约束请参见<a href="#约束说明">约束说明</a>。</li></ul></td>
@@ -119,7 +118,7 @@ aclnnStatus aclnnTransQuantParamV2(
       <td>√ </td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -129,7 +128,7 @@ aclnnStatus aclnnTransQuantParamV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -140,9 +139,8 @@ aclnnStatus aclnnTransQuantParamV2(
     </tr>
   </tbody>
   </table>
-  
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -218,7 +216,7 @@ aclnnStatus aclnnTransQuantParamV2(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -356,7 +354,7 @@ int aclnnTransQuantParamV2Test(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     // 调用aclnnTransQuantParamV2第一段接口

@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -17,6 +17,7 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
+#include "op_host/tiling_util.h"
 #include "scatter_elements_v2_asc_tiling.h"
 #include "scatter_elements_v2_tiling.h"
 
@@ -24,8 +25,6 @@ using namespace std;
 using Ops::NN::Optiling::TilingRegistry;
 
 namespace {
-const int INPUT_TYPE = 100;
-const int INDIC_TYPE = 10;
 const int OPERATOR_TYPE = 1;
 
 const int SIZE_OF_FP16 = 2;
@@ -35,15 +34,6 @@ const int SIZE_OF_INT64 = 8;
 const int SIZE_OF_UINT8 = 1;
 const int SIZE_OF_INT8 = 1;
 const int SIZE_OF_BF16 = 2;
-
-const int DT_FLOAT32_TYPE = 1;
-const int DT_FLOAT16_TYPE = 2;
-const int DT_INT32_TYPE = 3;
-const int DT_UINT8_TYPE = 4;
-const int DT_INT8_TYPE = 5;
-const int DT_BF16_TYPE = 6;
-const int DT_INT32_INDEX_TYPE = 1;
-const int DT_INT64_INDEX_TYPE = 2;
 
 const int NONE = 1;
 const int ADD = 2;
@@ -59,31 +49,19 @@ const int WORK_SPACE_SIZE = 1024 * 1024 * 16;
 const int SMALL_MODE = 1;
 const int VAR_LIMIT = 128;
 const int VAR_GROUPS = 64;
+
+const size_t TWO_DIM = 2;
+const int64_t NO_TRANSPOSE_DIM_MAX = 256;
+const size_t NO_TRANSPOSE_TASKS_MIN = 768;
+
+const uint32_t ALIGN_SIZE = 32;
+const uint32_t TILE_SIZE = 5;
+const uint32_t AGG_INDICES_NUM = 1024;
 } // namespace
 
 namespace optiling {
-static bool IsRegbaseSocVersion4Scatter(platform_ascendc::SocVersion version)
-{
-    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND950
-    };
+using namespace Ops::NN::OpTiling;
 
-    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
-}
-
-bool IsRegbaseSocVersion4Scatter(const gert::TilingParseContext* context)
-{
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion4Scatter(socVersion);
-}
-
-bool IsRegbaseSocVersion4Scatter(const gert::TilingContext* context)
-{
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion4Scatter(socVersion);
-}
 struct TilingDataStructScatterElementsV2310P{
   uint64_t M = 0;
   uint64_t varN = 0;
@@ -177,7 +155,7 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init() {
     const gert::StorageShape* updatesShape = context->GetInputShape(2);
     auto attrs = context->GetAttrs();
 
-    int axis = *(attrs->GetAttrPointer<int>(0));
+    int64_t axis = *(attrs->GetAttrPointer<int64_t>(0));
     const char* reduce = attrs->GetAttrPointer<char>(1);
     if (strcmp(reduce, "none") == 0) {
         tilingData.computeMode = 0;
@@ -244,10 +222,36 @@ public:
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
+    bool CacheOpSupport();
+    ge::graphStatus RunCacheOpTiling();
+    ge::graphStatus SetCacheOpTiling();
 
 private:
+    void SetTilingData(ScatterElementsV2TilingData& tiling);
+    void LogTilingData();
+    size_t CalculateWorkspaceSize();
+    void ParseAttrs();
+    void ProcessUpdatesShape(gert::Shape& updatesShape, const gert::Shape& indicesShape);
+    void SetDimsForFirstAxis(const gert::Shape& inputShape, const gert::Shape& indicesShape, 
+                             const gert::Shape& updatesShape, size_t inputDimNum);
+    void SetDimsForMiddleAxis(const gert::Shape& inputShape, const gert::Shape& indicesShape, 
+                              const gert::Shape& updatesShape, size_t inputDimNum);
+    void SetDimsForLastAxis(const gert::Shape& inputShape, const gert::Shape& indicesShape, 
+                            const gert::Shape& updatesShape, size_t inputDimNum);
+    void SetDimsByAxisType(const gert::Shape& inputShape, const gert::Shape& indicesShape, 
+                           const gert::Shape& updatesShape, size_t inputDimNum);
     ScatterElementsV2TilingData tilingData;
     gert::TilingContext* tilingContext = nullptr;
+    int32_t mode = 0;
+    int32_t updatesIsScalar = 0;
+    uint64_t xDim0 = 1;
+    uint64_t xDim1 = 1;
+    uint64_t indicesDim0 = 1;
+    uint64_t indicesDim1 = 1;
+    uint64_t updatesDim0 = 1;
+    uint64_t updatesDim1 = 1;
+    uint64_t batchSize = 1;
+    uint64_t realDim = 0;
     uint32_t tilingKey = 0;
     uint64_t usedCoreNum = 0;
     uint64_t eachNum = 1;
@@ -308,22 +312,16 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
     uint32_t inputSize = 0;
     if (ge::DT_FLOAT == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_FLOAT32_TYPE;
         inputSize = SIZE_OF_FP32;
     } else if (ge::DT_FLOAT16 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_FLOAT16_TYPE;
         inputSize = SIZE_OF_FP16;
     } else if (ge::DT_INT32 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_INT32_TYPE;
         inputSize = SIZE_OF_INT32;
     } else if (ge::DT_UINT8 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_UINT8_TYPE;
         inputSize = SIZE_OF_UINT8;
     } else if (ge::DT_INT8 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_INT8_TYPE;
         inputSize = SIZE_OF_INT8;
     } else if (ge::DT_BF16 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_BF16_TYPE;
         inputSize = SIZE_OF_BF16;
     } else {
         OP_LOGE(tilingContext, "var only support float, float16, int32, uint8, int8, bf16.");
@@ -332,10 +330,8 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     uint32_t indicesSize = 0;
     auto indicesDtype = tilingContext->GetInputDesc(1)->GetDataType();
     if (ge::DT_INT32 == indicesDtype) {
-        tilingKey += INDIC_TYPE * DT_INT32_INDEX_TYPE;
         indicesSize = SIZE_OF_INT32;
     } else if (ge::DT_INT64 == indicesDtype) {
-        tilingKey += INDIC_TYPE * DT_INT64_INDEX_TYPE;
         indicesSize = SIZE_OF_INT64;
     } else {
         OP_LOGE(tilingContext, "indices only support int64, int32.");
@@ -346,7 +342,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     uint32_t inputDataAlign = dataAlign / inputSize;
     uint32_t indexDataAlign = dataAlign / indicesSize;
 
-    const int* dim = (attrs->GetAttrPointer<int>(0));
+    const int64_t* dim = (attrs->GetAttrPointer<int64_t>(0));
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
     const char* reduce = attrs->GetAttrPointer<char>(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, reduce);
@@ -373,7 +369,6 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         return ge::GRAPH_FAILED;
     }
 
-    uint32_t realDim = 0;
     if (*dim < 0) {
         realDim = *dim + inputDimNum;
     } else {
@@ -580,6 +575,262 @@ void ScatterElementsV2Tiling::TilingDataPrint() const
     OP_LOGD(tilingContext, "max_ub: %lu.", max_ub);
 }
 
+bool ScatterElementsV2Tiling::CacheOpSupport() {
+    if (tilingContext == nullptr) {
+        OP_LOGD("ScatterElementsV2", "tilingContext is nullptr.");
+        return false;
+    }
+
+    auto attrs = tilingContext->GetAttrs();
+    auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
+
+    const int64_t* dim = (attrs->GetAttrPointer<int64_t>(0));
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
+    auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
+    auto inputDimNum = indicesShape.GetDimNum();
+    realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
+    // 尾轴场景任务数小于coreNums，不支持
+    size_t tasks = 1;
+    for (uint32_t i = 0; i < inputDimNum; ++i) {
+        if (i != realDim) {
+            tasks *= indicesShape.GetDim(i);
+        }
+    }
+    // x dim轴大于40000不支持
+    auto xShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
+    if (xShape.GetDim(realDim) > 40000) {
+        OP_LOGD("ScatterElementsV2", "new kernel only support x dim <= 40000.");
+        return false;
+    }
+    // x数据类型是bool int8 uint8时只支持替换模式
+    if (inputDtype == ge::DT_BOOL || inputDtype == ge::DT_INT8 || inputDtype == ge::DT_UINT8) {
+        const char* reduce = attrs->GetAttrPointer<char>(1);
+        if (reduce == nullptr) {
+            return false;
+        }
+        if (strcmp(reduce, "none") != 0) {
+            OP_LOGD("ScatterElementsV2", "when dtype is bool/int8/uint8, new kernel only support none mode.");
+            return false;
+        }
+    }
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    auto platfCoreNums = ascendcPlatform.GetCoreNumAiv();
+    auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
+    if (realDim == inputDimNum - 1 && updatesShape.GetDimNum() != 0 && inputDtype != ge::DT_BOOL) {
+        OP_LOGD("ScatterElementsV2", "when realDim = -1 and updates not scalar, only dtype is bool will use new kernel.");
+        return false;
+    }
+    return true;
+}
+
+void ScatterElementsV2Tiling::SetTilingData(ScatterElementsV2TilingData& tiling) {
+    tiling.set_batchSize(batchSize);
+    tiling.set_realDim(realDim);
+    tiling.set_coreNums(usedCoreNum);
+    tiling.set_xDim0(xDim0);
+    tiling.set_xDim1(xDim1);
+    tiling.set_indicesDim0(indicesDim0);
+    tiling.set_indicesDim1(indicesDim1);
+    tiling.set_updatesDim0(updatesDim0);
+    tiling.set_updatesDim1(updatesDim1);
+}
+
+void ScatterElementsV2Tiling::LogTilingData() {
+    OP_LOGD(tilingContext, "batchSize: %lu.", batchSize);
+    OP_LOGD(tilingContext, "realDim: %lu.", realDim);
+    OP_LOGD(tilingContext, "mode: %d.", mode);
+    OP_LOGD(tilingContext, "coreNums: %d.", usedCoreNum);
+    OP_LOGD(tilingContext, "updatesIsScalar: %d.", updatesIsScalar);
+    OP_LOGD(tilingContext, "xDim0: %lu.", xDim0);
+    OP_LOGD(tilingContext, "xDim1: %lu.", xDim1);
+    OP_LOGD(tilingContext, "indicesDim0: %lu.", indicesDim0);
+    OP_LOGD(tilingContext, "indicesDim1: %lu.", indicesDim1);
+    OP_LOGD(tilingContext, "updatesDim0: %lu.", updatesDim0);
+    OP_LOGD(tilingContext, "updatesDim1: %lu.", updatesDim1);
+}
+
+size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    size_t libApiworkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
+
+    int32_t sizeOfVar = ge::GetSizeByDataType(inputDtype);
+    if (inputDtype == ge::DT_FLOAT || inputDtype == ge::DT_INT32) {
+        sizeOfVar = SIZE_OF_FP32;
+    } else if (inputDtype == ge::DT_FLOAT16 || inputDtype == ge::DT_BF16) {
+        sizeOfVar = SIZE_OF_FP16;
+    } else if (inputDtype == ge::DT_UINT8 || inputDtype == ge::DT_INT8 || inputDtype == ge::DT_BOOL) {
+        sizeOfVar = SIZE_OF_UINT8;
+    }
+    OP_LOGD(tilingContext, "sizeOfVar: %d.", sizeOfVar);
+    libApiworkspaceSize += AGG_INDICES_NUM * 2 * sizeof(int32_t); // 2 is indices+updates
+
+    if (batchSize == 1 && realDim == 1) { // 首轴需要转置
+        auto targetParts = indicesDim1 / usedCoreNum;
+        targetParts = targetParts > 0 ? targetParts : 1;
+        targetParts = targetParts > TILE_SIZE ? TILE_SIZE : targetParts;
+        auto partSize = indicesDim1 / targetParts;
+        auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
+        auto maxSize = partSize > extraSize ? partSize : extraSize;
+
+        libApiworkspaceSize += maxSize * xDim0 * sizeOfVar;
+        libApiworkspaceSize += maxSize * indicesDim0 * sizeof(int32_t);
+        libApiworkspaceSize += this->updatesIsScalar ? 0 : maxSize * updatesDim0 * sizeOfVar;
+        // 用于转置x indices updates时，及用于x转置回来时，转连续
+        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t) * SIZE_OF_FP32;
+        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xForward indicesForward updatesForward xBackward）
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t) * SIZE_OF_FP32;
+    }
+    if (batchSize > 1 && realDim == 1) { // 中轴需要转置
+        int32_t targetParts = batchSize <= TILE_SIZE ? batchSize : TILE_SIZE;
+        uint32_t partSize = batchSize / targetParts;
+        uint32_t extraSize = batchSize % targetParts; // 额外的大小
+        uint32_t maxSize = partSize > extraSize ? partSize : extraSize;
+
+        libApiworkspaceSize += maxSize * xDim0 * xDim1 * sizeOfVar;
+        libApiworkspaceSize += maxSize * indicesDim0 * indicesDim1 * sizeof(int32_t);
+        libApiworkspaceSize += this->updatesIsScalar ? 0 : maxSize * updatesDim0 * updatesDim1 * sizeOfVar;
+
+        // 正向，x indices, updates + 反向x
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t) * SIZE_OF_FP32;
+    }
+    return libApiworkspaceSize;
+}
+
+ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
+    ScatterElementsV2TilingData tiling;
+    SetTilingData(tiling);
+    LogTilingData();
+    
+    size_t calculateResult = CalculateWorkspaceSize();
+    size_t *currentWorkSpace = tilingContext->GetWorkspaceSizes(1);
+    currentWorkSpace[0] = calculateResult;
+    
+    tilingContext->SetBlockDim(usedCoreNum);
+    if (mode == 0 && !updatesIsScalar) {
+        tilingContext->SetTilingKey(0);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 0); // 000
+    } else if (mode == 1 && !updatesIsScalar) {
+        tilingContext->SetTilingKey(100);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 100); // 100
+    } else if (mode == 0 && updatesIsScalar) {
+        tilingContext->SetTilingKey(10);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 10); // 010
+    } else if (mode == 1 && updatesIsScalar) {
+        tilingContext->SetTilingKey(110);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 110); // 110
+    }
+    tilingContext->SetScheduleMode(1); // kernel内涉及SyncAll()
+    tiling.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
+    tilingContext->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+    return ge::GRAPH_SUCCESS;
+}
+
+void ScatterElementsV2Tiling::ParseAttrs() {
+    auto attrs = tilingContext->GetAttrs();
+    const char* reduce = attrs->GetAttrPointer<char>(1);
+    if (strcmp(reduce, "none") == 0) {
+        mode = 0;
+    } else {
+        mode = 1;
+    }
+}
+
+void ScatterElementsV2Tiling::ProcessUpdatesShape(gert::Shape& updatesShape, const gert::Shape& indicesShape) {
+    if ((updatesShape.GetDimNum() == 1 && updatesShape.GetDim(0) == 1) || updatesShape.GetDimNum() == 0) {
+        updatesIsScalar = 1;
+        updatesShape = indicesShape;
+    } else {
+        updatesIsScalar = 0;
+    }
+}
+
+void ScatterElementsV2Tiling::SetDimsForFirstAxis(const gert::Shape& inputShape, 
+                                                    const gert::Shape& indicesShape, 
+                                                    const gert::Shape& updatesShape, 
+                                                    size_t inputDimNum) {
+    batchSize = 1;
+    realDim = 1;
+    xDim0 = inputShape.GetDim(0);
+    indicesDim0 = indicesShape.GetDim(0);
+    updatesDim0 = updatesShape.GetDim(0);
+    for (size_t i = 1; i < inputDimNum; i++) {
+        xDim1 *= inputShape.GetDim(i);
+        indicesDim1 *= indicesShape.GetDim(i);
+        updatesDim1 *= updatesShape.GetDim(i);
+    }
+}
+
+void ScatterElementsV2Tiling::SetDimsForMiddleAxis(const gert::Shape& inputShape, 
+                                                     const gert::Shape& indicesShape, 
+                                                     const gert::Shape& updatesShape, 
+                                                     size_t inputDimNum) {
+    for (size_t i = 0; i < realDim; i++) {
+        batchSize *= indicesShape.GetDim(i);
+    }
+    xDim0 = inputShape.GetDim(realDim);
+    indicesDim0 = indicesShape.GetDim(realDim);
+    updatesDim0 = updatesShape.GetDim(realDim);
+    for (size_t i = realDim + 1; i < inputDimNum; i++) {
+        xDim1 *= inputShape.GetDim(i);
+        indicesDim1 *= indicesShape.GetDim(i);
+        updatesDim1 *= updatesShape.GetDim(i);
+    }
+    realDim = 1;
+}
+
+void ScatterElementsV2Tiling::SetDimsForLastAxis(const gert::Shape& inputShape, 
+                                                   const gert::Shape& indicesShape, 
+                                                   const gert::Shape& updatesShape, 
+                                                   size_t inputDimNum) {
+    batchSize = 1;
+    realDim = 2;
+    xDim1 = inputShape.GetDim(inputDimNum - 1);
+    indicesDim1 = indicesShape.GetDim(inputDimNum - 1);
+    updatesDim1 = updatesShape.GetDim(inputDimNum - 1);
+    for (size_t i = 0; i < inputDimNum - 1; i++) {
+        xDim0 *= inputShape.GetDim(i);
+        indicesDim0 *= indicesShape.GetDim(i);
+        updatesDim0 *= updatesShape.GetDim(i);
+    }
+}
+
+void ScatterElementsV2Tiling::SetDimsByAxisType(const gert::Shape& inputShape, 
+                                                  const gert::Shape& indicesShape, 
+                                                  const gert::Shape& updatesShape, 
+                                                  size_t inputDimNum) {
+    if (realDim == 0) {
+        SetDimsForFirstAxis(inputShape, indicesShape, updatesShape, inputDimNum);
+    } else if (realDim > 0 && realDim < inputDimNum - 1) {
+        SetDimsForMiddleAxis(inputShape, indicesShape, updatesShape, inputDimNum);
+    } else {
+        SetDimsForLastAxis(inputShape, indicesShape, updatesShape, inputDimNum);
+    }
+}
+
+ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
+    ParseAttrs();
+    
+    auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
+    auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
+    auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
+    
+    ProcessUpdatesShape(updatesShape, indicesShape);
+    
+    auto inputDimNum = inputShape.GetDimNum();
+    auto attrs = tilingContext->GetAttrs();
+    const int64_t* dim = (attrs->GetAttrPointer<int64_t>(0));
+    realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
+    
+    SetDimsByAxisType(inputShape, indicesShape, updatesShape, inputDimNum);
+    
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    usedCoreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_LOGD(tilingContext, "ascendcPlatform CoreNum is: %d.", usedCoreNum);
+    return SetCacheOpTiling();
+}
+
 ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
 {
     auto compile_info = reinterpret_cast<const ScatterElementsV2CompileInfo*>(context->GetCompileInfo());
@@ -594,12 +845,16 @@ ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
     if (socVersion == platform_ascendc::SocVersion::ASCEND310P) {
         ScatterElementsV2Tiling310P tilingObject(context);
         return tilingObject.Init();
-    } else {
+    }  else {
         ScatterElementsV2Tiling tilingObject(context);
-        if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
+        if (tilingObject.CacheOpSupport()) {
+            return tilingObject.RunCacheOpTiling();
+        } else {
+            if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
+                return ge::GRAPH_FAILED;
+            }
+            return tilingObject.RunKernelTiling();
         }
-        return tilingObject.RunKernelTiling();
     }
 }
 
@@ -621,7 +876,7 @@ ge::graphStatus TilingPrepareForScatterElementsV2(gert::TilingParseContext* cont
     OP_LOGD(context, "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
     uint64_t totalUbSize = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);
-    compileInfo->is_regbase = IsRegbaseSocVersion4Scatter(context);
+    compileInfo->is_regbase = IsRegbaseSocVersion(context);
     OP_LOGD(context, "total_ub_size is %lu.", totalUbSize);
     OP_LOGD(context, "TilingPrepareForScatterElementsV2 end.");
     return ge::GRAPH_SUCCESS;

@@ -11,7 +11,6 @@
 |  <term>Atlas 推理系列产品</term>    |     √    |
 |  <term>Atlas 训练系列产品</term>    |     √    |
 
-
 ## 功能说明
 
 - 算子功能：对一个批次的数据做正则化处理，正则化之后生成的数据的统计结果为0均值、1标准差。
@@ -23,7 +22,6 @@
   $$
   E(x)表示均值，Var(x)表示方差，均需要在算子内部计算得到；ε表示一个极小的浮点数，防止分母为0的情况。
 
-  
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
@@ -49,7 +47,7 @@
       <ul><li>进行批量归一化的输入张量，对应公式中的`x`。</li><li>shape支持4D、5D。</li></ul>
       </td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>NCHW/NHWC/NCDHW/NDHWC</td>NHWC/NDHWC
+      <td>NCHW/NHWC/NCDHW/NDHWC</td>
     </tr>
     <tr>
       <td>weight</td>
@@ -98,7 +96,7 @@
     <tr>
       <td>is_training</td>
       <td>可选属性</td>
-      <td><ul><li>标记是否训练场景，true表示训练场景，false表示推理场景。</li><li>默认值为true。</li></ul></td><!--当前仅支持配置为true的场景。-->
+      <td><ul><li>标记是否训练场景，true表示训练场景，false表示推理场景。</li><li>默认值为true。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -107,7 +105,7 @@
       <td>输出</td>
       <td><ul><li>表示批量归一化后的输出结果，对应公式中的`y`。</li><li>数据类型、数据格式、shape与输入x保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>NCHW/NHWC/NCDHW/NDHWC</td>/NHWC/NDHWC
+      <td>NCHW/NHWC/NCDHW/NDHWC</td>
     </tr>
     <tr>
       <td>running_mean</td>
@@ -139,7 +137,6 @@
     </tr>
   </tbody></table>
 
-
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - 输入x和输出y的数据格式不支持NHWC、NDHWC。
     - 输出参数`save_rstd`保存的是x方差。
@@ -158,22 +155,9 @@
   
     输出参数`save_rstd`保存的是x标准差的倒数。
   
-<!-- 
-- <term>Ascend 950PR/Ascend 950DT</term>：
-  - 输入running_mean、running_var分别表示推理期使用的均值和方差。
-  - 输出running_mean、running_var不生效。
-  - 输出save_mean、save_var不生效。
-**/
-
-
-- <term>Ascend 950PR/Ascend 950DT</term>：输出参数`save_rstd`保存的是x标准差倒数。
-- <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：输出参数`save_rstd`保存的是x方差。
--->
-
 ## 约束说明
 
 <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：仅支持训练场景。
-<!-- 仅支持训练场景。 -->
 
 ## 调用说明
 

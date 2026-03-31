@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：对两个张量列表对应位置元素执行插值计算，其中标量weight是插值系数。
@@ -52,7 +51,7 @@ aclnnStatus aclnnForeachLerpScalar(
 
 ## aclnnForeachLerpScalarGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -77,7 +76,7 @@ aclnnStatus aclnnForeachLerpScalar(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x1</td>
+      <td>x1（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行线性插值计算的第一个输入张量列表。对应公式中的`x1`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x2`的数据类型和数据格式保持一致。</li></ul></td>
@@ -87,7 +86,7 @@ aclnnStatus aclnnForeachLerpScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>x2</td>
+      <td>x2（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行线性插值计算的第二个输入张量列表。对应公式中的`x2`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式保持一致。</li></ul></td>
@@ -97,7 +96,7 @@ aclnnStatus aclnnForeachLerpScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>weight</td>
+      <td>weight（aclScalar*）</td>
       <td>输入</td>
       <td>表示进行线性插值计算的插值系数。对应公式中的`weight`。</td>
       <td>-</td>
@@ -107,7 +106,7 @@ aclnnStatus aclnnForeachLerpScalar(
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行线性插值计算的输出张量列表。对应公式中的`y`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式保持一致。</li></ul></td>
@@ -117,7 +116,7 @@ aclnnStatus aclnnForeachLerpScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -127,7 +126,7 @@ aclnnStatus aclnnForeachLerpScalar(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -146,7 +145,7 @@ aclnnStatus aclnnForeachLerpScalar(
     
     参数`x1`、`x2`、`out`的shape size保持一致。支持包含的最大Tensor个数为50。
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -193,7 +192,7 @@ aclnnStatus aclnnForeachLerpScalar(
 
 ## aclnnForeachLerpScalar
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -230,7 +229,7 @@ aclnnStatus aclnnForeachLerpScalar(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 

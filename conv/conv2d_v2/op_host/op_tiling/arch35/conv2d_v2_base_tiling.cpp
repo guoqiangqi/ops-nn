@@ -23,29 +23,6 @@
 
 namespace optiling {
 namespace conv_ops_tiling {
-ge::graphStatus Conv2dBaseTiling::GetQuantConv2dCompileInfo()
-{
-    auto compileInfoPtr =
-        static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-    Conv2DTilingParseInfo opInfo = *compileInfoPtr;
-    opInfo_->aicoreNum = opInfo.aicoreNum;
-    opInfo_->l2Size = opInfo.l2Size;
-    opInfo_->l1Size = opInfo.l1Size;
-    opInfo_->l0aSize = opInfo.l0aSize;
-    opInfo_->l0bSize = opInfo.l0bSize;
-    opInfo_->l0cSize = opInfo.l0cSize;
-    opInfo_->ubSize = opInfo.ubSize;
-    opInfo_->btSize = opInfo.btSize;
-    opInfo_->l2Rate = opInfo.l2Rate;
-    if (socConvertMap.find(opInfo.shortSocVersion) == socConvertMap.end()) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: GetPlatform SocVersion %s not in socConvert.",
-                                         paramInfo_.nodeType.c_str(), opInfo.shortSocVersion.c_str());
-    }
-    opInfo_->npuArch = socConvertMap.at(opInfo.shortSocVersion); 
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
 {
     // Temporary Solution: aclnn use GetCompileInfo; others use PlatformInfo
@@ -56,11 +33,6 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
     npuArch = tilingCache.GetSocVersion();
     if (npuArch == NpuArch::DAV_RESV) {
         fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
-        if (platformInfoPtr == nullptr && paramInfo_.nodeType == "QuantConv2D") {
-            if (GetQuantConv2dCompileInfo() != ge::GRAPH_SUCCESS) {
-                return ge::GRAPH_FAILED;
-            }
-        }
         OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
         opInfo_->aicoreNum = ascendcPlatform.GetCoreNumAic();
@@ -80,17 +52,6 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv2dBaseTiling::InitConv2dApiTiling()
-{
-    if (GetPlatformInfoInner() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    this->conv2dApiTiling_ = conv_tiling::Conv2dTiling(apiInputPlatformInfo);
-    this->conv2dApiTiling_.SetExtendConvFlag(flagInfo_.extendConvFlag);
-    this->conv2dApiTiling_.SetQuantConvFlag(flagInfo_.quantFlag);
-    return ge::GRAPH_SUCCESS;
-}
-
 void Conv2dBaseTiling::SetApiInputPlatformInfo()
 {
     apiInputPlatformInfo.npuArch = opInfo_->npuArch;
@@ -103,9 +64,21 @@ void Conv2dBaseTiling::SetApiInputPlatformInfo()
     apiInputPlatformInfo.fbSize = opInfo_->fbSize;
     OP_LOGD(context_->GetNodeName(),
         "%s AscendC: Tiling get platformInfo: l1Size: %ld, l0CSize: %ld, l0ASize: %ld, l0BSize: %ld, ubSize: %ld, " \
-        "btSize: %ld, fbSize: %ld, socName: %s.", paramInfo_.nodeType.c_str(), opInfo_->l1Size, opInfo_->l0cSize,
+        "btSize: %ld, fbSize: %ld.", paramInfo_.nodeType.c_str(), opInfo_->l1Size, opInfo_->l0cSize,
         opInfo_->l0aSize, opInfo_->l0bSize, opInfo_->ubSize, opInfo_->btSize,
-        opInfo_->fbSize, socNameTab.at(opInfo_->npuArch).c_str());
+        opInfo_->fbSize);
+}
+
+ge::graphStatus Conv2dBaseTiling::InitConv2dApiTiling()
+{
+    if (GetPlatformInfoInner() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    this->conv2dApiTiling_ = conv_tiling::Conv2dTiling(apiInputPlatformInfo);
+    this->conv2dApiTiling_.SetExtendConvFlag(flagInfo_.extendConvFlag);
+    this->conv2dApiTiling_.SetQuantConvFlag(flagInfo_.quantFlag);
+    this->conv2dApiTiling_.SetNodeType(paramInfo_.nodeType);
+    return ge::GRAPH_SUCCESS;
 }
 
 bool Conv2dBaseTiling::CheckDim(int64_t dimValue, uint64_t maxDimValue) const
@@ -144,29 +117,6 @@ void Conv2dBaseTiling::GetShapeInfo()
     shapeInfo_.wo = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputW);
 }
 
-void Conv2dBaseTiling::GetAttrsInfo()
-{
-    attrInfo_.strideH = static_cast<uint32_t>(oriShapeAttrInfo_.oriStrideH);
-    attrInfo_.strideW = static_cast<uint32_t>(oriShapeAttrInfo_.oriStrideW);
-    attrInfo_.padTop = static_cast<uint32_t>(oriShapeAttrInfo_.oriPadTop);
-    attrInfo_.padBottom = static_cast<uint32_t>(oriShapeAttrInfo_.oriPadBottom);
-    attrInfo_.padLeft = static_cast<uint32_t>(oriShapeAttrInfo_.oriPadLeft);
-    attrInfo_.padRight = static_cast<uint32_t>(oriShapeAttrInfo_.oriPadRight);
-    attrInfo_.dilationH = static_cast<uint32_t>(oriShapeAttrInfo_.oriDilationH);
-    attrInfo_.dilationW = static_cast<uint32_t>(oriShapeAttrInfo_.oriDilationW);
-    if (flagInfo_.quantFlag || flagInfo_.extendConvFlag) {
-        attrInfo_.offsetx = static_cast<int32_t>(oriShapeAttrInfo_.oriOffsetX);
-        uint32_t roundModeIndex = ATTR_QUANT_ROUNDMODE_INDEX;
-        roundModeIndex = flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_ROUND_MODE_INDEX : roundModeIndex;
-        auto roundModePtr = context_->GetAttrs()->GetStr(roundModeIndex);
-        string roundModeStr(roundModePtr);
-        if (STR_TO_ROUNDMODE.find(roundModeStr) != STR_TO_ROUNDMODE.end()) {
-            attrInfo_.roundMode = STR_TO_ROUNDMODE.at(roundModeStr);
-        }
-    }
-    GetGroupsInfo();
-}
-
 void Conv2dBaseTiling::GetGroupsInfo()
 {
     attrInfo_.groups = static_cast<uint32_t>(oriShapeAttrInfo_.oriGroups);
@@ -190,6 +140,29 @@ void Conv2dBaseTiling::GetGroupsInfo()
         flagInfo_.convGroupType = ConvGroupType::ORI_GROUP_CONV;
         OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: Ori Group.", paramInfo_.nodeType.c_str());
     }
+}
+
+void Conv2dBaseTiling::GetAttrsInfo()
+{
+    attrInfo_.strideH = static_cast<uint32_t>(oriShapeAttrInfo_.oriStrideH);
+    attrInfo_.strideW = static_cast<uint32_t>(oriShapeAttrInfo_.oriStrideW);
+    attrInfo_.padTop = static_cast<uint32_t>(oriShapeAttrInfo_.oriPadTop);
+    attrInfo_.padBottom = static_cast<uint32_t>(oriShapeAttrInfo_.oriPadBottom);
+    attrInfo_.padLeft = static_cast<uint32_t>(oriShapeAttrInfo_.oriPadLeft);
+    attrInfo_.padRight = static_cast<uint32_t>(oriShapeAttrInfo_.oriPadRight);
+    attrInfo_.dilationH = static_cast<uint32_t>(oriShapeAttrInfo_.oriDilationH);
+    attrInfo_.dilationW = static_cast<uint32_t>(oriShapeAttrInfo_.oriDilationW);
+    if (flagInfo_.quantFlag || flagInfo_.extendConvFlag) {
+        attrInfo_.offsetx = static_cast<int32_t>(oriShapeAttrInfo_.oriOffsetX);
+        uint32_t roundModeIndex = ATTR_QUANT_ROUNDMODE_INDEX;
+        roundModeIndex = flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_ROUND_MODE_INDEX : roundModeIndex;
+        auto roundModePtr = context_->GetAttrs()->GetStr(roundModeIndex);
+        string roundModeStr(roundModePtr);
+        if (STR_TO_ROUNDMODE.find(roundModeStr) != STR_TO_ROUNDMODE.end()) {
+            attrInfo_.roundMode = STR_TO_ROUNDMODE.at(roundModeStr);
+        }
+    }
+    GetGroupsInfo();
 }
 
 gert::Shape Conv2dBaseTiling::GetWeightShape(const gert::StorageShape* weightShapePtr) const
@@ -399,7 +372,7 @@ ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
     
     GetShapeInfo();
     GetAttrsInfo(); // include flagInfo update
-    InitblockDimConstParas(convOpsConstParams_, descInfo_, shapeInfo_);
+    InitNumBlocksConstParas(convOpsConstParams_, descInfo_, shapeInfo_);
     convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, context_);
     // hf32 judgement should after get dtype
     OP_LOGE_IF(!convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode), ge::GRAPH_FAILED,
@@ -446,7 +419,8 @@ ge::graphStatus Conv2dBaseTiling::CheckNullPtr()
 
 ge::graphStatus Conv2dBaseTiling::GetFeatureFlag()
 {
-    if (CheckLoad3DLimits() != ge::GRAPH_SUCCESS || CheckL1SizeLimitsKernelFullLoad() != ge::GRAPH_SUCCESS) {
+    if (CheckLoad3DLimits() != ge::GRAPH_SUCCESS ||
+        CheckL1SizeLimitsKernelFullLoad(IsEnableC04()) != ge::GRAPH_SUCCESS) {
         if (CheckDmaLimits() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
@@ -473,14 +447,14 @@ ge::graphStatus Conv2dBaseTiling::GetFeatureFlag()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv2dBaseTiling::SetBlockDimRes()
+void Conv2dBaseTiling::SetNumBlocksRes()
 {
-    blockDimRes.batchDim = tilingData_.conv2dRunInfo.get_batchDim();
-    blockDimRes.nDim = tilingData_.conv2dRunInfo.get_nDim();
-    blockDimRes.hoDim = tilingData_.conv2dRunInfo.get_hoDim();
-    blockDimRes.woDim = tilingData_.conv2dRunInfo.get_woDim();
-    blockDimRes.mDim = blockDimRes.hoDim;
-    blockDimRes.groupDim = tilingData_.conv2dRunInfo.get_groupDim();
+    numBlocksRes.batchDim = tilingData_.conv2dRunInfo.get_batchDim();
+    numBlocksRes.nDim = tilingData_.conv2dRunInfo.get_nDim();
+    numBlocksRes.hoDim = tilingData_.conv2dRunInfo.get_hoDim();
+    numBlocksRes.woDim = tilingData_.conv2dRunInfo.get_woDim();
+    numBlocksRes.mDim = numBlocksRes.hoDim;
+    numBlocksRes.groupDim = tilingData_.conv2dRunInfo.get_groupDim();
 }
 
 // reset conv2d API's tilingdata
@@ -525,7 +499,7 @@ ge::graphStatus Conv2dBaseTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
     if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
-        SetBlockDimRes();
+        SetNumBlocksRes();
         if (SetTilingKey() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
@@ -555,10 +529,10 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
         context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     if (flagInfo_.mSplitModeFlag) {
-        context_->SetBlockDim(blockDimRes.batchDim * blockDimRes.mDim * blockDimRes.nDim * blockDimRes.groupDim);
+        context_->SetBlockDim(numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim * numBlocksRes.groupDim);
     } else {
-        context_->SetBlockDim(blockDimRes.batchDim * blockDimRes.nDim * blockDimRes.hoDim * blockDimRes.woDim *
-                              blockDimRes.groupDim);
+        context_->SetBlockDim(numBlocksRes.batchDim * numBlocksRes.nDim * numBlocksRes.hoDim * numBlocksRes.woDim *
+                              numBlocksRes.groupDim);
     }
     return ge::GRAPH_SUCCESS;
 }

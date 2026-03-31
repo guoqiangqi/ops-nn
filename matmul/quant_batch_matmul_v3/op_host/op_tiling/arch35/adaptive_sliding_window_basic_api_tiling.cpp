@@ -15,7 +15,7 @@
 
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "log/log.h"
-#include "common/inc/error_util.h"
+#include "error_util.h"
 #include "adaptive_sliding_window_basic_api_tiling.h"
 
 using Ops::NN::MathUtil;
@@ -71,7 +71,13 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::GetShapeAttrsInfo()
 {
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
-    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    auto ret = QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
+    if (isSupportS4S4_) {
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+    }
+    return ret;
 }
 
 bool AdaptiveSlidingWindowBasicAPITiling::IsCapable()
@@ -79,6 +85,8 @@ bool AdaptiveSlidingWindowBasicAPITiling::IsCapable()
     bool isMxfp8 = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2) &&
                    (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2) &&
                    inputParams_.isMxPerGroup;
+    bool isMxfp4 = inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1 &&
+                   inputParams_.bDtype == ge::DT_FLOAT4_E2M1;
     bool isCubePerTensor =
         inputParams_.isPerTensor &&
         ((inputParams_.aDtype == ge::DT_INT8 && inputParams_.biasDtype == ge::DT_INT32 && !inputParams_.isPertoken) ||
@@ -88,9 +96,10 @@ bool AdaptiveSlidingWindowBasicAPITiling::IsCapable()
     bool isCubePerChannel =
         inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
                                       inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
-    return (isMxfp8 || (inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor ||
-            isCubePerChannel || inputParams_.isPerBlock) &&
-           inputParams_.bFormat == ge::FORMAT_ND;
+    return (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel ||
+             inputParams_.isPerBlock) &&
+            inputParams_.bFormat == ge::FORMAT_ND) ||
+           isMxfp8 || isMxfp4;
 }
 
 uint64_t AdaptiveSlidingWindowBasicAPITiling::GetBatchCoreCnt() const
@@ -116,6 +125,10 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
         AdaptiveSlidingWindowTiling::CalcUbTiling();
     }
     SetTilingData();
+    if (!CheckCoreNum()) {
+        OP_LOGE(inputParams_.opName, "CheckCoreNum fail.");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -159,7 +172,6 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Perblock()
     uint64_t kAL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
     uint64_t fourBufUsedL1Size =
         GetSizeWithDataType((basicTiling_.baseM + basicTiling_.baseN) * kAL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
-
     if (tilingData_.matmulTiling.stepKa == tilingData_.matmulTiling.stepKb &&
         fourBufUsedL1Size <= aicoreParams_.l1Size && kAL1 * L1_TWO_BUFFER < inputParams_.kSize) {
         tilingData_.matmulTiling.nBufferNum = L1_FOUR_BUFFER;

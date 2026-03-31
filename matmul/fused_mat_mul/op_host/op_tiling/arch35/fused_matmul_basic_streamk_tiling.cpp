@@ -21,15 +21,18 @@
 namespace optiling {
 namespace fused_matmul {
 using matmul_v3_advanced::strategy::BASIC_STREAM_K;	
-MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulStreamKTiling, ASCEND950, BASIC_STREAM_K);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulStreamKTiling, DAV_3510, BASIC_STREAM_K);
 
 bool FusedMatMulStreamKTiling::IsCapable()
 {
+    if (args_.batchInfo->batchC > 1) {
+        return false;
+    }
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    // Only relu and "" support streamK
-    if (opType != "relu" && opType != "") {
+    // Only relu and "" and 16cast32 support streamK
+    if (FusedOpTypeSupportStreamK.find(opType) == FusedOpTypeSupportStreamK.end()) {
         return false;
     }
     return MatMulV3BasicStreamKTiling::IsCapable();

@@ -76,13 +76,13 @@ aclnnStatus aclnnInplaceElu(
 - **参数说明：**
   
   <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -98,17 +98,17 @@ aclnnStatus aclnnInplaceElu(
     </tr></thead>
   <tbody>
       <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示ELU激活函数的输入，公式中的x。</td>
       <td>支持空Tensor。</td>
-      <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
-      <td>alpha</td>
+      <td>alpha（aclScalar*）</td>
       <td>输入</td>
       <td>表示ELU激活函数的激活系数，公式中的α。</td>
       <td>数据类型需要是可转换为FLOAT的数据类型。</td>
@@ -118,7 +118,7 @@ aclnnStatus aclnnInplaceElu(
       <td>-</td>
     </tr>
      <tr>
-      <td>scale</td>
+      <td>scale（aclScalar*）</td>
       <td>输入</td>
       <td>表示ELU激活函数的缩放系数，公式中的scale。</td>
       <td>数据类型需要是可转换为FLOAT的数据类型。</td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnInplaceElu(
       <td>-</td>
     </tr>
      <tr>
-      <td>inputScale</td>
+      <td>inputScale（aclScalar*）</td>
       <td>输入</td>
       <td>表示ELU激活函数的输入的缩放系数，公式中的inputScale。</td>
       <td>数据类型需要是可转换为FLOAT的数据类型。</td>
@@ -138,17 +138,17 @@ aclnnStatus aclnnInplaceElu(
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示ELU激活函数的输出。</td>
       <td>shape需要与self一致。</td>
-      <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
      <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -158,7 +158,7 @@ aclnnStatus aclnnInplaceElu(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -169,12 +169,14 @@ aclnnStatus aclnnInplaceElu(
     </tr>
   </tbody>
   </table>
-   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -282,7 +284,7 @@ aclnnStatus aclnnInplaceElu(
     </tr></thead>
   <tbody>
       <tr>
-      <td>selfRef</td>
+      <td>selfRef（aclTensor*）</td>
       <td>输入</td>
       <td>表示ELU激活函数的输入，公式中的x。</td>
       <td>支持空Tensor。</td>
@@ -292,7 +294,7 @@ aclnnStatus aclnnInplaceElu(
       <td>√</td>
     </tr>
       <tr>
-      <td>alpha</td>
+      <td>alpha（aclScalar*）</td>
       <td>输入</td>
       <td>表示ELU激活函数的激活系数，公式中的α。</td>
       <td>数据类型需要是可转换为FLOAT的数据类型。</td>
@@ -302,7 +304,7 @@ aclnnStatus aclnnInplaceElu(
       <td>-</td>
     </tr>
        <tr>
-      <td>scale</td>
+      <td>scale（aclScalar*）</td>
       <td>输入</td>
       <td>表示ELU激活函数的激活系数，公式中的scale。</td>
       <td>数据类型需要是可转换为FLOAT的数据类型。</td>
@@ -312,7 +314,7 @@ aclnnStatus aclnnInplaceElu(
       <td>-</td>
     </tr>
        <tr>
-      <td>inputScale</td>
+      <td>inputScale（aclScalar*）</td>
       <td>输入</td>
       <td>表示ELU激活函数的输入的缩放系数。</td>
       <td>数据类型需要是可转换为FLOAT的数据类型。</td>
@@ -322,7 +324,7 @@ aclnnStatus aclnnInplaceElu(
       <td>-</td>
     </tr>
      <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -332,7 +334,7 @@ aclnnStatus aclnnInplaceElu(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -348,7 +350,9 @@ aclnnStatus aclnnInplaceElu(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+  
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">

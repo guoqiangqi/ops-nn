@@ -14,8 +14,8 @@
  */
 
 #include "softmax_v2_tiling.h"
-#include "op_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_api/op_util.h"
+#include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 
 using namespace ge;
@@ -25,7 +25,9 @@ namespace optiling
 {
 bool SoftmaxV2TilingArSmallR::IsCapable()
 {
-    OP_CHECK_IF((a0_ != DIM_NUM_ONE) || (r_ > DATA_BLOCK_COUNT), OP_LOGI(context_->GetNodeName(), "AR small r template is not capable."),
+    OP_CHECK_IF((a0_ != DIM_NUM_ONE) || (r_ > DATA_BLOCK_COUNT) || 
+        (a1_ >= static_cast<int64_t>(aicoreParams_.numBlocks) * MIN_A_LEN && a1_ <= static_cast<int64_t>(aicoreParams_.numBlocks) * MAX_A_LEN),
+        OP_LOGI(context_->GetNodeName(), "AR small r template is not capable."),
                     return false);
     return true;
 }
@@ -64,7 +66,7 @@ ge::graphStatus SoftmaxV2TilingArSmallR::DoOpTiling()
     int64_t tileA0Tail = a0New - tileA0Len * (a0Outer - 1);
 
     // 按核均分
-    int64_t tilesPerCore = CeilDiv(a0Outer, static_cast<int64_t>(aicoreParams_.blockDim));
+    int64_t tilesPerCore = CeilDiv(a0Outer, static_cast<int64_t>(aicoreParams_.numBlocks));
     usedCoreNums_ = CeilDiv(a0Outer, tilesPerCore);
 
     tilingData_.set_totalTiles(a0Outer);

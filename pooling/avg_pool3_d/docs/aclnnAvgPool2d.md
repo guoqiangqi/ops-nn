@@ -4,7 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    ×     |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -103,7 +103,7 @@ aclnnStatus aclnnAvgPool2d(
       <td>strides</td>
       <td>输入</td>
       <td>池化操作的步长，公式中的strides。</td>
-      <td>长度为1（sH=sW）或2（sH, sW），数值必须大于0。</td>
+      <td>长度为0（sH=kH, sW=kW）或长度为1（sH=sW）或2（sH, sW），数值必须大于0。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -151,7 +151,7 @@ aclnnStatus aclnnAvgPool2d(
     </tr>
     <tr>
       <td>cubeMathType</td>
-      <td>out</td>
+      <td>输入</td>
       <td>指定Cube单元的计算逻辑</td>
       <td>-</td>
       <td>INT8</td>
@@ -192,7 +192,7 @@ aclnnStatus aclnnAvgPool2d(
   </tbody></table>
   <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：参数self、out的数据类型不支持BFLOAT16。
 
-  <term>cubeMathType</term>：支持的枚举值如下：
+  cubeMathType：支持的枚举值如下：
     * 0：KEEP_DTYPE，保持输入的数据类型进行计算。
       * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型为FLOAT32时不支持该选项。
     * 1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。
@@ -298,6 +298,7 @@ aclnnStatus aclnnAvgPool2d(
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
+#include <cstdio>
 #include <iostream>
 #include <memory>
 #include <vector>

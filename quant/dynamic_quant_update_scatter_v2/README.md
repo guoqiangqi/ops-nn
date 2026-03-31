@@ -1,11 +1,13 @@
 # DynamicQuantUpdateScatterV2
 
-##  产品支持情况
+## 产品支持情况
 
 | 产品 | 是否支持 |
 | ---- | :----:|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|×|
 |Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
+|Kirin X90 处理器系列产品|√|
+|Kirin 9030 处理器系列产品|√|
 
 ## 功能说明
 
@@ -66,6 +68,9 @@
       <td>ND</td>
     </tr>
   </tbody></table>
+
+- Kirin X90/Kirin 9030 处理器系列产品:
+  - 输入`x`：数据类型仅支持FLOAT16。
 
 ## 约束说明
 

@@ -10,9 +10,8 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -33,7 +32,7 @@
   W_{in} = (W_{out} - 1) * {stride[2]} + kernel\_size[2] - 2 * padding[2]
   $$
 
-  若ceil_mode为true，且满足
+  若ceilMode为true，且满足
 
   $$
   (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
@@ -61,10 +60,10 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(
 ```
 ```Cpp
 aclnnStatus aclnnAvgPool3dBackward(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+  void               *workspace,
+  uint64_t           workspaceSize,
+  aclOpExecutor      *executor,
+  const aclrtStream  stream)
 ```
 ## aclnnAvgPool3dBackwardGetWorkspaceSize
 
@@ -295,6 +294,7 @@ aclnnStatus aclnnAvgPool3dBackward(
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
+#include <cstdio>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

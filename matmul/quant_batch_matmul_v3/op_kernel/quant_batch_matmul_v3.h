@@ -22,14 +22,14 @@
 namespace AscendC {
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
 constexpr MatmulConfig BMM_DEQUANT_MDL_CFG = GetMDLConfig(false, false, 0, true);
-#elif (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#elif (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 constexpr MatmulConfig BMM_DEQUANT_MDL_CFG =
     GetMDLConfig(false, false, 0, false, false, false, true, true, true, false, false, true);
 #else
 constexpr MatmulConfig BMM_DEQUANT_MDL_CFG = GetMDLConfig(false, false, 0, false, false, false, true);
 #endif
 
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 constexpr MatmulConfig BMM_DEQUANT_PRELOAD_CFG =
     GetMDLConfig(false, false, 2, false, false, false, false, true, true, false, false, true);
 #else
@@ -211,12 +211,12 @@ protected:
                 // m1, k1, k0, m0
                 offsetA_ = DequantBmm::Align(mOffset, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM) +
                            DequantBmm::Align(kOffset, BMM_BLOCK_NUM) * K0_INT8 +
-                           batchBOffset * DequantBmm::Align(m_, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
+                           batchAOffset * DequantBmm::Align(m_, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
             } else {
                 // k1, m1, m0, k0
                 offsetA_ = DequantBmm::Align(mOffset, BMM_BLOCK_NUM) * K0_INT8 +
                            DequantBmm::Align(kOffset, K0_INT8) * DequantBmm::Align(m_, BMM_BLOCK_NUM) +
-                           batchBOffset * DequantBmm::Align(m_, BMM_BLOCK_NUM) * DequantBmm::Align(k_, K0_INT8);
+                           batchAOffset * DequantBmm::Align(m_, BMM_BLOCK_NUM) * DequantBmm::Align(k_, K0_INT8);
             }
         }
 

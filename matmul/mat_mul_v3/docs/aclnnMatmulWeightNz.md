@@ -7,11 +7,14 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
 - 接口功能：完成张量self与张量mat2的矩阵乘计算，mat2仅支持NZ格式，只支持self为2维, mat2为4维。
-  相似接口有aclnnMatmul(mat2仅支持ND) aclnnMm（支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
+  相似接口有aclnnMatmul（mat2仅支持ND）、 aclnnMm（支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
 - 计算公式：
 
   $$
@@ -21,15 +24,17 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMatmulWeightNzGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmulWeightNz”接口执行计算。
+
 ```cpp
 aclnnStatus aclnnMatmulWeightNzGetWorkspaceSize(
-  const aclTensor *self, 
-  const aclTensor *mat2, 
-  aclTensor       *out, 
-  int8_t          cubeMathType, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *self,
+  const aclTensor *mat2,
+  aclTensor       *out,
+  int8_t          cubeMathType,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
+
 ```cpp
 aclnnStatus aclnnMatmulWeightNz(
   void           *workspace,
@@ -39,6 +44,7 @@ aclnnStatus aclnnMatmulWeightNz(
 ```
 
 ## aclnnMatmulWeightNzGetWorkspaceSize
+
 - **参数说明**
   <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
     <col style="width: 151px">
@@ -66,9 +72,9 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>self</td>
         <td>输入</td>
         <td>表示矩阵乘的第一个矩阵，公式中的self。</td>
-        <td>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</br>
-        - 在self不转置的情况下各个维度表示:（m，k）</br>
-        - 在self转置的情况下各个维度表示:（k，m）</br></td>
+        <td>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。<br>
+        - 在self不转置的情况下各个维度表示:（m，k）<br>
+        - 在self转置的情况下各个维度表示:（k，m）<br></td>
         <td>BFLOAT16、FLOAT16</td>
         <td>ND</td>
         <td>2</td>
@@ -78,22 +84,22 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>mat2</td>
         <td>输入</td>
         <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
-        <td>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</br>
-        mat2的Reduce维度需要与self的Reduce维度大小相等。</br>
-        当B矩阵不转置时， NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
-        当B矩阵转置时， NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
+        <td>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。<br>
+        mat2的Reduce维度需要与self的Reduce维度大小相等。<br>
+        当B矩阵不转置时， NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。<br>
+        当B矩阵转置时， NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。<br>
         </td>
-        <td>BFLOAT16、FLOAT16</td>
+        <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>NZ</td>
         <td>4</td>
-        <td>√</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>out</td>
         <td>输出</td>
         <td>表示矩阵乘的输出矩阵，公式中的out。</td>
-        <td>数据类型需要与self与mat2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</br> 各个维度表示：（m，n），m与self的m一致，n与mat2的n1以及n0满足ceil(n / n0) = n1的关系。</td>
-        <td>BFLOAT16、FLOAT16</td>
+        <td>数据类型需要与self与mat2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。<br> 各个维度表示：（m，n），m与self的m一致，n与mat2的n1以及n0满足ceil(n / n0) = n1的关系。</td>
+        <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>2</td>
         <td>-</td>
@@ -174,9 +180,10 @@ aclnnStatus aclnnMatmulWeightNz(
     </tr>
     <tr>
       <td>self和mat2无法做数据类型推导。</td>
+    </tr>
     <tr>
       <td>推导出的数据类型无法转换为指定输出out的类型。</td>
-    <tr>
+    </tr>
   </tbody>
   </table>
 
@@ -184,14 +191,13 @@ aclnnStatus aclnnMatmulWeightNz(
 
 - **参数说明**
 
-
   <div style="overflow-x: auto;">
   <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
   <col style="width: 250px">
   <col style="width: 130px">
   <col style="width: 650px">
   </colgroup>
-  <table><thead>
+  <thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出</th>
@@ -222,24 +228,31 @@ aclnnStatus aclnnMatmulWeightNz(
   </table>
   </div>
 
-
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnMatmulWeightNz默认确定性实现。
-  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnMatmulWeightNz默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：aclnnMatmulWeightNz默认确定性实现。
+
+- 计算一致性说明
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+    - 当开启强一致性计算功能时，计算结果时确定的，多次执行将产生相同的输出。此外，计算结果与数据的位置无关。
+    - aclnnMatmulWeightNz默认非一致性实现，支持通过aclrtCtxSetSysParamOpt开启一致性。
+    - 例如，在进行矩阵乘时，不同基本块的累加顺序可能不同，这可能会导致相同数据在不同行的计算结果出现细微差异。然而，在开启强一致性计算的情况下，即使在不同的行中，只要输入相同，计算结果也将相同。
 
 - 不支持两个输入分别为BFLOAT16和FLOAT16的数据类型推导。
 - self只支持2维, mat2只支持昇腾私有格式，调用此接口之前，必须完成mat2从ND到昇腾私有格式的转换。
 - 不支持mat2最后两根轴其中一根轴为1，即k=1或者n=1。
+- 建议使用场景：建议在mte2 bound场景下使用，例如M轴较小，A矩阵存在重复搬运，B矩阵无重复搬运的情况。
 
 ## 调用示例
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+  
   ```Cpp
   #include <iostream>
   #include <vector>
@@ -278,7 +291,7 @@ aclnnStatus aclnnMatmulWeightNz(
       // Zero or Denormal
       if (f == 0) {
         return s ? -0.0f : 0.0f;
-      } 
+      }
       // Denormals
       float sig = f / 1024.0f;
       float result = sig * pow(2, -24);
@@ -464,6 +477,7 @@ aclnnStatus aclnnMatmulWeightNz(
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
   self和mat2数据类型为bfloat16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
   ```Cpp
     #include <iostream>
     #include <vector>
@@ -496,7 +510,7 @@ aclnnStatus aclnnMatmulWeightNz(
       uint32_t sign = (h & 0x8000U) ? 0x80000000U : 0x00000000U;  // sign bit
       uint32_t exponent = (h >> 7) & 0x00FFU;                      // exponent bits
       uint32_t mantissa =  h & 0x007FU;                           // mantissa bits
-      
+
       // 指数偏移不变
       // mantissa 左移 23 - 7 ，其余补0
       uint32_t f_bits = sign | (exponent << 23) | (mantissa << (23 - 7));
@@ -539,7 +553,7 @@ aclnnStatus aclnnMatmulWeightNz(
     }
 
     template <typename T>
-    int CreateAclTensorWithFormat(const std::vector<T>& hostData, const std::vector<int64_t>& shape, 
+    int CreateAclTensorWithFormat(const std::vector<T>& hostData, const std::vector<int64_t>& shape,
                                   int64_t** storageShape, uint64_t* storageShapeSize, void** deviceAddr,
                                   aclDataType dataType, aclTensor** tensor, aclFormat format) {
         auto size = hostData.size() * sizeof(T);
@@ -585,7 +599,7 @@ aclnnStatus aclnnMatmulWeightNz(
       aclTensor* mat2 = nullptr;
       aclTensor* out = nullptr;
       aclTensor* mat2NZ = nullptr;
-      
+
       std::vector<uint16_t> selfHostData(m * k, 0x3F80); // bfloat16_t 用0x3F80表示uint_16的1
       std::vector<uint16_t> mat2HostData(k * n, 0x3F80); // bfloat16_t 用0x3F80表示uint_16的1
       std::vector<uint16_t> outHostData(m * n, 0);

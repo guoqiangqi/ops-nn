@@ -1,14 +1,17 @@
 # aclnnNLLLoss
 
-
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/nll_loss)
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -29,9 +32,9 @@
   $$
   \ell(x, y) = \begin{cases}
       \sum_{n=1}^N \frac{1}{\sum_{n=1}^N w_{y_n}} l_n, &
-      \text{if reduction} = \text{`mean';}\\
+      \text{if reduction} = \text{`mean'}\\
       \sum_{n=1}^N l_n,  &
-      \text{if reduction} = \text{`sum'.}
+      \text{if reduction} = \text{`sum'}
   \end{cases}
   $$
 
@@ -45,36 +48,36 @@
 
 ```cpp
 aclnnStatus aclnnNLLLossGetWorkspaceSize(
-  const aclTensor *self,
-  const aclTensor *target,
-  const aclTensor *weight,
-  int64_t          reduction,
-  int64_t          ignoreIndex,
-  aclTensor       *out,
-  aclTensor       *totalWeightOut,
-  uint64_t        *workspaceSize,
-  aclOpExecutor  **executor)
+    const aclTensor *self,
+    const aclTensor *target,
+    const aclTensor *weight,
+    int64_t          reduction,
+    int64_t          ignoreIndex,
+    aclTensor       *out,
+    aclTensor       *totalWeightOut,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnNLLLoss(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream)
 ```
 
 ## aclnnNLLLossGetWorkspaceSize
 
 - **参数说明**
-   <table style="undefined;table-layout: fixed; width: 1349px"><colgroup>
+   <table style="undefined;table-layout: fixed; width: 1372px"><colgroup>
     <col style="width: 158px">
     <col style="width: 120px">
     <col style="width: 253px">
     <col style="width: 283px">
     <col style="width: 218px">
-    <col style="width: 110px">
-    <col style="width: 102px">
+    <col style="width: 115px">
+    <col style="width: 120px">
     <col style="width: 145px">
     </colgroup>
     <thead>
@@ -90,7 +93,7 @@ aclnnStatus aclnnNLLLoss(
     </tr></thead>
   <tbody>
     <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入张量。</td>
       <td>-</td>
@@ -100,7 +103,7 @@ aclnnStatus aclnnNLLLoss(
       <td>√</td>
     </tr>
     <tr>
-      <td>target</td>
+      <td>target（aclTensor*）</td>
       <td>输入</td>
       <td>表示真实标签。</td>
       <td><ul><li>当self的shape为(N,C)时，target的shape为(N)</li><li>当self的shape为(C)时，target的shape为()，其中每个元素的取值范围是[0, C - 1]。</li></ul></td>
@@ -110,58 +113,58 @@ aclnnStatus aclnnNLLLoss(
       <td>√</td>
     </tr>
     <tr>
-      <td>weight</td>
+      <td>weight（aclTensor*）</td>
       <td>输入</td>
       <td>表示每个类别的缩放权重。</td>
       <td>-</td>
-      <td>数据类型和self保持一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>(C)</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>reduction</td>
+      <td>reduction（int64_t）</td>
       <td>输入</td>
       <td>表示要应用到输出的缩减。</td>
-      <td><ul>支持 0('none') | 1('mean') | 2('sum')。<li>'none'表示不应用缩减</li><li>'mean'表示输出的总和将除以输出中的元素数</li><li>'sum'表示输出将被求和</li></ul></td>
-      <td>-</td>
+      <td><ul>支持0(none)|1(mean)|2(sum)。<li>'none'表示不应用缩减</li><li>'mean'表示输出的总和将除以输出中的元素数</li><li>'sum'表示输出将被求和</li></ul></td>
+      <td>INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>ignoreIndex</td>
+      <td>ignoreIndex（int64_t）</td>
       <td>输入</td>
       <td>表示一个被忽略且不影响输入梯度的目标值。
       </td>
       <td>-</td>
-      <td>-</td>
+      <td>INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的out。</td>
-      <td>当reduction为0（'none'）且self的shape为2维时，out shape为(N,), 否则为(1,)。</td>
-      <td>数据类型和self保持一致。</td>
+      <td>当reduction为0（none）且self的shape为2维时，out shape为(N,), 否则为(1,)。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>totalWeightOut</td>
+      <td>totalWeightOut（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的totalWeightOut。</td>
-      <td>在reduction为非0('none')下输出值有效，shape为(1,)。</td>
-      <td>数据类型和self保持一致。</td>
+      <td>在reduction为非0(非none)下输出值有效，shape为(1,)。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -171,7 +174,7 @@ aclnnStatus aclnnNLLLoss(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -189,10 +192,10 @@ aclnnStatus aclnnNLLLoss(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
-      <col style="width: 276px">
-      <col style="width: 132px">
-      <col style="width: 836px">
+    <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+      <col style="width: 300px">
+      <col style="width: 134px">
+      <col style="width: 716px">
       </colgroup>
       <thead>
       <tr>
@@ -227,10 +230,10 @@ aclnnStatus aclnnNLLLoss(
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
-      <col style="width: 200px">
-      <col style="width: 162px">
-      <col style="width: 882px">
+  <table style="undefined;table-layout: fixed; width: 1151px"><colgroup>
+      <col style="width: 184px">
+      <col style="width: 134px">
+      <col style="width: 833px">
       </colgroup>
       <thead>
       <tr>
@@ -274,6 +277,7 @@ aclnnStatus aclnnNLLLoss(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -435,4 +439,3 @@ int main() {
   return 0;
 }
 ```
-

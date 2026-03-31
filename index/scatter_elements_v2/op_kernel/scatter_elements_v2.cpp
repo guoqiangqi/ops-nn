@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -16,18 +16,24 @@
 #include "scatter_elements_v2_310p.h"
 #else
 #include "scatter_elements_v2.h"
-#endif
+#include "scatter_elements_v2_low_memory/exec_transpose_and_scatter_elements.h"
 
-#define CALL_OP_IMPL(...)                                    \
-    do {                                                     \
-        KernelScatterElementsV2<__VA_ARGS__> op;             \
-        op.Init(tilingDevice, &pipe, var, indices, updates); \
-        if (tilingDevice->modeFlag == 1) {                   \
-            op.ProcessSmall();                               \
-        } else {                                             \
-            op.ProcessScatter();                             \
-        }                                                    \
-    } while (0)
+template <typename T, typename U, uint32_t MODE, bool IsScalar>
+__aicore__ inline void ExecScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                      ScatterElementsV2TilingData* tiling_data,
+                                      AscendC::TPipe* pipe, GM_ADDR workspace) {
+    if constexpr (MODE == 1) {
+        if constexpr (!(std::is_same<T, int32_t>::value || std::is_same<T, float>::value ||
+                        std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value)) {
+            return;
+        }
+    }
+    GM_ADDR userspace = GetUserWorkspace(workspace);
+    ScatterElementsV2NS::ExecTransposeAndScatterElements<T, U, MODE, IsScalar> op;
+    op.Init(var, indices, updates, tiling_data, pipe, userspace);
+    op.Process();
+}
+#endif
 
 extern "C" __global__ __aicore__ void scatter_elements_v2(
     GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
@@ -44,54 +50,32 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
     }
 #endif
 #else
-    if (TILING_KEY_IS(111)) {
-        CALL_OP_IMPL(float, int, 1);
-    } else if (TILING_KEY_IS(112)) {
-        CALL_OP_IMPL(float, int, 2);
-    } else if (TILING_KEY_IS(121)) {
-        CALL_OP_IMPL(float, long, 1);
-    } else if (TILING_KEY_IS(122)) {
-        CALL_OP_IMPL(float, long, 2);
-    } else if (TILING_KEY_IS(211)) {
-        CALL_OP_IMPL(half, int, 1);
-    } else if (TILING_KEY_IS(212)) {
-        CALL_OP_IMPL(half, int, 2);
-    } else if (TILING_KEY_IS(221)) {
-        CALL_OP_IMPL(half, long, 1);
-    } else if (TILING_KEY_IS(222)) {
-        CALL_OP_IMPL(half, long, 2);
-    } else if (TILING_KEY_IS(311)) {
-        CALL_OP_IMPL(int, int, 1);
-    } else if (TILING_KEY_IS(312)) {
-        CALL_OP_IMPL(int, int, 2);
-    } else if (TILING_KEY_IS(321)) {
-        CALL_OP_IMPL(int, long, 1);
-    } else if (TILING_KEY_IS(322)) {
-        CALL_OP_IMPL(int, long, 2);
-    } else if (TILING_KEY_IS(411)) {
-        CALL_OP_IMPL(uint8_t, int, 1);
-    } else if (TILING_KEY_IS(412)) {
-        CALL_OP_IMPL(uint8_t, int, 2);
-    } else if (TILING_KEY_IS(421)) {
-        CALL_OP_IMPL(uint8_t, long, 1);
-    } else if (TILING_KEY_IS(422)) {
-        CALL_OP_IMPL(uint8_t, long, 2);
-    } else if (TILING_KEY_IS(511)) {
-        CALL_OP_IMPL(int8_t, int, 1);
-    } else if (TILING_KEY_IS(512)) {
-        CALL_OP_IMPL(int8_t, int, 2);
-    } else if (TILING_KEY_IS(521)) {
-        CALL_OP_IMPL(int8_t, long, 1);
-    } else if (TILING_KEY_IS(522)) {
-        CALL_OP_IMPL(int8_t, long, 2);
-    } else if (TILING_KEY_IS(611)) {
-        CALL_OP_IMPL(bfloat16_t, int, 1);
-    } else if (TILING_KEY_IS(612)) {
-        CALL_OP_IMPL(bfloat16_t, int, 2);
-    } else if (TILING_KEY_IS(621)) {
-        CALL_OP_IMPL(bfloat16_t, long, 1);
-    } else if (TILING_KEY_IS(622)) {
-        CALL_OP_IMPL(bfloat16_t, long, 2);
+    if (TILING_KEY_IS(0)) {
+        ExecScatterOp<DTYPE_VAR, DTYPE_INDICES, 0, false>(var, indices, updates, &tiling_data, &pipe, workspace);
+    } else if (TILING_KEY_IS(10)) {
+        ExecScatterOp<DTYPE_VAR, DTYPE_INDICES, 0, true>(var, indices, updates, &tiling_data, &pipe, workspace);
+    } else if (TILING_KEY_IS(100)) {
+        ExecScatterOp<DTYPE_VAR, DTYPE_INDICES, 1, false>(var, indices, updates, &tiling_data, &pipe, workspace);
+    } else if (TILING_KEY_IS(110)) {
+        ExecScatterOp<DTYPE_VAR, DTYPE_INDICES, 1, true>(var, indices, updates, &tiling_data, &pipe, workspace);
+    } else if (TILING_KEY_IS(1)) {
+        // 原始分支，仅支持尾轴场景，需要在算子外部做transpose
+        KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 1> op;
+        op.Init(tilingDevice, &pipe, var, indices, updates);
+        if (tilingDevice->modeFlag == 1) {
+            op.ProcessSmall();
+        } else {
+            op.ProcessScatter();
+        }
+    } else if (TILING_KEY_IS(2)) {
+        // 原始分支，仅支持尾轴场景，需要在算子外部做transpose
+        KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 2> op;
+        op.Init(tilingDevice, &pipe, var, indices, updates);
+        if (tilingDevice->modeFlag == 1) {
+            op.ProcessSmall();
+        } else {
+            op.ProcessScatter();
+        }
     }
 #endif
 }

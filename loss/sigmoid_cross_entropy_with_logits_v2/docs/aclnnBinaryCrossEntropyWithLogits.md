@@ -1,11 +1,17 @@
 # aclnnBinaryCrossEntropyWithLogits
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/sigmoid_cross_entropy_with_logits_v2)
+
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -48,36 +54,36 @@
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize(
- const aclTensor *self,
- const aclTensor *target,
- const aclTensor *weightOptional,
- const aclTensor *posWeightOptional,
- int64_t          reduction,
- aclTensor       *out,
- uint64_t        *workspaceSize,
- aclOpExecutor  **executor)
+    const aclTensor *self,
+    const aclTensor *target,
+    const aclTensor *weightOptional,
+    const aclTensor *posWeightOptional,
+    int64_t          reduction,
+    aclTensor       *out,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogits(
- void             *workspace,
- uint64_t          workspaceSize,
- aclOpExecutor    *executor,
- const aclrtStream stream)
+    void             *workspace,
+    uint64_t          workspaceSize,
+    aclOpExecutor    *executor,
+    const aclrtStream stream)
 ```
 
 ## aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize
 
 - **参数说明：**
 
-   <table style="undefined;table-layout: fixed; width: 1290px"><colgroup>
-    <col style="width: 183px">
+    <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
+    <col style="width: 200px">
     <col style="width: 120px">
-    <col style="width: 263px">
-    <col style="width: 222px">
-    <col style="width: 152px">
-    <col style="width: 101px">
-    <col style="width: 104px">
+    <col style="width: 250px">
+    <col style="width: 330px">
+    <col style="width: 220px">
+    <col style="width: 115px">
+    <col style="width: 120px">
     <col style="width: 145px">
     </colgroup>
     <thead>
@@ -93,67 +99,67 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
       </tr></thead>
     <tbody>
       <tr>
-        <td>self</td>
+        <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>连接层输出。</td>
         <td>-</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
-        <td>-</td>
+        <td>1-8</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>target</td>
+        <td>target（aclTensor*）</td>
         <td>输入</td>
         <td>label标签值。</td>
         <td>-</td>
-        <td>与“self”一致</td>
+        <td>与self保持一致</td>
         <td>ND</td>
-        <td>与“self”一致</td>
+        <td>与self保持一致</td>
         <td>√</td>
       </tr>
       <tr>
-      <td>weightOptional</td>
+      <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
       <td>二分交叉熵权重。</td>
-      <td>shape需要能够broadcast到“target”</td>
-      <td>与“self”一致</td>
+      <td>shape需要能够<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到target</td>
+      <td>与self保持一致</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
       </tr>
       <tr>
-        <td>posWeightOptional</td>
+        <td>posWeightOptional（aclTensor*）</td>
         <td>输入</td>
         <td>各类的正类权重。</td>
-        <td>shape需要能够broadcast到“target”</td>
-        <td>与“self”一致</td>
+        <td>shape需要能够<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到target</td>
+        <td>与self保持一致</td>
         <td>ND</td>
-        <td>-</td>
+        <td>1-8</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>reduction</td>
+        <td>reduction（int64_t）</td>
         <td>输入</td>
         <td>输出结果计算方式。</td>
-        <td>仅支持0,1,2三个值：<ul><li>0表示不做任何操作</li><li>1表示对结果取平均值</li><li>2表示对结果求和</li></ul></td>
+        <td>支持0(none)|1(mean)|2(sum)。<ul><li>0表示不做任何操作</li><li>1表示对结果取平均值</li><li>2表示对结果求和</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>out</td>
+        <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>输出误差。</td>
-        <td>如果reduction = None，shape与self一致，其他情况shape为[1]</td>
-        <td>与“target”一致</td>
+        <td>如果reduction = 0，shape与self一致，其他情况shape为[1]</td>
+        <td>与target保持一致</td>
         <td>ND</td>
-        <td>-</td>
+        <td>与self保持一致</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>workspaceSize</td>
+        <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -163,7 +169,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
         <td>-</td>
       </tr>
       <tr>
-        <td>executor</td>
+        <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -173,6 +179,8 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
         <td>-</td>
       </tr>
     </tbody></table>
+
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
 
 - **返回值：**
 
@@ -255,8 +263,8 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 确定性计算：
-  - aclnnBinaryCrossEntropyWithLogits默认确定性实现。
+- 确定性计算： 
+  - aclnnBinaryCrossEntropyWithLogits默认确定性实现。 
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
