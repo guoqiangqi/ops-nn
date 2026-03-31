@@ -435,7 +435,7 @@ private:
             if (kFractalIdx == 0) {
                 WaitFlag<HardEvent::FIX_M>(eventIdsFixToM_[madLoopIdx_ & 1]);
             }
-            mmadParams.k = CeilAlign(baseK, 64);
+            mmadParams.k = CeilAlign(baseK, K_ALIGN_SIZE);
             if (kL0Idx > 0) {
                 mmadParams.cmatrixInitVal = false;
             }
