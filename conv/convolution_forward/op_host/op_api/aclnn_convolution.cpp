@@ -4999,9 +4999,6 @@ public:
         auto result = l0op::ViewCopy(convOut, output, executor);
         CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
-        auto doCast = l0op::Cast(output, op::DataType::DT_BF16, executor);
-        CHECK_RET(doCast != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-
         return ACLNN_SUCCESS;
     };
 
