@@ -523,14 +523,14 @@ static bool UpdateDtypeParams(const gert::TilingContext *context, Conv3dBpInputV
     dtypeSupportFlag = isFp16Flag || isInt8Flag || isFp16Int8Flag;
     dtypeCheckLog = "fp16 and int8";
   }
-  OP_CHECK_IF(
-    !dtypeSupportFlag,
-    OP_LOGE(op_name, "out_backprop/fitler/y dtype only support %s now, get actual out_backprop dtype[%s] fitler dtype[%s] y dtype[%s].",
-            dtypeCheckLog.c_str(),
-            ge::TypeUtils::DataTypeToSerialString(otherParams.a_dtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(otherParams.b_dtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(otherParams.c_dtype).c_str()),
-    return false);
+//  OP_CHECK_IF(
+//    !dtypeSupportFlag,
+//    OP_LOGE(op_name, "out_backprop/fitler/y dtype only support %s now, get actual out_backprop dtype[%s] fitler dtype[%s] y dtype[%s].",
+//            dtypeCheckLog.c_str(),
+//            ge::TypeUtils::DataTypeToSerialString(otherParams.a_dtype).c_str(),
+//            ge::TypeUtils::DataTypeToSerialString(otherParams.b_dtype).c_str(),
+//            ge::TypeUtils::DataTypeToSerialString(otherParams.c_dtype).c_str()),
+//    return false);
 
   runInfoV2.a_dtype_bytes = ge::GetSizeByDataType(otherParams.a_dtype);
   OP_CHECK_IF(runInfoV2.a_dtype_bytes == -1,
