@@ -2951,7 +2951,7 @@ TEST_F(MatMulV3TilingRuntime, 950_slice_non_contiguous_case) {
   string case_name = "950_slice_non_contiguous_case";
   auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
   auto golden_tiling_data = GenGoldenTilingData(
-      "32 1024 1024 8192 256 256 128 256 256 64 4096 1 1 1 1 0 0 16843264 0 256 1 0", case_name, tiling_key);
+      "1 10 4 7 16 16 64 16 16 16 7 1 1 1 1 0 0 16908800 0 2 0 0", case_name, tiling_key);
   cout << "===== 950_slice_non_contiguous_case:" << tiling_key << " === \n" << tiling_data_result << std::endl;
   ASSERT_EQ(tiling_key, 1);
   ASSERT_EQ(block_dim, 1);
