@@ -154,6 +154,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     InitTilingValue(tilingParams);
     SetTilingValue(dwt, tilingParams);
     PrintRunInfoData();
+    PrintFormatData();
 
     return ge::GRAPH_SUCCESS;
 }
@@ -856,7 +857,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFilterArgs(std::shared_ptr<void>
         return false;
     }
 
-    // Assign fields according to Conv3DBackpropFilterArgs definition
     conv3DBackpropFilter->batch = runInfo_.batch;
     conv3DBackpropFilter->groups = runInfo_.groups;
     conv3DBackpropFilter->co = runInfo_.co;
@@ -889,20 +889,9 @@ bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFilterArgs(std::shared_ptr<void>
     conv3DBackpropFilter->a_dtype_bytes = runInfo_.a_dtype_bytes;
     conv3DBackpropFilter->b_dtype_bytes = runInfo_.b_dtype_bytes;
     conv3DBackpropFilter->c_dtype_bytes = runInfo_.c_dtype_bytes;
-
-    // Determine tensor formats from context and assign
-    const auto fmapDesc = context_->GetInputDesc(OUTPUT_BP_INDEX);
-    if (fmapDesc != nullptr) {
-        conv3DBackpropFilter->fmapFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(fmapDesc->GetStorageFormat()));
-    }
-    const auto dedyDesc = context_->GetInputDesc(Y_INDEX);
-    if (dedyDesc != nullptr) {
-        conv3DBackpropFilter->dedyFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(dedyDesc->GetStorageFormat()));
-    }
-    const auto filterDesc = context_->GetOutputDesc(FILTER_INDEX);
-    if (filterDesc != nullptr) {
-        conv3DBackpropFilter->filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
-    }
+    conv3DBackpropFilter->fmapFormat = format_.fmapFormat;
+    conv3DBackpropFilter->dedyFormat = format_.dedyFormat;
+    conv3DBackpropFilter->filterFormat = format_.filterFormat;
 
     filterArgs = conv3DBackpropFilter;
     filterArgsSize = sizeof(tuningtiling::Conv3DBackpropFilterArgs);
@@ -1110,30 +1099,29 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
     OP_TILING_CHECK(
         fmapDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"),
         return false);
-    auto fmapFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(fmapDesc->GetStorageFormat()));
+    format_.fmapFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(fmapDesc->GetStorageFormat()));
     const auto dedyDesc = context_->GetInputDesc(Y_INDEX);
     OP_TILING_CHECK(
         dedyDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "dedyDesc is null"),
         return false);
-    auto dedyFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(dedyDesc->GetStorageFormat()));
+    format_.dedyFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(dedyDesc->GetStorageFormat()));
     const auto filterDesc = context_->GetOutputDesc(FILTER_INDEX);
     OP_TILING_CHECK(
         filterDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "filterDesc is null"),
         return false);
-    auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
-    deterNotSupportFormat_ = (fmapFormat != ge::FORMAT_NCDHW && fmapFormat != ge::FORMAT_NDHWC) ||
-                             (dedyFormat != ge::FORMAT_NCDHW && dedyFormat != ge::FORMAT_NDHWC) ||
-                             (filter_format != ge::FORMAT_NCDHW);
+    format_.filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
+    deterNotSupportFormat_ = (format_.fmapFormat != ge::FORMAT_NCDHW && format_.fmapFormat != ge::FORMAT_NDHWC) ||
+                             (format_.dedyFormat != ge::FORMAT_NCDHW && format_.dedyFormat != ge::FORMAT_NDHWC) ||
+                             (format_.filterFormat != ge::FORMAT_NCDHW);
 
-    enableSplitW = (fmapFormat == ge::FORMAT_NCDHW && dedyFormat == ge::FORMAT_NCDHW) ||
-                   (fmapFormat == ge::FORMAT_NDHWC && dedyFormat == ge::FORMAT_NDHWC);
-
+    enableSplitW = (format_.fmapFormat == ge::FORMAT_NCDHW && format_.dedyFormat == ge::FORMAT_NCDHW) ||
+                   (format_.fmapFormat == ge::FORMAT_NDHWC && format_.dedyFormat == ge::FORMAT_NDHWC);
     OP_LOGE_IF(
         isHiF8Flag_ && deterNotSupportFormat_, false, opName_,
         "When datatype is HiF8, fmapFormat[%s], dedyFormat[%s] and filter_format[%s] is only support format NCDHW for now",
-        ge::TypeUtils::FormatToSerialString(fmapFormat).c_str(),
-        ge::TypeUtils::FormatToSerialString(dedyFormat).c_str(),
-        ge::TypeUtils::FormatToSerialString(filter_format).c_str());
+        ge::TypeUtils::FormatToSerialString(format_.fmapFormat).c_str(),
+        ge::TypeUtils::FormatToSerialString(format_.dedyFormat).c_str(),
+        ge::TypeUtils::FormatToSerialString(format_.filterFormat).c_str());
 
     return true;
 }
@@ -1324,36 +1312,44 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
         << " al1Bound: " << tiling.al1Bound << " bl1Bound: " << tiling.bl1Bound << " hf32Flag: " << tiling.hf32Flag
         << " singleCoreDk: " << tiling.singleCoreDk << " singleCoreGroup: " << tiling.singleCoreGroup
         << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo
-        << " splitWoSize: " << tiling.splitWo  << " singleCoreBatch: " << tiling.singleCoreBatch
+        << " splitWo: " << tiling.splitWo  << " singleCoreBatch: " << tiling.singleCoreBatch
         << " singleCoreCin: " << tiling.singleCoreCin;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
 
- void Conv3DDWV2BasicBlockTilingArch35::PrintRunInfoData() {
-     std::stringstream ss;
-     ss << "batch: " << runInfo_.batch
-        << " co: " << runInfo_.co << " ci: " << runInfo_.ci
-        << " cout1_g: " << runInfo_.cout1_g << " cin1_g: " << runInfo_.cin1_g
-        << " dout: " << runInfo_.dout << " ho: " << runInfo_.ho << " wo: " << runInfo_.wo
-        << " hi: " << runInfo_.hi << " wi: " << runInfo_.wi << " di: " << runInfo_.di
-        << " kd: " << runInfo_.kd << " kh: " << runInfo_.kh << " kw: " << runInfo_.kw
-        << " real_g: " << runInfo_.real_g
-        << " stride_d: " << runInfo_.stride_d << " stride_h: " << runInfo_.stride_h << " stride_w: " << runInfo_.stride_w
-        << " pad_f: " << runInfo_.pad_f << " pad_b: " << runInfo_.pad_b << " pad_u: " << runInfo_.pad_u
-        << " pad_d: " << runInfo_.pad_d << " pad_l: " << runInfo_.pad_l << " pad_r: " << runInfo_.pad_r
-        << " dilation_d: " << runInfo_.dilation_d << " dilation_h: " << runInfo_.dilation_h << " dilation_w: " << runInfo_.dilation_w
-        << " ci1: " << runInfo_.ci1
-        << " bl1_bound: " << runInfo_.bl1_bound << " batch_dout_single_core: " << runInfo_.batch_dout_single_core
-        << " groups: " << runInfo_.groups << " mag_factor: " << runInfo_.mag_factor
-        << " k0: " << runInfo_.k0 << " m0: " << runInfo_.m0 << " n0: " << runInfo_.n0
-        << " hf32Flag: " << runInfo_.hf32Flag
-        << " a_dtype: " << static_cast<int>(runInfo_.a_dtype) << " b_dtype: " << static_cast<int>(runInfo_.b_dtype)
-        << " c_dtype: " << static_cast<int>(runInfo_.c_dtype)
-        << " a_dtype_bytes: " << runInfo_.a_dtype_bytes << " b_dtype_bytes: " << runInfo_.b_dtype_bytes
-        << " c_dtype_bytes: " << runInfo_.c_dtype_bytes << " core_num: " << runInfo_.core_num;
-     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
- }
+void Conv3DDWV2BasicBlockTilingArch35::PrintFormatData()
+{
+    std::stringstream ss;
+    ss << " format_.fmapFormat: " << static_cast<int>(format_.fmapFormat) 
+    << " format_.dedyFormat: " << static_cast<int>(format_.dedyFormat) 
+    << " format_.filterFormat: " << static_cast<int>(format_.filterFormat);
+    OP_LOGI(opName_, "format data: %s", ss.str().c_str());
+}
+
+void Conv3DDWV2BasicBlockTilingArch35::PrintRunInfoData() {
+    std::stringstream ss;
+    ss << "batch: " << runInfo_.batch
+    << " co: " << runInfo_.co << " ci: " << runInfo_.ci
+    << " cout1_g: " << runInfo_.cout1_g << " cin1_g: " << runInfo_.cin1_g
+    << " dout: " << runInfo_.dout << " ho: " << runInfo_.ho << " wo: " << runInfo_.wo
+    << " hi: " << runInfo_.hi << " wi: " << runInfo_.wi << " di: " << runInfo_.di
+    << " kd: " << runInfo_.kd << " kh: " << runInfo_.kh << " kw: " << runInfo_.kw
+    << " real_g: " << runInfo_.real_g
+    << " stride_d: " << runInfo_.stride_d << " stride_h: " << runInfo_.stride_h << " stride_w: " << runInfo_.stride_w
+    << " pad_f: " << runInfo_.pad_f << " pad_b: " << runInfo_.pad_b << " pad_u: " << runInfo_.pad_u
+    << " pad_d: " << runInfo_.pad_d << " pad_l: " << runInfo_.pad_l << " pad_r: " << runInfo_.pad_r
+    << " dilation_d: " << runInfo_.dilation_d << " dilation_h: " << runInfo_.dilation_h << " dilation_w: " << runInfo_.dilation_w
+    << " ci1: " << runInfo_.ci1
+    << " groups: " << runInfo_.groups << " mag_factor: " << runInfo_.mag_factor
+    << " k0: " << runInfo_.k0 << " m0: " << runInfo_.m0 << " n0: " << runInfo_.n0
+    << " hf32Flag: " << runInfo_.hf32Flag
+    << " a_dtype: " << static_cast<int>(runInfo_.a_dtype) << " b_dtype: " << static_cast<int>(runInfo_.b_dtype)
+    << " c_dtype: " << static_cast<int>(runInfo_.c_dtype)
+    << " a_dtype_bytes: " << runInfo_.a_dtype_bytes << " b_dtype_bytes: " << runInfo_.b_dtype_bytes
+    << " c_dtype_bytes: " << runInfo_.c_dtype_bytes;
+    OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
+}
 
 bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DDwTiling& tiling){
     const auto op_name = context_->GetNodeName();
