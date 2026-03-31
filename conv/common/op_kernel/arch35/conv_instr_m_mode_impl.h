@@ -422,6 +422,57 @@ private:
         SetBaseParams<format>(intriParams);
     }
 
+<<<<<<< HEAD
+    template <CO2Layout format>
+    __aicore__ inline void SetBaseParams(FixpipeParamsC310<format> &intriParams)
+    {
+        intriParams.quantPre = GetQuantPre<Intf, OutputT, FixpipeIdx>(self_);
+        if (self_->ctx.convTiling->hasScale == 0) {
+            intriParams.deqScalar = DEQ_SCALAR_ONE;
+        }
+        if constexpr (Intf::isExtendConv2d) {
+            if constexpr (FixpipeIdx == 0) {
+                intriParams.reluEn = self_->ctx.convTiling->reluMode0 != 0;
+                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTiling->reluMode0);
+                if (self_->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                    intriParams.reluScalar = self_->ctx.preReluScalar0;
+                } else if (self_->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                    intriParams.vectorReluTensorAddr =
+                        self_->ctx.reluWeightL1[GetExtendConv2dScaleL1Addr()].GetPhyAddr();
+                }
+                intriParams.deqScalar = self_->ctx.deqScalar0;
+            } else {
+                intriParams.reluEn = self_->ctx.convTiling->reluMode1 != 0;
+                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTiling->reluMode1);
+                if (self_->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                    intriParams.reluScalar = self_->ctx.preReluScalar1;
+                } else if(self_->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                    intriParams.vectorReluTensorAddr =
+                        self_->ctx.reluWeightL1[GetExtendConv2dScaleL1Addr() + self_->ctx.reluWeight1L1offset].GetPhyAddr();
+                }
+                intriParams.deqScalar = self_->ctx.deqScalar1;
+            }
+        }
+
+        if constexpr (!Intf::isInnerBatchFlag) {
+            if constexpr (FixpipeIdx == 1) {
+                intriParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
+            } else {
+                if constexpr (Intf::isExtendConv2d) {
+                    if (self_->ctx.convTiling->dualOutput) {
+                        intriParams.unitFlag = UNIT_FLAG_ENABLE_ONLY;
+                    } else {
+                        intriParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
+                    }
+                } else {
+                    intriParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
+                }
+            }
+        }
+    }
+
+=======
+>>>>>>> 0914adb095af01f49932625eaf7b47802d96f789
     __aicore__ inline uint64_t CalcFixpipeOffset()
     {
         uint64_t offset = self_->ctx.batchIter * self_->ctx.outputOneBatchSize;

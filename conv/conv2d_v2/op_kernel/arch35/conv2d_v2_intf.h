@@ -140,6 +140,7 @@ struct Conv2dIntf {
     constexpr static uint8_t sizeOfWeight = sizeof(WeightT);
     constexpr static uint8_t sizeOfBias = sizeof(BiasT);
     constexpr static uint8_t sizeOfScale = sizeof(ScaleT);
+    constexpr static uint8_t sizeOfReluWeight = sizeof(ReluWeightT);
     constexpr static uint8_t sizeOfL0c = sizeof(L0cT);
 
 public:
