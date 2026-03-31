@@ -9,6 +9,7 @@
     {"name":"AddLora", "compute_units": ["ascend310p", "ascend910b"], "auto_sync":true},
     {"name":"AddExample", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync":true, "impl_mode" : ""},
     {"name":"AvgPool3DGrad", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : true},
+    {"name":"AvgPoolGrad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950":["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"AvgPoolV2Grad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950":["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ForeachNonFiniteCheckAndUnscale", "compute_units": ["ascend310p", "ascend910b", "ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync": false, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"AdamApplyOne", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
@@ -251,6 +252,9 @@
     {"name":"DynamicBlockMxQuant", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"MapIndex", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"PRelu", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
+    {"name":"Erfinv", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
+    {"name":"SoftmaxGradExt", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
+    {"name":"SparseSlice", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"DynamicQuantV3", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"DynamicBlockQuant", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"GroupedDynamicMxQuant", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
@@ -574,6 +578,7 @@
     {"name":"CircularPad", "compute_units": ["ascend910b","ascend910_93"], "auto_sync" : true},
     {"name":"CircularPadGrad", "compute_units": ["ascend910b","ascend910_93"], "auto_sync" : true},
     {"name":"PadV3GradReplication", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": false},
+    {"name":"IndexFill", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"IndexFillD", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ScatterNdAdd", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "high_precision", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"RoiAlignRotatedGrad", "compute_units": ["ascend910", "ascend910b","ascend910_93", "ascend310p"], "auto_sync" : true},
@@ -655,5 +660,7 @@
     {"name":"SparseTensorDenseMatMul", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"TopKTopPSampleV2", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true},
     {"name":"LogSigmoid", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
-    {"name":"LogSigmoidGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}}
+    {"name":"LogSigmoidGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name": "ScatterUpdate", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name": "SortedSparseSegmentMeanGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}}
 ]
