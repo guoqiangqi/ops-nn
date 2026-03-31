@@ -60,7 +60,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
 template <typename INDICES_T, typename PARAMS_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtComputeDimensionOne(
     __gm__ INDICES_T* idxGmAddr, __ubuf__ PARAMS_T* xLocalAddr, __gm__ PARAMS_T* outputGmAddr,
-    uint32_t currUbTilingSize, TYPE_T xOffSet, TYPE_T sliceSize, uint32_t rankSize,
+    uint32_t currUbTilingSize, TYPE_T xOffSet, TYPE_T sliceSize, uint32_t rankSize, TYPE_T sliceStride,
     TYPE_T indiceOffSet, int64_t varInAxis, TYPE_T magic, TYPE_T shift)
 {
     for (uint32_t index = Simt::GetThreadIdx(); index < currUbTilingSize; index += Simt::GetThreadNum()) {
@@ -71,7 +71,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
         INDICES_T idx = idxGmAddr[currIndiceIdx];
         
         if (idx >= 0 && idx < varInAxis){
-            uint64_t dst = static_cast<uint64_t>(idx * sliceSize + scatterAxisIdx);
+            uint64_t dst = static_cast<uint64_t>(idx * sliceStride + scatterAxisIdx);
             outputGmAddr[dst] = xLocalAddr[index];
         }
     }
@@ -203,14 +203,15 @@ __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Compute
     uint32_t rankSize = tiling_.rankSize;
     TYPE_T indiceOffSet = this->indiceOffSet;
     int64_t varInAxis = tiling_.varInAxis;
+    TYPE_T sliceStride = sliceSize * tiling_.strideList[0];
 
     TYPE_T magic = 0;
     TYPE_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, sliceSize);
     AscendC::Simt::VF_CALL<SimtComputeDimensionOne<INDICES_T, PARAMS_T, TYPE_T>>(
         Simt::Dim3(THREAD_NUM), (__gm__ INDICES_T*)(idxGm.GetPhyAddr()), (__ubuf__ PARAMS_T*)xLocal.GetPhyAddr(),
-        (__gm__ PARAMS_T*)(outputGm.GetPhyAddr()), currUbTilingSize, xOffSet, sliceSize, rankSize, indiceOffSet, varInAxis, magic,
-        shift);
+        (__gm__ PARAMS_T*)(outputGm.GetPhyAddr()), currUbTilingSize, xOffSet, sliceSize, rankSize, sliceStride, indiceOffSet,
+        varInAxis, magic, shift);
     inQueX.FreeTensor(xLocal);
 }
 
