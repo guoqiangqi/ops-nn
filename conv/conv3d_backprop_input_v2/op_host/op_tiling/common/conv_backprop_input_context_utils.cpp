@@ -576,11 +576,11 @@ static bool UpdateShapeParams(const gert::TilingContext *context, const Conv3dBp
                               const Shape &out_backprop_shape_ncdhw, const Shape &filter_shape_ncdhw,
                               const Shape &y_shape_ncdhw, OtherParams& otherParams) {
   const auto op_name = context->GetNodeName();
-  OP_CHECK_IF(kDtypeBlockReduceMap.find(otherParams.a_dtype) == kDtypeBlockReduceMap.end() ||
-              kDtypeBlockReduceMap.find(otherParams.c_dtype) == kDtypeBlockReduceMap.end() ||
-              kDtypeBlockReduceMap.find(otherParams.b_dtype) == kDtypeBlockReduceMap.end(),
-            OP_LOGE(op_name, "dtype is invalid!"),
-            return false);                         
+//  OP_CHECK_IF(kDtypeBlockReduceMap.find(otherParams.a_dtype) == kDtypeBlockReduceMap.end() ||
+//              kDtypeBlockReduceMap.find(otherParams.c_dtype) == kDtypeBlockReduceMap.end() ||
+//              kDtypeBlockReduceMap.find(otherParams.b_dtype) == kDtypeBlockReduceMap.end(),
+//            OP_LOGE(op_name, "dtype is invalid!"),
+//            return false);
   // a_shape means out_backprop shape
   otherParams.a_shape.c = out_backprop_shape_ncdhw.c;
   otherParams.a_shape.d = out_backprop_shape_ncdhw.d;
