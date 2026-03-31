@@ -38,9 +38,6 @@ static constexpr int64_t INT4_NUMS_IN_INT8_SPACE = 2;
 static constexpr int64_t DIM_MAX = 9;
 static constexpr int64_t DIM_MIN = 2;
 
-// K值支持列表: 16, 64, 256, 1024, 4096
-static const std::vector<int64_t> SUPPORTED_K_VALUES = {16, 64, 256, 1024, 4096};
-
 static const std::initializer_list<op::DataType> INPUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 
@@ -66,26 +63,18 @@ static aclnnStatus CheckNotNull(const RotateQuantParams& params)
 
 static aclnnStatus CheckDtype(const RotateQuantParams& params)
 {
-    // 检查输入x的数据类型
     OP_CHECK_DTYPE_NOT_SUPPORT(params.x, INPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-
-    // 检查输入rot的数据类型
     OP_CHECK_DTYPE_NOT_SUPPORT(params.rot, INPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    // 检查x和rot数据类型一致
     CHECK_COND(
         params.x->GetDataType() == params.rot->GetDataType(),
         ACLNN_ERR_PARAM_INVALID, "The dtypes of x and rot are not equal.");
 
-    // 检查输出y的数据类型
-    // OP_CHECK_DTYPE_NOT_SUPPORT(params.y, OUTPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_DTYPE_NOT_SUPPORT(params.y, OUTPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
 
-    // 检查输出scale的数据类型
     auto scaleShape = params.scale->GetViewShape();
     int32_t scaleshapen = scaleShape.GetDimNum();
     OP_CHECK_DTYPE_NOT_MATCH(params.scale, op::DataType::DT_FLOAT, return ACLNN_ERR_PARAM_INVALID);
 
-
-    // 检查dstType与y的数据类型一致
     auto yDtype = params.y->GetDataType();
     if (static_cast<int64_t>(yDtype) != params.dstType) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -104,50 +93,24 @@ static aclnnStatus CheckShape(const RotateQuantParams& params)
     auto yShape = params.y->GetViewShape();
     auto scaleShape = params.scale->GetViewShape();
 
-    // 检查x维度为2
     auto xDimNum = xShape.GetDimNum();
     CHECK_COND(xDimNum == DIM_MIN, ACLNN_ERR_PARAM_INVALID,
         "The dimNum[%lu] of x should be 2.", xDimNum);
 
-    // 检查rot维度为2
     auto rotDimNum = rotShape.GetDimNum();
     CHECK_COND(rotDimNum == DIM_MIN, ACLNN_ERR_PARAM_INVALID,
         "The dimNum[%lu] of rot should be 2.", rotDimNum);
 
-    // 获取维度值
     int64_t xM = xShape.GetDim(0);  // M
     int64_t xK = xShape.GetDim(1);  // K
     int64_t rotK = rotShape.GetDim(0);  // K
     int64_t rotN = rotShape.GetDim(1);  // N
 
-    // // 检查K值是否相等
-    // CHECK_COND(xK == rotK, ACLNN_ERR_PARAM_INVALID,
-    //     "The K dimension of x (%ld) and rot (%ld) should be equal.", xK, rotK);
-
-    // // 检查K和N是否相等
-    // CHECK_COND(rotK == rotN, ACLNN_ERR_PARAM_INVALID,
-    //     "The K (%ld) and N (%ld) dimensions of rot should be equal.", rotK, rotN);
-
-    // 检查K值是否在支持列表中
-    // bool kSupported = false;
-    // for (auto supportedK : SUPPORTED_K_VALUES) {
-    //     if (rotK == supportedK) {
-    //         kSupported = true;
-    //         break;
-    //     }
-    // }
-    // CHECK_COND(kSupported, ACLNN_ERR_PARAM_INVALID,
-    //     "The K dimension (%ld) is not supported. Supported values are: 16, 64, 256, 1024, 4096.", xK);
-
-    // 检查y的shape为[M, N]
     CHECK_COND(yShape.GetDimNum() == DIM_MIN, ACLNN_ERR_PARAM_INVALID,
         "The dimNum of y should be 2.");
     CHECK_COND(yShape.GetDim(0) == xM, ACLNN_ERR_PARAM_INVALID,
         "The first dim of y (%ld) should equal M (%ld).", yShape.GetDim(0), xM);
-    // CHECK_COND(yShape.GetDim(1) == rotN, ACLNN_ERR_PARAM_INVALID,
-    //     "The second dim of y (%ld) should equal N (%ld).", yShape.GetDim(1), rotN);
 
-    // 检查scale的shape为[M]
     CHECK_COND(scaleShape.GetDimNum() == 1, ACLNN_ERR_PARAM_INVALID,
         "The dimNum of scale should be 1.");
     CHECK_COND(scaleShape.GetDim(0) == xM, ACLNN_ERR_PARAM_INVALID,
@@ -189,11 +152,9 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     auto dst_dtype = yOut->GetDataType();
     L2_DFX_PHASE_1(aclnnRotateQuant, DFX_IN(x, rot, alpha), DFX_OUT(yOut, scaleOut));
 
-    // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    // 参数校验
     RotateQuantParams params{x, rot, yDtype, yOut, scaleOut};
     auto outyShape = yOut->GetViewShape();
     int32_t outy_shapen = outyShape.GetDimNum();
@@ -202,14 +163,12 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     aclnnStatus ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空Tensor处理
     if (x->IsEmpty() || rot->IsEmpty() || yOut->IsEmpty() || scaleOut->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
-    // 输入contiguous处理
     const aclTensor* xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
     CHECK_RET(xContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -218,13 +177,11 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     const aclTensor* outputTensor = nullptr;
     const aclTensor* y = nullptr;
 
-    // 根据dstType确定输出数据类型
     if (yDtype == op::DataType::DT_INT32) {
         yDtype = op::DataType::DT_INT4;
         OP_LOGD("op dynamicquant real output is int4.");
     }
 
-    // 调用L0算子
     auto result = l0op::RotateQuant(xContiguous, rotContiguous, yDtype, uniqueExecutor.get());
     y = std::get<0>(result);
     outputTensor = std::get<0>(result);
@@ -236,14 +193,12 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
 
-    // 拷贝输出到用户输出 tensor
     auto ret0 = l0op::ViewCopy(y, yOut, uniqueExecutor.get());
     CHECK_RET(ret0 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto ret1 = l0op::ViewCopy(scale, scaleOut, uniqueExecutor.get());
     CHECK_RET(ret1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;

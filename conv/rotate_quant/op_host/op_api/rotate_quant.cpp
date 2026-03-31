@@ -36,17 +36,14 @@ std::tuple<aclTensor*, aclTensor*> RotateQuant(
 {
     L0_DFX(RotateQuant, x, rot);
 
-    // 获取输入shape信息
     auto xShape = x->GetViewShape();
     auto rotShape = rot->GetViewShape();
 
-    // AllocTensor 只传数据类型和格式，shape 由 INFER_SHAPE 推导
     Format format = Format::FORMAT_ND;
 
     auto yOut = executor->AllocTensor(op::DataType(dst_dtype), format, format);
     auto scaleOut = executor->AllocTensor(op::DataType::DT_FLOAT, format, format);
 
-    // 使用 INFER_SHAPE 推导输出 shape
     auto ret = INFER_SHAPE(RotateQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut), OP_ATTR(dst_dtype));
     OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "RotateQuant InferShape failed.");
 

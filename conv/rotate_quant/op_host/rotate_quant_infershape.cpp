@@ -23,39 +23,16 @@ using namespace ge;
 
 namespace ops {
 
-/*=====================================================================
- * 常量定义
- *=====================================================================*/
+const constexpr int64_t X_INDEX = 0;
+const constexpr int64_t ROT_INDEX = 1;
+const constexpr int64_t Y_INDEX = 0;
+const constexpr int64_t SCALE_INDEX = 1;
 
-// 输入输出索引常量
-const constexpr int64_t X_INDEX = 0;           // 输入x的索引
-const constexpr int64_t ROT_INDEX = 1;         // 输入rot的索引
-const constexpr int64_t Y_INDEX = 0;           // 输出y的索引
-const constexpr int64_t SCALE_INDEX = 1;       // 输出scale的索引
+const constexpr size_t ATTR_INDEX_DST_TYPE = 0;
+const constexpr uint32_t OUTPUT_NUM_ROTATE_QUANT = 2;
+const constexpr uint32_t INPUT_NUM_ROTATE_QUANT = 2;
+const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_INT32};
 
-// 属性索引常量
-const constexpr size_t ATTR_INDEX_DST_TYPE = 0;// dst_type属性的索引
-
-// 算子参数常量
-const constexpr uint32_t OUTPUT_NUM_ROTATE_QUANT = 2; // 输出数量
-const constexpr uint32_t INPUT_NUM_ROTATE_QUANT = 2;  // 输入数量
-
-// 支持的输出数据类型列表
-const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT4, DT_INT8};
-
-// 支持的K值列表（用于矩阵乘法优化）
-static const std::vector<int64_t> SUPPORTED_K_VALUES = {16, 64, 256, 1024, 4096};
-
-/*=====================================================================
- * 形状检查函数
- *=====================================================================*/
-
-/**
- * \brief 检查输入输出数量是否正确
- * \param context 形状推导上下文
- * \return GRAPH_SUCCESS - 检查通过
- *         GRAPH_FAILED - 检查失败
- */
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
 {
     // 检查输入数量
@@ -75,20 +52,12 @@ static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-/**
- * \brief 基础形状推导检查，包括输入输出数量和输出shape有效性
- * \param context 形状推导上下文
- * \return GRAPH_SUCCESS - 检查通过
- *         GRAPH_FAILED - 检查失败
- */
 static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 {
-    // 检查context和输入输出数量
     if (context == nullptr || CheckComputeNodeNum(context) == GRAPH_FAILED) {
         return GRAPH_FAILED;
     }
 
-    // 检查所有输出的shape是否有效
     for (uint32_t i = 0; i < OUTPUT_NUM_ROTATE_QUANT; ++i) {
         if (context->GetOutputShape(i) == nullptr) {
             OP_LOGE(context, "Output shape %u is nullptr", i);
@@ -99,137 +68,67 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-/**
- * \brief 检查输入tensor的形状是否符合要求
- *        - x必须为2维，形状为[M, N]
- *        - rot必须为2维，形状为[K, K]（方阵）
- *        - x的N维度必须能被rot的K维度整除
- *        - rot的K维度必须在支持列表中（16, 64, 256, 1024, 4096）
- * \param context 形状推导上下文
- * \return GRAPH_SUCCESS - 检查通过
- *         GRAPH_FAILED - 检查失败
- */
 static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
 {
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
     const gert::Shape* rotShape = context->GetInputShape(ROT_INDEX);
 
-    // 检查输入shape有效性
     if (xShape == nullptr || rotShape == nullptr) {
         OP_LOGE(context, "Input shape is nullptr");
         return GRAPH_FAILED;
     }
 
-    // 检查x维度是否为2
     size_t xDimNum = xShape->GetDimNum();
     if (xDimNum != 2) {
         OP_LOGE(context, "x shape dimension must be 2, but got %zu", xDimNum);
         return GRAPH_FAILED;
     }
 
-    // 检查rot维度是否为2
     size_t rotDimNum = rotShape->GetDimNum();
     if (rotDimNum != 2) {
         OP_LOGE(context, "rot shape dimension must be 2, but got %zu", rotDimNum);
         return GRAPH_FAILED;
     }
 
-    // 获取各维度值
-    int64_t xM = xShape->GetDim(0);      // x的第0维度，即M
-    int64_t xN = xShape->GetDim(1);      // x的第1维度，即N
-    int64_t rotK = rotShape->GetDim(0);  // rot的第0维度，即K
-    int64_t rotN = rotShape->GetDim(1);  // rot的第1维度，即K
+    int64_t xM = xShape->GetDim(0);
+    int64_t xN = xShape->GetDim(1);
+    int64_t rotK = rotShape->GetDim(0);
+    int64_t rotN = rotShape->GetDim(1);
 
-    // 检查rot必须是方阵（K == K）
     if (rotK != rotN) {
         OP_LOGE(context, "rot must be a square matrix, but got shape [%ld, %ld]", rotK, rotN);
         return GRAPH_FAILED;
     }
 
-    // 检查x的N维度必须能被rot的K维度整除
     if (xN % rotK != 0) {
         OP_LOGE(context, "x N dimension (%ld) must be divisible by rot K dimension (%ld)", xN, rotK);
         return GRAPH_FAILED;
     }
-
-    // 检查rot的K维度是否在支持列表中
-    // bool kSupported = false;
-    // for (auto supportedK : SUPPORTED_K_VALUES) {
-    //     if (rotK == supportedK) {
-    //         kSupported = true;
-    //         break;
-    //     }
-    // }
-    // if (!kSupported) {
-    //     OP_LOGE(context, "rot K dimension (%ld) is not supported. Supported values are: 16, 64, 256, 1024, 4096", rotK);
-    //     return GRAPH_FAILED;
-    // }
-
     return GRAPH_SUCCESS;
 }
 
-/*=====================================================================
- * 形状推导函数
- *=====================================================================*/
-
-/**
- * \brief RotateQuant算子的形状推导函数
- *        输入:
- *          - x: [M, N]
- *          - rot: [K, K] (方阵，N必须能被K整除)
- *        输出:
- *          - y: [M, N]
- *          - scale: [M]
- * \param context 形状推导上下文
- * \return GRAPH_SUCCESS - 推导成功
- *         GRAPH_FAILED - 推导失败
- */
 static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShape RotateQuant");
-
-    // 基础检查
     if (InferShapeCheck(context) == GRAPH_FAILED) {
         return GRAPH_FAILED;
     }
-
-    // 输入形状检查
     if (CheckInputShape(context) == GRAPH_FAILED) {
         return GRAPH_FAILED;
     }
-
-    // 获取输入形状
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
     gert::Shape* yShape = context->GetOutputShape(Y_INDEX);
     gert::Shape* scaleShape = context->GetOutputShape(SCALE_INDEX);
 
-    // 推导输出y的形状: [M, N]
-    // 输出y的形状与输入x相同
     yShape->SetDimNum(2);
-    yShape->SetDim(0, xShape->GetDim(0));  // M维度
-    yShape->SetDim(1, xShape->GetDim(1));  // N维度
-
-    // 推导输出scale的形状: [M]
-    // scale需要为每一行计算一个量化因子，因此维度为M
+    yShape->SetDim(0, xShape->GetDim(0));
+    yShape->SetDim(1, xShape->GetDim(1));
     scaleShape->SetDimNum(1);
-    scaleShape->SetDim(0, xShape->GetDim(0)); // M维度
-
+    scaleShape->SetDim(0, xShape->GetDim(0));
     OP_LOGD(context->GetNodeName(), "End to do InferShape RotateQuant");
     return GRAPH_SUCCESS;
 }
 
-/*=====================================================================
- * 数据类型推导函数
- *=====================================================================*/
-
-/**
- * \brief RotateQuant算子的数据类型推导函数
- *        - 输出y的数据类型由dst_type属性决定（INT4或INT8）
- *        - 输出scale的数据类型固定为DT_FLOAT
- * \param context 数据类型推导上下文
- * \return GRAPH_SUCCESS - 推导成功
- *         GRAPH_FAILED - 推导失败
- */
 static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
@@ -238,39 +137,28 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
 
     OP_LOGD(context, "RotateQuantInferDataType begin");
 
-    // 默认输出数据类型为INT8
     ge::DataType yDtype = ge::DT_INT8;
 
-    // 检查是否指定了dst_type属性
     auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
         const int32_t* pDstDtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_DST_TYPE);
         if (pDstDtype != nullptr) {
-            // 使用属性指定的类型
             int32_t dstDtype = *pDstDtype;
             yDtype = static_cast<ge::DataType>(dstDtype);
 
-            // 验证类型是否合法（仅支持INT4和INT8）
             OP_CHECK_IF(
                 std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
                 OP_LOGE(context, "attr dst_type only support int4, int8"),
                 return ge::GRAPH_FAILED);
         }
     }
-
-    // 设置输出y的数据类型
+    
     context->SetOutputDataType(Y_INDEX, yDtype);
-
-    // 设置输出scale的数据类型（固定为FLOAT，用于存储量化缩放因子）
     context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT);
 
     OP_LOGD(context, "RotateQuantInferDataType end");
     return GRAPH_SUCCESS;
 }
-
-/*=====================================================================
- * 算子形状推导注册
- *=====================================================================*/
 
 IMPL_OP_INFERSHAPE(RotateQuant)
     .InferShape(RotateQuantInferShape)
