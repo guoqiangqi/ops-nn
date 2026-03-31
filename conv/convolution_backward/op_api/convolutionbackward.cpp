@@ -9,6 +9,7 @@
  */
 
 #include "convolutionbackward.h"
+#include "convolution_backward_white_list.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/transpose.h"
 #include "opdev/make_op_executor.h"
@@ -30,7 +31,6 @@ const int64_t DIM_0 = 0;
 const int64_t DIM_1 = 1;
 const int64_t DIM_2 = 2;
 const int64_t DIM_3 = 3;
-const size_t CONV3D_BACKPROP_WHITE_LIST_CASE_SIZE = 26;
 const int64_t N_DIM_NCDHW_INDEX = 0;
 const int64_t C_DIM_NCDHW_INDEX = 1;
 const int64_t D_DIM_NCDHW_INDEX = 2;
