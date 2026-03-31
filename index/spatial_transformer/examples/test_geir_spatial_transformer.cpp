@@ -48,9 +48,9 @@ using std::vector;
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                           \
     auto placeholder##inputIndex = op::Data("placeholder" + inputIndex).set_attr_index(0); \
     TensorDesc placeholder##inputIndex##_desc =                                             \
-        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND, inputDtype);     \
+        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_NCHW, inputDtype);     \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                        \
-    placeholder##inputIndex##_desc.SetFormat(FORMAT_ND);                                    \
+    placeholder##inputIndex##_desc.SetFormat(FORMAT_NCHW);                                    \
     Tensor tensor_placeholder##inputIndex;                                                  \
     ret = GenOnesData(placeholder##inputIndex##_shape,                                      \
         tensor_placeholder##inputIndex,                                                     \
@@ -71,9 +71,9 @@ using std::vector;
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                           \
     auto placeholder##inputIndex = op::Const("placeholder" + inputIndex);                  \
     TensorDesc placeholder##inputIndex##_desc =                                             \
-        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND, inputDtype);     \
+        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_NCHW, inputDtype);     \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                        \
-    placeholder##inputIndex##_desc.SetFormat(FORMAT_ND);                                    \
+    placeholder##inputIndex##_desc.SetFormat(FORMAT_NCHW);                                    \
     Tensor tensor_placeholder##inputIndex;                                                  \
     ret = GenOnesData(placeholder##inputIndex##_shape,                                      \
         tensor_placeholder##inputIndex,                                                     \
@@ -93,7 +93,7 @@ using std::vector;
 
 #define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                        \
     TensorDesc outputName##outputIndex##_desc =                                              \
-        TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype);                          \
+        TensorDesc(ge::Shape(outputShape), FORMAT_NCHW, outputDtype);                          \
     add1.update_output_desc_##outputName(outputName##outputIndex##_desc)
 
 #define LOG_PRINT(message, ...)         \

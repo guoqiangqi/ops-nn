@@ -5,10 +5,10 @@
             "flagPartial": "False",
             "computeCost": "100",
             "flagAsync": "False",
-            "opKernelLib": "AICPUKernel",
+            "opKernelLib": "CUSTAICPUKernel",
             "kernelSo": "libnn_aicpu_kernels.so",
             "functionName": "RunCpuKernel",
-            "userDefined": "False",
+            "userDefined": "True",
             "formatAgnostic": "True"
         },
         "input0": {
