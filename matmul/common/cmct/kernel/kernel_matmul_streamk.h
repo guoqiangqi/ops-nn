@@ -114,6 +114,7 @@ public:
     AscendC::GlobalTensor<float> workspaceGlobal_;
 
     // basic args
+    int64_t b_ = 0;
     int64_t m_ = 0;
     int64_t n_ = 0;
     int64_t k_ = 0;
@@ -159,6 +160,7 @@ public:
         m_ = Get<MNK_M>(problemShape_);
         n_ = Get<MNK_N>(problemShape_);
         k_ = Get<MNK_K>(problemShape_);
+        b_ = Get<MNK_B>(problemShape_);
         usedCoreNum_ = params.schParams.tilingData->usedCoreNum;
         // Init GlobalTensor
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
@@ -183,6 +185,7 @@ public:
         int64_t mTileNum = Get<MNK_M>(bs.GetMNKTileNum());
         int64_t nTileNum = Get<MNK_N>(bs.GetMNKTileNum());
         int64_t skKTileNum = Get<MNK_K>(bs.GetMNKTileNum()); // it only used in sk
+        int64_t batchNum =  Get<MNK_B>(bs.GetMNKTileNum());
         int64_t tileNum = bs.GetTotalTileNum();
 
         if ASCEND_IS_AIC {
@@ -204,7 +207,7 @@ public:
             }
             SetMMLayoutTransform(true); // copy out with nfirst, try to make cube and fixp pairing.
             blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_);
-            int64_t tailSKTotalTileNum = static_cast<int64_t>(((mTileNum * nTileNum) % usedCoreNum_) * skKTileNum);
+            int64_t tailSKTotalTileNum = static_cast<int64_t>(((mTileNum * nTileNum * batchNum) % usedCoreNum_) * skKTileNum);
             for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += usedCoreNum_) {
                 int64_t tmpTileIdx = tileIdx;
                 if (!bs.CheckIsSkScene(0)) { // SK Preload in DP+SK
@@ -242,7 +245,7 @@ public:
         }
 
         if ASCEND_IS_AIV {
-            uint64_t lastLoopTotalCnt = (mTileNum * nTileNum % usedCoreNum_) * skKTileNum;
+            uint64_t lastLoopTotalCnt = (mTileNum * nTileNum * batchNum % usedCoreNum_) * skKTileNum;
             uint64_t curBlockIdxInAiv = AscendC::GetBlockIdx();
             if (curBlockIdxInAiv >= lastLoopTotalCnt * AscendC::GetTaskRation()) {
                 CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIC_SYNC_AIV_FLAG);
