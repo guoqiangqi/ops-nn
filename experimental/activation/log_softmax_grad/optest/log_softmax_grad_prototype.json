@@ -1,0 +1,34 @@
+[
+    {
+        "op": "LogSoftmaxGrad",
+        "input_desc": [
+            {
+                "name": "grad",
+                "param_type": "required",
+                "format": ["ND", "ND", "ND"],
+                "type": ["float", "float16", "bfloat16"]
+            },
+            {
+                "name": "x",
+                "param_type": "required",
+                "format": ["ND", "ND", "ND"],
+                "type": ["float", "float16", "bfloat16"]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "y",
+                "param_type": "required",
+                "format": ["ND", "ND", "ND"],
+                "type": ["float", "float16", "bfloat16"]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "axis",
+                "param_type": "optional",
+                "type": "list_int"
+            }
+        ]
+    }
+]

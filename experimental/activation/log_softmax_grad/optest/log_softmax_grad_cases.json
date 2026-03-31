@@ -1,0 +1,48 @@
+[
+    {
+        "case_name": "Test_001",
+        "op_name": "LogSoftmaxGrad",
+        "case_path": "",
+        "expect_func": "/home/match/logsoftmaxgrad/ops-nn/experimental/activation/log_softmax_grad/optest/golden.py:log_softmax_grad",
+        "input_desc": [
+            {
+                "name": "grad",
+                "format": "ND",
+                "data_type": "float",
+                "param_type": "required",
+                "shape": [4, 8],
+                "data_path": "",
+                "value_range": [-1.0, 1.0]
+            },
+            {
+                "name": "x",
+                "format": "ND",
+                "data_type": "float",
+                "param_type": "required",
+                "shape": [4, 8],
+                "data_path": "",
+                "value_range": [-5.0, 0.0]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "y",
+                "format": "ND",
+                "data_type": "float",
+                "param_type": "required",
+                "shape": [4, 8],
+                "data_path": "",
+                "golden_path": "",
+                "err_threshold": [0.001, 0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "axis",
+                "param_type": "optional",
+                "type": "list_int",
+                "value": [-1]
+            }
+        ]
+    }
+]

@@ -98,8 +98,6 @@ bool VerifyResult(const float* npu_result, const float* cpu_result, size_t size,
     return passed;
 }
 
-#ifdef __CCE_KT_TEST__
-
 class TestLogSoftmaxGrad : public testing::Test {
 protected:
     void SetUp() override {}
@@ -216,5 +214,3 @@ TEST_F(TestLogSoftmaxGrad, OneDimensional)
     uint64_t axisSize = 256;  // Entire tensor as one axis
     RunKernelTest(totalElements, axisSize);
 }
-
-#endif  // __CCE_KT_TEST__

@@ -8,18 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-if ((UT_TEST_ALL OR OP_HOST_UT) AND NOT UT_DONE)
-    set(TEST_CASE_NAME test_log_softmax_grad_host)
-
-    add_executable(${TEST_CASE_NAME}
-        test_log_softmax_grad_host.cpp
-    )
-
-    target_link_libraries(${TEST_CASE_NAME}
-        gtest
-        gtest_main
-        pthread
-    )
-
-    add_test(NAME ${TEST_CASE_NAME} COMMAND ${TEST_CASE_NAME})
+if(UT_TEST_ALL OR OP_HOST_UT)
+    add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

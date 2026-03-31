@@ -8,18 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-if ((UT_TEST_ALL OR OP_API_UT) AND NOT UT_DONE)
-    set(TEST_CASE_NAME test_log_softmax_grad_api)
-
-    add_executable(${TEST_CASE_NAME}
-        test_log_softmax_grad_api.cpp
-    )
-
-    target_link_libraries(${TEST_CASE_NAME}
-        gtest
-        gtest_main
-        pthread
-    )
-
-    add_test(NAME ${TEST_CASE_NAME} COMMAND ${TEST_CASE_NAME})
+file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+if(UT_TEST_ALL OR OP_API_UT)
+    add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
