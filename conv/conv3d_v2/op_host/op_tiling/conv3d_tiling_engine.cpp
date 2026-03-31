@@ -1375,9 +1375,17 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
     numBlocksRes_ = numBlocksResTmp;
 
-    // TODO:这里实现一个优化的分核逻辑，并增加可能劣化约束，且保存数据，在别处更新对应的分核数据
-    // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
+    /**
+     * An optimized core partitioning logic is implemented here to ensure that the dout axis partitioning (doDim) is 
+     * used as fully as possible on the kernel side.
+     * In order to ensure that part of the logic entering this optimized core partitioning does not degrade performance,
+     * the following two constraints are implemented:
+     * ** 1. This logic only updates the inter-core allocation for different axes (such as doDim) and the amount of 
+     *       data that each core needs to process (such as singleCoreDo)
+     * ** 2. Optimized core partitioning is only performed for cases that meet DO_DIM_FILTER_THRESHOLD
+    */
     InitNumBlocksRes(numBlocksResTmp);
+    // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
     NumBlocksRangesFilter(shapeInfo_.dOut, numBlocksRanges_.doRange);
     allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
