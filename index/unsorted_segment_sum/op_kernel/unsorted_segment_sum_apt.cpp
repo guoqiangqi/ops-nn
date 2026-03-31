@@ -28,6 +28,7 @@
 #include "arch35/uss_deterministic_big_innerdim.h"
 
 using namespace AscendC;
+using namespace UnsortedSegmentSum;
 
 #define TEMPLATE_SIMT_TILING_KEY  1000
 #define TEMPLATE_ADD_TILING_KEY  4000
