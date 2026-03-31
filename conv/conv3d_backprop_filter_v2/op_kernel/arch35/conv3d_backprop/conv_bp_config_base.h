@@ -75,6 +75,8 @@ struct ConvType {
 };
 
 struct Conv3ddwConfig {
+    bool isSplitKernelHW = false;
+    bool groupEnlarge = false;
     uint32_t l0cCondition = TPL_STREAM_DFL;
 };
 
@@ -82,6 +84,8 @@ struct Conv3ddwConfig {
 __aicore__ constexpr Conv3ddwConfig GetDefaultConfig()
 {
     return {
+        .isSplitKernelHW = false,
+        .groupEnlarge = false,
         .l0cCondition = TPL_STREAM_DFL,
     };
 }

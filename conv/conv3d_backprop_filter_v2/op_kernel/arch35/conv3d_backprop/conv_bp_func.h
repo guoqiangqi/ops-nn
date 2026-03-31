@@ -474,7 +474,7 @@ struct Compute {
         // 由于N循环可能包含cinhkwk循环和dk循环，因此，self->ctx.baseUseN_的判断条件需改变
         self->ctx.baseUseN_ =
             ((self->ctx.curNL0Idx_ + 1) % self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
-        if (!self->ctx.tiling_->isSplitKernelHW) {
+        if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
             ComputeNormal<Intf>(self, out2L1Params);
         } else {
             ComputeSplitKernelHW<Intf>(self, out2L1Params);
@@ -639,13 +639,13 @@ struct UpdateMNIdx {
         self->ctx.isSplitWo_ = (self->ctx.tiling_->splitWo == self->ctx.tiling_->wo) ? 0 : 1;
         // 当singleShapeBatch大于1时，batchDout循环内移动，L1不驻留数据;当启动splitWo时,L1不能驻留数据
         out2L1Params.isLoad2L1A = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1
-                                    || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
+                                    || self->ctx.isSplitWo_ == 1 || Intf::conv3ddwConfig.isSplitKernelHW;
         out2L1Params.isFreeAL1 = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1
-                                    || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
+                                    || self->ctx.isSplitWo_ == 1 || Intf::conv3ddwConfig.isSplitKernelHW;
         out2L1Params.isLoad2L1B = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1
-                                    || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
+                                    || self->ctx.isSplitWo_ == 1 || Intf::conv3ddwConfig.isSplitKernelHW;
         out2L1Params.isFreeBL1 = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1
-                                    || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
+                                    || self->ctx.isSplitWo_ == 1 || Intf::conv3ddwConfig.isSplitKernelHW;
     
         if (unlikely(self->ctx.isFirstIter_)) {
             self->ctx.curML0Idx_ = 0;
@@ -669,11 +669,11 @@ struct UpdateMNIdx {
             bool isMLastStep = isLastMLoop || self->ctx.tiling_->stepM == 1;
             out2L1Params.isLoad2L1A = true;
             out2L1Params.isFreeAL1 = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1  || self->ctx.isSplitWo_ == 1 ||
-                self->ctx.tiling_->isSplitKernelHW || (self->ctx.tiling_->iterateOrder && isMLastStep) ||                  // OrderN
+                Intf::conv3ddwConfig.isSplitKernelHW || (self->ctx.tiling_->iterateOrder && isMLastStep) ||                  // OrderN
                 (!(self->ctx.tiling_->iterateOrder) && isLastNLoop && isMLastStep);  // OrderM
             out2L1Params.isLoad2L1B = true;
             out2L1Params.isFreeBL1 = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1  || self->ctx.isSplitWo_ == 1 ||
-                self->ctx.tiling_->isSplitKernelHW || (self->ctx.tiling_->iterateOrder && isLastMLoop && isNLastStep) ||    // OrderN
+                Intf::conv3ddwConfig.isSplitKernelHW || (self->ctx.tiling_->iterateOrder && isLastMLoop && isNLastStep) ||    // OrderN
                 (!(self->ctx.tiling_->iterateOrder) && isNLastStep);                  // OrderM
         } else if (likely(self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_N))) {
             if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
@@ -742,7 +742,7 @@ struct Iterate {
     static __aicore__ inline bool call(Intf *self, bool enPartialSum)
     {
         Out2L1ScalarParams out2L1Params;
-        if(!self->template UpdateMNIdx<sync>(out2L1Params)){
+        if (!self->template UpdateMNIdx<sync>(out2L1Params)){
             return false;
         }
         self->template Compute(out2L1Params);
@@ -755,7 +755,7 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-        if (self->ctx.tiling_->group == self->ctx.tiling_->realGroup) {
+        if constexpr (!Intf::conv3ddwConfig.groupEnlarge) {
             while (self->template Iterate<sync>()) {
                 self->template GetTensorC<sync>(output, enAtomic);
             }

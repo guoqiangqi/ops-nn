@@ -335,7 +335,7 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
 
     if (blockTiling_.streamkType == NO_STREAMK_CALC) {
         blockTiling_.coreStreamK = 0;
-        blockTiling_.coreBindDirection = MN_STREAM_K;
+        blockTiling_.coreBindDirection = 0; // test: 复用0号模板，表示只有主轮
     }
 }
 
