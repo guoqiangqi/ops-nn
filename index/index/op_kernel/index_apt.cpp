@@ -90,7 +90,7 @@ using namespace Index;
 // #define TILING_KEY_FULL_LOAD_DIM2_MODE1 221
 // #define DIM2 2
 
-template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, uint32_t IS_PERF, uint32_t IS_SIMD, uint32_t IS_NOCON, uint32_t IS_OVERLENGTH, uint32_t IS_INDEX_INT64>
+template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, uint32_t IS_PERF, uint32_t IS_SIMD, uint32_t IS_NOCON, uint32_t IS_ACCUMULATE>
 __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
                                                 GM_ADDR indices, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling) {
   if (workspace == nullptr) {
@@ -109,284 +109,103 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
     IndexSimd<DTYPE_INDICES> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, &tilingData);
     op.Process();
-  }
-  else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
+  } else if constexpr (FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int8_t, IndexAssign<int8_t, uint32_t>, DTYPE_INDICES, uint32_t> op;
+    KernelIndexNoContiguous<DTYPE_X, IndexAssign<DTYPE_X, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
+  // } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguous<int8_t, IndexAssign<int8_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
+  //   op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+  //   op.Process();
+  // } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguous<half, IndexAssign<half, uint64_t>, DTYPE_INDICES, uint64_t> op;
+  //   op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+  //   op.Process();
+  // } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguous<float, IndexAssign<float, uint64_t>, DTYPE_INDICES, uint64_t> op;
+  //   op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+  //   op.Process();
+  // } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguous<int64_t, IndexAssign<int64_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
+  //   op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+  //   op.Process();
+  // } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguous<int4, IndexAssign<int4, uint64_t>, DTYPE_INDICES, uint64_t> op;
+  //   op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+  //   op.Process();
+  } else if constexpr (FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<half, IndexAssign<half, uint32_t>, DTYPE_INDICES, uint32_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<float, IndexAssign<float, uint32_t>, DTYPE_INDICES, uint32_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int64_t, IndexAssign<int64_t, uint32_t>, DTYPE_INDICES, uint32_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  }  else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int4, IndexAssign<int4, uint32_t>, DTYPE_INDICES, uint32_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int8_t, IndexAssign<int8_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<half, IndexAssign<half, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<float, IndexAssign<float, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int64_t, IndexAssign<int64_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int4, IndexAssign<int4, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int8_t, IndexAssign<int8_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<half, IndexAssign<half, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<float, IndexAssign<float, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int64_t, IndexAssign<int64_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  }  else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int4, IndexAssign<int4, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int8_t, IndexAssign<int8_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<half, IndexAssign<half, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<float, IndexAssign<float, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);  
-    KernelIndexNoContiguous<int64_t, IndexAssign<int64_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguous<int4, IndexAssign<int4, uint64_t>, DTYPE_INDICES, uint64_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint32_t> op(tPipe);
+    KernelIndexNoContiguousPerf<DTYPE_X, DTYPE_INDICES, uint64_t> op(tPipe);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint32_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint32_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint32_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  }  else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint32_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 1) {
-    GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe);
-    op.Init(output, inputX, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-    KernelIndex<int8_t, IndexAssign<int8_t, uint32_t>, DTYPE_INDICES, uint32_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-    KernelIndex<half, IndexAssign<half, uint32_t>, DTYPE_INDICES, uint32_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-    KernelIndex<float, IndexAssign<float, uint32_t>, DTYPE_INDICES, uint32_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-    KernelIndex<int64_t, IndexAssign<int64_t, uint32_t>, DTYPE_INDICES, uint32_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-    KernelIndex<int4, IndexAssign<int4, uint32_t>, DTYPE_INDICES, uint32_t> op;
-    op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-    op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
+  // } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe);
+  //   op.Init(output, inputX, indices, tilingData);
+  //   op.Process();
+  // } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe);
+  //   op.Init(output, inputX, indices, tilingData);
+  //   op.Process();
+  // } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe);
+  //   op.Init(output, inputX, indices, tilingData);
+  //   op.Process();
+  // } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe);
+  //   op.Init(output, inputX, indices, tilingData);
+  //   op.Process();
+  // } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 1 && IS_PERF == 1) {
+  //   GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+  //   KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe);
+  //   op.Init(output, inputX, indices, tilingData);
+  //   op.Process();
+  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
     KernelIndex<int8_t, IndexAssign<int8_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
+  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
     KernelIndex<half, IndexAssign<half, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
+  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
     KernelIndex<float, IndexAssign<float, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
+  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
     KernelIndex<int64_t, IndexAssign<int64_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
+  } else if constexpr (X_DTYPE == TPL_B128 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
     KernelIndex<int4, IndexAssign<int4, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    Process<int8_t, DTYPE_INDICES, uint32_t>(
-        (__gm__ int8_t*)output, (__gm__ int8_t*)inputX, indices,
-        (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    Process<half, DTYPE_INDICES, uint32_t>(
-        (__gm__ half*)output, (__gm__ half*)inputX, indices, (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    Process<float, DTYPE_INDICES, uint32_t>(
-        (__gm__ float*)output, (__gm__ float*)inputX, indices,
-        (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && IS_OVERLENGTH == 0 && IS_INDEX_INT64 == 0) {
-    Process<int64_t, DTYPE_INDICES, uint32_t>(
-        (__gm__ int64_t*)output, (__gm__ int64_t*)inputX, indices,
-        (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
+  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1) {
     Process<int8_t, DTYPE_INDICES, uint64_t>(
         (__gm__ int8_t*)output, (__gm__ int8_t*)inputX, indices,
         (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
+  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1) {
     Process<half, DTYPE_INDICES, uint64_t>(
         (__gm__ half*)output, (__gm__ half*)inputX, indices, (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
+  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1) {
     Process<float, DTYPE_INDICES, uint64_t>(
         (__gm__ float*)output, (__gm__ float*)inputX, indices,
         (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && IS_OVERLENGTH == 1 && IS_INDEX_INT64 == 0) {
+  } else if constexpr (X_DTYPE == TPL_B64 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1) {
     Process<int64_t, DTYPE_INDICES, uint64_t>(
         (__gm__ int64_t*)output, (__gm__ int64_t*)inputX, indices,
         (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
