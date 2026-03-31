@@ -15,10 +15,10 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_v2_simd_tiling.h"
-#include "index_put_v2_tiling_data.h"
-#include "index_put_v2_tiling_key.h"
+#include "../../op_kernel/arch35/index_put_v2_tiling_key.h"
 
 using namespace AscendC; 
+using namespace IndexPutV2;
 
 namespace optiling {
 
@@ -44,7 +44,7 @@ constexpr uint64_t DTYPE_FP32 = 5;
 constexpr uint64_t DTYPE_INT64 = 8;
 constexpr uint64_t DTYPE_BOOL = 11;
 static std::map<ge::DataType, uint64_t> typeMap =  {{ge::DT_INT64, DTYPE_INT64}, {ge::DT_INT32, DTYPE_INT32}, 
-                                            {ge::DT_FLOAT, DTYPE_F32}, {ge::DT_FLOAT16, DTYPE_F16}, 
+                                            {ge::DT_FLOAT, DTYPE_FP32}, {ge::DT_FLOAT16, DTYPE_FP16}, 
                                             {ge::DT_BF16, DTYPE_BF16}, {ge::DT_INT8, DTYPE_INT8},
                                             {ge::DT_BOOL, DTYPE_BOOL}, {ge::DT_UINT8, DTYPE_UINT8}};
 
@@ -67,7 +67,7 @@ bool IndexPutV2SimdTiling::IsCapable()
 
 bool IndexPutV2SimdTiling::IsContinuous()
 {
-    size_t firstZeroPos = indexedSizesNum_;
+    int64_t firstZeroPos = indexedSizesNum_;
     // 找到第一个0值对应的位置
     for (int64_t i = 0; i < indexedSizesNum_; i++) {
         if (indexedSizes_[i] == 0) {
@@ -133,7 +133,7 @@ ge::graphStatus IndexPutV2SimdTiling::GetPlatformInfo()
     OP_CHECK_IF(
         (totalCoreNum_ <= 0 || ubSize_ <= 0),
         OP_LOGE(
-            context_, "coreNum and ubSize should not be smaller than 0, but got coreNum [%ld] and ubSize [%ld]",
+            context_, "coreNum and ubSize should not be smaller than 0, but got coreNum [%llu] and ubSize [%llu]",
             totalCoreNum_, ubSize_),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -228,28 +228,28 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
 
     // int64_t inputShapes[MAX_DIM] = {0, 0, 0, 0, 0, 0, 0, 0};
     // int64_t indexedStrides[MAX_DIM] = {0, 0, 0, 0, 0, 0, 0, 0};
-    for (int i = 0; i < MAX_DIM; i++) {
+    for (size_t i = 0; i < MAX_DIM; i++) {
         tilingData_->inputShapes[i] = inputShapes_[i];
         tilingData_->indexedStrides[i] = indexedStrides_[i];
     }
-    tilingData_->inputLength = inputLength;
-    tilingData_->valueLength = valueLength;
-    tilingData_->inputDimNum = inputDimNum;
-    tilingData_->indexedSizesNum = indexedSizesNum;
-    tilingData_->indexedDimNum = indexedDimNum;
-    tilingData_->nonIndexedDimNum = nonIndexedDimNum;   
+    tilingData_->inputLength = inputLength_;
+    tilingData_->valueLength = valueLength_;
+    tilingData_->inputDimNum = inputDimNum_;
+    tilingData_->indexedSizesNum = indexedSizesNum_;
+    tilingData_->indexedDimNum = indexedDimNum_;
+    tilingData_->nonIndexedDimNum = nonIndexedDimNum_;   
     tilingData_->accumulateMode = static_cast<int64_t>(accumulateMode_);
-    tilingData_->indexedLength = indexedLength;
-    tilingData_->nonIndexedLength = nonIndexedLength;
-    tilingData_->normalCoreRowsNum = normalCoreRowsNum;
-    tilingData_->normalCoreColsNum = normalCoreColsNum;
-    tilingData_->tailCoreRowsNum = tailCoreRowsNum;
-    tilingData_->tailCoreColsNum = tailCoreColsNum;
-    tilingData_->blockNumInRow = blockNumInRow;
-    tilingData_->blockNumInCol = blockNumInCol;
-    tilingData_->rowsFactor = rowsFactor;
-    tilingData_->colsFactor = colsFactor;
-    tilingData_->coreNum = needCoreNum;
+    tilingData_->indexedLength = indexedLength_;
+    tilingData_->nonIndexedLength = nonIndexedLength_;
+    tilingData_->normalCoreRowsNum = normalCoreRowsNum_;
+    tilingData_->normalCoreColsNum = normalCoreColsNum_;
+    tilingData_->tailCoreRowsNum = tailCoreRowsNum_;
+    tilingData_->tailCoreColsNum = tailCoreColsNum_;
+    tilingData_->blockNumInRow = blockNumInRow_;
+    tilingData_->blockNumInCol = blockNumInCol_;
+    tilingData_->rowsFactor = rowsFactor_;
+    tilingData_->colsFactor = colsFactor_;
+    tilingData_->coreNum = needCoreNum_;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -263,11 +263,11 @@ void IndexPutV2SimdTiling::GenIndexSimdTilingKey() {
     }
     isSimd = 1;
     isAccumulate = accumulateMode_;
-    return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate);
+    return;
 }
 
 uint64_t IndexPutV2SimdTiling::GetTilingKey() const {
-    return tilingKey_;
+    return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate);
 }
 
 std::set<int64_t> IndexListFactors(int64_t usedCoreNum)
@@ -385,7 +385,7 @@ ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
     tilingData_ = context_->GetTilingData<IndexPutV2SimdTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
     OP_CHECK_IF(
-    memset_s(tilingData_, sizeof(IndexSimtTilingData), 0, sizeof(IndexSimtTilingData)) != EOK,
+    memset_s(tilingData_, sizeof(IndexPutV2SimdTilingData), 0, sizeof(IndexPutV2SimdTilingData)) != EOK,
     OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
 
     DoUBTiling();

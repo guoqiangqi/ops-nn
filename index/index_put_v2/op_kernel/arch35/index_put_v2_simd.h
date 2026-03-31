@@ -20,6 +20,8 @@
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "kernel_operator_list_tensor_intf.h"
+#include "index_put_v2_tiling_data.h"
+#include "../../index/arch35/index_tiling_data.h"
 
 namespace IndexPutV2 {
 using namespace AscendC;
@@ -56,6 +58,13 @@ private:
     TBuf<QuePosition::VECCALC> indexedStridesBuf_;
 
     IndexPutV2SimdTilingData tilingData_;
+
+    using InnerRegType = typename std::conditional<
+        IsSameType<TX, int64_t>::value,
+        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
+        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
+    using selRegTypeBool = typename std::conditional<IsSameType<TX, bool>::value, int8_t, TX>::type;
+    using selRegTypeUint8 = typename std::conditional<IsSameType<TX, uint8_t>::value, int8_t, TX>::type;
 
     uint32_t needCoreNum_ = 0;
     uint32_t blockIdx_ = 0;

@@ -217,7 +217,7 @@ ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
         auto* accumuMode = attrs->GetAttrPointer<bool>(0);
         if (*accumuMode) {
             tilingData_->accumulateMode = 1;
-            isAccumulate_ = true;
+            isAccumulate = true;
             OP_LOGD("IndexPutV2", "accumulate mode enabled.");
         } else {
             accumulateMode_ = false;
