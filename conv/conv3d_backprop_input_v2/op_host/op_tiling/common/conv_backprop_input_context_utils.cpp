@@ -486,6 +486,12 @@ static bool UpdateDtypeParams(const gert::TilingContext *context, Conv3dBpInputV
     otherParams.a_dtype = context->GetInputDesc(FILTER_INDEX)->GetDataType();
     otherParams.b_dtype = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType();
     otherParams.c_dtype = context->GetOutputDesc(Y_INDEX)->GetDataType();
+    if (otherParams.c_dtype == ge::DT_BF16) {
+        OP_LOGD(op_name, "################### Change output dtype ##################");
+        otherParams.a_dtype = ge::DT_FLOAT16;
+        otherParams.b_dtype = ge::DT_FLOAT16;
+        otherParams.c_dtype = ge::DT_FLOAT;
+    }
   } else {
     // Conv3dBackpropInput, index of out_backprop is 2, index of filter is 1
     otherParams.a_dtype = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType();
