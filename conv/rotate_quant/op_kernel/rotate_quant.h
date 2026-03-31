@@ -345,7 +345,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AicProcess()
         return;
     }
     for (int32_t i = 0; i < loopM_; i += stepLoop_) {
-        if ((i % 90 == stepLoop_)) {
+        if ((i % (15 * stepLoop_) == stepLoop_) && (i != stepLoop_)) {
             CrossCoreWaitFlag(SYNC_V2C_0);
         }
         int32_t blockStart = i * singleLoopRows;
@@ -522,7 +522,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AivProcess()
             CopyOut_V0(currIdx, ubRows, ubNums, event_mte3_v, offsetLoop, offsetScale);
             //printf("Ly debug finish, idx_:%d, coreIdx_:%d, loopM_:%d, ubRows:%d\n", idx, coreIdx_, loopM_, ubRows);
         }
-        if ((idx % 90 == 0)) {
+        if ((idx % (15 * stepLoop_) == 0) && (idx != 0)) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(SYNC_V2C_0);
         }
     }
