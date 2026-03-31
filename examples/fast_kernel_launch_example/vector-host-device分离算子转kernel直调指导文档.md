@@ -1,4 +1,4 @@
-# Ascend C 算子从分离架构迁移到kernel直调指南
+# Ascend C 算子从分离架构转kernel直调指南
 
 ## 1. 概述
 
@@ -52,7 +52,7 @@ fast_kernel_launch_example/csrc/dequant_swiglu_quant/ascend910b/
 ├── dequant_swiglu_quant.cpp                 # 统一入口（Schema + Meta + Kernel + NPU实现）
 ├── dequant_swiglu_quant.h                   # PyTorch 工具函数（类型校验、设备检查等）
 ├── dequant_swiglu_quant_tiling.h            # Tiling 类（GE-free 版本）
-└── op_kernel/                               # Kernel 侧代码（基本不变）
+└── op_kernel/                               # Kernel 侧代码（如果.h文件过多可以放在op_kernel目录下，如果文件少可以不需要op_kernel目录）
     ├── dequant_swiglu_quant_tilingdata.h    # TilingData struct
     ├── dequant_swiglu_quant_static_base.h   # Kernel 基类
     └── dequant_swiglu_quant_static_bf16.h   # Kernel 特化
@@ -170,9 +170,9 @@ protected:
 | `context_->SetTilingKey(key)` | 函数返回值 `tilingKey` |
 | `context_->SetBlockDim(dim)` | 函数返回值 `blockDim` |
 | `tilingData_.set_xxx(val)` | `tilingData_->xxx = val` |
-| `OP_LOGE(context_, ...)` | `std::cout << "ERROR ..." << std::endl` |
-| `OP_LOGI(context_, ...)` | `std::cout << "INFO ..." << std::endl` |
-| `OP_CHECK_IF(cond, OP_LOGE(...), return false)` | `if (cond) { std::cout << "ERROR" << std::endl; return false; }` |
+| `OP_LOGE(context_, ...)` | `OP_LOGE("算子名", ...)` |
+| `OP_LOGI(context_, ...)` | `OP_LOGI("算子名", ...)` |
+| `OP_LOGD(context_, ...)` | `OP_LOGD("算子名", ...)` |
 
 ### 3.3 TilingData 结构改造
 
