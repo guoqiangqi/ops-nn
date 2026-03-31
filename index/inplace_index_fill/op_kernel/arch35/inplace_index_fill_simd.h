@@ -176,11 +176,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::ProcessNonSplitQ(
 template <typename X_T, typename INDICES_T>
 __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
 {
-     if (tilingData_.preDimProduct == 0 || tilingData_.dimSize == 0 || tilingData_.postDimProduct == 0) {
-        return;
-    }
-
-    if (blockIdx_ >= tilingData_.usedCoreNum) {
+    if (blockIdx_ > tilingData_.usedCoreNum) {
         return;
     }
     if (blockIdx_ < tilingData_.tailBlockData) {

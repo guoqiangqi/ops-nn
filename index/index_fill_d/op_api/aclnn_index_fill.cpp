@@ -31,6 +31,7 @@
 #include "opdev/op_log.h"
 #include "opdev/framework_op.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -96,7 +97,7 @@ static bool CheckIndexDtypeValid(const aclTensor* index)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || socVersion == SocVersion::ASCEND950) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_INDEX_SUPPORT_LIST, return true);
+        OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_INDEX_SUPPORT_LIST, return false);
     }
     return true;
 }
@@ -141,7 +142,7 @@ static bool NeedTranspose(const aclTensor* self, int64_t dim)
 
     if (self->GetDataType() == op::DataType::DT_INT64 || self->GetDataType() == op::DataType::DT_BOOL) {
         auto selfDimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
-        dim = dim > 0 ? dim : dim + selfDimNum;
+        dim >= 0 ? dim : dim + selfDimNum;
         if (dim == selfDimNum - 1) {
             return true;
         }
@@ -177,6 +178,12 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    if(self->IsEmpty() || index->IsEmpty()){
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
 
     if (index->Size() == 0) {
         auto viewCopyResult = l0op::ViewCopy(self, out, uniqueExecutor.get());
@@ -219,10 +226,7 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(
     }
 
     const aclTensor* indexFillOut = nullptr;
-    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isArch3510 = npuArch == NpuArch::DAV_3510;
-    if (isInplace && isArch3510) {
-        // InplaceIndexFill仅支持ascend950，非950芯片回退到IndexFill
+    if (isInplace && Ops::NN::AclnnUtil::IsRegbase()) {
         indexFillOut = l0op::InplaceIndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
         CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {

@@ -80,10 +80,6 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process
     COM_T preDimProduct = tilingData_->preDimProduct;
     COM_T postDimProduct = tilingData_->postDimProduct;
     COM_T dimSize = tilingData_->dimSize;
-    if (preDimProduct == 0 || dimSize == 0 || postDimProduct == 0) {
-        return;
-    }
-
     uint32_t curThreadNum = tilingData_->threadNum;
     COM_T indicesNum = tilingData_->indicesNum;
     COM_T perBlockData = tilingData_->perBlockData;

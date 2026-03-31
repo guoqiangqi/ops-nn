@@ -35,6 +35,15 @@ inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, co
 }
 ge::graphStatus InplaceIndexFillTilingBase::CheckDataType()
 {
+
+    auto inputXShape_ = context_->GetInputShape(INPUT_X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputXShape_);
+    int64_t xShapeSize = inputXShape_->GetStorageShape().GetShapeSize();
+    OP_CHECK_IF(xShapeSize <= 0, OP_LOGE(context_->GetNodeName(), "input x shape size %ld is less than or equal to zero", xShapeSize), return ge::GRAPH_FAILED);
+    auto indicesShape_ = context_->GetInputShape(INPUT_INDICES_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesShape_);
+    int64_t indicesShapeSize = indicesShape_->GetStorageShape().GetShapeSize();
+    OP_CHECK_IF(indicesShapeSize <= 0, OP_LOGE(context_->GetNodeName(), "indices shape size %ld is less than or equal to zero", indicesShapeSize), return ge::GRAPH_FAILED);
     // 校验x的dtype是否满足
     auto inputXDesc = context_->GetInputDesc(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputXDesc);
@@ -44,7 +53,8 @@ ge::graphStatus InplaceIndexFillTilingBase::CheckDataType()
         OP_LOGE(
             context_->GetNodeName(),
             "The dtype only support float32, float16, bfloat16, \
-                int32, int64, bool, int8, uint8, int16, double. please check."),
+                int32, int64, bool, int8, uint8, int16, double, but got [%s], please check.",
+                Ops::Base::ToString(xDType).c_str()),
         return ge::GRAPH_FAILED);
     // 校验x和y的dtype是否相同
     auto outputDesc = context_->GetOutputDesc(OUTPUT_X_IDX);
