@@ -16,27 +16,70 @@
 #include "../index/arch35/index.h"
 #include "../index/arch35/index_no_continuous.h"
 #include "arch35/index_put_v2_simd.h"
+#include "arch35/index_put_v2_tiling_key.h"
+#include "arch35/index_put_v2_tiling_data.h"
 
 using namespace Index;
 using namespace IndexPutV2;
 
-extern "C" __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes,
+template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, uint32_t IS_PERF, uint32_t IS_SIMD, uint32_t IS_NOCON, uint32_t IS_ACCUMULATE>
+__global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes,
                                                    GM_ADDR indexedStrides, GM_ADDR indices, GM_ADDR output,
                                                    GM_ADDR workspace, GM_ADDR tiling) {
-    // if (workspace == nullptr) {
-    //     return;
-    // }
-    // SetSysWorkspace(workspace);
-    // GM_ADDR userWS = GetUserWorkspace(workspace);
-    // if (userWS == nullptr) {
-    //     return;
-    // }
+    if (workspace == nullptr) {
+        return;
+    }
+    SetSysWorkspace(workspace);
+    GM_ADDR userWS = GetUserWorkspace(workspace);
+    if (userWS == nullptr) {
+        return;
+    }
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    if constexpr (IS_SIMD == 1 && IS_ACCUMULATE == 0) {
+        GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
+        IndexPutV2Simd<DTYPE_X, DTYPE_INDICES, false> op;
+        op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
+        op.Process();
+    } else if constexpr (IS_SIMD == 1 && IS_ACCUMULATE == 1) {
+        GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
+        IndexPutV2Simd<DTYPE_X, DTYPE_INDICES, true> op;
+        op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
+        op.Process();
+    } else if constexpr (IS_NOCON == 1 && IS_SIMD == 0 && IS_ACCUMULATE == 0) {
+        GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+        KernelIndexNoContiguous<DTYPE_X, IndexPutAssign<DTYPE_X>, DTYPE_INDICES, uint64_t> op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+        op.Process(); 
+    } else if constexpr (IS_NOCON == 1 && IS_SIMD == 0 && IS_ACCUMULATE == 1) {
+        GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+        KernelIndexNoContiguous<DTYPE_X, IndexPutAdd<DTYPE_X>, DTYPE_INDICES, uint64_t> op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+        op.Process(); 
+    } else if constexpr (IS_NOCON == 0 && IS_SIMD == 0 && IS_ACCUMULATE == 0) {
+        GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
+        KernelIndex<DTYPE_X, IndexPutAssign<DTYPE_X>, DTYPE_INDICES, uint64_t> op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+        op.Process();
+    } else if constexpr (IS_NOCON == 0 && IS_SIMD == 0 && IS_ACCUMULATE == 1) {
+        GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
+        KernelIndex<DTYPE_X, IndexPutAdd<DTYPE_X>, DTYPE_INDICES, uint64_t> op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+        op.Process();
+    }
 
-    // if (TILING_KEY_IS(4001)) {
-    //     GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-    //     IndexPutV2Simd<int8_t, int32_t, true> op;
-    //     op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
-    //     op.Process();
+
+
+
+        //     } else if (TILING_KEY_IS(112)) {
+    //         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
+    //         KernelIndex<int64_t, IndexPutAssign<int64_t>, int64_t, uint32_t> op;
+    //         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+    //         op.Process();
+
+    //     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+    // KernelIndexNoContiguous<half, IndexPutAdd<half>, int32_t, uint32_t> op;
+    // op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+    // op.Process(); 
     // } else if (TILING_KEY_IS(4002)) {
     //     GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
     //     IndexPutV2Simd<half, int32_t, true> op;

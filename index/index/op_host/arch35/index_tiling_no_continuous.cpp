@@ -60,17 +60,19 @@ static constexpr int64_t INDEXPUT_VALUE_IDX = 1;
 static constexpr int64_t INDEXPUT_INDEXSIZE_IDX = 2;
 static constexpr int64_t INDEXPUT_INDEX_IDX = 4;
 
-constexpr uint64_t DTYPE_BOOL = 11;
+
+constexpr uint64_t DTYPE_UINT8 = 0;
 constexpr uint64_t DTYPE_INT8 = 1;
-constexpr uint64_t DTYPE_F16 = 2;
+constexpr uint64_t DTYPE_FP16 = 2;
 constexpr uint64_t DTYPE_BF16 = 3;
 constexpr uint64_t DTYPE_INT32 = 4;
-constexpr uint64_t DTYPE_F32 = 5;
+constexpr uint64_t DTYPE_FP32 = 5;
 constexpr uint64_t DTYPE_INT64 = 8;
-constexpr uint64_t DTYPE_UINT8 = 0;
+constexpr uint64_t DTYPE_BOOL = 11;
+
 
 std::map<ge::DataType, uint64_t> typeMap =  {{ge::DT_INT64, DTYPE_INT64}, {ge::DT_INT32, DTYPE_INT32}, 
-                                            {ge::DT_FLOAT, DTYPE_F32}, {ge::DT_FLOAT16, DTYPE_F16}, 
+                                            {ge::DT_FLOAT, DTYPE_FP32}, {ge::DT_FLOAT16, DTYPE_FP16}, 
                                             {ge::DT_BF16, DTYPE_BF16}, {ge::DT_INT8, DTYPE_INT8},
                                             {ge::DT_BOOL, DTYPE_BOOL}, {ge::DT_UINT8, DTYPE_UINT8}};
 

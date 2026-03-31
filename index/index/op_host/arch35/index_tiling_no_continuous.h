@@ -162,7 +162,6 @@ private:
     uint32_t fullLoadMode = 0;
     uint32_t isPerf = 0;
     uint32_t isSimd = 0;
-    uint32_t isSimt = 0;
     uint32_t isNoCon = 0;
     uint32_t isAccumulate = 0;
     // uint32_t isOverlength = 0;
