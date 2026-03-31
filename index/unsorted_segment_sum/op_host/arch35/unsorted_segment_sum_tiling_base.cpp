@@ -96,6 +96,37 @@ uint32_t UnsortedSegmentSumBaseTiling::GetSortTmpSize(ge::DataType dataType, uin
     return maxValue;
 }
 
+ge::graphStatus UnsortedSegmentSumBaseTiling::GetCastType()
+{
+    indicesCastDtype_ = idType_;
+
+    if (idType_ == ge::DT_INT32) {
+        if (outputOuterDim_ < UINT8_MAX) {
+            indicesCastMode_ = CAST_INT32_2_UINT8;          // int32 Cast uint8
+            indicesCastDtype_ = ge::DT_UINT8;
+        } else if (outputOuterDim_ < INT16_MAX) {
+            indicesCastMode_ = CAST_INT32_2_INT16;          // int32 Cast int16
+            indicesCastDtype_ = ge::DT_INT16;
+        }
+    } else {
+        if (outputOuterDim_ < UINT8_MAX) {
+            indicesCastMode_ = CAST_INT64_2_UINT8;          // int64 Cast uint8
+            indicesCastDtype_ = ge::DT_UINT8;
+        } else if (outputOuterDim_ < INT16_MAX) {
+            indicesCastMode_ = CAST_INT64_2_INT16;          // int64 Cast int16
+            indicesCastDtype_ = ge::DT_INT16;
+        } else if (outputOuterDim_ < INT32_MAX) {
+            indicesCastMode_ = CAST_INT64_2_INT32;          // int64 Cast int32
+            indicesCastDtype_ = ge::DT_INT32;
+        }
+    }
+
+    if (indicesCastMode_ != 0) {
+        indicesCastDtypeSize_ = ge::GetSizeByDataType(indicesCastDtype_);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus UnsortedSegmentSumBaseTiling::CheckInputDtype()
 {
     auto dataDtypePtr = context_->GetInputDesc(INPUT_DATA_INDEX);
