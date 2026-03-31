@@ -16,9 +16,9 @@
 
 /*!
  * \file test_aclnn_softmax_grad.cpp
- * \brief aclnnSoftmaxGrad 调用示例
+ * \brief aclnnSoftmaxBackward 调用示例
  *
- * 本示例展示如何使用aclnnSoftmaxGrad算子计算Softmax的反向传播梯度
+ * 本示例展示如何使用aclnnSoftmaxBackward算子计算Softmax的反向传播梯度
  *
  * 编译命令:
  * g++ -std=c++17 -o test_aclnn_softmax_grad test_aclnn_softmax_grad.cpp \
@@ -37,7 +37,8 @@
 #include <cmath>
 #include <cstring>
 #include "acl/acl.h"
-#include "aclnn_softmax_grad.h"
+#include "aclnn_softmax_backward.h"
+#include "aclnn/opdev/op_errno.h"
 
 #define CHECK_ACL(x) do { \
     aclError ret = (x); \
@@ -49,7 +50,7 @@
 
 #define CHECK_ACLNN(x) do { \
     aclnnStatus ret = (x); \
-    if (ret != ACL_SUCCESS) { \
+    if (ret != ACLNN_SUCCESS) { \
         std::cerr << "ACLNN Error: " << ret << " at " << __FILE__ << ":" << __LINE__ << std::endl; \
         return -1; \
     } \
@@ -83,7 +84,7 @@ void softmax_grad_cpu_ref(const float* grad_softmax, const float* softmax,
 
 int main() {
     std::cout << "========================================" << std::endl;
-    std::cout << "aclnnSoftmaxGrad 调用示例" << std::endl;
+    std::cout << "aclnnSoftmaxBackward 调用示例" << std::endl;
     std::cout << "========================================" << std::endl;
 
     // 1. 初始化ACL
@@ -147,11 +148,15 @@ int main() {
                                                shape.data(), shape.size(), grad_x_dev);
 
     // 7. 获取workspace大小
+    // API: aclnnSoftmaxBackwardGetWorkspaceSize(gradOutput, output, dim, out, workspaceSize, executor)
+    // gradOutput: 上游梯度
+    // output: softmax前向输出
+    // dim: 归约轴 (-1表示最后一维)
     uint64_t workspace_size = 0;
     aclOpExecutor* executor = nullptr;
-    CHECK_ACLNN(aclnnSoftmaxGradGetWorkspaceSize(softmax_tensor, grad_softmax_tensor,
-                                                 nullptr, grad_x_tensor,
-                                                 &workspace_size, &executor));
+    CHECK_ACLNN(aclnnSoftmaxBackwardGetWorkspaceSize(grad_softmax_tensor, softmax_tensor,
+                                                     -1, grad_x_tensor,
+                                                     &workspace_size, &executor));
 
     // 8. 分配workspace
     void* workspace = nullptr;
@@ -160,8 +165,8 @@ int main() {
     }
 
     // 9. 执行算子
-    std::cout << "\n执行aclnnSoftmaxGrad..." << std::endl;
-    CHECK_ACLNN(aclnnSoftmaxGrad(workspace, workspace_size, executor, stream));
+    std::cout << "\n执行aclnnSoftmaxBackward..." << std::endl;
+    CHECK_ACLNN(aclnnSoftmaxBackward(workspace, workspace_size, executor, stream));
     CHECK_ACL(aclrtSynchronizeStream(stream));
     std::cout << "执行完成!" << std::endl;
 
@@ -180,6 +185,7 @@ int main() {
     std::cout << "========================================" << std::endl;
     std::cout << "Shape: [4, 8]" << std::endl;
     std::cout << "数据类型: float32" << std::endl;
+    std::cout << "Axis: -1 (最后一维)" << std::endl;
     std::cout << "最大绝对误差: " << max_diff << std::endl;
     std::cout << "精度标准: 1e-4" << std::endl;
     std::cout << "验证结果: " << (max_diff < 1e-4 ? "PASS" : "FAIL") << std::endl;
