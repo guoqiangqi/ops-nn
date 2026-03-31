@@ -188,7 +188,7 @@ public:
         regbaseCfg.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "layer_norm_v4_apt");
+            .ExtendCfgInfo("opFile.value", "layer_norm_v4");
         this->AICore().AddConfig("ascend950", regbaseCfg);
         this->AICore().AddConfig("mc62cm12a", regbaseCfg);
 

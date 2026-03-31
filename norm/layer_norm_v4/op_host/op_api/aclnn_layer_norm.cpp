@@ -59,9 +59,14 @@ static const std::initializer_list<DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    OP_LOGI("LayerNorm", "GetDtypeSupportList: curArch = %d, IsRegbase = %d", 
+             static_cast<int>(curArch), Ops::NN::AclnnUtil::IsRegbase(curArch));
+    
     if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        OP_LOGI("LayerNorm", "Using ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST");
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
+        OP_LOGI("LayerNorm", "Using ASCEND910_DTYPE_DTYPE_SUPPORT_LIST");
         return ASCEND910_DTYPE_DTYPE_SUPPORT_LIST;
     }
 }
