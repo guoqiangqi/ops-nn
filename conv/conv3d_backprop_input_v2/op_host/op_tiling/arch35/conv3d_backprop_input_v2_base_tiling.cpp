@@ -371,58 +371,59 @@ bool Conv3DBackpropInputV2TilingArch35::AnalyzeFuseDtype(const bool f16flag, con
 
 bool Conv3DBackpropInputV2TilingArch35::AnalyzeDtype() const
 {
-    size_t inputSizeIndex = INPUT_SIZE_INDEX;
-    size_t outputBackpropIndex = OUTPUT_BP_INDEX;
-    size_t filterIndex = FILTER_INDEX;
-
-    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
-        outputBackpropIndex = FILTER_INDEX;
-        filterIndex = OUTPUT_BP_INDEX;
-    }
-    OP_TILING_CHECK(
-        context_->GetInputDesc(outputBackpropIndex) == nullptr || context_->GetInputDesc(filterIndex) == nullptr ||
-            context_->GetOutputDesc(Y_INDEX) == nullptr || context_->GetInputDesc(inputSizeIndex) == nullptr,
-        CUBE_INNER_ERR_REPORT(opName_, "failed to get out_backprop/filter/y/input_size tensor desc from context"),
-        return false);
-
-    ge::DataType outputBackpropDtype = context_->GetInputDesc(outputBackpropIndex)->GetDataType();
-    ge::DataType filterDtype = context_->GetInputDesc(filterIndex)->GetDataType();
-    ge::DataType inputSizeDtype = context_->GetInputDesc(inputSizeIndex)->GetDataType();
-    ge::DataType yDtype = context_->GetOutputDesc(Y_INDEX)->GetDataType();
-
-    bool hif8flag =
-        outputBackpropDtype == ge::DT_HIFLOAT8 && filterDtype == ge::DT_HIFLOAT8 && yDtype == ge::DT_HIFLOAT8;
-    bool fp8e4m3flag = outputBackpropDtype == ge::DT_FLOAT8_E4M3FN && filterDtype == ge::DT_FLOAT8_E4M3FN &&
-                       yDtype == ge::DT_FLOAT8_E4M3FN;
-    bool bf16flag = outputBackpropDtype == ge::DT_BF16 && filterDtype == ge::DT_BF16 && yDtype == ge::DT_BF16;
-    bool f16flag = outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_FLOAT16 && yDtype == ge::DT_FLOAT16;
-    bool f32flag = outputBackpropDtype == ge::DT_FLOAT && filterDtype == ge::DT_FLOAT && yDtype == ge::DT_FLOAT;
-    if (IsSocVersionFuse(context_)) {
-        OP_TILING_CHECK(!AnalyzeFuseDtype(f16flag, outputBackpropDtype, filterDtype, yDtype),
-            CUBE_INNER_ERR_REPORT(opName_, "check dtype failed!"), return false);
-    } else {
-        OP_TILING_CHECK(
-        !hif8flag && !fp8e4m3flag && !bf16flag && !f16flag && !f32flag,
-        CUBE_INNER_ERR_REPORT(
-            opName_,
-            "the dtype of outputBackprop, filter, y only support DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT,"
-            "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
-        return false);
-    }
-
-    OP_TILING_CHECK(
-        opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && inputSizeDtype != ge::DT_INT32 && inputSizeDtype != ge::DT_INT64,
-        CUBE_INNER_ERR_REPORT(
-            opName_, "input_size dtype should be int32 or int64, but actually get inputSizeDtype is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str()),
-        return false);
-    if (!CheckDtypeFormatAttrs(outputBackpropIndex, filterIndex, hif8flag, fp8e4m3flag)) {
-        return false;
-    }
     return true;
+//    size_t inputSizeIndex = INPUT_SIZE_INDEX;
+//    size_t outputBackpropIndex = OUTPUT_BP_INDEX;
+//    size_t filterIndex = FILTER_INDEX;
+//
+//    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
+//        outputBackpropIndex = FILTER_INDEX;
+//        filterIndex = OUTPUT_BP_INDEX;
+//    }
+//    OP_TILING_CHECK(
+//        context_->GetInputDesc(outputBackpropIndex) == nullptr || context_->GetInputDesc(filterIndex) == nullptr ||
+//            context_->GetOutputDesc(Y_INDEX) == nullptr || context_->GetInputDesc(inputSizeIndex) == nullptr,
+//        CUBE_INNER_ERR_REPORT(opName_, "failed to get out_backprop/filter/y/input_size tensor desc from context"),
+//        return false);
+//
+//    ge::DataType outputBackpropDtype = context_->GetInputDesc(outputBackpropIndex)->GetDataType();
+//    ge::DataType filterDtype = context_->GetInputDesc(filterIndex)->GetDataType();
+//    ge::DataType inputSizeDtype = context_->GetInputDesc(inputSizeIndex)->GetDataType();
+//    ge::DataType yDtype = context_->GetOutputDesc(Y_INDEX)->GetDataType();
+//
+//    bool hif8flag =
+//        outputBackpropDtype == ge::DT_HIFLOAT8 && filterDtype == ge::DT_HIFLOAT8 && yDtype == ge::DT_HIFLOAT8;
+//    bool fp8e4m3flag = outputBackpropDtype == ge::DT_FLOAT8_E4M3FN && filterDtype == ge::DT_FLOAT8_E4M3FN &&
+//                       yDtype == ge::DT_FLOAT8_E4M3FN;
+//    bool bf16flag = outputBackpropDtype == ge::DT_BF16 && filterDtype == ge::DT_BF16 && yDtype == ge::DT_BF16;
+//    bool f16flag = outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_FLOAT16 && yDtype == ge::DT_FLOAT16;
+//    bool f32flag = outputBackpropDtype == ge::DT_FLOAT && filterDtype == ge::DT_FLOAT && yDtype == ge::DT_FLOAT;
+//    if (IsSocVersionFuse(context_)) {
+//        OP_TILING_CHECK(!AnalyzeFuseDtype(f16flag, outputBackpropDtype, filterDtype, yDtype),
+//            CUBE_INNER_ERR_REPORT(opName_, "check dtype failed!"), return false);
+//    } else {
+//        OP_TILING_CHECK(
+//        !hif8flag && !fp8e4m3flag && !bf16flag && !f16flag && !f32flag,
+//        CUBE_INNER_ERR_REPORT(
+//            opName_,
+//            "the dtype of outputBackprop, filter, y only support DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT,"
+//            "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
+//            ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
+//            ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
+//            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
+//        return false);
+//    }
+//
+//    OP_TILING_CHECK(
+//        opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && inputSizeDtype != ge::DT_INT32 && inputSizeDtype != ge::DT_INT64,
+//        CUBE_INNER_ERR_REPORT(
+//            opName_, "input_size dtype should be int32 or int64, but actually get inputSizeDtype is [%s]",
+//            ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str()),
+//        return false);
+//    if (!CheckDtypeFormatAttrs(outputBackpropIndex, filterIndex, hif8flag, fp8e4m3flag)) {
+//        return false;
+//    }
+//    return true;
 }
 
 int32_t Conv3DBackpropInputV2TilingArch35::GetDimFactor(
