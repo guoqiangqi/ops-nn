@@ -54,6 +54,7 @@ private:
     int32_t yDtype_ = ge::DataType::DT_INT8;
     int32_t xDtype_ = ge::DataType::DT_BF16;
     int32_t numBlocks_ = 0;
+    uint32_t lastUbRows = 0;
 
     size_t workspaceSize_ = 0;
 };
@@ -111,7 +112,6 @@ void RotateQuantTilingClass::FillTilingData()
     uint32_t maxHandleRowsPerUb = maxUbLen / N_;
     maxHandleRowsPerUb = std::min(maxHandleRowsPerUb, static_cast<uint32_t>(M_));
 
-    uint32_t vecloopM = 1;
     uint32_t loopM = (maxHandleRowsPerUb == 0) ? 0 : CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb);
     uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM, aivCoreNum);
     uint32_t rowPerHeadCore = loopPerHeadCore * maxHandleRowsPerUb;
@@ -123,9 +123,14 @@ void RotateQuantTilingClass::FillTilingData()
     uint32_t rowPerCubeTailCore = M_ - (usedAicCoreNum - 1) * rowPerCubeheadCore;
     uint32_t rowPerVectorTailCore = CeilDiv<uint32_t>(rowPerCubeTailCore, 2);
     uint32_t rowPerVectorLastCore = rowPerCubeTailCore - rowPerVectorTailCore;
-    uint32_t offsetEle = (rowPerVectorLastCore == rowPerVectorTailCore) ? 0 : 1;
+    uint32_t tailMod = rowPerVectorTailCore % maxHandleRowsPerUb;
+    uint32_t lastMod = rowPerVectorLastCore % maxHandleRowsPerUb;
+    if (tailMod == 0 || lastMod == 0) {
+        lastUbRows = maxHandleRowsPerUb;
+    } else {
+        lastUbRows = tailMod;
+    }
 
-    tilingData.set_vecloopM(vecloopM);
     tilingData.set_headCoreNum(headCoreNum);
     tilingData.set_rowPerHeadCore(rowPerHeadCore);
     tilingData.set_rowPerVectorTailCore(rowPerVectorTailCore);
@@ -146,6 +151,7 @@ void RotateQuantTilingClass::FillTilingData()
     tilingData.set_aivCoreNum(usedAivCoreNum);
     tilingData.set_numBlocks(numBlocks_);
     tilingData.set_stepLoop(STEP_LOOP);
+    tilingData.set_lastUbRows(lastUbRows);
 
     // workspace大小：用于存储matmul的中间结果
     workspaceSize_ = static_cast<size_t>(M_) * static_cast<size_t>(N_) * sizeof(float);
@@ -200,7 +206,6 @@ void RotateQuantTilingClass::PrintTilingData()
     OP_LOGD(tilingContext->GetNodeName(), "numBlocks:      [%d]", tilingData.get_numBlocks());
     OP_LOGD(tilingContext->GetNodeName(), "--- AIV Core Parameters ---");
     OP_LOGD(tilingContext->GetNodeName(), "aivCoreNum:     [%d]", tilingData.get_aivCoreNum());
-    OP_LOGD(tilingContext->GetNodeName(), "vecloopM:       [%d]", tilingData.get_vecloopM());
     OP_LOGD(tilingContext->GetNodeName(), "headCoreNum:    [%d]", tilingData.get_headCoreNum());
     OP_LOGD(tilingContext->GetNodeName(), "rowPerHeadCore: [%d]", tilingData.get_rowPerHeadCore());
     OP_LOGD(tilingContext->GetNodeName(), "ubSize:         [%d]", tilingData.get_ubSize());

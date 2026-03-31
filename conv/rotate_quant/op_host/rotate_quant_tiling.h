@@ -16,10 +16,7 @@
 
 namespace optiling {
 
-// AIC和AIV核数量常量
 constexpr int64_t STEP_LOOP = 16;
-
-// AIV核处理常量
 
 struct RotateQuantCompileInfo {
     uint64_t aicNum{0UL};
@@ -33,21 +30,16 @@ struct RotateQuantCompileInfo {
 };
 
 BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
-    // 公共参数
+
     TILING_DATA_FIELD_DEF(int32_t, M);
     TILING_DATA_FIELD_DEF(int32_t, N);
     TILING_DATA_FIELD_DEF(int32_t, K);
     TILING_DATA_FIELD_DEF(int32_t, loopM);
     TILING_DATA_FIELD_DEF(int8_t, dstType);
     TILING_DATA_FIELD_DEF(int64_t, stepLoop);
-
-    // AIC核参数
     TILING_DATA_FIELD_DEF(int32_t, numBlocks);
     TILING_DATA_FIELD_DEF(int32_t, aicCoreNum);
     TILING_DATA_FIELD_DEF(int32_t, aivCoreNum);
-
-    // AIV核参数
-    TILING_DATA_FIELD_DEF(uint32_t, vecloopM);
     TILING_DATA_FIELD_DEF(uint32_t, multiRowNumHeadCore);
     TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
@@ -55,12 +47,8 @@ BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
     TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeTailCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorTailCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorLastCore);
-    TILING_DATA_FIELD_DEF(uint32_t, offsetEle);
-
-
+    TILING_DATA_FIELD_DEF(uint32_t, lastUbRows);
     TILING_DATA_FIELD_DEF(uint32_t, ubSize);
-
-    // Matmul tiling (AIC核使用)
     TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
 END_TILING_DATA_DEF;
 

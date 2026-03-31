@@ -105,6 +105,7 @@ private:
     uint32_t startRow = 0;
     uint32_t totalRows = 0;
     uint32_t coreIdx_;
+    uint32_t lastUbRows = 0;
 };
 
 template <typename xDtype, typename yDtype, typename MT>
@@ -326,7 +327,6 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AivProcess()
     if (coreIdx_ >= aivCoreNum_) {
         return;
     }
-    uint32_t loopCnt = CeilDiv(totalRows, singleLoopRows);
     uint32_t srcShape1[DIMENSION_2] = {singleLoopRows, 1};
     uint32_t dstShape1[DIMENSION_2] = {singleLoopRows, nN_};
     DataCopyExtParams copyInParams{1, 1, 0, 0, 0};
@@ -343,18 +343,19 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AivProcess()
         int32_t currentLoop = (stepLoop_ < remainingRows) ? stepLoop_ : remainingRows;
         for (uint32_t j = 0; j < currentLoop; j++) {
             int32_t currIdx = idx + j;
-            if (currIdx == loopCnt - 1) {
+            uint64_t offsetLoop = currIdx * singleLoopEle * 2 + vecCoreIdx * ubNums;
+            uint64_t offsetScale = currIdx * 2 * singleLoopRows  + vecCoreIdx * ubRows;
+            if (currIdx == loopM_ - 1) {
                 ubRows = totalRows - currIdx * singleLoopRows;
                 ubNums = ubRows * nN_;
                 srcShape1[0] = ubRows;
                 dstShape1[0] = ubRows;
                 copyInParams.blockLen = ubNums * sizeof(xDtype);
                 if (coreIdx_ == aivCoreNum_ - 1) {
-                    offsetEle = offsetEle_;
+                    offsetLoop = currIdx * singleLoopEle * 2 + lastUbRows * nN_;
+                    offsetScale = currIdx * 2 * singleLoopRows  + lastUbRows;
                 }
             }
-            uint64_t offsetLoop = currIdx * singleLoopEle * 2 + vecCoreIdx * ubNums + offsetEle * nN_;
-            uint64_t offsetScale = currIdx * 2 * singleLoopRows  + vecCoreIdx * ubRows + offsetEle;
             PipeBarrier<PIPE_V>();
             CopyIn_V0(workspaceGm_[offsetLoop], copyInParams, padParams, ubRows, ubNums);
             Compute_V0(ubRows, ubNums, srcShape1, dstShape1);
