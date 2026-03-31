@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "convrot_quant.h"
+#include "rotate_quant.h"
 #include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
@@ -18,7 +18,7 @@
 using namespace op;
 
 namespace l0op {
-OP_TYPE_REGISTER(ConvRotQuant);
+OP_TYPE_REGISTER(RotateQuant);
 
 static op::Shape GetOutPutShape(const aclTensor* x)
 {
@@ -30,31 +30,27 @@ static op::Shape GetOutPutShape(const aclTensor* x)
     return outputShape;
 }
 
-std::tuple<aclTensor*, aclTensor*> ConvRotQuant(
-    const aclTensor* x, const aclTensor* rot,
+std::tuple<aclTensor*, aclTensor*> RotateQuant(
+    const aclTensor* x, const aclTensor* rot, int32_t dst_dtype,
     aclOpExecutor* executor)
 {
-    L0_DFX(ConvRotQuant, x, rot);
+    L0_DFX(RotateQuant, x, rot);
 
-    // 获取输入shape信息
     auto xShape = x->GetViewShape();
     auto rotShape = rot->GetViewShape();
 
-    // AllocTensor 只传数据类型和格式，shape 由 INFER_SHAPE 推导
     Format format = Format::FORMAT_ND;
-    op::DataType yDtype = op::DataType::DT_INT8;  // 默认INT8
 
-    auto yOut = executor->AllocTensor(yDtype, format, format);
+    auto yOut = executor->AllocTensor(op::DataType(dst_dtype), format, format);
     auto scaleOut = executor->AllocTensor(op::DataType::DT_FLOAT, format, format);
 
-    // 使用 INFER_SHAPE 推导输出 shape
-    auto ret = INFER_SHAPE(ConvRotQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut));
-    OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "ConvRotQuant InferShape failed.");
+    auto ret = INFER_SHAPE(RotateQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut), OP_ATTR(dst_dtype));
+    OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "RotateQuant InferShape failed.");
 
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        ConvRotQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut));
+        RotateQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut), OP_ATTR(dst_dtype));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ConvRotQuant launch kernel failed.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "RotateQuant launch kernel failed.");
         return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
     }
     return std::tuple<aclTensor*, aclTensor*>(yOut, scaleOut);

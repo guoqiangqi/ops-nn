@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef __OP_HOST_CONVROT_QUANT_TILING_H__
-#define __OP_HOST_CONVROT_QUANT_TILING_H__
+#ifndef __OP_HOST_ROTATE_QUANT_TILING_H__
+#define __OP_HOST_ROTATE_QUANT_TILING_H__
 
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
@@ -17,18 +17,11 @@
 namespace optiling {
 
 // AIC和AIV核数量常量
-constexpr uint32_t AIC_CORE_NUM = 24;
-constexpr uint32_t AIV_CORE_NUM = 48;
-// constexpr int64_t BASE_M = 128;
-constexpr int64_t BASE_M = 128;
-constexpr int64_t LOOP_BASE_M = 6;
-constexpr int64_t BASE_K = 256;
-constexpr int64_t MAX_K_NO_SPLIT = 384;
-constexpr int64_t STEP_LOOP = 12;
+constexpr int64_t STEP_LOOP = 16;
 
 // AIV核处理常量
 
-struct ConvRotQuantCompileInfo {
+struct RotateQuantCompileInfo {
     uint64_t aicNum{0UL};
     uint64_t aivNum{0UL};
     uint64_t ubSize{0UL};
@@ -39,33 +32,25 @@ struct ConvRotQuantCompileInfo {
     uint64_t l0BSize{0UL};
 };
 
-BEGIN_TILING_DATA_DEF(ConvRotQuantTilingData)
+BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
     // 公共参数
     TILING_DATA_FIELD_DEF(int32_t, M);
     TILING_DATA_FIELD_DEF(int32_t, N);
     TILING_DATA_FIELD_DEF(int32_t, K);
-    TILING_DATA_FIELD_DEF(int32_t, totalBaseMBlocks);
     TILING_DATA_FIELD_DEF(int32_t, loopM);
     TILING_DATA_FIELD_DEF(int8_t, dstType);
-    TILING_DATA_FIELD_DEF(int64_t, BASE_M);
     TILING_DATA_FIELD_DEF(int64_t, stepLoop);
 
     // AIC核参数
     TILING_DATA_FIELD_DEF(int32_t, numBlocks);
-    TILING_DATA_FIELD_DEF(int32_t, virtualM);
     TILING_DATA_FIELD_DEF(int32_t, aicCoreNum);
     TILING_DATA_FIELD_DEF(int32_t, aivCoreNum);
-    TILING_DATA_FIELD_DEF(int32_t, rowsPerCore);
-    TILING_DATA_FIELD_DEF(int32_t, kSplitSize);
-    TILING_DATA_FIELD_DEF(int32_t, kSplitCount);
 
     // AIV核参数
-    TILING_DATA_FIELD_DEF(uint32_t, vecbaseM);
     TILING_DATA_FIELD_DEF(uint32_t, vecloopM);
     TILING_DATA_FIELD_DEF(uint32_t, multiRowNumHeadCore);
     TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerTailCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeheadCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeTailCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorTailCore);
@@ -79,8 +64,8 @@ BEGIN_TILING_DATA_DEF(ConvRotQuantTilingData)
     TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(ConvRotQuant, ConvRotQuantTilingData);
+REGISTER_TILING_DATA_CLASS(RotateQuant, RotateQuantTilingData);
 
 } // namespace optiling
 
-#endif // __OP_HOST_CONVROT_QUANT_TILING_H__
+#endif // __OP_HOST_ROTATE_QUANT_TILING_H__

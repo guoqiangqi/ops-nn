@@ -9,15 +9,15 @@
  */
 
 /*!
- * \file conv_rot_quant.cpp
- * \brief Unified kernel entry point for ConvRotQuant operator
+ * \file rotate_quant.cpp
+ * \brief Unified kernel entry point for RotateQuant operator
  */
 
 #include "kernel_operator.h"
-#include "conv_rot_quant.h"
+#include "rotate_quant.h"
 
 using namespace AscendC;
-using namespace ConvRotQuantOpt;
+using namespace RotateQuantOpt;
 
 #ifdef __CCE_KT_TEST__
 #define KERNEL_LINKAGE static
@@ -28,7 +28,7 @@ using namespace ConvRotQuantOpt;
 constexpr uint32_t AIC_CORE_NUM = 24;
 constexpr uint32_t AIV_CORE_NUM = 48;
 
-KERNEL_LINKAGE __global__ __aicore__ void conv_rot_quant(
+KERNEL_LINKAGE __global__ __aicore__ void rotate_quant(
     GM_ADDR x,
     GM_ADDR rot,
     GM_ADDR y,
@@ -51,7 +51,7 @@ KERNEL_LINKAGE __global__ __aicore__ void conv_rot_quant(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     TPipe pipe;
 
-    ConvRotQuantOpt::InitParams params;
+    RotateQuantOpt::InitParams params;
     params.x = x;
     params.rot = rot;
     params.y = y;
@@ -61,28 +61,36 @@ KERNEL_LINKAGE __global__ __aicore__ void conv_rot_quant(
     params.tilingData = &tilingData;
 
     if (TILING_KEY_IS(0UL)) {
-        MatmulImplType mm;
+        using aType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
+        using bType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
+        using cType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
+        using MT = matmul::MatmulImpl<aType, bType, cType, cType, CFG_MDL>;
+        MT mm;
         mm.Init(&tilingData.matmulTiling, &pipe);
 
         if (tilingData.dstType == 0) {
-            ConvRotQuant<bfloat16_t, int8_t> op(mm);
+            RotateQuant<bfloat16_t, int8_t, MT> op(mm);
             op.Init(params);
             op.Process();
         } else {
-            ConvRotQuant<bfloat16_t, int4b_t> op(mm);
+            RotateQuant<bfloat16_t, int4b_t, MT> op(mm);
             op.Init(params);
             op.Process();
         }
     } else if (TILING_KEY_IS(1UL)) {
-        MatmulImplType mm;
+        using aType = MatmulType<TPosition::GM, CubeFormat::ND, float16_t>;
+        using bType = MatmulType<TPosition::GM, CubeFormat::ND, float16_t>;
+        using cType = MatmulType<TPosition::GM, CubeFormat::ND, float16_t>;
+        using MT = matmul::MatmulImpl<aType, bType, cType, cType, CFG_MDL>;
+        MT mm;
         mm.Init(&tilingData.matmulTiling, &pipe);
 
         if (tilingData.dstType == 0) {
-            ConvRotQuant<bfloat16_t, int8_t> op(mm);
+            RotateQuant<float16_t, int8_t, MT> op(mm);
             op.Init(params);
             op.Process();
         } else {
-            ConvRotQuant<bfloat16_t, int4b_t> op(mm);
+            RotateQuant<float16_t, int4b_t, MT> op(mm);
             op.Init(params);
             op.Process();
         }

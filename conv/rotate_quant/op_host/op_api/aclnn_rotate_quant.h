@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef ACLNN_CONVROT_QUANT_H_
-#define ACLNN_CONVROT_QUANT_H_
+#ifndef ACLNN_ROTATE_QUANT_H_
+#define ACLNN_ROTATE_QUANT_H_
 
 #include "aclnn/acl_meta.h"
 
@@ -17,22 +17,22 @@ extern "C" {
 #endif
 
 /**
- * @brief aclnnConvRotQuantGetWorkspaceSize的第一段接口，根据具体的计算流程，计算workspace大小。
+ * @brief aclnnRotateQuantGetWorkspaceSize的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  */
-__attribute__((visibility("default"))) aclnnStatus aclnnConvRotQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* rot,
-    const aclTensor* yOut, const aclTensor* scaleOut,
+__attribute__((visibility("default"))) aclnnStatus aclnnRotateQuantGetWorkspaceSize(
+    const aclTensor* x, const aclTensor* rot, float alpha,
+    aclTensor* yOut, aclTensor* scaleOut,
     uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief aclnnConvRotQuant的第二段接口，用于执行计算。
+ * @brief aclnnRotateQuant的第二段接口，用于执行计算。
  */
-__attribute__((visibility("default"))) aclnnStatus aclnnConvRotQuant(
+__attribute__((visibility("default"))) aclnnStatus aclnnRotateQuant(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif // ACLNN_CONVROT_QUANT_H_
+#endif // ACLNN_ROTATE_QUANT_H_
