@@ -61,14 +61,14 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, CAST_T, castType
     outputGm_.SetGlobalBuffer((__gm__ TX*)(output));
     uint32_t ubBlockSize = platform::GetUbBlockSize();
     shiftOffset_ = ubBlockSize / sizeof(CAST_T);
-    uint32_t inputOutputSize = ops::CeilAlign(
+    uint32_t inputOutputSize = Ops::Base::CeilAlign(
             static_cast<uint32_t>(tilingData_->innerDim * tilingData_->maxIndexNum * sizeof(TX)), ubBlockSize);
     uint32_t alignIndexSize =
-            ops::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(Index)), ubBlockSize);
+            Ops::Base::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(Index)), ubBlockSize);
     uint32_t alignCastIndexSize =
-            ops::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(CAST_T)), ubBlockSize);
+            Ops::Base::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(CAST_T)), ubBlockSize);
     uint32_t sortedIndexSize =
-            ops::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(uint32_t)), ubBlockSize);
+            Ops::Base::CeilAlign(static_cast<uint32_t>(tilingData_->maxIndexNum * sizeof(uint32_t)), ubBlockSize);
     pipe_->InitBuffer(inQueueX_, DOUBLE, inputOutputSize);
     pipe_->InitBuffer(inQueueIndex_, DOUBLE, alignIndexSize);
     pipe_->InitBuffer(sortedIndexBuf_, sortedIndexSize);
