@@ -945,15 +945,20 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor *transDataX1 = nullptr;
     const aclTensor *reformatedX2 = x2;
+    std::vector<uint16_t> resultData(10, 0);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
         ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         if (x1Scale != nullptr && !x1Scale->IsEmpty()){
             OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
             transDataX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
+
+            ret = aclrtMemcpy(resultData.data(), 20, transDataX1, 20, ACL_MEMCPY_DEVICE_TO_HOST);
+            for (int64_t i = 0; i < 10; i++) {
+                printf("result[%ld] is: %u\n", i, resultData[i]);
+            }
             CHECK_RET(transDataX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
     } else {
