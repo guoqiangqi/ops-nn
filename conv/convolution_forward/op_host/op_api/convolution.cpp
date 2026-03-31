@@ -1410,15 +1410,17 @@ const aclTensor *ConvTranspose3d6HdBf16(const aclTensor *input, const aclTensor 
                                         aclOpExecutor *executor)
 {
     L0_DFX(ConvTranspose3d6HdBf16, input, weight, stride, padding, dilation, groups, outputPadding);
+    OP_LOGD("############### change out format to float ################");
     auto output =
-        executor->AllocTensor(op::DataType::DT_BF16, input->GetStorageFormat(), input->GetOriginalFormat());
+        executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), input->GetOriginalFormat());
     OP_CHECK(
         ConvTranspose3dWithFlag(input, weight, bias, stride, padding, dilation, groups, outputPadding, false, output,
                                 executor) == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ConvTranspose3d6HdBf16 fail due to ConvTranspose3dWithFlag error."),
         return nullptr
     );
-    return output;
+    OP_LOGD("############### change out format to bf16 ################");
+    return l0op::Cast(output, op::DataType::, executor);
 }
 
 const aclTensor *ConvTranspose3d6HdHif8(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
