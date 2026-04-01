@@ -177,7 +177,7 @@ ge::graphStatus AscendAntiQuantV2Regbase::CheckOutputValid(const gert::Shape& in
     size_t inputDimNum = input.GetDimNum();
     size_t outputDimNum = output.GetDimNum();
     OP_CHECK_IF(
-        inputDimNum != outputDimNum, OP_LOGE(context_->GetNodeName(), "x dim and y dim must be same."), return ge::GRAPH_FAILED);
+        inputDimNum != outputDimNum, OP_LOGE(context_->GetNodeName(), "x dim and y dim must be same, x dim is %ld, y dim is %ld.", inputDimNum, outputDimNum), return ge::GRAPH_FAILED);
 
     for (uint32_t i = 0; i < inputDimNum; i++) {
         OP_CHECK_IF(input.GetDim(i) != output.GetDim(i), OP_LOGE(context_->GetNodeName(), 
