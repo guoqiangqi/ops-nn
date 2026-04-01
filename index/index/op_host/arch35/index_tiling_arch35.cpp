@@ -242,63 +242,8 @@ ge::graphStatus IndexSimtTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus IndexSimtTiling::GenerateTilingKey()
+ge::graphStatus IndexSimtTiling::GenXDtype()
 {
-    if (!isIndexPut_) {
-        return GenIndexTilingKey();
-    }
-    auto firstInput = context_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, firstInput);
-    auto paramsDtype = firstInput->GetDataType();
-    if (paramsDtype == ge::DT_INT64) {
-        xDType = DTYPE_INT64;
-    } else if (paramsDtype == ge::DT_INT32) {
-        xDType = DTYPE_INT32;
-    } else if (paramsDtype == ge::DT_FLOAT) {
-        xDType = DTYPE_F32;
-    } else if (paramsDtype == ge::DT_FLOAT16) {
-        xDType = DTYPE_F16;
-    } else if (paramsDtype == ge::DT_BF16) {
-        xDType = DTYPE_BF16;
-    } else if (paramsDtype == ge::DT_INT8) {
-        xDType = DTYPE_INT8;
-    } else if (paramsDtype == ge::DT_BOOL) {
-        xDType = DTYPE_BOOL;
-    } else if (paramsDtype == ge::DT_UINT8) {
-        xDType = 0;
-    } else {
-        OP_LOGE("IndexSimt", "input x dtype error!");
-        return ge::GRAPH_FAILED;
-    }
-    auto factor = UpdateTilingData();
-    if (factor == 0) {
-        OP_LOGE("IndexSimt", "get index flag failed!");
-    }
-    if ((xDType == 0 || xDType == DTYPE_BOOL) && factor != 1) {
-        xDType = factor;
-    } else {
-        xDType = xDType * factor;
-    }
-    OP_LOGD("IndexSimt", "xDtype is %u", xDType);
-    auto idxInput = context_->GetInputDesc(isIndexPut_ ? INDICES_IDX + 1 : INDICES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, idxInput);
-    // auto idxDtype = idxInput->GetDataType();
-    // if (idxDtype == ge::DT_INT64) {
-    //     isIndexInt64 = true;
-    // }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus IndexSimtTiling::GenIndexTilingKey()
-{
-    if (isPerfTemplate_) {
-        isPerf = 1;
-        xDType = GetDataTypeInByte(context_);
-        // if (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX) {
-        //     isOverlength = 1;
-        // }
-        return ge::GRAPH_SUCCESS;
-    }
     auto firstInput = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, firstInput);
     auto paramsDtype = firstInput->GetDataType();
@@ -323,6 +268,71 @@ ge::graphStatus IndexSimtTiling::GenIndexTilingKey()
     //     isOverlength = 1;
     // }
     OP_LOGI("IndexSimt", "tiling key is %u", xDType);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus IndexSimtTiling::GenerateTilingKey()
+{
+    if (!isIndexPut_) {
+        return GenIndexTilingKey();
+    }
+    xDType = 1;
+    if (!isAccumulate){
+        GenXDtype();
+    }
+    // auto firstInput = context_->GetInputDesc(0);
+    // OP_CHECK_NULL_WITH_CONTEXT(context_, firstInput);
+    // auto paramsDtype = firstInput->GetDataType();
+    // if (paramsDtype == ge::DT_INT64) {
+    //     xDType = DTYPE_INT64;
+    // } else if (paramsDtype == ge::DT_INT32) {
+    //     xDType = DTYPE_INT32;
+    // } else if (paramsDtype == ge::DT_FLOAT) {
+    //     xDType = DTYPE_F32;
+    // } else if (paramsDtype == ge::DT_FLOAT16) {
+    //     xDType = DTYPE_F16;
+    // } else if (paramsDtype == ge::DT_BF16) {
+    //     xDType = DTYPE_BF16;
+    // } else if (paramsDtype == ge::DT_INT8) {
+    //     xDType = DTYPE_INT8;
+    // } else if (paramsDtype == ge::DT_BOOL) {
+    //     xDType = DTYPE_BOOL;
+    // } else if (paramsDtype == ge::DT_UINT8) {
+    //     xDType = 0;
+    // } else {
+    //     OP_LOGE("IndexSimt", "input x dtype error!");
+    //     return ge::GRAPH_FAILED;
+    // }
+    // auto factor = UpdateTilingData();
+    // if (factor == 0) {
+    //     OP_LOGE("IndexSimt", "get index flag failed!");
+    // }
+    // if ((xDType == 0 || xDType == DTYPE_BOOL) && factor != 1) {
+    //     xDType = factor;
+    // } else {
+    //     xDType = xDType * factor;
+    // }
+    // OP_LOGD("IndexSimt", "xDtype is %u", xDType);
+    // auto idxInput = context_->GetInputDesc(isIndexPut_ ? INDICES_IDX + 1 : INDICES_IDX);
+    // OP_CHECK_NULL_WITH_CONTEXT(context_, idxInput);
+    // auto idxDtype = idxInput->GetDataType();
+    // if (idxDtype == ge::DT_INT64) {
+    //     isIndexInt64 = true;
+    // }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus IndexSimtTiling::GenIndexTilingKey()
+{
+    if (isPerfTemplate_) {
+        isPerf = 1;
+        xDType = GetDataTypeInByte(context_);
+        // if (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX) {
+        //     isOverlength = 1;
+        // }
+        return ge::GRAPH_SUCCESS;
+    }
+    GenXDtype();
     return ge::GRAPH_SUCCESS;
 }
 

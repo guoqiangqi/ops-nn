@@ -86,6 +86,7 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
+    
 
     // customized functions
     ge::graphStatus GetParamsShapeInfo();
@@ -93,6 +94,7 @@ protected:
     uint64_t UpdateTilingData();
     ge::graphStatus GenerateTilingKey();
     ge::graphStatus GenIndexTilingKey();
+    ge::graphStatus GenXDtype();
 
 private:
     bool accumulateMode_ = false;
