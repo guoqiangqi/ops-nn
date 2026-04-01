@@ -26,33 +26,33 @@ template <uint64_t schMode, uint64_t approximate, uint64_t dType>
 __global__ __aicore__ void gelu_v2(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) 
 {
     REGISTER_TILING_DEFAULT(EleBaseTilingData16B);
-    GET_TILING_DATA_PTR_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
+    GET_TILING_DATA_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if constexpr(approximate == TPL_NONE) {
         if constexpr(dType == TPL_FP16) {
-            ElementwiseSch16B<schMode, GeluV2Op::GeluV2Erf16BDag<half>::OpDag> sch(tilingData);
+            ElementwiseSch16B<schMode, GeluV2Op::GeluV2Erf16BDag<half>::OpDag> sch(&tilingData);
             sch.Init(x, y);
             sch.Process();
         } else if constexpr(dType == TPL_BF16) {
-            ElementwiseSch16B<schMode, GeluV2Op::GeluV2Erf16BDag<bfloat16_t>::OpDag> sch(tilingData);
+            ElementwiseSch16B<schMode, GeluV2Op::GeluV2Erf16BDag<bfloat16_t>::OpDag> sch(&tilingData);
             sch.Init(x, y);
             sch.Process();
         } else if constexpr(dType == TPL_FP32) {
-            ElementwiseSch16B<schMode, GeluV2Op::GeluV2Erf32BDag<float>::OpDag> sch(tilingData);
+            ElementwiseSch16B<schMode, GeluV2Op::GeluV2Erf32BDag<float>::OpDag> sch(&tilingData);
             sch.Init(x, y);
             sch.Process();
         } 
     } else if (approximate == TPL_TANH) {
         if constexpr(dType == TPL_FP16) {
-            ElementwiseSch16B<schMode, GeluV2Op::GeluV2TanhDag<half>::OpDag> sch(tilingData);
+            ElementwiseSch16B<schMode, GeluV2Op::GeluV2TanhDag<half>::OpDag> sch(&tilingData);
             sch.Init(x, y);
             sch.Process();
         } else if constexpr(dType == TPL_BF16) {
-            ElementwiseSch16B<schMode, GeluV2Op::GeluV2TanhDag<bfloat16_t>::OpDag> sch(tilingData);
+            ElementwiseSch16B<schMode, GeluV2Op::GeluV2TanhDag<bfloat16_t>::OpDag> sch(&tilingData);
             sch.Init(x, y);
             sch.Process();
         } else if constexpr(dType == TPL_FP32) {
-            ElementwiseSch16B<schMode, GeluV2Op::GeluV2TanhDag<float>::OpDag> sch(tilingData);
+            ElementwiseSch16B<schMode, GeluV2Op::GeluV2TanhDag<float>::OpDag> sch(&tilingData);
             sch.Init(x, y);
             sch.Process();
         } 
