@@ -296,6 +296,21 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
 // kernel拆分判断
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 {
+    return false;
+    // if (IsSocVersionFuse(context_)) {
+    //     size_t filterIndex = FILTER_INDEX;
+    //     size_t outputBackpropIndex = OUTPUT_BP_INDEX;
+    //     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
+    //         outputBackpropIndex = FILTER_INDEX;
+    //         filterIndex = OUTPUT_BP_INDEX;
+    //     }
+    //     ge::DataType filterDtype = context_->GetInputDesc(filterIndex)->GetDataType();
+    //     ge::DataType outputBackpropDtype = context_->GetInputDesc(outputBackpropIndex)->GetDataType();
+    //     if (outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_INT8) {
+    //         return false;
+    //     }
+    // }
+
     if (runInfo_.groups > 1 || runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1) {
         return false;
     }
