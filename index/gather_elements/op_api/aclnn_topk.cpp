@@ -462,7 +462,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     OP_LOGI("check magic num8 magic num=%lu", magicNum); 
     OP_LOGI("check magic num8 magic num=%ld", magicNum); 
     OP_LOGI("aclnnTopkGetWorkspaceSize IsTopKCopy");      
-    TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor.get()->GetMagicNumber());
+    TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor.get());
     // 获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
@@ -476,7 +476,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     CHECK_RET(axes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 对self进行transpose
-    auto selfTranspose = l0op::Transpose(selfCast, axes, uniqueExecutor.get()->GetMagicNumber());
+    auto selfTranspose = l0op::Transpose(selfCast, axes, uniqueExecutor.get());
     CHECK_RET(selfTranspose != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
