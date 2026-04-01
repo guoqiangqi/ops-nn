@@ -287,7 +287,6 @@ public:
             int64_t outOfset = rowOfset + GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
             int64_t indicesValue = outOfstLocal(i);
  	        if (indicesValue >= 0 && indicesValue < varInAxis_) {
-                printf("****************GetBlockIdx: %d, outOfset: %d******************\n", GetBlockIdx(), outOfset);
  	            CopyOut<T>(yGm_[outOfset], dataLocal[i * colLenAlignSize], colLen);
  	        }
         }
