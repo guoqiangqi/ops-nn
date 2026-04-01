@@ -54,7 +54,6 @@ template <class Intf>
 static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename Intf::SrcAT> &l0a,
     const LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c)
 {
-#if (__NPU_ARCH__ == 5102)
     // eType is bias Class
     if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.mmad_.cmatrixInitVal) {
@@ -70,9 +69,6 @@ static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename I
     } else {
         Mmad(l0c, l0a, l0b, self->ctx.mmad_);
     }
-#else
-    Mmad(l0c, l0a, l0b, self->ctx.mmad_);
-#endif
 }
 
 // 计算Load2A2的指令参数
