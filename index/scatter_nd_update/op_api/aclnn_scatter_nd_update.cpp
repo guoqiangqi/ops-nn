@@ -20,8 +20,6 @@
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
 
-#include <iostream>
-
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
@@ -110,7 +108,6 @@ static bool IsAxesContiguous(const aclTensor *tensor, int64_t startAxis, int64_t
     return false;
   }
   
-  // 从后向前检查指定轴范围的连续性
   int64_t validStride = 1;
   for (int64_t i = endAxis - 1; i >= startAxis; i--) {
     if (viewShape.GetDim(i) == 1) {
@@ -128,43 +125,27 @@ static bool IsAxesContiguous(const aclTensor *tensor, int64_t startAxis, int64_t
 // indexAxisNum: 索引轴的数量（varRef 的前 indexAxisNum 个维度是索引轴）
 static bool IsSupportNonContiguous(const aclTensor *varRef, int64_t indexAxisNum) {
   if (varRef == nullptr || indexAxisNum < 0) {
-    std::cout << "ScatterNdUpdate: IsSupportNonContiguous: varRef is null or indexAxisNum < 0" << std::endl;
-    OP_LOGI("ScatterNdUpdate", "IsSupportNonContiguous: varRef is null or indexAxisNum < 0");
     return false;
   }
   
   auto viewShape = varRef->GetViewShape();
   int64_t varRefDimNum = viewShape.GetDimNum();
-  std::cout << "ScatterNdUpdate: IsSupportNonContiguous: varRefDimNum: " << varRefDimNum << ", indexAxisNum: " << indexAxisNum << std::endl;
-  OP_LOGI("ScatterNdUpdate", "IsSupportNonContiguous: varRefDimNum: %lld, indexAxisNum: %lld", varRefDimNum, indexAxisNum);
   
   if (indexAxisNum > varRefDimNum) {
-    std::cout << "ScatterNdUpdate: IsSupportNonContiguous: indexAxisNum > varRefDimNum" << std::endl;
-    OP_LOGI("ScatterNdUpdate", "IsSupportNonContiguous: indexAxisNum > varRefDimNum");
     return false;
   }
   
-  // 非索引轴范围: [indexAxisNum, varRefDimNum)
   bool nonIndexAxesContiguous = true;
   if (indexAxisNum < varRefDimNum) {
     nonIndexAxesContiguous = IsAxesContiguous(varRef, indexAxisNum, varRefDimNum);
-    std::cout << "ScatterNdUpdate: IsSupportNonContiguous: nonIndexAxesContiguous: " << nonIndexAxesContiguous << std::endl;
-    OP_LOGI("ScatterNdUpdate", "IsSupportNonContiguous: nonIndexAxesContiguous: %s", nonIndexAxesContiguous ? "true" : "false");
   }
   
-  // 索引轴范围: [0, indexAxisNum)
   bool indexAxesContiguous = true;
   if (indexAxisNum > 0) {
     indexAxesContiguous = IsAxesContiguous(varRef, 0, varRefDimNum);
-    std::cout << "ScatterNdUpdate: IsSupportNonContiguous: indexAxesContiguous: " << indexAxesContiguous << std::endl;
-    OP_LOGI("ScatterNdUpdate", "IsSupportNonContiguous: indexAxesContiguous: %s", indexAxesContiguous ? "true" : "false");
   }
   
-  // 返回：非索引轴连续 && 索引轴非连续
-  bool result = nonIndexAxesContiguous && (!indexAxesContiguous);
-  std::cout << "ScatterNdUpdate: IsSupportNonContiguous: final result: " << result << std::endl;
-  OP_LOGI("ScatterNdUpdate", "IsSupportNonContiguous: final result: %s", result ? "true" : "false");
-  return result;
+  return nonIndexAxesContiguous && (!indexAxesContiguous);
 }
 
 aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor *varRef, const aclTensor *indices, const aclTensor *updates,
@@ -205,25 +186,17 @@ aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor *varRef, const aclTen
   auto& platformInfo = op::GetCurrentPlatformInfo();
   auto socVersion = platformInfo.GetCurNpuArch();
   auto socVersionStr = platformInfo.GetSocVersion();
-  std::cout << "ScatterNdUpdate: Chip architecture: " << static_cast<int>(socVersion) << ", SocVersion: " << static_cast<int>(socVersionStr) << ", indicesDimNum: " << indicesDimNum << ", indexAxisNum: " << indexAxisNum << ", MAX_INDICES_RANK: " << MAX_INDICES_RANK << std::endl;
   
   // 检查是否满足准入条件
   bool archCheck = (socVersion == NpuArch::DAV_3510);
   bool dimCheck = (indicesDimNum > 0 && indexAxisNum <= MAX_INDICES_RANK);
-  std::cout << "ScatterNdUpdate: Arch check: " << archCheck << ", Dim check: " << dimCheck << std::endl;
-  OP_LOGI("ScatterNdUpdate", "Architecture check: %s, Dimension check: %s", archCheck ? "PASS" : "FAIL", dimCheck ? "PASS" : "FAIL");
   
   if (archCheck && dimCheck) {
     // 判断是否满足：非索引轴部分连续，索引轴部分非连续
     bool isSpecialCase = IsSupportNonContiguous(varRef, indexAxisNum);
-    std::cout << "ScatterNdUpdate: IsSupportNonContiguous result: " << isSpecialCase << std::endl;
     if (isSpecialCase) {
       // 满足条件：非索引轴部分连续，索引轴部分非连续，且 indices rank <= 4
       // 执行优化路径：indices 与 updates 转连续，varRef 使用 CreateView 设置 stride
-      
-      // 输出提示信息，已经进入非连续场景
-      std::cout << "ScatterNdUpdate: Enter non-contiguous scenario optimization path" << std::endl;
-      OP_LOGI("ScatterNdUpdate", "Enter non-contiguous scenario optimization path");
       
       // 将 indices 转换成连续的 tensor
       auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
@@ -241,11 +214,9 @@ aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor *varRef, const aclTen
                                                   varRef->GetViewOffset());
       CHECK_RET(varRefView != nullptr, ACLNN_ERR_INNER_NULLPTR);
       
-      // 执行 L0 算子 ScatterNdUpdate
       auto scatterUpdateRes = l0op::ScatterNdUpdate(varRefView, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
       CHECK_RET(scatterUpdateRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
       
-      // 获取计算过程中需要使用的 workspace 大小
       *workspaceSize = uniqueExecutor->GetWorkspaceSize();
       uniqueExecutor.ReleaseTo(executor);
       return ACLNN_SUCCESS;
@@ -253,9 +224,7 @@ aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor *varRef, const aclTen
   }
 
   // 常规路径：将所有输入转换成连续的 tensor
-  std::cout << "ScatterNdUpdate: Enter regular contiguous scenario path" << std::endl;
-  OP_LOGI("ScatterNdUpdate", "Enter regular contiguous scenario path");
-  // 将输入varRef转换成连续的tensor
+  // 将输入 varRef 转换成连续的 tensor
   auto varRefContiguous = l0op::Contiguous(varRef, uniqueExecutor.get());
   CHECK_RET(varRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
