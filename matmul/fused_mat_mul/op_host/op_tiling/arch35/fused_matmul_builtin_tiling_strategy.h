@@ -21,6 +21,7 @@
 
 #include "tiling/platform/platform_ascendc.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_strategy.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_tiling_strategy.h"
 
 namespace optiling {
 namespace fused_matmul {
@@ -32,7 +33,10 @@ const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = 
     {NpuArch::DAV_3510,
      {strategy::ITER_BATCH_BASICAPI, matmul_v3_advanced::strategy::BASIC_STREAM_K,
       matmul_v3_advanced::strategy::BASIC_ASWT}},
-    {NpuArch::DAV_RESV, {strategy::BASE}}, // supportMmadS8S4平台
+    {NpuArch::DAV_RESV,
+     {batch_matmul_v3_advanced::strategy::ITER_BATCH_BASICAPI, batch_matmul_v3_advanced::strategy::AL1_FULL_LOAD_BASIC,
+      batch_matmul_v3_advanced::strategy::BL1_FULL_LOAD_BASIC, batch_matmul_v3_advanced::strategy::ASW_BASIC,
+      batch_matmul_v3_advanced::strategy::BASE}}, // supportMmadS8S4平台
 };
 
 inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)
