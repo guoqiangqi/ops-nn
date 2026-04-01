@@ -847,9 +847,9 @@ ge::graphStatus ScatterNdUpdateTiling::PostTiling()
 
 ge::graphStatus ScatterNdUpdateTiling::SetStride()
 {
-    auto outPutShapePtr = context_->GetOutputShape(OUTPUT_IDX_SHAPE);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outPutShapePtr);
-    auto outPutShape = outPutShapePtr->GetStorageShape();
+    auto varShape = context_->GetInputShape(INPUT_IDX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, varShape);
+    const auto& varOriginShape = EnsureNotScalar(varShape->GetOriginShape());
 
     // 检查输入是否为非连续视图
     if (context_->InputIsView(INPUT_IDX_VAR)) {
@@ -858,7 +858,7 @@ ge::graphStatus ScatterNdUpdateTiling::SetStride()
         if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
             OP_LOGI(opName, "Processing non-contiguous scenario for stride, rankSize: %u, varViewStride dimNum: %zu", rankSize_, varViewStride->GetDimNum());
             for (int16_t dim = static_cast<int16_t>(rankSize_ - TWO); dim >= 0; --dim) {
-                strideList[dim] *= strideList[dim + 1] * outPutShape.GetDim(dim + 1);
+                strideList[dim] *= strideList[dim + 1] * varOriginShape.GetDim(dim + 1);
                 OP_LOGI(opName, "Non-contiguous stride[%d]: %llu", dim, strideList[dim]);
             }
             return ge::GRAPH_SUCCESS;
@@ -873,8 +873,8 @@ ge::graphStatus ScatterNdUpdateTiling::SetStride()
     OP_LOGI(opName, "Processing contiguous scenario for stride, rankSize: %u", rankSize_);
     strideList[rankSize_ - ONE] = static_cast<uint64_t>(1);
     for (int16_t dim = static_cast<int16_t>(rankSize_ - TWO); dim >= 0; --dim) {
-        strideList[dim] = strideList[dim + 1] * outPutShape.GetDim(dim + 1);
-        OP_LOGI(opName, "Contiguous stride[%d]: %llu (shape[%d]: %lld, stride[%d]: %llu)", dim, strideList[dim], dim + 1, outPutShape.GetDim(dim + 1), dim + 1, strideList[dim + 1]);
+        strideList[dim] = strideList[dim + 1] * varOriginShape.GetDim(dim + 1);
+        OP_LOGI(opName, "Contiguous stride[%d]: %llu (shape[%d]: %lld, stride[%d]: %llu)", dim, strideList[dim], dim + 1, varOriginShape.GetDim(dim + 1), dim + 1, strideList[dim + 1]);
     }
     return ge::GRAPH_SUCCESS;
 }
