@@ -243,14 +243,13 @@ tilingkey 由 Host 侧根据 updates 的元素数动态决定，适配泛化输�
 
 进行 Init 和 Process 两个阶段，其中 Process 包括数据搬入（CopyIn）、计算（Compute）、搬出（CopyOut）三个阶段。
 
-**Ascend C 实现使用的 API**：
+**Ascend C 实现使用的 API**（与源码一致）：
 
 | API 类别 | API 名称 | 功能说明 | 使用场景 |
 |----------|----------|----------|----------|
 | **内存管理** | `AllocTensor` | 分配 UB 片上内存 | CopyIn/Compute 阶段分配输入/输出缓冲区 |
 | | `FreeTensor` | 释放 UB 内存 | Compute/CopyOut 阶段释放已使用的缓冲区 |
-| **数据搬运** | `DataCopy` | GM 与 UB 之间数据搬运 | CopyIn 阶段 GM→UB，CopyOut 阶段 UB→GM |
-| | `DataCopyPad` | 带填充的数据搬运 | 处理非对齐数据，保证 32 字节对齐 |
+| **数据搬运** | `DataCopyPad` | 带填充的数据搬运 | CopyIn 阶段 GM→UB，CopyOut 阶段 UB→GM，保证 32 字节对齐 |
 | **流水队列** | `EnQue` | 数据入队 | CopyIn 后将数据压入输入队列，Compute 后将结果压入输出队列 |
 | | `DeQue` | 数据出队 | Compute 前从输入队列取数据，CopyOut 前从输出队列取结果 |
 | **队列初始化** | `pipe.InitBuffer` | 初始化流水队列 | Init 阶段配置输入/输出队列的 Buffer 数量和大小 |
@@ -258,7 +257,6 @@ tilingkey 由 Host 侧根据 updates 的元素数动态决定，适配泛化输�
 | | `SetValue` | 设置张量元素值 | Compute 阶段写入 y 的元素 |
 | | `SetGlobalBuffer` | 设置全局内存缓冲区 | Init 阶段绑定 GM 地址到 GlobalTensor |
 | **并行控制** | `GetBlockIdx` | 获取当前核心编号 | Init 阶段获取多核并行参数 |
-| | `GetBlockNum` | 获取总核心数 | Init 阶段计算任务均分 |
 
 **Init 阶段**：
 1. 获取多核并行参数：blockIdx、blockNum
@@ -281,14 +279,14 @@ tilingkey 由 Host 侧根据 updates 的元素数动态决定，适配泛化输�
 
 ```mermaid
 flowchart TD
-    A[Init阶段<br/>GetBlockIdx<br/>SetGlobalBuffer<br/>InitBuffer] --> B{tilingkey分支}
-    B -->|key=0标量| C[分支0ComputeScalar<br/>GetValue0<br/>for循环赋值]
-    B -->|key=1张量| D[分支1ComputeTensor<br/>gmOffset计算<br/>for循环赋值]
-    C --> E{Tile循环}
+    A[Init阶段<br/>GetBlockIdx<br/>SetGlobalBuffer<br/>InitBuffer] --> B{tilingkey分支<br/>tilingKey等于0}
+    B -->|是key=0| C[分支0ComputeScalar<br/>DeQue取数据<br/>GetValue读取标量<br/>for循环赋值<br/>FreeTensor释放<br/>EnQue压入队列]
+    B -->|否key=1| D[分支1ComputeTensor<br/>DeQue取数据<br/>gmOffset计算<br/>for循环按索引取值<br/>FreeTensor释放<br/>EnQue压入队列]
+    C --> E{Tile循环<br/>for i in range tileNum}
     D --> E
-    E -->|是| F[CopyIn<br/>AllocTensor<br/>DataCopyPad<br/>EnQue]
-    F --> G[Compute<br/>DeQue<br/>AllocTensor<br/>计算y<br/>FreeTensor<br/>EnQue]
-    G --> H[CopyOut<br/>DeQue<br/>DataCopyPad<br/>FreeTensor]
+    E -->|是| F[CopyIn阶段<br/>AllocTensor分配UB<br/>DataCopyPad GM到UB<br/>EnQue压入队列]
+    F --> G[Compute阶段<br/>DeQue取数据<br/>AllocTensor分配输出<br/>SetValue写入y<br/>FreeTensor释放输入<br/>EnQue压入输出]
+    G --> H[CopyOut阶段<br/>DeQue取结果<br/>DataCopyPad UB到GM<br/>FreeTensor释放]
     H --> E
     E -->|否| I[结束]
 ```
