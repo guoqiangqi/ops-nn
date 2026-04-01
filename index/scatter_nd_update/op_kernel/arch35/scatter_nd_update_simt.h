@@ -170,7 +170,7 @@ __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Compute
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t rankSize = tiling_.rankSize;
     TYPE_T indiceOffSet = this->indiceOffSet;
-    int64_t varInAxis = tiling_.varInAxis;
+    int64_t varInAxis = tiling_.varStorageInAxis;
 
     LocalTensor<TYPE_T> strideList = strideListBuf.Get<TYPE_T>();
     LocalTensor<TYPE_T> outputShape = outputShapeBuf.Get<TYPE_T>();
@@ -202,7 +202,7 @@ __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Compute
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t rankSize = tiling_.rankSize;
     TYPE_T indiceOffSet = this->indiceOffSet;
-    int64_t varInAxis = tiling_.varInAxis;
+    int64_t varInAxis = tiling_.varStorageInAxis;
     TYPE_T sliceStride = sliceSize * tiling_.strideList[0];
 
     TYPE_T magic = 0;

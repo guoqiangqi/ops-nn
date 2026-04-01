@@ -229,6 +229,7 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     indicesAxis_ = static_cast<int64_t>(indiceShapeSize / rankSize_);
     afterAxis_ = static_cast<int64_t>(updateShapeSize) / indicesAxis_;
     varInAxis_ = varShapeSize / afterAxis_;
+    varStorageInAxis_ = outputShapeSize / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
     if (context_->GetDeterministic() == 1) {
@@ -895,6 +896,7 @@ void ScatterNdUpdateTiling::SetTilingData()
         tilingData->outPutShape[i] = outPutShape[i];
     }
     tilingData->varInAxis = varInAxis_;
+    tilingData->varStorageInAxis = varStorageInAxis_;
     tilingData->indexRankSize = rankSize_;
     tilingData->afterAxis = afterAxis_;
     tilingData->usedCoreNumBefore = usedCoreNumBefore_;
@@ -950,6 +952,7 @@ void ScatterNdUpdateTiling::DumpTilingInfo()
     info << "usedCoreNumBefore: " << usedCoreNumBefore_ << std::endl;
     info << "afterAxisFactor: " << afterAxisFactor_ << std::endl;
     info << "varInAxis: " << varInAxis_ << std::endl;
+    info << "varStorageInAxis: " << varStorageInAxis_ << std::endl;
     info << "afterAxis: " << afterAxis_ << std::endl;
     info << "updateLoopSize: " << updateLoopSize_ << std::endl;
     info << "updateTailNum: " << updateTailNum_ << std::endl;

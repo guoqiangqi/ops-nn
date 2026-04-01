@@ -211,7 +211,7 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::Sor
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t uniqueIdNum = this->uniqueIdNum_;
     TYPE_T indiceBlockOffSets = this->indiceBlockOffSet;
-    int64_t varInAxis = tiling_.varInAxis;
+    int64_t varInAxis = tiling_.varStorageInAxis;
     TYPE_T magic = 0;
     TYPE_T shift = 0;
 
@@ -232,7 +232,7 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::NoS
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t currUbTilingSize = this->currUbTilingSize;
     TYPE_T indiceBlockOffSets = this->indiceBlockOffSet;
-    int64_t varInAxis = tiling_.varInAxis;
+    int64_t varInAxis = tiling_.varStorageInAxis;
     TYPE_T magic = 0;
     TYPE_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, sliceSize);
