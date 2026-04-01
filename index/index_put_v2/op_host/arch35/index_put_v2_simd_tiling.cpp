@@ -254,13 +254,13 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
 }
 
 void IndexPutV2SimdTiling::GenIndexSimdTilingKey() {
-    auto firstInput = context_->GetInputDesc(0);
-    auto paramsDtype = firstInput->GetDataType();
-    if (typeMap.find(paramsDtype) != typeMap.end()) {
-        xDType = typeMap[paramsDtype];
-    } else {
-        OP_LOGE("IndexPutV2Simd", "input x dtype error!");
-    }
+    // auto firstInput = context_->GetInputDesc(0);
+    // auto paramsDtype = firstInput->GetDataType();
+    // if (typeMap.find(paramsDtype) != typeMap.end()) {
+    //     xDType = typeMap[paramsDtype];
+    // } else {
+    //     OP_LOGE("IndexPutV2Simd", "input x dtype error!");
+    // }
     isSimd = 1;
     isAccumulate = accumulateMode_;
     return;

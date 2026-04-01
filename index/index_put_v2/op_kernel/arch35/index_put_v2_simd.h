@@ -59,13 +59,6 @@ private:
 
     IndexPutV2SimdTilingData tilingData_;
 
-    using InnerRegType = typename std::conditional<
-        IsSameType<TX, int64_t>::value,
-        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
-    using selRegTypeBool = typename std::conditional<IsSameType<TX, bool>::value, int8_t, TX>::type;
-    using selRegTypeUint8 = typename std::conditional<IsSameType<TX, uint8_t>::value, int8_t, TX>::type;
-
     uint32_t needCoreNum_ = 0;
     uint32_t blockIdx_ = 0;
     uint32_t rowCoreIdx_ = 0;
