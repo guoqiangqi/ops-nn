@@ -480,8 +480,8 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     CHECK_RET(selfTranspose != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get());
-    OP_LOGI("check magic num10 magic num=%lu", *magicNum)
-    OP_LOGI("check magic num10 magic num=%ld", *magicNum);;  
+    OP_LOGI("check magic num10 magic num=%lu", *magicNum);
+    OP_LOGI("check magic num10 magic num=%ld", *magicNum);  
 
     // 进行top计算
     std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
