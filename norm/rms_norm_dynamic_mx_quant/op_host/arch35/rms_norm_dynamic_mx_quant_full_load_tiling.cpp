@@ -21,7 +21,7 @@ namespace optiling {
 
 bool RmsNormDynamicMxQuantFullLoadTiling::IsCapable()
 {
-    return true;
+    return false;
 }
 
 ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
@@ -76,7 +76,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
         OP_LOGE(
             context_->GetNodeName(), "fused input shape (%ld, %ld) too large, full_load_template out of ub[%ld].",
             numM_, numN_, ubSize_),
-        return ge::GRAPH_FAILED);
+        return ge::GRAPH_PARAM_INVALID);
 
     int64_t mUbFactor = std::min(mPerTailCore, mUbFactorMax);
 

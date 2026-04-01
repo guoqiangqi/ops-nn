@@ -74,11 +74,14 @@ constexpr int64_t DST_TYPE_DEFAULT = 40; // DT_FLOAT4_E2M1
 // ============== Priority ==============
 constexpr int32_t TEMPLATE_REDUCE_EMPTY_PRIORITY = 50;
 constexpr int32_t TEMPLATE_FULL_LOAD_GENERAL_PRIORITY = 100;
+constexpr int32_t TEMPLATE_RECOMPUTE_PRIORITY = 200;
 
 // ============== TilingKey ==============
 constexpr int64_t TILINGKEY_REDUCE_EMPTY = 3000;
 constexpr int64_t TILINGKEY_FULL_LOAD_GENERAL = 1000;
 constexpr int64_t TILING_KEY_FULL_LOAD_OPTIMIZE = 10000;
+constexpr int64_t TILINGKEY_RECOMPUTE = 2000;
+constexpr int64_t TILINGKEY_RECOMPUTE_OPTIMIZE = 20000;
 
 // ============== Dtype Support ==============
 const std::set<ge::DataType> X_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
@@ -111,6 +114,33 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 
+BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantRecomputeTilingData)
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, mPerCore);
+TILING_DATA_FIELD_DEF(int64_t, mTailCores);
+TILING_DATA_FIELD_DEF(int64_t, numM);
+TILING_DATA_FIELD_DEF(int64_t, numN);
+TILING_DATA_FIELD_DEF(int64_t, baseM);
+TILING_DATA_FIELD_DEF(int64_t, baseN);
+TILING_DATA_FIELD_DEF(int64_t, baseNTail);
+TILING_DATA_FIELD_DEF(int64_t, baseNTailAligned);
+TILING_DATA_FIELD_DEF(int64_t, nUbLoops);
+TILING_DATA_FIELD_DEF(int64_t, binAddQuotient);
+TILING_DATA_FIELD_DEF(int64_t, powerSplit);
+TILING_DATA_FIELD_DEF(int64_t, mainFoldCount);
+TILING_DATA_FIELD_DEF(int64_t, foldTail);
+TILING_DATA_FIELD_DEF(int64_t, resultCacheId);
+TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockNumAlignedTwo);
+TILING_DATA_FIELD_DEF(int64_t, needPadN);
+TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
+TILING_DATA_FIELD_DEF(int64_t, roundMode);
+TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
+TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
+TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(float, avgFactor);
+END_TILING_DATA_DEF;
+
 // ============== ReduceEmpty TilingData ==============
 BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantReduceEmptyTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, perCoreElements);
@@ -126,8 +156,12 @@ TILING_DATA_FIELD_DEF(uint64_t, numM);
 END_TILING_DATA_DEF;
 
 // ============== Register TilingData ==============
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTilingData);
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_3000, RmsNormDynamicMxQuantReduceEmptyTilingData);
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_1000, RmsNormDynamicMxQuantFullLoadTilingData);
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadTilingData);
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantRecomputeTilingData);
+
+
 
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {
@@ -207,6 +241,7 @@ protected:
     int64_t ubBlockFp32Num_ = {0};
     int64_t ubBlockB16Num_ = {0};
     int64_t vlFp32_ = {0};
+    int64_t vlFp16_ = {0};
     int64_t totalCoreNum_{0};
     int64_t usedCoreNum_{0};
     int64_t ubSize_{0};
@@ -272,6 +307,36 @@ protected:
 private:
     RmsNormDynamicMxQuantReduceEmptyTilingData td_;
     uint64_t usedCoreNum_{0};
+};
+
+
+
+// ============== Recompute Template ==============
+class RmsNormDynamicMxQuantRecomputeTiling : virtual public RmsNormDynamicMxQuantTilingBase {
+public:
+    explicit RmsNormDynamicMxQuantRecomputeTiling(gert::TilingContext* context)
+        : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
+    {}
+    ~RmsNormDynamicMxQuantRecomputeTiling() override = default;
+
+    void Reset(gert::TilingContext* context) override
+    {
+        RmsNormDynamicMxQuantTilingBase::Reset(context);
+    }
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    int64_t GetPowerSplit(int64_t baseN, int64_t numN) const;
+    int64_t GetCacheId(int64_t idx) const;
+
+    int64_t baseN_{64};  // 确保 baseN_ 是 2 次幂
+    int64_t baseM_{128}; // 确保 baseM 32B 对齐
+    RmsNormDynamicMxQuantRecomputeTilingData tilingData_;
 };
 
 // ============== Entry Functions ==============
