@@ -26,8 +26,8 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxscale, GM_ADDR rstd,
-    GM_ADDR workspace, GM_ADDR tiling);
+    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxscale, GM_ADDR rstd, GM_ADDR workspace,
+    GM_ADDR tiling);
 
 class rms_norm_dynamic_mx_quant_test : public testing::Test {
 protected:
@@ -90,8 +90,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_general_small)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -152,8 +152,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_general_with_beta_rstd)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -216,8 +216,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_general_need_pad)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -278,8 +278,292 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_optimize)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(10000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(beta);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mxscale);
+    AscendC::GmFree(rstd);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// recompute template, tilingKey(2000), numM=1, numN=256, baseN=128
+TEST_F(rms_norm_dynamic_mx_quant_test, test_case_recompute_fp8_output)
+{
+    int64_t numM = 1;
+    int64_t numN = 256;
+    int64_t baseM = 128;
+    int64_t baseN = 128;
+    int64_t nMxblockAligned = 256;
+    int64_t nMxblockNum = 8;
+    int64_t nMxblockNumAlignedTwo = 8;
+    size_t xByteSize = numM * numN * sizeof(DTYPE_X);
+    size_t gammaByteSize = numN * sizeof(DTYPE_GAMMA);
+    size_t yByteSize = numM * nMxblockAligned * sizeof(DTYPE_Y);
+    size_t mxscaleByteSize = numM * nMxblockNumAlignedTwo * sizeof(uint8_t);
+    size_t rstdByteSize = numM * sizeof(float);
+
+    size_t tilingDataSize = sizeof(RmsNormDynamicMxQuantRecomputeTilingData);
+    uint32_t blockDim = 1;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* mxscale = (uint8_t*)AscendC::GmAlloc(mxscaleByteSize);
+    uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+
+    RmsNormDynamicMxQuantRecomputeTilingData* tilingData =
+        reinterpret_cast<RmsNormDynamicMxQuantRecomputeTilingData*>(tiling);
+
+    tilingData->usedCoreNum = 1;
+    tilingData->mPerCore = 1;
+    tilingData->mTailCores = 0;
+    tilingData->numM = numM;
+    tilingData->numN = numN;
+    tilingData->baseM = baseM;
+    tilingData->baseN = baseN;
+    tilingData->baseNTail = baseN;
+    tilingData->baseNTailAligned = nMxblockAligned - baseN;
+    tilingData->nUbLoops = 2;
+    tilingData->binAddQuotient = 64;
+    tilingData->powerSplit = 1;
+    tilingData->mainFoldCount = 1;
+    tilingData->foldTail = 0;
+    tilingData->resultCacheId = 0;
+    tilingData->mxBlockSize = 32;
+    tilingData->nMxblockNumAlignedTwo = nMxblockNumAlignedTwo;
+    tilingData->needPadN = 0;
+    tilingData->scaleAlg = 0;
+    tilingData->roundMode = 4;
+    tilingData->hasInputBeta = 0;
+    tilingData->hasOutputRstd = 0;
+    tilingData->epsilon = 1e-6f;
+    tilingData->avgFactor = 1.0f / numN;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(2000);
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(beta);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mxscale);
+    AscendC::GmFree(rstd);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// recompute template, tilingKey(20000), numM=2, numN=512, FP16 input + FP4 output + optimize condition
+TEST_F(rms_norm_dynamic_mx_quant_test, test_case_recompute_optimize_fp4)
+{
+    int64_t numM = 2;
+    int64_t numN = 512;
+    int64_t baseM = 128;
+    int64_t baseN = 256;
+    int64_t nMxblockAligned = 512;
+    int64_t nMxblockNum = 16;
+    int64_t nMxblockNumAlignedTwo = 16;
+    size_t xByteSize = numM * numN * sizeof(DTYPE_X);
+    size_t gammaByteSize = numN * sizeof(DTYPE_GAMMA);
+    size_t yByteSize = numM * nMxblockAligned * sizeof(DTYPE_Y);
+    size_t mxscaleByteSize = numM * nMxblockNumAlignedTwo * sizeof(uint8_t);
+    size_t rstdByteSize = numM * sizeof(float);
+
+    size_t tilingDataSize = sizeof(RmsNormDynamicMxQuantRecomputeTilingData);
+    uint32_t blockDim = 1;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* mxscale = (uint8_t*)AscendC::GmAlloc(mxscaleByteSize);
+    uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+
+    RmsNormDynamicMxQuantRecomputeTilingData* tilingData =
+        reinterpret_cast<RmsNormDynamicMxQuantRecomputeTilingData*>(tiling);
+
+    tilingData->usedCoreNum = 1;
+    tilingData->mPerCore = 2;
+    tilingData->mTailCores = 0;
+    tilingData->numM = numM;
+    tilingData->numN = numN;
+    tilingData->baseM = baseM;
+    tilingData->baseN = baseN;
+    tilingData->baseNTail = baseN;
+    tilingData->baseNTailAligned = nMxblockAligned - baseN;
+    tilingData->nUbLoops = 2;
+    tilingData->binAddQuotient = 128;
+    tilingData->powerSplit = 1;
+    tilingData->mainFoldCount = 1;
+    tilingData->foldTail = 0;
+    tilingData->resultCacheId = 0;
+    tilingData->mxBlockSize = 32;
+    tilingData->nMxblockNumAlignedTwo = nMxblockNumAlignedTwo;
+    tilingData->needPadN = 0;
+    tilingData->scaleAlg = 0;
+    tilingData->roundMode = 4;
+    tilingData->hasInputBeta = 0;
+    tilingData->hasOutputRstd = 0;
+    tilingData->epsilon = 1e-6f;
+    tilingData->avgFactor = 1.0f / numN;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(20000);
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(beta);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mxscale);
+    AscendC::GmFree(rstd);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// recompute template, tilingKey(2000), numM=4, numN=512, with beta and rstd
+TEST_F(rms_norm_dynamic_mx_quant_test, test_case_recompute_with_beta_rstd)
+{
+    int64_t numM = 4;
+    int64_t numN = 512;
+    int64_t baseM = 128;
+    int64_t baseN = 256;
+    int64_t nMxblockAligned = 512;
+    int64_t nMxblockNum = 16;
+    int64_t nMxblockNumAlignedTwo = 16;
+    size_t xByteSize = numM * numN * sizeof(DTYPE_X);
+    size_t gammaByteSize = numN * sizeof(DTYPE_GAMMA);
+    size_t yByteSize = numM * nMxblockAligned * sizeof(DTYPE_Y);
+    size_t mxscaleByteSize = numM * nMxblockNumAlignedTwo * sizeof(uint8_t);
+    size_t rstdByteSize = numM * sizeof(float);
+
+    size_t tilingDataSize = sizeof(RmsNormDynamicMxQuantRecomputeTilingData);
+    uint32_t blockDim = 2;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* mxscale = (uint8_t*)AscendC::GmAlloc(mxscaleByteSize);
+    uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+
+    RmsNormDynamicMxQuantRecomputeTilingData* tilingData =
+        reinterpret_cast<RmsNormDynamicMxQuantRecomputeTilingData*>(tiling);
+
+    tilingData->usedCoreNum = 2;
+    tilingData->mPerCore = 2;
+    tilingData->mTailCores = 0;
+    tilingData->numM = numM;
+    tilingData->numN = numN;
+    tilingData->baseM = baseM;
+    tilingData->baseN = baseN;
+    tilingData->baseNTail = baseN;
+    tilingData->baseNTailAligned = nMxblockAligned - baseN;
+    tilingData->nUbLoops = 2;
+    tilingData->binAddQuotient = 128;
+    tilingData->powerSplit = 1;
+    tilingData->mainFoldCount = 1;
+    tilingData->foldTail = 0;
+    tilingData->resultCacheId = 0;
+    tilingData->mxBlockSize = 32;
+    tilingData->nMxblockNumAlignedTwo = nMxblockNumAlignedTwo;
+    tilingData->needPadN = 0;
+    tilingData->scaleAlg = 0;
+    tilingData->roundMode = 4;
+    tilingData->hasInputBeta = 1;
+    tilingData->hasOutputRstd = 1;
+    tilingData->epsilon = 1e-6f;
+    tilingData->avgFactor = 1.0f / numN;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(2000);
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(beta);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mxscale);
+    AscendC::GmFree(rstd);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// recompute template, tilingKey(2000), numM=1, numN=128, needPadN=1
+TEST_F(rms_norm_dynamic_mx_quant_test, test_case_recompute_need_pad)
+{
+    int64_t numM = 1;
+    int64_t numN = 100;
+    int64_t baseM = 128;
+    int64_t baseN = 64;
+    int64_t nMxblockAligned = 128;
+    int64_t nMxblockNum = 4;
+    int64_t nMxblockNumAlignedTwo = 4;
+    size_t xByteSize = numM * numN * sizeof(DTYPE_X);
+    size_t gammaByteSize = numN * sizeof(DTYPE_GAMMA);
+    size_t yByteSize = numM * nMxblockAligned * sizeof(DTYPE_Y);
+    size_t mxscaleByteSize = numM * nMxblockNumAlignedTwo * sizeof(uint8_t);
+    size_t rstdByteSize = numM * sizeof(float);
+
+    size_t tilingDataSize = sizeof(RmsNormDynamicMxQuantRecomputeTilingData);
+    uint32_t blockDim = 1;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* mxscale = (uint8_t*)AscendC::GmAlloc(mxscaleByteSize);
+    uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+
+    RmsNormDynamicMxQuantRecomputeTilingData* tilingData =
+        reinterpret_cast<RmsNormDynamicMxQuantRecomputeTilingData*>(tiling);
+
+    tilingData->usedCoreNum = 1;
+    tilingData->mPerCore = 1;
+    tilingData->mTailCores = 0;
+    tilingData->numM = numM;
+    tilingData->numN = numN;
+    tilingData->baseM = baseM;
+    tilingData->baseN = baseN;
+    tilingData->baseNTail = 36;
+    tilingData->baseNTailAligned = nMxblockAligned - baseN;
+    tilingData->nUbLoops = 2;
+    tilingData->binAddQuotient = 32;
+    tilingData->powerSplit = 1;
+    tilingData->mainFoldCount = 0;
+    tilingData->foldTail = 36;
+    tilingData->resultCacheId = 0;
+    tilingData->mxBlockSize = 32;
+    tilingData->nMxblockNumAlignedTwo = nMxblockNumAlignedTwo;
+    tilingData->needPadN = 1;
+    tilingData->scaleAlg = 0;
+    tilingData->roundMode = 4;
+    tilingData->hasInputBeta = 0;
+    tilingData->hasOutputRstd = 0;
+    tilingData->epsilon = 1e-6f;
+    tilingData->avgFactor = 1.0f / numN;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(2000);
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -340,8 +624,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_multicore)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -402,8 +686,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_cublas_scale)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -465,8 +749,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_multicore_with_tail)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -527,8 +811,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_floor_round_mode)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -592,8 +876,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_pad_n_and_scale)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -647,8 +931,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_m_not0_n_0_outputRstd_true)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(3000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -702,8 +986,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_m_0_n_not_0_outputRstd_true)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(3000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -757,8 +1041,8 @@ TEST_F(rms_norm_dynamic_mx_quant_test, test_case_m_0_n_0_outputRstd_true)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(3000);
-    ICPU_RUN_KF(rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(
+        rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mxscale, rstd, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
