@@ -29,6 +29,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/reshape.h"
 
+
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
