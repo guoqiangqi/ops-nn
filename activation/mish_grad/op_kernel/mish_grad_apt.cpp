@@ -22,30 +22,30 @@ __global__ __aicore__ void mish_grad(
     GM_ADDR grad, GM_ADDR x, GM_ADDR tanhx, GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(EleBaseTilingData16B);
- 	GET_TILING_DATA_PTR_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
+ 	GET_TILING_DATA_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
  	KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if constexpr (dType == TPL_FP16_FULL) {
-        ElementwiseSch16B<schMode, MishGradFullDAG<half>::OpDag> sch(tilingData);
+        ElementwiseSch16B<schMode, MishGradFullDAG<half>::OpDag> sch(&tilingData);
         sch.Init(grad, x, tanhx, x_grad);
         sch.Process();
     } else if constexpr (dType == TPL_BF16_FULL) {
-        ElementwiseSch16B<schMode, MishGradFullDAG<bfloat16_t>::OpDag> sch(tilingData);
+        ElementwiseSch16B<schMode, MishGradFullDAG<bfloat16_t>::OpDag> sch(&tilingData);
         sch.Init(grad, x, tanhx, x_grad);
         sch.Process();
     } else if constexpr (dType == TPL_FP32_FULL) {
-        ElementwiseSch16B<schMode, MishGradFullDAG<float>::OpDag> sch(tilingData);
+        ElementwiseSch16B<schMode, MishGradFullDAG<float>::OpDag> sch(&tilingData);
         sch.Init(grad, x, tanhx, x_grad);
         sch.Process();
     } else if constexpr (dType == TPL_FP16) {
-        ElementwiseSch16B<schMode, MishGradDAG<half>::OpDag> sch(tilingData);
+        ElementwiseSch16B<schMode, MishGradDAG<half>::OpDag> sch(&tilingData);
         sch.Init(grad, x, x_grad);
         sch.Process();
     } else if constexpr (dType == TPL_BF16) {
-        ElementwiseSch16B<schMode, MishGradDAG<bfloat16_t>::OpDag> sch(tilingData);
+        ElementwiseSch16B<schMode, MishGradDAG<bfloat16_t>::OpDag> sch(&tilingData);
         sch.Init(grad, x, x_grad);
         sch.Process();
     } else if constexpr (dType == TPL_FP32) {
-        ElementwiseSch16B<schMode, MishGradDAG<float>::OpDag> sch(tilingData);
+        ElementwiseSch16B<schMode, MishGradDAG<float>::OpDag> sch(&tilingData);
         sch.Init(grad, x, x_grad);
         sch.Process();
     }
