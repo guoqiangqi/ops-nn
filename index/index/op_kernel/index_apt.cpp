@@ -176,17 +176,17 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
   //   KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe);
   //   op.Init(output, inputX, indices, tilingData);
   //   op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0) {
+  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && (IsSameType<DTYPE_X, int8_t>::value || IsSameType<DTYPE_X, uint8_t>::value || IsSameType<DTYPE_X, bool>::value)) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
     KernelIndex<int8_t, IndexAssign<int8_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0) {
+  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && (IsSameType<DTYPE_X, int8_t>::value || IsSameType<DTYPE_X, uint8_t>::value || IsSameType<DTYPE_X, bool>::value || IsSameType<DTYPE_X, bfloat16_t>::value || IsSameType<DTYPE_X, float16_t>::value)) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
     KernelIndex<half, IndexAssign<half, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0) {
+  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 0 && (IsSameType<DTYPE_X, int8_t>::value || IsSameType<DTYPE_X, uint8_t>::value || IsSameType<DTYPE_X, bool>::value || IsSameType<DTYPE_X, bfloat16_t>::value || IsSameType<DTYPE_X, float16_t>::value || IsSameType<DTYPE_X, float32_t>::value || IsSameType<DTYPE_X, int32_t>::value)) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
     KernelIndex<float, IndexAssign<float, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
@@ -201,14 +201,14 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
     KernelIndex<int4, IndexAssign<int4, uint64_t>, DTYPE_INDICES, uint64_t> op;
     op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
     op.Process();
-  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1) {
+  } else if constexpr (X_DTYPE == TPL_B8 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && (IsSameType<DTYPE_X, int8_t>::value || IsSameType<DTYPE_X, uint8_t>::value || IsSameType<DTYPE_X, bool>::value)) {
     Process<int8_t, DTYPE_INDICES, uint64_t>(
         (__gm__ int8_t*)output, (__gm__ int8_t*)inputX, indices,
         (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1) {
+  } else if constexpr (X_DTYPE == TPL_B16 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && (IsSameType<DTYPE_X, int8_t>::value || IsSameType<DTYPE_X, uint8_t>::value || IsSameType<DTYPE_X, bool>::value || IsSameType<DTYPE_X, bfloat16_t>::value || IsSameType<DTYPE_X, float16_t>::value)) {
     Process<half, DTYPE_INDICES, uint64_t>(
         (__gm__ half*)output, (__gm__ half*)inputX, indices, (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
-  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1) {
+  } else if constexpr (X_DTYPE == TPL_B32 && FULL_LOAD_TYPE == 0 && IS_NOCON == 0 && IS_PERF == 1 && (IsSameType<DTYPE_X, int8_t>::value || IsSameType<DTYPE_X, uint8_t>::value || IsSameType<DTYPE_X, bool>::value || IsSameType<DTYPE_X, bfloat16_t>::value || IsSameType<DTYPE_X, float16_t>::value || IsSameType<DTYPE_X, float32_t>::value || IsSameType<DTYPE_X, int32_t>::value)) {
     Process<float, DTYPE_INDICES, uint64_t>(
         (__gm__ float*)output, (__gm__ float*)inputX, indices,
         (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
