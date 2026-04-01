@@ -18,10 +18,58 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
 
+namespace {
+using namespace optiling;
+using namespace optiling::matmul_v3_advanced;
+// ------------------------------ CheckOpType -------------------------------------------//
+bool CheckOpTypeDefault(
+    std::string /* opType */, const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */)
+{
+    return true;
+}
+
+bool CheckOpTypeDav3510(std::string opType, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args)
+{
+    if (opType == "add" || opType == "mul") {
+        // when optype is "add" or "mul", aivNum must == aicNum * 2
+        if (compileInfo.aivNum != (compileInfo.aicNum * NUM_TWO)) {
+            OP_LOGW(args.opName, "FusedMatMul IterBatch model only support aivNum == aicNum *2");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool CheckOpTypeDavResv(std::string opType, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args)
+{
+    if (opType != "relu") {
+            OP_LOGW(args.opName, "FusedMatMul IterBatch model only support rule");
+            return false;
+    }
+    return true;
+}
+
+using CheckOpTypeFunc = bool (*)(std::string, const MatmulV3CompileInfo&, const MatMulV3Args&);
+
+const static std::map<NpuArch, CheckOpTypeFunc> CheckOpTypeFuncMap = {
+    {NpuArch::DAV_3510, CheckOpTypeDav3510},
+    {NpuArch::DAV_RESV, CheckOpTypeDavResv},
+};
+} // namespace
+
 namespace optiling {
 namespace fused_matmul {
 using matmul_v3_advanced::strategy::BASIC_ASWT;
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_3510, BASIC_ASWT);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_RESV, BASIC_ASWT); //supportMmadS8S4平台
+
+bool FusedMatMulAswBasicApiTiling::CheckOpType(std::string opType) const
+{
+    auto iter = (CheckOpTypeFuncMap.find(compileInfo_.npuArch) == CheckOpTypeFuncMap.end()) ?
+                    CheckOpTypeDefault :
+                    CheckOpTypeFuncMap.at(compileInfo_.npuArch);
+    return iter(opType, compileInfo_, args_);
+}
 
 bool FusedMatMulAswBasicApiTiling::IsCapable()
 {
@@ -36,12 +84,8 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;
     }
-    if (opType == "add" || opType == "mul") {
-        // when optype is "add" or "mul", aivNum must == aicNum * 2
-        if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
-            OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum == aicNum *2");
-            return false;
-        }
+    if (!CheckOpType(opType)) {
+        return false;
     }
     OP_LOGI(args_.opName, "FusedMatMul tiling enable state basic api");
     return true;
