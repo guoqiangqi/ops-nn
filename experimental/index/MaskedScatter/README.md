@@ -334,11 +334,11 @@ flowchart TD
 flowchart TD
     A[开始 ComputeScalar] --> B[从输入队列取数据<br/>xInQue_.DeQue和maskInQue_.DeQue]
     B --> C[分配输出UB内存<br/>yOutQue_.AllocTensor]
-    C --> D[读取标量值<br/>scalarVal等于updatesGm_.GetValue(0)]
+    C --> D[读取标量值<br/>scalarVal等于updatesGm_.GetValue0]
     D --> E{元素循环<br/>i小于processDataNum}
-    E -->|是| F{maskLocal_i不等于0}
-    F -->|是| G[yLocal_i等于scalarVal<br/>填入标量更新值]
-    F -->|否| H[yLocal_i等于xLocal_i<br/>保持原x值]
+    E -->|是| F{maskLocal索引i不等于0}
+    F -->|是| G[yLocal索引i等于scalarVal<br/>填入标量更新值]
+    F -->|否| H[yLocal索引i等于xLocal索引i<br/>保持原x值]
     G --> E
     H --> E
     E -->|否| I[释放输入UB内存<br/>xInQue_.FreeTensor和maskInQue_.FreeTensor]
@@ -382,10 +382,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[开始 InferShapeForMaskedScatter] --> B[获取输入x的Shape<br/>context->GetInputShape(0)]
+    A[开始 InferShapeForMaskedScatter] --> B[获取输入x的Shape<br/>context GetInputShape 0]
     B --> C{xShape是否为空}
     C -->|是| D[返回GRAPH_FAILED]
-    C -->|否| E[获取输出y的Shape指针<br/>context->GetOutputShape(0)]
+    C -->|否| E[获取输出y的Shape指针<br/>context GetOutputShape 0]
     E --> F{yShape是否为空}
     F -->|是| D
     F -->|否| G[设置y的Shape与x一致<br/>yShape等于xShape]
