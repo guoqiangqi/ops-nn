@@ -52,6 +52,8 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetFormat(int form
         return Convolution3DBackprop::CubeFormat::NDHWC;
     } else if (format == FORMAT_DHWCN || format == FORMAT_HWCN) {
         return Convolution3DBackprop::CubeFormat::DHWCN;
+    } else if (format == FORMAT_FRACTAL_Z) {
+        return Convolution3DBackprop::CubeFormat::FRACTALZ;
     } else {
         return Convolution3DBackprop::CubeFormat::NCDHW;
     }
@@ -278,6 +280,8 @@ protected:
                 cinStrideB_ = static_cast<uint64_t>(tiling_->dk) * tiling_->hk * tiling_->wk;
             } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
                 cinStrideB_ = 1;
+            } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::FRACTALZ) {
+                cinStrideB_ = static_cast<uint64_t>(tiling_->c0);
             } else {  // DHWCN
                 cinStrideB_ = static_cast<uint64_t>(tiling_->cout);
             }
@@ -306,6 +310,8 @@ protected:
                     groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->dk * tiling_->hk * tiling_->wk *
                         tiling_->cinG;
                 }
+            } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::FORMAT_FRACTAL_Z) {
+                groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->hk * tiling_->wk * tiling_->cinG;
             } else {  // DHWCN
                 groupStrideB_ = static_cast<uint64_t>(tiling_->coutG);
             }
