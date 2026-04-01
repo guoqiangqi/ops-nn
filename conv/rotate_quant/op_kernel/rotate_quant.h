@@ -124,6 +124,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ParseTilingData(const Ro
     rowPerCubeTailCore_ = tilingData_.rowPerCubeTailCore;
     rowPerVectorTailCore_ = tilingData_.rowPerVectorTailCore;
     rowPerVectorLastCore_ = tilingData_.rowPerVectorLastCore;
+    lastUbRows = tilingData_.lastUbRows;
     offsetEle_ = tilingData_.offsetEle;
     singleLoopRows = tilingData->multiRowNumHeadCore;
     ubSize_ = tilingData_.ubSize;
