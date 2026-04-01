@@ -93,7 +93,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckOptionalInput()
         tilingParams.hasSmoothScale2 = true;
         tilingParams.quantBufCnt++;
     }
-    if(betaShape != nullptr){
+    if (betaShape != nullptr){
         tilingParams.hasBeta = true;
     }
     OP_CHECK_IF(

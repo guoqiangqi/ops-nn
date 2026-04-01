@@ -328,23 +328,6 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     auto s2Cont = ContiguousTensor(smoothScale2Optional, uniqueExecutor.get());
     auto betaCont = ContiguousTensor(betaOptional, uniqueExecutor.get());
 
-    if (Ops::NN::AclnnUtil::IsRegbase() && hasReduceEmptyTensor) {
-        int32_t dstType = y1Out->GetDataType();
-        auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(
-            x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, dstType, scale1Out,
-            scale2Out, uniqueExecutor.get());
-        aclTensor* y1ComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_0>(addRmsNormQuantOuts);
-        aclTensor* y2ComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_1>(addRmsNormQuantOuts);
-        aclTensor* xComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_2>(addRmsNormQuantOuts);
-        CHECK_RET(
-            y1ComputeOut != nullptr && y2ComputeOut != nullptr && xComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        OP_LOGD("Finish empty tensor aclnnAddRmsNormQuantV2GetWorkspaceSize.");
-        return ACLNN_SUCCESS;
-    }
-
     const aclBoolArray* outputMaskIn;
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         outputMaskIn = nullptr;
