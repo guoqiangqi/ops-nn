@@ -510,12 +510,12 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     CHECK_RET(std::get<0>(topkOut) != nullptr && std::get<1>(topkOut) != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将结果values_transpose进行transpose，转换成正确的shape
-    valuesTopkOut = l0op::Transpose(std::get<0>(topkOut), axes, uniqueExecutor.get()->GetMagicNumber());
+    valuesTopkOut = l0op::Transpose(std::get<0>(topkOut), axes, uniqueExecutor.get());
     magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
     OP_LOGI("check magic num14 magic num=%lu", magicNum);  
     OP_LOGI("check magic num14 magic num=%ld", magicNum);
     // 将结果indices_transpose进行transpose，转换成正确的shape
-    indicesCastInt32 = l0op::Transpose(std::get<1>(topkOut), axes, uniqueExecutor.get()->GetMagicNumber());
+    indicesCastInt32 = l0op::Transpose(std::get<1>(topkOut), axes, uniqueExecutor.get());
   } else {
     if (k > 0 && k < MAX_AICORE_CALC_DIM && !Ops::NN::AclnnUtil::IsRegbase()) {
       OP_LOGI("aclnnTopkGetWorkspaceSize version is not ASCEND950!!!");  
@@ -538,7 +538,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     } else {
       std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
       if (sortDimValue == k && Ops::NN::AclnnUtil::IsRegbase() && CanDealWith(selfCast, k) && IsSortEnable(selfCast)) {
-        topkOut = l0op::Sort(selfCast, -1, largest, true, indicesDType, uniqueExecutor.get()->GetMagicNumber());
+        topkOut = l0op::Sort(selfCast, -1, largest, true, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
         magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
         OP_LOGI("check magic num17 magic num=%lu", magicNum); 
