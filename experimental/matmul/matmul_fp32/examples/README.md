@@ -33,6 +33,7 @@ aclnnStatus aclnnMatmulFp32GetWorkspaceSize(const aclTensor *a, const aclTensor 
 aclnnStatus aclnnMatmulFp32(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
 ```
+
 其中aclnnMatmulFp32GetWorkspaceSize为第一段接口，主要用于计算本次API调用计算过程中需要多少的workspace内存。获取到本次API计算需要的workspace大小后，按照workspaceSize大小申请Device侧内存，然后调用第二段接口aclnnMatmulFp32执行计算。具体请参考[单算子API调用](https://hiascend.com/document/redirect/CannCommunityAscendCInVorkSingleOp)章节。
 
 ## 运行样例算子
