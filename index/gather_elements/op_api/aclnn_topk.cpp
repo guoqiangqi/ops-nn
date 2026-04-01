@@ -458,7 +458,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   auto indicesDType = indicesOut->GetDataType();
   bool isHasCasted = false;
   if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
-    magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get());
+    magicNum = uniqueExecutor.get()->GetMagicNumber();
     OP_LOGI("check magic num8 magic num=%lu", magicNum); 
     OP_LOGI("check magic num8 magic num=%ld", magicNum); 
     OP_LOGI("aclnnTopkGetWorkspaceSize IsTopKCopy");      
