@@ -21,6 +21,7 @@ struct SmoothL1LossGradV2TilingData {
     uint64_t doutDataNum;           // dout 元素个数（1 表示标量）
     float sigma;                    // 平滑系数
     int reduction;                  // 归约模式（0:none, 1:mean, 2:sum）
+    uint64_t bufferNum;
 };
 
 #endif

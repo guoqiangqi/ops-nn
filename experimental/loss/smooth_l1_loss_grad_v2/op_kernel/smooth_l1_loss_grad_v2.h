@@ -34,10 +34,6 @@ public:
         float sigma, int reduction)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
-        (void)finalBigTileNum;
-        (void)finalSmallTileNum;
-        (void)smallTailDataNum;
-        (void)bigTailDataNum;
 
         uint64_t coreId = GetBlockIdx();
         uint64_t globalBufferIndex = bigCoreDataNum * coreId;
@@ -73,7 +69,6 @@ public:
         this->totalDataNum = totalDataNum;
         this->doutDataNum = doutDataNum;
 
-        // 分核：反向梯度输出形状与 predict 一致，无需因 reduction 调整核心数
         if (coreId < tailBlockNum) {
             this->coreDataNum = bigCoreDataNum;
         } else {
@@ -107,6 +102,7 @@ public:
         pipe.InitBuffer(tmpAbsDiff,     this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpGradFloat,   this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpMask,        this->tileDataNum * sizeof(uint8_t));
+
     }
 
     __aicore__ inline void Process()
@@ -190,13 +186,6 @@ private:
 
         
         uint64_t doutCopyNum = (this->doutDataNum == 1) ? 1 : this->processDataNum;
-        // if (this->doutDataNum == 1) {
-        //      // 只复制一个元素到 local tensor 的起始位置
-        //      DataCopy(doutLocal, doutGm[0], 1);
-        // } else {
-        //      // 正常分块拷贝
-        //      CopyGmToLocalAligned(doutLocal, doutGm[progress * this->tileDataNum], doutCopyNum);
-        // }
         if (this->doutDataNum == 1) {
             doutLocal(0) = doutGm(0);
         } else {

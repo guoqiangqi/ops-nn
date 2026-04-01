@@ -14,5 +14,5 @@ __global__ __aicore__ void smooth_l1_loss_grad_v2(GM_ADDR predict, GM_ADDR label
             tilingData.tileDataNum, tilingData.smallTailDataNum, tilingData.bigTailDataNum,
             tilingData.tailBlockNum, tilingData.totalDataNum, tilingData.doutDataNum,
             tilingData.sigma, tilingData.reduction);
-    op.Process();
+    op.Process();  
 }

@@ -20,8 +20,8 @@ namespace optiling {
 //using namespace Ops::Math::OpTiling;
 
 #define BLOCK_SIZE 32U
-#define UB_DATA_NUM_FLOAT 5U
-#define UB_DATA_NUM_OTHER 6U
+#define UB_DATA_NUM_FLOAT 12U
+#define UB_DATA_NUM_OTHER 14U
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
 struct SmoothL1LossGradV2CompileInfo {};
@@ -34,6 +34,7 @@ static ge::graphStatus TilingParseForSmoothL1LossGradV2([[maybe_unused]] gert::T
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
+    printf("lnlnln-GetPlatformInfo-lnlnln\n");
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
@@ -45,19 +46,13 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
-    // OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-    // size_t usrSize = 0;
-    // auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    // uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    // size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    // OP_CHECK_IF(currentWorkspace == nullptr, OP_LOGE(context, "workspace array is nullptr"), return ge::GRAPH_FAILED);//
-    // currentWorkspace[0] = usrSize + sysWorkspaceSize;
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-
+    size_t usrSize = 0;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_IF(currentWorkspace == nullptr, OP_LOGE(context, "workspace array is nullptr"), return ge::GRAPH_FAILED);
-
-    currentWorkspace[0] = 0;
+    OP_CHECK_IF(currentWorkspace == nullptr, OP_LOGE(context, "workspace array is nullptr"), return ge::GRAPH_FAILED);//
+    currentWorkspace[0] = usrSize + sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -121,13 +116,28 @@ static ge::graphStatus GetShapeAttrsInfo(
     uint64_t inputLength = inputNum * typeLength;
     if (inputNum == 0) return ge::GRAPH_FAILED;
     inputBytes = inputLength / inputNum;
+    if (inputBytes == 0) return ge::GRAPH_FAILED;
 
+    // 原始计算（保持不变）
     uint64_t ubDataNumber =
         (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) ? UB_DATA_NUM_FLOAT : UB_DATA_NUM_OTHER;
     tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber / BUFFER_NUM;
-    if (inputBytes == 0) return ge::GRAPH_FAILED;
+    if (tileBlockNum == 0) return ge::GRAPH_FAILED;
     tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
-    if (tileBlockNum == 0 || tileDataNum == 0) return ge::GRAPH_FAILED;
+    if (tileDataNum == 0) return ge::GRAPH_FAILED;
+
+
+    // 限制不超过基于 UB 容量的最大安全值
+    uint64_t queueBytesPerElem = BUFFER_NUM * (inputBytes * 4);
+    uint64_t calcBytesPerElem = 3 * sizeof(float) + sizeof(uint8_t);
+    uint64_t totalBytesPerElem = queueBytesPerElem + calcBytesPerElem;
+    uint64_t maxSafeElem = ubSize / totalBytesPerElem;
+    if (maxSafeElem == 0) maxSafeElem = 1;
+    if (tileDataNum > maxSafeElem) {
+        tileDataNum = maxSafeElem;
+    }
+
+    if (tileDataNum == 0) tileDataNum = 1;
 
     inputLengthAlgin32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
     return ge::GRAPH_SUCCESS;
@@ -146,7 +156,7 @@ static ge::graphStatus CalculateCoreBlockNums(
     smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
     uint64_t smallTileNum = everyCoreInputBlockNum / tileBlockNum;
     finalSmallTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
-    smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);
+    smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);                                   
     smallTailDataNum = smallTailDataNum == 0 ? tileDataNum : smallTailDataNum;
 
     everyCoreInputBlockNum += 1;
@@ -184,7 +194,6 @@ static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context
                 return ge::GRAPH_FAILED);
     float sigma = GetSigmaAttr(context);
 
-    // 反向梯度输出形状与 predict 相同，无需因 reduction 调整核心数
     if (tileDataNum >= inputNum) {
         coreNum = 1;
     } else {
