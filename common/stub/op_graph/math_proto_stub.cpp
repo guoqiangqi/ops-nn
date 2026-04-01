@@ -93,4 +93,48 @@ REG_OP(Fill)
                               DT_QUINT8, DT_QINT32, DT_QINT16, DT_QUINT16, DT_UINT16,
                               DT_COMPLEX128, DT_FLOAT16, DT_BF16, DT_UINT32, DT_UINT64, DT_STRING}))
     .OP_END_FACTORY_REG(Fill)
+
+/**
+ *@brief Permutes the dimensions of input tensor according to given permutation.
+ *@par Inputs:
+ *Two inputs, including:
+ * @li x: A ND Tensor. Must be one of the following types: bool, int8, int16, int32, int64, uint8, uint16, uint32, uint64,
+ *     float16, float32, float64, bfloat16, complex64, complex128.
+ * @li perm: A 1D tensor of type int32, specifying the permutation of dimensions.
+ *@par Outputs:
+ *y: A ND Tensor with permuted dimensions. Same data type as input x.
+ *@par Third-party framework compatibility
+ *Compatible with TensorFlow operator Transpose.
+ */
+REG_OP(Transpose)
+    .INPUT(x, TensorType({DT_BOOL, DT_INT8, DT_INT16, DT_INT32, DT_INT64,
+        DT_UINT8, DT_UINT16, DT_UINT32, DT_UINT64, DT_FLOAT16, DT_FLOAT32,
+        DT_FLOAT64, DT_BF16, DT_COMPLEX64, DT_COMPLEX128}))
+    .INPUT(perm, TensorType({DT_INT32}))
+    .OUTPUT(y, TensorType({DT_BOOL, DT_INT8, DT_INT16, DT_INT32, DT_INT64,
+        DT_UINT8, DT_UINT16, DT_UINT32, DT_UINT64, DT_FLOAT16, DT_FLOAT32,
+        DT_FLOAT64, DT_BF16, DT_COMPLEX64, DT_COMPLEX128}))
+    .OP_END_FACTORY_REG(Transpose)
+    
+// /**
+//  *@brief Reshapes a tensor to given shape.
+//  *@par Inputs:
+//  *Two inputs, including:
+//  * @li x: A ND Tensor. Must be one of the following types: bool, int8, int16, int32, int64, uint8, uint16, uint32, uint64,
+//  *     float16, float32, float64, bfloat16, complex64, complex128, string.
+//  * @li shape: A 1D tensor of type int32, specifying the output shape.
+//  *@par Outputs:
+//  *y: A ND Tensor with given shape. Same data type as input x.
+//  *@par Third-party framework compatibility
+//  *Compatible with TensorFlow operator Reshape.
+//  */
+// REG_OP(Reshape)
+//     .INPUT(x, TensorType({DT_BOOL, DT_INT8, DT_INT16, DT_INT32, DT_INT64,
+//         DT_UINT8, DT_UINT16, DT_UINT32, DT_UINT64, DT_FLOAT16, DT_FLOAT32,
+//         DT_FLOAT64, DT_BF16, DT_COMPLEX64, DT_COMPLEX128, DT_STRING}))
+//     .INPUT(shape, TensorType({DT_INT32}))
+//     .OUTPUT(y, TensorType({DT_BOOL, DT_INT8, DT_INT16, DT_INT32, DT_INT64,
+//         DT_UINT8, DT_UINT16, DT_UINT32, DT_UINT64, DT_FLOAT16, DT_FLOAT32,
+//         DT_FLOAT64, DT_BF16, DT_COMPLEX64, DT_COMPLEX128, DT_STRING}))
+//     .OP_END_FACTORY_REG(Reshape)
 } // namespace ge
