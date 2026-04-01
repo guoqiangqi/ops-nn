@@ -51,7 +51,7 @@ ge::graphStatus ReluTiling::CalcOutputDtype()
 
 ge::graphStatus ReluTiling::RunTiling()
 {
-    auto tiling = tilingContext->GetTilingData<Ops::Base::EleBaseTilingData16B>();
+    tiling = tilingContext->GetTilingData<Ops::Base::EleBaseTilingData16B>();
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED,
                OP_LOGE(tilingContext, "get output dtype failed"),
