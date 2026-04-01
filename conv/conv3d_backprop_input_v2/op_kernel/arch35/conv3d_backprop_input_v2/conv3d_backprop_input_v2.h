@@ -21,16 +21,10 @@
 #include "lib/matmul_intf.h"
 #include "conv3d_backprop_input_v2_tiling_data.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
-#if (__NPU_ARCH__ == 5102)
+
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS int32_t
 #define FORMAT_BIAS FORMAT_MAX  // FORMAT_MAX意为数据格式不支持，用以表达不带bias输入场景
-#endif
-#else
-#ifndef DTYPE_BIAS
-#define DTYPE_BIAS float
-#define FORMAT_BIAS FORMAT_MAX  // FORMAT_MAX意为数据格式不支持，用以表达不带bias输入场景
-#endif
 #endif
 
 #ifndef DTYPE_SCALE
@@ -102,11 +96,11 @@ public:
         dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         yGm_.SetGlobalBuffer((__gm__ yType *)y);
         dedx_.Init(&(tilingData->conv3DDxTiling));
-#if (__NPU_ARCH__ == 5102)
+
         if constexpr (biasFormat != FORMAT_MAX) {
             biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-#endif
+
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
@@ -147,11 +141,11 @@ public:
                 dedx_.SetOutBackprop(dedyGm_[offsetA_]);
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-#if (__NPU_ARCH__ == 5102)
+
                 if constexpr (biasFormat != FORMAT_MAX) {
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
-#endif
+
                 if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
@@ -179,12 +173,12 @@ public:
                 dedx_.SetOutBackprop(dedyGm_[offsetA_]);
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-#if (__NPU_ARCH__ == 5102)
+
                 if constexpr (biasFormat != FORMAT_MAX) {
                     offsetBias_ = nCoreIdx_ * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
-#endif
+
                 if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
@@ -215,9 +209,7 @@ protected:
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
-#if (__NPU_ARCH__ == 5102)
     GlobalTensor<biasType> biasGm_;
-#endif
     GlobalTensor<scaleType> scaleGm_;
 
     uint64_t batchStrideA_ = 1;
@@ -232,9 +224,7 @@ protected:
     uint64_t offsetA_ = 0;
     uint64_t offsetB_ = 0;
     uint64_t offsetC_ = 0;
-#if (__NPU_ARCH__ == 5102)
     uint64_t offsetBias_ = 0;
-#endif
     uint64_t offsetScale_ = 0;
     uint32_t kSCoreIdx_ = 0;
     uint32_t batchCoreIdx_ = 0;
@@ -379,14 +369,13 @@ protected:
         offsetC_ += groupStrideC_ * groupIdx;
     }
 
-#if (__NPU_ARCH__ == 5102)
-    __aicore__ inline void CalcBiasOffset()
+    __aicore__ inline void CalcBiasOffset(uint32_t groupIdx)
     {
         if constexpr (biasFormat != FORMAT_MAX) {
-            offsetBias_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin;
+            // bias需要叠加额外的group偏移
+            offsetBias_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
         }
     }
-#endif
 
     __aicore__ inline void CalcScaleOffset()
     {
@@ -400,9 +389,7 @@ protected:
         CalcBlockOffsetB();
         CalcBlockOffsetC(batchIdx);
         CalcGroupBlockOffset(groupIdx);
-#if (__NPU_ARCH__ == 5102)
-        CalcBiasOffset();
-#endif
+        CalcBiasOffset(groupIdx);
         CalcScaleOffset();
     }
 
