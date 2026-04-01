@@ -1,0 +1,220 @@
+rms_norm_quant_v2 recompute 模板总结
+
+1. 模板选择关系
+- host 侧 tiling 入口：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling.cpp
+  - Tiling4RmsNormQuantV2() 在 regbase SoC 上调用 TilingRegistry::GetInstance().DoTilingImpl(context)
+- tiling key 定义：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling.h
+  - full_load: 5000
+  - recompute: 6000
+- 模板注册优先级：
+  - recompute：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_recompute.cpp
+    REGISTER_OPS_TILING_TEMPLATE(..., 200)
+  - full_load：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_full_load.cpp
+    REGISTER_OPS_TILING_TEMPLATE(..., 100)
+- kernel 侧根据 tiling key 分发：norm/rms_norm_quant_v2/op_kernel/rms_norm_quant_v2_apt.cpp
+  - 5000 -> RmsNormQuantV2RegbaseFullLoad
+  - 6000 -> RmsNormQuantV2RegbaseRecompute
+
+2. recompute 模板适用条件
+- 文件：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_recompute.cpp
+- IsCapable() 条件：tilingParams.r >= baseN
+- 初始参数定义：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling.h
+  - baseN = 64
+  - baseM = 128
+- 含义：recompute 方案要求 R 轴至少能按 baseN 做一次折叠，才能使用“UB 间二分累加”算法。
+
+3. recompute 的整体执行思路
+核心思想：
+- 第一遍：按行遍历 x，分块计算 sum(x^2)
+- 第二步：计算 rstd = 1 / sqrt(mean(x^2) + eps)
+- 第三步：重新搬入 x、gamma、量化参数，再计算最终输出
+
+和 full_load 的区别：
+- full_load 倾向把更多输入长期留在 UB 中，减少重复搬运
+- recompute 不长期保留完整中间态，而是在得到 rstd 后重新读取 x 做后续计算
+- recompute 更适合 R 较大、难以一次性全装入 UB 的场景
+
+4. recompute host 侧 tiling 参数含义
+文件：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_recompute.cpp
+
+关键字段：
+- numM / numN：A、R 维总长度
+- baseM / baseN：单次处理的 M/N 基础块
+- mPerCore / mLastCore：每核处理行数、尾核处理行数
+- nUbLoops：R 轴按 baseN 切分后需要处理的 UB 块数
+- binAddQuotient：单个 UB 块内二分归约的折叠点
+- powerSplit：跨 UB 块做树形累加时使用的小于 ubLoops 的最大 2 次幂
+- mainFoldCount：进入折叠主流程的整块数量
+- foldTail：最后一个非整块尾部长度
+- optionMask：可选输入和广播模式标记
+- divMode：量化时是除 scale 还是乘 scale
+- dstDtype：输出类型
+- epsilon / avgFactor：RMSNorm 计算参数，其中 avgFactor = 1 / R
+
+5. optionMask 的来源与含义
+文件：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_base.cpp
+
+optionMask 编码：
+- bit0: hasScales2
+- bit1: hasZeroPoints1
+- bit2: hasZeroPoints2
+- bit3: hasBeta
+- bit4: q == 1，即量化参数是否按广播方式使用
+
+kernel 中会先解析这些标记，再决定是否处理第二路输出、zero point、beta，以及是否做广播。
+
+6. recompute kernel 的主流程
+核心文件：norm/rms_norm_quant_v2/op_kernel/arch35/rms_norm_quant_v2_regbase_recompute.h
+
+主流程可概括为：
+(1) 按 core 分配当前核负责的 M 段
+(2) 对每个小块的每一行，调用 ComputeOneLineXSquareSum() 计算该行的平方和
+(3) 调用 CalculateRstd() 得到每行 rstd
+(4) 再次搬入 x / gamma / scales / zero_points / beta
+(5) 调用 ComputeY_VF() 得到量化输出
+
+数学上对应：
+- sumsq = Σ(x_i^2)
+- mean = sumsq / R
+- rstd = 1 / sqrt(mean + eps)
+- norm = x * rstd
+- 若有 gamma/beta：out_fp32 = norm * gamma (+ beta)
+- 再进入量化：
+  - divMode=true: y = out_fp32 / scale
+  - divMode=false: y = out_fp32 * scale
+  - 若存在 zero point，再叠加/转换
+  - 若存在 scales2，可生成第二路输出
+
+7. RMSNorm 计算在 recompute 中的具体落点
+7.1 逐行平方和
+- 函数：ComputeOneLineXSquareSum()
+- 作用：沿 R 轴把一整行拆成多个 baseN 小块，逐块完成 x^2 的局部求和，再做跨块合并
+
+7.2 rstd 计算
+- 函数：CalculateRstd()
+- 逻辑：
+  - 先把平方和乘 avgFactor，得到 mean(x^2)
+  - 加 epsilon
+  - 做保护后计算倒数平方根
+- 本质结果：rstd = 1 / sqrt(mean(x^2) + eps)
+
+7.3 最终输出
+- 函数：ComputeY_VF()
+- 逻辑：
+  - x * rstd
+  - 再乘 gamma
+  - 如果有 beta，再加 beta
+  - 再结合 scales / zero_points / divMode 做量化输出
+
+8. 二分算法：分成两层
+recompute 中“二分算法”可以理解为两层：
+- 第一层：单个 UB 块内部的二分归约
+- 第二层：多个 UB 块之间的树形二分合并
+
+9. 第一层：UB 内部二分归约
+相关函数：
+- FoldBlockVF()
+- CalculateSquareReduceSum()
+- CalculateSquareReduceSumCommon()
+
+9.1 基本目的
+对一个 baseN 长度的数据块，先做平方，再尽量通过二分折叠方式减少归约长度，最后得到该块的局部 sum(x^2)。
+
+9.2 binAddQuotient 的作用
+- host 侧计算：取小于 baseN 的最大 2 次幂边界
+- 它决定了块内二分折叠从哪里开始
+- 这样可以让大部分数据按 2 的幂长度走规整归约路径，降低归约复杂度
+
+9.3 直观过程
+假设一块长度为 baseN：
+- 先把 x 转成 fp32
+- 逐元素平方
+- 将前半段和后半段按对应位置相加
+- 再继续折半
+- 最终把一个块内的数据压缩成较短的部分和，直到可完成 ReduceSum
+
+这本质上是“块内树形归约”。
+
+10. 第二层：UB 块之间的树形二分累加
+相关函数：
+- GetPowerSplit()
+- GetCacheId()
+- UpdateCache()
+- ComputeOneLineXSquareSum()
+
+10.1 背景
+当一整行长度 R 很大时，单个 UB 块不够，需要分成多个 baseN 子块：
+- 第 0 块
+- 第 1 块
+- 第 2 块
+- ...
+
+每个子块先得到自己的局部平方和，然后还要把这些局部和合并成整行平方和。
+
+10.2 powerSplit 的意义
+- powerSplit 是“小于 ubLoops 的最大 2 次幂”；如果 ubLoops == 1，则取 1
+- 它的作用是让跨块合并尽量落在规则的 2 叉树结构上
+- 这样可以把“多个块的和”组织成分层折叠
+
+10.3 mainFoldCount / foldTail 的意义
+- mainFoldCount：可按完整规则参与折叠的块数
+- foldTail：最后不足一个 baseN 的尾块长度
+- 用来同时覆盖“整块”和“尾块”两类情况
+
+10.4 GetCacheId(idx) 的作用
+- 公式：popcount(idx ^ (idx + 1)) - 1
+- 含义：根据当前块序号 idx，判断其在二叉树归约中应该落到哪一层 cache 槽位
+- 直观理解：
+  - 某些块先暂存在较低层 cache
+  - 某些块到来时会触发与已有 cache 内容做合并
+  - 合并结果再写回更高层 cache
+- 这相当于把“顺序到来的局部和”逐步折叠成一棵隐式二叉树
+
+10.5 UpdateCache() 的作用
+- 读取当前块的局部和
+- 根据 cacheId 找到对应 cache 槽位
+- 若该层已有历史部分和，则做累加
+- 累加后的结果再写回 cache
+- 最终所有层合并后，得到这一行完整的 sum(x^2)
+
+11. 为什么这套二分算法适合 recompute
+- R 大时，无法把整行数据一次性放进 UB
+- 按块处理可以控制单次 UB 占用
+- 块内二分归约减少单块内部的求和开销
+- 块间树形合并避免简单串行累加带来的效率问题
+- 因此 recompute 能在较大 R 场景下保持更好的可扩展性
+
+12. full_load 与 recompute 的对比
+12.1 full_load
+文件：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_full_load.cpp
+- 要求 r <= 16384 且 ubFactor >= 1
+- 更偏向“更多数据常驻 UB”
+- 适合 R 较小、UB 可容纳更多数据的场景
+
+12.2 recompute
+文件：norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_recompute.cpp
+- 只要求 r >= baseN 才有资格使用
+- 先算统计量，再重新搬入数据生成输出
+- 更适合大 R 场景
+
+13. 可以把 recompute 概括成一句话
+recompute 模板本质上是：
+“先按 R 轴分块，用块内二分归约 + 块间树形缓存合并算出每行的 sum(x^2)，再得到 rstd，最后重新读取输入完成 RMSNorm 和量化输出。”
+
+14. 关键文件索引
+- host 总入口：
+  norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling.cpp
+- tiling 数据结构与类定义：
+  norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling.h
+- recompute tiling：
+  norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_recompute.cpp
+- full_load tiling：
+  norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_full_load.cpp
+- base 公共校验/参数：
+  norm/rms_norm_quant_v2/op_host/rms_norm_quant_v2_tiling_regbase_base.cpp
+- kernel 分发入口：
+  norm/rms_norm_quant_v2/op_kernel/rms_norm_quant_v2_apt.cpp
+- recompute kernel 主实现：
+  norm/rms_norm_quant_v2/op_kernel/arch35/rms_norm_quant_v2_regbase_recompute.h
+- regbase 通用工具：
+  norm/rms_norm_quant_v2/op_kernel/arch35/rms_norm_quant_v2_regbase_common.h

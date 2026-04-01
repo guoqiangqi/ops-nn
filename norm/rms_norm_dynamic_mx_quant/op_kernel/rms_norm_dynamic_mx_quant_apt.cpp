@@ -14,12 +14,15 @@
  */
 
 #include "arch35/rms_norm_dynamic_mx_quant_full_load.h"
+#include "arch35/rms_norm_dynamic_mx_quant_recompute.h"
 
 using namespace AscendC;
 using namespace RmsNormDynamicMxQuantNs;
 
 #define TILING_KEY_FULL_LOAD_GENERAL 1000
 #define TILING_KEY_FULL_LOAD_OPTIMIZE 10000
+#define TILING_KEY_RECOMPUTE 2000
+#define TILING_KEY_RECOMPUTE_OPTIMIZE 20000
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -44,6 +47,20 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
         const RmsNormDynamicMxQuantFullLoadTilingData* __restrict tilingData = &tilingDataIn;
         TPipe pipe;
         RmsNormDynamicMxQuantFullLoad<DTYPE_X, DTYPE_GAMMA, DTYPE_Y, true> op(&pipe);
+        op.Init(x, gamma, beta, y, mxscale, rstd, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_RECOMPUTE)) {
+        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantRecomputeTilingData, tilingDataIn, tiling);
+        const RmsNormDynamicMxQuantRecomputeTilingData* __restrict tilingData = &tilingDataIn;
+        TPipe pipe;
+        RmsNormDynamicMxQuantRecompute<DTYPE_X, DTYPE_GAMMA, DTYPE_Y, false> op(&pipe);
+        op.Init(x, gamma, beta, y, mxscale, rstd, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_RECOMPUTE_OPTIMIZE)) {
+        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantRecomputeTilingData, tilingDataIn, tiling);
+        const RmsNormDynamicMxQuantRecomputeTilingData* __restrict tilingData = &tilingDataIn;
+        TPipe pipe;
+        RmsNormDynamicMxQuantRecompute<DTYPE_X, DTYPE_GAMMA, DTYPE_Y, true> op(&pipe);
         op.Init(x, gamma, beta, y, mxscale, rstd, tilingData);
         op.Process();
     }
