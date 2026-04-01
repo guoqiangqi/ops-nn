@@ -422,7 +422,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   OP_LOGI("check magic num3 magic num=%ld", magicNum);  
 
   // 固定写法，将输入self转换成连续的tensor
-  auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get()->GetMagicNumber());
+  auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
   CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
@@ -458,7 +458,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   auto indicesDType = indicesOut->GetDataType();
   bool isHasCasted = false;
   if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
-    magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
+    magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get());
     OP_LOGI("check magic num8 magic num=%lu", magicNum); 
     OP_LOGI("check magic num8 magic num=%ld", magicNum); 
     OP_LOGI("aclnnTopkGetWorkspaceSize IsTopKCopy");      
@@ -472,7 +472,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   OP_LOGI("check magic num9 magic num=%lu", magicNum); 
   OP_LOGI("check magic num9 magic num=%ld", magicNum);   
   if (positiveDim != lastDim) {
-    aclIntArray *axes = GetDimTransposeArray(dimNum, lastDim, positiveDim, uniqueExecutor.get()->GetMagicNumber());
+    aclIntArray *axes = GetDimTransposeArray(dimNum, lastDim, positiveDim, uniqueExecutor.get());
     CHECK_RET(axes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 对self进行transpose
@@ -489,18 +489,18 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
       OP_LOGI("check magic num11 magic num=%lu", magicNum);
       OP_LOGI("check magic num11 magic num=%ld", magicNum);         
-      topkOut = l0op::Sort(selfTranspose, -1, largest, true, indicesDType, uniqueExecutor.get()->GetMagicNumber());
+      topkOut = l0op::Sort(selfTranspose, -1, largest, true, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
       OP_LOGI("aclnnTopkGetWorkspaceSize ASCEND950 and CanDealWith");  
     } else if (IsSortAndTopK(sorted, k, sortDimValue)) {
       magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
       OP_LOGI("check magic num12 magic num=%lu", magicNum); 
       OP_LOGI("check magic num12 magic num=%ld", magicNum);        
-      topkOut = SortAndTopK(selfTranspose, k, lastDim, sortDimValue, largest, indicesDType, uniqueExecutor.get()->GetMagicNumber());
+      topkOut = SortAndTopK(selfTranspose, k, lastDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
       OP_LOGI("aclnnTopkGetWorkspaceSize IsSortAndTopK"); 
     } else {
-      topkOut = l0op::Topk(selfTranspose, k, lastDim, largest, sorted, indicesDType, uniqueExecutor.get()->GetMagicNumber());
+      topkOut = l0op::Topk(selfTranspose, k, lastDim, largest, sorted, indicesDType, uniqueExecutor.get());
       magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
       OP_LOGI("check magic num13 magic num=%lu", magicNum);
       OP_LOGI("check magic num13 magic num=%ld", magicNum);
@@ -523,18 +523,18 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       OP_LOGI("check magic num15 magic num=%lu", magicNum);
       OP_LOGI("check magic num15 magic num=%ld", magicNum);   
       int64_t kFirst = std::min(PARALLEL_K,selfContiguous->GetViewShape().GetDim(positiveDim));
-      auto topkOutFirst = l0op::Topk(selfCast, kFirst, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get()->GetMagicNumber());
+      auto topkOutFirst = l0op::Topk(selfCast, kFirst, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get());
 
       valuesTopkOut = std::get<0>(topkOutFirst);
       aclTensor *indicesCastFirst = std::get<1>(topkOutFirst);
-      auto topkOut = l0op::Topk(valuesTopkOut, k, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get()->GetMagicNumber());
+      auto topkOut = l0op::Topk(valuesTopkOut, k, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get());
       magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
       OP_LOGI("check magic num16 magic num=%lu", magicNum); 
       OP_LOGI("check magic num16 magic num=%ld", magicNum);  
       valuesTopkOut = std::get<0>(topkOut);
       aclTensor *indicesCast = std::get<1>(topkOut);
       
-      indicesCastInt32 = l0op::GatherElements(indicesCastFirst, positiveDim, indicesCast, uniqueExecutor.get()->GetMagicNumber());
+      indicesCastInt32 = l0op::GatherElements(indicesCastFirst, positiveDim, indicesCast, uniqueExecutor.get());
     } else {
       std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
       if (sortDimValue == k && Ops::NN::AclnnUtil::IsRegbase() && CanDealWith(selfCast, k) && IsSortEnable(selfCast)) {
@@ -545,14 +545,14 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
         OP_LOGI("check magic num17 magic num=%ld", magicNum); 
         OP_LOGI("aclnnTopkGetWorkspaceSize ASCEND950 and CanDealWith!!!");  
       } else if (IsSortAndTopK(sorted, k, sortDimValue)) {
-        topkOut = SortAndTopK(selfCast, k, positiveDim, sortDimValue, largest, indicesDType, uniqueExecutor.get()->GetMagicNumber());
+        topkOut = SortAndTopK(selfCast, k, positiveDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
         magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
         OP_LOGI("check magic num18 magic num=%lu", magicNum); 
         OP_LOGI("check magic num18 magic num=%ld", magicNum); 
         OP_LOGI("aclnnTopkGetWorkspaceSize IsSortAndTopK!!!!"); 
       } else {
-        topkOut = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get()->GetMagicNumber());
+        topkOut = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get());
         magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
         OP_LOGI("check magic num19 magic num=%lu", magicNum); 
         OP_LOGI("check magic num19 magic num=%ld", magicNum); 
@@ -575,24 +575,24 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   OP_LOGI("check magic num magic num20=%lu", magicNum); 
   OP_LOGI("check magic num magic num20=%ld", magicNum); 
   // 将valuesCast结果拷贝到values上
-  auto viewCopyValuesResult = l0op::ViewCopy(valuesCast, valuesOut, uniqueExecutor.get()->GetMagicNumber());
+  auto viewCopyValuesResult = l0op::ViewCopy(valuesCast, valuesOut, uniqueExecutor.get());
   CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   if (!indicesOutNeedsCast(k, sorted, isHasCasted)) {
-    auto viewCopyIndicesResult = l0op::ViewCopy(indicesCastInt32, indicesOut, uniqueExecutor.get()->GetMagicNumber());
+    auto viewCopyIndicesResult = l0op::ViewCopy(indicesCastInt32, indicesOut, uniqueExecutor.get());
     CHECK_RET(viewCopyIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
     OP_LOGI("check magic num21 magic num=%lu", magicNum); 
     OP_LOGI("check magic num21 magic num=%ld", magicNum);
   } else {
     // 将结果indices_cast_int32进行cast，转换成int64类型
-    auto indicesCastInt64 = l0op::Cast(indicesCastInt32, op::DataType::DT_INT64, uniqueExecutor.get()->GetMagicNumber());
+    auto indicesCastInt64 = l0op::Cast(indicesCastInt32, op::DataType::DT_INT64, uniqueExecutor.get());
     CHECK_RET(indicesCastInt64 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
     OP_LOGI("check magic num22 magic num=%lu", magicNum); 
     OP_LOGI("check magic num22 magic num=%ld", magicNum);
     // 将indices_cast_int64结果拷贝到values上
-    auto viewCopyIndicesResult = l0op::ViewCopy(indicesCastInt64, indicesOut, uniqueExecutor.get()->GetMagicNumber());
+    auto viewCopyIndicesResult = l0op::ViewCopy(indicesCastInt64, indicesOut, uniqueExecutor.get());
     CHECK_RET(viewCopyIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get()->GetMagicNumber());
     OP_LOGI("check magic num23 magic num=%lu", magicNum);
