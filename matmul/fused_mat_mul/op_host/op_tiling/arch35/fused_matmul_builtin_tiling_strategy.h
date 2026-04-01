@@ -32,7 +32,7 @@ const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = 
     {NpuArch::DAV_3510,
      {strategy::ITER_BATCH_BASICAPI, matmul_v3_advanced::strategy::BASIC_STREAM_K,
       matmul_v3_advanced::strategy::BASIC_ASWT}},
-    {NpuArch::DAV_RESV, {strategy::BASE}}, // supportMmadS8S4平台
+    {NpuArch::DAV_RESV, {matmul_v3_advanced::strategy::BASIC_ASWT}}, // supportMmadS8S4平台
 };
 
 inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)

@@ -98,29 +98,29 @@ __aicore__ void inline KernelFunc(
     op(params);
 }
 
-#if (__NPU_ARCH__ == 5102)
-#define BMMV3_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                \
-    do {                                                                                 \
-        GET_TILING_DATA(tilingData, tilingGM);                                           \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;             \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>; \
-        TPipe pipe;                                                                      \
-        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;   \
-        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;   \
-        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                    \
-        op.Init(x1GM, x2GM, yGM, biasGM, nullptr, user, &tilingData, &pipe);             \
-        op.Process();                                                                    \
-    } while (0)
+// #if (__NPU_ARCH__ == 5102)
+// #define BMMV3_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                \
+//     do {                                                                                 \
+//         GET_TILING_DATA(tilingData, tilingGM);                                           \
+//         using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;             \
+//         using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>; \
+//         TPipe pipe;                                                                      \
+//         using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;   \
+//         using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;   \
+//         templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                    \
+//         op.Init(x1GM, x2GM, yGM, biasGM, nullptr, user, &tilingData, &pipe);             \
+//         op.Process();                                                                    \
+//     } while (0)
 
-__aicore__ inline constexpr MatmulConfig GetCfgRelu()
-{
-    auto cfg = MM_CFG_NO_PRELOAD;
-    cfg.enableRelu = true;
-    return cfg;
-}
+// __aicore__ inline constexpr MatmulConfig GetCfgRelu()
+// {
+//     auto cfg = MM_CFG_NO_PRELOAD;
+//     cfg.enableRelu = true;
+//     return cfg;
+// }
 
-constexpr MatmulConfig MM_CFG_NO_PRELOAD_RELU = GetCfgRelu();
-#endif
+// constexpr MatmulConfig MM_CFG_NO_PRELOAD_RELU = GetCfgRelu();
+// #endif
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 template <typename LayoutX1, typename LayoutX2>
@@ -448,14 +448,13 @@ __global__ __aicore__ void fused_mat_mul(
 #endif
 
 #if (__NPU_ARCH__ == 5102)
-    REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
-    GET_TILING_DATA(tilingData, tilingGM);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    if (OPTYPE == F_OPTYPE_RELU) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3TilingData, tilingData, tilingGM);
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(
-            aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswKernel, BatchMatMulV3Advanced::BatchMatMulAswBlock,
-            MM_CFG_NO_PRELOAD_RELU);
+    if constexpr (OPTYPE == F_OPTYPE_RELU) {
+        if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+            MatmulV3Advanced::MatMulActKernel<
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, MAT_MUL_NO_FULL_LOAD,
+                OP_TYPE_RELU>(x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
+        }
     }
 #endif
 }
