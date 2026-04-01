@@ -182,45 +182,34 @@ protected:
         if(unlikely(this->tiling_->group > 1)) {
             uint64_t groupDepthMNCnt = static_cast<uint64_t>(this->tiling_->group) * depthMNCnt;
             this->batchCoreIdx_ = basicBlockIdx / groupDepthMNCnt;
-            basicBlockIdx %= groupDepthMNCnt;
+            basicBlockIdx -= this->batchCoreIdx_ * groupDepthMNCnt;
             this->groupCoreIdx_ = basicBlockIdx / depthMNCnt;
-            basicBlockIdx %= depthMNCnt;
+            basicBlockIdx -= this->groupCoreIdx_ * depthMNCnt;
         } else {
             this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
-            basicBlockIdx %= depthMNCnt;
+            basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
         }
 
-        switch (this->loopDirect_) {
-            case LOOP_MDN: {
-                uint64_t depthNcnt = this->dinCnt_ * this->nCnt_;
-                this->mCoreIdx_ = basicBlockIdx / depthNcnt;
-                basicBlockIdx %= depthNcnt;
-                this->dCoreIdx_ = basicBlockIdx / this->nCnt_;
-                basicBlockIdx %= this->nCnt_;
-                this->nCoreIdx_ = basicBlockIdx;
-                break;
-            }
-            case LOOP_DMN: {
-                this->dCoreIdx_ = basicBlockIdx / mnCnt;
-                basicBlockIdx %= mnCnt;
-                this->mCoreIdx_ = basicBlockIdx / this->nCnt_;
-                basicBlockIdx %= this->nCnt_;
-                this->nCoreIdx_ = basicBlockIdx;
-                break;
-            }
-            case LOOP_DNM: {
-                this->dCoreIdx_ = basicBlockIdx / mnCnt;
-                basicBlockIdx %= mnCnt;
-                this->nCoreIdx_ = basicBlockIdx / this->mCnt_;
-                basicBlockIdx %= this->mCnt_;
-                this->mCoreIdx_ = basicBlockIdx;
-            }
-            default: {
-                this->mCoreIdx_ = 0;
-                this->nCoreIdx_ = 0;
-                this->dCoreIdx_ = 0;
-                break;
-            }
+
+        if (this->loopDirect_ == LOOP_MDN) {
+            uint64_t depthNcnt = this->dinCnt_ * this->nCnt_;
+            this->mCoreIdx_ = basicBlockIdx / depthNcnt;
+            basicBlockIdx -= this->mCoreIdx_ * depthNcnt;
+            this->dCoreIdx_ = basicBlockIdx / this->nCnt_;
+            basicBlockIdx -= this->dCoreIdx_ * this->nCnt_;
+            this->nCoreIdx_ = basicBlockIdx;
+        } else if (this->loopDirect_ == LOOP_DMN) {
+            this->dCoreIdx_ = basicBlockIdx / mnCnt;
+            basicBlockIdx -= this->dCoreIdx_ * mnCnt;
+            this->mCoreIdx_ = basicBlockIdx / this->nCnt_;
+            basicBlockIdx -= this->mCoreIdx_ * this->nCnt_;
+            this->nCoreIdx_ = basicBlockIdx;
+        } else if (this->loopDirect_ == LOOP_DNM) {
+            this->dCoreIdx_ = basicBlockIdx / mnCnt;
+            basicBlockIdx -= this->dCoreIdx_ * mnCnt;
+            this->nCoreIdx_ = basicBlockIdx / this->mCnt_;
+            basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
+            this->mCoreIdx_ = basicBlockIdx;
         }
     }
 
