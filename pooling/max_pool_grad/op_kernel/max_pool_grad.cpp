@@ -24,46 +24,7 @@ __global__ __aicore__ void max_pool_grad(
     }
     TPipe pipe;
 
-    // Big Kernel分支
-    if constexpr (IS_BIG_KERNEL == 1) {
-        REGISTER_TILING_DEFAULT(MaxPoolGradNCHWBigKernelTilingData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradNCHWBigKernelTilingData, tilingData, tiling);
-        if constexpr (INDEX_DTYPE == TPL_INT32) {
-            MaxPoolGradNCHWBigKernel<DTYPE_ORIG_X, int32_t, int32_t> op;
-            op.Init(orig_x, grads, y, pipe, tilingData);
-            op.Process();
-        } else {
-            MaxPoolGradNCHWBigKernel<DTYPE_ORIG_X, int64_t, int64_t> op;
-            op.Init(orig_x, grads, y, pipe, tilingData);
-            op.Process();
-        }
-    }
-    // Small Kernel分支
-    else if constexpr (IS_SIMT == 0 && INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1) {
-        REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxNCHWTilingCommonData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
-        PoolGradNCHWSmallKernel<DTYPE_ORIG_X, int32_t, int32_t, true> op(pipe, tilingData);
-        op.Init(orig_x, orig_y, grads, y);
-        op.Process();
-    } else if constexpr (IS_SIMT == 0 && INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 1) {
-        REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxNCHWTilingCommonData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
-        PoolGradNCHWSmallKernel<DTYPE_ORIG_X, int64_t, int64_t, true> op(pipe, tilingData);
-        op.Init(orig_x, orig_y, grads, y);
-        op.Process();
-    } else if constexpr (IS_SIMT == 0 && INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 0) {
-        REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxNCHWTilingCommonData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
-        PoolGradNCHWSmallKernel<DTYPE_ORIG_X, int32_t, int32_t, false> op(pipe, tilingData);
-        op.Init(orig_x, orig_y, grads, y);
-        op.Process();
-    } else if constexpr (IS_SIMT == 0 && INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 0) {
-        REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxNCHWTilingCommonData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
-        PoolGradNCHWSmallKernel<DTYPE_ORIG_X, int64_t, int64_t, false> op(pipe, tilingData);
-        op.Init(orig_x, orig_y, grads, y);
-        op.Process();
-    } else if constexpr (IS_SIMT == 1 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 0) {
+    if constexpr (IS_SIMT == 1 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 0) {
         REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
         MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_X, int64_t, NCHW, false, int32_t> op(&pipe, &tilingData);
