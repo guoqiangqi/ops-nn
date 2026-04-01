@@ -67,19 +67,20 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
     // 计算公式: CoutSegmentCount = ceil(Cout / CoutThreshold)
     uint32_t coutSegmentCount = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout1_g), coutThreshold);
 
-    // kSegment: 每次循环计算的K大小
-    // 实际K的Segment大小: kSegment = CoutThreshold * HkWkK0
-    // 当前kSegment的含义: coutSgement
+    // kSegment: 每个段的 Cout 数量
     tilingRunInfo_.kSegment = static_cast<uint64_t>(coutThreshold);
+
+    // kValueSegment: 每次循环计算的 K 大小 = kSegment * HkWkK0
+    tilingRunInfo_.kValueSegment = tilingRunInfo_.kSegment * hkWkK0;
 
     // splitKMode = 0: 不分段（当CoutSegmentCount <= 1时）
     // splitKMode = 1: 分段（当CoutSegmentCount > 1时）
     splitKMode_ = (coutSegmentCount > 1) ? 1 : 0;
     tilingRunInfo_.enableSplitK = splitKMode_;
 
-    OP_LOGD(opName_, "Enable inner product split K tiling: kValue=%lu, kSegment=%lu, splitKMode_=%u, "
-            "hkWkK0=%lu, coutThreshold=%u, coutSegmentCount=%u, dedy_cout1_g=%d",
-            tilingRunInfo_.kValue, tilingRunInfo_.kSegment, splitKMode_,
+    OP_LOGD(opName_, "Enable inner product split K tiling: kValue=%lu, kSegment=%lu, kValueSegment=%lu, "
+            "splitKMode_=%u, hkWkK0=%lu, coutThreshold=%u, coutSegmentCount=%u, dedy_cout1_g=%d",
+            tilingRunInfo_.kValue, tilingRunInfo_.kSegment, tilingRunInfo_.kValueSegment, splitKMode_,
             hkWkK0, coutThreshold, coutSegmentCount, runInfo_.dedy_cout1_g);
 }
 
@@ -184,16 +185,19 @@ void Conv3DDXV2InnerProductSplitKTiling::AdjustBaseMNK(
         return;
     }
 
-    // SplitK核心约束: baseK不能超过kSegment
-    // 每次循环计算的K大小需要受到kSegment约束，以确保计算行为的正确性
-    uint32_t kSegment = static_cast<uint32_t>(tilingRunInfo_.kSegment);
-    OP_LOGD(opName_, "Split K AdjustBaseMNK: before baseM=%u, baseN=%u, baseK=%u, kSegment=%u, k0=%u",
-            l0Params.baseM, l0Params.baseN, l0Params.baseK, kSegment, tilingRunInfo_.k0);
+    // SplitK核心约束: baseK不能超过kValueSegment
+    // kValueSegment = kSegment * HkWkK0，是每次循环计算的 K 大小
+    // 必须使用 uint64_t，避免截断风险
+    uint64_t kValueSegment = tilingRunInfo_.kValueSegment;
+    OP_LOGD(opName_, "Split K AdjustBaseMNK: before baseM=%u, baseN=%u, baseK=%u, "
+            "kValueSegment=%lu, kSegment=%lu, k0=%u",
+            l0Params.baseM, l0Params.baseN, l0Params.baseK, 
+            kValueSegment, tilingRunInfo_.kSegment, tilingRunInfo_.k0);
     
-    if (l0Params.baseK > kSegment) {
-        // 从当前baseK往下找，找到第一个 <= kSegment 且 >= k0 的值
+    if (l0Params.baseK > kValueSegment) {
+        // 从当前baseK往下找，找到第一个 <= kValueSegment 且 >= k0 的值
         // k0 = blockSize = 16，是baseK的最小单位
-        while (l0Params.baseK > kSegment && l0Params.baseK > tilingRunInfo_.k0) {
+        while (l0Params.baseK > kValueSegment && l0Params.baseK > tilingRunInfo_.k0) {
             l0Params.baseK -= tilingRunInfo_.k0;
         }
 
