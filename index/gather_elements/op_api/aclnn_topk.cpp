@@ -400,9 +400,9 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   OP_LOGI("aclnnTopkGetWorkspaceSize start to execute aclnn topk!!!"); 
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-  uint64_t *magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get());
-  OP_LOGI("check magic num1 magic num=%lu", *magicNum);     
-  OP_LOGI("check magic num1 magic num=%ld", *magicNum);                                  
+  uint64_t magicNum = uniqueExecutor.get()->GetMagicNumber();
+  OP_LOGI("check magic num1 magic num=%lu", magicNum);     
+  OP_LOGI("check magic num1 magic num=%ld", magicNum);                                  
   // 参数检查
   auto ret = CheckParams(self, k, dim, valuesOut, indicesOut);
   magicNum = op::internal::PtrCastTo<uint64_t>(uniqueExecutor.get());
