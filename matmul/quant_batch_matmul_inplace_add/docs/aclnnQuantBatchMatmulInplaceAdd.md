@@ -21,11 +21,19 @@
 
   - **mx 量化：**
 
-  $$
-  y[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice)) * (scale1[m, j] * scale2[j, n])) + y[m,n]
-  $$
+    $$
+    y[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice)) * (scale1[m, j] * scale2[j, n])) + y[m,n]
+    $$
 
   其中，$gsK$ 代表 K 轴的量化的 block size 即 32，$x1Slice$代表$x1$第 m 行长度为 $gsK$ 的向量，$x2Slice$代表$x2$第 n 列长度为 $gsK$ 的向量，K 轴均从$j*gsK$起始切片，j 的取值范围[0, kLoops), kLoops=ceil($K_i$ / $gsK$)，支持最后的切片长度不足 $gsK$。
+
+  - **HIFLOAT8 TT（pertensor-pertensor）量化：**
+
+    $$
+    y[m,n] = (\sum_{k=0}^{K_i-1} (x1[m,k] * x2[k,n])) * (scale1 * scale2) + y[m,n]
+    $$
+
+  其中，$scale1$和$scale2$分别对应$x1Scale$和$x2Scale$，均为标量（shape 为 $(1)$）；当设置transposeX1/transposeX2时，公式中的$x1$和$x2$按转置后的视图参与计算。
 
 ## 函数原型
 
@@ -84,7 +92,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>输入</td>
       <td>Device侧的aclTensor，公式中的输入x1。</td>
       <td>-</td>
-      <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>2</td>
       <td>√</td>
@@ -94,7 +102,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>输入</td>
       <td>Device侧的aclTensor，公式中的输入x2。</td>
       <td>-</td>
-      <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>2</td>
       <td>√</td>
@@ -108,7 +116,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
           <li>综合约束请参见<a href="#约束说明" target="_blank">约束说明</a>。</li>
         </ul>
       </td>
-      <td>FLOAT8_E8M0</td>
+      <td>FLOAT8_E8M0 、FLOAT32</td>
       <td>ND</td>
       <td>3</td>
       <td>√</td>
@@ -122,7 +130,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
           <li>综合约束请参见<a href="#约束说明" target="_blank">约束说明</a>。</li>
         </ul>
       </td>
-      <td>FLOAT8_E8M0</td>
+      <td>FLOAT8_E8M0 、FLOAT32 </td>
       <td>ND</td>
       <td>3</td>
       <td>√</td>
@@ -264,7 +272,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 ## 约束说明
 
 - 确定性说明：aclnnQuantBatchMatmulInplaceAdd 默认确定性实现。
-- 当前仅支持 transposeX1 为 true，transposeX2 为 false。
+- 当前仅支持 transposeX1=true 且 transposeX2=false。
 - groupSize相关约束：
   - 传入的groupSize内部会按如下公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1Scale/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示m方向量化分组值由接口推断，推断公式为groupSizeM = m / scaleM（需保证m能被scaleM整除），其中m与x1 shape中的m一致，scaleM与x1Scale shape中的m一致。
     $$
@@ -282,6 +290,19 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       | x1数据类型 | x2数据类型 | x1 shape | x2 shape | x1Scale Shape | x2Scale Shape | yRef Shape | [gsM, gsN, gsK] | groupSize |
       |:-------:|:-------:| :------- | :------ | :------ | :------ | :------ | :------ | :------ |
       |FLOAT8_E5M2/FLOAT8_E4M3FN |FLOAT8_E5M2/FLOAT8_E4M3FN| (k, m) | (k, n) | (ceil(k / 64), m, 2) | (ceil(k / 64), n, 2) | (m, n) | [1, 1, 32] | 32 |
+
+- HIFLOAT8 TT（pertensor-pertensor）场景约束：
+  - 输入和输出支持以下数据类型组合：
+
+    | x1 | x2 | x1Scale | x2Scale | outRef |
+    |:-------:|:-------:| :------- | :------ | :------ |
+    |HIFLOAT8 |HIFLOAT8| FLOAT32 | FLOAT32 | FLOAT32 |
+
+  - x1数据类型、x2数据类型、x1、x2、x1Scale、x2Scale和groupSize的取值关系：
+
+      | x1数据类型 | x2数据类型 | x1 shape | x2 shape | x1Scale Shape | x2Scale Shape | yRef Shape | [gsM, gsN, gsK] | groupSize |
+      |:-------:|:-------:| :------- | :------ | :------ | :------ | :------ | :------ | :------ |
+      |HIFLOAT8 |HIFLOAT8| (k, m) | (k, n) | (1) | (1) | (m, n) | [0, 0, 0] | 0 |
 
 ## 调用示例
 
