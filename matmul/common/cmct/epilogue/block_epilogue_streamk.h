@@ -184,17 +184,18 @@ public:
         aivParams_.kCntIndex = AscendC::GetBlockIdx() % (AscendC::GetTaskRation() * kCnt_);
         aivParams_.bCntIndex = newBlockIdx / (mCnt_ * nCnt_);
         aivParams_.indexParams = newBlockIdx;
-        uint64_t cGmIndex = aivParams_.indexParams + (bCnt_ * mCnt_ * nCnt_ - bCnt_ * mCnt_ * nCnt_ % usedCoreNum_);
+        uint64_t mnIndex = 
+            (aivParams_.indexParams + (bCnt_ * mCnt_ * nCnt_ - bCnt_ * mCnt_ * nCnt_ % usedCoreNum_)) % (mCnt_ * nCnt_);
         uint64_t mainWindow = AscendC::Std::min(MAIN_WINDOW, mCnt_);
         uint64_t mainRow = mCnt_ / mainWindow - 1UL;
         uint64_t tailWindow = mCnt_ - mainRow * mainWindow;
-        uint64_t rowIdx = cGmIndex / nCnt_ / mainWindow;
+        uint64_t rowIdx = mnIndex / nCnt_ / mainWindow;
         if (rowIdx < mainRow) {
-            aivParams_.mCntIndex = rowIdx * mainWindow + cGmIndex % mainWindow;
-            aivParams_.nCntIndex = (cGmIndex / mainWindow) % nCnt_;
+            aivParams_.mCntIndex = rowIdx * mainWindow + mnIndex % mainWindow;
+            aivParams_.nCntIndex = (mnIndex / mainWindow) % nCnt_;
         } else {
             rowIdx = mainRow;
-            uint64_t tailIndex = cGmIndex - mainRow * mainWindow * nCnt_;
+            uint64_t tailIndex = mnIndex - mainRow * mainWindow * nCnt_;
             aivParams_.mCntIndex = mainRow * mainWindow + tailIndex % tailWindow;
             aivParams_.nCntIndex = (tailIndex / tailWindow) % nCnt_;
         }
