@@ -165,7 +165,7 @@ public:
         bTileIdx_ = tileIdx / (mTileNum_* nTileNum_ * skKTileNum_);
         uint64_t mnkTileIdx = tileIdx % (mTileNum_* nTileNum_ * skKTileNum_);
         int64_t mnIdxInCurLoop = 0;
-        if (CheckIsSkScene(mnkTileIdx)) { // SK scene
+        if (CheckIsSkScene(tileIdx)) { // SK scene
             kTileIdx_ = (mnkTileIdx % usedCoreNum_) % curKTileNum_;
             mnIdxInCurLoop = (mnkTileIdx % usedCoreNum_) / curKTileNum_ + totalMNTileNumInDP_;
         } else { // DP scene
