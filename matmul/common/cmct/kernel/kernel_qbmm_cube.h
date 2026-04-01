@@ -28,8 +28,8 @@ namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 #define QBMM_CUBE_KERNEL_CLASS_TEM_PARAMS \
-    template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler>
-#define QBMM_CUBE_KERNEL_FUN_TEM_PARAMS ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler
+    template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler, bool isAtomicAdd>
+#define QBMM_CUBE_KERNEL_FUN_TEM_PARAMS ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler, isAtomicAdd
 
 using namespace Cmct;
 using namespace Cmct::Gemm;
@@ -143,6 +143,9 @@ private:
 QBMM_CUBE_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchCube<QBMM_CUBE_KERNEL_FUN_TEM_PARAMS>::Run(const Params& params)
 {
+    if constexpr (isAtomicAdd) {
+        AscendC::SetAtomicAdd<float>();
+    }
     Init(params);
     BlockSchedulerOp bs(params.problemShape, params.schParams);
     problemShape_ = ToShapeTuple(params.problemShape);
@@ -155,10 +158,16 @@ __aicore__ inline void QuantMmBatchCube<QBMM_CUBE_KERNEL_FUN_TEM_PARAMS>::Run(co
 
     if (params.problemShape.b == 1) {
         ProcessSingleBatch(params, bs, 0, true);
+        if constexpr (isAtomicAdd) {
+            AscendC::SetAtomicNone();
+        }
         return;
     }
 
     ProcessWithBatch(params, bs);
+    if constexpr (isAtomicAdd) {
+        AscendC::SetAtomicNone();
+    }
 }
 
 QBMM_CUBE_KERNEL_CLASS_TEM_PARAMS
