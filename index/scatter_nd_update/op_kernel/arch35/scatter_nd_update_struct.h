@@ -31,6 +31,7 @@ public:
     uint64_t strideList[MAX_RANK_COUNT];
     /* for determinstic */
     int64_t varInAxis;
+    int64_t varStorageInAxis;
     int64_t indexRankSize;
     int64_t afterAxis;
 

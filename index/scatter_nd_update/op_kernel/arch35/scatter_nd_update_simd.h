@@ -65,7 +65,7 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::Init(
     this->afterAxisFactor_ = tilingData_.afterAxisFactor;
     this->indexRankSize_ = tilingData_.indexRankSize;
     this->eachCoreAfterAxisCount_ = tilingData_.eachCoreAfterAxisCount;
-    this->varInAxis_ = tilingData_.varInAxis;
+    this->varInAxis_ = tilingData_.varStorageInAxis;
     this->InitBaseBuffer(pipe_, tilingData_.indicesFactor, indices, updates, y);
 
     curCoreIndexCount_ = (GetBlockIdx() != (tilingData_.usedCoreNumBefore - 1) ? tilingData_.eachCoreIndexCount :
@@ -159,7 +159,7 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::CopyOutSplitIndices(
     LocalTensor<T> dataLocal = this->dataQueue_.template DeQue<T>();
     LocalTensor<U> outOfstLocal = this->outOfstBuf_.template Get<U>();
     int64_t colLenAlignSize = Ops::Base::CeilAlign(colLen * sizeof(T), UB_AGLIN_VALUE) / sizeof(T);
-    int64_t varInAxis = tilingData_.varInAxis;
+    int64_t varInAxis = tilingData_.varStorageInAxis;
 
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
@@ -185,7 +185,7 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::CopyOutSplitIndicesWithSort(
     LocalTensor<uint32_t> updatesOriginIdexLocal = this->updatesOriginIdexQue_.template DeQue<uint32_t>();
     LocalTensor<int32_t> uniqueIdCountLocal = this->uniqueIdCountQue_.template DeQue<int32_t>();
     int64_t colLenAlignSize = Ops::Base::CeilAlign(colLen * sizeof(T), UB_AGLIN_VALUE) / sizeof(T);
-    int64_t varInAxis = tilingData_.varInAxis;
+    int64_t varInAxis = tilingData_.varStorageInAxis;
 
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);

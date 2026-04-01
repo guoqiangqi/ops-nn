@@ -79,7 +79,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
     uint32_t rankSize = this->tiling_.rankSize;
     TYPE_T updateOffSet = this->updateOffSet;
 
-    int64_t varInAxis = this->tiling_.varInAxis;
+    int64_t varInAxis = this->tiling_.varStorageInAxis;
     uint32_t afterAxisFactor = this->tiling_.afterAxisFactor;
 
     TYPE_T magic = 0;

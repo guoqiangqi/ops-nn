@@ -286,8 +286,8 @@ public:
             int64_t rowOfset = outOfstLocal(i) * afterAxis_;
             int64_t outOfset = rowOfset + GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
             int64_t indicesValue = outOfstLocal(i);
-            printf("****************GetBlockIdx: %d, outOfset: %d******************\n", GetBlockIdx(), outOfset);
  	        if (indicesValue >= 0 && indicesValue < varInAxis_) {
+                printf("****************GetBlockIdx: %d, outOfset: %d******************\n", GetBlockIdx(), outOfset);
  	            CopyOut<T>(yGm_[outOfset], dataLocal[i * colLenAlignSize], colLen);
  	        }
         }
@@ -544,7 +544,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         }
     }
 
-    int64_t varFirstDimSize = tiling_.varInAxis;
+    int64_t varFirstDimSize = tiling_.varStorageInAxis;
     __gm__ TYPE_T* workspaceMaskAddr = (__gm__ TYPE_T*)(maskGm.GetPhyAddr());
     __gm__ TYPE_T* varIdxGmAddr = (__gm__ TYPE_T*)(varIdxGm.GetPhyAddr());
 

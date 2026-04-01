@@ -140,7 +140,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::ProcessMaskOneLine()
         SetFlag<HardEvent::V_S>(eventIdVToS);
         WaitFlag<HardEvent::V_S>(eventIdVToS);
         int64_t outOfstVal = outOfstLocal(0);
- 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.varInAxis) {
+ 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.varStorageInAxis) {
  	        continue;
  	    }
         if (maskLocal(outOfstVal) != 0) {
@@ -173,7 +173,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::CopyOutMultiLine(int64_t r
     for (int64_t i = 0; i < rowLen; i++) {
         int64_t srcOffset = i * colLenAlignSize;
         int64_t outOfstVal = outOfstLocal(i);
- 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.varInAxis) {
+ 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.varStorageInAxis) {
  	        continue;
  	    }
         int64_t dstOffset = outOfstVal * tilingData_.afterAxis;

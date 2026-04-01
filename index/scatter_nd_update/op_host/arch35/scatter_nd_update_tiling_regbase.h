@@ -101,6 +101,7 @@ private:
 
     int64_t indicesAxis_ = 0;
     int64_t varInAxis_ = 1;
+    int64_t varStorageInAxis_ = 1;
     int64_t updatesInAxis_ = 1;
     int64_t afterAxis_ = 1;
     int64_t varTypeSize_ = 0;
