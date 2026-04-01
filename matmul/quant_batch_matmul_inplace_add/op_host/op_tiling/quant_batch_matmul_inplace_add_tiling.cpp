@@ -77,9 +77,6 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeAttrs()
     inputParams_.groupSize = *groupSizePtr;
     inputParams_.transA = *transposeXPtr;
     inputParams_.transB = *transposeWeightPtr;
-    OP_CHECK_IF(inputParams_.transA != true || inputParams_.transB != false, 
-        OP_LOGE(context_->GetNodeName(), "Only support when transpose of x1 is true and transpose of x2 is false, but actually is %s and %s.",
-        inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false"), return false);
     if (inputParams_.groupSize != 0ULL) {
         inputParams_.groupSizeK = inputParams_.groupSize & GROUP_MKN_BIT_SIZE;
         inputParams_.groupSizeN = (inputParams_.groupSize >> 16U) & GROUP_MKN_BIT_SIZE; // 16 is the bit size of MKN group size
@@ -114,6 +111,11 @@ bool QuantBatchMatmulInplaceAddTiling::IsFp8Dtype(const ge::DataType dtype) cons
     return (dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2);
 }
 
+bool QuantBatchMatmulInplaceAddTiling::IsHiFloat8Dtype(const ge::DataType dtype) const
+{
+    return dtype == ge::DT_HIFLOAT8;
+}
+
 bool QuantBatchMatmulInplaceAddTiling::CheckDtype()
 {
     OP_CHECK_IF(inputParams_.cDtype != ge::DT_FLOAT,
@@ -123,13 +125,29 @@ be DT_FLOAT8, but actual dtype is %s.",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
             return false);
     bool isFp8 = IsFp8Dtype(inputParams_.aDtype) && IsFp8Dtype(inputParams_.bDtype);
+    bool isHiFloat8 = IsHiFloat8Dtype(inputParams_.aDtype) && IsHiFloat8Dtype(inputParams_.bDtype);
     if (isFp8) {
+        // For mx quant (mxfp), only the transposeX1=true & transposeX2=false combination is supported.
+        OP_CHECK_IF(inputParams_.transA != true || inputParams_.transB != false,
+            OP_LOGE(context_->GetNodeName(),
+                "In mx quant mode, only support transposeX1=true and transposeX2=false, but actually is %s and %s.",
+                inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false"),
+            return false);
         OP_CHECK_IF(
             inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 || inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
             OP_LOGE(
                 context_->GetNodeName(),
                 "With DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2 inputs, the expected dtype of x1scale and x2scale \
 should be DT_FLOAT8_E8M0, but actual dtype is %s, %s.",
+                ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),
+            return false);
+    } else if (isHiFloat8) {
+        OP_CHECK_IF(
+            inputParams_.scaleDtype != ge::DT_FLOAT || inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
+            OP_LOGE(
+                context_->GetNodeName(),
+                "With DT_HIFLOAT8 inputs, the expected dtype of x1scale and x2scale should be DT_FLOAT, but actual dtype is %s, %s.",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),
             return false);
@@ -209,6 +227,22 @@ is (%lu,%lu,%lu).", expectedKDimValue, inputParams_.mSize, x1ScaleKDim, x1ScaleM
     return true;
 }
 
+bool QuantBatchMatmulInplaceAddTiling::CheckParamsForPerTensorQuant(
+    const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape) const
+{
+    OP_CHECK_IF(
+        x1ScaleShape.GetDimNum() != 1 || x2ScaleShape.GetDimNum() != 1,
+        OP_LOGE(inputParams_.opName, "In per-tensor quant mode, x1Scale and x2Scale dim num should be 1, but actual is %zu and %zu.",
+                x1ScaleShape.GetDimNum(), x2ScaleShape.GetDimNum()),
+        return false);
+    OP_CHECK_IF(
+        x1ScaleShape.GetDim(0) != 1 || x2ScaleShape.GetDim(0) != 1,
+        OP_LOGE(inputParams_.opName, "In per-tensor quant mode, x1Scale and x2Scale shape should be [1], but actual is [%ld] and [%ld].",
+                x1ScaleShape.GetDim(0), x2ScaleShape.GetDim(0)),
+        return false);
+    return true;
+}
+
 bool QuantBatchMatmulInplaceAddTiling::AnalyzeInputs()
 {
     auto x1Shape = GetX1Shape(X1_INDEX);
@@ -249,16 +283,36 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeInputs()
     if (!SetQuantMode(scaleShape, pertokenShape)) {
         return false;
     }
-    if (!CheckParamsForMxQuant(x1ScaleShape, scaleShape)){
-        return false;
+    if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
+        if (!CheckParamsForMxQuant(x1ScaleShape, scaleShape)) {
+            return false;
+        }
+    } else {
+        if (!CheckParamsForPerTensorQuant(x1ScaleShape, scaleShape)) {
+            return false;
+        }
     }
     if (!CheckShapeVaild(x1Shape, x2Shape)){
         return false;
     }
     OP_LOGD(
         inputParams_.opName, "batchA: %lu, batchB: %lu, batchC: %lu, isPerTensor: %s, isPertoken: %s",
-        inputParams_.batchA, inputParams_.batchB, inputParams_.batchC, inputParams_.isPerTensor, inputParams_.isPertoken);
+        inputParams_.batchA, inputParams_.batchB, inputParams_.batchC,
+        inputParams_.isPerTensor ? "true" : "false", inputParams_.isPertoken ? "true" : "false");
     return true;
+}
+
+uint64_t QuantBatchMatmulInplaceAddTiling::GetKernelType() const
+{
+    bool isHiFloat8TT = IsHiFloat8Dtype(inputParams_.aDtype) && IsHiFloat8Dtype(inputParams_.bDtype) &&
+                        inputParams_.scaleDtype == ge::DT_FLOAT;
+    if (isHiFloat8TT) {
+        if (isAFullLoad_) {
+            return TPL_CUBE_FIXPIPE_CUSTOM_GMTOAL1_WITH_MMAPI;
+        }
+        return TPL_CUBE_FIXPIPE_WITH_MMAPI;
+    }
+    return AdaptiveSlidingWindowTiling::GetKernelType();
 }
 
 ge::graphStatus QuantBatchMatmulInplaceAddTiling::GetShapeAttrsInfo()
