@@ -60,12 +60,12 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
 
     // CoutThreshold: 每个K段能容纳的Cout数量
     // 计算公式: CoutThreshold = 65536 / HkWkK0
-    // 当HkWkK0 >= 65536时，CoutThreshold = dedy_cout1_g（不分段，按照原始的策略）
-    uint32_t coutThreshold = (hkWkK0 >= MAX_K_VALUE_SPLIT_K) ? runInfo_.dedy_cout1_g : (MAX_K_VALUE_SPLIT_K / hkWkK0);
+    // 当HkWkK0 >= 65536时，CoutThreshold = dedy_cout_g（不分段，按照原始的策略）
+    uint32_t coutThreshold = (hkWkK0 >= MAX_K_VALUE_SPLIT_K) ? runInfo_.dedy_cout_g : (MAX_K_VALUE_SPLIT_K / hkWkK0);
 
     // CoutSegmentCount: Cout方向的分段数量
     // 计算公式: CoutSegmentCount = ceil(Cout / CoutThreshold)
-    uint32_t coutSegmentCount = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout1_g), coutThreshold);
+    uint32_t coutSegmentCount = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout_g), coutThreshold);
 
     // kSegment: 每个段的 Cout 数量
     tilingRunInfo_.kSegment = static_cast<uint64_t>(coutThreshold);
@@ -81,7 +81,7 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
     OP_LOGD(opName_, "Enable inner product split K tiling: kValue=%lu, kSegment=%lu, kValueSegment=%lu, "
             "splitKMode_=%u, hkWkK0=%lu, coutThreshold=%u, coutSegmentCount=%u, dedy_cout1_g=%d",
             tilingRunInfo_.kValue, tilingRunInfo_.kSegment, tilingRunInfo_.kValueSegment, splitKMode_,
-            hkWkK0, coutThreshold, coutSegmentCount, runInfo_.dedy_cout1_g);
+            hkWkK0, coutThreshold, coutSegmentCount, runInfo_.dedy_cout_g);
 }
 
 ge::graphStatus Conv3DDXV2InnerProductSplitKTiling::GetShapeAttrsInfo()
