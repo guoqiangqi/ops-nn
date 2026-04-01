@@ -23,10 +23,9 @@ using namespace AscendC;
 using namespace ReluOp;
 
 extern "C" __global__ __aicore__ void relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(EleBaseTilingData16B);
     GET_TILING_DATA_PTR_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(101UL)) {
         ElementwiseSch16B<0UL, GraphRelu<half, half>::OpDag> sch(tilingData);
         sch.Init(x, y);
