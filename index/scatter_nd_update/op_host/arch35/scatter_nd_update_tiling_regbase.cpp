@@ -23,7 +23,7 @@
 #include "op_common/op_host/util/math_util.h"
 
 using namespace AscendC;
-namespace optiling{
+namespace optiling {
 
 static constexpr uint16_t INPUT_IDX_VAR = 0;
 static constexpr uint16_t INPUT_IDX_INDICES = 1;
@@ -176,20 +176,8 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     bool hasViewStride = false;
     if (context_->InputIsView(INPUT_IDX_VAR)) {
         auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
-        OP_LOGI(opName, "Step 16: GetInputStride(INPUT_IDX_VAR), ptr = %p", varViewStride);
-        
-        if (varViewStride != nullptr) {
-            OP_LOGI(opName, "Step 17: varViewStride->GetDimNum() = %zu", varViewStride->GetDimNum());
-            
-            if (varViewStride->GetDimNum() != 0) {
-                hasViewStride = true;
-                OP_LOGI(opName, "Step 18: Input has view stride, using origin shape for outPutShape");
-                
-                // 打印 view stride 信息
-                for (uint64_t idx = 0; idx < shapeRank; idx++) {
-                    OP_LOGI(opName, "viewStride[%llu]: %lld", idx, varViewStride->GetStride(idx));
-                }
-            }
+        if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
+            hasViewStride = true;
         }
     }
 
