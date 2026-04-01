@@ -37,6 +37,7 @@ aclnnStatus aclnnMatmulCompressGetWorkspaceSize(
   uint64_t*        workspaceSize, 
   aclOpExecutor**  executor)
 ```
+
 ```cpp
 aclnnStatus aclnnMatmulCompress(
   void*          workspace, 
