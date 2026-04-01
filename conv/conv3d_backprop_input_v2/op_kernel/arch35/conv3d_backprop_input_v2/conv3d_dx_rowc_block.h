@@ -105,6 +105,7 @@ protected:
         if (this->enableVecTrans_) {
             if ASCEND_IS_AIC_SCALAR {
 #if (__NPU_ARCH__ == 5102)
+//todo 这里要看看改下
                 AscendC::TQueSync<PIPE_MTE3, PIPE_MTE2> sync;
                 sync.WaitFlag((event_t)SYNC_AIV_AIC_DET_FLAG);
 #else

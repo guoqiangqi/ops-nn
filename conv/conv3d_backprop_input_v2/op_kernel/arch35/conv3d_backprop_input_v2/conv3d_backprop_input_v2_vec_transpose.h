@@ -215,6 +215,7 @@ protected:
 #if (__NPU_ARCH__ == 5102)
         ffts_cross_core_sync(PIPE_MTE3, GetffstMsg(0x0, SYNC_AIV_AIC_DET_FLAG));  // don't support mode 0
         wait_flag_dev(PIPE_MTE3, SYNC_AIV_AIC_DET_FLAG);
+        //todo 这里可能要改回去
         AscendC::TQueSync<PIPE_MTE3, PIPE_MTE2> sync;
         sync.SetFlag((event_t)SYNC_AIV_AIC_DET_FLAG);
 #else
