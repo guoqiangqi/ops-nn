@@ -97,7 +97,6 @@ private:
     uint32_t rowPerCubeheadCore_;
     uint32_t rowPerVectorTailCore_;
     uint32_t rowPerVectorLastCore_;
-    uint32_t offsetEle_;
     uint32_t ubSize_;
     uint32_t nN_;
     uint32_t singleLoopRows = 0;
@@ -125,7 +124,6 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ParseTilingData(const Ro
     rowPerVectorTailCore_ = tilingData_.rowPerVectorTailCore;
     rowPerVectorLastCore_ = tilingData_.rowPerVectorLastCore;
     lastUbRows = tilingData_.lastUbRows;
-    offsetEle_ = tilingData_.offsetEle;
     singleLoopRows = tilingData->multiRowNumHeadCore;
     ubSize_ = tilingData_.ubSize;
 }
@@ -337,7 +335,6 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AivProcess()
     uint32_t ubNums = singleLoopEle;
     copyInParams.blockLen = singleLoopEle * sizeof(xDtype);
     uint32_t vecCoreIdx = coreIdx_ % 2;
-    uint32_t offsetEle = 0;
     for (uint32_t idx = 0; idx < loopM_; idx += stepLoop_) {
         CrossCoreWaitFlag(SYNC_C2V_0);
         int32_t remainingRows = loopM_ - idx;
