@@ -406,6 +406,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
 
     tilingData_.conv3DDxTiling.enableSplitK = tilingRunInfo_.enableSplitK;
     tilingData_.conv3DDxTiling.kSegment = tilingRunInfo_.kSegment;
+    tilingData_.conv3DDxTiling.kValueSegment = tilingRunInfo_.kValueSegment;
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *

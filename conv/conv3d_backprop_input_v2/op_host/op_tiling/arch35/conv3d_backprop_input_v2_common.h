@@ -83,6 +83,7 @@ struct TilingRunInfo {
     bool enableVecTransFlag = false;
     uint8_t tilingHkWkMode = 0;
     uint64_t kSegment = 0;
+    uint64_t kValueSegment = 0;
     bool enableSplitK = false;
 };
 
