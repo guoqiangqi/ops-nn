@@ -17,6 +17,7 @@
 
 #include "register/tilingdata_base.h"
 #include "op_common/atvoss/elewise/elewise_tiling.h"
+#include "atvoss/elewise/elewise_base_struct.h"
 
 namespace optiling {
 
@@ -34,6 +35,7 @@ protected:
 private:
     gert::TilingContext *tilingContext;
     ge::DataType outputDtype = ge::DT_UNDEFINED;
+    EleBaseTilingData16B* tiling = nullptr;
 };
 }  // namespace optiling
 #endif  // OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_TILING_H
