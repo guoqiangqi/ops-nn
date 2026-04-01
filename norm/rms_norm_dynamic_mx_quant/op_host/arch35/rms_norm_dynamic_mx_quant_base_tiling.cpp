@@ -203,7 +203,6 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
             return ge::GRAPH_FAILED);
 
         roundMode_ = static_cast<int64_t>(roundMode);
-
     } else {
         roundMode_ = ROUND_MODE_DEFAULT;
     }
