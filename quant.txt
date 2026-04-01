@@ -1,0 +1,160 @@
+# RmsNormDynamicMxQuant 量化计算过程分析
+
+## 一、算子概述
+
+**路径**: `norm/rms_norm_dynamic_mx_quant/`
+**支持硬件**: Ascend 950PR / Ascend 950DT（arch35）
+**功能**: 将 RmsNorm 归一化与动态 MX 量化（DynamicMxQuant）融合为单一算子，减少中间数据搬运。
+
+输入类型: FLOAT16 / BFLOAT16
+输出量化类型: FLOAT4_E2M1 / FLOAT4_E1M2 / FLOAT8_E4M3FN / FLOAT8_E5M2
+量化尺度输出: FLOAT8_E8M0（mxscale）
+辅助输出: FLOAT32（rstd，即 1/Rms(x)）
+
+---
+
+## 二、计算公式
+
+### Step 1: RmsNorm
+
+```
+Rms(x) = sqrt( (1/n) * sum(xi^2) + epsilon )
+y_norm  = (x / Rms(x)) * gamma + beta
+rstd    = 1 / Rms(x)
+```
+
+- `gamma`（权重）和可选 `beta`（偏置）作用在 norm 结果上。
+- `rstd` 作为独立输出写回，供反向传播等使用。
+
+### Step 2: DynamicMxQuant
+
+在 y_norm 的尾轴上，按 **blocksize=32** 分组，对每组独立计算量化尺度并量化。
+
+---
+
+## 三、量化算法（scaleAlg）
+
+### scaleAlg=0（OCP 算法，支持 FP4/FP8）
+
+1. **计算块内最大指数**（`ComputeMaxExpOCP`）
+   - 对每组 32 个元素，在 BF16 位格式中提取指数字段（bit[14:7]）
+   - FP16 输入需先转换为 BF16 以统一指数位宽
+   - 取组内所有元素指数的最大值 → `maxExp`
+   - 特殊处理: INF/NaN 时 maxExp 强制设为最大合法值（0x7f80）
+
+2. **计算量化尺度**（`ComputeScaleOCP`）
+   ```
+   shared_exp = floor( log2(max_i(|Vi|)) ) - emax
+   mxscale    = 2^shared_exp
+   ```
+   具体实现：
+   - `sharedExp = maxExp - dtypeEmax`（BF16 位域做整数减法）
+   - `scaleValue = sharedExp >> 7`（右移7位，得到无偏指数，以 UE8M0 格式存储）
+   - `halfScale = BF16_EXP_BIAS - sharedExp`（用于后续除以 mxscale 的乘法因子，即 1/mxscale 的 BF16 表示）
+   - 零值/INF/NaN 分支单独处理，mxscale 输出为 0 或 0xFF
+
+   emax 对应各数据类型:
+   | 类型          | emax（BF16位域偏移） |
+   |:-------------|:-------------------|
+   | FLOAT4_E2M1  | FP4_E2M1_BF16_MAX_EXP (0x0100) |
+   | FLOAT4_E1M2  | FP4_E1M2_MAX_EXP (0x0000)      |
+   | FLOAT8_E4M3FN| FP8_E4M3_MAX_EXP  (0x0400)     |
+   | FLOAT8_E5M2  | FP8_E5M2_MAX_EXP  (0x0780)     |
+
+### scaleAlg=1（cuBLAS 算法，仅 FP8）
+
+1. **计算块内最大绝对值**（`ComputeMaxExpcuBLAS`）
+   - 对元素进行绝对值（AND 0x7FFF）
+   - 取组内最大值 → `amax`
+
+2. **计算缩放因子**（`ComputeScalecuBLAS`）
+   - 将 amax 扩展到 FP32，计算 `S_fp32 = amax * (1/DType_max)`（其中 DType_max 是目标 FP8 类型最大可表示值）
+   - 从 S_fp32 提取指数 `exp` 和尾数 `man`
+   - 判断是否需要向上取整（prevent overflow）:
+     ```
+     E_int += 1  如果: 正规数 且 E < 254 且 尾数 > 0（正规数分支）
+     E_int += 1  如果: 非正规数 且 尾数 > 0.5（非正规数分支）
+     ```
+   - `S_ue8m0 = 2^E_int`，以 UE8M0 格式存入 mxscale
+   - 计算 `R_fp32 = 1/S_ue8m0`（通过 `BF16_EXP_BIAS - E_int` 表示），供后续量化乘法使用
+
+---
+
+## 四、量化结果计算
+
+### FP8 路径（`ComputeData` / `ComputeFp8Mxquant`）
+
+对每组 32 个元素：
+```
+Pi = cast_to_dst_type(Vi * halfScale, round_mode)
+```
+其中 `halfScale = 1/mxscale`（以 BF16 存储）。
+
+实现细节（`ComputeData` 函数）：
+1. 用 `DIST_DINTLV_B16` 模式加载数据（奇偶分开存入 vdExp0/vdExp1）
+2. 用 `DIST_E2B_B16` 模式加载对应的 halfScale（每 32 个数共享一个 scale）
+3. 将数据乘以 halfScale（FP32 精度）
+4. Cast 到目标 FP8 类型，放入 4 个 RegLayout slot（0/1/2/3），再 Add 合并为紧凑排布
+5. 写出到输出 buffer
+
+**round_mode 支持**:
+- RINT（默认，FP8/FP4 通用）
+- ROUND（FP4 仅）
+- FLOOR（FP4 仅）
+
+### FP4 路径（`ComputeDataMxfp4General` / `ComputeDataMxfp4Optimize`）
+
+1. 加载数据并乘以 halfScale（同 FP8 路径）
+2. 调用 `ComputeFP4FromHalf`（FP32→FP4 映射）：
+   - **E2M1**: 提取指数，对尾数截断/取整，重新拼成 FP4 编码
+   - **E1M2**: 直接缩放（×4 → truncate → ÷4），处理符号边界
+3. 调用 `FP16Convert` 对次正规数做修正（防止编码丢失尾数信息）
+4. Cast 到 fp4x2_e2m1_t / fp4x2_e1m2_t，两个 FP4 打包进一个字节输出
+
+---
+
+## 五、mxscale 输出格式（FLOAT8_E8M0）
+
+- 每 32 个输出元素对应一个 mxscale 值（UE8M0：8 位无符号指数，无尾数）
+- shape: `[..., ceil(N/32) 向上对齐到偶数, 2]`（最后两维合并为偶数对齐）
+- 边界值处理:
+  - 输入含 INF → mxscale=0xFF，yOut=0，rstd=0
+  - 输入含 NaN → mxscale=0xFF，yOut=0，rstd=NaN
+  - 全零输入  → mxscale=0，yOut=0
+
+---
+
+## 六、完整计算流程（kernel 视角）
+
+```
+Process()
+├── CopyInGammaBeta()              // 搬入 gamma/beta（全量，复用整个计算过程）
+└── for each m-batch:
+    ├── CopyInX()                  // 搬入 x（双 buffer）
+    └── ComputeRmsNormAndQuant()
+        ├── ComputeSquareReduceSum()   // sum(xi^2)，按行规约
+        ├── ComputeRstd()             // rstd = 1/sqrt(mean_sq + eps)
+        │   （牛顿迭代法精化 rsqrt，处理 INF/zero 边界）
+        ├── ComputeY[WithPad]()       // y = x * rstd * gamma [+ beta]
+        │   （逐元素乘法；needPadN时补0到 blocksize 对齐）
+        └── ComputeMxQuantAndOutput()
+            ├── ComputeFp8Mxquant() 或 ComputeFp4Mxquant()
+            │   ├── ComputeMaxExpOCP/cuBLAS()   // 求组内最大指数/绝对值
+            │   ├── ComputeScaleOCP/cuBLAS()    // 计算 mxscale & halfScale
+            │   ├── [PadScaleData()]            // scale 填充到偶数对齐
+            │   └── ComputeData/Mxfp4()         // 乘以 1/scale，cast 到目标类型
+            └── CopyOutScaleAndY()              // 输出 yOut 和 mxscale（双 buffer）
+```
+
+---
+
+## 七、关键实现细节
+
+| 细节 | 说明 |
+|:-----|:-----|
+| rstd 计算 | 用牛顿-拉弗森迭代精化 rsqrt（两轮），避免直接调用 sqrt+div |
+| 双 buffer | x、rstd、yOut、scale 均使用 DOUBLE_BUFFER，流水掩盖搬运延迟 |
+| N 对齐 | 当 numN % blocksize != 0 时，norm 输出补 0 pad 到 blocksize 倍数，量化后再裁剪（DeletePadData） |
+| scale 对齐 | mxscaleOut 的尾轴须为偶数，不足则对 scale 进行 pad 0（needPadScale） |
+| 溢出保护 (arch3510) | 量化阶段前设置浮点溢出模式寄存器为 0，之后恢复，防止饱和影响尺度计算 |
+| INF/NaN 保护 | ComputeRstd 中：var==INF → rstd=0；var==0 → rstd=INF；scale 计算中 INF/NaN → scaleValue=0xFF |
