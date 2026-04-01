@@ -69,13 +69,7 @@ public:
     explicit RmsNormDynamicMxQuantWithDualAxis(const char* name) : OpDef(name)
     {
         // Inputs
-        this->Input("x1")
-            .ParamType(REQUIRED)
-            .DataType(xDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
-        this->Input("x2")
+        this->Input("x")
             .ParamType(REQUIRED)
             .DataType(xDataType)
             .Format(formatND)
@@ -95,19 +89,25 @@ public:
             .AutoContiguous();
 
         // Outputs
-        this->Output("y")
+        this->Output("y1")
             .ParamType(REQUIRED)
             .DataType(yDataType)
             .Format(formatND)
             .UnknownShapeFormat(formatND)
             .AutoContiguous();
-        this->Output("x")
+        this->Output("mxscale1")
             .ParamType(REQUIRED)
-            .DataType(xDataType)
+            .DataType(mxscaleDataType)
             .Format(formatND)
             .UnknownShapeFormat(formatND)
             .AutoContiguous();
-        this->Output("mxscale")
+        this->Output("y2")
+            .ParamType(REQUIRED)
+            .DataType(yDataType)
+            .Format(formatND)
+            .UnknownShapeFormat(formatND)
+            .AutoContiguous();
+        this->Output("mxscale2")
             .ParamType(REQUIRED)
             .DataType(mxscaleDataType)
             .Format(formatND)
