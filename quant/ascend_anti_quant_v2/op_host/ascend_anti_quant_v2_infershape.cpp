@@ -24,6 +24,20 @@ static graphStatus InferShapeForAscendAntiQuantV2(gert::InferShapeContext* conte
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForAscendAntiQuantV2");
     const gert::Shape* inputXShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXShape);
+    const gert::Tensor* inputX = context->GetInputTensor(0);
+    const gert::Tensor* inputScale = context->GetInputTensor(1);
+    const gert::Tensor* inputOffset = context->GetInputTensor(2);
+    if (inputX->GetOriginFormat() != ge::FORMAT_ND || inputScale->GetOriginFormat() != ge::FORMAT_ND 
+        || (inputOffset != nullptr && inputOffset->GetOriginFormat() != ge::FORMAT_ND)) {
+        OP_LOGD(context->GetNodeName(), "OriginFormat of x, scale or offset is not ND");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (inputX->GetStorageFormat() != ge::FORMAT_ND || inputScale->GetStorageFormat() != ge::FORMAT_ND 
+        || (inputOffset != nullptr && inputOffset->GetStorageFormat() != ge::FORMAT_ND)) {
+        OP_LOGD(context->GetNodeName(), "StorageFormat of x, scale or offset is not ND");
+        return ge::GRAPH_FAILED;
+    }
 
     gert::Shape* outputShape = context->GetOutputShape(0);
     
