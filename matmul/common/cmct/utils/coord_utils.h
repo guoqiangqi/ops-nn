@@ -219,7 +219,7 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetSt
         }
     }
     if (isBias) {
-        offsetBias = Get<MNK_B>(blockCoord) * n + Get<MNK_N>(blockCoord) * nL1;
+        offsetBias = Get<MNK_N>(blockCoord) * nL1;
     }
 
     return {offsetA, offsetB, offsetC, offsetBias};
