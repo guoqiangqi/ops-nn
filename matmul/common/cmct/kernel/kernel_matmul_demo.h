@@ -173,18 +173,25 @@ public:
         auto gmB = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr)), layoutB);
         auto gmC = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr)), layoutC);
 
+        // bias
+        auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, n);
+        auto gmBias =
+            MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(blockMmadParams_.biasGmAddr)), layoutBias);
+
         // Process tiles in ping-pong mode
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             auto tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
             auto tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
             auto gmBlockA =
-                gmA(AscendC::MakeCoord(Get<0>(tileCoord), 0), AscendC::MakeShape(Get<0>(tileShape), Get<2>(tileShape)));
+                gmA(AscendC::MakeCoord(Get<MNK_M>(tileCoord), 0), AscendC::MakeShape(Get<MNK_M>(tileShape), Get<MNK_K>(tileShape)));
             auto gmBlockB =
-                gmB(AscendC::MakeCoord(0, Get<1>(tileCoord)), AscendC::MakeShape(Get<2>(tileShape), Get<1>(tileShape)));
+                gmB(AscendC::MakeCoord(0, Get<MNK_N>(tileCoord)), AscendC::MakeShape(Get<MNK_K>(tileShape), Get<MNK_N>(tileShape)));
             auto gmBlockC =
-                gmC(AscendC::MakeCoord(Get<0>(tileCoord), Get<1>(tileCoord)),
-                    AscendC::MakeShape(Get<0>(tileShape), Get<1>(tileShape)));
-            blockMmadOp(gmBlockC, gmBlockA, gmBlockB, tileShape);
+                gmC(AscendC::MakeCoord(Get<MNK_M>(tileCoord), Get<MNK_N>(tileCoord)),
+                    AscendC::MakeShape(Get<MNK_M>(tileShape), Get<MNK_N>(tileShape)));
+            auto gmBlockBias = gmBias(AscendC::MakeCoord(0L, Get<MNK_N>(tileCoord)),
+                    AscendC::MakeShape(1L, Get<MNK_N>(tileShape)));   
+            blockMmadOp(gmBlockC, gmBlockA, gmBlockB, gmBlockBias, tileShape);
         }
         SetMMLayoutTransform(false);
         UnsetHf32(isHf32);

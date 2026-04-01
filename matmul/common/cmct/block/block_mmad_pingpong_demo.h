@@ -177,8 +177,8 @@ public:
         splitM_ = splitM;
     }
 
-    template <typename TensorC, typename TensorA, typename TensorB>
-    __aicore__ inline void operator()(TensorC gmC, TensorA gmA, TensorB gmB, TupleShape tileShape)
+    template <typename TensorC, typename TensorA, typename TensorB, typename TensorBias>
+    __aicore__ inline void operator()(TensorC gmC, TensorA gmA, TensorB gmB, TensorBias gmBias, TupleShape tileShape)
     {
         uint64_t curM = Get<MNK_M>(tileShape);
         uint64_t curN = Get<MNK_N>(tileShape);
@@ -217,6 +217,17 @@ public:
             // 拷贝AL1
             AscendC::Te::Copy(copyGM2L1, tensorAL1, gmTileA);
 
+            auto tensorBiasL1 = AscendC::Te::MakeTensor(
+                AscendC::Te::MakeL1memPtr<Bias_T>(0UL), AscendC::Te::MakeNDLayout<Bias_T>(1UL, 0UL));
+            // 非全载
+            if (isBias_ && iter0 == 0) {
+                auto layoutBiasL1 = AscendC::Te::MakeNDLayout<Bias_T>(1UL, curN);
+                uint64_t biasOffset = nL1_ * l1BufId;
+                tensorBiasL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr<Bias_T>(biasOffset * sizeof(Bias_T)), layoutBiasL1);
+                AscendC::Te::Copy(copyGM2L1, tensorBiasL1, gmBias);
+            }
+
             // B GM->L1
             auto layoutBL1 = MakeLayoutBL1{}(static_cast<int64_t>(curKL1), static_cast<int64_t>(curN));
             auto tensorBL1 =
@@ -245,6 +256,20 @@ public:
                 auto tensorBlockAL1 =
                     tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curM, curK0));
                 AscendC::Te::Copy(copyL12L0, tensorAL0, tensorBlockAL1);
+
+                // Bias L1->L0
+                // fp32 need to two parts merge, so align to (nl1Align / 8, 2)
+                uint64_t btAlign = AscendC::BLOCK_CUBE / BIAS_C0;
+                uint64_t nl1Align = Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE);
+                uint16_t burstLength = Cmct::Gemm::Align(nl1Align / BIAS_C0, btAlign);
+                auto layoutBiasL0 = AscendC::Te::MakeNDLayout<float>(1UL, burstLength);
+                auto tensorBiasL0 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeBiasmemPtr<float>(baseN_ * biasBufId * sizeof(float)), layoutBiasL0);
+                
+                if (NeedBias(iter0, iter1)) {
+                    auto copyL12BT = AscendC::Te::MakeCopy(AscendC::Te::CopyL12BT{});
+                    AscendC::Te::Copy(copyL12BT, tensorBiasL0, tensorBiasL1);
+                }
 
                 // B L1->L0
                 auto layoutBL0 = AscendC::Te::MakeZnLayout<B_T>(curK0, curN);
