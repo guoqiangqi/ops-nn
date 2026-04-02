@@ -256,7 +256,7 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
 {
     OP_LOGD("ViewCopy self data addr: %p, values data addr: %p", self->GetData(), values->GetData());
     //auto viewCopyValuesResult = l0op::ViewCopy(self, values, executor);
-    CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    //CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputShape = self->GetViewShape();
     int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
     int64_t inputSize = 1;
