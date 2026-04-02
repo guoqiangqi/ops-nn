@@ -840,44 +840,44 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        if (auto& ctx = self->ctx; unlikely(ctx.isFirstIter_)) {
+        if (unlikely(self->ctx.isFirstIter_)) {
             if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
-                ctx.groupIterIdx_ = 0;
+                self->ctx.groupIterIdx_ = 0;
             }
-            ctx.needComputeFlag_ = true;
-            ctx.curML0Idx_ = 0;
-            ctx.curNL0Idx_ = 0;
-            ctx.curML1Idx_ = 0;
-            ctx.curNL1Idx_ = 0;
-            ctx.curDinIdx_ = ctx.curDinStartIdx_;
-            ctx.curDkIdx_ = 0;
-            ctx.curHoIdx_ = ctx.curHoStartIdx_;
-            ctx.isFirstIter_ = false;
-            ctx.isLoadA1_ = true;
-            ctx.isFreeA1_ = false;
-            ctx.curStepM_ = (ctx.mIter_ - ctx.curML0Idx_) > ctx.tiling_->stepM
-                                      ? ctx.tiling_->stepM
-                                      : (ctx.mIter_ - ctx.curML1Idx_);
-            ctx.curStepN_ = (ctx.nIter_ - ctx.curNL0Idx_) > ctx.tiling_->stepN
-                                      ? ctx.tiling_->stepN
-                                      : (ctx.nIter_ - ctx.curNL1Idx_);
+            self->ctx.needComputeFlag_ = true;
+            self->ctx.curML0Idx_ = 0;
+            self->ctx.curNL0Idx_ = 0;
+            self->ctx.curML1Idx_ = 0;
+            self->ctx.curNL1Idx_ = 0;
+            self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
+            self->ctx.curDkIdx_ = 0;
+            self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
+            self->ctx.isFirstIter_ = false;
+            self->ctx.isLoadA1_ = true;
+            self->ctx.isFreeA1_ = false;
+            self->ctx.curStepM_ = (self->ctx.mIter_ - self->ctx.curML0Idx_) > self->ctx.tiling_->stepM
+                                    ? self->ctx.tiling_->stepM
+                                    : (self->ctx.mIter_ - self->ctx.curML1Idx_);
+            self->ctx.curStepN_ = (self->ctx.nIter_ - self->ctx.curNL0Idx_) > self->ctx.tiling_->stepN
+                                    ? self->ctx.tiling_->stepN
+                                    : (self->ctx.nIter_ - self->ctx.curNL1Idx_);
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                ctx.rearrangeHIndex_ = 0;
-                ctx.rearrangeWIndex_ = 0;
-                ctx.splitHIndex_ = ctx.splitHStartIndex_;
-                ctx.splitWIndex_ = ctx.splitWStartIndex_;
-                if (ctx.tiling_->dk > 1) {    // dk等于1时，全载时无需重复加载B矩阵
-                    ctx.isLoadB1_ = true;
-                    ctx.isFreeB1_ = false;
+                self->ctx.rearrangeHIndex_ = 0;
+                self->ctx.rearrangeWIndex_ = 0;
+                self->ctx.splitHIndex_ = self->ctx.splitHStartIndex_;
+                self->ctx.splitWIndex_ = self->ctx.splitWStartIndex_;
+                if (self->ctx.tiling_->dk > 1) {    // dk等于1时，全载时无需重复加载B矩阵
+                    self->ctx.isLoadB1_ = true;
+                    self->ctx.isFreeB1_ = false;
                 }
             } else {
-                if (!ctx.isB1FullLoadFlag_ || ctx.tiling_->dk > 1 ||
-                Intf::conv3dConfig.enableC04Flag || !ctx.enableFullLoad_ || ctx.tiling_->group != 1) {
+                if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 ||
+                Intf::conv3dConfig.enableC04Flag || !self->ctx.enableFullLoad_ || self->ctx.tiling_->group != 1) {
                     self->ctx.isLoadB1_ = true;
                     self->ctx.isFreeB1_ = false;
                 }
             }
-        } else if (likely(ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_N))) {
+        } else if (likely(self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_N))) {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
@@ -888,25 +888,25 @@ struct Iterate {
                     return true;
                 }
             }
-            if (++ctx.curML0Idx_ >= ctx.curML1Idx_ + ctx.curStepM_) {
-                ctx.curML0Idx_ = ctx.curML1Idx_;
-                if (++ctx.curNL0Idx_ >= ctx.curNL1Idx_ + ctx.curStepN_) {
-                    ctx.curML1Idx_ += ctx.curStepM_;
-                    if (ctx.curNL0Idx_ >= ctx.nIter_ && ctx.curML1Idx_ >= ctx.mIter_) {
-                        ctx.curML1Idx_ = 0;
-                        ctx.curNL1Idx_ = 0;
-                        if (++ctx.curDinIdx_ >= ctx.curDinStartIdx_ + ctx.singleShapeDin_) {
+            if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
+                self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
+                if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
+                    self->ctx.curML1Idx_ += self->ctx.curStepM_;
+                    if (self->ctx.curNL0Idx_ >= self->ctx.nIter_ && self->ctx.curML1Idx_ >= self->ctx.mIter_) {
+                        self->ctx.curML1Idx_ = 0;
+                        self->ctx.curNL1Idx_ = 0;
+                        if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
                             return false;
                         }
                     }
-                    if (ctx.curML1Idx_ >= ctx.mIter_) {
-                        ctx.curML1Idx_ = 0;
-                        ctx.curNL1Idx_ += ctx.curStepN_;
+                    if (self->ctx.curML1Idx_ >= self->ctx.mIter_) {
+                        self->ctx.curML1Idx_ = 0;
+                        self->ctx.curNL1Idx_ += self->ctx.curStepN_;
                     }
                     UpdateIdxAndStep<Intf>(self);
                 }
             }
-        } else if (unlikely(ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_K))) {
+        } else if (unlikely(self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_K))) {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
@@ -917,25 +917,25 @@ struct Iterate {
                     return true;
                 }
             }
-            if (++ctx.curML0Idx_ >= ctx.curML1Idx_ + ctx.curStepM_) {
-                ctx.curML0Idx_ = ctx.curML1Idx_;
-                if (++ctx.curNL0Idx_ >= ctx.curNL1Idx_ + ctx.curStepN_) {
-                    ctx.curML1Idx_ += ctx.curStepM_;
-                    if (ctx.curNL0Idx_ >= ctx.nIter_ && ctx.curML1Idx_ >= ctx.mIter_) {
-                        ctx.curML1Idx_ = 0;
-                        ctx.curNL1Idx_ = 0;
-                        if (++ctx.curDinIdx_ >= ctx.curDinStartIdx_ + ctx.singleShapeDin_) {
-                            ctx.curDinIdx_ = ctx.curDinStartIdx_;
-                            ctx.curDkIdx_ += ctx.tiling_->singleIterateDk;
-                            if (ctx.curDkIdx_ >= ctx.tiling_->dk) {
+            if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
+                self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
+                if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
+                    self->ctx.curML1Idx_ += self->ctx.curStepM_;
+                    if (self->ctx.curNL0Idx_ >= self->ctx.nIter_ && self->ctx.curML1Idx_ >= self->ctx.mIter_) {
+                        self->ctx.curML1Idx_ = 0;
+                        self->ctx.curNL1Idx_ = 0;
+                        if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+                            self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
+                            self->ctx.curDkIdx_ += self->ctx.tiling_->singleIterateDk;
+                            if (self->ctx.curDkIdx_ >= self->ctx.tiling_->dk) {
                                 return false;
                             }
-                            ctx.isLastDk_ = (ctx.curDkIdx_ == ctx.tiling_->dk - 1);
+                            self->ctx.isLastDk_ = (self->ctx.curDkIdx_ == self->ctx.tiling_->dk - 1);
                         }
                     }
-                    if (ctx.curML1Idx_ >= ctx.mIter_) {
-                        ctx.curML1Idx_ = 0;
-                        ctx.curNL1Idx_ += ctx.curStepN_;
+                    if (self->ctx.curML1Idx_ >= self->ctx.mIter_) {
+                        self->ctx.curML1Idx_ = 0;
+                        self->ctx.curNL1Idx_ += self->ctx.curStepN_;
                     }
                     UpdateIdxAndStep<Intf>(self);
                 }
@@ -951,20 +951,20 @@ struct Iterate {
                     return true;
                 }
             }
-            if (++ctx.curNL0Idx_ >= ctx.curNL1Idx_ + ctx.curStepN_) {
-                ctx.curNL0Idx_ = ctx.curNL1Idx_;
-                if (++ctx.curML0Idx_ >= ctx.curML1Idx_ + ctx.curStepM_) {
-                    ctx.curNL1Idx_ += ctx.curStepN_;
-                    if (ctx.curML0Idx_ >= ctx.mIter_ && ctx.curNL1Idx_ >= ctx.nIter_) {
-                        ctx.curML1Idx_ = 0;
-                        ctx.curNL1Idx_ = 0;
-                        if (++ctx.curDinIdx_ >= ctx.curDinStartIdx_ + ctx.singleShapeDin_) {
+            if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
+                self->ctx.curNL0Idx_ = self->ctx.curNL1Idx_;
+                if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
+                    self->ctx.curNL1Idx_ += self->ctx.curStepN_;
+                    if (self->ctx.curML0Idx_ >= self->ctx.mIter_ && self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
+                        self->ctx.curML1Idx_ = 0;
+                        self->ctx.curNL1Idx_ = 0;
+                        if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
                             return false;
                         }
                     }
-                    if (ctx.curNL1Idx_ >= ctx.nIter_) {
-                        ctx.curNL1Idx_ = 0;
-                        ctx.curML1Idx_ += ctx.curStepM_;
+                    if (self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
+                        self->ctx.curNL1Idx_ = 0;
+                        self->ctx.curML1Idx_ += self->ctx.curStepM_;
                     }
                     UpdateIdxAndStep<Intf>(self);
                 }

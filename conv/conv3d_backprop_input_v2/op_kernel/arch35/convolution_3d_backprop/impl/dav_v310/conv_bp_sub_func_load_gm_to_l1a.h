@@ -88,9 +88,12 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx,
     }
 
     // 考虑到Preload的场景，L1的载入量要根据传入的KIdx确定，不能使用全局变量
-    uint32_t kaL1Size = unlikely(kIdx >= self->ctx.kIterStepKaTail)
-        ? (self->ctx.stepKaTail - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_
-        : self->ctx.curStepKa_ * self->ctx.tiling_->baseK;
+    uint32_t kaL1Size = 0;
+    if (unlikely(kIdx >= self->ctx.kIterStepKaTail)) {
+        kaL1Size = (self->ctx.stepKaTail - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
+    } else {
+        kaL1Size = self->ctx.curStepKa_ * self->ctx.tiling_->baseK;
+    }
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
         curCoutSize = C04_COUT_SIZE;
     } else {
