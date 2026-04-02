@@ -15,48 +15,72 @@
 
 ## 功能说明
 
-- 接口功能：在-1轴和-2轴上同时进行目的数据类型为FLOAT4类、FLOAT8类的MX量化。在给定的-1轴和-2轴上，每32个数，计算出这两组数对应的量化尺度mxscale1、mxscale2作为输出mxscale1Out、mxscale2Out的对应部分，然后分别对两组数所有元素除以对应的mxscale1或mxscale2，根据round_mode转换到对应的dstType，得到量化结果y1和y2分别作为输出y1Out和y2Out的对应部分。
+- 接口功能：在-1轴和-2轴上同时进行目的数据类型为FLOAT4类、FLOAT8类的MX量化。在给定的-1轴和-2轴上，每32个数，计算出这两组数对应的量化尺度mxscale1、mxscale2作为输出mxscale1Out、mxscale2Out的对应部分，然后分别对两组数所有元素除以对应的mxscale1或mxscale2，根据round_mode转换到对应的dstType，得到量化结果y1和y2分别作为输出y1Out和y2Out的对应部分。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。
+
+- 合轴说明：算子实现时，会对-2轴（不包含）之前的所有轴进行合轴处理。即对于输入shape为$(d_0, d_1, ..., d_{n-3}, d_{n-2}, d_{n-1})$的张量，-2轴之前的维度$(d_0, d_1, ..., d_{n-3})$会被合并为一个维度，等效于将输入reshape为$(d_0 \times d_1 \times ... \times d_{n-3}, d_{n-2}, d_{n-1})$后再进行量化计算。
 
 - 计算公式：
-  - 当前只支持scaleAlg=0，即OCP Microscaling Formats (Mx) Specification实现：
-  - 将输入x在-1轴上按照32个数进行分组，一组32个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale1, \{P_i\}_{i=1}^{32}\}$
+  - 场景1，当scaleAlg为0时，即OCP Microscaling Formats (Mx) Specification实现：
+    - 将输入x在-1轴上按照32个数进行分组，一组32个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale1, \{P_i\}_{i=1}^{32}\}$
 
-    $$
-    shared\_exp = floor(log_2(max_i(|V_i|))) - emax
-    $$
+      $$
+      shared\_exp = floor(log_2(max_i(|V_i|))) - emax
+      $$
 
-    $$
-    mxscale1 = 2^{shared\_exp}
-    $$
+      $$
+      mxscale1 = 2^{shared\_exp}
+      $$
 
-    $$
-    P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32
-    $$
+      $$
+      P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32
+      $$
 
-  - 同时，将输入x在-2轴上按照32个数进行分组，一组32个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale2, \{P_j\}_{j=1}^{32}\}$
+    - 同时，将输入x在-2轴上按照32个数进行分组，一组32个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale2, \{P_j\}_{j=1}^{32}\}$
 
-    $$
-    shared\_exp = floor(log_2(max_j(|V_j|))) - emax
-    $$
+      $$
+      shared\_exp = floor(log_2(max_j(|V_j|))) - emax
+      $$
 
-    $$
-    mxscale2 = 2^{shared\_exp}
-    $$
+      $$
+      mxscale2 = 2^{shared\_exp}
+      $$
 
-    $$
-    P_j = cast\_to\_dst\_type(V_j/mxscale2, round\_mode), \space j\space from\space 1\space to\space 32
-    $$
+      $$
+      P_j = cast\_to\_dst\_type(V_j/mxscale2, round\_mode), \space j\space from\space 1\space to\space 32
+      $$
 
-  - -1轴​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出y1Out，mxscale1按对应的-1轴维度上的分组组成输出mxscale1Out。-2轴​量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出y2Out，mxscale2按对应的-2轴维度上的分组组成输出mxscale2Out。
+    - -1轴​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出y1Out，mxscale1按对应的-1轴维度上的分组组成输出mxscale1Out。-2轴​量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出y2Out，mxscale2按对应的-2轴维度上的分组组成输出mxscale2Out。
 
-  - emax: 对应数据类型的最大正则数的指数位。
+    - emax: 对应数据类型的最大正则数的指数位。
 
-    |   DataType    | emax |
-    | :-----------: | :--: |
-    |  FLOAT4_E2M1  |  2   |
-    |  FLOAT4_E1M2  |  0   |
-    | FLOAT8_E4M3FN |  8   |
-    |  FLOAT8_E5M2  |  15  |
+      |   DataType    | emax |
+      | :-----------: | :--: |
+      |  FLOAT4_E2M1  |  2   |
+      |  FLOAT4_E1M2  |  0   |
+      | FLOAT8_E4M3FN |  8   |
+      |  FLOAT8_E5M2  |  15  |
+
+  - 场景2，当scaleAlg为1时，只涉及FP8类型（CuBALS Scale计算算法）：
+    - **-1轴量化**：将输入x在-1轴上按照32个数进行分组，每组长度为32，对每组单独计算一个块缩放因子$S_{fp32}^b$，再把组内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一组不足32个元素，把缺失值视为0，按照完整组处理。
+      - 找到该组中数值的最大绝对值:
+        $$
+        Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{32})
+        $$
+      - 将FP32映射到目标数据类型FP8可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值
+        $$
+        S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+        $$
+      - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$
+      - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$
+      - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+        $$
+        E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
+        $$
+      - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
+      - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
+      - 应用到量化的最终步骤，对于每个组内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终-1轴输出的量化结果是$\left(S^b, [d^i]_{i=1}^{32}\right)$，其中$S^b$代表块的缩放因子，即$S_{ue8m0}^b$，$[d^i]_{i=1}^{32}$代表组内量化后的数据。
+    - **-2轴量化**：同时，将输入x在-2轴上按照32个数进行分组，采用与-1轴相同的CuBALS Scale计算算法，对每组独立计算块缩放因子并量化。-2轴输出的量化结果是$\left(S^b, [d^j]_{j=1}^{32}\right)$。
+    - -1轴量化结果组成输出y1Out，对应的块缩放因子组成输出mxscale1Out。-2轴量化结果组成输出y2Out，对应的块缩放因子组成输出mxscale2Out。
 
 ## 函数原型
 
@@ -88,18 +112,130 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
 
 - **参数说明：**
 
-  | 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度（shape）| 非连续Tensor |  
-  | ----- | ----- |----- |----- |----- |----- |----- |----- |
-  | x (aclTensor\*) | 输入 | 表示输入x，对应公式中$V_i$。 | 目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。 | FLOAT16、BFLOAT16 | ND | 2-7 | √ |
-  | roundModeOptional (char\*)  | 输入 | 表示数据转换的模式，对应公式中的round_mode。 | 当dstType为40/41，对应输出y1Out和y2Out的数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；<br> 当dstType为35/36，对应输出y1Out和y2Out数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN时，仅支持{"rint"}；<br> 传入空指针时，采用"rint"模式。 | STRING | - | - | - |
-  | dstType (int64_t) | 输入 | 表示指定数据转换后y1Out和y2Out的类型。 | 输入范围为{35, 36, 40, 41}，分别对应输出y1Out和y2Out的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2} | INT64 | - | - | - |
-  | scaleAlg (int64_t) | 输入 | 表示mxscale1Out和mxscale2Out的计算方法。 | 当前仅支持取值0，代表OCP实现。 | INT64 | - | - | - |
-  | y1Out (aclTensor\*) | 输出 | 表示输入x量化-1轴后的对应结果，对应公式中的$P_i$。 | shape和输入x一致。 | FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2 | ND | 2-7 | √ |
-  | mxscale1Out (aclTensor*) | 输出 | 表示-1轴每个分组对应的量化尺度，对应公式中的mxscale1。 | shape为x的-1轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。 | FLOAT8_E8M0 | ND | 2-8 | √ |
-  | y2Out (aclTensor\*) | 输出 | 表示输入x量化-2轴后的对应结果，对应公式中的$P_j$。 | shape和输入x一致。 | FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2 | ND | 2-7 | √ |
-  | mxscale2Out (aclTensor*) | 输出 | 表示-2轴每个分组对应的量化尺度，对应公式中的mxscale2。 | shape为x的-2轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0； <br>  mxscale2Out输出需要对每两行数据进行交织处理。 | FLOAT8_E8M0 | ND | 2-8 | √ |
-  | workspaceSize (uint64_t\*)  | 输出 | 返回需要在Device侧申请的workspace大小。 | - | - | - | - | - |
-  | executor (aclOpExecutor\*\*)  | 输出 | 返回op执行器，包含了算子计算流程。 | - | - | - | - | - |
+  <table style="undefined;table-layout: fixed; width: 1547px"><colgroup>
+  <col style="width: 200px">
+  <col style="width: 120px">
+  <col style="width: 250px">
+  <col style="width: 330px">
+  <col style="width: 212px">
+  <col style="width: 100px">
+  <col style="width: 190px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度（shape）</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>表示输入x，对应公式中V<sub>i</sub>。</td>
+      <td><ul><li>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。</li></ul></td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>roundModeOptional</td>
+      <td>输入</td>
+      <td>表示数据转换的模式，对应公式中的round_mode。</td>
+      <td><ul><li>当dstType为40/41，对应输出y1Out和y2Out的数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}。</li><li>当dstType为35/36，对应输出y1Out和y2Out数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN时，仅支持{"rint"}。</li><li>传入空指针时，采用"rint"模式。</li></ul></td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dstType</td>
+      <td>输入</td>
+      <td>表示指定数据转换后y1Out和y2Out的类型。</td>
+      <td><ul><li>输入范围为{35, 36, 40, 41}，分别对应输出y1Out和y2Out的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>scaleAlg</td>
+      <td>输入</td>
+      <td>表示mxscale1Out和mxscale2Out的计算方法，对应公式中的scaleAlg。</td>
+      <td><ul><li>支持取值0和1，取值为0代表场景1，为1代表场景2。</li><li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>y1Out</td>
+      <td>输出</td>
+      <td>表示输入x量化-1轴后的对应结果，对应公式中的P<sub>i</sub>。</td>
+      <td><ul><li>shape和输入x一致。</li></ul></td>
+      <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>ND</td>
+      <td>2-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>mxscale1Out</td>
+      <td>输出</td>
+      <td>表示-1轴每个分组对应的量化尺度，对应公式中的mxscale1。</td>
+      <td><ul><li>shape为x的-1轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。</li></ul></td>
+      <td>FLOAT8_E8M0</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>y2Out</td>
+      <td>输出</td>
+      <td>表示输入x量化-2轴后的对应结果，对应公式中的P<sub>j</sub>。</td>
+      <td><ul><li>shape和输入x一致。</li></ul></td>
+      <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>ND</td>
+      <td>2-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>mxscale2Out</td>
+      <td>输出</td>
+      <td>表示-2轴每个分组对应的量化尺度，对应公式中的mxscale2。</td>
+      <td><ul><li>shape为x的-2轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。</li><li>mxscale2Out输出需要对每两行数据进行交织处理。</li></ul></td>
+      <td>FLOAT8_E8M0</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
