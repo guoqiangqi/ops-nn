@@ -10,7 +10,9 @@
 
 /*!
  * \file add_example_infershape.cpp
- * \brief
+ * \brief Implementation of shape inference and data type inference for AddExample operator.
+ *        This file provides the inference logic to determine the output tensor shape
+ *        and data type based on the input tensor of the AddExample operator.
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -20,6 +22,14 @@ using namespace ge;
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
 
+/*!
+ * \brief Infer the output shape of AddExample operator.
+ * \param context Pointer to the inference context for shape inference.
+ * \return ge::graphStatus GRAPH_SUCCESS if inference succeeds, otherwise error code.
+ *
+ * This function retrieves the input tensor shape and propagates it to the output tensor.
+ * For the AddExample operator, the output shape is identical to the input shape.
+ */
 static ge::graphStatus InferShapeAddExample(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeAddExample");
@@ -44,6 +54,14 @@ static ge::graphStatus InferShapeAddExample(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
+/*!
+ * \brief Infer the output data type of AddExample operator.
+ * \param context Pointer to the inference context for data type inference.
+ * \return ge::graphStatus GRAPH_SUCCESS if inference succeeds, otherwise error code.
+ *
+ * This function retrieves the input tensor data type and propagates it to the output tensor.
+ * For the AddExample operator, the output data type is identical to the input data type.
+ */
 static ge::graphStatus InferDataTypeAddExample(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeAddExample");
@@ -56,5 +74,6 @@ static ge::graphStatus InferDataTypeAddExample(gert::InferDataTypeContext* conte
     return GRAPH_SUCCESS;
 }
 
+// infershape 注册入口.
 IMPL_OP_INFERSHAPE(AddExample).InferShape(InferShapeAddExample).InferDataType(InferDataTypeAddExample);
 } // namespace ops

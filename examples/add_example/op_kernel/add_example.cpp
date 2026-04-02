@@ -10,7 +10,10 @@
 
 /*!
  * \file add_example.cpp
- * \brief
+ * \brief Kernel entry point for AddExample operator on AI Core.
+ *        This file implements the kernel entry function that dispatches to appropriate
+ *        template implementations based on tiling key (data type).
+ *        The kernel uses tiling strategy to partition computation across multiple AI cores.
  */
 
 #include "add_example.h"

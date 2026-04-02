@@ -10,7 +10,10 @@
 
 /*!
  * \file add_example_tiling.cpp
- * \brief
+ * \brief Implementation of tiling (block partition) strategy for AddExample operator.
+ *        This file provides the tiling logic to partition large computation tasks into
+ *        smaller blocks for efficient parallel execution on AI cores.
+ *        Tiling is crucial for maximizing NPU utilization and performance.
  */
 
 #include "log/log.h"
@@ -37,6 +40,11 @@ static const gert::Shape g_vec_1_shape = {1};
 struct AddExampleCompileInfo {
 };
 
+/*!
+ * \brief Ensure that scalar shapes are converted to {1} for consistent processing.
+ * \param in_shape Input shape to check
+ * \return Reference to {1} if input is scalar, otherwise reference to original shape
+ */
 inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
   if (in_shape.IsScalar()) {
     return g_vec_1_shape;
@@ -44,7 +52,16 @@ inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
   return in_shape;
 }
 
-// 获取平台信息如ubSize, coreNum
+/*!
+ * \brief Get platform information including UB (Unified Buffer) size and AI core count.
+ * \param context Pointer to tiling context
+ * \param ubSize Output parameter for UB size in bytes
+ * \param coreNum Output parameter for number of available AI cores
+ * \return ge::graphStatus GRAPH_SUCCESS if platform info retrieved successfully
+ *
+ * This function queries the platform to get hardware resources information which is
+ * essential for determining optimal tiling strategy.
+ */
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     // 获取ubsize coreNum
@@ -58,7 +75,18 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-// 获取属性，shape信息
+/*!
+ * \brief Get shape and attribute information from input/output tensors.
+ * \param context Pointer to tiling context
+ * \param totalIdx Output parameter for total number of elements to process
+ * \param dataType Output parameter for data type of input tensor
+ * \return ge::graphStatus GRAPH_SUCCESS if shape info retrieved and validated successfully
+ *
+ * This function retrieves and validates tensor shapes and data types. It ensures that:
+ * - All tensors have 4-dimensional shapes
+ * - Data type is supported (FLOAT or INT32)
+ * - Total element count is calculated
+ */
 ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
 {
     // 获取输入shape信息
@@ -96,6 +124,14 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
     return ge::GRAPH_SUCCESS;
 }
 
+/*!
+ * \brief Get workspace size required for operator execution.
+ * \param context Pointer to tiling context
+ * \return
+ *
+ * Workspace is additional memory used during computation. For AddExample operator,
+ * no workspace is required, so size is set to 0.
+ */
 ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
@@ -104,7 +140,20 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// tiling 分发入口
+/*!
+ * \brief Main tiling function for AddExample operator.
+ * \param context Pointer to tiling context
+ * \return ge::graphStatus GRAPH_SUCCESS if tiling strategy computed successfully
+ *
+ * This function computes the optimal tiling strategy:
+ * 1. Retrieves platform information (UB size, AI core count)
+ * 2. Retrieves shape and attribute information
+ * 3. Computes core tiling: partitions work across multiple AI cores for parallelism
+ * 4. Computes UB tiling: partitions work within each core based on available UB memory
+ * 5. Sets tiling key based on data type (different tiling strategies for FLOAT and INT32)
+ *
+ * The tiling data is stored in AddExampleTilingData structure which will be passed to kernel.
+ */
 static ge::graphStatus AddExampleTilingFunc(gert::TilingContext* context)
 {
     // 1、获取平台运行信息
@@ -157,6 +206,14 @@ static ge::graphStatus AddExampleTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+/*!
+ * \brief Parse tiling information for AddExample operator.
+ * \param context Pointer to tiling parse context
+ * \return ge::graphStatus GRAPH_SUCCESS
+ *
+ * This function is called during model loading to parse any static tiling information.
+ * For AddExample operator, static tiling is not needed, so it returns success directly.
+ */
 static ge::graphStatus TilingParseForAddExample([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;

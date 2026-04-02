@@ -10,14 +10,35 @@
 
 /*!
  * \file add_example.cpp
- * \brief
+ * \brief Definition of AddExample operator.
+ *        This file defines the operator interface including input/output specifications,
+ *        supported data types, formats, and AI core compilation configurations.
+ *        Operator definition is essential for operator registration and validation in CANN framework.
  */
 #include "register/op_def_registry.h"
 
 namespace ops {
+/*!
+ * \brief AddExample operator class definition.
+ *        This class defines the AddExample operator which performs element-wise addition
+ *        of two input tensors and produces an output tensor with the same shape.
+ *
+ *        Supported data types: FLOAT, INT32
+ *        Supported formats: ND (n-dimensional)
+ */
 class AddExample : public OpDef
 {
 public:
+    /*!
+     *   \brief Constructor for AddExample operator.
+     *   \param name Name of the operator instance
+     *
+     *   Defines the operator interface including:
+     *   - Two required inputs (x1, x2)
+     *   - One required output (y)
+     *   - Supported data types and formats
+     *   - AI core compilation configurations for different SOC versions
+     */
     explicit AddExample(const char* name) : OpDef(name)
     {
         this->Input("x1")                                       // 输入x1定义
