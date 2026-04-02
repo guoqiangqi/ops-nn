@@ -469,11 +469,9 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     pipe_.InitBuffer(
         indicesQue_, 1, Ops::Base::CeilAlign(tiling_.indicesUbFactor * rankSize_ * sizeof(INDICES_T), UB_AGLIN_VALUE));
 
-    if (rankSize_ > 1) {
-        pipe_.InitBuffer(this->strideBuf_, MAX_RANK_COUNT * sizeof(INDICES_T));
-        pipe_.InitBuffer(
-            this->outOfstBuf_, Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(INDICES_T), UB_AGLIN_VALUE));
-    }
+    pipe_.InitBuffer(this->strideBuf_, MAX_RANK_COUNT * sizeof(INDICES_T));
+    pipe_.InitBuffer(
+        this->outOfstBuf_, Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(INDICES_T), UB_AGLIN_VALUE));
 
     pipe_.InitBuffer(this->maxScoreBuf_, HASH_SCORE_BUF_SIZE * sizeof(float));
 
@@ -536,11 +534,9 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         return;
     }
 
-    if (rankSize_ > 1) {
-        LocalTensor<INDICES_T> strideLocal = this->strideBuf_.template Get<INDICES_T>();
-        for (uint32_t i = 0; i < MAX_RANK_COUNT; i++) {
-            strideLocal(i) = static_cast<INDICES_T>(tiling_.strideList[i]);
-        }
+    LocalTensor<INDICES_T> strideLocal = this->strideBuf_.template Get<INDICES_T>();
+    for (uint32_t i = 0; i < MAX_RANK_COUNT; i++) {
+        strideLocal(i) = static_cast<INDICES_T>(tiling_.strideList[i]);
     }
 
     int64_t varFirstDimSize = tiling_.varStorageInAxis;
@@ -567,7 +563,14 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
             indicesQue_.FreeTensor(indicesLocal);
         } else {
             CopyInIndices(indicesStartGmOffset, indicesCount);
-            flatOfstLocal = indicesQue_.DeQue<INDICES_T>();
+            LocalTensor<INDICES_T> indicesLocal = indicesQue_.DeQue<INDICES_T>();
+
+            flatOfstLocal = this->outOfstBuf_.template Get<INDICES_T>();
+            event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+            WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+            this->ComputeOutOfset(indicesLocal, flatOfstLocal, indicesCount, rankSize_);
+            indicesQue_.FreeTensor(indicesLocal);
         }
 
         LocalTensor<float> hashLocal = this->maxScoreBuf_.template Get<float>();
@@ -603,10 +606,6 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
             Simt::VF_CALL<ScatterNdUpdateSimtCalcMaskUnSort<PARAMS_T, INDICES_T, TYPE_T>>(
                 Simt::Dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFirstDimSize, indicesStartGmOffset,
                 workspaceMaskAddr, varIdxGmAddr, flatOfstAddr);
-        }
-
-        if (rankSize_ <= 1) {
-            indicesQue_.FreeTensor(flatOfstLocal);
         }
     }
 }
