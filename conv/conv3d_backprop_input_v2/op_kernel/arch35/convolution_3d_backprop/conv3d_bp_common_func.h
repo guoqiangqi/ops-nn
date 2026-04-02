@@ -121,7 +121,7 @@ static __aicore__ inline void ComputeL1BPreLoad(Intf *self, uint64_t kIdx, int64
         curKdIdx, l0bKIdx == 0);
 }
 
-#if (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
 template <class Intf>
 static __aicore__ inline void ComputeBTBias(Intf *self)
 {
@@ -182,7 +182,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf *self, uint32_t l0bKIdx
         self->ctx.isLoadB1_ = true;
         self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
 
-#if (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if (!self->ctx.tiling_->isBiasFullLoad) {
             self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
         }
@@ -253,7 +253,7 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
         ComputeL1B<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx);
         ComputeL1APreLoad<Intf>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1BPreLoad<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx);
-#if (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         ComputeBTBias<Intf>(self);
 #endif
 

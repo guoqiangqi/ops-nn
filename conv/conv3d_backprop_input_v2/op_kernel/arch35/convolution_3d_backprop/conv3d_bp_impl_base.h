@@ -46,7 +46,7 @@ public:
 
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, Init, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetWeight, Intf);
-#if (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetBias, Intf);
 #endif
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetScale, Intf);

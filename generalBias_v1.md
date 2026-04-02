@@ -10,18 +10,20 @@
 
 ### 文件 1: `conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2.h`
 
-共 7 处 bias 相关 guard 需要扩展。
+共 8 处 bias 相关 guard 需要扩展。
+
+> **勘误**: v1 原稿中 1.3–1.8 的行号有误（内容描述正确但行号互相错位），下表为经代码核实后的正确行号。
 
 | 序号 | 行号 | 当前 guard | 保护内容 | 修改描述 |
 |------|------|-----------|----------|----------|
 | 1.1 | **L24** | `#if (__NPU_ARCH__ == 5102)` | `DTYPE_BIAS int32_t` 默认定义 | 扩展为 `(3510 \|\| 5102)`。注意 3510 下 `DTYPE_BIAS` 默认值需与 L0C 类型匹配。如果 3510 的 L0C 也是 int32_t 则与 5102 相同，否则需讨论类型策略（**本轮最小改动建议保持 int32_t，后续专题处理类型差异**） |
-| 1.2 | **L103-L107** | `#if (__NPU_ARCH__ == 5102)` | `biasGm_.SetGlobalBuffer((__gm__ biasType *)bias)` — Init 阶段设置 bias GM buffer | 扩展为 `(3510 \|\| 5102)` |
-| 1.3 | **L148-L150** | `#if (__NPU_ARCH__ == 5102)` | `GlobalTensor<biasType> biasGm_` 成员声明 | 扩展为 `(3510 \|\| 5102)` |
-| 1.4 | **L180-L182** | `#if (__NPU_ARCH__ == 5102)` | `uint64_t offsetBias_ = 0` 成员声明 | 扩展为 `(3510 \|\| 5102)` |
-| 1.5 | **L216-L221** | `#if (__NPU_ARCH__ == 5102)` | `CalcBiasOffset()` 函数定义：`offsetBias_ = nCoreIdx_ * singleCoreCin` | 扩展为 `(3510 \|\| 5102)` |
-| 1.6 | **L233-L235** | `#if (__NPU_ARCH__ == 5102)` | `CalcBlockOffset()` 中调用 `CalcBiasOffset()` | 扩展为 `(3510 \|\| 5102)` |
-| 1.7 | **L380-L384** | `#if (__NPU_ARCH__ == 5102)` | Process 非 group 路径：`dedx_.SetBias(biasGm_[offsetBias_])` | 扩展为 `(3510 \|\| 5102)` |
-| 1.8 | **L401-L406** | `#if (__NPU_ARCH__ == 5102)` | ProcessGroup group 路径：计算 `offsetBias_ = nCoreIdx_ * singleCoreCin + groupIdx * cinG` 后调用 `dedx_.SetBias(biasGm_[offsetBias_])` | 扩展为 `(3510 \|\| 5102)` |
+| 1.2 | **L103-L108** | `#if (__NPU_ARCH__ == 5102)` | `biasGm_.SetGlobalBuffer((__gm__ biasType *)bias)` — Init 阶段设置 bias GM buffer | 扩展为 `(3510 \|\| 5102)` |
+| 1.3 | **L148-L152** | `#if (__NPU_ARCH__ == 5102)` | Process 非 group 路径：`dedx_.SetBias(biasGm_[offsetBias_])` | 扩展为 `(3510 \|\| 5102)` |
+| 1.4 | **L180-L185** | `#if (__NPU_ARCH__ == 5102)` | ProcessGroup group 路径：计算 `offsetBias_ = nCoreIdx_ * singleCoreCin + groupIdx * cinG` 后调用 `dedx_.SetBias(biasGm_[offsetBias_])` | 扩展为 `(3510 \|\| 5102)` |
+| 1.5 | **L216-L218** | `#if (__NPU_ARCH__ == 5102)` | `GlobalTensor<biasType> biasGm_` 成员声明 | 扩展为 `(3510 \|\| 5102)` |
+| 1.6 | **L234-L236** | `#if (__NPU_ARCH__ == 5102)` | `uint64_t offsetBias_ = 0` 成员声明 | 扩展为 `(3510 \|\| 5102)` |
+| 1.7 | **L380-L387** | `#if (__NPU_ARCH__ == 5102)` | `CalcBiasOffset()` 函数定义：`offsetBias_ = nCoreIdx_ * singleCoreCin` | 扩展为 `(3510 \|\| 5102)` |
+| 1.8 | **L404-L406** | `#if (__NPU_ARCH__ == 5102)` | `CalcBlockOffset()` 中调用 `CalcBiasOffset()` | 扩展为 `(3510 \|\| 5102)` |
 
 ---
 

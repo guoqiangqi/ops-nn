@@ -4924,6 +4924,8 @@ public:
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "convTranspose3d raise an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
+        // bias 已在 Conv3DTransposeV2 kernel 中通过 BT(C2) buffer 融合，置 nullptr 避免 ProcessBias 重复 Add
+        bias = nullptr;
         return ACLNN_SUCCESS;
     };
 

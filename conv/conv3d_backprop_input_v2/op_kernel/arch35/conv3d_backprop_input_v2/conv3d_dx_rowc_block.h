@@ -58,7 +58,7 @@ public:
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
-#if (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if constexpr (biasFormat != FORMAT_MAX) {
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
@@ -289,7 +289,7 @@ protected:
 
             this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-#if (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
             if constexpr (biasFormat != FORMAT_MAX) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
             }

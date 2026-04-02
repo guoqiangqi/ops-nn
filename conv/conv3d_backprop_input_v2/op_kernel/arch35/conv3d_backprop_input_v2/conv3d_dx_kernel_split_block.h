@@ -52,7 +52,7 @@ public:
         }
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
-#if (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if constexpr (biasFormat != FORMAT_MAX) {
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
@@ -261,7 +261,7 @@ protected:
         CalcBlockKSOffset(kernelIdx);
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
-#if (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if constexpr (biasFormat != FORMAT_MAX) {
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
