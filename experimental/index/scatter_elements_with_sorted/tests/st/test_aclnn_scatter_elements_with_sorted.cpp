@@ -515,10 +515,8 @@ bool RunTestReal(const ScatterTestCase& tc, aclrtStream stream) {
     }
 
     void* data_dev=nullptr; void* idx_dev=nullptr; void* upd_dev=nullptr; void* out_dev=nullptr;
-    void* perm_dev=nullptr;
     aclTensor* data_tensor=nullptr; aclTensor* idx_tensor=nullptr;
     aclTensor* upd_tensor=nullptr; aclTensor* out_tensor=nullptr;
-    aclTensor* perm_tensor=nullptr;
 
     bool ok = true;
     ok = ok && (CreateDeviceTensor(dataHost.data(), dataHost.size(), tc.dataShape, aclDT, &data_dev, &data_tensor) == ACL_SUCCESS);
@@ -526,38 +524,26 @@ bool RunTestReal(const ScatterTestCase& tc, aclrtStream stream) {
     ok = ok && (CreateDeviceTensor(updHost.data(), updHost.size(), tc.indicesShape, aclDT, &upd_dev, &upd_tensor) == ACL_SUCCESS);
     ok = ok && (CreateDeviceTensor(outHost.data(), outHost.size(), tc.dataShape, aclDT, &out_dev, &out_tensor) == ACL_SUCCESS);
 
-    // Create identity permutation tensor: perm[i] = i for all i
-    // This makes updates[perm[i]] == updates[i], equivalent to no permutation.
-    // Required because passing nullptr for permutation causes framework parameter offset issues.
-    std::vector<int64_t> permHost(idxSize);
-    for (int64_t i = 0; i < idxSize; i++) permHost[i] = i;
-    ok = ok && (CreateDeviceTensor(permHost.data(), permHost.size() * sizeof(int64_t),
-                tc.indicesShape, ACL_INT64, &perm_dev, &perm_tensor) == ACL_SUCCESS);
-
     if (!ok) {
         LOG_PRINT("  Failed to create device tensors");
         if (data_tensor) aclDestroyTensor(data_tensor); if (idx_tensor) aclDestroyTensor(idx_tensor);
         if (upd_tensor) aclDestroyTensor(upd_tensor); if (out_tensor) aclDestroyTensor(out_tensor);
-        if (perm_tensor) aclDestroyTensor(perm_tensor);
         if (data_dev) aclrtFree(data_dev); if (idx_dev) aclrtFree(idx_dev);
         if (upd_dev) aclrtFree(upd_dev); if (out_dev) aclrtFree(out_dev);
-        if (perm_dev) aclrtFree(perm_dev);
         return false;
     }
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     auto ret = aclnnScatterElementsWithSortedGetWorkspaceSize(
-        data_tensor, idx_tensor, upd_tensor, perm_tensor, tc.axis, tc.reduction,
+        data_tensor, idx_tensor, upd_tensor, tc.axis, tc.reduction,
         out_tensor, &workspaceSize, &executor);
     if (ret != ACL_SUCCESS) {
         const char* errMsg = aclGetRecentErrMsg();
         LOG_PRINT("  GetWorkspaceSize failed: %d, msg: %s", ret, errMsg ? errMsg : "null");
         aclDestroyTensor(data_tensor); aclDestroyTensor(idx_tensor);
         aclDestroyTensor(upd_tensor); aclDestroyTensor(out_tensor);
-        aclDestroyTensor(perm_tensor);
         aclrtFree(data_dev); aclrtFree(idx_dev); aclrtFree(upd_dev); aclrtFree(out_dev);
-        aclrtFree(perm_dev);
         return false;
     }
 
@@ -571,9 +557,7 @@ bool RunTestReal(const ScatterTestCase& tc, aclrtStream stream) {
         if (workspace) aclrtFree(workspace);
         aclDestroyTensor(data_tensor); aclDestroyTensor(idx_tensor);
         aclDestroyTensor(upd_tensor); aclDestroyTensor(out_tensor);
-        aclDestroyTensor(perm_tensor);
         aclrtFree(data_dev); aclrtFree(idx_dev); aclrtFree(upd_dev); aclrtFree(out_dev);
-        aclrtFree(perm_dev);
         return false;
     }
 
@@ -674,9 +658,7 @@ bool RunTestReal(const ScatterTestCase& tc, aclrtStream stream) {
     if (workspace) aclrtFree(workspace);
     aclDestroyTensor(data_tensor); aclDestroyTensor(idx_tensor);
     aclDestroyTensor(upd_tensor); aclDestroyTensor(out_tensor);
-    aclDestroyTensor(perm_tensor);
     aclrtFree(data_dev); aclrtFree(idx_dev); aclrtFree(upd_dev); aclrtFree(out_dev);
-    aclrtFree(perm_dev);
     return passed;
 }
 

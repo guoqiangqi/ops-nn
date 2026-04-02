@@ -36,6 +36,9 @@ if(NOT USE_MOCK)
     find_path(CUSTOM_OP_INCLUDE_DIR
         NAMES aclnn_scatter_elements_with_sorted.h
         PATHS
+            ${CANN_ROOT}/opp/vendors/custom_nn/op_api/include
+            /usr/local/Ascend/opp/vendors/custom_nn/op_api/include
+            $ENV{HOME}/Ascend/opp/vendors/custom_nn/op_api/include
             ${CANN_ROOT}/opp/vendors/scatter_elements_with_sorted_custom/op_api/include
             /usr/local/Ascend/opp/vendors/scatter_elements_with_sorted_custom/op_api/include
             $ENV{HOME}/Ascend/opp/vendors/scatter_elements_with_sorted_custom/op_api/include
@@ -55,6 +58,9 @@ if(NOT USE_MOCK)
 
     find_library(CUSTOM_OP_LIBRARY cust_opapi
         PATHS
+            ${CANN_ROOT}/opp/vendors/custom_nn/op_api/lib
+            /usr/local/Ascend/opp/vendors/custom_nn/op_api/lib
+            $ENV{HOME}/Ascend/opp/vendors/custom_nn/op_api/lib
             ${CANN_ROOT}/opp/vendors/scatter_elements_with_sorted_custom/op_api/lib
             /usr/local/Ascend/opp/vendors/scatter_elements_with_sorted_custom/op_api/lib
             $ENV{HOME}/Ascend/opp/vendors/scatter_elements_with_sorted_custom/op_api/lib

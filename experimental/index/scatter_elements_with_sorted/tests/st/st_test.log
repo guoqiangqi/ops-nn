@@ -1,1242 +1,1539 @@
 ========================================
 ScatterElementsWithSorted ST Test
-========================================
-Mode: Mock (CPU golden)
-
--- The C compiler identification is GNU 9.4.0
--- The CXX compiler identification is GNU 9.4.0
--- Detecting C compiler ABI info
--- Detecting C compiler ABI info - done
--- Check for working C compiler: /usr/bin/cc - skipped
--- Detecting C compile features
--- Detecting C compile features - done
--- Detecting CXX compiler ABI info
--- Detecting CXX compiler ABI info - done
--- Check for working CXX compiler: /usr/bin/c++ - skipped
--- Detecting CXX compile features
--- Detecting CXX compile features - done
--- Building with MOCK aclnn + CPU golden - full test validation without NPU
--- Configuring done
--- Generating done
--- Build files have been written to: /mnt/workspace/gitCode/cann/ops-nn/experimental/index/scatter_elements_with_sorted/tests/st/build
-[ 50%] Building CXX object CMakeFiles/test_aclnn_scatter_elements_with_sorted.dir/test_aclnn_scatter_elements_with_sorted.cpp.o
-[100%] Linking CXX executable test_aclnn_scatter_elements_with_sorted
-[100%] Built target test_aclnn_scatter_elements_with_sorted
-Build succeeded
-
-========================================
-Running tests...
-========================================
-========================================
-ScatterElementsWithSorted ST Test
 200 Parameterized Test Cases
 ========================================
 Generated 200 test cases
 
 --- Case 1 / 200 ---
 
-[Mock] Test: A0_f32_idx32_none
+[Real] Test: A0_f32_idx32_none
   dtype=float32 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 2 / 200 ---
 
-[Mock] Test: A1_f32_idx32_add
+[Real] Test: A1_f32_idx32_add
   dtype=float32 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 3 / 200 ---
 
-[Mock] Test: A2_f32_idx32_mul
+[Real] Test: A2_f32_idx32_mul
   dtype=float32 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 4 / 200 ---
 
-[Mock] Test: A3_f32_idx32_min
+[Real] Test: A3_f32_idx32_min
   dtype=float32 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 5 / 200 ---
 
-[Mock] Test: A4_f32_idx32_max
+[Real] Test: A4_f32_idx32_max
   dtype=float32 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 6 / 200 ---
 
-[Mock] Test: A5_f32_idx64_none
+[Real] Test: A5_f32_idx64_none
   dtype=float32 idx=int64 reduction=none axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 7 / 200 ---
 
-[Mock] Test: A6_f32_idx64_add
+[Real] Test: A6_f32_idx64_add
   dtype=float32 idx=int64 reduction=add axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 8 / 200 ---
 
-[Mock] Test: A7_f32_idx64_mul
+[Real] Test: A7_f32_idx64_mul
   dtype=float32 idx=int64 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 9 / 200 ---
 
-[Mock] Test: A8_f32_idx64_min
+[Real] Test: A8_f32_idx64_min
   dtype=float32 idx=int64 reduction=min axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 10 / 200 ---
 
-[Mock] Test: A9_f32_idx64_max
+[Real] Test: A9_f32_idx64_max
   dtype=float32 idx=int64 reduction=max axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 11 / 200 ---
 
-[Mock] Test: A10_f16_idx32_none
+[Real] Test: A10_f16_idx32_none
   dtype=float16 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 12 / 200 ---
 
-[Mock] Test: A11_f16_idx32_add
+[Real] Test: A11_f16_idx32_add
   dtype=float16 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 13 / 200 ---
 
-[Mock] Test: A12_f16_idx32_mul
+[Real] Test: A12_f16_idx32_mul
   dtype=float16 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 14 / 200 ---
 
-[Mock] Test: A13_f16_idx32_min
+[Real] Test: A13_f16_idx32_min
   dtype=float16 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 15 / 200 ---
 
-[Mock] Test: A14_f16_idx32_max
+[Real] Test: A14_f16_idx32_max
   dtype=float16 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 16 / 200 ---
 
-[Mock] Test: A15_f16_idx64_none
+[Real] Test: A15_f16_idx64_none
   dtype=float16 idx=int64 reduction=none axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 17 / 200 ---
 
-[Mock] Test: A16_f16_idx64_add
+[Real] Test: A16_f16_idx64_add
   dtype=float16 idx=int64 reduction=add axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 18 / 200 ---
 
-[Mock] Test: A17_f16_idx64_mul
+[Real] Test: A17_f16_idx64_mul
   dtype=float16 idx=int64 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 19 / 200 ---
 
-[Mock] Test: A18_f16_idx64_min
+[Real] Test: A18_f16_idx64_min
   dtype=float16 idx=int64 reduction=min axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 20 / 200 ---
 
-[Mock] Test: A19_f16_idx64_max
+[Real] Test: A19_f16_idx64_max
   dtype=float16 idx=int64 reduction=max axis=0
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 21 / 200 ---
 
-[Mock] Test: A20_i32_idx32_none
+[Real] Test: A20_i32_idx32_none
   dtype=int32 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 22 / 200 ---
 
-[Mock] Test: A21_i32_idx32_add
+[Real] Test: A21_i32_idx32_add
   dtype=int32 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 23 / 200 ---
 
-[Mock] Test: A22_i32_idx32_mul
+[Real] Test: A22_i32_idx32_mul
   dtype=int32 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 24 / 200 ---
 
-[Mock] Test: A23_i32_idx32_min
+[Real] Test: A23_i32_idx32_min
   dtype=int32 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 25 / 200 ---
 
-[Mock] Test: A24_i32_idx32_max
+[Real] Test: A24_i32_idx32_max
   dtype=int32 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 26 / 200 ---
 
-[Mock] Test: A25_i32_idx64_none
+[Real] Test: A25_i32_idx64_none
   dtype=int32 idx=int64 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 27 / 200 ---
 
-[Mock] Test: A26_i32_idx64_add
+[Real] Test: A26_i32_idx64_add
   dtype=int32 idx=int64 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 28 / 200 ---
 
-[Mock] Test: A27_i32_idx64_mul
+[Real] Test: A27_i32_idx64_mul
   dtype=int32 idx=int64 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 29 / 200 ---
 
-[Mock] Test: A28_i32_idx64_min
+[Real] Test: A28_i32_idx64_min
   dtype=int32 idx=int64 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 30 / 200 ---
 
-[Mock] Test: A29_i32_idx64_max
+[Real] Test: A29_i32_idx64_max
   dtype=int32 idx=int64 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 31 / 200 ---
 
-[Mock] Test: A30_i64_idx32_none
+[Real] Test: A30_i64_idx32_none
   dtype=int64 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 32 / 200 ---
 
-[Mock] Test: A31_i64_idx32_add
+[Real] Test: A31_i64_idx32_add
   dtype=int64 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 33 / 200 ---
 
-[Mock] Test: A32_i64_idx32_mul
+[Real] Test: A32_i64_idx32_mul
   dtype=int64 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 34 / 200 ---
 
-[Mock] Test: A33_i64_idx32_min
+[Real] Test: A33_i64_idx32_min
   dtype=int64 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 35 / 200 ---
 
-[Mock] Test: A34_i64_idx32_max
+[Real] Test: A34_i64_idx32_max
   dtype=int64 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 36 / 200 ---
 
-[Mock] Test: A35_i64_idx64_none
+[Real] Test: A35_i64_idx64_none
   dtype=int64 idx=int64 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 37 / 200 ---
 
-[Mock] Test: A36_i64_idx64_add
+[Real] Test: A36_i64_idx64_add
   dtype=int64 idx=int64 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 38 / 200 ---
 
-[Mock] Test: A37_i64_idx64_mul
+[Real] Test: A37_i64_idx64_mul
   dtype=int64 idx=int64 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 39 / 200 ---
 
-[Mock] Test: A38_i64_idx64_min
+[Real] Test: A38_i64_idx64_min
   dtype=int64 idx=int64 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 40 / 200 ---
 
-[Mock] Test: A39_i64_idx64_max
+[Real] Test: A39_i64_idx64_max
   dtype=int64 idx=int64 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 41 / 200 ---
 
-[Mock] Test: A40_bf16_idx32_none
+[Real] Test: A40_bf16_idx32_none
   dtype=bfloat16 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 42 / 200 ---
 
-[Mock] Test: A41_bf16_idx32_add
+[Real] Test: A41_bf16_idx32_add
   dtype=bfloat16 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 43 / 200 ---
 
-[Mock] Test: A42_bf16_idx32_mul
+[Real] Test: A42_bf16_idx32_mul
   dtype=bfloat16 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 44 / 200 ---
 
-[Mock] Test: A43_bf16_idx32_min
+[Real] Test: A43_bf16_idx32_min
   dtype=bfloat16 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 45 / 200 ---
 
-[Mock] Test: A44_bf16_idx32_max
+[Real] Test: A44_bf16_idx32_max
   dtype=bfloat16 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 46 / 200 ---
 
-[Mock] Test: A45_bf16_idx64_none
+[Real] Test: A45_bf16_idx64_none
   dtype=bfloat16 idx=int64 reduction=none axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 47 / 200 ---
 
-[Mock] Test: A46_bf16_idx64_add
+[Real] Test: A46_bf16_idx64_add
   dtype=bfloat16 idx=int64 reduction=add axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 48 / 200 ---
 
-[Mock] Test: A47_bf16_idx64_mul
+[Real] Test: A47_bf16_idx64_mul
   dtype=bfloat16 idx=int64 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 49 / 200 ---
 
-[Mock] Test: A48_bf16_idx64_min
+[Real] Test: A48_bf16_idx64_min
   dtype=bfloat16 idx=int64 reduction=min axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 50 / 200 ---
 
-[Mock] Test: A49_bf16_idx64_max
+[Real] Test: A49_bf16_idx64_max
   dtype=bfloat16 idx=int64 reduction=max axis=0
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 51 / 200 ---
 
-[Mock] Test: A50_i16_idx32_none
+[Real] Test: A50_i16_idx32_none
   dtype=int16 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 52 / 200 ---
 
-[Mock] Test: A51_i16_idx32_add
+[Real] Test: A51_i16_idx32_add
   dtype=int16 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 53 / 200 ---
 
-[Mock] Test: A52_i16_idx32_mul
+[Real] Test: A52_i16_idx32_mul
   dtype=int16 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 54 / 200 ---
 
-[Mock] Test: A53_i16_idx32_min
+[Real] Test: A53_i16_idx32_min
   dtype=int16 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 55 / 200 ---
 
-[Mock] Test: A54_i16_idx32_max
+[Real] Test: A54_i16_idx32_max
   dtype=int16 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 56 / 200 ---
 
-[Mock] Test: A55_i16_idx64_none
+[Real] Test: A55_i16_idx64_none
   dtype=int16 idx=int64 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 57 / 200 ---
 
-[Mock] Test: A56_i16_idx64_add
+[Real] Test: A56_i16_idx64_add
   dtype=int16 idx=int64 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 58 / 200 ---
 
-[Mock] Test: A57_i16_idx64_mul
+[Real] Test: A57_i16_idx64_mul
   dtype=int16 idx=int64 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 59 / 200 ---
 
-[Mock] Test: A58_i16_idx64_min
+[Real] Test: A58_i16_idx64_min
   dtype=int16 idx=int64 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 60 / 200 ---
 
-[Mock] Test: A59_i16_idx64_max
+[Real] Test: A59_i16_idx64_max
   dtype=int16 idx=int64 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 61 / 200 ---
 
-[Mock] Test: A60_i8_idx32_none
+[Real] Test: A60_i8_idx32_none
   dtype=int8 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 62 / 200 ---
 
-[Mock] Test: A61_i8_idx32_add
+[Real] Test: A61_i8_idx32_add
   dtype=int8 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 63 / 200 ---
 
-[Mock] Test: A62_i8_idx32_mul
+[Real] Test: A62_i8_idx32_mul
   dtype=int8 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 64 / 200 ---
 
-[Mock] Test: A63_i8_idx32_min
+[Real] Test: A63_i8_idx32_min
   dtype=int8 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 65 / 200 ---
 
-[Mock] Test: A64_i8_idx32_max
+[Real] Test: A64_i8_idx32_max
   dtype=int8 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 66 / 200 ---
 
-[Mock] Test: A65_i8_idx64_none
+[Real] Test: A65_i8_idx64_none
   dtype=int8 idx=int64 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 67 / 200 ---
 
-[Mock] Test: A66_i8_idx64_add
+[Real] Test: A66_i8_idx64_add
   dtype=int8 idx=int64 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 68 / 200 ---
 
-[Mock] Test: A67_i8_idx64_mul
+[Real] Test: A67_i8_idx64_mul
   dtype=int8 idx=int64 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 69 / 200 ---
 
-[Mock] Test: A68_i8_idx64_min
+[Real] Test: A68_i8_idx64_min
   dtype=int8 idx=int64 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 70 / 200 ---
 
-[Mock] Test: A69_i8_idx64_max
+[Real] Test: A69_i8_idx64_max
   dtype=int8 idx=int64 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 71 / 200 ---
 
-[Mock] Test: A70_u8_idx32_none
+[Real] Test: A70_u8_idx32_none
   dtype=uint8 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 72 / 200 ---
 
-[Mock] Test: A71_u8_idx32_add
+[Real] Test: A71_u8_idx32_add
   dtype=uint8 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 73 / 200 ---
 
-[Mock] Test: A72_u8_idx32_mul
+[Real] Test: A72_u8_idx32_mul
   dtype=uint8 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 74 / 200 ---
 
-[Mock] Test: A73_u8_idx32_min
+[Real] Test: A73_u8_idx32_min
   dtype=uint8 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 75 / 200 ---
 
-[Mock] Test: A74_u8_idx32_max
+[Real] Test: A74_u8_idx32_max
   dtype=uint8 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 76 / 200 ---
 
-[Mock] Test: A75_u8_idx64_none
+[Real] Test: A75_u8_idx64_none
   dtype=uint8 idx=int64 reduction=none axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 77 / 200 ---
 
-[Mock] Test: A76_u8_idx64_add
+[Real] Test: A76_u8_idx64_add
   dtype=uint8 idx=int64 reduction=add axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 78 / 200 ---
 
-[Mock] Test: A77_u8_idx64_mul
+[Real] Test: A77_u8_idx64_mul
   dtype=uint8 idx=int64 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 79 / 200 ---
 
-[Mock] Test: A78_u8_idx64_min
+[Real] Test: A78_u8_idx64_min
   dtype=uint8 idx=int64 reduction=min axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 80 / 200 ---
 
-[Mock] Test: A79_u8_idx64_max
+[Real] Test: A79_u8_idx64_max
   dtype=uint8 idx=int64 reduction=max axis=0
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 81 / 200 ---
 
-[Mock] Test: B0_shape_axis0_add
+[Real] Test: B0_shape_axis0_add
   dtype=float32 idx=int32 reduction=add axis=0
   [PASS] All 16 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 82 / 200 ---
 
-[Mock] Test: B1_shape_axis0_mul
+[Real] Test: B1_shape_axis0_mul
   dtype=float32 idx=int32 reduction=mul axis=0
   [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 83 / 200 ---
 
-[Mock] Test: B2_shape_axis0_min
+[Real] Test: B2_shape_axis0_min
   dtype=float32 idx=int32 reduction=min axis=0
   [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 84 / 200 ---
 
-[Mock] Test: B3_shape_axis0_max
+[Real] Test: B3_shape_axis0_max
   dtype=float32 idx=int32 reduction=max axis=0
   [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 85 / 200 ---
 
-[Mock] Test: B4_shape_axis0_none
+[Real] Test: B4_shape_axis0_none
   dtype=float32 idx=int32 reduction=none axis=0
   [PASS] All 256 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 86 / 200 ---
 
-[Mock] Test: B5_shape_axis0_add
+[Real] Test: B5_shape_axis0_add
   dtype=float32 idx=int32 reduction=add axis=0
-  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [1]: expected=3.35562, actual=0.663541, diff=2.69208
+  Mismatch [2]: expected=8.553, actual=4.04368, diff=4.50931
+  Mismatch [4]: expected=2.89104, actual=0.336746, diff=2.5543
+  Mismatch [5]: expected=4.20136, actual=-0.265151, diff=4.46651
+  Mismatch [6]: expected=-6.93934, actual=-0.557504, diff=6.38184
+  [FAIL] Found 30 mismatches out of 32
 
 --- Case 87 / 200 ---
 
-[Mock] Test: B6_shape_axis1_mul
+[Real] Test: B6_shape_axis1_mul
   dtype=float32 idx=int32 reduction=mul axis=1
-  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [16]: expected=6.75949, actual=0.438337, diff=6.32115
+  Mismatch [17]: expected=-0.980539, actual=0.0991042, diff=1.07964
+  Mismatch [18]: expected=1.87018, actual=-0.99736, diff=2.86754
+  Mismatch [19]: expected=-24.6689, actual=-0.209069, diff=24.4598
+  Mismatch [20]: expected=2.06373, actual=0.927125, diff=1.13661
+  [FAIL] Found 8 mismatches out of 32
 
 --- Case 88 / 200 ---
 
-[Mock] Test: B7_shape_axis0_min
+[Real] Test: B7_shape_axis0_min
   dtype=float32 idx=int32 reduction=min axis=0
-  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=-3.14957, actual=-3.73467, diff=0.585104
+  Mismatch [2]: expected=-3.73467, actual=1.57821, diff=5.31287
+  Mismatch [3]: expected=-3.66467, actual=4.17501, diff=7.83968
+  Mismatch [8]: expected=1.59937, actual=-0.495875, diff=2.09525
+  Mismatch [9]: expected=5.92699, actual=0.520454, diff=5.40653
+  [FAIL] Found 123 mismatches out of 128
 
 --- Case 89 / 200 ---
 
-[Mock] Test: B8_shape_axis1_max
+[Real] Test: B8_shape_axis1_max
   dtype=float32 idx=int32 reduction=max axis=1
-  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [48]: expected=5.38729, actual=0.901682, diff=4.48561
+  Mismatch [49]: expected=0.546388, actual=-0.0348528, diff=0.581241
+  Mismatch [50]: expected=4.37842, actual=-0.98322, diff=5.36164
+  Mismatch [51]: expected=4.42479, actual=0.762045, diff=3.66274
+  Mismatch [52]: expected=9.01352, actual=-0.944351, diff=9.95787
+  [FAIL] Found 48 mismatches out of 128
 
 --- Case 90 / 200 ---
 
-[Mock] Test: B9_shape_axis-1_none
+[Real] Test: B9_shape_axis-1_none
   dtype=float32 idx=int32 reduction=none axis=-1
-  [PASS] All 512 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [96]: expected=-3.70787, actual=-0.27385, diff=3.43402
+  Mismatch [97]: expected=-3.09121, actual=0.655041, diff=3.74626
+  Mismatch [98]: expected=1.76979, actual=0.835622, diff=0.934167
+  Mismatch [99]: expected=-0.223981, actual=0.93074, diff=1.15472
+  Mismatch [100]: expected=4.47587, actual=-0.940165, diff=5.41603
+  [FAIL] Found 352 mismatches out of 512
 
 --- Case 91 / 200 ---
 
-[Mock] Test: B10_shape_axis0_add
+[Real] Test: B10_shape_axis0_add
   dtype=float32 idx=int32 reduction=add axis=0
-  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [1]: expected=-5.40826, actual=-9.73815, diff=4.32989
+  Mismatch [2]: expected=8.34269, actual=-0.868662, diff=9.21135
+  Mismatch [3]: expected=5.6829, actual=0.990157, diff=4.69274
+  Mismatch [4]: expected=2.05824, actual=-0.866046, diff=2.92428
+  Mismatch [5]: expected=9.76243, actual=-0.976195, diff=10.7386
+  [FAIL] Found 63 mismatches out of 64
 
 --- Case 92 / 200 ---
 
-[Mock] Test: B11_shape_axis1_mul
+[Real] Test: B11_shape_axis1_mul
   dtype=float32 idx=int32 reduction=mul axis=1
-  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [1]: expected=-7.42491, actual=-17.9687, diff=10.5438
+  Mismatch [2]: expected=15.56, actual=-32.7584, diff=48.3184
+  Mismatch [3]: expected=8.06318, actual=8.23242, diff=0.169246
+  Mismatch [4]: expected=12.7712, actual=-9.5391, diff=22.3103
+  Mismatch [5]: expected=10.9391, actual=-2.90018, diff=13.8393
+  [FAIL] Found 62 mismatches out of 64
 
 --- Case 93 / 200 ---
 
-[Mock] Test: B12_shape_axis2_min
+[Real] Test: B12_shape_axis2_min
   dtype=float32 idx=int32 reduction=min axis=2
-  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [8]: expected=-3.23928, actual=5.60519e-45, diff=3.23928
+  Mismatch [9]: expected=-4.95984, actual=0, diff=4.95984
+  Mismatch [10]: expected=-0.771938, actual=7.00649e-45, diff=0.771938
+  Mismatch [11]: expected=4.83832, actual=0, diff=4.83832
+  Mismatch [14]: expected=7.29296, actual=1.26117e-44, diff=7.29296
+  [FAIL] Found 52 mismatches out of 64
 
 --- Case 94 / 200 ---
 
-[Mock] Test: B13_shape_axis0_max
+[Real] Test: B13_shape_axis0_max
   dtype=float32 idx=int32 reduction=max axis=0
-  [PASS] All 512 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [1]: expected=-2.76075, actual=-7.89389, diff=5.13315
+  Mismatch [4]: expected=-0.783056, actual=-0.849232, diff=0.0661761
+  Mismatch [5]: expected=-0.764471, actual=0.160909, diff=0.92538
+  Mismatch [6]: expected=8.87139, actual=-0.827066, diff=9.69846
+  Mismatch [7]: expected=5.38165, actual=0.572537, diff=4.80912
+  [FAIL] Found 509 mismatches out of 512
 
 --- Case 95 / 200 ---
 
-[Mock] Test: B14_shape_axis1_none
+[Real] Test: B14_shape_axis1_none
   dtype=float32 idx=int32 reduction=none axis=1
-  [PASS] All 512 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=-2.49653, actual=-4.63059, diff=2.13405
+  Mismatch [1]: expected=-3.00922, actual=0.741866, diff=3.75108
+  Mismatch [2]: expected=-4.63059, actual=-3.6224, diff=1.00819
+  Mismatch [6]: expected=-1.9534, actual=-3.97855, diff=2.02515
+  Mismatch [7]: expected=2.07161, actual=-7.65025, diff=9.72186
+  [FAIL] Found 504 mismatches out of 512
 
 --- Case 96 / 200 ---
 
-[Mock] Test: B15_shape_axis2_add
+[Real] Test: B15_shape_axis2_add
   dtype=float32 idx=int32 reduction=add axis=2
-  [PASS] All 512 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [16]: expected=-0.958315, actual=0.982407, diff=1.94072
+  Mismatch [17]: expected=-6.3001, actual=-0.976584, diff=5.32352
+  Mismatch [18]: expected=-0.859327, actual=-0.210071, diff=0.649256
+  Mismatch [19]: expected=-2.15019, actual=-0.526032, diff=1.62416
+  Mismatch [20]: expected=-11.1803, actual=0.0535073, diff=11.2338
+  [FAIL] Found 416 mismatches out of 512
 
 --- Case 97 / 200 ---
 
-[Mock] Test: B16_shape_axis0_mul
+[Real] Test: B16_shape_axis0_mul
   dtype=float32 idx=int32 reduction=mul axis=0
-  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [2]: expected=-25.0551, actual=3.65797, diff=28.7131
+  Mismatch [3]: expected=9.6992, actual=4.2149, diff=5.4843
+  Mismatch [4]: expected=9.15473, actual=0.604845, diff=8.54988
+  Mismatch [5]: expected=6.20636, actual=7.59632, diff=1.38997
+  Mismatch [6]: expected=-2.52967, actual=0.201817, diff=2.73149
+  [FAIL] Found 126 mismatches out of 128
 
 --- Case 98 / 200 ---
 
-[Mock] Test: B17_shape_axis1_min
+[Real] Test: B17_shape_axis1_min
   dtype=float32 idx=int32 reduction=min axis=1
-  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [4]: expected=1.06993, actual=0.416921, diff=0.653005
+  Mismatch [5]: expected=-5.73971, actual=0.887049, diff=6.62676
+  Mismatch [6]: expected=-6.23927, actual=-0.0311164, diff=6.20816
+  Mismatch [7]: expected=-4.55723, actual=0.0991971, diff=4.65643
+  Mismatch [8]: expected=-7.39772, actual=-0.0184613, diff=7.37926
+  [FAIL] Found 124 mismatches out of 128
 
 --- Case 99 / 200 ---
 
-[Mock] Test: B18_shape_axis2_max
+[Real] Test: B18_shape_axis2_max
   dtype=float32 idx=int32 reduction=max axis=2
-  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=-8.45343, actual=4.94271, diff=13.3961
+  Mismatch [1]: expected=4.94271, actual=0.814361, diff=4.12835
+  Mismatch [2]: expected=2.07054, actual=-6.99227, diff=9.06281
+  Mismatch [6]: expected=4.82051, actual=0.434437, diff=4.38607
+  Mismatch [8]: expected=4.04142, actual=-0.972906, diff=5.01432
+  [FAIL] Found 124 mismatches out of 128
 
 --- Case 100 / 200 ---
 
-[Mock] Test: B19_shape_axis3_none
+[Real] Test: B19_shape_axis3_none
   dtype=float32 idx=int32 reduction=none axis=3
-  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [56]: expected=-3.47802, actual=2.18936, diff=5.66738
+  Mismatch [57]: expected=1.90192, actual=3.98764, diff=2.08572
+  Mismatch [58]: expected=4.19183, actual=0.680328, diff=3.5115
+  Mismatch [59]: expected=-1.80632, actual=-1.33455, diff=0.471768
+  Mismatch [60]: expected=-2.83875, actual=4.70393, diff=7.54268
+  [FAIL] Found 64 mismatches out of 128
 
 --- Case 101 / 200 ---
 
-[Mock] Test: B20_shape_axis-1_add
+[Real] Test: B20_shape_axis-1_add
   dtype=float32 idx=int32 reduction=add axis=-1
-  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [16]: expected=2.89326, actual=2.91594, diff=0.0226729
+  Mismatch [17]: expected=-3.08553, actual=3.66939, diff=6.75492
+  Mismatch [18]: expected=6.94853, actual=3.30807, diff=3.64046
+  Mismatch [19]: expected=5.89185, actual=-0.723745, diff=6.61559
+  Mismatch [20]: expected=6.71385, actual=-2.59522, diff=9.30907
+  [FAIL] Found 16 mismatches out of 32
 
 --- Case 102 / 200 ---
 
-[Mock] Test: B21_shape_axis-2_mul
+[Real] Test: B21_shape_axis-2_mul
   dtype=float32 idx=int32 reduction=mul axis=-2
-  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [1]: expected=7.43517, actual=-5.18801, diff=12.6232
+  Mismatch [2]: expected=-3.63367, actual=-4.76689, diff=1.13323
+  Mismatch [3]: expected=78.7794, actual=-15.0362, diff=93.8156
+  Mismatch [4]: expected=100.221, actual=1.00737, diff=99.2138
+  Mismatch [5]: expected=-0.613025, actual=1.69257, diff=2.30559
+  [FAIL] Found 31 mismatches out of 32
 
 --- Case 103 / 200 ---
 
-[Mock] Test: B22_shape_axis-1_min
+[Real] Test: B22_shape_axis-1_min
   dtype=float32 idx=int32 reduction=min axis=-1
-  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [24]: expected=-3.66535, actual=-0.123049, diff=3.5423
+  Mismatch [25]: expected=-4.84755, actual=-3.5112, diff=1.33635
+  Mismatch [26]: expected=-6.43159, actual=-4.79534, diff=1.63625
+  Mismatch [27]: expected=-8.40177, actual=0.334914, diff=8.73668
+  Mismatch [28]: expected=-3.06875, actual=-0.84287, diff=2.22588
+  [FAIL] Found 40 mismatches out of 64
 
 --- Case 104 / 200 ---
 
-[Mock] Test: B23_shape_axis-2_max
+[Real] Test: B23_shape_axis-2_max
   dtype=float32 idx=int32 reduction=max axis=-2
-  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=1.57464, actual=4.26935, diff=2.69471
+  Mismatch [1]: expected=4.26935, actual=-1.58518, diff=5.85453
+  Mismatch [3]: expected=0.0960918, actual=-9.49978, diff=9.59587
+  Mismatch [4]: expected=2.34436, actual=2.91373, diff=0.569373
+  Mismatch [8]: expected=-1.50746, actual=0.622914, diff=2.13037
+  [FAIL] Found 60 mismatches out of 64
 
 --- Case 105 / 200 ---
 
-[Mock] Test: B24_shape_axis-3_none
+[Real] Test: B24_shape_axis-3_none
   dtype=float32 idx=int32 reduction=none axis=-3
-  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [1]: expected=-2.26435, actual=0.579945, diff=2.8443
+  Mismatch [2]: expected=2.35663, actual=0.201232, diff=2.1554
+  Mismatch [3]: expected=9.36662, actual=-0.897444, diff=10.2641
+  Mismatch [4]: expected=-5.5454, actual=-0.348351, diff=5.19705
+  Mismatch [5]: expected=1.52626, actual=-0.677296, diff=2.20356
+  [FAIL] Found 63 mismatches out of 64
 
 --- Case 106 / 200 ---
 
-[Mock] Test: B25_shape_axis1_add
+[Real] Test: B25_shape_axis1_add
   dtype=float32 idx=int32 reduction=add axis=1
-  [PASS] All 15 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [5]: expected=-6.69786, actual=1.26117e-44, diff=6.69786
+  Mismatch [6]: expected=-8.36202, actual=1.4013e-44, diff=8.36202
+  Mismatch [7]: expected=0.177856, actual=1.96182e-44, diff=0.177856
+  Mismatch [8]: expected=-7.37765, actual=3.72703, diff=11.1047
+  Mismatch [9]: expected=-6.51829, actual=0.423242, diff=6.94153
+  [FAIL] Found 10 mismatches out of 15
 
 --- Case 107 / 200 ---
 
-[Mock] Test: B26_shape_axis1_mul
+[Real] Test: B26_shape_axis1_mul
   dtype=float32 idx=int32 reduction=mul axis=1
-  [PASS] All 15 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [6]: expected=9.09031, actual=1.07961, diff=8.0107
+  Mismatch [7]: expected=5.41066, actual=0.208384, diff=5.20228
+  Mismatch [8]: expected=25.0808, actual=8.83523, diff=16.2455
+  Mismatch [9]: expected=6.71271, actual=0.601339, diff=6.11137
+  Mismatch [10]: expected=-11.6381, actual=5.30916, diff=16.9472
+  [FAIL] Found 9 mismatches out of 15
 
 --- Case 108 / 200 ---
 
-[Mock] Test: B27_shape_axis0_min
+[Real] Test: B27_shape_axis0_min
   dtype=float32 idx=int32 reduction=min axis=0
-  [PASS] All 24 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [2]: expected=6.73844, actual=4.53995, diff=2.19849
+  Mismatch [3]: expected=6.40504, actual=1.39594, diff=5.0091
+  Mismatch [5]: expected=-2.19768, actual=-1.82647, diff=0.371212
+  Mismatch [6]: expected=-8.73703, actual=0.902924, diff=9.63996
+  Mismatch [7]: expected=-0.733401, actual=-0.284155, diff=0.449246
+  [FAIL] Found 21 mismatches out of 24
 
 --- Case 109 / 200 ---
 
-[Mock] Test: B28_shape_axis1_max
+[Real] Test: B28_shape_axis1_max
   dtype=float32 idx=int32 reduction=max axis=1
-  [PASS] All 24 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [18]: expected=3.12497, actual=-8.2665, diff=11.3915
+  Mismatch [19]: expected=-9.72238, actual=5.57717, diff=15.2996
+  Mismatch [20]: expected=5.1859, actual=-2.18249, diff=7.36839
+  Mismatch [21]: expected=3.6783, actual=3.2397, diff=0.438599
+  Mismatch [22]: expected=0.762674, actual=-4.18417, diff=4.94684
+  [FAIL] Found 6 mismatches out of 24
 
 --- Case 110 / 200 ---
 
-[Mock] Test: B29_shape_axis2_none
+[Real] Test: B29_shape_axis2_none
   dtype=float32 idx=int32 reduction=none axis=2
-  [PASS] All 24 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [12]: expected=-1.62489, actual=-2.83875, diff=1.21386
+  Mismatch [13]: expected=-6.31852, actual=8.0866, diff=14.4051
+  Mismatch [14]: expected=3.04583, actual=-1.58861, diff=4.63443
+  Mismatch [15]: expected=2.14722, actual=-2.33737, diff=4.4846
+  Mismatch [16]: expected=-6.80566, actual=-0.537763, diff=6.26789
+  [FAIL] Found 12 mismatches out of 24
 
 --- Case 111 / 200 ---
 
-[Mock] Test: B30_shape_axis1_add
+[Real] Test: B30_shape_axis1_add
   dtype=float32 idx=int32 reduction=add axis=1
-  [PASS] All 30 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [1]: expected=3.61643, actual=6.16522, diff=2.54879
+  Mismatch [2]: expected=0.599753, actual=4.09638, diff=3.49663
+  Mismatch [3]: expected=6.31697, actual=1.64972, diff=4.66725
+  Mismatch [4]: expected=6.88163, actual=2.68853, diff=4.1931
+  Mismatch [5]: expected=-6.75937, actual=-9.30815, diff=2.54879
+  [FAIL] Found 29 mismatches out of 30
 
 --- Case 112 / 200 ---
 
-[Mock] Test: B31_shape_axis0_mul
+[Real] Test: B31_shape_axis0_mul
   dtype=float32 idx=int32 reduction=mul axis=0
-  [PASS] All 30 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [2]: expected=-13.8962, actual=-1.71001, diff=12.1862
+  Mismatch [3]: expected=23.0426, actual=-5.58116, diff=28.6237
+  Mismatch [4]: expected=-6.96777, actual=-1.00934, diff=5.95843
+  Mismatch [5]: expected=2.73247, actual=0.89407, diff=1.8384
+  Mismatch [6]: expected=-1.66261, actual=-6.54627, diff=4.88366
+  [FAIL] Found 28 mismatches out of 30
 
 --- Case 113 / 200 ---
 
-[Mock] Test: B32_shape_axis1_min
+[Real] Test: B32_shape_axis1_min
   dtype=float32 idx=int32 reduction=min axis=1
-  [PASS] All 100 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [30]: expected=-7.80432, actual=-7.31836, diff=0.485959
+  Mismatch [31]: expected=-7.10366, actual=7.9793, diff=15.083
+  Mismatch [32]: expected=4.50286, actual=-11.4752, diff=15.9781
+  Mismatch [33]: expected=-0.0302057, actual=13.056, diff=13.0862
+  Mismatch [34]: expected=-1.52681, actual=10.0367, diff=11.5635
+  [FAIL] Found 70 mismatches out of 100
 
 --- Case 114 / 200 ---
 
-[Mock] Test: B33_shape_axis0_max
+[Real] Test: B33_shape_axis0_max
   dtype=float32 idx=int32 reduction=max axis=0
-  [PASS] All 50 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [1]: expected=2.08061, actual=-0.0830342, diff=2.16364
+  Mismatch [5]: expected=-7.29593, actual=0.798231, diff=8.09416
+  Mismatch [6]: expected=-0.905959, actual=-0.033959, diff=0.872
+  Mismatch [7]: expected=-1.5383, actual=-0.116091, diff=1.42221
+  Mismatch [8]: expected=-3.59141, actual=0.626082, diff=4.21749
+  [FAIL] Found 46 mismatches out of 50
 
 --- Case 115 / 200 ---
 
-[Mock] Test: B34_shape_axis3_add
+[Real] Test: B34_shape_axis3_add
   dtype=float32 idx=int32 reduction=add axis=3
-  [PASS] All 120 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [30]: expected=3.65843, actual=9.80909e-45, diff=3.65843
+  Mismatch [31]: expected=0.146117, actual=1.4013e-44, diff=0.146117
+  Mismatch [32]: expected=0.88657, actual=2.10195e-44, diff=0.88657
+  Mismatch [33]: expected=10.295, actual=-0.720856, diff=11.0159
+  Mismatch [34]: expected=1.75703, actual=-2.01877, diff=3.7758
+  [FAIL] Found 85 mismatches out of 120
 
 --- Case 116 / 200 ---
 
-[Mock] Test: B35_shape_axis2_mul
+[Real] Test: B35_shape_axis2_mul
   dtype=float32 idx=int32 reduction=mul axis=2
-  [PASS] All 120 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=-3.56241, actual=-8.57973, diff=5.01732
+  Mismatch [1]: expected=2.92114, actual=-15.9164, diff=18.8375
+  Mismatch [4]: expected=-40.4913, actual=-9.97288, diff=30.5185
+  Mismatch [5]: expected=10.8318, actual=5.19512, diff=5.63668
+  Mismatch [6]: expected=5.38448, actual=1.87576, diff=3.50872
+  [FAIL] Found 114 mismatches out of 120
 
 --- Case 117 / 200 ---
 
-[Mock] Test: B36_shape_axis1_min
+[Real] Test: B36_shape_axis1_min
   dtype=float32 idx=int32 reduction=min axis=1
-  [PASS] All 120 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=4.20448, actual=-2.16945, diff=6.37393
+  Mismatch [2]: expected=-4.55496, actual=5.78767, diff=10.3426
+  Mismatch [3]: expected=-4.21502, actual=-4.55496, diff=0.339944
+  Mismatch [6]: expected=0.232913, actual=0.644459, diff=0.411546
+  Mismatch [7]: expected=7.11483, actual=-0.464426, diff=7.57925
+  [FAIL] Found 117 mismatches out of 120
 
 --- Case 118 / 200 ---
 
-[Mock] Test: B37_shape_axis0_max
+[Real] Test: B37_shape_axis0_max
   dtype=float32 idx=int32 reduction=max axis=0
-  [PASS] All 120 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [2]: expected=6.21423, actual=0.15661, diff=6.05762
+  Mismatch [3]: expected=-4.07321, actual=0.516872, diff=4.59008
+  Mismatch [4]: expected=-0.916407, actual=-0.756266, diff=0.160141
+  Mismatch [5]: expected=7.90179, actual=0.787487, diff=7.1143
+  Mismatch [6]: expected=-2.69608, actual=-0.0818084, diff=2.61427
+  [FAIL] Found 118 mismatches out of 120
 
 --- Case 119 / 200 ---
 
-[Mock] Test: B38_shape_axis-1_none
+[Real] Test: B38_shape_axis-1_none
   dtype=float32 idx=int32 reduction=none axis=-1
-  [PASS] All 63 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [36]: expected=3.8163, actual=-4.80832, diff=8.62462
+  Mismatch [37]: expected=5.79217, actual=6.51844, diff=0.726262
+  Mismatch [38]: expected=-4.08337, actual=-8.78494, diff=4.70157
+  Mismatch [39]: expected=5.44899, actual=-4.16137, diff=9.61036
+  Mismatch [40]: expected=-0.845895, actual=4.59669, diff=5.44258
+  [FAIL] Found 9 mismatches out of 63
 
 --- Case 120 / 200 ---
 
-[Mock] Test: B39_shape_axis-1_add
+[Real] Test: B39_shape_axis-1_add
   dtype=float32 idx=int32 reduction=add axis=-1
-  [PASS] All 105 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [30]: expected=-6.18203, actual=9.80909e-45, diff=6.18203
+  Mismatch [31]: expected=-14.1493, actual=1.4013e-44, diff=14.1493
+  Mismatch [32]: expected=7.07966, actual=2.10195e-44, diff=7.07966
+  Mismatch [33]: expected=-1.04029, actual=-0.720856, diff=0.319435
+  Mismatch [34]: expected=-0.161431, actual=-2.01877, diff=1.85734
+  [FAIL] Found 70 mismatches out of 105
 
 --- Case 121 / 200 ---
 
-[Mock] Test: C0_large_f32_add
+[Real] Test: C0_large_f32_add
   dtype=float32 idx=int32 reduction=add axis=1
-  [PASS] All 50000 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=8.00837, actual=0, diff=8.00837
+  Mismatch [1]: expected=5.03778, actual=0, diff=5.03778
+  Mismatch [2]: expected=-5.83137, actual=0, diff=5.83137
+  Mismatch [3]: expected=0.34012, actual=0, diff=0.34012
+  Mismatch [4]: expected=-2.70822, actual=0, diff=2.70822
+  [FAIL] Found 50000 mismatches out of 50000
 
 --- Case 122 / 200 ---
 
-[Mock] Test: C1_large_f32_mul
+[Real] Test: C1_large_f32_mul
   dtype=float32 idx=int32 reduction=mul axis=1
-  [PASS] All 80000 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=8.42987, actual=0, diff=8.42987
+  Mismatch [1]: expected=-6.5659, actual=0, diff=6.5659
+  Mismatch [2]: expected=3.48175, actual=0, diff=3.48175
+  Mismatch [3]: expected=6.88879, actual=0, diff=6.88879
+  Mismatch [4]: expected=-9.72836, actual=0, diff=9.72836
+  [FAIL] Found 80000 mismatches out of 80000
 
 --- Case 123 / 200 ---
 
-[Mock] Test: C2_large_f32_min
+[Real] Test: C2_large_f32_min
   dtype=float32 idx=int32 reduction=min axis=1
-  [PASS] All 60000 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=8.83893, actual=0, diff=8.83893
+  Mismatch [1]: expected=-0.531541, actual=0, diff=0.531541
+  Mismatch [2]: expected=-9.15424, actual=0, diff=9.15424
+  Mismatch [3]: expected=4.23122, actual=0, diff=4.23122
+  Mismatch [4]: expected=-5.48422, actual=0, diff=5.48422
+  [FAIL] Found 60000 mismatches out of 60000
 
 --- Case 124 / 200 ---
 
-[Mock] Test: C3_large_f16_add
+[Real] Test: C3_large_f16_add
   dtype=float16 idx=int32 reduction=add axis=1
-  [PASS] All 80000 elements match (rtol=1.0e-03, atol=1.0e-03)
+  Mismatch [0]: expected=8.05469, actual=0, diff=8.05469
+  Mismatch [1]: expected=-7.84766, actual=0, diff=7.84766
+  Mismatch [2]: expected=-3.92969, actual=0, diff=3.92969
+  Mismatch [3]: expected=-3.45117, actual=0, diff=3.45117
+  Mismatch [4]: expected=-2.81055, actual=0, diff=2.81055
+  [FAIL] Found 79989 mismatches out of 80000
 
 --- Case 125 / 200 ---
 
-[Mock] Test: C4_large_f16_max
+[Real] Test: C4_large_f16_max
   dtype=float16 idx=int32 reduction=max axis=1
-  [PASS] All 100000 elements match (rtol=1.0e-03, atol=1.0e-03)
+  Mismatch [0]: expected=-4.78516, actual=0, diff=4.78516
+  Mismatch [1]: expected=0.565918, actual=0, diff=0.565918
+  Mismatch [2]: expected=7.89062, actual=0, diff=7.89062
+  Mismatch [3]: expected=-8.53906, actual=0, diff=8.53906
+  Mismatch [4]: expected=1.20898, actual=0, diff=1.20898
+  [FAIL] Found 99988 mismatches out of 100000
 
 --- Case 126 / 200 ---
 
-[Mock] Test: C5_large_i32_none
+[Real] Test: C5_large_i32_none
   dtype=int32 idx=int32 reduction=none axis=1
-  [PASS] All 40000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=6, actual=0, diff=6
+  Mismatch [1]: expected=-5, actual=0, diff=5
+  Mismatch [2]: expected=88, actual=0, diff=88
+  Mismatch [3]: expected=2, actual=0, diff=2
+  Mismatch [4]: expected=-32, actual=0, diff=32
+  [FAIL] Found 39187 mismatches out of 40000
 
 --- Case 127 / 200 ---
 
-[Mock] Test: C6_large_i32_add
+[Real] Test: C6_large_i32_add
   dtype=int32 idx=int32 reduction=add axis=1
-  [PASS] All 60000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=76, actual=0, diff=76
+  Mismatch [1]: expected=69, actual=0, diff=69
+  Mismatch [2]: expected=-8, actual=0, diff=8
+  Mismatch [3]: expected=25, actual=0, diff=25
+  Mismatch [4]: expected=53, actual=0, diff=53
+  [FAIL] Found 59697 mismatches out of 60000
 
 --- Case 128 / 200 ---
 
-[Mock] Test: C7_large_i64_mul
+[Real] Test: C7_large_i64_mul
   dtype=int64 idx=int32 reduction=mul axis=1
-  [PASS] All 20000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=186, actual=0, diff=186
+  Mismatch [1]: expected=340, actual=0, diff=340
+  Mismatch [2]: expected=28, actual=0, diff=28
+  Mismatch [3]: expected=-55, actual=0, diff=55
+  Mismatch [4]: expected=-78, actual=0, diff=78
+  [FAIL] Found 19424 mismatches out of 20000
 
 --- Case 129 / 200 ---
 
-[Mock] Test: C8_large_i64_min
+[Real] Test: C8_large_i64_min
   dtype=int64 idx=int32 reduction=min axis=1
-  [PASS] All 25000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=48, actual=0, diff=48
+  Mismatch [1]: expected=94, actual=0, diff=94
+  Mismatch [2]: expected=66, actual=0, diff=66
+  Mismatch [3]: expected=-13, actual=0, diff=13
+  Mismatch [4]: expected=-10, actual=0, diff=10
+  [FAIL] Found 24670 mismatches out of 25000
 
 --- Case 130 / 200 ---
 
-[Mock] Test: C9_large_i8_max
+[Real] Test: C9_large_i8_max
   dtype=int8 idx=int32 reduction=max axis=1
-  [PASS] All 100000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=5, actual=0, diff=5
+  Mismatch [1]: expected=-1, actual=0, diff=1
+  Mismatch [2]: expected=-3, actual=0, diff=3
+  Mismatch [3]: expected=2, actual=0, diff=2
+  Mismatch [4]: expected=-1, actual=0, diff=1
+  [FAIL] Found 90103 mismatches out of 100000
 
 --- Case 131 / 200 ---
 
-[Mock] Test: C10_large_i8_none
+[Real] Test: C10_large_i8_none
   dtype=int8 idx=int32 reduction=none axis=1
-  [PASS] All 150000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=-1, actual=0, diff=1
+  Mismatch [1]: expected=1, actual=0, diff=1
+  Mismatch [2]: expected=-2, actual=0, diff=2
+  Mismatch [3]: expected=-5, actual=0, diff=5
+  Mismatch [4]: expected=-3, actual=0, diff=3
+  [FAIL] Found 133352 mismatches out of 150000
 
 --- Case 132 / 200 ---
 
-[Mock] Test: C11_large_bf16_add
+[Real] Test: C11_large_bf16_add
   dtype=bfloat16 idx=int32 reduction=add axis=1
-  [PASS] All 60000 elements match (rtol=1.0e-02, atol=1.0e-02)
+  Mismatch [0]: expected=-3.29688, actual=0, diff=3.29688
+  Mismatch [1]: expected=-9, actual=0, diff=9
+  Mismatch [2]: expected=-10.5, actual=0, diff=10.5
+  Mismatch [3]: expected=-8.875, actual=0, diff=8.875
+  Mismatch [4]: expected=-5.25, actual=0, diff=5.25
+  [FAIL] Found 59935 mismatches out of 60000
 
 --- Case 133 / 200 ---
 
-[Mock] Test: C12_large_f32_add
+[Real] Test: C12_large_f32_add
   dtype=float32 idx=int32 reduction=add axis=1
-  [PASS] All 200000 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=-1.34338, actual=0, diff=1.34338
+  Mismatch [1]: expected=0.074638, actual=0, diff=0.074638
+  Mismatch [2]: expected=-5.21523, actual=0, diff=5.21523
+  Mismatch [3]: expected=-6.31762, actual=0, diff=6.31762
+  Mismatch [4]: expected=0.603905, actual=0, diff=0.603905
+  [FAIL] Found 200000 mismatches out of 200000
 
 --- Case 134 / 200 ---
 
-[Mock] Test: C13_large_i64_mul
+[Real] Test: C13_large_i64_mul
   dtype=int64 idx=int32 reduction=mul axis=1
-  [PASS] All 100000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=-35, actual=0, diff=35
+  Mismatch [1]: expected=-9, actual=0, diff=9
+  Mismatch [2]: expected=-84, actual=0, diff=84
+  Mismatch [3]: expected=-14, actual=0, diff=14
+  Mismatch [4]: expected=-21, actual=0, diff=21
+  [FAIL] Found 97183 mismatches out of 100000
 
 --- Case 135 / 200 ---
 
-[Mock] Test: C14_large_f32_add
+[Real] Test: C14_large_f32_add
   dtype=float32 idx=int32 reduction=add axis=1
-  [PASS] All 16384 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [448]: expected=4.58688, actual=-5.49796, diff=10.0848
+  Mismatch [449]: expected=-11.6908, actual=-4.16536, diff=7.52544
+  Mismatch [450]: expected=2.49942, actual=-3.37864, diff=5.87807
+  Mismatch [451]: expected=-8.50358, actual=5.84298, diff=14.3466
+  Mismatch [452]: expected=7.8703, actual=-5.85564, diff=13.7259
+  [FAIL] Found 14976 mismatches out of 16384
 
 --- Case 136 / 200 ---
 
-[Mock] Test: C15_large_f32_mul
+[Real] Test: C15_large_f32_mul
   dtype=float32 idx=int32 reduction=mul axis=1
-  [PASS] All 16384 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [416]: expected=207.655, actual=-0.817919, diff=208.473
+  Mismatch [417]: expected=5.81326, actual=2.62558, diff=3.18769
+  Mismatch [418]: expected=-2.35036, actual=-6.33155, diff=3.98119
+  Mismatch [419]: expected=9.1423, actual=11.2204, diff=2.07809
+  Mismatch [420]: expected=-5.11222, actual=-6.10688, diff=0.994662
+  [FAIL] Found 15392 mismatches out of 16384
 
 --- Case 137 / 200 ---
 
-[Mock] Test: C16_large_f32_min
+[Real] Test: C16_large_f32_min
   dtype=float32 idx=int32 reduction=min axis=1
-  [PASS] All 16384 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [416]: expected=-9.42025, actual=-1.02046, diff=8.39979
+  Mismatch [417]: expected=1.85341, actual=3.40395, diff=1.55054
+  Mismatch [418]: expected=-8.22428, actual=3.27649, diff=11.5008
+  Mismatch [419]: expected=2.96308, actual=3.25888, diff=0.295802
+  Mismatch [420]: expected=2.99812, actual=-3.6346, diff=6.63272
+  [FAIL] Found 15552 mismatches out of 16384
 
 --- Case 138 / 200 ---
 
-[Mock] Test: C17_large_i16_max
+[Real] Test: C17_large_i16_max
   dtype=int16 idx=int32 reduction=max axis=1
-  [PASS] All 50000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=61, actual=0, diff=61
+  Mismatch [1]: expected=49, actual=0, diff=49
+  Mismatch [2]: expected=-94, actual=0, diff=94
+  Mismatch [3]: expected=-2, actual=0, diff=2
+  Mismatch [4]: expected=-6, actual=0, diff=6
+  [FAIL] Found 49294 mismatches out of 50000
 
 --- Case 139 / 200 ---
 
-[Mock] Test: C18_large_u8_none
+[Real] Test: C18_large_u8_none
   dtype=uint8 idx=int32 reduction=none axis=1
-  [PASS] All 80000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=2, actual=0, diff=2
+  Mismatch [1]: expected=3, actual=0, diff=3
+  Mismatch [3]: expected=2, actual=0, diff=2
+  Mismatch [4]: expected=1, actual=0, diff=1
+  Mismatch [5]: expected=3, actual=0, diff=3
+  [FAIL] Found 70293 mismatches out of 80000
 
 --- Case 140 / 200 ---
 
-[Mock] Test: C19_large_f32_add
+[Real] Test: C19_large_f32_add
   dtype=float32 idx=int32 reduction=add axis=1
-  [PASS] All 80000 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [0]: expected=-7.53923, actual=0, diff=7.53923
+  Mismatch [1]: expected=-8.78856, actual=0, diff=8.78856
+  Mismatch [2]: expected=-14.4165, actual=0, diff=14.4165
+  Mismatch [3]: expected=-7.81959, actual=0, diff=7.81959
+  Mismatch [4]: expected=-9.04096, actual=0, diff=9.04096
+  [FAIL] Found 80000 mismatches out of 80000
 
 --- Case 141 / 200 ---
 
-[Mock] Test: C20_large_f16_mul
+[Real] Test: C20_large_f16_mul
   dtype=float16 idx=int32 reduction=mul axis=1
-  [PASS] All 80000 elements match (rtol=1.0e-03, atol=1.0e-03)
+  Mismatch [5000]: expected=0.34082, actual=3.77297e-05, diff=0.340783
+  Mismatch [5001]: expected=-13.9297, actual=-1.86035, diff=12.0693
+  Mismatch [5002]: expected=0.662109, actual=-0.00593185, diff=0.668041
+  Mismatch [5003]: expected=-2.35938, actual=-1.6543, diff=0.705078
+  Mismatch [5004]: expected=-11.6797, actual=0.77832, diff=12.458
+  [FAIL] Found 73183 mismatches out of 80000
 
 --- Case 142 / 200 ---
 
-[Mock] Test: C21_large_i8_min
+[Real] Test: C21_large_i8_min
   dtype=int8 idx=int32 reduction=min axis=1
-  [PASS] All 120000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=-3, actual=0, diff=3
+  Mismatch [1]: expected=-3, actual=0, diff=3
+  Mismatch [2]: expected=-5, actual=0, diff=5
+  Mismatch [3]: expected=5, actual=0, diff=5
+  Mismatch [4]: expected=1, actual=0, diff=1
+  [FAIL] Found 108097 mismatches out of 120000
 
 --- Case 143 / 200 ---
 
-[Mock] Test: C22_large_bf16_max
+[Real] Test: C22_large_bf16_max
   dtype=bfloat16 idx=int32 reduction=max axis=1
-  [PASS] All 100000 elements match (rtol=1.0e-02, atol=1.0e-02)
+  Mismatch [0]: expected=4.375, actual=0, diff=4.375
+  Mismatch [1]: expected=3.64062, actual=0, diff=3.64062
+  Mismatch [2]: expected=3.29688, actual=0, diff=3.29688
+  Mismatch [3]: expected=-7.84375, actual=0, diff=7.84375
+  Mismatch [4]: expected=-6.78125, actual=0, diff=6.78125
+  [FAIL] Found 99886 mismatches out of 100000
 
 --- Case 144 / 200 ---
 
-[Mock] Test: C23_large_i32_none
+[Real] Test: C23_large_i32_none
   dtype=int32 idx=int32 reduction=none axis=1
-  [PASS] All 160000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=-1, actual=0, diff=1
+  Mismatch [1]: expected=47, actual=0, diff=47
+  Mismatch [2]: expected=3, actual=0, diff=3
+  Mismatch [3]: expected=32, actual=0, diff=32
+  Mismatch [4]: expected=2, actual=0, diff=2
+  [FAIL] Found 156534 mismatches out of 160000
 
 --- Case 145 / 200 ---
 
-[Mock] Test: C24_large_f16_add
+[Real] Test: C24_large_f16_add
   dtype=float16 idx=int32 reduction=add axis=1
-  [PASS] All 70000 elements match (rtol=1.0e-03, atol=1.0e-03)
+  Mismatch [0]: expected=9.125, actual=0, diff=9.125
+  Mismatch [1]: expected=-11.1484, actual=0, diff=11.1484
+  Mismatch [2]: expected=-5.05469, actual=0, diff=5.05469
+  Mismatch [3]: expected=-9.05469, actual=0, diff=9.05469
+  Mismatch [4]: expected=-4.74219, actual=0, diff=4.74219
+  [FAIL] Found 69991 mismatches out of 70000
 
 --- Case 146 / 200 ---
 
-[Mock] Test: C25_large_f32_mul
+[Real] Test: C25_large_f32_mul
   dtype=float32 idx=int32 reduction=mul axis=1
-  [PASS] All 128000 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [4000]: expected=0.289065, actual=0, diff=0.289065
+  Mismatch [4001]: expected=4.97378, actual=0, diff=4.97378
+  Mismatch [4002]: expected=2.40096, actual=0, diff=2.40096
+  Mismatch [4003]: expected=-3.86287, actual=0, diff=3.86287
+  Mismatch [4004]: expected=-8.29753, actual=0, diff=8.29753
+  [FAIL] Found 119200 mismatches out of 128000
 
 --- Case 147 / 200 ---
 
-[Mock] Test: C26_large_f32_min
+[Real] Test: C26_large_f32_min
   dtype=float32 idx=int32 reduction=min axis=1
-  [PASS] All 128000 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [2000]: expected=-4.65928, actual=0, diff=4.65928
+  Mismatch [2001]: expected=7.56708, actual=0, diff=7.56708
+  Mismatch [2002]: expected=-3.40475, actual=0, diff=3.40475
+  Mismatch [2003]: expected=5.19345, actual=0, diff=5.19345
+  Mismatch [2004]: expected=-4.65271, actual=0, diff=4.65271
+  [FAIL] Found 123024 mismatches out of 128000
 
 --- Case 148 / 200 ---
 
-[Mock] Test: C27_large_f32_max
+[Real] Test: C27_large_f32_max
   dtype=float32 idx=int32 reduction=max axis=1
-  [PASS] All 128000 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [4000]: expected=1.08683, actual=0, diff=1.08683
+  Mismatch [4001]: expected=-2.36183, actual=0, diff=2.36183
+  Mismatch [4002]: expected=8.36246, actual=0, diff=8.36246
+  Mismatch [4003]: expected=-6.8402, actual=0, diff=6.8402
+  Mismatch [4004]: expected=-5.17169, actual=0, diff=5.17169
+  [FAIL] Found 117000 mismatches out of 128000
 
 --- Case 149 / 200 ---
 
-[Mock] Test: C28_large_i16_none
+[Real] Test: C28_large_i16_none
   dtype=int16 idx=int32 reduction=none axis=1
-  [PASS] All 90000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=-74, actual=0, diff=74
+  Mismatch [1]: expected=81, actual=0, diff=81
+  Mismatch [2]: expected=28, actual=0, diff=28
+  Mismatch [3]: expected=-70, actual=0, diff=70
+  Mismatch [4]: expected=5, actual=0, diff=5
+  [FAIL] Found 88024 mismatches out of 90000
 
 --- Case 150 / 200 ---
 
-[Mock] Test: C29_large_i64_add
+[Real] Test: C29_large_i64_add
   dtype=int64 idx=int32 reduction=add axis=1
-  [PASS] All 120000 elements match (rtol=0.0e+00, atol=0.0e+00)
+  Mismatch [0]: expected=-68, actual=0, diff=68
+  Mismatch [1]: expected=-12, actual=0, diff=12
+  Mismatch [2]: expected=16, actual=0, diff=16
+  Mismatch [3]: expected=15, actual=0, diff=15
+  Mismatch [4]: expected=-108, actual=0, diff=108
+  [FAIL] Found 119415 mismatches out of 120000
 
 --- Case 151 / 200 ---
 
-[Mock] Test: D0_single_elem_none
+[Real] Test: D0_single_elem_none
   dtype=float32 idx=int32 reduction=none axis=0
   [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 152 / 200 ---
 
-[Mock] Test: D1_single_elem_add
+[Real] Test: D1_single_elem_add
   dtype=float32 idx=int32 reduction=add axis=0
   [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 153 / 200 ---
 
-[Mock] Test: D2_single_elem_mul
+[Real] Test: D2_single_elem_mul
   dtype=float32 idx=int32 reduction=mul axis=0
   [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 154 / 200 ---
 
-[Mock] Test: D3_single_elem_min
+[Real] Test: D3_single_elem_min
   dtype=float32 idx=int32 reduction=min axis=0
   [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 155 / 200 ---
 
-[Mock] Test: D4_single_elem_max
+[Real] Test: D4_single_elem_max
   dtype=float32 idx=int32 reduction=max axis=0
   [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 156 / 200 ---
 
-[Mock] Test: D5_single_idx_none
+[Real] Test: D5_single_idx_none
   dtype=float32 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 157 / 200 ---
 
-[Mock] Test: D6_single_idx_add
+[Real] Test: D6_single_idx_add
   dtype=float32 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 158 / 200 ---
 
-[Mock] Test: D7_single_idx_mul
+[Real] Test: D7_single_idx_mul
   dtype=float32 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 159 / 200 ---
 
-[Mock] Test: D8_single_idx_min
+[Real] Test: D8_single_idx_min
   dtype=float32 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 160 / 200 ---
 
-[Mock] Test: D9_single_idx_max
+[Real] Test: D9_single_idx_max
   dtype=float32 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 161 / 200 ---
 
-[Mock] Test: D10_full_idx_none
+[Real] Test: D10_full_idx_none
   dtype=float32 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 162 / 200 ---
 
-[Mock] Test: D11_full_idx_add
+[Real] Test: D11_full_idx_add
   dtype=float32 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 163 / 200 ---
 
-[Mock] Test: D12_full_idx_mul
+[Real] Test: D12_full_idx_mul
   dtype=float32 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 164 / 200 ---
 
-[Mock] Test: D13_full_idx_min
+[Real] Test: D13_full_idx_min
   dtype=float32 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 165 / 200 ---
 
-[Mock] Test: D14_full_idx_max
+[Real] Test: D14_full_idx_max
   dtype=float32 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 166 / 200 ---
 
-[Mock] Test: D15_allsame_idx_none
+[Real] Test: D15_allsame_idx_none
   dtype=float32 idx=int32 reduction=none axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 167 / 200 ---
 
-[Mock] Test: D16_allsame_idx_add
+[Real] Test: D16_allsame_idx_add
   dtype=float32 idx=int32 reduction=add axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 168 / 200 ---
 
-[Mock] Test: D17_allsame_idx_mul
+[Real] Test: D17_allsame_idx_mul
   dtype=float32 idx=int32 reduction=mul axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 169 / 200 ---
 
-[Mock] Test: D18_allsame_idx_min
+[Real] Test: D18_allsame_idx_min
   dtype=float32 idx=int32 reduction=min axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 170 / 200 ---
 
-[Mock] Test: D19_allsame_idx_max
+[Real] Test: D19_allsame_idx_max
   dtype=float32 idx=int32 reduction=max axis=0
   [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 171 / 200 ---
 
-[Mock] Test: D20_alldiff_i32
+[Real] Test: D20_alldiff_i32
   dtype=int32 idx=int32 reduction=add axis=0
   [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 172 / 200 ---
 
-[Mock] Test: D21_alldiff_i64
+[Real] Test: D21_alldiff_i64
   dtype=int64 idx=int32 reduction=add axis=0
   [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 173 / 200 ---
 
-[Mock] Test: D22_alldiff_i8
+[Real] Test: D22_alldiff_i8
   dtype=int8 idx=int32 reduction=add axis=0
   [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 174 / 200 ---
 
-[Mock] Test: D23_alldiff_u8
+[Real] Test: D23_alldiff_u8
   dtype=uint8 idx=int32 reduction=add axis=0
   [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 175 / 200 ---
 
-[Mock] Test: D24_alldiff_i16
+[Real] Test: D24_alldiff_i16
   dtype=int16 idx=int32 reduction=add axis=0
   [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 176 / 200 ---
 
-[Mock] Test: D25_innerSize1
+[Real] Test: D25_innerSize1
   dtype=float32 idx=int32 reduction=add axis=1
   [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 177 / 200 ---
 
-[Mock] Test: D26_innerSizeN
+[Real] Test: D26_innerSizeN
   dtype=float32 idx=int32 reduction=add axis=0
-  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+  Mismatch [1]: expected=2.02579, actual=-3.12128, diff=5.14708
+  Mismatch [4]: expected=-2.06818, actual=-8.05071, diff=5.98253
+  Mismatch [5]: expected=-2.99807, actual=-0.0307584, diff=2.96731
+  Mismatch [6]: expected=7.20131, actual=3.49789, diff=3.70342
+  Mismatch [7]: expected=-9.47099, actual=3.39342, diff=12.8644
+  [FAIL] Found 29 mismatches out of 32
 
 --- Case 178 / 200 ---
 
-[Mock] Test: D27_idx64_single
+[Real] Test: D27_idx64_single
   dtype=float32 idx=int64 reduction=none axis=0
   [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 179 / 200 ---
 
-[Mock] Test: D28_idx64_allsame
+[Real] Test: D28_idx64_allsame
   dtype=float32 idx=int64 reduction=add axis=0
   [PASS] All 16 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 180 / 200 ---
 
-[Mock] Test: D29_idx64_alldiff
+[Real] Test: D29_idx64_alldiff
   dtype=int64 idx=int64 reduction=mul axis=0
   [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 181 / 200 ---
 
-[Mock] Test: E0_f16_accum_1000
+[Real] Test: E0_f16_accum_1000
   dtype=float16 idx=int32 reduction=add axis=1
   [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 182 / 200 ---
 
-[Mock] Test: E1_f16_accum_500
+[Real] Test: E1_f16_accum_500
   dtype=float16 idx=int32 reduction=add axis=1
   [PASS] All 4 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 183 / 200 ---
 
-[Mock] Test: E2_f16_accum_200
+[Real] Test: E2_f16_accum_200
   dtype=float16 idx=int32 reduction=add axis=1
   [PASS] All 4 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 184 / 200 ---
 
-[Mock] Test: E3_f16_accum_100
+[Real] Test: E3_f16_accum_100
   dtype=float16 idx=int64 reduction=add axis=1
   [PASS] All 4 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 --- Case 185 / 200 ---
 
-[Mock] Test: E4_bf16_add
+[Real] Test: E4_bf16_add
   dtype=bfloat16 idx=int32 reduction=add axis=1
   [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 186 / 200 ---
 
-[Mock] Test: E5_bf16_mul
+[Real] Test: E5_bf16_mul
   dtype=bfloat16 idx=int32 reduction=mul axis=1
   [PASS] All 4 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 187 / 200 ---
 
-[Mock] Test: E6_bf16_min
+[Real] Test: E6_bf16_min
   dtype=bfloat16 idx=int32 reduction=min axis=1
   [PASS] All 4 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 188 / 200 ---
 
-[Mock] Test: E7_bf16_max
+[Real] Test: E7_bf16_max
   dtype=bfloat16 idx=int32 reduction=max axis=1
   [PASS] All 4 elements match (rtol=1.0e-02, atol=1.0e-02)
 
 --- Case 189 / 200 ---
 
-[Mock] Test: E8_i8_add_pos
+[Real] Test: E8_i8_add_pos
   dtype=int8 idx=int32 reduction=add axis=1
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 190 / 200 ---
 
-[Mock] Test: E9_i8_add_neg
+[Real] Test: E9_i8_add_neg
   dtype=int8 idx=int32 reduction=add axis=1
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 191 / 200 ---
 
-[Mock] Test: E10_i8_mul_group
+[Real] Test: E10_i8_mul_group
   dtype=int8 idx=int32 reduction=mul axis=1
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 192 / 200 ---
 
-[Mock] Test: E11_i8_mul_large
+[Real] Test: E11_i8_mul_large
   dtype=int8 idx=int32 reduction=mul axis=1
   [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 193 / 200 ---
 
-[Mock] Test: E12_u8_add
+[Real] Test: E12_u8_add
   dtype=uint8 idx=int32 reduction=add axis=1
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 194 / 200 ---
 
-[Mock] Test: E13_u8_mul
+[Real] Test: E13_u8_mul
   dtype=uint8 idx=int32 reduction=mul axis=1
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 195 / 200 ---
 
-[Mock] Test: E14_u8_max
+[Real] Test: E14_u8_max
   dtype=uint8 idx=int32 reduction=max axis=1
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 196 / 200 ---
 
-[Mock] Test: E15_i16_mul_large
+[Real] Test: E15_i16_mul_large
   dtype=int16 idx=int32 reduction=mul axis=1
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 197 / 200 ---
 
-[Mock] Test: E16_i16_add_accum
+[Real] Test: E16_i16_add_accum
   dtype=int16 idx=int32 reduction=add axis=1
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 198 / 200 ---
 
-[Mock] Test: E17_i16_mul_neg
+[Real] Test: E17_i16_mul_neg
   dtype=int16 idx=int32 reduction=mul axis=1
   [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
 
 --- Case 199 / 200 ---
 
-[Mock] Test: E18_f32_mul_chain
+[Real] Test: E18_f32_mul_chain
   dtype=float32 idx=int32 reduction=mul axis=1
   [PASS] All 4 elements match (rtol=1.0e-05, atol=1.0e-06)
 
 --- Case 200 / 200 ---
 
-[Mock] Test: E19_f16_min_neg
+[Real] Test: E19_f16_min_neg
   dtype=float16 idx=int32 reduction=min axis=1
   [PASS] All 4 elements match (rtol=1.0e-03, atol=1.0e-03)
 
 ========================================
-Test Summary: 200 passed, 0 failed, 0 errors (total 200)
-========================================
-
-========================================
-Result: PASS
+Test Summary: 134 passed, 66 failed, 0 errors (total 200)
 ========================================
