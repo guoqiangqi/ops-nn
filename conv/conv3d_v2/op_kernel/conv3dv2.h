@@ -67,11 +67,11 @@ protected:
     __aicore__ inline void InitTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingData *allTilingData)
     {
         this->allTilingData = allTilingData;
-        this->conv3dRunInfo = &(allTilingData->conv3dRunInfo);
-        this->conv3dApiTiling = &(allTilingData->conv3dApiTiling);
+        this->convRunInfo = &(allTilingData->convRunInfo);
+        this->convApiTiling = &(allTilingData->convApiTiling);
 
-        numBlocks = this->conv3dRunInfo->mDim * this->conv3dRunInfo->nDim * this->conv3dRunInfo->groupDim * this->conv3dRunInfo->doDim *
-                   this->conv3dRunInfo->batchDim;
+        numBlocks = this->convRunInfo->mDim * this->convRunInfo->nDim * this->convRunInfo->groupDim * this->convRunInfo->doDim *
+                   this->convRunInfo->batchDim;
     }
 
     __aicore__ inline uint64_t CeilDiv(const uint64_t &num, const uint64_t &by)
@@ -81,9 +81,9 @@ protected:
 
     __aicore__ inline void InitC1N1()
     {
-        c1In = CeilDiv(conv3dRunInfo->cin, c0In);
-        c1Out = CeilDiv(conv3dRunInfo->cout, c0Out);
-        n1 = CeilDiv(conv3dRunInfo->cout, n0);
+        c1In = CeilDiv(convRunInfo->cin, c0In);
+        c1Out = CeilDiv(convRunInfo->cout, c0Out);
+        n1 = CeilDiv(convRunInfo->cout, n0);
     }
 
     __aicore__ inline bool CountIdxTail(const uint64_t &dataPerDim, const uint64_t &dim, const uint64_t &wholeDim,
@@ -104,10 +104,10 @@ protected:
 
     __aicore__ inline bool InitSingleCoreDataWithBatch()
     {
-        const uint64_t dataPerBatchDim = conv3dRunInfo->mDim * conv3dRunInfo->nDim * conv3dRunInfo->doDim;
+        const uint64_t dataPerBatchDim = convRunInfo->mDim * convRunInfo->nDim * convRunInfo->doDim;
         DataToFill batchStruct(singleCoreBatch, batchIdxStart, isBatchDimTail);
         bool isRealDim = CountIdxTail(
-            dataPerBatchDim, conv3dRunInfo->batchDim, conv3dRunInfo->batch, conv3dRunInfo->batch, batchStruct);
+            dataPerBatchDim, convRunInfo->batchDim, convRunInfo->batch, convRunInfo->batch, batchStruct);
         if (!isRealDim) [[unlikely]] {
             return false;
         }
@@ -117,10 +117,10 @@ protected:
 
     __aicore__ inline bool InitSingleCoreDataWithDout()
     {
-        const uint64_t dataPerDoDim = conv3dRunInfo->nDim * conv3dRunInfo->mDim;
+        const uint64_t dataPerDoDim = convRunInfo->nDim * convRunInfo->mDim;
         DataToFill doStruct(singleCoreDout, doIdxStart, isDoDimTail);
         bool isRealDim =
-            CountIdxTail(dataPerDoDim, conv3dRunInfo->doDim, conv3dRunInfo->dout, conv3dRunInfo->dout, doStruct);
+            CountIdxTail(dataPerDoDim, convRunInfo->doDim, convRunInfo->dout, convRunInfo->dout, doStruct);
         if (!isRealDim) [[unlikely]] {
             return false;
         }
@@ -131,7 +131,7 @@ protected:
     __aicore__ inline bool InitSingleCoreDataWithCout()
     {
         DataToFill nStruct(singleCoreN, nIdxStart, isNDimTail);
-        bool isRealDim = CountIdxTail(conv3dRunInfo->mDim, conv3dRunInfo->nDim, n1 * n0, conv3dRunInfo->cout, nStruct);
+        bool isRealDim = CountIdxTail(convRunInfo->mDim, convRunInfo->nDim, n1 * n0, convRunInfo->cout, nStruct);
         if (!isRealDim) [[unlikely]] {
             return false;
         }
@@ -142,8 +142,8 @@ protected:
     __aicore__ inline bool InitSingleCoreDataWithM()
     {
         DataToFill mStruct(singleCoreM, mIdxStart, isMDimTail);
-        const uint64_t totalM = conv3dRunInfo->wout * conv3dRunInfo->hout;
-        bool isRealDim = CountIdxTail(1, conv3dRunInfo->mDim, totalM, totalM, mStruct);  // dataPerMDim = 1
+        const uint64_t totalM = convRunInfo->wout * convRunInfo->hout;
+        bool isRealDim = CountIdxTail(1, convRunInfo->mDim, totalM, totalM, mStruct);  // dataPerMDim = 1
         if (!isRealDim) [[unlikely]] {
             return false;
         }
@@ -168,27 +168,27 @@ protected:
 
     __aicore__ inline void InitBuffer(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace)
     {
-        fmapOneBatchSize = conv3dRunInfo->din * c1In * conv3dRunInfo->hin * conv3dRunInfo->win * c0In;
+        fmapOneBatchSize = convRunInfo->din * c1In * convRunInfo->hin * convRunInfo->win * c0In;
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-            outputOneBatchSize = conv3dRunInfo->cout * conv3dRunInfo->dout * conv3dRunInfo->hout * conv3dRunInfo->wout;
+            outputOneBatchSize = convRunInfo->cout * convRunInfo->dout * convRunInfo->hout * convRunInfo->wout;
         } else {
-            outputOneBatchSize = conv3dRunInfo->dout * c1Out * conv3dRunInfo->hout * conv3dRunInfo->wout * c0Out;
+            outputOneBatchSize = convRunInfo->dout * c1Out * convRunInfo->hout * convRunInfo->wout * c0Out;
         }
 
-        int64_t diIdxStart = doIdxStart * conv3dRunInfo->strideD - conv3dRunInfo->padHead;
-        int64_t hiIdxStart = (mIdxStart / conv3dRunInfo->wout) * conv3dRunInfo->strideH - conv3dRunInfo->padTop;
+        int64_t diIdxStart = doIdxStart * convRunInfo->strideD - convRunInfo->padHead;
+        int64_t hiIdxStart = (mIdxStart / convRunInfo->wout) * convRunInfo->strideH - convRunInfo->padTop;
 
         uint64_t fmStartAddr = batchIdxStart * fmapOneBatchSize +
-                               Max(diIdxStart, 0) * c1In * conv3dRunInfo->hin * conv3dRunInfo->win * c0In +
-                               Max(hiIdxStart, 0) * conv3dRunInfo->win * c0In;
+                               Max(diIdxStart, 0) * c1In * convRunInfo->hin * convRunInfo->win * c0In +
+                               Max(hiIdxStart, 0) * convRunInfo->win * c0In;
         uint64_t weightStartAddr = nIdxStart * c0K;
         uint64_t outputStartAddr = batchIdxStart * outputOneBatchSize +
-                                   doIdxStart * c1Out * conv3dRunInfo->hout * conv3dRunInfo->wout * c0Out +
-                                   nIdxStart * conv3dRunInfo->hout * conv3dRunInfo->wout + mIdxStart * c0Out;
+                                   doIdxStart * c1Out * convRunInfo->hout * convRunInfo->wout * c0Out +
+                                   nIdxStart * convRunInfo->hout * convRunInfo->wout + mIdxStart * c0Out;
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
             outputStartAddr = batchIdxStart * outputOneBatchSize +
-                              nIdxStart * conv3dRunInfo->dout * conv3dRunInfo->hout * conv3dRunInfo->wout +
-                              doIdxStart * conv3dRunInfo->hout * conv3dRunInfo->wout +
+                              nIdxStart * convRunInfo->dout * convRunInfo->hout * convRunInfo->wout +
+                              doIdxStart * convRunInfo->hout * convRunInfo->wout +
                               mIdxStart;
         }
         ASC_OP_LOGD("[InitBuffer] fmStartAddr %d weightStartAddr %d outputStartAddr %d.\n",
@@ -199,14 +199,14 @@ protected:
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ A_T *>(x + fmStartAddr * sizeof(A_T)));
         filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ B_T *>(filter + weightStartAddr * sizeof(B_T)));
         outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ C_T *>(y + outputStartAddr * sizeof(C_T)));
-        if (conv3dRunInfo->hasBias) {
+        if (convRunInfo->hasBias) {
             uint64_t biasStartAddr = nIdxStart;
             ASC_OP_LOGD("[InitBuffer] biasStartAddr %d.\n", biasStartAddr);
             biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BIAS_T *>(bias + biasStartAddr * sizeof(BIAS_T)));
         }
 
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-            uint64_t wsStartAddr = (blockIdx * 4) * conv3dApiTiling->mL0 * conv3dApiTiling->nL0;
+            uint64_t wsStartAddr = (blockIdx * 4) * convApiTiling->mL0 * convApiTiling->nL0;
             workspaceGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename conv::GetDstType<A_T>::Type *>(workspace + wsStartAddr * sizeof(typename conv::GetDstType<A_T>::Type)));
             scaleGm.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(scale + nIdxStart * sizeof(float)));
         }
@@ -214,12 +214,12 @@ protected:
 
     __aicore__ inline void Conv3DV2KernelImpl()
     {
-        conv.Init(conv3dApiTiling);
+        conv.Init(convApiTiling);
         if (isDoDimTail || isNDimTail || isMDimTail) [[unlikely]] {
             conv.SetSingleOutputShape(1, singleCoreN, singleCoreDout, singleCoreM, 0);
         }
-        int64_t diIdxStart = doIdxStart * conv3dRunInfo->strideD;
-        int64_t hiIdxStart = (mIdxStart / conv3dRunInfo->wout) * conv3dRunInfo->strideH;
+        int64_t diIdxStart = doIdxStart * convRunInfo->strideD;
+        int64_t hiIdxStart = (mIdxStart / convRunInfo->wout) * convRunInfo->strideH;
         ASC_OP_LOGD("[Conv3DV2KernelImpl] doIdxStart %d mIdxStart %d diIdxStart %d hiIdxStart %d.\n",
             doIdxStart,
             mIdxStart,
@@ -228,7 +228,7 @@ protected:
 
         conv.SetFmapStartPosition(Max(diIdxStart, 0), mIdxStart, 0);
         conv.SetWeight(filterGm);
-        if (conv3dRunInfo->hasBias) {
+        if (convRunInfo->hasBias) {
             conv.SetBias(biasGm);
         }
 
@@ -272,8 +272,8 @@ protected:
     GlobalTensor<float> scaleGm;
 
     // Tiling data
-    const Ops::NN::Conv3dV2::TConv3DTiling *conv3dApiTiling;
-    const Ops::NN::Conv3dV2::Conv3DRunInfo *conv3dRunInfo;
+    const Ops::NN::Conv3dV2::TConv3DTiling *convApiTiling;
+    const Ops::NN::Conv3dV2::Conv3DRunInfo *convRunInfo;
     const Ops::NN::Conv3dV2::Conv3DV2TilingData *allTilingData;
 
     uint32_t blockIdx = GetBlockIdx();
