@@ -93,7 +93,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
     }
 
     if (rowFactor < 1) {
-        OP_LOGE(context_->GetNodeName(), "Cannot fit even 1 row in UB for R-full-load. R=%lu.", numCol_);
+        OP_LOGI(context_->GetNodeName(), "Cannot fit even 1 row in UB for R-full-load. R=%lu.", numCol_);
         return ge::GRAPH_PARAM_INVALID; // R轴不能全载，继续调下个模板
     }
 
