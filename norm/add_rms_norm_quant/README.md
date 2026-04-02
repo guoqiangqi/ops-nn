@@ -105,14 +105,14 @@
       <td>zero_points1</td>
       <td>可选输入</td>
       <td>表示量化过程中得到y1的offset张量，对应公式中的`zero_points1`。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points2</td>
       <td>可选输入</td>
       <td>表示量化过程中得到y2的offset张量，对应公式中的`zero_points2`。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
