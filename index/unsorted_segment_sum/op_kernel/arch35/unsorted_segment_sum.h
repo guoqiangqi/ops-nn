@@ -21,6 +21,7 @@
 #ifndef UNSORTED_SEGMENT_SUM_H
 #define UNSORTED_SEGMENT_SUM_H
 
+#include "simt_api/asc_simt.h"
 #include "unsorted_segment_base.h"
 
 namespace UnsortedSegmentSum
@@ -58,8 +59,8 @@ public:
         COM_T magic = 1;
         COM_T shift = 1;
         GetUintDivMagicAndShift(magic, shift, static_cast<COM_T>(innerDimSizeTmp));
-        AscendC::Simt::VF_CALL<SimtComputeSegment<T, Index, COM_T>>(
-            Simt::Dim3(static_cast<uint32_t>(td_->maxThread)), input, segmentIds, output, blockNums, inputLength,
+        asc_vf_call<SimtComputeSegment<T, Index, COM_T>>(
+            dim3(static_cast<uint32_t>(td_->maxThread)), input, segmentIds, output, blockNums, inputLength,
             innerDimSizeTmp, outputOuterDimSizeTmp, magic, shift);
     }
 
