@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：[LogSigmoid](../../log_sigmoid/docs/aclnnLogSigmoid.md)的反向传播，根据上一层传播的梯度与LogSigmoid正向输入计算其梯度输入。
+- 算子功能：[LogSigmoid](../log_sigmoid/docs/aclnnLogSigmoid.md)的反向传播，根据上一层传播的梯度与LogSigmoid正向输入计算其梯度输入。
 
 - 计算公式：
 
@@ -55,6 +55,7 @@
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
+     <tr>
       <td>features</td>
       <td>输入</td>
       <td>待进行反向计算的入参，公式中的x。</td>
@@ -76,6 +77,7 @@
 - 输入输出数据类型保持一致。
 
 ## 调用示例
+
 | 调用方式   | 样例代码                                                                         | 说明                                                                               |
 | ---------------- |------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
 | aclnn接口  | [test_aclnn_logsigmoid_grad.cpp](examples/test_aclnn_logsigmoid_grad.cpp) | 通过[aclnnLogSigmoidBackward](docs/aclnnLogSigmoidBackward.md)接口方式调用LogSigmoidGrad算子。 |
