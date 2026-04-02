@@ -31,6 +31,9 @@ constexpr uint32_t ONE_REPEAT_ELE = 64;
 constexpr uint32_t MEMORY_ALLOC_COEFFICIENT = 12;
 constexpr uint32_t MULTI_ROW_NO_SMOOTH_SPLIT = 11;
 constexpr uint32_t COMPARE_INT = 255;
+constexpr uint32_t BASE_M = 128;
+constexpr uint32_t BASE_N = 256;
+constexpr uint32_t BASE_K = 64;
 
 
 class RotateQuantTilingClass {
@@ -183,13 +186,22 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
         return ge::GRAPH_FAILED;
     }
     
+    auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     tilingData.matmulTiling.set_iterateOrder(1);
+    tilingData.matmulTiling.set_usedCoreNum(compileInfoPtr->aicNum);
+    tilingData.matmulTiling.set_shareMode(0);
+    tilingData.matmulTiling.set_dbL0C(1);
     tilingData.matmulTiling.set_dbL0A(2);
     tilingData.matmulTiling.set_dbL0B(2);
+    tilingData.matmulTiling.set_baseM(BASE_M);
+    tilingData.matmulTiling.set_baseN(BASE_N);
+    tilingData.matmulTiling.set_baseK(BASE_K);
     tilingData.matmulTiling.set_stepKa(8);  // 8: L1中左矩阵单次搬运基于baseK的8倍数据
     tilingData.matmulTiling.set_stepKb(4);  // 4: L1中右矩阵单次搬运基于baseK的4倍数据
     tilingData.matmulTiling.set_depthA1(16);  // 16: stepKa的两倍，开启double buffer
     tilingData.matmulTiling.set_depthB1(8);  // 8: stepKb的两倍，开启double buffer
+    tilingData.matmulTiling.set_stepM(1);
+    tilingData.matmulTiling.set_stepN(1);
 
     return ge::GRAPH_SUCCESS;
 }
