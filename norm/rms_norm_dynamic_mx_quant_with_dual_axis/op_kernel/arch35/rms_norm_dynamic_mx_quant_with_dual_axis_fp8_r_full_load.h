@@ -171,9 +171,9 @@ public:
         mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t*)mxscale2);
             
         // === Compute buffer sizes ===
-        uint64_t rstdUbSizeAlignSize = 64 * sizeof(float) / 2;
+        uint64_t rstdUbSizeAlignSize = 64 * sizeof(float);
         uint32_t binaryAddQuotientLoop = CeilDiv(binAddQuotient_, VL_F32);
-        uint32_t binaryAddBufLen = 256 * sizeof(float) * 64;
+        uint32_t binaryAddBufLen = 32 * 64;
 
         // MxQuant buffer sizes
         uint64_t maxExpBufSize = CeilAlign(blockNumInColAxis_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
@@ -187,7 +187,7 @@ public:
 
         // === Init buffers ===
         // RmsNorm buffers
-        pPipe->InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, 64 * 256 * sizeof(T_X) / 2);
+        pPipe->InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, 64 * 256 * sizeof(T_X));
         if (betaFlag_ != 0) {
             pPipe->InitBuffer(inQueueGammabeta, 1, DIGIT_TWO * 256 * sizeof(T_GAMMA));
         } else {
@@ -247,41 +247,40 @@ private:
     {
         // Phase 1: RmsNorm
         // --- CopyIn x1, x2 ---
+
+        CopyInXMultiMoveAlign(offset, curRows);
+        LocalTensor<T_X> xLocal1 = inQueueX.DeQue<T_X>();
+
+        // --- ReduceSum(x^2) ---
+        LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
+        LocalTensor<float> xReduceLocal = xReduceBuff.Get<float>();
+        CalculateSquareReduceSum(xLocal1, xReduceLocal, curRows);
+        inQueueX.FreeTensor(xLocal1);
+
+        // --- Rstd = 1/sqrt(mean + epsilon_) ---
+        CalculateRstd(xReduceLocal, rstdLocal, curRows);
+        outQueueRstd.EnQue<float>(rstdLocal);
+
+        // --- CopyOut rstd ---
+        rstdLocal = outQueueRstd.DeQue<float>();
+        if (rstdFlag_ != 0) {
+            DataCopyExtParams rstdCopyParams{1, static_cast<uint32_t>(curRows * sizeof(float)), 0, 0, 0};
+            DataCopyPad(rstdGm[yy * 32], rstdLocal, rstdCopyParams);
+        }
+
+        // --- Y = x * rstd * gamma + beta ---
         LocalTensor<T_X> yLocal = normQueueY.AllocTensor<T_X>();
         if (numCol_ != numColAlign_) {
             Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
             PipeBarrier<PIPE_V>();
         }
-        uint32_t normRows = curRows / 2;
-        for (uint32_t yy = 0; yy < 2; yy++) {
-            CopyInXMultiMoveAlign(offset, normRows);
-            LocalTensor<T_X> xLocal1 = inQueueX.DeQue<T_X>();
-
-            // --- ReduceSum(x^2) ---
-            LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
-            LocalTensor<float> xReduceLocal = xReduceBuff.Get<float>();
-            CalculateSquareReduceSum(xLocal1, xReduceLocal, normRows);
-            inQueueX.FreeTensor(xLocal1);
-
-            // --- Rstd = 1/sqrt(mean + epsilon_) ---
-            CalculateRstd(xReduceLocal, rstdLocal, normRows);
-            outQueueRstd.EnQue<float>(rstdLocal);
-
-            // --- CopyOut rstd ---
-            rstdLocal = outQueueRstd.DeQue<float>();
-            if (rstdFlag_ != 0) {
-                DataCopyExtParams rstdCopyParams{1, static_cast<uint32_t>(normRows * sizeof(float)), 0, 0, 0};
-                DataCopyPad(rstdGm[yy * 32], rstdLocal, rstdCopyParams);
-            }
-
-            // --- Y = x * rstd * gamma + beta ---
-            if (betaFlag_ == 1) {
-                CalculateY<true>(xLocal1, yLocal, rstdLocal, normRows, yy * normRows * numColAlign_);
-            } else {
-                CalculateY<false>(xLocal1, yLocal, rstdLocal, normRows, yy * normRows * numColAlign_);
-            }
-            outQueueRstd.FreeTensor(rstdLocal);
+        if (betaFlag_ == 1) {
+            CalculateY<true>(xLocal1, yLocal, rstdLocal, curRows);
+        } else {
+            CalculateY<false>(xLocal1, yLocal, rstdLocal, curRows);
         }
+        outQueueRstd.FreeTensor(rstdLocal);
+
         normQueueY.EnQue<T_X>(yLocal);
         yLocal = normQueueY.DeQue<T_X>();
 
@@ -414,7 +413,7 @@ private:
     }
 
     template <bool hasBeta>
-    __aicore__ inline void CalculateY(LocalTensor<T_X>& xFp32Local, LocalTensor<T_X>& yLocal, LocalTensor<float>& rstdLocal, uint32_t curRows, uint32_t yuboffset)
+    __aicore__ inline void CalculateY(LocalTensor<T_X>& xFp32Local, LocalTensor<T_X>& yLocal, LocalTensor<float>& rstdLocal, uint32_t curRows)
     {
         uint32_t numColAlign = static_cast<uint32_t>(numColAlign_);
         uint32_t numCol = static_cast<uint32_t>(numCol_);
@@ -455,8 +454,8 @@ private:
                         AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                         AscendC::MicroAPI::Add(mul2UnrollReg, mul2UnrollReg, betaReg, regCurLoop);
                     }
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset1 + yuboffset);
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2 + yuboffset);
+                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset1);
+                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2);
                 }
             }
             for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
@@ -473,7 +472,7 @@ private:
                         LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
                         AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                     }
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset + yuboffset);
+                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);
                 }
             }
         }
