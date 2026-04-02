@@ -1706,6 +1706,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/tensor_scatter_update/README.md">tensor_scatter_update</a></td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>根据indices指定的位置，将updates中的数据更新到输入张量x的对应位置，生成输出张量y。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/tf_scatter_add/README.md">tf_scatter_add</a></td>
     <td>✗</td>
     <td>✓</td>
