@@ -288,6 +288,7 @@ function(add_graph_plugin_modules)
     target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE 
       ${OP_PROTO_INCLUDE}
       ${PROJECT_SOURCE_DIR}/common/inc
+      ${PROJECT_SOURCE_DIR}/common/graph_fusion
       ${ASCEND_DIR}/include
       ${ASCEND_DIR}/include/external
       ${ASCEND_DIR}/include/exe_graph
@@ -390,71 +391,6 @@ macro(add_category_subdirectory)
   endif()
 endmacro()
 
-function(concat_op_names)
-  set(multiValueArgs OPTYPE ACLNNTYPE ACLNN_EXTRA_VERSION)
-  cmake_parse_arguments(ARG "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-
-  if(${ARG_ACLNNTYPE} STREQUAL "aclnn")
-    set(ACLNN_PREFIX aclnn_${ARG_OPTYPE})
-    set(ACLNN_EXTRA_HEADER "")
-    set(ACLNN_EXTRA_SRC "")
-
-    list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
-    math(EXPR index "${AclnnExtraVersionLen} - 1")
-    if (index GREATER_EQUAL 0)
-      foreach(i RANGE ${index})
-        list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
-        list(APPEND ACLNN_EXTRA_HEADER ${ACLNN_PREFIX}_${version}.h)
-        list(APPEND ACLNN_EXTRA_SRC ${ACLNN_PREFIX}_${version}.cpp)
-      endforeach()
-    endif()
-
-    list(APPEND ACLNN_EXTRA_HEADERS ${ACLNN_EXTRA_HEADER})
-    list(REMOVE_DUPLICATES ACLNN_EXTRA_HEADERS)
-    list(APPEND ACLNN_EXTRA_SRCS ${ACLNN_EXTRA_SRC})
-    list(REMOVE_DUPLICATES ACLNN_EXTRA_SRCS)
-
-    set(ACLNN_EXTRA_HEADERS
-      ${ACLNN_EXTRA_HEADERS}
-      CACHE STRING "Aclnn Extra Headers" FORCE
-    )
-    set(ACLNN_EXTRA_SRCS
-      ${ACLNN_EXTRA_SRCS}
-      CACHE STRING "Aclnn Extra Sources" FORCE
-    )
-
-  elseif(${ARG_ACLNNTYPE} STREQUAL "aclnn_inner")
-    set(ACLNNINNER_PREFIX aclnnInner_${ARG_OPTYPE})
-    set(ACLNNINNER_EXTRA_HEADER "")
-    set(ACLNNINNER_EXTRA_SRC "")
-
-    list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
-    math(EXPR index "${AclnnExtraVersionLen} - 1")
-    if (index GREATER_EQUAL 0)
-      foreach(i RANGE ${index})
-        list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
-        list(APPEND ACLNNINNER_EXTRA_HEADER ${ACLNNINNER_PREFIX}_${version}.h)
-        list(APPEND ACLNNINNER_EXTRA_SRC ${ACLNNINNER_PREFIX}_${version}.cpp)
-      endforeach()
-    endif()
-
-    list(APPEND ACLNNINNER_EXTRA_HEADERS ${ACLNNINNER_EXTRA_HEADER})
-    list(REMOVE_DUPLICATES ACLNNINNER_EXTRA_HEADERS)
-    list(APPEND ACLNNINNER_EXTRA_SRCS ${ACLNNINNER_EXTRA_SRC})
-    list(REMOVE_DUPLICATES ACLNNINNER_EXTRA_SRCS)
-
-    set(ACLNNINNER_EXTRA_HEADERS
-      ${ACLNNINNER_EXTRA_HEADERS}
-      CACHE STRING "AclnnInner Extra Headers" FORCE
-    )
-    set(ACLNNINNER_EXTRA_SRCS
-      ${ACLNNINNER_EXTRA_SRCS}
-      CACHE STRING "AclnnInner Extra Sources" FORCE
-    )
-
-  endif()
-endfunction()
-
 # 从两个长度一致的列表中查找相同位置的元素
 function(find_value_by_key key_list value_list search_key result)
   list(LENGTH key_list key_list_length)
@@ -495,26 +431,20 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   endif()
 endfunction()
 
-# useage: add_modules_sources(DIR OPTYPE ACLNNTYPE ACLNN_EXTRA_VERSION DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
+# useage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
-# ACLNNEXTRAVERSION 算子版本(ex., v2, v3, 5, etc.)
 # COMPUTE_UNIT 设置支持芯片版本号，必须与TILING_DIR一一对应，示例：ascend910b ascend950
 # TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch32 arch35
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
 # 需一一对应
 function(add_modules_sources)
-  set(multiValueArgs OPTYPE ACLNNTYPE ACLNN_EXTRA_VERSION DEPENDENCIES COMPUTE_UNIT TILING_DIR)
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR)
   set(oneValueArgs DIR DISABLE_IN_OPP)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
   set(SOURCE_DIR ${MODULE_DIR})
 
   add_opbase_modules()
-  list(LENGTH MODULE_OPTYPE OpTypeLen)
-  list(LENGTH MODULE_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
-  if((AclnnExtraVersionLen GREATER 1) AND (OpTypeLen GREATER 1))
-    message(FATAL_ERROR "There should be only 1 optype if there are more than 1 aclnn extra versions!")
-  endif()
 
   # opapi 默认全部编译
   file(GLOB OPAPI_SRCS ${SOURCE_DIR}/op_api/*.cpp)
@@ -587,9 +517,6 @@ function(add_modules_sources)
         endif()
         if(OPDEF_SRCS)
           target_sources(${OPHOST_NAME}_opdef_${AclnnType}_obj INTERFACE ${OPDEF_SRCS})
-        endif()
-        if(AclnnExtraVersionLen GREATER 0)
-          concat_op_names(OPTYPE ${OpType} ACLNNTYPE ${AclnnType} ACLNN_EXTRA_VERSION ${MODULE_ACLNN_EXTRA_VERSION})
         endif()
       elseif(${AclnnType} STREQUAL "no_need_aclnn")
         message(STATUS "aicpu or host aicpu no need aclnn.")
@@ -822,6 +749,68 @@ function(add_onnx_plugin_modules)
   endif()
 endfunction()
 
+# 添加 cube_utils 插件模块
+function(add_cube_utils_plugin_modules)
+  if (NOT TARGET ${CUBE_UTILS_PLUGIN_NAME}_obj)
+    if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+      npu_op_library(${CUBE_UTILS_PLUGIN_NAME}_obj GRAPH)
+    else()
+      add_library(${CUBE_UTILS_PLUGIN_NAME}_obj OBJECT)
+    endif()
+
+    # 设置 C++14 标准
+    set_target_properties(${CUBE_UTILS_PLUGIN_NAME}_obj PROPERTIES
+      CXX_STANDARD 14
+      CXX_STANDARD_REQUIRED ON
+      CXX_EXTENSIONS OFF
+    )
+    
+    # 设置头文件包含路径
+    target_include_directories(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+      ${OP_PROTO_INCLUDE} 
+      ${ASCEND_DIR}/include
+      ${CMAKE_CURRENT_SOURCE_DIR}
+      ${PROJECT_SOURCE_DIR}/common/inc
+    )
+    
+    # 设置编译定义
+    target_compile_definitions(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+      OPS_UTILS_LOG_SUB_MOD_NAME="CUBE_UTILS_PLUGIN" 
+      LOG_CPP
+    )
+
+    # 设置编译选项
+    if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+      target_compile_options(
+        ${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+          -Dgoogle=ascend_private 
+          -fvisibility=hidden 
+          -Wno-shadow 
+          -Wno-unused-parameter
+          -Wno-deprecated-declarations
+      )
+    else()
+      target_compile_options(
+        ${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+          $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> 
+          -Dgoogle=ascend_private
+          -fvisibility=hidden 
+          -Wno-shadow 
+          -Wno-unused-parameter
+      )
+    endif()
+
+    # 设置链接库
+    target_link_libraries(
+      ${CUBE_UTILS_PLUGIN_NAME}_obj
+      PRIVATE 
+        $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx14>>
+        $<BUILD_INTERFACE:dlog_headers>
+        eager_style_graph_builder_base
+    )
+  endif()
+endfunction()
+
 macro(add_onnx_plugin_sources)
   set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -832,7 +821,22 @@ macro(add_onnx_plugin_sources)
   else()
     message(STATUS "ONNX_PLUGIN_SRCS is empty")
   endif()
+  endmacro()
+
+# 添加 cube_utils 插件源文件
+macro(add_cube_utils_plugin_sources)
+  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+
+  # 收集所有 cube_utils/*.cc 文件
+  file(GLOB CUBE_UTILS_PLUGIN_SRCS ${SOURCE_DIR}/cube_utils/*.cc)
+  if(CUBE_UTILS_PLUGIN_SRCS)
+    add_cube_utils_plugin_modules()
+    target_sources(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE ${CUBE_UTILS_PLUGIN_SRCS})
+  else()
+    message(STATUS "CUBE_UTILS_PLUGIN_SRCS is empty")
+  endif()
 endmacro()
+
 # 设置包和版本号
 function(set_package name)
   cmake_parse_arguments(VERSION "" "VERSION" "" ${ARGN})
