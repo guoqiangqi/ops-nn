@@ -78,6 +78,8 @@ constexpr int32_t NEG_ZERO = 0x80000000;
 constexpr float ONE_FOURTH = 0.25;
 constexpr int32_t FP32_BIAS_NEG = -127;
 constexpr int32_t FP32_BIAS = 127;
+constexpr int32_t NEG_ONE = -1;
+constexpr float FOUR = 4.0;
 constexpr uint16_t FP4_E2M1_BF16_MAX_EXP = 0x0100;
 constexpr uint16_t FP4_E1M2_MAX_EXP = 0x0000;
 constexpr int64_t MODE_ROUND = 0;
@@ -87,6 +89,9 @@ constexpr int64_t MODE_RINT = 4;
 constexpr static uint32_t VL_F32 = platform::GetVRegSize() / sizeof(float); // 64
 constexpr static uint32_t BLOCK_F32_ALIGN_NUM = Ops::Base::GetUbBlockSize() / sizeof(float);  // 8
 constexpr static uint32_t UB_BLOCK_SIZE = Ops::Base::GetUbBlockSize();
+
+constexpr int64_t AR_RECOMPUTE_SUM_BUFFER_BYTES = 32;
+constexpr int64_t AR_RECOMPUTE_SUM_LEN = AR_RECOMPUTE_SUM_BUFFER_BYTES / sizeof(float);
 
 constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
