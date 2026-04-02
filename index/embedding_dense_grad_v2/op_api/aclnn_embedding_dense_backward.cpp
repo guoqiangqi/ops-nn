@@ -178,7 +178,7 @@ static aclnnStatus CheckParams(
 static bool CheckIsSmallDimMode(const aclTensor* grad, const uint64_t embeddingDim, const uint64_t numWeights)
 {
     int64_t deterministicValue = 0;
-    rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
+    rtError_t retRts = aclrtGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
     if (retRts != ACL_ERROR_NONE) {
         deterministicValue = 0;
     }
