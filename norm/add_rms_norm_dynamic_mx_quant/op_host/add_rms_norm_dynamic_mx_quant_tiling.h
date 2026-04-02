@@ -68,6 +68,7 @@ constexpr uint64_t COL_ALIGN_NUM = 64;
 constexpr uint32_t UB_RESERVE_FOR_RSTD_ALIGN = 1024;
 constexpr uint32_t UB_RESERVE_FOR_OUTPUT_Y_ALIGN = 1536;
 constexpr uint64_t ARND_R_FULL_LOAD_PRIORITY = 1000;
+constexpr uint64_t ARND_SPLIT_R_PRIORITY = 2000;
 constexpr uint64_t FULL_LOAD_R_MAX = 16384;
 
 // DstType enum values
@@ -79,6 +80,8 @@ constexpr int64_t DST_TYPE_E1M2 = 41;
 // Tiling key values
 constexpr int64_t TILING_KEY_FP8_R_FULL_LOAD = 100;
 constexpr int64_t TILING_KEY_FP4_R_FULL_LOAD = 101;
+constexpr int64_t TILING_KEY_FP8_SPLIT_R = 200;
+constexpr int64_t TILING_KEY_FP4_SPLIT_R = 201;
 
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
@@ -202,6 +205,39 @@ protected:
     uint64_t dstStrideUbBlocks_{0};
 private:
     AddRmsNormDynamicMxQuantTilingData tilingData;
+};
+
+class AddRmsNormDynamicMxQuantSplitRTiling : public AddRmsNormDynamicMxQuantRegbaseTilingBase {
+public:
+    explicit AddRmsNormDynamicMxQuantSplitRTiling(gert::TilingContext* context)
+        : AddRmsNormDynamicMxQuantRegbaseTilingBase(context)
+    {}
+    ~AddRmsNormDynamicMxQuantSplitRTiling() override = default;
+    void Reset(gert::TilingContext* context) override
+    {
+        AddRmsNormDynamicMxQuantRegbaseTilingBase::Reset(context);
+    }
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+    int64_t GetPowerSplit(uint64_t numN);
+    int64_t GetCacheID(int64_t idx);
+    uint64_t GetMaxBaseN(uint64_t initialN);
+    void SetTilingData();
+    void PrintTilingData();
+
+private:
+    uint64_t baseN_{64};        // initial baseN, power of 2
+    uint64_t baseM_{128};       // 32-byte aligned, for rstd batch alignment
+    uint64_t nUbLoops_{0};
+    uint64_t powerSplit_{0};
+    uint64_t mainFoldCount_{0};
+    uint64_t foldTail_{0};
+    uint64_t dstStrideUbBlocks_{0};
+    AddRmsNormDynamicMxQuantSplitRTilingData tilingData;
 };
 
 } // namespace optiling
