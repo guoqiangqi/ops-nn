@@ -265,7 +265,7 @@ private:
         rstdLocal = outQueueRstd.DeQue<float>();
         if (rstdFlag_ != 0) {
             DataCopyExtParams rstdCopyParams{1, static_cast<uint32_t>(curRows * sizeof(float)), 0, 0, 0};
-            DataCopyPad(rstdGm[yy * 32], rstdLocal, rstdCopyParams);
+            DataCopyPad(rstdGm[0], rstdLocal, rstdCopyParams);
         }
 
         // --- Y = x * rstd * gamma + beta ---
