@@ -563,8 +563,11 @@ static __aicore__ inline void UpdateIdxAndStep(Intf *self)
 template <class Intf>
 static __aicore__ inline void UpdateCurHoSize(Intf *self)
 {
-    uint32_t curWi = (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW)
-                     ? self->ctx.splitWi_ : self->ctx.tiling_->wi;
+    // 要从当前核hoStartIdx开始算，普通场景可以跨行，要从GM起点开始计算
+    uint32_t curWi = self->ctx.tiling_->wi;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        curWi = self->ctx.splitWi_;
+    }
     uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curML0Idx_ * self->ctx.tiling_->baseM;
     uint32_t curHiIdx = curMIdx / curWi;
     uint32_t curWiIdx = curMIdx - curHiIdx * curWi;
