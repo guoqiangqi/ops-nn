@@ -148,9 +148,9 @@
     {
       "bin_filename": "RmsNormDynamicMxQuantWithDualAxis_bf16_bf16_toe2m1",
       "inputs": [
-        {"name": "x", "index": 0, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "gamma", "index": 1, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "beta", "index": 2, "dtype": "bf16", "format": "ND", "paramType": "optional", "shape": [-2]}
+        {"name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "gamma", "index": 1, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "beta", "index": 2, "dtype": "bfloat16", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
       "outputs": [
         {"name": "y1", "index": 0, "dtype": "float4_e2m1", "format": "ND", "paramType": "required", "shape": [-2]},
@@ -170,9 +170,9 @@
     {
       "bin_filename": "RmsNormDynamicMxQuantWithDualAxis_bf16_bf16_toe1m2",
       "inputs": [
-        {"name": "x", "index": 0, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "gamma", "index": 1, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "beta", "index": 2, "dtype": "bf16", "format": "ND", "paramType": "optional", "shape": [-2]}
+        {"name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "gamma", "index": 1, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "beta", "index": 2, "dtype": "bfloat16", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
       "outputs": [
         {"name": "y1", "index": 0, "dtype": "float4_e1m2", "format": "ND", "paramType": "required", "shape": [-2]},
@@ -192,9 +192,9 @@
     {
       "bin_filename": "RmsNormDynamicMxQuantWithDualAxis_bf16_bf16_toe4m3fn",
       "inputs": [
-        {"name": "x", "index": 0, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "gamma", "index": 1, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "beta", "index": 2, "dtype": "bf16", "format": "ND", "paramType": "optional", "shape": [-2]}
+        {"name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "gamma", "index": 1, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "beta", "index": 2, "dtype": "bfloat16", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
       "outputs": [
         {"name": "y1", "index": 0, "dtype": "float8_e4m3fn", "format": "ND", "paramType": "required", "shape": [-2]},
@@ -214,9 +214,9 @@
     {
       "bin_filename": "RmsNormDynamicMxQuantWithDualAxis_bf16_bf16_toe5m2",
       "inputs": [
-        {"name": "x", "index": 0, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "gamma", "index": 1, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
-        {"name": "beta", "index": 2, "dtype": "bf16", "format": "ND", "paramType": "optional", "shape": [-2]}
+        {"name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "gamma", "index": 1, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "beta", "index": 2, "dtype": "bfloat16", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
       "outputs": [
         {"name": "y1", "index": 0, "dtype": "float8_e5m2", "format": "ND", "paramType": "required", "shape": [-2]},
@@ -324,7 +324,7 @@
     {
       "bin_filename": "RmsNormDynamicMxQuantWithDualAxis_bf16_fp32_toe2m1",
       "inputs": [
-        {"name": "x", "index": 0, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "gamma", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "beta", "index": 2, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
@@ -346,7 +346,7 @@
     {
       "bin_filename": "RmsNormDynamicMxQuantWithDualAxis_bf16_fp32_toe1m2",
       "inputs": [
-        {"name": "x", "index": 0, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "gamma", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "beta", "index": 2, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
@@ -368,7 +368,7 @@
     {
       "bin_filename": "RmsNormDynamicMxQuantWithDualAxis_bf16_fp32_toe4m3fn",
       "inputs": [
-        {"name": "x", "index": 0, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "gamma", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "beta", "index": 2, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
@@ -390,7 +390,7 @@
     {
       "bin_filename": "RmsNormDynamicMxQuantWithDualAxis_bf16_fp32_toe5m2",
       "inputs": [
-        {"name": "x", "index": 0, "dtype": "bf16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "gamma", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
         {"name": "beta", "index": 2, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2]}
       ],
