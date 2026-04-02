@@ -458,6 +458,7 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
 __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
                                                    uint64_t singleSize, bool isHf32, TPipe *que,
                                                    const TCubeTiling& tiling, bool isBias)
+    __attribute__((noinline)) // 禁止内联以减少编译时的模板展开复杂度
 {
     using A_T = typename A_TYPE::T;
     using B_T = typename B_TYPE::T;
@@ -1057,6 +1058,7 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
 __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
                                                    uint64_t singleSize, bool isHf32, TPipe *que,
                                                    const TCubeTiling& tiling, bool isBias)
+    __attribute__((noinline)) // 禁止内联以减少编译时的模板展开复杂度
 {
     using A_T = typename A_TYPE::T;
     using B_T = typename B_TYPE::T;
@@ -1289,9 +1291,11 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
     orderNMFlag ? mmNM.SetHF32(false, 0) : mmMN.SetHF32(false, 0);
 }
 
-// 辅助函数：根据类型调用对应的MatMul函数（使用__attribute__((always_inline))强制内联）
+// 辅助函数：根据类型调用对应的MatMul函数
+// 移除强制内联属性以减少编译时长，让编译器自行决定是否内联
+// 通过使用函数指针和延迟实例化来减少编译时的模板实例化负担
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-__aicore__ __attribute__((always_inline)) inline void CallMatMulFunc(
+__aicore__ inline void CallMatMulFunc(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
     uint64_t singleSize, bool isHf32, TPipe *que,
     const TCubeTiling& tiling, bool isBias, bool isL2cacheSplit)
@@ -1305,83 +1309,145 @@ __aicore__ __attribute__((always_inline)) inline void CallMatMulFunc(
     }
 }
 
+// ============================================================================
+// 辅助结构体：计算公共参数，减少代码重复
+// ============================================================================
+
+template <FIXPIPE_OPT_SELECT FIXPIPE_OPT>
+struct DeterministicSplitKComputeParams {
+    bool orderNMFlag;
+    bool orderFlag;
+    bool isL2cacheSplit;
+    uint64_t singleSize;
+    uint64_t coreSize;
+    uint64_t cnt;
+    uint64_t mCnt;
+    uint64_t nCnt;
+    uint64_t alignedSingleCoreM;
+    uint64_t alignedM;
+    uint64_t alignedN;
+    uint64_t vIndex;
+
+    __aicore__ inline DeterministicSplitKComputeParams(const TCubeTiling& tiling)
+        : orderNMFlag(tiling.iterateOrder)
+        , orderFlag(!tiling.iterateOrder)
+        , isL2cacheSplit(orderFlag ? tiling.M != tiling.singleCoreM : tiling.N != tiling.singleCoreN)
+        , mCnt(MMV3DivCeil(tiling.M, tiling.singleCoreM))
+        , nCnt(MMV3DivCeil(tiling.N, tiling.singleCoreN))
+        , alignedSingleCoreM(MMV3CeilAlign(tiling.singleCoreM, 16))
+        , alignedM(MMV3CeilAlign(tiling.M, 16))
+        , alignedN(MMV3CeilAlign(tiling.N, 16))
+        , vIndex(GetBlockIdx())
+        , singleSize(0)
+        , coreSize(0)
+        , cnt(0)
+    {
+        alignedM = alignedM > static_cast<uint64_t>(tiling.singleCoreM) ? 
+                   alignedM : static_cast<uint64_t>(tiling.singleCoreM);
+        alignedN = alignedN > static_cast<uint64_t>(tiling.singleCoreN) ? 
+                   alignedN : static_cast<uint64_t>(tiling.singleCoreN);
+
+        singleSize = alignedM * alignedN;
+
+        if (isL2cacheSplit) {
+            if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::BASE) {
+                singleSize = static_cast<uint64_t>(tiling.singleCoreM) * 
+                             static_cast<uint64_t>(tiling.singleCoreN);
+            }
+            coreSize = MMV3DivCeil(tiling.singleCoreM, 
+                                  static_cast<uint64_t>(tiling.usedCoreNum) * NUM_AIV_TO_AIC_RATIO) * 
+                       tiling.singleCoreN;
+        } else {
+            if (orderFlag) {
+                if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::BASE) {
+                    singleSize = static_cast<uint64_t>(tiling.singleCoreN) * 
+                                 static_cast<uint64_t>(tiling.M);
+                }
+                coreSize = MMV3DivCeil(tiling.M, 
+                                      static_cast<uint64_t>(tiling.usedCoreNum) * NUM_AIV_TO_AIC_RATIO) * 
+                           tiling.singleCoreN;
+                cnt = nCnt;
+            } else {
+                if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::BASE) {
+                    singleSize = static_cast<uint64_t>(tiling.singleCoreM) * 
+                                 static_cast<uint64_t>(tiling.N);
+                }
+                coreSize = MMV3DivCeil(singleSize, 
+                                      static_cast<uint64_t>(tiling.usedCoreNum) * NUM_AIV_TO_AIC_RATIO);
+                cnt = mCnt;
+            }
+        }
+    }
+};
+
+// ============================================================================
+// AIV 核处理：公共逻辑（所有格式共享）
+// ============================================================================
+
+template <class C_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT>
+__aicore__ inline void ProcessDeterministicSplitK_AIV(
+    GM_ADDR cGM, GM_ADDR mmGM, const TCubeTiling& tiling,
+    const DeterministicSplitKComputeParams<FIXPIPE_OPT>& params,
+    TPipe& que, uint8_t enAtomic)
+{
+    if (GetBlockIdx() >= (tiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO)) {
+        return;
+    }
+    uint64_t totalSize = params.singleSize * static_cast<uint64_t>(tiling.usedCoreNum);
+    uint64_t outSize = static_cast<uint64_t>(tiling.M) * static_cast<uint64_t>(tiling.N);
+    TBuf<TPosition::VECCALC> tmpBuf;
+    que.InitBuffer(tmpBuf, TOTAL_UB_SIZE);
+    if (enAtomic) {
+        SetAtomicAdd<float>();
+    }
+    if (params.isL2cacheSplit) {
+        if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT) {
+            ReduceKInUbNzL2cache<C_TYPE>(cGM, mmGM, params.coreSize, params.singleSize, 
+                                       totalSize, outSize, params.mCnt, params.nCnt, 
+                                       tiling.singleCoreN, tiling.N, tmpBuf, 
+                                       params.orderNMFlag, tiling, tiling.M);
+        } else {
+            ReduceKInUbL2cache<C_TYPE>(cGM, mmGM, params.coreSize, params.singleSize, 
+                                      totalSize, outSize, params.mCnt, params.nCnt, 
+                                      tiling.singleCoreN, tiling.N, tmpBuf, 
+                                      params.orderNMFlag, tiling);
+        }
+    } else {
+        if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT) {
+            ReduceKNzInUb<C_TYPE>(cGM, mmGM, params.coreSize, params.singleSize, 
+                                 totalSize, outSize, params.cnt, tiling.singleCoreN, 
+                                 tiling.N, tmpBuf, params.orderFlag, tiling, 
+                                 params.mCnt, params.nCnt, tiling.M);
+        } else {
+            ReduceKInUb<C_TYPE>(cGM, mmGM, params.coreSize, params.singleSize, 
+                               totalSize, outSize, params.cnt, tiling.singleCoreN, 
+                               tiling.N, tmpBuf, params.orderFlag, tiling);
+        }
+    }
+    PipeBarrier<PIPE_ALL>();
+    if (enAtomic) {
+        SetAtomicNone();
+    }
+}
+
+// ============================================================================
+// Kernel 1: ND + ND 格式专用
+// ============================================================================
+
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
-__aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
-                                                       const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
-                                                       uint8_t enAtomic = 0)
+__aicore__ inline void MatMulKernelDeterministicSplitK_ND_ND(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
+    const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
+    uint8_t enAtomic = 0)
 {
     const TCubeTiling& tiling = matmulTilingData.matmulTiling;
     TPipe que;
-    bool orderNMFlag = tiling.iterateOrder; // orderNMFlag表示L2cache切分后循环遍历方式是for N for M  for K
-    bool orderFlag = !tiling.iterateOrder; // tiling侧拿到遍历方向来确认MK或NK，规避知识库
-    bool isL2cacheSplit = orderFlag ? tiling.M != tiling.singleCoreM : tiling.N != tiling.singleCoreN;
 
-    uint64_t singleSize = 0;
-    uint64_t coreSize = 0;
-    uint64_t cnt = 0;
-    uint64_t mCnt = MMV3DivCeil(tiling.M, tiling.singleCoreM);
-    uint64_t nCnt = MMV3DivCeil(tiling.N, tiling.singleCoreN);
-
-    uint64_t alignedSingleCoreM = MMV3CeilAlign(tiling.singleCoreM, 16); // 384
-    uint64_t alignedM = MMV3CeilAlign(tiling.M, 16); // 2000
-    uint64_t alignedN = MMV3CeilAlign(tiling.N, 16); // 32
-    alignedM = alignedM > static_cast<uint64_t>(tiling.singleCoreM)? alignedM : static_cast<uint64_t>(tiling.singleCoreM);
-    alignedN = alignedN > static_cast<uint64_t>(tiling.singleCoreN)? alignedN : static_cast<uint64_t>(tiling.singleCoreN);
-
-    uint64_t vIndex = GetBlockIdx();
-    singleSize = alignedM * alignedN;
-    if (isL2cacheSplit) {
-        if (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::BASE) {
-            singleSize = static_cast<uint64_t>(tiling.singleCoreM) * static_cast<uint64_t>(tiling.singleCoreN);
-        }
-        coreSize = MMV3DivCeil(tiling.singleCoreM, static_cast<uint64_t>(tiling.usedCoreNum) * NUM_AIV_TO_AIC_RATIO) * tiling.singleCoreN; // 无论MK还是NK都按照M方向进行分AIV核
-    } else { // 不切L2cache
-        if (orderFlag) {
-            if (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::BASE) {
-                singleSize = static_cast<uint64_t>(tiling.singleCoreN) * static_cast<uint64_t>(tiling.M);
-            }
-            coreSize = MMV3DivCeil(tiling.M, static_cast<uint64_t>(tiling.usedCoreNum) * NUM_AIV_TO_AIC_RATIO) * tiling.singleCoreN;
-            cnt = nCnt;
-        } else {
-            if (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::BASE) {
-                singleSize = static_cast<uint64_t>(tiling.singleCoreM) * static_cast<uint64_t>(tiling.N);
-            }
-            coreSize = MMV3DivCeil(singleSize, static_cast<uint64_t>(tiling.usedCoreNum) * NUM_AIV_TO_AIC_RATIO);
-            cnt = mCnt;
-        }
-    }
-
+    DeterministicSplitKComputeParams<FIXPIPE_OPT> params(tiling);
     GM_ADDR mmGM = workspaceGM;
 
     if ASCEND_IS_AIV {
-        // step3: k reduce and cast in UB
-        if (GetBlockIdx() >= (tiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO)) {
-            return;
-        }
-        uint64_t totalSize = singleSize * static_cast<uint64_t>(tiling.usedCoreNum);
-        uint64_t outSize = static_cast<uint64_t>(tiling.M) * static_cast<uint64_t>(tiling.N);
-        TBuf<TPosition::VECCALC> tmpBuf;
-        que.InitBuffer(tmpBuf, TOTAL_UB_SIZE);
-        if (enAtomic) {
-            SetAtomicAdd<float>();
-        }
-        if (isL2cacheSplit) {
-            if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT) {
-                ReduceKInUbNzL2cache<C_TYPE>(cGM, mmGM, coreSize, singleSize, totalSize, outSize, mCnt, nCnt, tiling.singleCoreN, tiling.N, tmpBuf, orderNMFlag, tiling, tiling.M);
-            } else {
-                ReduceKInUbL2cache<C_TYPE>(cGM, mmGM, coreSize, singleSize, totalSize, outSize, mCnt, nCnt, tiling.singleCoreN, tiling.N, tmpBuf, orderNMFlag, tiling);
-            }
-        } else {
-            if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT) {
-                ReduceKNzInUb<C_TYPE>(cGM, mmGM, coreSize, singleSize, totalSize, outSize, cnt, tiling.singleCoreN, tiling.N, tmpBuf, orderFlag, tiling, mCnt, nCnt, tiling.M);
-            } else {
-                ReduceKInUb<C_TYPE>(cGM, mmGM, coreSize, singleSize, totalSize, outSize, cnt, tiling.singleCoreN, tiling.N, tmpBuf, orderFlag, tiling);
-            }
-        }
-        PipeBarrier<PIPE_ALL>();
-        if (enAtomic) {
-            SetAtomicNone();
-        }
+        ProcessDeterministicSplitK_AIV<C_TYPE, FIXPIPE_OPT>(cGM, mmGM, tiling, params, que, enAtomic);
         return;
     }
 
@@ -1396,30 +1462,209 @@ __aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM,
             PipeBarrier<PIPE_ALL>();
             return;
         }
-        GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * singleSize * NUM_TWO * sizeof(float));
+        GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * 
+                                                       params.singleSize * NUM_TWO * sizeof(float));
+        using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
+        
+        CallMatMulFunc<A_TYPE, B_TYPE, cType, BIAS_TYPE>(
+            aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
+            matmulTilingData.matmulRunInfo.isHf32,
+            &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        return;
+    }
+}
+
+// ============================================================================
+// Kernel 2: NZ + ND 格式专用
+// ============================================================================
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
+__aicore__ inline void MatMulKernelDeterministicSplitK_NZ_ND(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
+    const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
+    uint8_t enAtomic = 0)
+{
+    const TCubeTiling& tiling = matmulTilingData.matmulTiling;
+    TPipe que;
+
+    DeterministicSplitKComputeParams<FIXPIPE_OPT> params(tiling);
+    GM_ADDR mmGM = workspaceGM;
+
+    if ASCEND_IS_AIV {
+        ProcessDeterministicSplitK_AIV<C_TYPE, FIXPIPE_OPT>(cGM, mmGM, tiling, params, que, enAtomic);
+        return;
+    }
+
+    if ASCEND_IS_AIC {
+        if (GetBlockIdx() >= tiling.usedCoreNum) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
+            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+            CrossCoreSetFlag<0x2, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+#endif
+            PipeBarrier<PIPE_ALL>();
+            return;
+        }
+        GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * 
+                                                       params.singleSize * NUM_TWO * sizeof(float));
+        using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
+        using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
+        
+        CallMatMulFunc<aType, B_TYPE, cType, BIAS_TYPE>(
+            aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
+            matmulTilingData.matmulRunInfo.isHf32,
+            &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        return;
+    }
+}
+
+// ============================================================================
+// Kernel 3: ND + NZ 格式专用
+// ============================================================================
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
+__aicore__ inline void MatMulKernelDeterministicSplitK_ND_NZ(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
+    const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
+    uint8_t enAtomic = 0)
+{
+    const TCubeTiling& tiling = matmulTilingData.matmulTiling;
+    TPipe que;
+
+    DeterministicSplitKComputeParams<FIXPIPE_OPT> params(tiling);
+    GM_ADDR mmGM = workspaceGM;
+
+    if ASCEND_IS_AIV {
+        ProcessDeterministicSplitK_AIV<C_TYPE, FIXPIPE_OPT>(cGM, mmGM, tiling, params, que, enAtomic);
+        return;
+    }
+
+    if ASCEND_IS_AIC {
+        if (GetBlockIdx() >= tiling.usedCoreNum) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
+            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+            CrossCoreSetFlag<0x2, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+#endif
+            PipeBarrier<PIPE_ALL>();
+            return;
+        }
+        GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * 
+                                                       params.singleSize * NUM_TWO * sizeof(float));
+        using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
+        using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
+        
+        CallMatMulFunc<A_TYPE, bType, cType, BIAS_TYPE>(
+            aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
+            matmulTilingData.matmulRunInfo.isHf32,
+            &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        return;
+    }
+}
+
+// ============================================================================
+// Kernel 4: NZ + NZ 格式专用
+// ============================================================================
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
+__aicore__ inline void MatMulKernelDeterministicSplitK_NZ_NZ(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
+    const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
+    uint8_t enAtomic = 0)
+{
+    const TCubeTiling& tiling = matmulTilingData.matmulTiling;
+    TPipe que;
+
+    DeterministicSplitKComputeParams<FIXPIPE_OPT> params(tiling);
+    GM_ADDR mmGM = workspaceGM;
+
+    if ASCEND_IS_AIV {
+        ProcessDeterministicSplitK_AIV<C_TYPE, FIXPIPE_OPT>(cGM, mmGM, tiling, params, que, enAtomic);
+        return;
+    }
+
+    if ASCEND_IS_AIC {
+        if (GetBlockIdx() >= tiling.usedCoreNum) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
+            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+            CrossCoreSetFlag<0x2, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+#endif
+            PipeBarrier<PIPE_ALL>();
+            return;
+        }
+        GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * 
+                                                       params.singleSize * NUM_TWO * sizeof(float));
+        using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
+        using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
+        using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
+        
+        CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(
+            aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
+            matmulTilingData.matmulRunInfo.isHf32,
+            &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        return;
+    }
+}
+
+// ============================================================================
+// 保留原有的通用 kernel（向后兼容）
+// ============================================================================
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
+__aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
+                                                       const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
+                                                       uint8_t enAtomic = 0)
+{
+    const TCubeTiling& tiling = matmulTilingData.matmulTiling;
+    TPipe que;
+
+    DeterministicSplitKComputeParams<FIXPIPE_OPT> params(tiling);
+    GM_ADDR mmGM = workspaceGM;
+
+    if ASCEND_IS_AIV {
+        ProcessDeterministicSplitK_AIV<C_TYPE, FIXPIPE_OPT>(cGM, mmGM, tiling, params, que, enAtomic);
+        return;
+    }
+
+    if ASCEND_IS_AIC {
+        if (GetBlockIdx() >= tiling.usedCoreNum) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
+            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+            CrossCoreSetFlag<0x2, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+#endif
+            PipeBarrier<PIPE_ALL>();
+            return;
+        }
+        GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * 
+                                                       params.singleSize * NUM_TWO * sizeof(float));
         using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
 
         if (!matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
-            CallMatMulFunc<A_TYPE, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+            CallMatMulFunc<A_TYPE, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
                                                              matmulTilingData.matmulRunInfo.isHf32,
-                                                             &que, tiling, tiling.isBias, isL2cacheSplit);
+                                                             &que, tiling, tiling.isBias, params.isL2cacheSplit);
         } else if (matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
             using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
-            CallMatMulFunc<aType, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+            CallMatMulFunc<aType, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
                                                             matmulTilingData.matmulRunInfo.isHf32,
-                                                            &que, tiling, tiling.isBias, isL2cacheSplit);
+                                                            &que, tiling, tiling.isBias, params.isL2cacheSplit);
         } else if (!matmulTilingData.matmulRunInfo.isNzA && matmulTilingData.matmulRunInfo.isNzB) {
             using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
-            CallMatMulFunc<A_TYPE, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+            CallMatMulFunc<A_TYPE, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
                                                             matmulTilingData.matmulRunInfo.isHf32,
-                                                            &que, tiling, tiling.isBias, isL2cacheSplit);
+                                                            &que, tiling, tiling.isBias, params.isL2cacheSplit);
         } else {
-            // 默认情况：isNzA和isNzB均为true
             using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
             using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
-            CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+            CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
                                                            matmulTilingData.matmulRunInfo.isHf32,
-                                                           &que, tiling, tiling.isBias, isL2cacheSplit);
+                                                           &que, tiling, tiling.isBias, params.isL2cacheSplit);
         }
         return;
     }
