@@ -93,6 +93,7 @@ private:
     int64_t UBBlockSize_ = platform::GetUbBlockSize();
     int64_t oneBlockCountB16_ = UBBlockSize_ / sizeof(T_X);
     int64_t oneBlockCountB8_ = UBBlockSize_ / sizeof(uint8_t);
+    uint16_t dtypeYMaxExp_ = 0;
 
 public:
     __aicore__ inline RmsNormDynamicMxQuantWithDualAxisFP8RFullLoad(TPipe* pipe)
@@ -139,6 +140,16 @@ public:
         } else {
             f8Emax = MX_FP8_E5M2_MAX_EXP;
             dtypeMax = MX_FP8_E5M2_MAX;
+        }
+
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
+            dtypeYMaxExp_ = FP8_E4M3_MAX_EXP;
+        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
+            dtypeYMaxExp_ = FP8_E5M2_MAX_EXP;
+        } else if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value) {
+            dtypeYMaxExp_ = FP4_E2M1_BF16_MAX_EXP;
+        } else {
+            dtypeYMaxExp_ = 0;
         }
 
         // === Setup GM tensors ===
@@ -238,7 +249,7 @@ private:
         // --- CopyIn x1, x2 ---
         LocalTensor<T_X> yLocal = normQueueY.AllocTensor<T_X>();
         if (numCol_ != numColAlign_) {
-            Duplicate<T_X>(yLocal, static_cast<T_X>(0), normRows * numColAlign_);
+            Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
             PipeBarrier<PIPE_V>();
         }
         uint32_t normRows = curRows / 2;
@@ -834,7 +845,7 @@ private:
             for (uint16_t i = 0; i < blockCount; i++) {
                 // 交织搬运，一次搬256个B16
                 MicroAPI::DataCopy<T_X, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                    x0, x1, xAddr, vlForHalfNumber_ * DIGIT_TWO);
+                    x0, x1, xAddr, vlForHalfNumber * DIGIT_TWO);
                 if constexpr (IsSameType<T_X, half>::value) {
                     // 提取指数位
                     MicroAPI::And(x0ExpFP16, (MicroAPI::RegTensor<uint16_t>&)x0, expMaskFP16, maskAll);
@@ -961,14 +972,14 @@ private:
             // 算y2是按单VF处理，基本块是两个VF长度，所以需要算两次
             ComputeY2ToFP4(dataLen, blockCount, xAddr, mxScale2ReciprocalAddr, y2Addr);
             ComputeY2ToFP4(
-                dataLen, blockCount, xAddr + vlForHalfNumber_, mxScale2ReciprocalAddr + vlForHalfNumber_,
-                y2Addr + vlForHalfNumber_ / 2);
+                dataLen, blockCount, xAddr + vlForHalfNumber, mxScale2ReciprocalAddr + vlForHalfNumber,
+                y2Addr + vlForHalfNumber / 2);
         } else {
             ComputeY1ToFP8(dataLen, blockCount, xAddr, mxScale1ReciprocalAddr, y1Addr);
             ComputeY2ToFP8(dataLen, blockCount, xAddr, mxScale2ReciprocalAddr, y2Addr);
             ComputeY2ToFP8(
-                dataLen, blockCount, xAddr + vlForHalfNumber_, mxScale2ReciprocalAddr + vlForHalfNumber_,
-                y2Addr + vlForHalfNumber_);
+                dataLen, blockCount, xAddr + vlForHalfNumber, mxScale2ReciprocalAddr + vlForHalfNumber,
+                y2Addr + vlForHalfNumber);
         }
     }
 
@@ -1002,7 +1013,7 @@ private:
 
             for (uint16_t i = 0; i < blockCount; i++) {
                 MicroAPI::DataCopy<T_X, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                    x0, x1, xAddr, vlForHalfNumber_ * DIGIT_TWO);
+                    x0, x1, xAddr, vlForHalfNumber * DIGIT_TWO);
                 MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
                     scaleForMulFP16, mxScale1ReciprocalAddr, UBBlockSize_ / sizeof(uint16_t));
 
@@ -1088,7 +1099,7 @@ private:
 
             for (uint16_t i = 0; i < blockCount; i++) {
                 MicroAPI::DataCopy<T_X, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                    x0, x1, xAddr, vlForHalfNumber_ * DIGIT_TWO);
+                    x0, x1, xAddr, vlForHalfNumber * DIGIT_TWO);
                 MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
                     scaleForMulFP16, mxScale1ReciprocalAddr, UBBlockSize_ / sizeof(uint16_t));
                 if constexpr (IsSameType<T_X, half>::value) {
@@ -1578,7 +1589,6 @@ private:
         return;
     }
 
-    template <AscendC::RoundMode RoundMode::CAST_RINT>
     __aicore__ inline void MxQuantComputeData(
         __ubuf__ T_X* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr, uint32_t totalCountInUB,
         uint16_t loopNum)

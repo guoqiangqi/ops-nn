@@ -83,6 +83,11 @@ constexpr uint16_t FP4_E1M2_MAX_EXP = 0x0000;
 constexpr int64_t MODE_ROUND = 0;
 constexpr int64_t MODE_FLOOR = 1;
 constexpr int64_t MODE_RINT = 4;
+constexpr uint16_t EXP_MASK_BF16 = 0x7f80;    // 0111 1111 1000 0000
+constexpr uint16_t EXP_MASK_FP16 = 0x7c00;    // 0111 1100 0000 0000
+constexpr uint16_t NAN_FOR_FP8_E8M0 = 0x00ff; // 0000 0000 1111 1111
+constexpr uint16_t FP8_E4M3_MAX_EXP = 0x0400; // elem_emax右移7位(BF16E8M7) 0 00001000 0000000
+constexpr uint16_t FP8_E5M2_MAX_EXP = 0x0780; // 0 00001111 0000000
 
 constexpr static uint32_t VL_F32 = platform::GetVRegSize() / sizeof(float); // 64
 constexpr static uint32_t BLOCK_F32_ALIGN_NUM = Ops::Base::GetUbBlockSize() / sizeof(float);  // 8
