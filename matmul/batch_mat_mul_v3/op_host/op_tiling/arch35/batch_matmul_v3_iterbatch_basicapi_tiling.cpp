@@ -76,6 +76,14 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsContiguousStride(StrideIndexPairs& 
 
 uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
 {
+    if (tilingKeyObj != nullptr) {
+        tilingKeyObj->SetTrans(args_.isATrans, args_.isBTrans);
+        tilingKeyObj->SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL)
+        tilingKeyObj->SetL0C2Out(l0C2Out_);
+        tilingKeyObj->SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL);
+        return tilingKeyObj->GetTilingKey();
+    }
+
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL)
