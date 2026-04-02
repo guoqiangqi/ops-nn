@@ -733,11 +733,28 @@ ge::graphStatus ScatterAddTiling::TilingSimtSort()
     usedCoreNum_ = Ops::Base::CeilDiv(totalLoop, normBlockLoop_);
     tailBlockLoop_ = totalLoop - normBlockLoop_ * (usedCoreNum_ - 1);
     tailBlockTail_ = indicesNum_ - indicesFactor_ * normBlockLoop_ * (usedCoreNum_ - 1) - indicesFactor_ * (tailBlockLoop_ - 1);
-    while(usedCoreNum_ <= totalCoreNum_ / DOUBLE && indicesFactor_ > 1) {
-        indicesFactor_ = indicesFactor_ / DOUBLE;
-        totalLoop = Ops::Base::CeilDiv(static_cast<uint64_t>(indicesNum_), indicesFactor_);
-        normBlockLoop_ = Ops::Base::CeilDiv(totalLoop, totalCoreNum_);
-        usedCoreNum_ = Ops::Base::CeilDiv(totalLoop, normBlockLoop_);
+    // while(usedCoreNum_ <= totalCoreNum_ / DOUBLE && indicesFactor_ > 1) {
+    //     indicesFactor_ = indicesFactor_ / DOUBLE;
+    //     totalLoop = Ops::Base::CeilDiv(static_cast<uint64_t>(indicesNum_), indicesFactor_);
+    //     normBlockLoop_ = Ops::Base::CeilDiv(totalLoop, totalCoreNum_);
+    //     usedCoreNum_ = Ops::Base::CeilDiv(totalLoop, normBlockLoop_);
+    //     tailBlockLoop_ = totalLoop - normBlockLoop_ * (usedCoreNum_ - 1);
+    //     tailBlockTail_ = indicesNum_ - indicesFactor_ * normBlockLoop_ * (usedCoreNum_ - 1) - indicesFactor_ * (tailBlockLoop_ - 1);
+    // }
+    uint64_t usedCoreNumTmp = usedCoreNum_;
+    uint64_t indicesFactorTmp = indicesFactor_;
+    while(usedCoreNumTmp < totalCoreNum_ && indicesFactorTmp > 1) {
+        indicesFactorTmp -= 1;
+        uint64_t totalLoopTmp = Ops::Base::CeilDiv(static_cast<uint64_t>(indicesNum_), indicesFactorTmp);
+        uint64_t normBlockLoopTmp = Ops::Base::CeilDiv(totalLoopTmp, totalCoreNum_);
+        usedCoreNumTmp = Ops::Base::CeilDiv(totalLoopTmp, normBlockLoop_);
+        if (usedCoreNumTmp <= usedCoreNum_ || usedCoreNumTmp > totalCoreNum_) {
+            continue;
+        }
+        indicesFactor_ = indicesFactorTmp;
+        totalLoop = totalLoopTmp;
+        normBlockLoop_ = normBlockLoopTmp;
+        usedCoreNum_ = usedCoreNumTmp;
         tailBlockLoop_ = totalLoop - normBlockLoop_ * (usedCoreNum_ - 1);
         tailBlockTail_ = indicesNum_ - indicesFactor_ * normBlockLoop_ * (usedCoreNum_ - 1) - indicesFactor_ * (tailBlockLoop_ - 1);
     }
