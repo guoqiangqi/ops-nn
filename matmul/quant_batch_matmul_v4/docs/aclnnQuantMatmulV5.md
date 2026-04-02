@@ -172,6 +172,12 @@
         $$
         out = (x1@x2 + bias) * x2Scale * x1Scale
         $$
+      
+      - x1，x2为INT4，无x1Scale，x2Scale为INT64/UINT64，可选参数bias为INT32：
+
+        $$
+        out = (x1@x2 + bias) * x2Scale
+        $$
 
     </details>
 
@@ -191,6 +197,12 @@
 
         $$
         out = x1@x2 * x2Scale * x1Scale + bias
+        $$
+
+      - x1，x2为INT4，无x1Scale，x2Scale为INT64/UINT64，可选参数bias为INT32：
+
+        $$
+        out = (x1@x2 + bias) * x2Scale
         $$
 
     </details>
@@ -801,6 +813,7 @@ aclnnStatus aclnnQuantMatmulV5(
       | HIFLOAT8                  | HIFLOAT8                  | FLOAT32     | FLOAT32           | null     | null     | null/FLOAT32 | FLOAT16/BFLOAT16/FLOAT32               |
       | INT4                  | INT4                  | null     | UINT64/INT64           | null     | null     | null/INT32 | FLOAT16               |
 
+    - 静态perchannel，x1支持三维，x2支持两维。
     - T-T量化场景下，x1Scale的shape为(1,)或nullptr，x2Scale的shape为(1,)。
     - T-C量化场景下，x1Scale的shape为(1,)或nullptr，x2Scale的shape为(n,)，其中n与x2的n一致。
     - x1/x2的数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8时，区分静态量化和动态量化。静态量化时x2Scale数据类型为UINT64/ INT64，动态量化时x2Scale数据类型为FLOAT32；x1/x2数据类型为INT8时，不支持动态T-C或动态T-T量化。
