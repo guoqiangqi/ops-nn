@@ -27,7 +27,7 @@
 
 namespace optiling {
 
-using namespace Ops::Math::OpTiling;
+// using namespace Ops::Math::OpTiling;
 using namespace std;
 
 constexpr uint32_t BLOCK_SIZE = 32;    // 32B对齐单位

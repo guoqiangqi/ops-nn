@@ -13,12 +13,13 @@
 #include "register/op_impl_registry.h"
 #include <vector>
 #include <algorithm>
+#include <sstream>
 
 using namespace ge;
 
 namespace ops {
 
-constexpr size_t MAX_DIM_NUM = 20;      // 最大维度数，与tiling一致
+constexpr size_t MAX_DIM_NUM = 20;
 constexpr int64_t NUM_ZERO = 0;
 constexpr int64_t NUM_ONE = 1;
 
@@ -39,30 +40,19 @@ static std::string ConcatString(const T& arg, const Ts&... arg_left)
     return oss.str();
 }
 
-/**
- * @brief 解析axes输入，支持int32和int64类型
- * @param context 推导上下文
- * @param axesNum 返回axes数量
- * @param axes 返回解析后的axes数组（已转换为正索引）
- * @param shapeDimNum 输入维度数，用于处理负索引
- * @return 成功返回GRAPH_SUCCESS，失败返回GRAPH_FAILED
- */
 static ge::graphStatus ParseAxes(gert::InferShapeContext* context,
                                  uint32_t& axesNum,
                                  std::vector<int64_t>& axes,
                                  uint32_t shapeDimNum)
 {
-    // 获取axes输入的shape和data type
     auto axesShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, axesShape);
     
     auto axesDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, axesDesc);
     
-    axesNum = axesShape->GetStorageShape().GetDimNum() > 0 ? 
-              axesShape->GetStorageShape().GetShapeSize() : 0;
+    axesNum = axesShape->GetDimNum() > 0 ? axesShape->GetShapeSize() : 0;
     
-    // axes为空表示全维度规约，后面特殊处理
     if (axesNum == 0) {
         return ge::GRAPH_SUCCESS;
     }
@@ -70,45 +60,53 @@ static ge::graphStatus ParseAxes(gert::InferShapeContext* context,
     axes.resize(axesNum, 0);
     
     auto axesDtype = axesDesc->GetDataType();
+    
+    std::string dtypeErrorMsg = ConcatString("axes data type must be int32 or int64, got ", 
+                                             static_cast<int>(axesDtype));
     OP_CHECK_IF(axesDtype != ge::DT_INT32 && axesDtype != ge::DT_INT64,
-                OP_LOGE(context->GetNodeName(), "axes data type must be int32 or int64!"),
+                OP_LOGE(context->GetNodeName(), "%s", dtypeErrorMsg.c_str()),
                 return ge::GRAPH_FAILED);
     
-    // 从tensor data中读取axes值
     auto axesTensor = context->GetInputTensor(1);
-    if (axesTensor == nullptr || axesTensor->GetData() == nullptr) {
-        // 编译期axes可能未知，使用shape推导占位
+    if (axesTensor == nullptr) {
         for (uint32_t i = 0; i < axesNum; i++) {
-            axes[i] = static_cast<int64_t>(i); // 默认占位
+            axes[i] = static_cast<int64_t>(i);
         }
     } else {
         if (axesDtype == ge::DT_INT32) {
             const int32_t* axesData = axesTensor->GetData<int32_t>();
+            if (axesData == nullptr) {
+                OP_LOGE(context->GetNodeName(), "axes tensor data is null!");
+                return ge::GRAPH_FAILED;
+            }
             for (uint32_t i = 0; i < axesNum; i++) {
                 axes[i] = static_cast<int64_t>(axesData[i]);
             }
         } else {
             const int64_t* axesData = axesTensor->GetData<int64_t>();
+            if (axesData == nullptr) {
+                OP_LOGE(context->GetNodeName(), "axes tensor data is null!");
+                return ge::GRAPH_FAILED;
+            }
             for (uint32_t i = 0; i < axesNum; i++) {
                 axes[i] = axesData[i];
             }
         }
     }
     
-    // 处理负索引并排序
     for (uint32_t i = 0; i < axesNum; i++) {
         if (axes[i] < 0) {
             axes[i] = axes[i] + static_cast<int64_t>(shapeDimNum);
         }
+        
+        std::string rangeErrorMsg = ConcatString("axis ", axes[i], " out of range [", 
+                                                 -static_cast<int64_t>(shapeDimNum), ", ", 
+                                                 static_cast<int64_t>(shapeDimNum), ")");
         OP_CHECK_IF(axes[i] < 0 || axes[i] >= static_cast<int64_t>(shapeDimNum),
-                    OP_LOGE(context->GetNodeName(), 
-                            ConcatString("axis ", axes[i], " out of range [", 
-                                        -static_cast<int64_t>(shapeDimNum), ", ", 
-                                        shapeDimNum, ")").c_str()),
+                    OP_LOGE(context->GetNodeName(), "%s", rangeErrorMsg.c_str()),
                     return ge::GRAPH_FAILED);
     }
     
-    // 去重并排序（与tiling一致）
     std::sort(axes.begin(), axes.end());
     auto last = std::unique(axes.begin(), axes.end());
     axes.erase(last, axes.end());
@@ -117,13 +115,6 @@ static ge::graphStatus ParseAxes(gert::InferShapeContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-/**
- * @brief 计算输出形状（去掉规约轴）
- * @param inShape 输入形状
- * @param axes 规约轴索引（已排序、去重、非负）
- * @param outShape 输出形状
- * @param keepDims 是否保留维度（长度为1）
- */
 static void ComputeOutputShape(const gert::Shape* inShape,
                                const std::vector<int64_t>& axes,
                                gert::Shape* outShape,
@@ -138,7 +129,7 @@ static void ComputeOutputShape(const gert::Shape* inShape,
                             static_cast<int64_t>(i) == axes[axesIdx]);
         if (isReduceAxis) {
             if (keepDims) {
-                outShape->AppendDim(1); // 保留维度，长度为1
+                outShape->AppendDim(1);
             }
             axesIdx++;
         } else {
@@ -151,43 +142,41 @@ static ge::graphStatus InferShape4ReduceLogSum(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "ReduceLogSum InferShape begin");
     
-    // 检查输入x
     auto xShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     
     auto xDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     
-    // 检查数据类型
     auto xDtype = xDesc->GetDataType();
+    
+    std::string dtypeErrorMsg = ConcatString("input x data type must be float16 or float32, got ", 
+                                             static_cast<int>(xDtype));
     OP_CHECK_IF(xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_FLOAT,
-                OP_LOGE(context->GetNodeName(), 
-                        "input x data type must be float16 or float32!"),
+                OP_LOGE(context->GetNodeName(), "%s", dtypeErrorMsg.c_str()),
                 return ge::GRAPH_FAILED);
     
-    // 检查维度限制（与tiling一致）
     uint32_t shapeDimNum = xShape->GetDimNum();
+    
+    std::string dimNumErrorMsg = ConcatString("dim num ", shapeDimNum, 
+                                              " exceeds max ", MAX_DIM_NUM);
     OP_CHECK_IF(shapeDimNum > MAX_DIM_NUM,
-                OP_LOGE(context->GetNodeName(),
-                        ConcatString("dim num ", shapeDimNum, 
-                                    " exceeds max ", MAX_DIM_NUM).c_str()),
+                OP_LOGE(context->GetNodeName(), "%s", dimNumErrorMsg.c_str()),
                 return ge::GRAPH_FAILED);
     
     OP_CHECK_IF(shapeDimNum == 0,
                 OP_LOGE(context->GetNodeName(), "input x cannot be scalar!"),
                 return ge::GRAPH_FAILED);
     
-    // 检查各维度大小
     for (uint32_t i = 0; i < shapeDimNum; i++) {
         int64_t dimSize = xShape->GetDim(i);
+        std::string dimErrorMsg = ConcatString("dim ", i, " size ", dimSize, 
+                                               " must be positive");
         OP_CHECK_IF(dimSize <= 0,
-                    OP_LOGE(context->GetNodeName(),
-                            ConcatString("dim ", i, " size ", dimSize, 
-                                        " must be positive").c_str()),
+                    OP_LOGE(context->GetNodeName(), "%s", dimErrorMsg.c_str()),
                     return ge::GRAPH_FAILED);
     }
     
-    // 解析axes
     uint32_t axesNum = 0;
     std::vector<int64_t> axes;
     ge::graphStatus ret = ParseAxes(context, axesNum, axes, shapeDimNum);
@@ -195,26 +184,22 @@ static ge::graphStatus InferShape4ReduceLogSum(gert::InferShapeContext* context)
                 OP_LOGE(context->GetNodeName(), "ParseAxes failed!"),
                 return ge::GRAPH_FAILED);
     
-    // 获取keepDims属性（默认false）
-    bool keepDims = false;
-    auto keepDimsAttr = context->GetAttrs()->GetAttr("keepdims");
-    if (keepDimsAttr != nullptr) {
-        keepDims = keepDimsAttr->GetBool();
-    }
+    // 修正：使用指针操作符 -> 和 GetAttrPointer 方法
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     
-    // 处理axes为空的情况（全维度规约）
+    const bool* keepDimsPtr = attrs->GetAttrPointer<bool>(0);
+    bool keepDims = (keepDimsPtr != nullptr) ? *keepDimsPtr : false;
+    
+    auto yShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    
     if (axesNum == 0) {
-        // 所有维度都规约
-        auto yShape = context->GetOutputShape(0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-        
         if (keepDims) {
-            // 输出为全1向量
             for (uint32_t i = 0; i < shapeDimNum; i++) {
                 yShape->AppendDim(1);
             }
         } else {
-            // 输出为标量（0维或1维长度为1，根据框架约定）
             yShape->AppendDim(1);
         }
         
@@ -222,17 +207,9 @@ static ge::graphStatus InferShape4ReduceLogSum(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
     
-    // 计算输出形状
-    auto yShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     ComputeOutputShape(xShape, axes, yShape, keepDims);
     
-    OP_LOGD(context->GetNodeName(), 
-            ConcatString("ReduceLogSum InferShape end: input ", 
-                        Ops::Base::ToString(*xShape).c_str(),
-                        " -> output ", 
-                        Ops::Base::ToString(*yShape).c_str()).c_str());
-    
+    OP_LOGD(context->GetNodeName(), "ReduceLogSum InferShape end");
     return ge::GRAPH_SUCCESS;
 }
 
@@ -242,20 +219,18 @@ static ge::graphStatus InferDataType4ReduceLogSum(gert::InferDataTypeContext* co
     
     auto inputDtype = context->GetInputDataType(0);
     
-    // 检查输入数据类型
+    std::string dtypeErrorMsg = ConcatString("input data type must be float16 or float32, got ", 
+                                             static_cast<int>(inputDtype));
     OP_CHECK_IF(inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_FLOAT,
-                OP_LOGE(context->GetNodeName(),
-                        "input data type must be float16 or float32!"),
+                OP_LOGE(context->GetNodeName(), "%s", dtypeErrorMsg.c_str()),
                 return ge::GRAPH_FAILED);
     
-    // 输出类型与输入类型相同
     context->SetOutputDataType(0, inputDtype);
     
     OP_LOGD(context->GetNodeName(), "ReduceLogSum InferDataType end");
     return ge::GRAPH_SUCCESS;
 }
 
-// 注册算子推导函数
 IMPL_OP_INFERSHAPE(ReduceLogSum)
     .InferShape(InferShape4ReduceLogSum)
     .InferDataType(InferDataType4ReduceLogSum);
