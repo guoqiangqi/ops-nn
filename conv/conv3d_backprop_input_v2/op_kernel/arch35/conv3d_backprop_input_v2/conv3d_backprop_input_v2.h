@@ -346,10 +346,11 @@ protected:
     {
         uint64_t mOffsetC;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
+            mOffsetC = mCoreIdx_ * tiling_->singleCoreM;
             // singleCoreM 不一定会对齐wi，当不对齐时，需要计算非整行时输出地址
-            uint64_t curSkipMSize = (mCoreIdx_ * tiling_->singleCoreM / tiling_->wi) *
+            uint64_t curSkipMSize = (mOffsetC / tiling_->wi) *
                 static_cast<uint64_t>(tiling_->wi) * (tiling_->strideH - 1);
-            mOffsetC = mCoreIdx_ * tiling_->singleCoreM + curSkipMSize;
+            mOffsetC += curSkipMSize;
         } else if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             uint64_t curSingleHi = tiling_->singleCoreM / DivCeil(tiling_->wi, tiling_->strideW);
             uint64_t curSingleCoreM = curSingleHi * tiling_->strideH * tiling_->wi;
