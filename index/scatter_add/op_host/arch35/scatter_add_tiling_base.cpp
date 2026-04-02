@@ -55,6 +55,7 @@ constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t THREE = 3;
 constexpr uint32_t TEN = 10;
 constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
+// static constexpr uint64_t SORT_MIN_INDICES = 8;
 static constexpr uint64_t BASE_A_SIZE = 4096;
 static constexpr uint64_t BASE_BLOCK_SIZE = 4096;
 static constexpr uint64_t COL_LIMIT_SIZE = 4096;
@@ -152,15 +153,13 @@ ge::graphStatus ScatterAddTiling::GetPlatformInfo()
     ubSize_ = ubSizePlatForm;
     if (isSimt_) {
         if (isSort_ == 1) {
-            ubSize_ = ubSizePlatForm - DCACHE_SIZE1 - SIMD_RESERVED_SIZE;
+            ubSize_ = ubSizePlatForm - DCACHE_SIZE1;
         } else {
             OP_CHECK_IF((ubSizePlatForm <= DCACHE_SIZE),
                             OP_LOGE(opName, "ub size less than Dcache Size. please check"),
                             return ge::GRAPH_FAILED);
             ubSize_ = ubSizePlatForm - DCACHE_SIZE;
         }
-    } else {
-        ubSize_ = ubSizePlatForm - SIMD_RESERVED_SIZE;
     }
 
     return ge::GRAPH_SUCCESS;
@@ -444,7 +443,6 @@ ge::graphStatus ScatterAddTiling::TilingSimdSupportAtomicAddSortCompute()
         baseCol = normBlockCol_;
     }
     ubFactorCol_ = baseCol;
-    ubSize_ -= SIMD_RESERVED_SIZE;
     uint64_t coreMaxRow = std::max(normBlockRow_, tailBlockRow_);
 
     // ub split for non sort case
@@ -491,7 +489,6 @@ ge::graphStatus ScatterAddTiling::TilingSimdSupportAtomicAddCompute()
 {
     // block split, ensure that ub prioritizes a, block split s * (a/maxBaseCol)
     uint64_t minBaseIndices = 1;
-    ubSize_ -= SIMD_RESERVED_SIZE;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
 
     uint64_t maxBaseCol =       // 计算UB最多能容纳多少个updates, (假设只搬1行且尾轴非常大)  
@@ -726,7 +723,16 @@ ge::graphStatus ScatterAddTiling::TilingSimtSort()
         }
     }
 
-    indicesFactor_ = static_cast<uint64_t>(start);
+    // indicesFactor_ = static_cast<uint64_t>(start);
+    // normBlockIndices_ = std::max(SORT_MIN_INDICES, Ops::Base::CeilDiv(indicesNum_, totalCoreNum_));
+    // indicesFactor_ = std::min(normBlockIndices_, indicesFactor_);
+    // usedCoreNum_ = Ops::Base::CeilDiv(indicesNum_, normBlockIndices_);
+    // uint64_t tailBlockIndices = indicesNum_ - (usedCoreNum_ - 1) * normBlockIndices_;
+    // normBlockLoop_ = Ops::Base::CeilDiv(normBlockIndices_, indicesFactor_);
+    // tailBlockLoop_ = Ops::Base::CeilDiv(tailBlockIndices, indicesFactor_);
+    // normBlockTail_ = normBlockIndices_ - (normBlockLoop_ - 1) * indicesFactor_;
+    // tailBlockTail_ = tailBlockIndices - (tailBlockLoop_ - 1) * indicesFactor_;
+
     uint64_t totalLoop = Ops::Base::CeilDiv(static_cast<uint64_t>(indicesNum_), indicesFactor_);
     // 按照UB总循环次数分核
     normBlockLoop_ = Ops::Base::CeilDiv(totalLoop, totalCoreNum_);
@@ -741,7 +747,25 @@ ge::graphStatus ScatterAddTiling::TilingSimtSort()
         tailBlockLoop_ = totalLoop - normBlockLoop_ * (usedCoreNum_ - 1);
         tailBlockTail_ = indicesNum_ - indicesFactor_ * normBlockLoop_ * (usedCoreNum_ - 1) - indicesFactor_ * (tailBlockLoop_ - 1);
     }
-    normBlockIndices_ = indicesFactor_ * normBlockLoop_;
+
+    // uint64_t usedCoreNumTmp = usedCoreNum_;
+    // uint64_t indicesFactorTmp = indicesFactor_;
+    // while(usedCoreNumTmp < totalCoreNum_ && indicesFactorTmp > 8) {
+    //     indicesFactorTmp -= 1;
+    //     uint64_t totalLoopTmp = Ops::Base::CeilDiv(static_cast<uint64_t>(indicesNum_), indicesFactorTmp);
+    //     uint64_t normBlockLoopTmp = Ops::Base::CeilDiv(totalLoopTmp, totalCoreNum_);
+    //     usedCoreNumTmp = Ops::Base::CeilDiv(totalLoopTmp, normBlockLoop_);
+    //     if (usedCoreNumTmp <= usedCoreNum_ || usedCoreNumTmp > totalCoreNum_ || normBlockLoopTmp > normBlockLoop_) {
+    //         continue;
+    //     }
+    //     indicesFactor_ = indicesFactorTmp;
+    //     totalLoop = totalLoopTmp;
+    //     normBlockLoop_ = normBlockLoopTmp;
+    //     usedCoreNum_ = usedCoreNumTmp;
+    //     tailBlockLoop_ = totalLoop - normBlockLoop_ * (usedCoreNum_ - 1);
+    //     tailBlockTail_ = indicesNum_ - indicesFactor_ * normBlockLoop_ * (usedCoreNum_ - 1) - indicesFactor_ * (tailBlockLoop_ - 1);
+    // }
+    // normBlockIndices_ = indicesFactor_ * normBlockLoop_;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -783,6 +807,7 @@ void ScatterAddTiling::SetTilingData()
     tilingData_.set_indicesFactor(indicesFactor_);
     tilingData_.set_normBlockLoop(normBlockLoop_);
     tilingData_.set_tailBlockLoop(tailBlockLoop_);
+    // tilingData_.set_normBlockTail(normBlockTail_);
     tilingData_.set_tailBlockTail(tailBlockTail_);
     tilingData_.set_sortCoreNum(usedCoreNum_);
     tilingData_.set_rowTileNum(rowTileNum_);
@@ -988,6 +1013,7 @@ void ScatterAddTiling::DumpTilingInfo()
     info << "indicesFactor:" << tilingData_.get_indicesFactor() << std::endl;
     info << "normBlockLoop:" << tilingData_.get_normBlockLoop() << std::endl;
     info << "tailBlockLoop:" << tilingData_.get_tailBlockLoop() << std::endl;
+    // info << "normBlockTail:" << tilingData_.get_normBlockTail() << std::endl;
     info << "tailBlockTail:" << tilingData_.get_tailBlockTail() << std::endl;
     info << "sortCoreNum:" << tilingData_.get_sortCoreNum() << std::endl;
     info << "rowTileNum:" << tilingData_.get_rowTileNum() << std::endl;
