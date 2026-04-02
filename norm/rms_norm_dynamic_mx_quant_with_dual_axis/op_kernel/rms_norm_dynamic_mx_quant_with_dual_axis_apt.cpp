@@ -23,8 +23,8 @@ using namespace RmsNormDynamicMxQuantWithDualAxis;
 #define TILING_KEY_FP4_R_FULL_LOAD 101
 
 extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant_with_dual_axis(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta,
-    GM_ADDR y, GM_ADDR x, GM_ADDR mxscale, GM_ADDR rstd,
+    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta,
+    GM_ADDR y1, GM_ADDR mxscale1, GM_ADDR y2, GM_ADDR mxscale2, GM_ADDR rstd,
     GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
@@ -41,13 +41,8 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant_with_dual_axis(
 
     if (TILING_KEY_IS(TILING_KEY_FP8_R_FULL_LOAD)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantWithDualAxisTilingData, tilingDataIn, tiling);
-        RmsNormDynamicMxQuantWithDualAxisFP8RFullLoad<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP4_R_FULL_LOAD)) {
-        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantWithDualAxisTilingData, tilingDataIn, tiling);
-        RmsNormDynamicMxQuantWithDualAxisFP4RFullLoad<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
+        RmsNormDynamicMxQuantWithDualAxisFP8RFullLoad<DTYPE_X, DTYPE_GAMMA, DTYPE_Y1> op(&pipe);
+        op.Init(x, gamma, beta, y1, mxscale1, y2, mxscale2, rstd, &tilingDataIn);
         op.Process();
     }
 
