@@ -8,9 +8,8 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品 </term>                             |    ×    |
+| <term>Atlas 推理系列产品</term>                             |    ×    |
 | <term>Atlas 训练系列产品</term>                              |    ×    |
-
 
 ## 功能说明
 
@@ -49,7 +48,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
     const aclrtStream  stream)
 ```
 
-## aclnnTransposeBatchMatMulGetWorkSpaceSize
+## aclnnTransposeBatchMatMulGetWorkspaceSize
 
 - **参数说明：**
 
@@ -73,7 +72,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <th>数据格式</th>
         <th>维度(shape)</th>
         <th>非连续Tensor</th>
-      <tr>
+      </tr>
     </thead>
     <tbody>
       <tr>
@@ -300,7 +299,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnTransposeBatchMatMulGetWorkSpaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnTransposeBatchMatMulGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -454,7 +453,7 @@ int main() {
   std::vector<uint16_t> x2HostData(GetShapeSize(x2Shape),0x3C00);
   std::vector<uint16_t> outHostData(GetShapeSize(outShape),0);
   int8_t cubeMathType = 1;
-  int8_t batchSplitFactor = 1;
+  int32_t batchSplitFactor = 1;
 
   // 创建x1 aclTensor
   ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT16, &x1);
@@ -511,6 +510,7 @@ int main() {
 
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(x1DeviceAddr);
+  aclrtFree(x2DeviceAddr);
   aclrtFree(outDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

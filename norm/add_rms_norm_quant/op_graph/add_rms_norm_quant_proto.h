@@ -20,11 +20,11 @@
 namespace ge {
 /**
 * @brief AddRmsNormQuant operator interface implementation.
-* Calculating input: x1, x2, gamma, scales1, scales2, zero_points1, zero_points2 \n
+* Calculating input: x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, beta \n
 * Calculating process: \n
 *  x = x1 + x2 \n
 *  rstd = np.rsqrt(np.mean(np.power(x, 2), reduce_axis, keepdims=True) + epsilon)) \n
-*  rmsnorm_out = x * rstd * gamma \n
+*  rmsnorm_out = x * rstd * gamma + beta \n
 *  if div_mode is true: \n
 *    y1 = round(rmsnorm_out / scales1 + zero_points1) \n
 *    y2 = round(rmsnorm_out / scales2 + zero_points2) \n
