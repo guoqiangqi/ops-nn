@@ -212,7 +212,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   <tr>
   <td>output（aclTensor*）</td>
   <td>输出</td>
-  <td>公式中的 out，表示卷积输出。</td>
+  <td>公式中的 output，表示卷积输出。</td>
   <td><ul><li>其 shape 满足卷积的推导规则。</li><li>不支持空 Tensor 输出。</li><li>通道数等于 weight 原shape第一维，其他维度≥0。</li></ul></td>
   <td>BFLOAT16、FLOAT16</td>
   <td>NCDHW</td>
