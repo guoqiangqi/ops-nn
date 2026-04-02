@@ -276,9 +276,9 @@ private:
 
             // --- Y = x * rstd * gamma + beta ---
             if (betaFlag_ == 1) {
-                CalculateY<true>(xLocal1, yLocal[yy * normRows * numColAlign_], rstdLocal, normRows);
+                CalculateY<true>(xLocal1, yLocal, rstdLocal, normRows, yy * normRows * numColAlign_);
             } else {
-                CalculateY<false>(xLocal1, yLocal[yy * normRows * numColAlign_], rstdLocal, normRows);
+                CalculateY<false>(xLocal1, yLocal, rstdLocal, normRows, yy * normRows * numColAlign_);
             }
             outQueueRstd.FreeTensor(rstdLocal);
         }
@@ -414,7 +414,7 @@ private:
     }
 
     template <bool hasBeta>
-    __aicore__ inline void CalculateY(LocalTensor<T_X>& xFp32Local, LocalTensor<T_X>& yLocal, LocalTensor<float>& rstdLocal, uint32_t curRows)
+    __aicore__ inline void CalculateY(LocalTensor<T_X>& xFp32Local, LocalTensor<T_X>& yLocal, LocalTensor<float>& rstdLocal, uint32_t curRows, uint32_t yuboffset)
     {
         uint32_t numColAlign = static_cast<uint32_t>(numColAlign_);
         uint32_t numCol = static_cast<uint32_t>(numCol_);
@@ -455,8 +455,8 @@ private:
                         AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                         AscendC::MicroAPI::Add(mul2UnrollReg, mul2UnrollReg, betaReg, regCurLoop);
                     }
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset1);
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2);
+                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset1 + yuboffset);
+                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2 + yuboffset);
                 }
             }
             for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
@@ -473,7 +473,7 @@ private:
                         LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
                         AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                     }
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);
+                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset + yuboffset);
                 }
             }
         }
