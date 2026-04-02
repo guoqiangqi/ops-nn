@@ -44,7 +44,7 @@ int64_t RmsNormDynamicMxQuantRecomputeTiling::GetCacheId(int64_t idx) const
 // ============================================================
 bool RmsNormDynamicMxQuantRecomputeTiling::IsCapable()
 {
-    return numN_ >= baseN_;
+    return true;//numN_ >= baseN_;
 }
 
 // ============================================================
@@ -106,17 +106,18 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
         int64_t cacheId = GetCacheId(powerSplit - 1);
         int64_t cacheBufSize = Ops::Base::CeilAlign(static_cast<int64_t>((cacheId + 1) * ubBlockSize_), ubBlockSize_);
         // x 相关 buf（二分阶段，单行）
-        int64_t xBufSize = DOUBLE_BUFFER * bn * FP16_BYTES; // xInBuf (double buffer)
+        // xInQueue_ 和 xFoldInQueue_ 各一个双 buffer，x 仅支持 bf16/fp16，均占 FP16_BYTES
+        int64_t xBufSize = CONST_TWO * DOUBLE_BUFFER * Ops::Base::CeilAlign(bn * FP16_BYTES, ubBlockSize_);
         int64_t xFp32TmpBufSize = Ops::Base::CeilAlign(bn * FP32_BYTES, ubBlockSize_);
-        // norm 中间结果 buf（pad0 后 nMxblockAligned）
-        int64_t normOutBufSize = Ops::Base::CeilAlign(nMxblockAligned * FP16_BYTES, ubBlockSize_);
-        // mx quant scale buf
+        // norm 中间结果 buf（N 分块 baseN 个元素）
+        int64_t normOutBufSize = Ops::Base::CeilAlign(bn * FP16_BYTES, ubBlockSize_);
+        // mx quant scale buf（x 仅支持 bf16/fp16，均占 FP16_BYTES）
         int64_t scaleBufSize =
             Ops::Base::CeilAlign(static_cast<int64_t>(nMxblockNumAlignedTwo * FP16_BYTES), ubBlockSize_);
         int64_t maxExpBufSize = scaleBufSize;
         int64_t mxScaleBufSize = Ops::Base::CeilAlign(nMxblockNumAlignedTwo, ubBlockSize_);
-        // y out buf
-        int64_t yOutBufSize = DOUBLE_BUFFER * GetYOutBufSize(nMxblockAligned);
+        // y out buf（fp4 时按 baseN/2 计算）
+        int64_t yOutBufSize = DOUBLE_BUFFER * GetYOutBufSize(bn);
         // scale out double buffer
         int64_t scaleOutBufSize = DOUBLE_BUFFER * Ops::Base::CeilAlign(
             static_cast<int64_t>(nMxblockNumAlignedTwo * FP16_BYTES), ubBlockSize_);
