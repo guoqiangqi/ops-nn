@@ -17,19 +17,29 @@
 
 - 计算公式：
 
-$lr = learning\_rate \times \frac{\sqrt{1 - beta2\_power}}{1 - beta1\_power}$
+  $$
+  lr = learning\_rate \times \frac{\sqrt{1 - beta2\_power}}{1 - beta1\_power}
+  $$
 
-$m = m + (1 - beta1) \times (grad - m)$
+  $$
+  m = m + (1 - beta1) \times (grad - m)
+  $$
 
-$v = v + (1 - beta2) \times (grad \times grad - v)$
+  $$
+  v = v + (1 - beta2) \times (grad \times grad - v)
+  $$
 
-若 use_nesterov = True:
+  - 若 use_nesterov = True:
 
-$var = var - lr \times \frac{m \times beta1 + (1 - beta1) \times grad}{\epsilon + \sqrt{v}}$
+    $$
+    var = var - lr \times \frac{m \times beta1 + (1 - beta1) \times grad}{\epsilon + \sqrt{v}}
+    $$
 
-若 use_nesterov = False:
+  - 若 use_nesterov = False:
 
-$var = var - lr \times \frac{m}{\epsilon + \sqrt{v}}$
+    $$
+    var = var - lr \times \frac{m}{\epsilon + \sqrt{v}}
+    $$
 
 ## 参数说明
 

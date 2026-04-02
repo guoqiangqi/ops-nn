@@ -17,21 +17,33 @@
 
 - 计算公式：
 
-$accum\_new = accum + grad \times grad$
+  $$
+  accum\_new = accum + grad \times grad
+  $$
 
-$linear = linear + grad - \frac{accum\_new^{-lr\_power} - accum^{-lr\_power}}{lr} \times var$
+  $$
+  linear = linear + grad - \frac{accum\_new^{-lr\_power} - accum^{-lr\_power}}{lr} \times var
+  $$
 
-$quadratic = \frac{accum\_new^{-lr\_power}}{lr} + 2 \times l2$
+  $$
+  quadratic = \frac{accum\_new^{-lr\_power}}{lr} + 2 \times l2
+  $$
 
-若 $|linear| > l1$:
+  - 若 $|linear| > l1$:
 
-$var = \frac{sign(linear) \times l1 - linear}{quadratic}$
+    $$
+    var = \frac{sign(linear) \times l1 - linear}{quadratic}
+    $$
 
-否则:
+  - 否则:
 
-$var = 0.0$
+    $$
+    var = 0.0
+    $$
 
-$accum = accum\_new$
+  $$
+  accum = accum\_new
+  $$
 
 ## 参数说明
 
