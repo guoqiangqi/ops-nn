@@ -23,7 +23,7 @@ using namespace fusion;
 
 Status ConvFusionBasePass::Run(GraphPtr &graph, CustomPassContext &pass_context)
 {
-    std::string fusionName = "ConvFusionBasePass";
+    std::string fusionName = pass_context.GetPassName().GetString();
     OP_LOGD(fusionName, "Begin to do %s.", fusionName.c_str());
 
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::CheckSocSupport(GetSocSupportList(), npuArch),

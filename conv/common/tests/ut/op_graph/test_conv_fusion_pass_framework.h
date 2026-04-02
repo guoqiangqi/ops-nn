@@ -64,12 +64,19 @@ struct TensorInfo {
 // SOC配置
 // ============================================================================
 
+std::string GetCurPath() {
+    ge::char_t current_path[PATH_MAX] = {'\0'};
+    getcwd(current_path, PATH_MAX);
+    std::string cur_path = current_path;
+    return cur_path;
+}}
+
 struct SocConfig {
     SocConfig() = default;
     SocConfig(const std::string& shortSoc, const std::string& soc) : shortSocVersion(shortSoc), socVersion(soc) {}
 
     static SocConfig Ascend950() { return SocConfig("Ascend950", "Ascend950PR_9589"); }
-    static SocConfig MC62CM12A() { return SocConfig("MC62CM12A", "Ascend950PR_9589"); }
+    static SocConfig MC62CM12A() { return SocConfig("MC62CM12A", "MC62CM12AA"); }
 
     void Apply() const {
         PlatformInfo platformInfo;
@@ -81,6 +88,11 @@ struct SocConfig {
 
         PlatformInfoManager::Instance().InitializePlatformInfo();
         PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion(socVersion);
+    }
+
+    if (socVersion == "MC62CM12AA") {
+        string realPath = GetCurPath() + "/../../../../conv/common/tests/ut/op_graph";
+        fe::PlatformInfoManager::Instance().LoadConfigFile(realPath);
     }
 
     std::string shortSocVersion = "Ascend950";
