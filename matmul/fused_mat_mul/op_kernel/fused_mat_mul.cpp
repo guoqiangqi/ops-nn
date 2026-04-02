@@ -15,11 +15,6 @@
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102)
 
-#include "./arch35/fused_mat_mul_tilingkey.h"                                    // 共有,tilingKey模板参数
-#include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"                            // 共有,tilingData定义
-#include "../batch_mat_mul_v3/arch35/batch_mat_mul_v3_iterbatch_basicapi_cmct.h" // 共有,低阶API实现,BMM,iterbatch模板
-#include "../mat_mul_v3/arch35/mat_mul_pingpong_basic_cmct.h"                    // 共有,低阶API实现,MM/BMM,aswt模板
-
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #include "./arch35/fused_mat_mul_tiling_data.h"                   // 3510独有,FusedMatMulTilingData的定义
 #include "cmct/kernel/kernel_matmul_mix.h"                        // 3510独有,KernelMatmulMix类
@@ -34,6 +29,11 @@
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 #include "../batch_mat_mul_v3/arch35/batch_mat_mul_v3_asw_kernel_advanced.h" // 5102独有,高阶API实现,BMM,aswt模板
 #endif
+
+#include "./arch35/fused_mat_mul_tilingkey.h"                                    // 共有,tilingKey模板参数
+#include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"                            // 共有,tilingData定义
+#include "../batch_mat_mul_v3/arch35/batch_mat_mul_v3_iterbatch_basicapi_cmct.h" // 共有,低阶API实现,BMM,iterbatch模板
+#include "../mat_mul_v3/arch35/mat_mul_pingpong_basic_cmct.h"                    // 共有,低阶API实现,MM/BMM,aswt模板
 
 using namespace Cmct;
 using namespace Gemm;
@@ -198,10 +198,10 @@ __global__ __aicore__ void fused_mat_mul(
     constexpr bool aTran = (TRANS_MODEL == 1 || TRANS_MODEL == 3);
     constexpr bool bTran = (TRANS_MODEL == 2 || TRANS_MODEL == 3);
 
-    REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
     using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
     using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
     if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
         if constexpr (OPTYPE == F_OPTYPE_NONE) { // opType=empty
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
@@ -455,39 +455,39 @@ __global__ __aicore__ void fused_mat_mul(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
     if constexpr (OPTYPE == F_OPTYPE_RELU) {
         if constexpr (
-            BATCH_API_LEVEL == MAT_MUL_HIGH_LEVEL && BMODEL == MAT_MUL_BASIC &&
-            BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
+            API_LEVEL == MAT_MUL_HIGH_LEVEL && MODEL == MAT_MUL_BASIC &&
+            FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
             BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
             BMMV3_IMPL_CLASS_COMMON_TRNAS(
                 aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswKernel, BatchMatMulV3Advanced::BatchMatMulAswBlock,
                 MM_CFG_NO_PRELOAD_RELU);
         } else if constexpr (
-            BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_BASIC &&
-            BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
+            API_LEVEL == MAT_MUL_BASIC_LEVEL && MODEL == MAT_MUL_BASIC &&
+            FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
             BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
             GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
             MatmulV3Advanced::MatMulActKernel<
                 DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, MAT_MUL_NO_FULL_LOAD,
                 OP_TYPE_RELU>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
         } else if constexpr (
-            BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_BASIC &&
-            BATCH_FULL_LOAD == MAT_MUL_A_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
+            API_LEVEL == MAT_MUL_BASIC_LEVEL && MODEL == MAT_MUL_BASIC &&
+            FULL_LOAD == MAT_MUL_A_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
             BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
             GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
             MatmulV3Advanced::MatMulActKernel<
                 DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, A_FULL_LOAD_MODE,
                 OP_TYPE_RELU>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
         } else if constexpr (
-            BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_BASIC &&
-            BATCH_FULL_LOAD == MAT_MUL_B_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
+            API_LEVEL == MAT_MUL_BASIC_LEVEL && MODEL == MAT_MUL_BASIC &&
+            FULL_LOAD == MAT_MUL_B_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
             BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
             GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
             MatmulV3Advanced::MatMulActKernel<
                 DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE,
                 OP_TYPE_RELU>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
         } else if constexpr (
-            BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_BASIC &&
-            BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
+            API_LEVEL == MAT_MUL_BASIC_LEVEL && MODEL == MAT_MUL_BASIC &&
+            FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
             BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
             GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
             BatchMatMulActIterBatchKernel<
