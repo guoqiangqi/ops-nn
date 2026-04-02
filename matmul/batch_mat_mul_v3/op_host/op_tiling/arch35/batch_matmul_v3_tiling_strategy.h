@@ -29,11 +29,11 @@ namespace strategy {
 constexpr int32_t BATCH_MATMUL_INPUT_K_EQUAL_ZERO = 0;
 constexpr int32_t BATCH_MATMUL_TO_MUL = 1;
 constexpr int32_t MERGE_BATCH_BASICAPI = 2;
-constexpr int32_t ITER_BATCH_BASICAPI = 3;
+constexpr int32_t ITER_BATCH_BASICAPI = 3 + 100;
 constexpr int32_t ITER_BATCH = 4;
-constexpr int32_t AL1_FULL_LOAD_BASIC = 5;
-constexpr int32_t BL1_FULL_LOAD_BASIC = 6;
-constexpr int32_t ASW_BASIC = 7;
+constexpr int32_t AL1_FULL_LOAD_BASIC = 5 + 100;
+constexpr int32_t BL1_FULL_LOAD_BASIC = 6 + 100;
+constexpr int32_t ASW_BASIC = 7 + 100;
 constexpr int32_t BASE = 999;
 
 const static std::map<NpuArch, std::vector<int32_t>> BatchMatMulV3PrioritiesMap = {
