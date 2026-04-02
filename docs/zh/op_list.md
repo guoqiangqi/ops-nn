@@ -1,7 +1,9 @@
 # 算子列表
 
 > 说明：
+>
 > - **算子目录**：目录名为算子名小写下划线形式，每个目录承载该算子所有交付件，包括代码实现、examples、文档等，目录介绍参见[项目目录](./install/dir_structure.md)。
+>
 > - **算子执行硬件单元**：大部分算子运行在AI Core，少部分算子运行在AI CPU。默认情况下，项目中提到的算子一般指AI Core算子。关于AI Core和AI CPU详细介绍参见[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中“概念原理和术语 > 硬件架构与数据处理原理”。
 > - **算子接口列表**：为方便调用算子，CANN提供一套C API执行算子，一般以aclnn为前缀，全量接口参见[aclnn列表](op_api_list.md)。
 
@@ -77,12 +79,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/erfinv/README.md">erfinv</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>高斯误差函数erf的反函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -337,12 +339,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/mish/README.md">mish</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>一个自正则化的非单调神经网络激活函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -356,13 +358,13 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu/README.md">prelu</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu/README.md">p_relu</a></td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>一种激活函数，当Tensor中value大于0，取该value，小于0时取权重与value的乘积。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1526,6 +1528,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/inplace_index_fill/README.md">inplace_index_fill</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>在输入Tensor的指定维度dim，根据index填写特定的数value。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/inplace_scatter_add/README.md">inplace_scatter_add</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2225,15 +2237,15 @@
     <td>AdaLayerNorm算子将LayerNorm和下游的Add、Mul融合起来，通过自适应参数scale和shift来调整归一化过程。</td>
   </tr>
   <tr>
- 	  <td>norm</td>
- 	  <td><a href="../../norm/ada_layer_norm_grad/README.md">ada_layer_norm_grad</a></td>
- 	  <td>✓</td>
- 	  <td>✓</td>
- 	  <td>✓</td>
- 	  <td>✓</td>
- 	  <td>AI Core</td>
- 	  <td>AdaLayerNormV2的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。</td>
- 	</tr>
+    <td>norm</td>
+    <td><a href="../../norm/ada_layer_norm_grad/README.md">ada_layer_norm_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>AdaLayerNormV2的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。</td>
+  </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/ada_layer_norm_quant/README.md">ada_layer_norm_quant</a></td>
