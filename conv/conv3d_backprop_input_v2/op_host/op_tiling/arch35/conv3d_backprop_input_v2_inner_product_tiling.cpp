@@ -584,7 +584,7 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
                         Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(l0Params.baseM)) *
                         Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
     if (runInfo_.kernel_h == 3 && runInfo_.kernel_w == 3 && 
-        l0Params.baseM == BASIC_BLOCK_SIZE_512 && l0Params.baseK <= 16 && totalCnt >= 280) {
+        l0Params.baseM == BASIC_BLOCK_SIZE_512 && l0Params.baseK <= 16 && totalCnt >= 280 && totalCnt <= 1400) {
         l0Params.baseM = BASIC_BLOCK_SIZE_256;
         OP_LOGD(opName_, "Special adjust triggered: totalCnt=%lu, baseM changed from 512 to 256, baseK=%u, kernel_h=%d, kernel_w=%d",
                 totalCnt, l0Params.baseK, runInfo_.kernel_h, runInfo_.kernel_w);

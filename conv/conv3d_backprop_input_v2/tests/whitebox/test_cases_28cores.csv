@@ -1,0 +1,15 @@
+用例ID,用例描述,测试分组,数据类型,数据格式,Filter格式,Batch,Dx_D,Dx_H,Dx_W,Dx_Cin,Kernel_D,Kernel_H,Kernel_W,Dy_Cout,Stride_D,Stride_H,Stride_W,Dilation_D,Dilation_H,Dilation_W,
+Pad_Front,Pad_Back,Pad_Top,Pad_Bottom,Pad_Left,Pad_Right,Groups,预期触发调整,预期最终baseM,测试目的
+case_001,触发 baseM 调整：3x3 kernel totalCnt=300,special_baseM_adjustment,float16,NCDHW,NCDHW,1,1,28,28,16,1,3,3,32,1,1,1,1,1,1,0,0,0,0,0,0,1,True,256,验证特殊调整逻辑正常触发
+case_002,触发 baseM 调整：3x3 kernel totalCnt=600,special_baseM_adjustment,bfloat16,NCDHW,NCDHW,2,1,32,32,32,1,3,3,16,1,1,1,1,1,1,0,0,0,0,0,0,1,True,256,验证不同batch和shape下调整逻辑
+正常触发
+case_003,边界测试：totalCnt=280（下界）,special_baseM_adjustment,float16,NCDHW,NCDHW,1,1,28,28,16,1,3,3,64,1,1,1,1,1,1,0,0,0,0,0,0,1,True,256,验证totalCnt下界值280时调整逻辑正常触发
+case_004,边界测试：totalCnt=1400（上界）,special_baseM_adjustment,bfloat16,NCDHW,NCDHW,2,1,56,56,16,1,3,3,32,1,1,1,1,1,1,0,0,0,0,0,0,1,True,256,验证totalCnt上界值1400时调整逻辑正常触发
+case_005,不触发调整：totalCnt=279（低于下界）,special_baseM_adjustment,float16,NCDHW,NCDHW,1,1,16,16,16,1,3,3,16,1,1,1,1,1,1,0,0,0,0,0,0,1,False,512,验证totalCnt低于下界时不触发调整
+case_006,不触发调整：totalCnt=1401（高于上界）,special_baseM_adjustment,bfloat16,NCDHW,NCDHW,4,1,64,64,32,1,3,3,64,1,1,1,1,1,1,0,0,0,0,0,0,1,False,512,验证totalCnt高于上界时不触发调整
+case_007,不触发调整：kernel_h=5 kernel_w=5（非3x3）,special_baseM_adjustment,float16,NCDHW,NCDHW,1,1,28,28,16,1,5,5,32,1,1,1,1,1,1,0,0,0,0,0,0,1,False,512,验证非3x3 kernel时不触发调整
+case_008,28核场景：未开满核（totalCnt<28）,special_baseM_adjustment,float16,NCDHW,NCDHW,1,1,16,16,16,1,3,3,16,1,1,1,1,1,1,0,0,0,0,0,0,1,False,512,验证28核未开满核场景
+case_009,28核场景：开满核无尾核（totalCnt=28）,special_baseM_adjustment,bfloat16,NCDHW,NCDHW,2,1,28,28,16,1,3,3,16,1,1,1,1,1,1,0,0,0,0,0,0,1,False,512,验证28核开满核无尾核场景
+case_010,28核场景：开满核有尾核（totalCnt=29）,special_baseM_adjustment,float16,NCDHW,NCDHW,2,1,32,32,16,1,3,3,16,1,1,1,1,1,1,0,0,0,0,0,0,1,False,512,验证28核开满核有尾核场景
+case_011,常规测试：1x1 kernel,normal_inner_product,float16,NCDHW,NCDHW,1,1,32,32,32,1,1,1,32,1,1,1,1,1,1,0,0,0,0,0,0,1,N/A,N/A,验证常规1x1 kernel场景正常执行
+case_012,常规测试：5x5 kernel,normal_inner_product,bfloat16,NDHWC,NDHWC,2,2,64,64,64,1,5,5,64,1,2,2,1,1,1,0,0,1,1,1,1,1,N/A,N/A,验证常规5x5 kernel和NDHWC格式正常执行
