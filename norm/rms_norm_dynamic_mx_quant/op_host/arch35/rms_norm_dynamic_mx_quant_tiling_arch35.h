@@ -143,6 +143,9 @@ END_TILING_DATA_DEF;
 
 // ============== Register TilingData ==============
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTilingData);
+//REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_1000, RmsNormDynamicMxQuantFullLoadTilingData);
+//REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadTilingData);
+
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_20000, RmsNormDynamicMxQuantRecomputeTilingData);
 
 // ============== CompileInfo ==============
