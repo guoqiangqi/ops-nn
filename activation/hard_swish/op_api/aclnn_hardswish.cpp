@@ -40,8 +40,9 @@ static const std::initializer_list<op::DataType> DTYPE_CAST_LIST = {op::DataType
 
 static inline bool CheckSocVersionGe910B(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    return (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+           GetCurrentPlatformInfo().IsRegbase();
 }
 
 static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
@@ -111,8 +112,9 @@ aclnnStatus aclnnHardswishGetWorkspaceSize(
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto selfCast = selfContiguous;
-    if (!(GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-          GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) &&
+    if (!((GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+          GetCurrentPlatformInfo().IsRegbase()) &&
         CheckType(selfContiguous->GetDataType(), DTYPE_CAST_LIST)) {
         auto castDtype = op::DataType::DT_FLOAT16;
         // 调用cast转换float16等类型

@@ -1,0 +1,18 @@
+summary:
+  level: L1
+  strategy: pairwise_coverage
+  total_discrete_factors: 4
+  total_pairwise_combinations: 198
+  covered_pairwise_combinations: 120
+  coverage_rate: 60.61%
+  total_case_count: 500
+  note: "Coverage rate reflects discrete factor pairwise combinations only. Continuous factors (value_range) and derived factors (shape) are excluded from pairwise analysis. The 500 cases provide broad sampling across the full factor space."
+details:
+  discrete_factors:
+    - self.dtype: [float16, float32, bfloat16]
+    - self.dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    - out.dtype: [float16, float32, bfloat16]
+    - out.dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  excluded_factors:
+    fixed_value: [self.exist, self.format, out.exist, out.format]
+    continuous_or_derived: [self.value_range]
