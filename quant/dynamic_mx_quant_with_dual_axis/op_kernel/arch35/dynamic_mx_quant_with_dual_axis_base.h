@@ -60,6 +60,25 @@ constexpr uint32_t FP8_E4M3_MAX = 0x3b124925; // 1/448的float32表示 448是E4M
 constexpr uint16_t EXP_MASK_BF16 = 0x7f80;    // 0111 1111 1000 0000
 constexpr uint16_t EXP_MASK_FP16 = 0x7c00;    // 0111 1100 0000 0000
 
+// CuBALS Scale算法相关常量 (scaleAlg=1, FP8专用)
+constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;          // 取绝对值掩码，清除符号位
+constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;          // FP32尾数掩码 (23位尾数)
+constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00;    // FP32指数偏移(CuBALS)，左移7位后为BF16的指数偏移
+constexpr uint32_t MAX_EXP_FOR_FP8_IN_FP32 = 0x000000ff; // FP8 NAN在E8M0中的表示 (0xFF)
+constexpr uint32_t NAN_CUSTOMIZATION_PACK = 0x00007f81;   // NAN的BF16打包表示 (uint32存储)
+constexpr uint32_t NUMBER_ZERO_U32 = 0x00000000;          // uint32零常量
+constexpr uint32_t NUMBER_TWO_FIVE_FOUR = 0x000000fe;     // 254，FP32指数上界
+constexpr uint32_t NUMBER_HALF_U32 = 0x00400000;          // FP32尾数的一半 (2^22)
+
+// DynamicDtypeRange Scale算法相关常量 (scaleAlg=2, FP4_E2M1专用)
+constexpr uint16_t ADD_VALUE_FOR_BF16_MAN1 = 0x003f;     // dstTypeMax=0.0/6.0时BF16尾数进位值
+constexpr uint16_t ADD_VALUE_FOR_BF16_MAN2 = 0x001f;     // dstTypeMax=7.0时BF16尾数进位值
+constexpr uint16_t SUB_NUM_FOR_SCALE_6 = 0x00c1;         // dstTypeMax=0.0/6.0时-2轴减法常量 (FP4_E2M1_BF16_MAX_EXP - addValueBit)
+constexpr uint16_t SUB_NUM_FOR_SCALE_7 = 0x00e1;         // dstTypeMax=7.0时-2轴减法常量
+constexpr float DIGIT_ZERO_FLOAT = 0.0f;
+constexpr float DIGIT_SIX_FLOAT = 6.0f;
+constexpr float DIGIT_SEVEN_FLOAT = 7.0f;
+
 template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 class DynamicMxQuantWithDualAxisBase {
 public:
@@ -79,6 +98,20 @@ private:
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockCount, int64_t dataLen, int64_t dimNeg1IsOdd);
     __aicore__ inline void ComputeAll(int64_t blockCount, int64_t dataLen);
     __aicore__ inline void ComputeScaleOcp(
+        uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
+        __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+        __ubuf__ uint16_t* mxScale2ReciprocalAddr);
+    __aicore__ inline void ComputeScaleCublas(
+        uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
+        __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+        __ubuf__ uint16_t* mxScale2ReciprocalAddr);
+    // DynamicDtypeRange Default: dstTypeMax=0.0/6.0/7.0, 指数域addValueBit进位法 (scaleAlg=2)
+    __aicore__ inline void ComputeScaleDynamicDefault(
+        uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
+        __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+        __ubuf__ uint16_t* mxScale2ReciprocalAddr);
+    // DynamicDtypeRange Custom: 自定义dstTypeMax, FP32精度invDstTypeMax乘法法 (scaleAlg=2)
+    __aicore__ inline void ComputeScaleDynamicCustom(
         uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
         __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
         __ubuf__ uint16_t* mxScale2ReciprocalAddr);
@@ -109,6 +142,10 @@ protected:
     static constexpr MicroAPI::CastTrait castTraitHalf2BF16 = {
         MicroAPI::RegLayout::UNKNOWN, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_TRUNC};
+    // DynamicDtypeRange需要CAST_RINT (四舍五入)，与OCP的CAST_TRUNC (截断) 不同
+    static constexpr MicroAPI::CastTrait castTraitHalf2BF16Rint = {
+        MicroAPI::RegLayout::UNKNOWN, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
     static constexpr MicroAPI::CastTrait castTraitBF16toFp4 = {
         MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
     static constexpr MicroAPI::CastTrait castTraitFp32toBF16 = {
@@ -152,6 +189,11 @@ private:
     uint32_t invDtypeMax_ = 0;
     uint16_t dtypeYMaxExp_ = 0;
     uint16_t fp4SpecialValue_ = 0;
+    // DynamicDtypeRange参数 (scaleAlg=2)
+    float dstTypeMax_ = 0.0f;
+    float invDstTypeMax_ = 0.0f;
+    uint16_t addValueBit_ = 0;
+    uint16_t subNumForScale_ = 0;
     int64_t blockSize_ = 0;
     // runtime varible
     int64_t mxScale1BufferSize_ = 0;
@@ -213,6 +255,17 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         dtypeYMaxExp_ = 0;
         fp4SpecialValue_ = SPECIAL_VALUE_E1M2;
     }
+
+    // DynamicDtypeRange参数初始化 (scaleAlg=2时使用)
+    dstTypeMax_ = tilingData_->dstTypeMax;
+    invDstTypeMax_ = tilingData_->invDstTypeMax;
+    if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT) {
+        addValueBit_ = ADD_VALUE_FOR_BF16_MAN1;
+        subNumForScale_ = SUB_NUM_FOR_SCALE_6;
+    } else if (dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+        addValueBit_ = ADD_VALUE_FOR_BF16_MAN2;
+        subNumForScale_ = SUB_NUM_FOR_SCALE_7;
+    }
 }
 
 template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
@@ -270,10 +323,33 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         scale2UbOffset = i * ubRowLen_;
         scale1ReciprocalOffset = i * blockSize_ * ops::CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB16_);
         scale2ReciprocalOffset = i * ubRowLen_;
+        if constexpr (scaleAlg == 0) {
         ComputeScaleOcp(
             dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
             mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2Addr + scale2UbOffset,
             mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+        } else if constexpr (scaleAlg == 1) {
+        // CuBALS Scale算法 (FP8专用)
+        ComputeScaleCublas(
+            dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
+            mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2Addr + scale2UbOffset,
+            mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+        } else if constexpr (scaleAlg == 2) {
+        // DynamicDtypeRange Scale算法 (FP4_E2M1专用)
+        // 运行时根据dstTypeMax_选择Default (指数域进位法) 或 Custom (FP32精度乘法法)
+        if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT ||
+            dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+            ComputeScaleDynamicDefault(
+                dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
+                mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2Addr + scale2UbOffset,
+                mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+        } else {
+            ComputeScaleDynamicCustom(
+                dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
+                mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2Addr + scale2UbOffset,
+                mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+        }
+        }
 
         ComputeYVf(
             dataLen, blockSize_, xAddr + xOffset, mxScale1ReciprocalAddr + scale1ReciprocalOffset,
@@ -290,10 +366,31 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         scale2UbOffset = calcLoop * ubRowLen_;
         scale1ReciprocalOffset = calcLoop * blockSize_ * ops::CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB16_);
         scale2ReciprocalOffset = calcLoop * ubRowLen_;
+        if constexpr (scaleAlg == 0) {
         ComputeScaleOcp(
             dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset, mxScale1Addr + scale1UbOffset,
             mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2Addr + scale2UbOffset,
             mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+        } else if constexpr (scaleAlg == 1) {
+        ComputeScaleCublas(
+            dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset, mxScale1Addr + scale1UbOffset,
+            mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2Addr + scale2UbOffset,
+            mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+        } else if constexpr (scaleAlg == 2) {
+        // DynamicDtypeRange Scale算法 (FP4_E2M1专用) - 尾块处理
+        if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT ||
+            dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+            ComputeScaleDynamicDefault(
+                dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset, mxScale1Addr + scale1UbOffset,
+                mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2Addr + scale2UbOffset,
+                mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+        } else {
+            ComputeScaleDynamicCustom(
+                dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset, mxScale1Addr + scale1UbOffset,
+                mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2Addr + scale2UbOffset,
+                mxScale2ReciprocalAddr + scale2ReciprocalOffset);
+        }
+        }
         ComputeYVf(
             dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset,
             mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2ReciprocalAddr + scale2ReciprocalOffset,
@@ -494,6 +591,928 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             mxScale2Addr, mxScale2ZeroB8, mxScale2OneB8, maskB8);
         MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
             mxScale2ReciprocalAddr, reversedShareExp2Zero, reversedShareExp2One, maskAll);
+    }
+}
+
+// CuBALS Scale算法实现 (scaleAlg=1, FP8专用)
+// 整体框架与ComputeScaleOcp一致：循环blockCount次处理-1轴scale，循环后处理-2轴scale
+// 算法差异：OCP使用指数提取法，CuBALS使用 Amax/Amax(DType) + FP32指数尾数条件舍入法
+template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleCublas(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
+    __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+    __ubuf__ uint16_t* mxScale2ReciprocalAddr)
+{
+    __VEC_SCOPE__
+    {
+        // ========== 输入数据寄存器 ==========
+        MicroAPI::RegTensor<xDtype> x0;
+        MicroAPI::RegTensor<xDtype> x1;
+
+        // ========== 绝对值和max寄存器 ==========
+        MicroAPI::RegTensor<uint16_t> absMax0;         // x0的绝对值
+        MicroAPI::RegTensor<uint16_t> absMax1;         // x1的绝对值
+        MicroAPI::RegTensor<uint16_t> absMaxDim1;      // -1轴方向block内绝对值max
+        MicroAPI::RegTensor<uint16_t> absMax1Dim2;     // -2轴方向累积max (偶数列, 对应x0)
+        MicroAPI::RegTensor<uint16_t> absMax2Dim2;     // -2轴方向累积max (奇数列, 对应x1)
+
+        // ========== FP32计算寄存器 (偶数/奇数独立，保持Zero/One并行度) ==========
+        // 循环内用于-1轴FP32计算，循环后复用于-2轴FP32计算 (Zero对Zero, One对One)
+        MicroAPI::RegTensor<uint32_t> maxFP32_0;       // 偶数: FP32表示, 链内复用为expPlusOne
+        MicroAPI::RegTensor<uint32_t> maxFP32_1;       // 奇数: FP32表示, 链内复用为expPlusOne
+        MicroAPI::RegTensor<uint32_t> expFP32_0;       // 偶数: FP32指数, -2轴复用为dim2Exp
+        MicroAPI::RegTensor<uint32_t> expFP32_1;       // 奇数: FP32指数, -2轴复用为dim2Exp
+        MicroAPI::RegTensor<uint32_t> manFP32_0;       // 偶数: FP32尾数, 链内复用为extractExp
+        MicroAPI::RegTensor<uint32_t> manFP32_1;       // 奇数: FP32尾数, 链内复用为extractExp
+
+        // scale输出寄存器 (循环后复用于-2轴scale输出)
+        MicroAPI::RegTensor<uint16_t> scale1B16_0;     // E8M0 uint16偶数, 循环后复用为mxScale2ZeroB16
+        MicroAPI::RegTensor<uint16_t> scale1B16_1;     // E8M0 uint16奇数, 循环后复用为mxScale2OneB16
+        MicroAPI::RegTensor<uint16_t> scale1BF16;      // BF16指数格式, 循环后复用为scale2BF16
+        MicroAPI::RegTensor<uint8_t> mxScale1B8;       // uint8 scale, 循环后复用为mxScale2ZeroB8
+        MicroAPI::RegTensor<uint16_t> reversedShareExp1; // 1/scale BF16, 循环后复用为reversedShareExp2Zero
+
+        // -2轴独立寄存器 (需与复用寄存器同时存活，无法复用)
+        MicroAPI::RegTensor<uint8_t> mxScale2OneB8;    // 与mxScale1B8同时存活于最终DataCopy
+
+        // ========== 常量寄存器 ==========
+        MicroAPI::RegTensor<uint16_t> absMask;
+        MicroAPI::Duplicate(absMask, ABS_MASK_FOR_16BIT);
+        MicroAPI::RegTensor<uint32_t> invMax;
+        MicroAPI::Duplicate(invMax, invDtypeMax_);            // 1/Amax(DType), FP32表示
+        MicroAPI::RegTensor<uint32_t> manMaskFP32;
+        MicroAPI::Duplicate(manMaskFP32, MAN_MASK_FLOAT);     // FP32尾数掩码
+        MicroAPI::RegTensor<uint32_t> expMaskFP32;
+        MicroAPI::Duplicate(expMaskFP32, MAX_EXP_FOR_FP32);   // FP32 INF/NAN判断
+        MicroAPI::RegTensor<uint32_t> fp8NanFP32;
+        MicroAPI::Duplicate(fp8NanFP32, MAX_EXP_FOR_FP8_IN_FP32); // E8M0的NAN=0xFF
+        MicroAPI::RegTensor<uint32_t> zeroFP32;
+        MicroAPI::Duplicate(zeroFP32, NUMBER_ZERO_U32);
+        MicroAPI::RegTensor<uint32_t> scaleBiasFP32;
+        MicroAPI::Duplicate(scaleBiasFP32, FP32_EXP_BIAS_CUBLAS); // BF16偏移在uint32
+        MicroAPI::RegTensor<uint32_t> nanPackFP32;
+        MicroAPI::Duplicate(nanPackFP32, NAN_CUSTOMIZATION_PACK);
+
+        MicroAPI::RegTensor<uint16_t> nanE8M0;
+        MicroAPI::Duplicate(nanE8M0, NAN_FOR_FP8_E8M0);
+        MicroAPI::RegTensor<uint16_t> biasE8M0;
+        MicroAPI::Duplicate(biasE8M0, BF16_EXP_BIAS);
+        MicroAPI::RegTensor<uint16_t> zero;
+        MicroAPI::Duplicate(zero, 0);
+        MicroAPI::RegTensor<uint16_t> nanBF16;
+        MicroAPI::Duplicate(nanBF16, NAN_CUSTOMIZATION);
+        MicroAPI::RegTensor<uint16_t> specialExp;
+        MicroAPI::Duplicate(specialExp, SPECIAL_EXP_THRESHOLD);
+        MicroAPI::RegTensor<uint16_t> maxEleBF16;
+        MicroAPI::Duplicate(maxEleBF16, EXP_MASK_BF16);
+
+        MicroAPI::Duplicate(absMax1Dim2, 0);
+        MicroAPI::Duplicate(absMax2Dim2, 0);
+
+        // ========== Mask定义 ==========
+        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<xDtype, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskReduceB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL8>();
+        MicroAPI::MaskReg maskReduceB16 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL16>();
+        MicroAPI::MaskReg maskFP32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+
+        MicroAPI::MaskReg cmpResult0;      // INF/NAN标记 (偶数部分)
+        MicroAPI::MaskReg zeroMask0;       // 零值标记 (偶数部分)
+        MicroAPI::MaskReg cmpResult1;      // INF/NAN标记 (奇数部分)
+        MicroAPI::MaskReg zeroMask1;       // 零值标记 (奇数部分)
+        MicroAPI::MaskReg p0;              // 偶数(Zero)部分条件舍入mask
+        MicroAPI::MaskReg p1;              // 偶数(Zero)部分subnormal条件mask
+        MicroAPI::MaskReg p0Odd;           // 奇数(One)部分条件舍入mask (独立于偶数部分，避免虚假依赖)
+        MicroAPI::MaskReg p1Odd;           // 奇数(One)部分subnormal条件mask (独立于偶数部分，避免虚假依赖)
+        MicroAPI::MaskReg infMask;
+        MicroAPI::MaskReg zeroMask;
+        MicroAPI::MaskReg invalidDataMask;
+
+        // ========================================================================
+        // 循环blockCount次，每次处理一行，计算-1轴scale并累积-2轴max
+        // ========================================================================
+        for (uint16_t i = 0; i < blockCount; i++) {
+            // 1. 交织搬运输入数据: 将256个xDtype按偶奇拆分为x0(偶), x1(奇)
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
+                x0, x1, xAddr, vlForHalfNumber_ * DIGIT_TWO);
+
+            // 2. 取绝对值: 清除符号位，保留指数和尾数
+            MicroAPI::And(absMax0, (MicroAPI::RegTensor<uint16_t>&)x0, absMask, maskAll);
+            MicroAPI::And(absMax1, (MicroAPI::RegTensor<uint16_t>&)x1, absMask, maskAll);
+
+            // 3. -1轴: 先取偶奇max，再ReduceMaxWithDataBlock得到每32个元素的绝对值max
+            MicroAPI::Max(absMaxDim1, absMax0, absMax1, maskAll);
+            MicroAPI::ReduceMaxWithDataBlock(absMaxDim1, absMaxDim1, maskAll);
+
+            // 4. -2轴: 逐行累积偶数列和奇数列的绝对值max
+            MicroAPI::Max(absMax1Dim2, absMax1Dim2, absMax0, maskAll);
+            MicroAPI::Max(absMax2Dim2, absMax2Dim2, absMax1, maskAll);
+
+            // ============================================================
+            // 5. 计算-1轴CuBALS Scale (FP32精度)
+            //    ReduceMaxWithDataBlock后，8个max紧凑存储在寄存器前8个位置
+            //    Cast Zero取偶数位(0,2,4,6) → 4个FP32
+            //    Cast One取奇数位(1,3,5,7) → 4个FP32
+            // ============================================================
+
+            // --- 偶数部分 (Zero) ---
+            MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
+                (MicroAPI::RegTensor<float>&)maxFP32_0,
+                (MicroAPI::RegTensor<xDtype>&)absMaxDim1, maskAll);
+            // INF/NAN检查: FP32值 < MAX_EXP_FOR_FP32 表示非INF/NAN
+            MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult0, maxFP32_0, expMaskFP32, maskFP32);
+            // 零值检查
+            MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask0, maxFP32_0, zeroFP32, maskFP32);
+            // 乘以 1/Amax(DType): max * invDtypeMax
+            MicroAPI::Mul(
+                (MicroAPI::RegTensor<float>&)maxFP32_0,
+                (MicroAPI::RegTensor<float>&)maxFP32_0,
+                (MicroAPI::RegTensor<float>&)invMax, maskFP32);
+            // 提取FP32指数: 右移23位
+            MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
+            // 提取FP32尾数: 与尾数掩码
+            MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
+            // 条件舍入: normal场景 (exp>0 && exp<254 && man>0) → exp+1
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+            // 条件舍入: subnormal场景 (exp==0 && man>HALF) → exp+1
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, manFP32_0, NUMBER_HALF_U32, p1);
+            MicroAPI::MaskOr(p0, p0, p1, maskFP32);
+            // 执行条件加1 (maxFP32_0已死亡@And, 链内复用为expPlusOne)
+            MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
+            // manFP32_0已死亡@CompareScalar, 链内复用为extractExp
+            MicroAPI::Select(manFP32_0, maxFP32_0, expFP32_0, p0);
+            // 特殊值处理
+            MicroAPI::Select<uint32_t>(manFP32_0, manFP32_0, fp8NanFP32, cmpResult0);
+            MicroAPI::Select<uint32_t>(manFP32_0, manFP32_0, zeroFP32, zeroMask0);
+            // Pack到uint16
+            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_0, manFP32_0);
+
+            // --- 奇数部分 (One) ---
+            // 使用独立的p0Odd/p1Odd，避免与偶数部分的p0/p1产生虚假数据依赖，提升指令并行度
+            MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(
+                (MicroAPI::RegTensor<float>&)maxFP32_1,
+                (MicroAPI::RegTensor<xDtype>&)absMaxDim1, maskAll);
+            MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult1, maxFP32_1, expMaskFP32, maskFP32);
+            MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask1, maxFP32_1, zeroFP32, maskFP32);
+            MicroAPI::Mul(
+                (MicroAPI::RegTensor<float>&)maxFP32_1,
+                (MicroAPI::RegTensor<float>&)maxFP32_1,
+                (MicroAPI::RegTensor<float>&)invMax, maskFP32);
+            MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
+            MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0Odd, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0Odd);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, manFP32_1, NUMBER_ZERO_U32, p0Odd);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1Odd, manFP32_1, NUMBER_HALF_U32, p1Odd);
+            MicroAPI::MaskOr(p0Odd, p0Odd, p1Odd, maskFP32);
+            // 链内复用: maxFP32_1→expPlusOne, manFP32_1→extractExp
+            MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
+            MicroAPI::Select(manFP32_1, maxFP32_1, expFP32_1, p0Odd);
+            MicroAPI::Select<uint32_t>(manFP32_1, manFP32_1, fp8NanFP32, cmpResult1);
+            MicroAPI::Select<uint32_t>(manFP32_1, manFP32_1, zeroFP32, zeroMask1);
+            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_1, manFP32_1);
+
+            // --- 合并偶奇部分，恢复原始元素顺序 ---
+            MicroAPI::Interleave(scale1B16_0, scale1B16_1, scale1B16_0, scale1B16_1);
+            // 左移7位，将E8M0值定位到BF16指数域 (用于计算1/scale)
+            MicroAPI::ShiftLefts(scale1BF16, scale1B16_0, SHR_NUM_FOR_BF16, maskAll);
+
+            // --- 输出-1轴scale (uint8) ---
+            MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale1B8, scale1B16_0);
+            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                mxScale1Addr, mxScale1B8, UBBlockSize_ / sizeof(uint8_t), maskReduceB8);
+
+            // --- 计算并输出-1轴 1/scale (BF16指数格式) ---
+            MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, scale1BF16, maxEleBF16, maskAll);
+            MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, scale1BF16, biasE8M0, maskAll);
+            MicroAPI::Sub(reversedShareExp1, biasE8M0, scale1BF16, maskAll);
+            MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
+            // 零值处理: scale1BF16=0 意味着原始max为0
+            MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, scale1BF16, zero, maskAll);
+            MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
+            MicroAPI::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                mxScale1ReciprocalAddr, reversedShareExp1, UBBlockSize_ / sizeof(uint16_t), maskReduceB16);
+        }
+
+        // ========================================================================
+        // 循环结束后，计算-2轴CuBALS Scale
+        // absMax1Dim2: 128个偶数列的累积绝对值max
+        // absMax2Dim2: 128个奇数列的累积绝对值max
+        // 每个需要拆分为Zero/One两半分别做FP32计算，再合并
+        // ========================================================================
+
+        // ---------- 处理absMax1Dim2 (偶数列, -2轴scale的交织第一部分) ----------
+        // Zero半 (偶数位) — 复用-1轴寄存器: maxFP32_0, expFP32_0, manFP32_0
+        MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<xDtype>&)absMax1Dim2, maskAll);
+        MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult0, maxFP32_0, expMaskFP32, maskFP32);
+        MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask0, maxFP32_0, zeroFP32, maskFP32);
+        MicroAPI::Mul(
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<float>&)invMax, maskFP32);
+        MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
+        MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, manFP32_0, NUMBER_HALF_U32, p1);
+        MicroAPI::MaskOr(p0, p0, p1, maskFP32);
+        // 链内复用: maxFP32_0→expPlusOne (maxFP32_0已死亡@And)
+        MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
+        // 链内复用: manFP32_0→extractExp (manFP32_0已死亡@CompareScalar)
+        MicroAPI::Select(manFP32_0, maxFP32_0, expFP32_0, p0);
+        MicroAPI::Select<uint32_t>(manFP32_0, manFP32_0, fp8NanFP32, cmpResult0);
+        MicroAPI::Select<uint32_t>(manFP32_0, manFP32_0, zeroFP32, zeroMask0);
+        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_0, manFP32_0);
+
+        // One半 (奇数位) - 使用独立的p0Odd/p1Odd，与Zero半并行
+        MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<xDtype>&)absMax1Dim2, maskAll);
+        MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult1, maxFP32_1, expMaskFP32, maskFP32);
+        MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask1, maxFP32_1, zeroFP32, maskFP32);
+        MicroAPI::Mul(
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<float>&)invMax, maskFP32);
+        MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
+        MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0Odd, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0Odd);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, manFP32_1, NUMBER_ZERO_U32, p0Odd);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1Odd, manFP32_1, NUMBER_HALF_U32, p1Odd);
+        MicroAPI::MaskOr(p0Odd, p0Odd, p1Odd, maskFP32);
+        // 链内复用: maxFP32_1→expPlusOne, manFP32_1→extractExp
+        MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
+        MicroAPI::Select(manFP32_1, maxFP32_1, expFP32_1, p0Odd);
+        MicroAPI::Select<uint32_t>(manFP32_1, manFP32_1, fp8NanFP32, cmpResult1);
+        MicroAPI::Select<uint32_t>(manFP32_1, manFP32_1, zeroFP32, zeroMask1);
+        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_1, manFP32_1);
+
+        // 合并Zero和One，恢复原始列顺序
+        MicroAPI::Interleave(scale1B16_0, scale1B16_1, scale1B16_0, scale1B16_1);
+        // 左移7位得到BF16指数格式 (用于计算1/scale), 复用scale1BF16
+        MicroAPI::ShiftLefts(scale1BF16, scale1B16_0, SHR_NUM_FOR_BF16, maskAll);
+        // 输出scale (uint8), 复用mxScale1B8
+        MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale1B8, scale1B16_0);
+
+        // 计算1/scale, 复用reversedShareExp1
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, scale1BF16, maxEleBF16, maskAll);
+        MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, scale1BF16, biasE8M0, maskAll);
+        MicroAPI::Sub(reversedShareExp1, biasE8M0, scale1BF16, maskAll);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, scale1BF16, zero, maskAll);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
+
+        // ---------- 处理absMax2Dim2 (奇数列, -2轴scale的交织第二部分) ----------
+        // Zero半 — 再次复用maxFP32_0, expFP32_0, manFP32_0
+        MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<xDtype>&)absMax2Dim2, maskAll);
+        MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult0, maxFP32_0, expMaskFP32, maskFP32);
+        MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask0, maxFP32_0, zeroFP32, maskFP32);
+        MicroAPI::Mul(
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<float>&)invMax, maskFP32);
+        MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
+        MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, manFP32_0, NUMBER_HALF_U32, p1);
+        MicroAPI::MaskOr(p0, p0, p1, maskFP32);
+        // 链内复用: maxFP32_0→expPlusOne, manFP32_0→extractExp
+        MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
+        MicroAPI::Select(manFP32_0, maxFP32_0, expFP32_0, p0);
+        MicroAPI::Select<uint32_t>(manFP32_0, manFP32_0, fp8NanFP32, cmpResult0);
+        MicroAPI::Select<uint32_t>(manFP32_0, manFP32_0, zeroFP32, zeroMask0);
+        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_0, manFP32_0);
+
+        // One半 - 使用独立的p0Odd/p1Odd，与Zero半并行
+        MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<xDtype>&)absMax2Dim2, maskAll);
+        MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult1, maxFP32_1, expMaskFP32, maskFP32);
+        MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask1, maxFP32_1, zeroFP32, maskFP32);
+        MicroAPI::Mul(
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<float>&)invMax, maskFP32);
+        MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
+        MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0Odd, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0Odd);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, manFP32_1, NUMBER_ZERO_U32, p0Odd);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1Odd, manFP32_1, NUMBER_HALF_U32, p1Odd);
+        MicroAPI::MaskOr(p0Odd, p0Odd, p1Odd, maskFP32);
+        // 链内复用: maxFP32_1→expPlusOne, manFP32_1→extractExp
+        MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
+        MicroAPI::Select(manFP32_1, maxFP32_1, expFP32_1, p0Odd);
+        MicroAPI::Select<uint32_t>(manFP32_1, manFP32_1, fp8NanFP32, cmpResult1);
+        MicroAPI::Select<uint32_t>(manFP32_1, manFP32_1, zeroFP32, zeroMask1);
+        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_1, manFP32_1);
+
+        // 合并Zero和One
+        MicroAPI::Interleave(scale1B16_0, scale1B16_1, scale1B16_0, scale1B16_1);
+        // 复用scale1BF16
+        MicroAPI::ShiftLefts(scale1BF16, scale1B16_0, SHR_NUM_FOR_BF16, maskAll);
+        MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale2OneB8, scale1B16_0);
+
+        // 计算1/scale, 复用absMax0 (循环后已死亡)
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, scale1BF16, maxEleBF16, maskAll);
+        MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, scale1BF16, biasE8M0, maskAll);
+        MicroAPI::Sub(absMax0, biasE8M0, scale1BF16, maskAll);
+        MicroAPI::Select<uint16_t>(absMax0, absMax0, nanBF16, infMask);
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, scale1BF16, zero, maskAll);
+        MicroAPI::Select<uint16_t>(absMax0, absMax0, zero, zeroMask);
+        MicroAPI::Select<uint16_t>(absMax0, specialExp, absMax0, invalidDataMask);
+
+        // 交织搬出-2轴的mxScale和1/scale
+        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(
+            mxScale2Addr, mxScale1B8, mxScale2OneB8, maskB8);
+        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
+            mxScale2ReciprocalAddr, reversedShareExp1, absMax0, maskAll);
+    }
+}
+
+// DynamicDtypeRange Default Scale算法实现 (scaleAlg=2, dstTypeMax=0.0/6.0/7.0, FP4_E2M1专用)
+// 整体框架与ComputeScaleOcp一致：循环blockCount次处理-1轴scale，循环后处理-2轴scale
+// -1轴算法：取BF16绝对值max → addValueBit进位取指数法
+// -2轴算法：累积BF16绝对值max → SUB_NUM_FOR_SCALE减法取指数法
+template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void
+DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleDynamicDefault(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
+    __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+    __ubuf__ uint16_t* mxScale2ReciprocalAddr)
+{
+    __VEC_SCOPE__
+    {
+        // ========== 输入数据寄存器 ==========
+        MicroAPI::RegTensor<xDtype> x0;
+        MicroAPI::RegTensor<xDtype> x1;
+        MicroAPI::RegTensor<bfloat16_t> x0BF16;
+        MicroAPI::RegTensor<bfloat16_t> x1BF16;
+
+        // ========== 绝对值和max寄存器 ==========
+        MicroAPI::RegTensor<uint16_t> absVal0;         // x0的BF16绝对值
+        MicroAPI::RegTensor<uint16_t> absVal1;         // x1的BF16绝对值
+        MicroAPI::RegTensor<uint16_t> absMaxDim1;      // -1轴block内绝对值max (ReduceMax后)
+        MicroAPI::RegTensor<uint16_t> absMax1Dim2;     // -2轴累积绝对值max (偶数列, 对应x0)
+        MicroAPI::RegTensor<uint16_t> absMax2Dim2;     // -2轴累积绝对值max (奇数列, 对应x1)
+
+        // ========== -1轴scale计算寄存器 (循环后复用于-2轴) ==========
+        MicroAPI::RegTensor<uint16_t> expOnly;         // 提取的指数位, 循环后复用为dim2ExpOnly
+        MicroAPI::RegTensor<uint16_t> addedVal;        // addValueBit进位后的值, 循环后复用为dim2SubResult
+        MicroAPI::RegTensor<uint16_t> sharedExp;       // 指数差值, 循环后复用为dim2ExpExtract
+        MicroAPI::RegTensor<uint16_t> scaleValue;      // E8M0 scale值, 循环后复用为mxScale2B16
+        MicroAPI::RegTensor<uint8_t> mxScale1B8;       // -1轴scale输出, 循环后复用为mxScale2ZeroB8
+        MicroAPI::RegTensor<uint16_t> reversedShareExp1; // -1轴1/scale, 循环后复用为reversedShareExp2Zero
+
+        // ========== -2轴独立寄存器 (需与复用寄存器同时存活，无法复用) ==========
+        MicroAPI::RegTensor<uint8_t> mxScale2OneB8;    // 与mxScale1B8同时存活于最终DataCopy
+
+        // ========== 常量寄存器 ==========
+        MicroAPI::RegTensor<uint16_t> absMask;
+        MicroAPI::Duplicate(absMask, ABS_MASK_FOR_16BIT);        // 绝对值掩码 0x7fff
+        MicroAPI::RegTensor<uint16_t> expMaskBF16;
+        MicroAPI::Duplicate(expMaskBF16, EXP_MASK_BF16);         // BF16指数掩码 0x7f80
+        MicroAPI::RegTensor<uint16_t> expMaskFP16;
+        MicroAPI::Duplicate(expMaskFP16, EXP_MASK_FP16);         // FP16指数掩码 0x7c00 (INF/NAN检测)
+        MicroAPI::RegTensor<uint16_t> addValue;
+        MicroAPI::Duplicate(addValue, addValueBit_);              // BF16尾数进位值
+        MicroAPI::RegTensor<uint16_t> maxExpValue;
+        MicroAPI::Duplicate(maxExpValue, FP4_E2M1_BF16_MAX_EXP); // FP4_E2M1的emax在BF16中的表示
+        MicroAPI::RegTensor<uint16_t> subNumForScale;
+        MicroAPI::Duplicate(subNumForScale, subNumForScale_);     // -2轴减法常量
+        MicroAPI::RegTensor<uint16_t> nanE8M0;
+        MicroAPI::Duplicate(nanE8M0, NAN_FOR_FP8_E8M0);          // E8M0的NAN值 0xFF
+        MicroAPI::RegTensor<uint16_t> biasE8M0;
+        MicroAPI::Duplicate(biasE8M0, BF16_EXP_BIAS);            // BF16指数偏移 0x7f00
+        MicroAPI::RegTensor<uint16_t> zero;
+        MicroAPI::Duplicate(zero, 0);
+        MicroAPI::RegTensor<uint16_t> nanBF16;
+        MicroAPI::Duplicate(nanBF16, NAN_CUSTOMIZATION);          // NAN_CUSTOMIZATION 0x7f81
+        MicroAPI::RegTensor<uint16_t> specialExp;
+        MicroAPI::Duplicate(specialExp, SPECIAL_EXP_THRESHOLD);   // 特殊指数阈值 0x0040
+
+        MicroAPI::Duplicate(absMax1Dim2, 0);
+        MicroAPI::Duplicate(absMax2Dim2, 0);
+
+        // ========== Mask定义 ==========
+        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<xDtype, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskReduceB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL8>();
+        MicroAPI::MaskReg maskReduceB16 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL16>();
+
+        MicroAPI::MaskReg infMask;
+        MicroAPI::MaskReg zeroMask;
+        MicroAPI::MaskReg invalidDataMask;
+        MicroAPI::MaskReg infNanDataMask0;
+        MicroAPI::MaskReg infNanDataMask1;
+
+        // ========================================================================
+        // 循环blockCount次: 计算-1轴scale并累积-2轴BF16绝对值max
+        // DynamicDtypeRange需要完整的BF16绝对值 (不仅仅是指数)
+        // ========================================================================
+        for (uint16_t i = 0; i < blockCount; i++) {
+            // 1. 交织搬运输入数据: 将256个xDtype按偶奇拆分为x0(偶), x1(奇)
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
+                x0, x1, xAddr, vlForHalfNumber_ * DIGIT_TWO);
+
+            // 2. 获取BF16绝对值 (区分half和bf16输入)
+            if constexpr (IsSameType<xDtype, half>::value) {
+                // FP16输入: 先检查INF/NAN，再转BF16(RINT)，取绝对值，INF/NAN替换为BF16 INF
+                MicroAPI::And(expOnly, (MicroAPI::RegTensor<uint16_t>&)x0, expMaskFP16, maskAll);
+                MicroAPI::Compare<uint16_t, CMPMODE::NE>(infNanDataMask0, expOnly, expMaskFP16, maskAll);
+                MicroAPI::And(expOnly, (MicroAPI::RegTensor<uint16_t>&)x1, expMaskFP16, maskAll);
+                MicroAPI::Compare<uint16_t, CMPMODE::NE>(infNanDataMask1, expOnly, expMaskFP16, maskAll);
+                // 转BF16 (使用CAST_RINT四舍五入，不同于OCP的CAST_TRUNC截断)
+                MicroAPI::Cast<bfloat16_t, xDtype, castTraitHalf2BF16Rint>(x0BF16, x0, maskAll);
+                MicroAPI::Cast<bfloat16_t, xDtype, castTraitHalf2BF16Rint>(x1BF16, x1, maskAll);
+                // 取绝对值
+                MicroAPI::And(absVal0, (MicroAPI::RegTensor<uint16_t>&)x0BF16, absMask, maskAll);
+                MicroAPI::And(absVal1, (MicroAPI::RegTensor<uint16_t>&)x1BF16, absMask, maskAll);
+                // INF/NAN位置替换为BF16的INF (0x7f80)
+                MicroAPI::Select<uint16_t>(absVal0, absVal0, expMaskBF16, infNanDataMask0);
+                MicroAPI::Select<uint16_t>(absVal1, absVal1, expMaskBF16, infNanDataMask1);
+            } else {
+                // BF16输入: 直接取绝对值
+                MicroAPI::And(absVal0, (MicroAPI::RegTensor<uint16_t>&)x0, absMask, maskAll);
+                MicroAPI::And(absVal1, (MicroAPI::RegTensor<uint16_t>&)x1, absMask, maskAll);
+            }
+
+            // 3. -1轴: 偶奇Max + ReduceMaxWithDataBlock，得到每32个元素的绝对值max
+            MicroAPI::Max(absMaxDim1, absVal0, absVal1, maskAll);
+            MicroAPI::ReduceMaxWithDataBlock(absMaxDim1, absMaxDim1, maskAll);
+
+            // 4. -2轴: 逐行累积偶数列和奇数列的BF16绝对值max
+            MicroAPI::Max(absMax1Dim2, absMax1Dim2, absVal0, maskAll);
+            MicroAPI::Max(absMax2Dim2, absMax2Dim2, absVal1, maskAll);
+
+            // ============================================================
+            // 5. 计算-1轴DynamicDtypeRange Default Scale
+            //    ReduceMax后8个绝对值max紧凑存储在位置0-7
+            //    使用addValueBit进位法: 将addValueBit加到完整BF16绝对值上，
+            //    通过尾数进位自动实现指数的四舍五入
+            // ============================================================
+
+            // 提取指数位 (仅用于INF/NAN、零值、subnormal检查)
+            MicroAPI::And(expOnly, absMaxDim1, expMaskBF16, maskAll);
+            // INF/NAN检查: 指数全1
+            MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, expOnly, expMaskBF16, maskAll);
+            // 零值检查
+            MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, expOnly, zero, maskAll);
+            // subnormal检查: 指数 < FP4_E2M1_BF16_MAX_EXP (注意使用LT，不是LE)
+            MicroAPI::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, expOnly, maxExpValue, maskAll);
+
+            // addValueBit进位: 将addValueBit加到完整BF16绝对值上
+            MicroAPI::Add(addedVal, absMaxDim1, addValue, maskAll);
+            // 从进位后的结果中提取指数
+            MicroAPI::And(addedVal, addedVal, expMaskBF16, maskAll);
+            // subnormal场景: 使用maxExpValue (FP4_E2M1_BF16_MAX_EXP)
+            MicroAPI::Select<uint16_t>(addedVal, maxExpValue, addedVal, invalidDataMask);
+            // 减去FP4_E2M1_BF16_MAX_EXP得到指数差值
+            MicroAPI::Sub(sharedExp, addedVal, maxExpValue, maskAll);
+            // 右移7位，将BF16指数移到低8位 → E8M0 scale
+            MicroAPI::ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, maskAll);
+            // INF/NAN → NAN_FOR_FP8_E8M0 (0xFF)
+            MicroAPI::Select<uint16_t>(scaleValue, scaleValue, nanE8M0, infMask);
+            // 零值 → 0
+            MicroAPI::Select<uint16_t>(scaleValue, scaleValue, zero, zeroMask);
+
+            // 输出-1轴scale (uint8)
+            MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale1B8, scaleValue);
+            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                mxScale1Addr, mxScale1B8, UBBlockSize_ / sizeof(uint8_t), maskReduceB8);
+
+            // 计算-1轴1/scale
+            // sharedExp是左移7位前的指数差值，可直接用于BF16域1/scale计算
+            MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, sharedExp, biasE8M0, maskAll);
+            MicroAPI::Sub(reversedShareExp1, biasE8M0, sharedExp, maskAll);
+            MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
+            MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
+            MicroAPI::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                mxScale1ReciprocalAddr, reversedShareExp1, UBBlockSize_ / sizeof(uint16_t), maskReduceB16);
+        }
+
+        // ========================================================================
+        // 循环结束后，计算-2轴DynamicDtypeRange Default Scale
+        // absMax1Dim2: 128个偶数列的累积BF16绝对值max
+        // absMax2Dim2: 128个奇数列的累积BF16绝对值max
+        // 使用SUB_NUM_FOR_SCALE减法: 直接从完整BF16绝对值减去
+        // (FP4_E2M1_BF16_MAX_EXP - addValueBit)，等效于addValueBit进位法
+        // ========================================================================
+
+        // ---------- 处理absMax1Dim2 (偶数列, -2轴scale的交织第一部分) ----------
+        // 复用expOnly为dim2ExpOnly
+        MicroAPI::And(expOnly, absMax1Dim2, expMaskBF16, maskAll);
+        // INF/NAN检查
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, expOnly, expMaskBF16, maskAll);
+        // 零值检查
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, expOnly, zero, maskAll);
+        // subnormal检查: 指数 < FP4_E2M1_BF16_MAX_EXP
+        MicroAPI::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, expOnly, maxExpValue, maskAll);
+
+        // 复用addedVal为dim2SubResult
+        MicroAPI::Sub(addedVal, absMax1Dim2, subNumForScale, maskAll);
+        // subnormal → 0
+        MicroAPI::Select<uint16_t>(addedVal, zero, addedVal, invalidDataMask);
+        // 右移7位 → E8M0 scale, 复用scaleValue为mxScale2B16
+        MicroAPI::ShiftRights(scaleValue, addedVal, SHR_NUM_FOR_BF16, maskAll);
+        // INF/NAN → NAN
+        MicroAPI::Select<uint16_t>(scaleValue, scaleValue, nanE8M0, infMask);
+        // 零值 → 0
+        MicroAPI::Select<uint16_t>(scaleValue, scaleValue, zero, zeroMask);
+
+        // 输出scale (uint8) — mxScale1B8复用为mxScale2ZeroB8
+        MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale1B8, scaleValue);
+
+        // 计算-2轴1/scale — reversedShareExp1复用为reversedShareExp2Zero
+        // 复用sharedExp为dim2ExpExtract
+        MicroAPI::And(sharedExp, addedVal, expMaskBF16, maskAll);
+        MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, sharedExp, biasE8M0, maskAll);
+        MicroAPI::Sub(reversedShareExp1, biasE8M0, sharedExp, maskAll);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
+
+        // ---------- 处理absMax2Dim2 (奇数列, -2轴scale的交织第二部分) ----------
+        // 再次复用expOnly, addedVal, sharedExp, scaleValue
+        MicroAPI::And(expOnly, absMax2Dim2, expMaskBF16, maskAll);
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, expOnly, expMaskBF16, maskAll);
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, expOnly, zero, maskAll);
+        MicroAPI::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, expOnly, maxExpValue, maskAll);
+
+        MicroAPI::Sub(addedVal, absMax2Dim2, subNumForScale, maskAll);
+        MicroAPI::Select<uint16_t>(addedVal, zero, addedVal, invalidDataMask);
+        // 复用scaleValue为mxScale2OneB16
+        MicroAPI::ShiftRights(scaleValue, addedVal, SHR_NUM_FOR_BF16, maskAll);
+        MicroAPI::Select<uint16_t>(scaleValue, scaleValue, nanE8M0, infMask);
+        MicroAPI::Select<uint16_t>(scaleValue, scaleValue, zero, zeroMask);
+
+        MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale2OneB8, scaleValue);
+
+        // 计算-2轴1/scale — absVal0复用为reversedShareExp2One (循环后死亡，与reversedShareExp1不冲突)
+        MicroAPI::And(sharedExp, addedVal, expMaskBF16, maskAll);
+        MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, sharedExp, biasE8M0, maskAll);
+        MicroAPI::Sub(absVal0, biasE8M0, sharedExp, maskAll);
+        MicroAPI::Select<uint16_t>(absVal0, absVal0, nanBF16, infMask);
+        MicroAPI::Select<uint16_t>(absVal0, absVal0, zero, zeroMask);
+        MicroAPI::Select<uint16_t>(absVal0, specialExp, absVal0, invalidDataMask);
+
+        // 交织搬出-2轴的mxScale和1/scale
+        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(
+            mxScale2Addr, mxScale1B8, mxScale2OneB8, maskB8);
+        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
+            mxScale2ReciprocalAddr, reversedShareExp1, absVal0, maskAll);
+    }
+}
+
+// DynamicDtypeRange Custom Scale算法实现 (scaleAlg=2, 自定义dstTypeMax, FP4_E2M1专用)
+// 与CuBALS (scaleAlg=1) 类似，使用FP32精度乘以invDstTypeMax_，但：
+// 1. 乘法因子为invDstTypeMax_ (1/dstTypeMax) 而非invDtypeMax_ (1/AMax(DType))
+// 2. 条件舍入仅处理normal场景 (exp>0 && exp<254 && man>0)，不处理subnormal场景
+template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
+__aicore__ inline void
+DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeScaleDynamicCustom(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
+    __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+    __ubuf__ uint16_t* mxScale2ReciprocalAddr)
+{
+    __VEC_SCOPE__
+    {
+        // ========== 输入数据寄存器 ==========
+        MicroAPI::RegTensor<xDtype> x0;
+        MicroAPI::RegTensor<xDtype> x1;
+
+        // ========== 绝对值和max寄存器 ==========
+        MicroAPI::RegTensor<uint16_t> absMax0;         // x0的绝对值
+        MicroAPI::RegTensor<uint16_t> absMax1;         // x1的绝对值
+        MicroAPI::RegTensor<uint16_t> absMaxDim1;      // -1轴方向block内绝对值max
+        MicroAPI::RegTensor<uint16_t> absMax1Dim2;     // -2轴方向累积max (偶数列, 对应x0)
+        MicroAPI::RegTensor<uint16_t> absMax2Dim2;     // -2轴方向累积max (奇数列, 对应x1)
+
+        // ========== FP32计算寄存器 (偶数/奇数独立，保持Zero/One并行度) ==========
+        // 循环内用于-1轴FP32计算，循环后复用于-2轴FP32计算 (Zero对Zero, One对One)
+        MicroAPI::RegTensor<uint32_t> maxFP32_0;       // 偶数: FP32表示, 链内复用为expPlusOne
+        MicroAPI::RegTensor<uint32_t> maxFP32_1;       // 奇数: FP32表示, 链内复用为expPlusOne
+        MicroAPI::RegTensor<uint32_t> expFP32_0;       // 偶数: FP32指数, -2轴复用为dim2Exp
+        MicroAPI::RegTensor<uint32_t> expFP32_1;       // 奇数: FP32指数, -2轴复用为dim2Exp
+        MicroAPI::RegTensor<uint32_t> manFP32_0;       // 偶数: FP32尾数, 链内复用为extractExp
+        MicroAPI::RegTensor<uint32_t> manFP32_1;       // 奇数: FP32尾数, 链内复用为extractExp
+
+        // scale输出寄存器 (循环后复用于-2轴scale输出)
+        MicroAPI::RegTensor<uint16_t> scale1B16_0;     // E8M0 uint16偶数, 循环后复用为mxScale2ZeroB16
+        MicroAPI::RegTensor<uint16_t> scale1B16_1;     // E8M0 uint16奇数, 循环后复用为mxScale2OneB16
+        MicroAPI::RegTensor<uint16_t> scale1BF16;      // BF16指数格式, 循环后复用为scale2BF16
+        MicroAPI::RegTensor<uint8_t> mxScale1B8;       // uint8 scale, 循环后复用为mxScale2ZeroB8
+        MicroAPI::RegTensor<uint16_t> reversedShareExp1; // 1/scale BF16, 循环后复用为reversedShareExp2Zero
+
+        // -2轴独立寄存器 (需与复用寄存器同时存活，无法复用)
+        MicroAPI::RegTensor<uint8_t> mxScale2OneB8;    // 与mxScale1B8同时存活于最终DataCopy
+
+        // ========== 常量寄存器 ==========
+        MicroAPI::RegTensor<uint16_t> absMask;
+        MicroAPI::Duplicate(absMask, ABS_MASK_FOR_16BIT);
+        MicroAPI::RegTensor<float> invDstTypeMaxReg;
+        MicroAPI::Duplicate(invDstTypeMaxReg, invDstTypeMax_);     // 1/dstTypeMax, FP32表示
+        MicroAPI::RegTensor<uint32_t> manMaskFP32;
+        MicroAPI::Duplicate(manMaskFP32, MAN_MASK_FLOAT);          // FP32尾数掩码
+        MicroAPI::RegTensor<uint32_t> expMaskFP32;
+        MicroAPI::Duplicate(expMaskFP32, MAX_EXP_FOR_FP32);        // FP32 INF/NAN判断
+        MicroAPI::RegTensor<uint32_t> fp4NanFP32;
+        MicroAPI::Duplicate(fp4NanFP32, MAX_EXP_FOR_FP8_IN_FP32);  // E8M0的NAN=0xFF
+        MicroAPI::RegTensor<uint32_t> zeroFP32;
+        MicroAPI::Duplicate(zeroFP32, NUMBER_ZERO_U32);
+        MicroAPI::RegTensor<uint32_t> scaleBiasFP32;
+        MicroAPI::Duplicate(scaleBiasFP32, FP32_EXP_BIAS_CUBLAS);  // BF16偏移在uint32
+
+        MicroAPI::RegTensor<uint16_t> nanE8M0;
+        MicroAPI::Duplicate(nanE8M0, NAN_FOR_FP8_E8M0);
+        MicroAPI::RegTensor<uint16_t> biasE8M0;
+        MicroAPI::Duplicate(biasE8M0, BF16_EXP_BIAS);
+        MicroAPI::RegTensor<uint16_t> zero;
+        MicroAPI::Duplicate(zero, 0);
+        MicroAPI::RegTensor<uint16_t> nanBF16;
+        MicroAPI::Duplicate(nanBF16, NAN_CUSTOMIZATION);
+        MicroAPI::RegTensor<uint16_t> specialExp;
+        MicroAPI::Duplicate(specialExp, SPECIAL_EXP_THRESHOLD);
+        MicroAPI::RegTensor<uint16_t> maxEleBF16;
+        MicroAPI::Duplicate(maxEleBF16, EXP_MASK_BF16);
+
+        MicroAPI::Duplicate(absMax1Dim2, 0);
+        MicroAPI::Duplicate(absMax2Dim2, 0);
+
+        // ========== Mask定义 ==========
+        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<xDtype, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskReduceB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL8>();
+        MicroAPI::MaskReg maskReduceB16 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL16>();
+        MicroAPI::MaskReg maskFP32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+
+        MicroAPI::MaskReg cmpResult0;      // INF/NAN标记 (偶数部分)
+        MicroAPI::MaskReg zeroMask0;       // 零值标记 (偶数部分)
+        MicroAPI::MaskReg cmpResult1;      // INF/NAN标记 (奇数部分)
+        MicroAPI::MaskReg zeroMask1;       // 零值标记 (奇数部分)
+        MicroAPI::MaskReg p0;              // 条件舍入: normal场景掩码
+        MicroAPI::MaskReg infMask;
+        MicroAPI::MaskReg zeroMask;
+        MicroAPI::MaskReg invalidDataMask;
+
+        // ========================================================================
+        // 循环blockCount次，每次处理一行，计算-1轴scale并累积-2轴max
+        // 与CuBALS一致: 取绝对值 → Max → ReduceMax → FP32域scale计算
+        // ========================================================================
+        for (uint16_t i = 0; i < blockCount; i++) {
+            // 1. 交织搬运输入数据: 将256个xDtype按偶奇拆分为x0(偶), x1(奇)
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
+                x0, x1, xAddr, vlForHalfNumber_ * DIGIT_TWO);
+
+            // 2. 取绝对值: 清除符号位，保留指数和尾数
+            MicroAPI::And(absMax0, (MicroAPI::RegTensor<uint16_t>&)x0, absMask, maskAll);
+            MicroAPI::And(absMax1, (MicroAPI::RegTensor<uint16_t>&)x1, absMask, maskAll);
+
+            // 3. -1轴: 先取偶奇max，再ReduceMaxWithDataBlock得到每32个元素的绝对值max
+            MicroAPI::Max(absMaxDim1, absMax0, absMax1, maskAll);
+            MicroAPI::ReduceMaxWithDataBlock(absMaxDim1, absMaxDim1, maskAll);
+
+            // 4. -2轴: 逐行累积偶数列和奇数列的绝对值max
+            MicroAPI::Max(absMax1Dim2, absMax1Dim2, absMax0, maskAll);
+            MicroAPI::Max(absMax2Dim2, absMax2Dim2, absMax1, maskAll);
+
+            // ============================================================
+            // 5. 计算-1轴Custom Scale (FP32精度)
+            //    ReduceMax后，8个max紧凑存储在寄存器前8个位置
+            //    Cast Zero取偶数位(0,2,4,6) → 4个FP32
+            //    Cast One取奇数位(1,3,5,7) → 4个FP32
+            //    乘以invDstTypeMax_ (1/dstTypeMax)
+            //    仅normal场景条件舍入 (无subnormal舍入)
+            // ============================================================
+
+            // --- 偶数部分 (Zero) ---
+            MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
+                (MicroAPI::RegTensor<float>&)maxFP32_0,
+                (MicroAPI::RegTensor<xDtype>&)absMaxDim1, maskAll);
+            // INF/NAN检查: FP32值 < MAX_EXP_FOR_FP32 表示非INF/NAN
+            MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult0, maxFP32_0, expMaskFP32, maskFP32);
+            // 零值检查
+            MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask0, maxFP32_0, zeroFP32, maskFP32);
+            // 乘以 1/dstTypeMax
+            MicroAPI::Mul(
+                (MicroAPI::RegTensor<float>&)maxFP32_0,
+                (MicroAPI::RegTensor<float>&)maxFP32_0,
+                invDstTypeMaxReg, maskFP32);
+            // 提取FP32指数: 右移23位
+            MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
+            // 提取FP32尾数: 与尾数掩码
+            MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
+            // 条件舍入: 仅normal场景 (exp>0 && exp<254 && man>0) → exp+1
+            // 注意: 与CuBALS不同，DynamicDtypeRange Custom不处理subnormal场景
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+            // 执行条件加1 (maxFP32_0已死亡@1358, 链内复用为expPlusOne)
+            MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
+            // manFP32_0已死亡@1363, 链内复用为extractExp
+            MicroAPI::Select(manFP32_0, maxFP32_0, expFP32_0, p0);
+            // 特殊值处理
+            MicroAPI::Select<uint32_t>(manFP32_0, manFP32_0, fp4NanFP32, cmpResult0);
+            MicroAPI::Select<uint32_t>(manFP32_0, manFP32_0, zeroFP32, zeroMask0);
+            // Pack到uint16
+            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_0, manFP32_0);
+
+            // --- 奇数部分 (One) ---
+            MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(
+                (MicroAPI::RegTensor<float>&)maxFP32_1,
+                (MicroAPI::RegTensor<xDtype>&)absMaxDim1, maskAll);
+            MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult1, maxFP32_1, expMaskFP32, maskFP32);
+            MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask1, maxFP32_1, zeroFP32, maskFP32);
+            MicroAPI::Mul(
+                (MicroAPI::RegTensor<float>&)maxFP32_1,
+                (MicroAPI::RegTensor<float>&)maxFP32_1,
+                invDstTypeMaxReg, maskFP32);
+            MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
+            MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
+            // 条件舍入: 仅normal场景
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_1, NUMBER_ZERO_U32, p0);
+            // 链内复用: maxFP32_1→expPlusOne, manFP32_1→extractExp
+            MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
+            MicroAPI::Select(manFP32_1, maxFP32_1, expFP32_1, p0);
+            MicroAPI::Select<uint32_t>(manFP32_1, manFP32_1, fp4NanFP32, cmpResult1);
+            MicroAPI::Select<uint32_t>(manFP32_1, manFP32_1, zeroFP32, zeroMask1);
+            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_1, manFP32_1);
+
+            // --- 合并偶奇部分，恢复原始元素顺序 ---
+            MicroAPI::Interleave(scale1B16_0, scale1B16_1, scale1B16_0, scale1B16_1);
+            // 左移7位，将E8M0值定位到BF16指数域 (用于计算1/scale)
+            MicroAPI::ShiftLefts(scale1BF16, scale1B16_0, SHR_NUM_FOR_BF16, maskAll);
+
+            // --- 输出-1轴scale (uint8) ---
+            MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale1B8, scale1B16_0);
+            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                mxScale1Addr, mxScale1B8, UBBlockSize_ / sizeof(uint8_t), maskReduceB8);
+
+            // --- 计算并输出-1轴 1/scale (BF16指数格式) ---
+            MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, scale1BF16, maxEleBF16, maskAll);
+            MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, scale1BF16, biasE8M0, maskAll);
+            MicroAPI::Sub(reversedShareExp1, biasE8M0, scale1BF16, maskAll);
+            MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
+            // 零值处理: scale1BF16=0 意味着原始max为0
+            MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, scale1BF16, zero, maskAll);
+            MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
+            MicroAPI::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                mxScale1ReciprocalAddr, reversedShareExp1, UBBlockSize_ / sizeof(uint16_t), maskReduceB16);
+        }
+
+        // ========================================================================
+        // 循环结束后，计算-2轴Custom Scale
+        // absMax1Dim2: 128个偶数列的累积绝对值max
+        // absMax2Dim2: 128个奇数列的累积绝对值max
+        // 每个需要拆分为Zero/One两半分别做FP32计算，再合并
+        // ========================================================================
+
+        // ---------- 处理absMax1Dim2 (偶数列, -2轴scale的交织第一部分) ----------
+        // Zero半 (偶数位) — 复用循环体偶数部分寄存器
+        MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<xDtype>&)absMax1Dim2, maskAll);
+        MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult0, maxFP32_0, expMaskFP32, maskFP32);
+        MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask0, maxFP32_0, zeroFP32, maskFP32);
+        MicroAPI::Mul(
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            invDstTypeMaxReg, maskFP32);
+        MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
+        MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
+        // 条件舍入: 仅normal场景 (无subnormal)
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+        // 链内复用: maxFP32_0→expPlusOne, expFP32_0同时作为exp和最终结果
+        MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
+        MicroAPI::Select(expFP32_0, maxFP32_0, expFP32_0, p0);
+        MicroAPI::Select<uint32_t>(expFP32_0, expFP32_0, fp4NanFP32, cmpResult0);
+        MicroAPI::Select<uint32_t>(expFP32_0, expFP32_0, zeroFP32, zeroMask0);
+        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_0, expFP32_0);
+
+        // One半 (奇数位) — 复用循环体奇数部分寄存器
+        MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<xDtype>&)absMax1Dim2, maskAll);
+        MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult1, maxFP32_1, expMaskFP32, maskFP32);
+        MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask1, maxFP32_1, zeroFP32, maskFP32);
+        MicroAPI::Mul(
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            invDstTypeMaxReg, maskFP32);
+        MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
+        MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_1, NUMBER_ZERO_U32, p0);
+        MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
+        MicroAPI::Select(expFP32_1, maxFP32_1, expFP32_1, p0);
+        MicroAPI::Select<uint32_t>(expFP32_1, expFP32_1, fp4NanFP32, cmpResult1);
+        MicroAPI::Select<uint32_t>(expFP32_1, expFP32_1, zeroFP32, zeroMask1);
+        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_1, expFP32_1);
+
+        // 合并Zero和One，恢复原始列顺序 — scale输出寄存器复用
+        MicroAPI::Interleave(scale1B16_0, scale1B16_1, scale1B16_0, scale1B16_1);
+        // 左移7位得到BF16指数格式 — scale1BF16复用
+        MicroAPI::ShiftLefts(scale1BF16, scale1B16_0, SHR_NUM_FOR_BF16, maskAll);
+        // 输出scale (uint8) — mxScale1B8复用为mxScale2ZeroB8
+        MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale1B8, scale1B16_0);
+
+        // 计算1/scale — reversedShareExp1复用为reversedShareExp2Zero
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, scale1BF16, maxEleBF16, maskAll);
+        MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, scale1BF16, biasE8M0, maskAll);
+        MicroAPI::Sub(reversedShareExp1, biasE8M0, scale1BF16, maskAll);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, scale1BF16, zero, maskAll);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
+
+        // ---------- 处理absMax2Dim2 (奇数列, -2轴scale的交织第二部分) ----------
+        // Zero半 — 复用循环体偶数部分寄存器
+        MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<xDtype>&)absMax2Dim2, maskAll);
+        MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult0, maxFP32_0, expMaskFP32, maskFP32);
+        MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask0, maxFP32_0, zeroFP32, maskFP32);
+        MicroAPI::Mul(
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            (MicroAPI::RegTensor<float>&)maxFP32_0,
+            invDstTypeMaxReg, maskFP32);
+        MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
+        MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+        MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
+        MicroAPI::Select(expFP32_0, maxFP32_0, expFP32_0, p0);
+        MicroAPI::Select<uint32_t>(expFP32_0, expFP32_0, fp4NanFP32, cmpResult0);
+        MicroAPI::Select<uint32_t>(expFP32_0, expFP32_0, zeroFP32, zeroMask0);
+        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_0, expFP32_0);
+
+        // One半 — 复用循环体奇数部分寄存器
+        MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<xDtype>&)absMax2Dim2, maskAll);
+        MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult1, maxFP32_1, expMaskFP32, maskFP32);
+        MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask1, maxFP32_1, zeroFP32, maskFP32);
+        MicroAPI::Mul(
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            (MicroAPI::RegTensor<float>&)maxFP32_1,
+            invDstTypeMaxReg, maskFP32);
+        MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
+        MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_1, NUMBER_ZERO_U32, p0);
+        MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
+        MicroAPI::Select(expFP32_1, maxFP32_1, expFP32_1, p0);
+        MicroAPI::Select<uint32_t>(expFP32_1, expFP32_1, fp4NanFP32, cmpResult1);
+        MicroAPI::Select<uint32_t>(expFP32_1, expFP32_1, zeroFP32, zeroMask1);
+        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_1, expFP32_1);
+
+        // 合并Zero和One — scale输出寄存器复用
+        MicroAPI::Interleave(scale1B16_0, scale1B16_1, scale1B16_0, scale1B16_1);
+        // scale1BF16复用
+        MicroAPI::ShiftLefts(scale1BF16, scale1B16_0, SHR_NUM_FOR_BF16, maskAll);
+        MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale2OneB8, scale1B16_0);
+
+        // 计算1/scale — absMax0复用为reversedShareExp2One (循环后死亡，与reversedShareExp1不冲突)
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, scale1BF16, maxEleBF16, maskAll);
+        MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, scale1BF16, biasE8M0, maskAll);
+        MicroAPI::Sub(absMax0, biasE8M0, scale1BF16, maskAll);
+        MicroAPI::Select<uint16_t>(absMax0, absMax0, nanBF16, infMask);
+        MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, scale1BF16, zero, maskAll);
+        MicroAPI::Select<uint16_t>(absMax0, absMax0, zero, zeroMask);
+        MicroAPI::Select<uint16_t>(absMax0, specialExp, absMax0, invalidDataMask);
+
+        // 交织搬出-2轴的mxScale和1/scale
+        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(
+            mxScale2Addr, mxScale1B8, mxScale2OneB8, maskB8);
+        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
+            mxScale2ReciprocalAddr, reversedShareExp1, absMax0, maskAll);
     }
 }
 
