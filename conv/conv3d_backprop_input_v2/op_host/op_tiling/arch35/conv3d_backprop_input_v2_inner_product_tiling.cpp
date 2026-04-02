@@ -439,7 +439,9 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     }
 
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
-    const std::string& socVersion = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->soc_version;
+    auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "compileInfo is null"), return false);
+    const std::string& socVersion = compileInfo->soc_version;
     OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion.c_str(), coreNum_);
     uint32_t ret = Ops::NN::QueryBank(
         inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_, tuningTiling);
@@ -460,7 +462,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingInputArgs(std::shared_ptr<void>& inp
     try {
         conv3DBackpropInput = std::make_shared<tuningtiling::Conv3DBackpropInputArgs>();
     } catch (const std::bad_alloc& e) {
-        OP_LOGI(context_, "Failed to allocate memory for Conv3DBackpropInputArgs, error: %s", e.what());
+        OP_LOGD(context_, "Failed to allocate memory for Conv3DBackpropInputArgs, error: %s", e.what());
         return false;
     }
 
