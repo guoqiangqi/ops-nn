@@ -17,7 +17,7 @@
 #define MAX_POOL_GRAD_WITH_AGRMAX_V3_NCHW_TILING_H_
 
 #include "max_pool_grad_with_argmax_v3_tiling_base.h"
-#include "../pool_grad_common/arch35/max_pool_grad_nchw_tiling_common.h"
+#include "../../../pool_grad_common/arch35/max_pool_grad_nchw_tiling_common.h"
 
 namespace optiling {
 
