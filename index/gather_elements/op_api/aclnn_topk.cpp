@@ -321,8 +321,8 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
 
     auto indicesRetCast = l0op::Cast(indiceRet, op::DataType::DT_INT64, executor);
     OP_LOGD("ViewCopy indicesRetCast data addr: %p, indices data addr: %p", indicesRetCast->GetData(), indices->GetData());
-    auto viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, executor);
-    CHECK_RET(viewCopyIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    //auto viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, executor);
+    //CHECK_RET(viewCopyIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
