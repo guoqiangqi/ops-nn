@@ -148,9 +148,9 @@ static bool IsSupportNonContiguous(const aclTensor *varRef, int64_t indexAxisNum
 }
 
 // 执行 ScatterNdUpdate 算子计算（公共实现）
-static aclnnStatus ExecuteScatterNdUpdate(aclTensor *varRef, aclTensor *indices, aclTensor *updates,
-                                          bool needViewCopy, uint64_t* workspaceSize,
-                                          aclOpExecutor** executor, auto& uniqueExecutor) {
+static aclnnStatus ExecuteScatterNdUpdate(const aclTensor *varRef, const aclTensor *indices, const aclTensor *updates,
+                                          bool needViewCopy, uint64_t* workspaceSize, aclOpExecutor** executor,
+                                          auto& uniqueExecutor) {
   // 将 indices 转换成连续的 tensor
   auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
   CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -210,8 +210,7 @@ static aclnnStatus ProcessContiguousCase(aclTensor *varRef, const aclTensor *ind
   CHECK_RET(varRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
   
   bool needViewCopy = !IsContiguous(varRef);
-  return ExecuteScatterNdUpdate(varRefContiguous, const_cast<aclTensor*>(indices), 
-                               const_cast<aclTensor*>(updates), needViewCopy, 
+  return ExecuteScatterNdUpdate(varRefContiguous, indices, updates, needViewCopy, 
                                workspaceSize, executor, uniqueExecutor);
 }
 
