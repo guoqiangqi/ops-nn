@@ -78,19 +78,19 @@ KERNEL_LINKAGE __global__ __aicore__ void rotate_quant(
             op.Process();
         }
     } else if (TILING_KEY_IS(1UL)) {
-        using aType = MatmulType<TPosition::GM, CubeFormat::ND, half>;
-        using bType = MatmulType<TPosition::GM, CubeFormat::ND, half>;
-        using cType = MatmulType<TPosition::GM, CubeFormat::ND, half>;
+        using aType = MatmulType<TPosition::GM, CubeFormat::ND, float16_t>;
+        using bType = MatmulType<TPosition::GM, CubeFormat::ND, float16_t>;
+        using cType = MatmulType<TPosition::GM, CubeFormat::ND, float16_t>;
         using MT = matmul::MatmulImpl<aType, bType, cType, cType, CFG_MDL>;
         MT mm;
         mm.Init(&tilingData.matmulTiling, &pipe);
 
         if (tilingData.dstType == 0) {
-            RotateQuant<half, int8_t, MT> op(mm);
+            RotateQuant<float16_t, int8_t, MT> op(mm);
             op.Init(params);
             op.Process();
         } else {
-            RotateQuant<half, int4b_t, MT> op(mm);
+            RotateQuant<float16_t, int4b_t, MT> op(mm);
             op.Init(params);
             op.Process();
         }

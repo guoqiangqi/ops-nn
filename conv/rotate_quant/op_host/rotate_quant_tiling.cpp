@@ -45,7 +45,6 @@ public:
 private:
     ge::graphStatus ParseInputAndAttr();
     void FillTilingData();
-    void KernelSplitCalc();
     ge::graphStatus DoMatmulTiling();
     void PrintTilingData();
 
@@ -92,6 +91,9 @@ ge::graphStatus RotateQuantTilingClass::ParseInputAndAttr()
         OP_LOGE(tilingContext->GetNodeName(), "N(%d) must be divisible by K(%d).", N_, K_);
         return ge::GRAPH_FAILED;
     }
+
+    numBlocks_ = N_ / K_;
+
     auto yDesc = tilingContext->GetOutputDesc(INDEX_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, yDesc);
     yDtype_ = yDesc->GetDataType();
@@ -102,15 +104,17 @@ ge::graphStatus RotateQuantTilingClass::ParseInputAndAttr()
     return ge::GRAPH_SUCCESS;
 }
 
-void RotateQuantTilingClass::KernelSplitCalc()
+void RotateQuantTilingClass::FillTilingData()
 {
+    auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     uint32_t aivCoreNum = compileInfoPtr->aivNum;
     uint32_t ub_size = static_cast<uint32_t>(compileInfoPtr->ubSize);
     uint32_t maxUbLen = ub_size - RESERVED_LENGTH - (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
     maxUbLen = maxUbLen / MULTI_ROW_NO_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
-    maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(MAX_UB_REPEAT_COUNT * ONE_REPEAT_ELE)); // 限制单个指令repeat的次数
-    uint32_t maxHandleRowsPerUb = maxUbLen / N_; // 单个核单次处理的行数
+    maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(MAX_UB_REPEAT_COUNT * ONE_REPEAT_ELE));
+    uint32_t maxHandleRowsPerUb = maxUbLen / N_;
     maxHandleRowsPerUb = std::min(maxHandleRowsPerUb, static_cast<uint32_t>(M_));
+
     uint32_t loopM = (maxHandleRowsPerUb == 0) ? 0 : CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb);
     uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM, aivCoreNum);
     uint32_t rowPerHeadCore = loopPerHeadCore * maxHandleRowsPerUb;
@@ -129,11 +133,7 @@ void RotateQuantTilingClass::KernelSplitCalc()
     } else {
         lastUbRows = tailMod;
     }
-    numBlocks_ = N_ / K_;
-}
 
-void RotateQuantTilingClass::FillTilingData()
-{
     tilingData.set_headCoreNum(headCoreNum);
     tilingData.set_rowPerHeadCore(rowPerHeadCore);
     tilingData.set_rowPerVectorTailCore(rowPerVectorTailCore);
@@ -141,7 +141,10 @@ void RotateQuantTilingClass::FillTilingData()
     tilingData.set_rowPerCubeTailCore(rowPerCubeTailCore);
     tilingData.set_rowPerCubeheadCore(rowPerCubeheadCore);
     tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb);
-    tilingData.set_ubSize(ub_size);
+
+    if (compileInfoPtr != nullptr) {
+        tilingData.set_ubSize(ub_size);
+    }
     tilingData.set_M(M_);
     tilingData.set_N(N_);
     tilingData.set_K(K_);
@@ -170,15 +173,19 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
         mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
         mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
     }
+
     int32_t rowsPerCore = tilingData.get_stepLoop() * 2 * tilingData.get_multiRowNumHeadCore();
     int32_t numBlocks = tilingData.get_numBlocks();
     int32_t K = tilingData.get_K();
+
     mmTiling.SetOrgShape(rowsPerCore * numBlocks, K, K);
     mmTiling.SetShape(rowsPerCore * numBlocks, K, K);
+
     if (mmTiling.GetTiling(tilingData.matmulTiling) == -1) {
         OP_LOGE(tilingContext->GetNodeName(), "Matmul GetTiling failed.");
         return ge::GRAPH_FAILED;
     }
+    
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     tilingData.matmulTiling.set_iterateOrder(1);
     tilingData.matmulTiling.set_usedCoreNum(compileInfoPtr->aicNum);
@@ -195,6 +202,7 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
     tilingData.matmulTiling.set_depthB1(8);  // 8: stepKb的两倍，开启double buffer
     tilingData.matmulTiling.set_stepM(1);
     tilingData.matmulTiling.set_stepN(1);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -223,8 +231,6 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
         return ge::GRAPH_FAILED;
     }
 
-    KernelSplitCalc();
-    
     FillTilingData();
 
     if (DoMatmulTiling() != ge::GRAPH_SUCCESS) {
