@@ -1103,7 +1103,7 @@ private:
                 MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
                     scaleForMulFP16, mxScale1ReciprocalAddr, UBBlockSize_ / sizeof(uint16_t));
                 if constexpr (IsSameType<T_X, half>::value) {
-                    MicroAPI::Cast<float, T_X, DynamicMxQuantWithDualAxisBase::castTraitXdtypetoFp32Zero>(
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32Zero>(
                         x0ZeroFP32, x0, maskAll);
                     MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32One>(x0OneFP32, x0, maskAll);
                     MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
@@ -1753,50 +1753,50 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOutX(uint64_t offset, uint32_t curRows)
-    {
-        LocalTensor<T_X> xLocal = normQueueY.DeQue<T_X>();
-        uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(curRows),
-            static_cast<uint32_t>(numCol_ * sizeof(T_X)),
-            static_cast<uint32_t>(srcStride),
-            static_cast<uint32_t>(0),
-            0
-        };
-        DataCopyPad(xOutGm[offset], xLocal, copyParams);
-        normQueueY.FreeTensor(xLocal);
-    }
+    // __aicore__ inline void CopyOutX(uint64_t offset, uint32_t curRows)
+    // {
+    //     LocalTensor<T_X> xLocal = normQueueY.DeQue<T_X>();
+    //     uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
+    //     DataCopyExtParams copyParams{
+    //         static_cast<uint16_t>(curRows),
+    //         static_cast<uint32_t>(numCol_ * sizeof(T_X)),
+    //         static_cast<uint32_t>(srcStride),
+    //         static_cast<uint32_t>(0),
+    //         0
+    //     };
+    //     DataCopyPad(xOutGm[offset], xLocal, copyParams);
+    //     normQueueY.FreeTensor(xLocal);
+    // }
 
-    __aicore__ inline void CopyOutQuantY(uint64_t gmOffset, uint32_t curRows)
-    {
-        LocalTensor<uint8_t> quantYLocal = outQueueQuantY.DeQue<uint8_t>();
-        // FP8 output
-        uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(uint8_t) / UB_BLOCK_SIZE;
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(curRows),
-            static_cast<uint32_t>(numCol_),
-            static_cast<uint32_t>(srcStride),
-            static_cast<uint32_t>(0),
-            0
-        };
-        DataCopyPad<uint8_t>(yFp8Gm[gmOffset], quantYLocal, copyParams);
-        outQueueQuantY.FreeTensor(quantYLocal);
-    }
+    // __aicore__ inline void CopyOutQuantY(uint64_t gmOffset, uint32_t curRows)
+    // {
+    //     LocalTensor<uint8_t> quantYLocal = outQueueQuantY.DeQue<uint8_t>();
+    //     // FP8 output
+    //     uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(uint8_t) / UB_BLOCK_SIZE;
+    //     DataCopyExtParams copyParams{
+    //         static_cast<uint16_t>(curRows),
+    //         static_cast<uint32_t>(numCol_),
+    //         static_cast<uint32_t>(srcStride),
+    //         static_cast<uint32_t>(0),
+    //         0
+    //     };
+    //     DataCopyPad<uint8_t>(yFp8Gm[gmOffset], quantYLocal, copyParams);
+    //     outQueueQuantY.FreeTensor(quantYLocal);
+    // }
 
-    __aicore__ inline void CopyOutMxScale(uint32_t rowRepeat, uint32_t curRows)
-    {
-        LocalTensor<uint8_t> mxScaleLocal = mxScaleQueue.DeQue<uint8_t>();
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(curRows),
-            static_cast<uint32_t>(mxScaleSize_),
-            static_cast<uint32_t>(0),
-            static_cast<uint32_t>(0),
-            0
-        };
-        DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm[rowRepeat * rowFactor_ * mxScaleSize_], mxScaleLocal, copyParams);
-        mxScaleQueue.FreeTensor(mxScaleLocal);
-    }
+    // __aicore__ inline void CopyOutMxScale(uint32_t rowRepeat, uint32_t curRows)
+    // {
+    //     LocalTensor<uint8_t> mxScaleLocal = mxScaleQueue.DeQue<uint8_t>();
+    //     DataCopyExtParams copyParams{
+    //         static_cast<uint16_t>(curRows),
+    //         static_cast<uint32_t>(mxScaleSize_),
+    //         static_cast<uint32_t>(0),
+    //         static_cast<uint32_t>(0),
+    //         0
+    //     };
+    //     DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm[rowRepeat * rowFactor_ * mxScaleSize_], mxScaleLocal, copyParams);
+    //     mxScaleQueue.FreeTensor(mxScaleLocal);
+    // }
 };
 } // namespace RmsNormDynamicMxQuantWithDualAxis
 #endif // RMS_NORM_DYNAMIC_MX_QUANT_WITH_DUAL_AXIS_FP8_R_FULL_LOAD_H
