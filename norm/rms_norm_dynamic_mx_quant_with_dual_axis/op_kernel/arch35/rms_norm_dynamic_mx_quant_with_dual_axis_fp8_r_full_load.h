@@ -51,14 +51,14 @@ private:
     LocalTensor<T_GAMMA> betaLocal;
 
     // GM tensors
-    GlobalTensor<T_X> x1Gm;
-    GlobalTensor<T_X> x2Gm;
+    GlobalTensor<T_X> xGm;
     GlobalTensor<T_GAMMA> gammaGm;
     GlobalTensor<T_GAMMA> betaGm;
-    GlobalTensor<T_X> xOutGm;
     GlobalTensor<float> rstdGm;
-    GlobalTensor<uint8_t> yFp8Gm;      // FP8 quantized output
-    GlobalTensor<uint8_t> mxScaleGm;   // MX scale output
+    GlobalTensor<uint8_t> yGm1_;
+    GlobalTensor<uint8_t> mxScaleGm1_;
+    GlobalTensor<uint8_t> yGm2_;
+    GlobalTensor<uint8_t> mxScaleGm2_;
 
     // tiling parameters
     uint64_t numRow_;
@@ -120,7 +120,7 @@ public:
         avgFactor_ = tiling->avgFactor;
         rowWork = (GetBlockIdx() < GetBlockNum() - 1) ? blockFactor_
                                                        : numRow_ - (GetBlockNum() - 1) * blockFactor_;
-        roundMode_ = tiling->RoundMode::CAST_RINT;
+        roundMode_ = tiling->roundMode;
         mxBlockSize_ = tiling->mxBlockSize;
         scaleAlg_ = tiling->scaleAlg;
         blockNumInColAxis_ = tiling->blockNumInColAxis;
@@ -205,12 +205,12 @@ public:
         int64_t tmpScale1BufferSize_ = mxScale1BufferSize_;
         int64_t tmpScale2BufferSize_ = 256 * 2 * sizeof(T_X);
 
-        pipe_->InitBuffer(mxScaleQueue1, DOUBLE_BUFFER_NUM, mxScale1BufferSize_);
-        pipe_->InitBuffer(mxScaleQueue2, DOUBLE_BUFFER_NUM, mxScale2BufferSize_);
-        pipe_->InitBuffer(outQueue1, DOUBLE_BUFFER_NUM, outBufferSize);
-        pipe_->InitBuffer(outQueue2, DOUBLE_BUFFER_NUM, outBufferSize);
-        pipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);
-        pipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);
+        pPipe->InitBuffer(mxScaleQueue1, DOUBLE_BUFFER_NUM, mxScale1BufferSize_);
+        pPipe->InitBuffer(mxScaleQueue2, DOUBLE_BUFFER_NUM, mxScale2BufferSize_);
+        pPipe->InitBuffer(outQueue1, DOUBLE_BUFFER_NUM, outBufferSize);
+        pPipe->InitBuffer(outQueue2, DOUBLE_BUFFER_NUM, outBufferSize);
+        pPipe->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);
+        pPipe->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);
     }
 
     __aicore__ inline void Process()
@@ -321,7 +321,7 @@ private:
         int64_t YOffset = yOffset;
         // -2轴两行交织搬，考虑32对齐,计算偏移
         uint32_t scaleSrcStride =
-            DIGIT_TWO * ops::CeilDiv(dataLen, UBBlockSize_) - ops::CeilDiv(DIGIT_TWO * dataLen, UBBlockSize_);
+            DIGIT_TWO * CeilDiv(dataLen, UBBlockSize_) - CeilDiv(DIGIT_TWO * dataLen, UBBlockSize_);
 
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             outBurst = blockCount;
@@ -340,19 +340,19 @@ private:
             static_cast<uint16_t>(outBurst), static_cast<uint32_t>(outBlockLen), static_cast<uint32_t>(srcStride),
             static_cast<uint32_t>(dstStride), static_cast<uint32_t>(0)};
 
-        uint32_t dataLenReduce = static_cast<uint32_t>(ops::CeilDiv(dataLen, blockSize_));
+        uint32_t dataLenReduce = static_cast<uint32_t>(CeilDiv(dataLen, blockSize_));
         uint32_t scale1OutLen = dataLenReduce % 2 == 1 ? dataLenReduce + 1 : dataLenReduce;
 
         DataCopyExtParams scale1CopyOutParams = {
             static_cast<uint16_t>(outBurst), static_cast<uint32_t>(scale1OutLen * sizeof(uint8_t)),
             static_cast<uint32_t>(0),
             static_cast<uint32_t>(
-                ops::CeilAlign(256, blockSize_ * DIGIT_TWO) / blockSize_ -
-                ops::CeilAlign(dataLen, blockSize_ * DIGIT_TWO) / blockSize_),
+                CeilAlign(256, blockSize_ * DIGIT_TWO) / blockSize_ -
+                CeilAlign(dataLen, blockSize_ * DIGIT_TWO) / blockSize_),
             static_cast<uint32_t>(0)};
 
         DataCopyExtParams scale2CopyOutParams = {
-            static_cast<uint16_t>(ops::CeilDiv(blockCount, DIGIT_TWO * blockSize_)),
+            static_cast<uint16_t>(CeilDiv(blockCount, DIGIT_TWO * blockSize_)),
             static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
             static_cast<uint32_t>(DIGIT_TWO * (256 - dataLen) * sizeof(uint8_t)),
             static_cast<uint32_t>(0)};
@@ -721,9 +721,9 @@ private:
                 // 两个fp4合成一个fp8输出，所以要/2
                 yOffset = i * blockSize_ * ubRowLen_ / DIGIT_TWO;
             }
-            scale1UbOffset = i * blockSize_ * ops::CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB8_);
+            scale1UbOffset = i * blockSize_ * CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB8_);
             scale2UbOffset = i * ubRowLen_;
-            scale1ReciprocalOffset = i * blockSize_ * ops::CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB16_);
+            scale1ReciprocalOffset = i * blockSize_ * CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB16_);
             scale2ReciprocalOffset = i * ubRowLen_;
             ComputeScaleOcp(
                 dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
@@ -741,9 +741,9 @@ private:
             } else {
                 yOffset = calcLoop * blockSize_ * ubRowLen_ / DIGIT_TWO;
             }
-            scale1UbOffset = calcLoop * blockSize_ * ops::CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB8_);
+            scale1UbOffset = calcLoop * blockSize_ * CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB8_);
             scale2UbOffset = calcLoop * ubRowLen_;
-            scale1ReciprocalOffset = calcLoop * blockSize_ * ops::CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB16_);
+            scale1ReciprocalOffset = calcLoop * blockSize_ * CeilAlign(ubRowLen_ / blockSize_, oneBlockCountB16_);
             scale2ReciprocalOffset = calcLoop * ubRowLen_;
             ComputeScaleOcp(
                 dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset, mxScale1Addr + scale1UbOffset,
@@ -1721,7 +1721,7 @@ private:
         };
         DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T_X>(0.0)};
 
-        DataCopyPad(xLocal1, x1Gm[offset], extParams, padParams);
+        DataCopyPad(xLocal1, xGm[offset], extParams, padParams);
         inQueueX.EnQue(xLocal1);
     }
 
