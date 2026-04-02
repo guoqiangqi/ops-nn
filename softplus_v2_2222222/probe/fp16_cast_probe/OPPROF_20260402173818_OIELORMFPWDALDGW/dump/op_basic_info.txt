@@ -1,0 +1,9 @@
+Op Name=softplus_v2_fp16_custom
+Block Dim=8
+Run Soc Version=Ascend910B3
+Device Id=0
+Pid=1197798
+Current Freq=1800
+Rated Freq=1800
+Is MC2=0
+Is Lccl=0

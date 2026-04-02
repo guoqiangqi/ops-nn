@@ -1,0 +1,7 @@
+/mnt/workspace/gitCode/softplus_v2_ai/skills/teams/ascendc-ops-dev-team/ops/softplus_v2/tests/st/build-mock/CMakeFiles/install/strip.dir
+/mnt/workspace/gitCode/softplus_v2_ai/skills/teams/ascendc-ops-dev-team/ops/softplus_v2/tests/st/build-mock/CMakeFiles/edit_cache.dir
+/mnt/workspace/gitCode/softplus_v2_ai/skills/teams/ascendc-ops-dev-team/ops/softplus_v2/tests/st/build-mock/CMakeFiles/test_aclnn_softplus_v2.dir
+/mnt/workspace/gitCode/softplus_v2_ai/skills/teams/ascendc-ops-dev-team/ops/softplus_v2/tests/st/build-mock/CMakeFiles/rebuild_cache.dir
+/mnt/workspace/gitCode/softplus_v2_ai/skills/teams/ascendc-ops-dev-team/ops/softplus_v2/tests/st/build-mock/CMakeFiles/list_install_components.dir
+/mnt/workspace/gitCode/softplus_v2_ai/skills/teams/ascendc-ops-dev-team/ops/softplus_v2/tests/st/build-mock/CMakeFiles/install/local.dir
+/mnt/workspace/gitCode/softplus_v2_ai/skills/teams/ascendc-ops-dev-team/ops/softplus_v2/tests/st/build-mock/CMakeFiles/install.dir
