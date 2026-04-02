@@ -108,14 +108,14 @@ int main()
     aclTensor* scale = nullptr;
 
     std::vector<aclFloat16> xHostData = {1, 2, 3, 4, 5, 6, 7, 8};
-    std::vector<int8_t> yHostData(8, 0);
+    std::vector<uint8_t> yHostData(8, 0);
     std::vector<float> scaleHostData = {0, 0, 0, 0};
 
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建y aclTensor
-    ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_INT8, &y);
+    ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT8_E5M2, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建scale aclTensor
     ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
@@ -129,7 +129,7 @@ int main()
 
     // 调用aclnnDynamicBlockQuantV2第一段接口
     ret = aclnnDynamicBlockQuantV2GetWorkspaceSize(
-        x, 0, (char*)roundMode, aclDataType::ACL_INT8, 1, 128, 0, y, scale, &workspaceSize, &executor);
+        x, 0, (char*)roundMode, aclDataType::ACL_FLOAT8_E5M2, 1, 128, 0, y, scale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
