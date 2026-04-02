@@ -47,17 +47,19 @@ function(kernel_src_copy)
   endforeach()
 
   # common install
-  add_custom_target(
-    atvoss_src_copy
-    COMMAND
-      ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/common
-    COMMAND
-      bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss ${KNCPY_DST_DIR}/common"
-    COMMAND
-      bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel ${KNCPY_DST_DIR}/common"
-    VERBATIM
-  )
-  add_dependencies(${KNCPY_TARGET} atvoss_src_copy)
+  if(NOT TARGET atvoss_src_copy)
+    add_custom_target(
+      atvoss_src_copy
+      COMMAND
+        ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/common
+      COMMAND
+        bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss ${KNCPY_DST_DIR}/common"
+      COMMAND
+        bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel ${KNCPY_DST_DIR}/common"
+      VERBATIM
+    )
+    add_dependencies(${KNCPY_TARGET} atvoss_src_copy)
+  endif()
   if(ENABLE_PACKAGE)
     install(DIRECTORY ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss DESTINATION ${IMPL_INSTALL_DIR}/common)
     install(DIRECTORY ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel DESTINATION ${IMPL_INSTALL_DIR}/common)
@@ -207,7 +209,6 @@ function(add_ops_info_target_v1)
             ${OPINFO_OPS_INFO_DIR}/inner/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
             ${OPINFO_OPS_INFO_DIR}/exc/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
             ${OPINFO_OUTPUT}
-    DEPENDS opbuild_custom_gen_aclnn_all
   )
   add_custom_target(${OPINFO_TARGET} ALL
     DEPENDS ${OPINFO_OUTPUT}
@@ -236,7 +237,6 @@ function(merge_ini_files)
                             ${MGINI_OPS_INFO_DIR}/inner/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
                             ${MGINI_OPS_INFO_DIR}/exc/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
                             --output-file ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
-                    DEPENDS opbuild_custom_gen_aclnn_all
     )
   add_custom_target(${MGINI_TARGET} ALL
                     DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
@@ -395,11 +395,11 @@ function(prepare_compile_from_config)
       set(subDir "")
     endif()
     install(DIRECTORY ${CONFCMP_OUT_DIR}/bin/${CONFCMP_COMPUTE_UNIT}/${CONFCMP_OP_NAME}
-      DESTINATION ${BIN_KERNEL_INSTALL_DIR}/${CONFCMP_COMPUTE_UNIT}/${subDir} OPTIONAL
+      DESTINATION ${BIN_KERNEL_INSTALL_DIR}/${CONFCMP_COMPUTE_UNIT}/${subDir} OPTIONAL FILE_PERMISSIONS OWNER_READ OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
     )
     file(GLOB CONFCMP_OP_NAME_JSON ${CONFCMP_OUT_DIR}/bin/config/${CONFCMP_COMPUTE_UNIT}/${CONFCMP_OP_NAME}*.json)
     install(FILES ${CONFCMP_OP_NAME_JSON}
-      DESTINATION ${BIN_KERNEL_CONFIG_INSTALL_DIR}/${CONFCMP_COMPUTE_UNIT}/${subDir} OPTIONAL
+      DESTINATION ${BIN_KERNEL_CONFIG_INSTALL_DIR}/${CONFCMP_COMPUTE_UNIT}/${subDir} OPTIONAL PERMISSIONS OWNER_READ OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
     )
   endif()
 endfunction()
@@ -531,10 +531,6 @@ endfunction()
 # binary compile
 function(gen_ops_info_and_python)
   gen_aclnn_with_opdef()
-  if(NOT TARGET opbuild_custom_gen_aclnn_all)
-    message(STATUS "no need build binary, for all the ops donot have any operator def")
-    return()
-  endif()
 
   kernel_src_copy(
     TARGET ascendc_kernel_src_copy
@@ -570,7 +566,7 @@ function(gen_ops_info_and_python)
     )
   endif()
 
-  set(ascendc_impl_gen_depends ascendc_kernel_src_copy opbuild_custom_gen_aclnn_all common_copy)
+  set(ascendc_impl_gen_depends ascendc_kernel_src_copy common_copy)
   foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json, operator infos
     if(ENABLE_CUSTOM)

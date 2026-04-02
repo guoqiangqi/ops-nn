@@ -29,7 +29,7 @@
 
   $$
   \begin{aligned}
-  \frac {\partial y}{\partial x} &= -weight \cdot \frac {\partial ((target_i \cdot ln(x_i) + (1-target_i) \cdot ln(1-x_i))}{\partial x} \\
+  \frac {\partial y}{\partial x} &= -weight \cdot \frac {\partial (target_i \cdot ln(x_i) + (1-target_i) \cdot ln(1-x_i))}{\partial x} \\
   &= -weight \cdot (\frac {\partial (target \cdot ln(x))}{\partial x} + \frac {\partial ((1-target) \cdot ln(1-x))}{\partial x}) \\
   &= -weight \cdot (\frac {target}{x} - \frac {(1-target)}{1-x}) \\
   &= -weight \cdot \frac {target(1-x)-x(1-target)}{x(1-x)} \\
@@ -40,7 +40,7 @@
 
   $$
   out = grad\_output \cdot weight \cdot \frac {x-target}{x(1-x)} \\
-  out = mean(grad\_input) \ if \ reduction = mean
+  out = mean(grad\_output) \ if \ reduction = mean
   $$
 
 ## 函数原型
@@ -178,7 +178,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
 
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -269,7 +269,9 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
   - aclnnBinaryCrossEntropyBackward默认确定性实现。  
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```cpp
 #include <iostream>
 #include <vector>

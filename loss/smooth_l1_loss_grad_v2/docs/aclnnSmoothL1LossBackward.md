@@ -63,9 +63,8 @@ aclnnStatus aclnnSmoothL1LossBackward(
 
 ## aclnnSmoothL1LossBackwardGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
-  </style>
   <table class="tg" style="undefined;table-layout: fixed; width: 1547px"><colgroup>
   <col style="width: 217px">
   <col style="width: 120px">
@@ -129,7 +128,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
-      <td class="tg-0pky">beta（bool）</td>
+      <td class="tg-0pky">beta（float）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">计算属性，指定在L1和L2损失之间更改的数值。</td>
       <td class="tg-0pky">该值必须是非负的。</td>
@@ -139,7 +138,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
       <td class="tg-0pky">-</td>
     </tr>
     <tr>
-      <td class="tg-0pky">gradinput（aclTensor*）</td>
+      <td class="tg-0pky">gradInput（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">计算输出。</td>
       <td class="tg-0pky">shape为gradOut，self，target的<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>结果</td>
@@ -170,13 +169,12 @@ aclnnStatus aclnnSmoothL1LossBackward(
     </tr>
   </tbody></table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  </style>
+  
   <table class="tg" style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 269px">
   <col style="width: 135px">
@@ -206,7 +204,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
       <td class="tg-0pky">reduction不符合约束。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">self、target、isTarget的shape不满足参数说明中的要求。</td>
+      <td class="tg-0pky">self、target、gradOutput的shape不满足参数说明中的要求。</td>
     </tr>
   </tbody>
   </table>
@@ -250,18 +248,19 @@ aclnnStatus aclnnSmoothL1LossBackward(
       </tbody>
     </table>
 
-
 - **返回值：**
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 确定性计算： 
+
+- 确定性计算：
     - aclnnSmoothL1LossBackward默认确定性实现。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -411,4 +410,3 @@ int main() {
   return 0;
 }
 ```
-

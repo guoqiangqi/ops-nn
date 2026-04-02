@@ -82,8 +82,8 @@ static bool CheckDtypeValid(
     OP_CHECK_DTYPE_NOT_SUPPORT(target, supportList, return false);
     // 检查gradTarget的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(gradTarget, supportList, return false);
-    // self和gradTarget数据类型必须一样
-    OP_CHECK_DTYPE_NOT_MATCH(gradTarget, self->GetDataType(), return false);
+    // target和gradTarget数据类型必须一样
+    OP_CHECK_DTYPE_NOT_MATCH(gradTarget, target->GetDataType(), return false);
 
     return true;
 }
@@ -108,20 +108,21 @@ static bool CheckShape(
             op::ToString(broadcastShape).GetString(), op::ToString(gradOutput->GetViewShape()).GetString());
         return false;
     }
-    OP_CHECK_SHAPE_NOT_EQUAL(self, gradTarget, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(target, gradTarget, return false);
 
     return true;
 }
 
-static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* gradTarget)
-{
-    if (gradOutput->GetStorageFormat() != Format::FORMAT_ND || self->GetStorageFormat() != Format::FORMAT_ND ||
-        target->GetStorageFormat() != Format::FORMAT_ND || gradTarget->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND.");
-        return false;
- 	}
-    
-    return true;
+static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* gradTarget) {
+  // 如果输入格式是私有格式，记录日志，直接报错
+  if (op::IsPrivateFormat(gradOutput->GetStorageFormat()) || op::IsPrivateFormat(self->GetStorageFormat()) || 
+      op::IsPrivateFormat(target->GetStorageFormat()) || op::IsPrivateFormat(gradTarget->GetStorageFormat())) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL. Actual: gradOutput [%s], self [%s], target [%s], gradTarget [%s] ",
+            ToString(gradOutput->GetStorageFormat()).GetString(), ToString(self->GetStorageFormat()).GetString(),
+            ToString(target->GetStorageFormat()).GetString(), ToString(gradTarget->GetStorageFormat()).GetString());
+    return false;
+  }
+  return true;
 }
 
 static aclnnStatus CheckParams(
@@ -142,11 +143,21 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
+static aclIntArray* ComputeBroadcastShapeLossBackward(const op::Shape broadcastShape, aclOpExecutor* executor)
+{
+    int64_t tensorSize = (int64_t)(broadcastShape.GetDimNum());
+    std::vector<int64_t> tensorShape(tensorSize);
+    for (int i = 0; i < tensorSize; i++) {
+        tensorShape[i] = broadcastShape[i];
+    }
+    return executor->AllocIntArray(tensorShape.data(), tensorSize);
+}
+
 static const aclTensor* BroadcastTensor(const aclTensor* self, const op::Shape broadcastShape, aclOpExecutor* executor)
 {
     // 如果self的shape与broadcast的不一致，进行BroadcastTo
     if (self->GetViewShape() != broadcastShape) {
-        auto broadcastShapeIntArray = GetBroadcastShapeLossBackward(broadcastShape, executor);
+        auto broadcastShapeIntArray = ComputeBroadcastShapeLossBackward(broadcastShape, executor);
         if (broadcastShapeIntArray != nullptr) {
             return l0op::BroadcastTo(self, broadcastShapeIntArray, executor);
         }
@@ -175,28 +186,32 @@ static const aclTensor* ReduceSumTensor(const aclTensor* grad, const op::Shape g
         auto axes = executor->AllocIntArray(appendDim.data(), dimIdx);
         auto gradTarget = l0op::ReduceSumOp(grad, axes, true, executor);
         CHECK_RET(gradTarget != nullptr, nullptr);
-        auto gradTargetShapeIntArray = GetBroadcastShapeLossBackward(gradTargetShape, executor);
+        auto gradTargetShapeIntArray = ComputeBroadcastShapeLossBackward(gradTargetShape, executor);
         return l0op::Reshape(gradTarget, gradTargetShapeIntArray, executor);
     }
     return grad;
 }
 
-static aclIntArray* GetBroadcastShapeLossBackward(const op::Shape broadcastShape, aclOpExecutor* executor)
-{
-    int64_t tensorSize = (int64_t)(broadcastShape.GetDimNum());
-    std::vector<int64_t> tensorShape(tensorSize);
-    for (int i = 0; i < tensorSize; i++) {
-        tensorShape[i] = broadcastShape[i];
-    }
-    return executor->AllocIntArray(tensorShape.data(), tensorSize);
-}
-
 static const aclTensor* ComputeGradForKlDiv(
     const aclTensor* targetBroadcast, const aclTensor* selfCasted, 
-    const aclTensor* gradOutputCasted, bool logTarget, aclOpExecutor* executor)
+    const aclTensor* gradOutputCasted, bool logTarget, int64_t reduction, aclOpExecutor* executor)
 {
     auto oneScalar = executor->AllocScalar(1.0);
     auto oneTensor = executor->ConvertToTensor(oneScalar, op::DataType::DT_FLOAT);
+
+    const aclTensor* grad = nullptr;
+
+    //将reduction处理前置，防溢出
+    if (reduction == Mean) {
+        auto totalElementScalar = executor->AllocScalar(GetElementNum(targetBroadcast->GetViewShape()));
+        auto totalElementTensor = executor->ConvertToTensor(totalElementScalar, op::DataType::DT_FLOAT);
+        gradOutputCasted = l0op::Div(gradOutputCasted, totalElementTensor, executor);
+    } else if (reduction == Batchmean){
+        auto batchSizeScalar = executor->AllocScalar(targetBroadcast->GetViewShape()[0]);
+        auto batchSizeTensor = executor->ConvertToTensor(batchSizeScalar, op::DataType::DT_FLOAT);
+        gradOutputCasted = l0op::Div(gradOutputCasted, batchSizeTensor, executor);
+    }
+
     if (!logTarget) {
         const float LOG_BASE = -1.0f;
         const float LOG_SCALE = 1.0f;
@@ -204,14 +219,16 @@ static const aclTensor* ComputeGradForKlDiv(
         auto logOut = l0op::Log(targetBroadcast, LOG_BASE, LOG_SCALE, LOG_SHIFT, executor);
         auto logPlusOne = l0op::Add(logOut, oneTensor, executor);
         auto termSubSelf = l0op::Sub(logPlusOne, selfCasted, executor);
-        return l0op::Mul(gradOutputCasted, termSubSelf, executor);
+        grad =  l0op::Mul(gradOutputCasted, termSubSelf, executor);
     } else {
         auto expOut = l0op::Exp(targetBroadcast, executor);
         auto logPlusOne = l0op::Add(targetBroadcast, oneTensor, executor);
         auto termSubSelf = l0op::Sub(logPlusOne, selfCasted, executor);
-        auto mulExp = l0op::Mul(expOut, termSubSelf, executor);
-        return l0op::Mul(gradOutputCasted, mulExp, executor);
+        auto mulExp = l0op::Mul(gradOutputCasted, expOut, executor);
+        grad = l0op::Mul(mulExp, termSubSelf, executor);
     }
+
+    return grad;
 }
 
 static aclnnStatus ExecuteKlDivTargetBackward(
@@ -247,25 +264,13 @@ static aclnnStatus ExecuteKlDivTargetBackward(
     op::Shape broadcastShape;
     BroadcastInferShape(target->GetViewShape(), self->GetViewShape(), broadcastShape);
 
-    // 判断self是否需要进行broadcast
+    // 判断target是否需要进行broadcast
     auto targetBroadcast = BroadcastTensor(targetCasted, broadcastShape, executor);
     CHECK_RET(targetBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 进行计算
-    auto grad = ComputeGradForKlDiv(targetBroadcast, selfCasted, gradOutputCasted, logTarget, executor);
+    auto grad = ComputeGradForKlDiv(targetBroadcast, selfCasted, gradOutputCasted, logTarget, reduction, executor);
     CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    if (reduction == Mean) {
-        auto totalElementScalar = executor->AllocScalar(GetElementNum(grad->GetViewShape()));
-        auto totalElementTensor = executor->ConvertToTensor(totalElementScalar, promoteType);
-        grad = l0op::Div(grad, totalElementTensor, executor);
-        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    } else if (reduction == Batchmean){
-        auto batchSizeScalar = executor->AllocScalar(grad->GetViewShape()[0]);
-        auto batchSizeTensor = executor->ConvertToTensor(batchSizeScalar, promoteType);
-        grad = l0op::Div(grad, batchSizeTensor, executor);
-        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
     
     // 根据grad的shape是否与gradTarget的shape相同，判断是否需要reduce
     auto gradReduce = ReduceSumTensor(grad, gradTarget->GetViewShape(), executor);

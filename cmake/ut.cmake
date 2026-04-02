@@ -206,6 +206,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
+        ${PROJECT_SOURCE_DIR}/common/graph_fusion
         ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/external
@@ -237,6 +238,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     target_link_libraries(${OP_GRAPH_MODULE_NAME}_static_lib PRIVATE
             ${OP_GRAPH_MODULE_NAME}_cases_obj
             ${GRAPH_PLUGIN_NAME}_obj
+            ${CUBE_UTILS_PLUGIN_NAME}_obj
             es_math
             es_nn
     )
@@ -491,17 +493,11 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                     message(STATUS "get_opfile_from_opsinfo kernel_cpp_name is ${kernel_cpp_name}")
                 else()
                     gen_aclnn_with_opdef()
-                    if(NOT TARGET opbuild_custom_gen_aclnn_all)
-                        message(STATUS "no need build binary, for all the ops donot have any operator def")
-                        break()
-                    endif()
 
                     merge_ini_files(TARGET merge_ini_${compute_unit}_${opName}
                         OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
                         COMPUTE_UNIT ${compute_unit}
                     )
-
-                    add_dependencies(merge_ini_${compute_unit}_${opName} opbuild_custom_gen_aclnn_all)
 
                     add_ops_info_target_v1(
                         TARGET ops_info_gen_${lowerSocVersion}_${opName}
