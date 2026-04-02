@@ -28,7 +28,7 @@ private:
     // RmsNorm queues and buffers
     TQue<QuePosition::VECIN, 1> inQueueX;
     TQue<QuePosition::VECIN, 1> inQueueGammabeta;
-    TQue<QuePosition::VECOUT, 1> outQueueX;
+    TQue<QuePosition::VECOUT, 1> normQueueY;
     TQue<QuePosition::VECOUT, 1> outQueueRstd;
     TBuf<TPosition::VECCALC> xReduceBuff;
     // TBuf<TPosition::VECCALC> xFp32Buff;
@@ -160,9 +160,9 @@ public:
         mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t*)mxscale2);
             
         // === Compute buffer sizes ===
-        uint64_t rstdUbSizeAlignSize = 64 * sizeof(float);
+        uint64_t rstdUbSizeAlignSize = 64 * sizeof(float) / 2;
         uint32_t binaryAddQuotientLoop = CeilDiv(binAddQuotient_, VL_F32);
-        uint32_t binaryAddBufLen = 256 * sizeof(float) * rowFactor_;
+        uint32_t binaryAddBufLen = 256 * sizeof(float) * 64;
 
         // MxQuant buffer sizes
         uint64_t maxExpBufSize = CeilAlign(blockNumInColAxis_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
@@ -176,14 +176,14 @@ public:
 
         // === Init buffers ===
         // RmsNorm buffers
-        pPipe->InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, 64 * 256 * sizeof(T_X));
+        pPipe->InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, 64 * 256 * sizeof(T_X) / 2);
         if (betaFlag_ != 0) {
             pPipe->InitBuffer(inQueueGammabeta, 1, DIGIT_TWO * 256 * sizeof(T_GAMMA));
         } else {
             pPipe->InitBuffer(inQueueGammabeta, 1, 256 * sizeof(T_GAMMA));
         }
 
-        pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, 64 * 256 * sizeof(T_X));
+        pPipe->InitBuffer(normQueueY, DOUBLE_BUFFER_NUM, 64 * 256 * sizeof(T_X));
 
         pPipe->InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xReduceBuff, rstdUbSizeAlignSize);
@@ -205,10 +205,10 @@ public:
         int64_t tmpScale1BufferSize_ = mxScale1BufferSize_;
         int64_t tmpScale2BufferSize_ = 256 * 2 * sizeof(T_X);
 
-        pipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_);
-        pipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_);
-        pipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);
-        pipe_->InitBuffer(outQueue2, DB_BUFFER, outBufferSize);
+        pipe_->InitBuffer(mxScaleQueue1, DOUBLE_BUFFER_NUM, mxScale1BufferSize_);
+        pipe_->InitBuffer(mxScaleQueue2, DOUBLE_BUFFER_NUM, mxScale2BufferSize_);
+        pipe_->InitBuffer(outQueue1, DOUBLE_BUFFER_NUM, outBufferSize);
+        pipe_->InitBuffer(outQueue2, DOUBLE_BUFFER_NUM, outBufferSize);
         pipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);
         pipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);
     }
@@ -236,44 +236,47 @@ private:
     {
         // Phase 1: RmsNorm
         // --- CopyIn x1, x2 ---
-        CopyInXMultiMoveAlign(offset, curRows);
-        LocalTensor<T_X> xLocal1 = inQueueX.DeQue<T_X>();
-
-        // --- ReduceSum(x^2) ---
-        LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
-        LocalTensor<float> xReduceLocal = xReduceBuff.Get<float>();
-        CalculateSquareReduceSum(xLocal1, xReduceLocal, curRows);
-        inQueueX.FreeTensor(xLocal1);
-
-        // --- Rstd = 1/sqrt(mean + epsilon_) ---
-        CalculateRstd(xReduceLocal, rstdLocal, curRows);
-        outQueueRstd.EnQue<float>(rstdLocal);
-
-        // --- CopyOut rstd ---
-        rstdLocal = outQueueRstd.DeQue<float>();
-        if (rstdFlag_ != 0) {
-            DataCopyExtParams rstdCopyParams{1, static_cast<uint32_t>(curRows * sizeof(float)), 0, 0, 0};
-            DataCopyPad(rstdGm[rowRepeat * rowFactor_], rstdLocal, rstdCopyParams);
-        }
-
-        // --- Y = x * rstd * gamma + beta ---
-        LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
+        LocalTensor<T_X> yLocal = normQueueY.AllocTensor<T_X>();
         if (numCol_ != numColAlign_) {
-            Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
+            Duplicate<T_X>(yLocal, static_cast<T_X>(0), normRows * numColAlign_);
             PipeBarrier<PIPE_V>();
         }
-        if (betaFlag_ == 1) {
-            CalculateY<true>(xLocal1, yLocal, rstdLocal, curRows);
-        } else {
-            CalculateY<false>(xLocal1, yLocal, rstdLocal, curRows);
+        uint32_t normRows = curRows / 2;
+        for (uint32_t yy = 0; yy < 2; yy++) {
+            CopyInXMultiMoveAlign(offset, normRows);
+            LocalTensor<T_X> xLocal1 = inQueueX.DeQue<T_X>();
+
+            // --- ReduceSum(x^2) ---
+            LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
+            LocalTensor<float> xReduceLocal = xReduceBuff.Get<float>();
+            CalculateSquareReduceSum(xLocal1, xReduceLocal, normRows);
+            inQueueX.FreeTensor(xLocal1);
+
+            // --- Rstd = 1/sqrt(mean + epsilon_) ---
+            CalculateRstd(xReduceLocal, rstdLocal, normRows);
+            outQueueRstd.EnQue<float>(rstdLocal);
+
+            // --- CopyOut rstd ---
+            rstdLocal = outQueueRstd.DeQue<float>();
+            if (rstdFlag_ != 0) {
+                DataCopyExtParams rstdCopyParams{1, static_cast<uint32_t>(normRows * sizeof(float)), 0, 0, 0};
+                DataCopyPad(rstdGm[yy * 32], rstdLocal, rstdCopyParams);
+            }
+
+            // --- Y = x * rstd * gamma + beta ---
+            if (betaFlag_ == 1) {
+                CalculateY<true>(xLocal1, yLocal[yy * normRows * numColAlign_], rstdLocal, normRows);
+            } else {
+                CalculateY<false>(xLocal1, yLocal[yy * normRows * numColAlign_], rstdLocal, normRows);
+            }
+            outQueueRstd.FreeTensor(rstdLocal);
         }
-        outQueueRstd.FreeTensor(rstdLocal);
-        outQueueX.EnQue<T_X>(yLocal);
-        yLocal = outQueueX.DeQue<T_X>();
+        normQueueY.EnQue<T_X>(yLocal);
+        yLocal = normQueueY.DeQue<T_X>();
 
         // Phase 2: MxQuant FP8
         DynamicMxQuantPhase(yLocal, curRows);
-        outQueueX.FreeTensor(yLocal);
+        normQueueY.FreeTensor(yLocal);
 
         // CopyOut FP8 quantized Y and mxscale
         // 由本次ub计算的block块数推导列数
@@ -1742,7 +1745,7 @@ private:
 
     __aicore__ inline void CopyOutX(uint64_t offset, uint32_t curRows)
     {
-        LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
+        LocalTensor<T_X> xLocal = normQueueY.DeQue<T_X>();
         uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows),
@@ -1752,7 +1755,7 @@ private:
             0
         };
         DataCopyPad(xOutGm[offset], xLocal, copyParams);
-        outQueueX.FreeTensor(xLocal);
+        normQueueY.FreeTensor(xLocal);
     }
 
     __aicore__ inline void CopyOutQuantY(uint64_t gmOffset, uint32_t curRows)
