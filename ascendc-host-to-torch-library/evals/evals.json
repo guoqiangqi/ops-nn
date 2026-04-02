@@ -1,0 +1,23 @@
+{
+  "skill_name": "ascendc-host-to-torch-library",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "把 /mnt/workspace/gitCode/zhidiao/ops-nn/rnn/thnn_fused_lstm_cell 算子迁移到 torch.library 直调模式，目标芯片 910B，只保留 TilingKey 分支 [10000, 10001]，输出到 /tmp/migrated/thnn_fused_lstm_cell/",
+      "expected_output": "生成完整的迁移代码，包含 csrc/thnn_fused_lstm_cell/ascend910b/ 目录，Schema 定义、Meta 函数、NPU 实现函数、CMakeLists.txt、Kernel 启动函数、Tiling 类（GE-free）、TilingData struct。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "把 /mnt/workspace/gitCode/zhidiao/ops-nn/quant/dequant_swiglu_quant 算子迁移到 torch.library 直调模式，目标芯片 910B，只保留 TilingKey 分支 [10000 (STATIC_FLOAT16_X), 10002 (STATIC_FLOAT16_XD)]，输出到 ./output/dsq/",
+      "expected_output": "生成完整的迁移代码，包含类型组合管理、Meta 函数、NPU 实现、Tiling 类、Kernel Launch 函数等",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "扫描 /mnt/workspace/gitCode/zhidiao/ops-nn/index/scatter_add 算子目录，提取输入输出属性信息，然后迁移到 torch.library 直调模式，目标芯片 910B，输出到 /tmp/migrated/scatter_add/",
+      "expected_output": "先提取算子信息，生成迁移代码",
+      "files": []
+    }
+  ]
+}

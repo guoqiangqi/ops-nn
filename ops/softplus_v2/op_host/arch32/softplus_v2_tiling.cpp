@@ -1,0 +1,200 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file softplus_v2_tiling.cpp
+ * \brief SoftplusV2 Host-side Tiling implementation (arch32)
+ */
+
+#include "register/op_def_registry.h"
+#include "op_common/log/log.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "../../op_kernel/arch32/softplus_v2_tiling_data.h"
+#include "../../op_kernel/arch32/softplus_v2_tiling_key.h"
+
+namespace optiling {
+
+using Ops::Base::CeilDiv;
+using Ops::Base::FloorDiv;
+using Ops::Base::FloorAlign;
+
+constexpr uint32_t WS_SYS_SIZE = 0U;
+constexpr uint64_t UB_SIZE_BYTES = 192ULL * 1024; // 192KB
+
+static const gert::Shape g_vec_1_shape = {1};
+
+static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.GetDimNum() == 0) {
+        return g_vec_1_shape;
+    }
+    return inShape;
+}
+
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
+{
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+{
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = WS_SYS_SIZE;
+    return ge::GRAPH_SUCCESS;
+}
+
+// Compute tileLength for FP32 path:
+//   5 main buffers (2 inQ + 2 outQ + 1 tmpBuf) * tileLength * 4
+//   + cmpMask: ceil(tileLength/8) aligned to 256B
+//   + 8KB reserved for Select mode2 internal temp
+//   total <= ubSize
+static uint32_t ComputeFp32TileLength(uint64_t ubSize)
+{
+    constexpr uint32_t TYPE_SIZE = 4;         // sizeof(float)
+    constexpr uint32_t BUFFER_NUM = 5;        // 2(in) + 2(out) + 1(tmp)
+    constexpr uint32_t CMP_ALIGN = 256;       // cmpMask 256B alignment
+    constexpr uint32_t ELEM_ALIGN = 64;       // Compare requires 256B = 64 fp32 elements
+    constexpr uint64_t SELECT_RESERVE = 8ULL * 1024; // 8KB for Select mode2
+
+    uint64_t availableSize = ubSize - SELECT_RESERVE;
+    // maxTile * (BUFFER_NUM * TYPE_SIZE) + ceil(maxTile/8) aligned 256 <= availableSize
+    // Approximate: 20 * maxTile + maxTile/8 <= availableSize
+    uint32_t maxTile = static_cast<uint32_t>((availableSize * 8ULL) / (BUFFER_NUM * TYPE_SIZE * 8 + 1));
+    maxTile = (maxTile / ELEM_ALIGN) * ELEM_ALIGN;
+
+    // Verify
+    uint32_t cmpMaskSize = ((maxTile / 8 + CMP_ALIGN - 1) / CMP_ALIGN) * CMP_ALIGN;
+    uint64_t totalBytes = static_cast<uint64_t>(BUFFER_NUM) * maxTile * TYPE_SIZE + cmpMaskSize + SELECT_RESERVE;
+    while (totalBytes > ubSize && maxTile > ELEM_ALIGN) {
+        maxTile -= ELEM_ALIGN;
+        cmpMaskSize = ((maxTile / 8 + CMP_ALIGN - 1) / CMP_ALIGN) * CMP_ALIGN;
+        totalBytes = static_cast<uint64_t>(BUFFER_NUM) * maxTile * TYPE_SIZE + cmpMaskSize + SELECT_RESERVE;
+    }
+
+    return maxTile;
+}
+
+// Compute tileLength for FP16/BF16 path:
+//   4 main buffers: 2*tileLength*2(inQ) + 2*tileLength*2(outQ) + tileLength*4(castBuf) + tileLength*4(tmpBuf)
+//   = 16 * tileLength
+//   + cmpMask: ceil(tileLength/8) aligned 256B
+//   + 8KB reserved for Select mode2 internal temp
+//   total <= ubSize
+static uint32_t ComputeFp16TileLength(uint64_t ubSize)
+{
+    constexpr uint32_t BYTES_PER_ELEM = 16;   // 4*2(in) + 4*2(out) + 4(cast) + 4(tmp)
+    constexpr uint32_t CMP_ALIGN = 256;
+    constexpr uint32_t ELEM_ALIGN = 64;       // Compare 256B alignment (fp32 compute)
+    constexpr uint64_t SELECT_RESERVE = 8ULL * 1024; // 8KB for Select mode2
+
+    uint64_t availableSize = ubSize - SELECT_RESERVE;
+    uint32_t maxTile = static_cast<uint32_t>((availableSize * 8ULL) / (BYTES_PER_ELEM * 8 + 1));
+    maxTile = (maxTile / ELEM_ALIGN) * ELEM_ALIGN;
+
+    uint32_t cmpMaskSize = ((maxTile / 8 + CMP_ALIGN - 1) / CMP_ALIGN) * CMP_ALIGN;
+    uint64_t totalBytes = static_cast<uint64_t>(BYTES_PER_ELEM) * maxTile + cmpMaskSize + SELECT_RESERVE;
+    while (totalBytes > ubSize && maxTile > ELEM_ALIGN) {
+        maxTile -= ELEM_ALIGN;
+        cmpMaskSize = ((maxTile / 8 + CMP_ALIGN - 1) / CMP_ALIGN) * CMP_ALIGN;
+        totalBytes = static_cast<uint64_t>(BYTES_PER_ELEM) * maxTile + cmpMaskSize + SELECT_RESERVE;
+    }
+
+    return maxTile;
+}
+
+static ge::graphStatus SoftplusV2TilingFunc(gert::TilingContext* context)
+{
+    // 1. Platform info
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    // 2. Shape and dtype info
+    auto inputX = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
+    int64_t totalLength = inputShapeX.GetShapeSize();
+
+    auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    ge::DataType dataType = inputDesc->GetDataType();
+
+    // 3. Get attributes (beta, threshold)
+    const gert::RuntimeAttrs *attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    float beta = (attrs->GetAttrPointer<float>(0) != nullptr) ? *(attrs->GetAttrPointer<float>(0)) : 1.0f;
+    float threshold = (attrs->GetAttrPointer<float>(1) != nullptr) ? *(attrs->GetAttrPointer<float>(1)) : 20.0f;
+
+    OP_CHECK_IF(beta == 0.0f, OP_LOGE(context, "beta cannot be zero"), return ge::GRAPH_FAILED);
+
+    // 4. Workspace
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+
+    // 5. Compute tileLength based on dtype
+    uint32_t tileLength = 0;
+    if (dataType == ge::DT_FLOAT) {
+        tileLength = ComputeFp32TileLength(ubSize);
+    } else {
+        // FP16 / BF16 path
+        tileLength = ComputeFp16TileLength(ubSize);
+    }
+
+    // 6. Multi-core split
+    int64_t blockFactor = CeilDiv(totalLength, coreNum);
+    int64_t usedCoreNum = CeilDiv(totalLength, blockFactor);
+
+    // 7. Fill TilingData
+    SoftplusV2TilingData* tiling = context->GetTilingData<SoftplusV2TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(SoftplusV2TilingData), 0, sizeof(SoftplusV2TilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    tiling->totalLength = totalLength;
+    tiling->blockFactor = blockFactor;
+    tiling->tileLength = static_cast<int64_t>(tileLength);
+    tiling->beta = beta;
+    tiling->threshold = threshold;
+    tiling->invBeta = 1.0f / beta;
+
+    context->SetBlockDim(usedCoreNum);
+
+    // 8. Set TilingKey: select template by dtype
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingParseForSoftplusV2([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+struct SoftplusV2CompileInfo {};
+
+IMPL_OP_OPTILING(SoftplusV2)
+    .Tiling(SoftplusV2TilingFunc)
+    .TilingParse<SoftplusV2CompileInfo>(TilingParseForSoftplusV2);
+
+} // namespace optiling

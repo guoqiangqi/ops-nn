@@ -1,0 +1,113 @@
+metadata:
+  operator: "aclnnSoftplusV2"
+  version: "1.0"
+  description: "SoftplusV2算子约束关系定义"
+
+factors:
+  # 输入Tensor: x
+  x.dtype: {type: dtype, param: x, io_type: input}
+  x.shape: {type: shape, param: x, io_type: input}
+  x.format: {type: format, param: x, io_type: input}
+  x.exist: {type: exist, param: x, io_type: input}
+  x.dimensions: {type: dimensions, param: x, io_type: input}
+  x.value_range: {type: value_range, param: x, io_type: input}
+
+  # 属性参数: beta
+  beta.dtype: {type: dtype, param: beta, io_type: input}
+  beta.exist: {type: exist, param: beta, io_type: input}
+  beta.value_range: {type: value_range, param: beta, io_type: input}
+
+  # 属性参数: threshold
+  threshold.dtype: {type: dtype, param: threshold, io_type: input}
+  threshold.exist: {type: exist, param: threshold, io_type: input}
+  threshold.value_range: {type: value_range, param: threshold, io_type: input}
+
+  # 输出Tensor: y
+  y.dtype: {type: dtype, param: y, io_type: output}
+  y.shape: {type: shape, param: y, io_type: output}
+  y.format: {type: format, param: y, io_type: output}
+  y.exist: {type: exist, param: y, io_type: output}
+  y.dimensions: {type: dimensions, param: y, io_type: output}
+
+constraints:
+
+  # ========================================
+  # 隐式约束（自动生成）
+  # ========================================
+
+  - id: "IMPLICIT-SHAPE-x"
+    type: calculate
+    sources: [x.dimensions]
+    target: "x.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成x.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-x"
+    type: calculate
+    sources: [x.dtype]
+    target: "x.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择x.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-beta"
+    type: calculate
+    sources: [beta.dtype]
+    target: "beta.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择beta.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-beta"
+    type: calculate
+    sources: [beta.value_range]
+    target: "beta.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成beta.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-threshold"
+    type: calculate
+    sources: [threshold.dtype]
+    target: "threshold.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择threshold.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-threshold"
+    type: calculate
+    sources: [threshold.value_range]
+    target: "threshold.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成threshold.value"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-y"
+    type: calculate
+    sources: [y.dimensions]
+    target: "y.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成y.shape"
+    implicit: True
+
+  # ========== 类型约束 ==========
+  # 输出y的dtype必须与输入x的dtype一致
+  - id: "C-TYPE-001"
+    type: calculate
+    sources: ["x.dtype"]
+    target: "y.dtype"
+    expression: "sources[0]"
+    description: "输出y的数据类型等于输入x的数据类型"
+
+  # ========== 形状约束 ==========
+  # 输出y的shape必须与输入x的shape一致
+  - id: "C-SHAPE-001"
+    type: calculate
+    sources: ["x.shape"]
+    target: "y.shape"
+    expression: "sources[0]"
+    description: "输出y的shape等于输入x的shape"
+
+  # ========== 维度约束 ==========
+  # 输出y的dimensions必须与输入x的dimensions一致
+  - id: "C-DIM-001"
+    type: calculate
+    sources: ["x.dimensions"]
+    target: "y.dimensions"
+    expression: "sources[0]"
+    description: "输出y的维度数等于输入x的维度数"

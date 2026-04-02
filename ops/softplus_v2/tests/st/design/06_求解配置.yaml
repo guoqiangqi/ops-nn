@@ -1,0 +1,89 @@
+# 求解配置
+# 基于约束定义自动生成
+# 
+# 依赖关系分析：
+# - IMPLICIT-SHAPE-x: x.shape <- x.dimensions
+# - IMPLICIT-RANGE-x: x.value_range <- x.dtype
+# - IMPLICIT-RANGE-beta: beta.value_range <- beta.dtype
+# - IMPLICIT-VALUE-beta: beta.value <- beta.value_range
+# - IMPLICIT-RANGE-threshold: threshold.value_range <- threshold.dtype
+# - IMPLICIT-VALUE-threshold: threshold.value <- threshold.value_range
+# - IMPLICIT-SHAPE-y: y.shape <- y.dimensions
+# - C-TYPE-001: y.dtype <- x.dtype
+# - C-SHAPE-001: y.shape <- x.shape
+# - C-DIM-001: y.dimensions <- x.dimensions
+
+solver:
+  strategy: topological
+  
+  # ========== 锚点因子 ==========
+  # 定义：入度为0的因子，无依赖，可独立随机采样
+  anchors:
+    # 类型锚点
+    - beta.dtype
+    - threshold.dtype
+    - x.dtype
+    # 固定值因子（无依赖）
+    - beta.exist
+    - threshold.exist
+    - x.dimensions
+    - x.exist
+    - x.format
+    - y.exist
+    - y.format
+  
+  # ========== 推导顺序 ==========
+  derivation_order:
+    # Level 0: 锚点因子（无依赖，可独立采样）
+    level_0:
+      - beta.dtype
+      - beta.exist
+      - threshold.dtype
+      - threshold.exist
+      - x.dimensions
+      - x.dtype
+      - x.exist
+      - x.format
+      - y.exist
+      - y.format
+    # Level 1: 从前面层级推导
+    #   - beta.value_range <- [beta.dtype]
+    #   - threshold.value_range <- [threshold.dtype]
+    #   - x.shape <- [x.dimensions]
+    #   - x.value_range <- [x.dtype]
+    #   - y.dimensions <- [x.dimensions]
+    #   ... (+1 more)
+    level_1:
+      - beta.value_range
+      - threshold.value_range
+      - x.shape
+      - x.value_range
+      - y.dimensions
+      - y.dtype
+    # Level 2: 从前面层级推导
+    #   - beta.value <- [beta.value_range]
+    #   - threshold.value <- [threshold.value_range]
+    #   - y.shape <- [x.shape, y.dimensions]
+    level_2:
+      - beta.value
+      - threshold.value
+      - y.shape
+
+# ========== 依赖图说明 ==========
+# 
+# 类型依赖图：
+#   x.shape <- x.dimensions  (IMPLICIT-SHAPE-x)
+#   x.value_range <- x.dtype  (IMPLICIT-RANGE-x)
+#   beta.value_range <- beta.dtype  (IMPLICIT-RANGE-beta)
+#   beta.value <- beta.value_range  (IMPLICIT-VALUE-beta)
+#   threshold.value_range <- threshold.dtype  (IMPLICIT-RANGE-threshold)
+#   threshold.value <- threshold.value_range  (IMPLICIT-VALUE-threshold)
+#   y.shape <- y.dimensions  (IMPLICIT-SHAPE-y)
+#   y.dtype <- x.dtype  (C-TYPE-001)
+#   y.shape <- x.shape  (C-SHAPE-001)
+#   y.dimensions <- x.dimensions  (C-DIM-001)
+# 
+# 形状依赖图：
+#   x.shape <- x.dimensions  (IMPLICIT-SHAPE-x)
+#   y.shape <- y.dimensions  (IMPLICIT-SHAPE-y)
+#   y.shape <- x.shape  (C-SHAPE-001)
