@@ -121,6 +121,12 @@ bool BatchMatMulV3AswBasicTiling::IsTransposeNonContiguous(uint64_t idx) const
 
 uint64_t BatchMatMulV3AswBasicTiling::GetTilingKey() const
 {
+    if (tilingKeyObj != nullptr) {
+        tilingKeyObj->SetTrans(args_.isATrans, args_.isBTrans);
+        tilingKeyObj->SetModel(MatMulV3Model::BASIC);
+        tilingKeyObj->SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL);
+        return tilingKeyObj->GetTilingKey();
+    }
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
