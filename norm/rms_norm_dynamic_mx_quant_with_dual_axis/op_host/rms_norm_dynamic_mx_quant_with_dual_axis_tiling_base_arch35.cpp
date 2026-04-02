@@ -33,11 +33,10 @@ MxRoundMode RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::ParseRoundMode(c
 ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckShapeNull()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckShapeNull.");
-    const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
-    const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
+    const gert::StorageShape* inputXShape = context_->GetInputShape(INPUT_X_INDEX);
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
 
-    OP_CHECK_IF((nullptr == x1Shape) || (nullptr == x2Shape) || (nullptr == gammaShape),
+    OP_CHECK_IF((nullptr == inputXShape) || (nullptr == gammaShape),
         OP_LOGE(context_->GetNodeName(), "Input shape is nullptr, please check."),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -60,37 +59,25 @@ ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckOptiona
 ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckInputShapeDim()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckInputShapeDim.");
-    const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
-    const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
+    const gert::StorageShape* x1Shape = context_->GetInputShape(INPUT_X_INDEX);
 
     size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
-    size_t x2DimNum = x2Shape->GetStorageShape().GetDimNum();
     OP_CHECK_IF(
-        (x1DimNum > MAX_DIM_CNT) || (x2DimNum > MAX_DIM_CNT) || (x1DimNum < 1) || (x2DimNum < 1),
-        OP_LOGE(context_->GetNodeName(), "Input x1/x2 dim should be greater than 0,"
+        (x1DimNum > MAX_DIM_CNT) || (x1DimNum < 1),
+        OP_LOGE(context_->GetNodeName(), "Input x dim should be greater than 0,"
             "and not bigger than %u.", MAX_DIM_CNT), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x1"),
-        OP_LOGE(context_->GetNodeName(), "Input x1 shape is invalid, please check."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckDimBiggerZero(x2Shape, x2DimNum, nodeName, "x2"),
-        OP_LOGE(context_->GetNodeName(), "Input x2 shape is invalid, please check."),return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x"),
+        OP_LOGE(context_->GetNodeName(), "Input x shape is invalid, please check."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckInputShapeValue()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckInputShapeValue.");
-    const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
-    const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
+    const gert::StorageShape* x1Shape = context_->GetInputShape(INPUT_X_INDEX);
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaShape);
-
-    // x1 and x2 shapes must be equal
-    if (!NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2")) {
-        OP_LOGE(context_->GetNodeName(), "Input x1 shape is not same with x2 shape.");
-        return ge::GRAPH_FAILED;
-    }
 
     // gamma dim num should be 1
     if (1 != gammaShape->GetStorageShape().GetDimNum()) {
@@ -122,18 +109,11 @@ ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckInputDt
     std::set<ge::DataType> supportedXDtypes = {ge::DT_FLOAT16, ge::DT_BF16};
     std::set<ge::DataType> supportedGammaDtypes = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
 
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(X1_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(X2_INDEX));
+    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(INPUT_X_INDEX));
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(GAMMA_INDEX));
-    ge::DataType x1Dtype = context_->GetInputTensor(X1_INDEX)->GetDataType();
-    ge::DataType x2Dtype = context_->GetInputTensor(X2_INDEX)->GetDataType();
+    ge::DataType x1Dtype = context_->GetInputTensor(INPUT_X_INDEX)->GetDataType();
     ge::DataType gammaDtype = context_->GetInputTensor(GAMMA_INDEX)->GetDataType();
 
-    // x1 and x2 must have same dtype
-    if (x1Dtype != x2Dtype) {
-        OP_LOGE(context_->GetNodeName(), "Input x1/x2 dtype should be equal.");
-        return ge::GRAPH_FAILED;
-    }
     // x dtype must be FP16 or BF16
     if (supportedXDtypes.count(x1Dtype) == 0) {
         OP_LOGE(context_->GetNodeName(), "Input x1/x2 dtype should be float16 or bfloat16.");
@@ -163,8 +143,8 @@ ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckInputDt
 ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckOutputDtype()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckOutputDtype.");
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(Y_INDEX));
-    ge::DataType yDtype = context_->GetOutputDesc(Y_INDEX)->GetDataType();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(OUTPUT_Y1_INDEX));
+    ge::DataType yDtype = context_->GetOutputDesc(OUTPUT_Y1_INDEX)->GetDataType();
 
     if (Y_SUPPORT_DTYPE_SET.count(yDtype) == 0) {
         OP_LOGE(context_->GetNodeName(), "Output y dtype should be FP4_E2M1/E1M2 or FP8_E4M3FN/E5M2.");
@@ -173,14 +153,8 @@ ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckOutputD
 
     yDtype_ = yDtype;
 
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(X_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(MXSCALE_INDEX));
-    ge::DataType outputXDtype = context_->GetOutputDesc(X_INDEX)->GetDataType();
-    ge::DataType mxScaleDtype = context_->GetOutputDesc(MXSCALE_INDEX)->GetDataType();
-    if (outputXDtype != xDtype_){
-        OP_LOGE(context_->GetNodeName(), "Output X dtype should be equal to input X1/X2 dtype.");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(OUTPUT_MXSCALE_INDEX));
+    ge::DataType mxScaleDtype = context_->GetOutputDesc(OUTPUT_MXSCALE_INDEX)->GetDataType();
     if (mxScaleDtype != ge::DT_FLOAT8_E8M0){
         OP_LOGE(context_->GetNodeName(), "Output mxScale dtype should be FLOAT8_E8M0.");
         return ge::GRAPH_FAILED;
@@ -268,7 +242,7 @@ ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckMxQuant
 
     // 4. FP4输出时，x的最后一维必须为偶数
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-        const gert::Shape x1Shape = context_->GetInputShape(X1_INDEX)->GetStorageShape();
+        const gert::Shape x1Shape = context_->GetInputShape(INPUT_X_INDEX)->GetStorageShape();
         size_t lastDim = x1Shape.GetDimNum() - 1;
         if (x1Shape.GetDim(lastDim) % NUM_TWO != 0) {
             OP_LOGE(context_->GetNodeName(),
@@ -286,18 +260,10 @@ ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckOutputS
     OP_LOGD(context_->GetNodeName(), "Enter CheckOutputShapeValue.");
     OP_CHECK_IF(CheckMxScaleRstdShape() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "MxScale or Rstd shape invalid."), return ge::GRAPH_FAILED);
-    const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
-    const gert::StorageShape* outputXShape = context_->GetOutputShape(X_INDEX);
-    const gert::StorageShape* outputYShape = context_->GetOutputShape(Y_INDEX);
+    const gert::StorageShape* x1Shape = context_->GetInputShape(INPUT_X_INDEX);
+    const gert::StorageShape* outputYShape = context_->GetOutputShape(OUTPUT_Y1_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outputXShape);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYShape);
-
-    // outputX and inputX1 shapes must be equal
-    if (!NormCheck::CheckShapeSame(x1Shape, outputXShape, nodeName, "inputX1", "outputX")) {
-        OP_LOGE(context_->GetNodeName(), "Output X shape is not same with inputX1 shape.");
-        return ge::GRAPH_FAILED;
-    }
 
     // outputY and inputX1 shapes must be equal
     if (!NormCheck::CheckShapeSame(x1Shape, outputYShape, nodeName, "inputX1", "outputY")) {
@@ -311,8 +277,8 @@ ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckOutputS
 ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::CheckMxScaleRstdShape()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckMxScaleRstdShape.");
-    const gert::StorageShape* x1ShapePtr = context_->GetInputShape(X1_INDEX);
-    const gert::StorageShape* mxscaleShapePtr = context_->GetOutputShape(MXSCALE_INDEX);
+    const gert::StorageShape* x1ShapePtr = context_->GetInputShape(INPUT_X_INDEX);
+    const gert::StorageShape* mxscaleShapePtr = context_->GetOutputShape(OUTPUT_MXSCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, mxscaleShapePtr);
 
     const gert::Shape x1Shape = x1ShapePtr->GetStorageShape();
@@ -385,7 +351,7 @@ ge::graphStatus RmsNormDynamicMxQuantWithDualAxisRegbaseTilingBase::SetInputPara
 {
     OP_LOGD(context_->GetNodeName(), "Enter SetInputParams.");
     // Compute numRow (A) and numCol (R) from shapes
-    const gert::Shape x1Shape = context_->GetInputShape(X1_INDEX)->GetStorageShape();
+    const gert::Shape x1Shape = context_->GetInputShape(INPUT_X_INDEX)->GetStorageShape();
     const gert::Shape gammaShape = context_->GetInputShape(GAMMA_INDEX)->GetStorageShape();
     size_t x1DimNum = x1Shape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();

@@ -34,17 +34,15 @@ using namespace Ops::NN::Optiling;
 
 namespace optiling {
 // Input indices
-constexpr uint64_t X1_INDEX = 0;
-constexpr uint64_t X2_INDEX = 1;
-constexpr uint64_t GAMMA_INDEX = 2;
-constexpr uint64_t BETA_INDEX = 3;
+constexpr uint64_t INPUT_X_INDEX = 0;
+constexpr uint64_t GAMMA_INDEX = 1;
+constexpr uint64_t BETA_INDEX = 2;
 constexpr int64_t DIGIT_FOUR = 4;
 
 // Output indices
-constexpr uint64_t Y_INDEX = 0;
-constexpr uint64_t X_INDEX = 1;
-constexpr uint64_t MXSCALE_INDEX = 2;
-constexpr uint64_t RSTD_INDEX = 3;
+constexpr uint64_t OUTPUT_Y1_INDEX = 0;
+constexpr uint64_t OUTPUT_MXSCALE_INDEX = 1;
+constexpr uint64_t RSTD_INDEX = 4;
 
 // Attribute indices
 constexpr uint64_t EPS_ATTR_INDEX = 0;
