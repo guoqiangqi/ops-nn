@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,9 +9,6 @@
 */
 #include "aclnn_rotate_quant.h"
 #include "rotate_quant.h"
-
-#include <new>
-
 #include "acl/acl.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -72,7 +69,6 @@ static aclnnStatus CheckDtype(const RotateQuantParams& params)
     OP_CHECK_DTYPE_NOT_SUPPORT(params.y, OUTPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
 
     auto scaleShape = params.scale->GetViewShape();
-    int32_t scaleshapen = scaleShape.GetDimNum();
     OP_CHECK_DTYPE_NOT_MATCH(params.scale, op::DataType::DT_FLOAT, return ACLNN_ERR_PARAM_INVALID);
 
     auto yDtype = params.y->GetDataType();
@@ -102,9 +98,12 @@ static aclnnStatus CheckShape(const RotateQuantParams& params)
         "The dimNum[%lu] of rot should be 2.", rotDimNum);
 
     int64_t xM = xShape.GetDim(0);  // M
-    int64_t xK = xShape.GetDim(1);  // K
+    int64_t xN = xShape.GetDim(1);  // N
     int64_t rotK = rotShape.GetDim(0);  // K
-    int64_t rotN = rotShape.GetDim(1);  // N
+    int64_t rotN = rotShape.GetDim(1);  // K
+
+    CHECK_COND(rotK == rotN, ACLNN_ERR_PARAM_INVALID,
+        "The rotation matrix must be a square matrix.");
 
     CHECK_COND(yShape.GetDimNum() == DIM_MIN, ACLNN_ERR_PARAM_INVALID,
         "The dimNum of y should be 2.");
@@ -148,8 +147,14 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     aclTensor* yOut, aclTensor* scaleOut,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    CHECK_RET(x != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(rot != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(yOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(scaleOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(workspaceSize != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto yDtype = yOut->GetDataType();
-    auto dst_dtype = yOut->GetDataType();
+    auto dstDtype = yOut->GetDataType();
     L2_DFX_PHASE_1(aclnnRotateQuant, DFX_IN(x, rot, alpha), DFX_OUT(yOut, scaleOut));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -157,9 +162,7 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
 
     RotateQuantParams params{x, rot, yDtype, yOut, scaleOut};
     auto outyShape = yOut->GetViewShape();
-    int32_t outy_shapen = outyShape.GetDimNum();
     auto scaleShape = scaleOut->GetViewShape();
-    int32_t scaleshapen = scaleShape.GetDimNum();
     aclnnStatus ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -188,7 +191,7 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     auto scale = std::get<1>(result);
     CHECK_RET(y != nullptr && scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (dst_dtype == op::DataType::DT_INT32) {
+    if (dstDtype == op::DataType::DT_INT32) {
         ret = Int42Int32PackedTensor(outputTensor, y, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }

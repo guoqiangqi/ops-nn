@@ -1,12 +1,12 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 /*!
  * \file rotate_quant_tiling.cpp
  * \brief Unified tiling implementation for RotateQuant operator (AIC + AIV 1C2V mode)
@@ -24,13 +24,13 @@ namespace optiling {
 
 constexpr uint8_t INDEX_ZERO = 0;
 constexpr uint8_t INDEX_ONE = 1;
-constexpr uint64_t SYS_WORKSPACE_SIZE = 16777216;
+constexpr uint64_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr uint32_t RESERVED_LENGTH = 1024;
 constexpr uint32_t NUM_TWO_FIVE_SIX = 256;
 constexpr uint32_t ONE_REPEAT_ELE = 64;
 constexpr uint32_t MEMORY_ALLOC_COEFFICIENT = 12;
 constexpr uint32_t MULTI_ROW_NO_SMOOTH_SPLIT = 11;
-constexpr uint32_t COMPARE_INT = 255;
+constexpr uint32_t MAX_UB_REPEAT_COUNT = 255;  // 最大UB处理行数
 constexpr uint32_t BASE_M = 128;
 constexpr uint32_t BASE_N = 256;
 constexpr uint32_t BASE_K = 64;
@@ -111,7 +111,7 @@ void RotateQuantTilingClass::FillTilingData()
     uint32_t ub_size = static_cast<uint32_t>(compileInfoPtr->ubSize);
     uint32_t maxUbLen = ub_size - RESERVED_LENGTH - (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
     maxUbLen = maxUbLen / MULTI_ROW_NO_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
-    maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(COMPARE_INT * ONE_REPEAT_ELE));
+    maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(MAX_UB_REPEAT_COUNT * ONE_REPEAT_ELE));
     uint32_t maxHandleRowsPerUb = maxUbLen / N_;
     maxHandleRowsPerUb = std::min(maxHandleRowsPerUb, static_cast<uint32_t>(M_));
 
