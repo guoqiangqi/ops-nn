@@ -847,7 +847,9 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalBL1BoundSplitWo(
     }
 
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
-    const std::string& socVersion = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->soc_version;
+    auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "compileInfo is null"), return false);
+    const std::string& socVersion = compileInfo->soc_version;
     OP_LOGD(context_, "socVersion = %s, core_num = %u", socVersion.c_str(), platformInfo_.core_num);
     uint32_t ret = Ops::NN::QueryBank(
         filterArgs.get(), filterArgsSize, "Conv3DBackpropFilterV2", socVersion, platformInfo_.core_num, tuningTiling);
@@ -868,7 +870,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFilterArgs(std::shared_ptr<void>
     try {
         conv3DBackpropFilter = std::make_shared<tuningtiling::Conv3DBackpropFilterArgs>();
     } catch (const std::bad_alloc& e) {
-        OP_LOGI(context_, "Failed to allocate memory for Conv3DBackpropFilterArgs, error: %s", e.what());
+        OP_LOGD(context_, "Failed to allocate memory for Conv3DBackpropFilterArgs, error: %s", e.what());
         return false;
     }
 
@@ -1329,7 +1331,7 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
         << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo
         << " splitWo: " << tiling.splitWo << " isSplitKernelHW: " << tiling.isSplitKernelHW
         << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreCin: " << tiling.singleCoreCin;
-    OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
+    OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
 
@@ -1339,7 +1341,7 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintFormatData()
     ss << " format_.fmapFormat: " << static_cast<int>(format_.fmapFormat) 
     << " format_.dedyFormat: " << static_cast<int>(format_.dedyFormat) 
     << " format_.filterFormat: " << static_cast<int>(format_.filterFormat);
-    OP_LOGI(opName_, "format data: %s", ss.str().c_str());
+    OP_LOGD(opName_, "format data: %s", ss.str().c_str());
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintRunInfoData() {
@@ -1408,7 +1410,7 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()
     ss << " singleCoreBatchDout: " << tiling.singleCoreBatchDout << " streamkType: " << tiling.streamkType
         << " usedCoreNum: " << tiling.usedCoreNum << " singleCoreM: " << tiling.singleCoreM
         << " singleCoreN: " << tiling.singleCoreN << " singleCoreK: " << tiling.singleCoreK;
-    OP_LOGI(opName_, "api basic block tiling: %s", ss.str().c_str());
+    OP_LOGD(opName_, "api basic block tiling: %s", ss.str().c_str());
 }
 }
 }
