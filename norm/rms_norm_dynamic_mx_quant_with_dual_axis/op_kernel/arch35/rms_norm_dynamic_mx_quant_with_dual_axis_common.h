@@ -103,6 +103,22 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT,
 };
 
+static constexpr MicroAPI::CastTrait castTraitXdtypetoFp32Zero = {
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+static constexpr MicroAPI::CastTrait castTraitXdtypetoFp32One = {
+    MicroAPI::RegLayout::ONE, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+static constexpr MicroAPI::CastTrait castTraitHalf2BF16 = {
+    MicroAPI::RegLayout::UNKNOWN, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_TRUNC};
+static constexpr MicroAPI::CastTrait castTraitBF16toFp4 = {
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
+static constexpr MicroAPI::CastTrait castTraitFp32toBF16 = {
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
+static constexpr MicroAPI::CastTrait castTraitFp32toYdtype = {
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
+
 __aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y)
 {
     return y == 0 ? x : (x + y - 1) / y;
