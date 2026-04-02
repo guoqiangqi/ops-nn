@@ -147,6 +147,74 @@ static bool IsSupportNonContiguous(const aclTensor *varRef, int64_t indexAxisNum
   return nonIndexAxesContiguous && (!indexAxesContiguous);
 }
 
+// 执行 ScatterNdUpdate 算子计算（公共实现）
+static aclnnStatus ExecuteScatterNdUpdate(aclTensor *varRef, aclTensor *indices, aclTensor *updates,
+                                          bool needViewCopy, uint64_t* workspaceSize,
+                                          aclOpExecutor** executor, auto& uniqueExecutor) {
+  // 将 indices 转换成连续的 tensor
+  auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
+  CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  
+  // 将 updates 转换成连续的 tensor
+  auto updatesContiguous = l0op::Contiguous(updates, uniqueExecutor.get());
+  CHECK_RET(updatesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  
+  // 执行 L0 算子
+  auto scatterUpdateRes = l0op::ScatterNdUpdate(varRef, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
+  CHECK_RET(scatterUpdateRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  
+  // 如果需要，将计算结果拷贝到输出 data 上
+  if (needViewCopy) {
+    auto viewCopyResult = l0op::ViewCopy(scatterUpdateRes, varRef, uniqueExecutor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  }
+  
+  // 获取计算过程中需要使用的 workspace 大小
+  *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+  uniqueExecutor.ReleaseTo(executor);
+  return ACLNN_SUCCESS;
+}
+
+// 非连续优化路径：indices 与 updates 转连续，varRef 使用 CreateView 设置 stride
+static aclnnStatus ProcessNonContiguousCase(aclTensor *varRef, const aclTensor *indices, const aclTensor *updates,
+                                            uint64_t* workspaceSize, aclOpExecutor** executor, auto& uniqueExecutor) {
+  // 将 indices 转换成连续的 tensor
+  auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
+  CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  
+  // 将 updates 转换成连续的 tensor
+  auto updatesContiguous = l0op::Contiguous(updates, uniqueExecutor.get());
+  CHECK_RET(updatesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  
+  // 使用 CreateView 为 varRef 创建视图，保持原始 stride
+  auto varRefView = uniqueExecutor->CreateView(varRef,
+                                              varRef->GetViewShape(),
+                                              varRef->GetStorageShape(),
+                                              varRef->GetViewStrides(),
+                                              varRef->GetViewOffset());
+  CHECK_RET(varRefView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  
+  auto scatterUpdateRes = l0op::ScatterNdUpdate(varRefView, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
+  CHECK_RET(scatterUpdateRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  
+  *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+  uniqueExecutor.ReleaseTo(executor);
+  return ACLNN_SUCCESS;
+}
+
+// 常规路径：将所有输入转换成连续的 tensor
+static aclnnStatus ProcessContiguousCase(aclTensor *varRef, const aclTensor *indices, const aclTensor *updates,
+                                         uint64_t* workspaceSize, aclOpExecutor** executor, auto& uniqueExecutor) {
+  // 将输入 varRef 转换成连续的 tensor
+  auto varRefContiguous = l0op::Contiguous(varRef, uniqueExecutor.get());
+  CHECK_RET(varRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  
+  bool needViewCopy = !IsContiguous(varRef);
+  return ExecuteScatterNdUpdate(varRefContiguous, const_cast<aclTensor*>(indices), 
+                               const_cast<aclTensor*>(updates), needViewCopy, 
+                               workspaceSize, executor, uniqueExecutor);
+}
+
 aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor *varRef, const aclTensor *indices, const aclTensor *updates,
                                                  uint64_t* workspaceSize, aclOpExecutor** executor) {
   L2_DFX_PHASE_1(aclnnScatterNdUpdate, DFX_IN(varRef, indices, updates), DFX_OUT(varRef));
@@ -184,7 +252,6 @@ aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor *varRef, const aclTen
   // 检查芯片架构，只在 arch35 时支持非连续场景
   auto& platformInfo = op::GetCurrentPlatformInfo();
   auto socVersion = platformInfo.GetCurNpuArch();
-  auto socVersionStr = platformInfo.GetSocVersion();
   
   // 检查是否满足准入条件
   bool archCheck = (socVersion == NpuArch::DAV_3510);
@@ -195,60 +262,13 @@ aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor *varRef, const aclTen
     bool isSpecialCase = IsSupportNonContiguous(varRef, indexAxisNum);
     if (isSpecialCase) {
       // 满足条件：非索引轴部分连续，索引轴部分非连续，且 indices rank <= 4
-      // 执行优化路径：indices 与 updates 转连续，varRef 使用 CreateView 设置 stride
-      
-      // 将 indices 转换成连续的 tensor
-      auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
-      CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      
-      // 将 updates 转换成连续的 tensor
-      auto updatesContiguous = l0op::Contiguous(updates, uniqueExecutor.get());
-      CHECK_RET(updatesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      
-      // 使用 CreateView 为 varRef 创建视图，保持原始 stride
-      auto varRefView = uniqueExecutor->CreateView(varRef,
-                                                  varRef->GetViewShape(),
-                                                  varRef->GetStorageShape(),
-                                                  varRef->GetViewStrides(),
-                                                  varRef->GetViewOffset());
-      CHECK_RET(varRefView != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      
-      auto scatterUpdateRes = l0op::ScatterNdUpdate(varRefView, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
-      CHECK_RET(scatterUpdateRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      
-      *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-      uniqueExecutor.ReleaseTo(executor);
-      return ACLNN_SUCCESS;
+      // 执行优化路径
+      return ProcessNonContiguousCase(varRef, indices, updates, workspaceSize, executor, uniqueExecutor);
     }
   }
 
   // 常规路径：将所有输入转换成连续的 tensor
-  // 将输入 varRef 转换成连续的 tensor
-  auto varRefContiguous = l0op::Contiguous(varRef, uniqueExecutor.get());
-  CHECK_RET(varRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // 将输入indices转换成连续的tensor
-  auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
-  CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // 将输入updates转换成连续的tensor
-  auto updatesContiguous = l0op::Contiguous(updates, uniqueExecutor.get());
-  CHECK_RET(updatesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // 执行L0算子
-  auto scatterUpdateRes = l0op::ScatterNdUpdate(varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
-  CHECK_RET(scatterUpdateRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // 将计算结果拷贝到输出data上
-  if (!IsContiguous(varRef)) {
-    auto viewCopyResult = l0op::ViewCopy(scatterUpdateRes, varRef, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  }
-
-  // 获取计算过程中需要使用的workspace大小
-  *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-  uniqueExecutor.ReleaseTo(executor);
-  return ACLNN_SUCCESS;
+  return ProcessContiguousCase(varRef, indices, updates, workspaceSize, executor, uniqueExecutor);
 }
 
 aclnnStatus aclnnScatterNdUpdate(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream) {
