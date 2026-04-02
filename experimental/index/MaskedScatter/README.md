@@ -219,8 +219,8 @@ context->SetTilingKey(tilingKey);
 flowchart TB
     A([开始]) --> B[算子工程创建与代码文件生成]
     B --> C[算子原型定义 MaskedScatter]
-    C --> D[算子IR定义 masked_scatter_def.cpp<br>REG_OP(MaskedScatter)<br>.INPUT(x TensorType)<br>.INPUT(mask TensorType)<br>.INPUT(updates TensorType)<br>.OUTPUT(y TensorType)<br>.OP_END_FACTORY_REG(MaskedScatter)]
-    D --> D1[InferShapeForMaskedScatter<br>获取输入x的Shape]
+    C --> D[算子IR定义 masked_scatter_def.cpp<br/>REG_OP MaskedScatter<br/>.INPUT x .INPUT mask .INPUT updates<br/>.OUTPUT y .OP_END_FACTORY_REG]
+    D --> D1[InferShapeForMaskedScatter<br/>获取输入x的Shape]
     D1 --> D2{xShape是否为空}
     D2 -->|是| D3[返回GRAPH_FAILED]
     D2 -->|否| D4[获取输出y的Shape指针]
@@ -229,52 +229,67 @@ flowchart TB
     D5 -->|否| D6[设置y的Shape与x一致]
     D6 --> D7[返回GRAPH_SUCCESS]
     C --> E[Host侧Tiling masked_scatter_tiling.cpp]
-    E --> E1[MaskedScatterTilingFunc<br>memset_s初始化Tiling结构体]
-    E1 --> E2[获取平台信息<br>GetCoreMemSize获取UB大小<br>GetCoreNum获取核心数]
-    E2 --> E3[读取输入Shape<br>xShape和updatesShape]
-    E3 --> E4[计算总元素数<br>totalElements和updatesElements]
+    E --> E1[MaskedScatterTilingFunc<br/>memset_s初始化Tiling结构体]
+    E1 --> E2[获取平台信息<br/>GetCoreMemSize获取UB大小<br/>GetCoreNum获取核心数]
+    E2 --> E3[读取输入Shape<br/>xShape和updatesShape]
+    E3 --> E4[计算总元素数<br/>totalElements和updatesElements]
     E4 --> E5{总元素数是否为0}
     E5 -->|是| E6[返回GRAPH_FAILED]
-    E5 -->|否| E7[获取数据类型长度<br>GetDataTypeLength]
-    E7 --> E8[计算对齐单位<br>alignNum = 32/typeLength]
-    E8 --> E9[确定使用核心数<br>usedCoreNum = min(coreNum,totalElements)]
-    E9 --> E10[计算单核心处理量<br>coreDataNum = ceil(totalElements/usedCoreNum)<br>对齐到alignNum]
-    E10 --> E11[计算TileSize<br>bytesPerElem = (typeLength*2+1)*BUFFER_NUM<br>tileSize = availUb/bytesPerElem<br>对齐到alignNum]
-    E11 --> E12[计算分块参数<br>tileNum = ceil(coreDataNum/tileSize)<br>tailDataNum = coreDataNum mod tileSize]
-    E12 --> E13{确定tilingKey<br>updatesElements == 1}
+    E5 -->|否| E7[获取数据类型长度]
+    E7 --> E8[计算对齐单位<br/>alignNum = 32/typeLength]
+    E8 --> E9[确定使用核心数<br/>usedCoreNum = min coreNum totalElements]
+    E9 --> E10[计算单核心处理量<br/>coreDataNum = ceil totalElements/usedCoreNum<br/>对齐到alignNum]
+    E10 --> E11[计算TileSize<br/>tileSize = availUb/bytesPerElem<br/>对齐到alignNum]
+    E11 --> E12[计算分块参数<br/>tileNum = ceil coreDataNum/tileSize<br/>tailDataNum = coreDataNum mod tileSize]
+    E12 --> E13{确定tilingKey<br/>updatesElements等于1}
     E13 -->|是| E14[tilingKey = SCALAR]
     E13 -->|否| E15[tilingKey = TENSOR]
-    E14 --> E16[写入Tiling参数<br>SetBlockDim(usedCoreNum)<br>SetTilingKey(tilingKey)]
+    E14 --> E16[写入Tiling参数<br/>SetBlockDim SetTilingKey]
     E15 --> E16
     C --> F[Ascend C Kernel实现 masked_scatter.h]
-    F --> F1[MaskedScatter Init<br>读取Tiling分块参数<br>totalElements_<br>coreDataNum_<br>tileNum_<br>tileSize_<br>tailDataNum_<br>tilingKey_]
-    F1 --> F2[获取多核并行参数<br>coreId_ = GetBlockIdx()<br>ASSERT(GetBlockNum)]
-    F2 --> F3[绑定全局内存张量<br>xGm_.SetGlobalBuffer(x)<br>maskGm_.SetGlobalBuffer(mask)<br>updatesGm_.SetGlobalBuffer(updates)<br>yGm_.SetGlobalBuffer(y)]
-    F3 --> F4[计算UB分配大小<br>xAllocSize = (tileSize_*sizeof(T)+31)/32*32<br>maskAllocSize = (tileSize_*1+31)/32*32]
-    F4 --> F5[初始化流水队列<br>pipe.InitBuffer(xInQue_,BUFFER_NUM,xAllocSize)<br>pipe.InitBuffer(maskInQue_,BUFFER_NUM,maskAllocSize)<br>pipe.InitBuffer(yOutQue_,BUFFER_NUM,xAllocSize)]
-    F5 --> G1[Process核心循环<br>coreOffset = coreId_ * coreDataNum_<br>for i in range(tileNum_)]
-    G1 --> G2{处理当前Tile<br>i < tileNum_}
-    G2 -->|是| G3[设置当前Tile处理量<br>processDataNum = (i == tileNum_-1 and tailDataNum_>0) ? tailDataNum_ : tileSize_<br>tileOffset = coreOffset + i * tileSize_]
-    G3 --> G4{Tile偏移越界检查<br>tileOffset >= totalElements_}
-    G4 -->|是| G5[跳出Tile循环]
-    G4 -->|否| G6[边界修正<br>processDataNum = totalElements_ - tileOffset]
-    G6 --> H1[CopyIn阶段<br>xLocal = xInQue_.AllocTensor<T>()<br>maskLocal = maskInQue_.AllocTensor<uint8_t>()<br>DataCopyPad(xLocal, xGm_[offset])<br>DataCopyPad(maskLocal, maskGm_[offset])<br>xInQue_.EnQue(xLocal)<br>maskInQue_.EnQue(maskLocal)]
-    H1 --> I1{tilingKey_分支判断<br>tilingKey_ == TILING_KEY_SCALAR}
-    I1 -->|是| I2[ComputeScalar标量分支<br>xLocal = xInQue_.DeQue<T>()<br>maskLocal = maskInQue_.DeQue<uint8_t>()<br>yLocal = yOutQue_.AllocTensor<T>()<br>scalarVal = updatesGm_.GetValue(0)<br>for i in range(dataNum):<br>  if maskLocal.GetValue(i) != 0:<br>    yLocal.SetValue(i, scalarVal)<br>  else:<br>    yLocal.SetValue(i, xLocal.GetValue(i))<br>xInQue_.FreeTensor(xLocal)<br>maskInQue_.FreeTensor(maskLocal)<br>yOutQue_.EnQue(yLocal)]
-    I1 -->|否| I3[ComputeTensor张量分支<br>xLocal = xInQue_.DeQue<T>()<br>maskLocal = maskInQue_.DeQue<uint8_t>()<br>yLocal = yOutQue_.AllocTensor<T>()<br>gmOffset = coreId_ * coreDataNum_ + offset<br>for i in range(dataNum):<br>  if maskLocal.GetValue(i) != 0:<br>    updIdx = gmOffset + i<br>    yLocal.SetValue(i, updatesGm_.GetValue(updIdx))<br>  else:<br>    yLocal.SetValue(i, xLocal.GetValue(i))<br>xInQue_.FreeTensor(xLocal)<br>maskInQue_.FreeTensor(maskLocal)<br>yOutQue_.EnQue(yLocal)]
-    I2 --> J1[CopyOut阶段<br>yLocal = yOutQue_.DeQue<T>()<br>DataCopyPad(yGm_[offset], yLocal)<br>yOutQue_.FreeTensor(yLocal)]
-    I3 --> J1
-    J1 --> G2
+    F --> F1[MaskedScatter Init<br/>读取Tiling分块参数]
+    F1 --> F2[获取多核并行参数<br/>coreId = GetBlockIdx<br/>ASSERT GetBlockNum非0]
+    F2 --> F3[绑定全局内存张量<br/>SetGlobalBuffer xGm maskGm updatesGm yGm]
+    F3 --> F4[计算UB分配大小<br/>xAllocSize = tileSize*sizeof T/ALIGN_BYTES<br/>maskAllocSize = tileSize*1/ALIGN_BYTES]
+    F4 --> F5[初始化流水队列<br/>pipe.InitBuffer xInQue maskInQue yOutQue]
+    F5 --> G1[Process核心循环开始<br/>计算多核偏移coreOffset]
+    G1 --> G2{Tile循环 i < tileNum}
+    G2 -->|是| G3[设置当前Tile处理量<br/>最后一轮用tailDataNum<br/>否则用tileSize]
+    G3 --> G4[计算Tile全局偏移<br/>tileOffset = coreOffset + i*tileSize]
+    G4 --> G5{Tile偏移是否越界<br/>tileOffset >= totalElements}
+    G5 -->|是| G6[跳出Tile循环]
+    G5 -->|否| G7[边界修正处理量<br/>processDataNum = totalElements-tileOffset]
+    G7 --> H1[CopyIn阶段开始<br/>AllocTensor分配x本地缓冲区<br/>AllocTensor分配mask本地缓冲区]
+    H1 --> H2[配置数据搬运参数<br/>DataCopyExtParams DataCopyPadExtParams]
+    H2 --> H3[GM到UB数据搬运<br/>DataCopyPad xLocal xGm offset<br/>DataCopyPad maskLocal maskGm offset]
+    H3 --> H4[数据压入流水队列<br/>xInQue.EnQue xLocal<br/>maskInQue.EnQue maskLocal]
+    H4 --> I1{tilingKey分支判断<br/>等于TILING_KEY_SCALAR}
+    I1 -->|是| I2[ComputeScalar标量分支<br/>DeQue取x和mask数据<br/>AllocTensor分配y输出缓冲区]
+    I1 -->|否| I3[ComputeTensor张量分支<br/>DeQue取x和mask数据<br/>AllocTensor分配y输出缓冲区]
+    I2 --> I4[读取标量值<br/>scalarVal = updatesGm.GetValue 0]
+    I3 --> I5[计算全局偏移基准<br/>gmOffset = coreId*coreDataNum+offset]
+    I4 --> I6[for i < processDataNum<br/>if maskLocal i != 0<br/>yLocal i = scalarVal<br/>else yLocal i = xLocal i]
+    I5 --> I7[for i < processDataNum<br/>if maskLocal i != 0<br/>updIdx = gmOffset+i<br/>yLocal i = updatesGm.GetValue updIdx<br/>else yLocal i = xLocal i]
+    I6 --> I8[FreeTensor释放输入内存<br/>xInQue.FreeTensor<br/>maskInQue.FreeTensor]
+    I7 --> I8
+    I8 --> I9[结果压入输出队列<br/>yOutQue.EnQue yLocal]
+    I9 --> J1[CopyOut阶段开始<br/>DeQue取计算结果]
+    J1 --> J2[配置数据搬运参数<br/>DataCopyExtParams设置有效长度]
+    J2 --> J3[UB到GM数据搬运<br/>DataCopyPad yGm offset yLocal]
+    J3 --> J4[释放输出UB内存<br/>yOutQue.FreeTensor yLocal]
+    J4 --> G2
     G2 -->|否| K1([Process阶段结束])
-    G5 --> K1
+    G6 --> K1
     E16 --> L[算子编译 Ascend C编译]
-    J1 --> L
+    I2 --> L
+    I3 --> L
     D7 --> L
+    J4 --> L
     L --> M[生成算子安装包]
     M --> N[算子部署]
     N --> O[算子运行验证]
     O --> P{运行是否正常}
-    P -->|否| Q[算子调试<br>Profiling分析 调试器]
+    P -->|否| Q[算子调试 Profiling分析 调试器]
     Q --> C
     P -->|是| R{精度是否符合预期}
     R -->|否| S[精度调优]
