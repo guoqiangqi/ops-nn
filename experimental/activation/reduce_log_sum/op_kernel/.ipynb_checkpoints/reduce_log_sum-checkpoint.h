@@ -1,19 +1,8 @@
 /**
- * This program is free software, you can redistribute it and/or modify it.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
  */
-
-/*!
- * \file reduce_log_sum.h
- * \brief
-*/
-
 
 #ifndef REDUCE_LOG_SUM_H
 #define REDUCE_LOG_SUM_H
@@ -22,6 +11,9 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "reduce_log_sum_tiling_data.h"
 #include "reduce_log_sum_tiling_key.h"
+
+// 添加数学函数头文件用于Ln
+#include "math.h"
 
 namespace MyReduceLogSum{
 
@@ -51,8 +43,6 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY;
     
-    // TBuf<QuePosition::VECCALC> tmpFloatBuf;
-    // TBuf<QuePosition::VECCALC> maskBuf;
     TBuf<QuePosition::VECCALC> workBuf;
     TBuf<QuePosition::VECCALC> sumBuf;
     
@@ -109,12 +99,11 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Init(GM_ADDR x, GM_AD
 
     xGm.SetGlobalBuffer((__gm__ TYPE_X*)x, this->inputNum);
     yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y + globalBufferIndex, this->coreDataNum);
-    // pipe.InitBuffer(inQueueX, BUFFER_NUM, MAX_GATHERMASK_NUM * (32 / sizeof(TYPE_X)) * sizeof(TYPE_X));
-    pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum*sizeof(TYPE_X))
+    
+    // 修正1：添加缺失的分号
+    pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
     pipe.InitBuffer(outQueueY, BUFFER_NUM, sizeof(TYPE_Y));
-    // pipe.InitBuffer(tmpFloatBuf, this->tileDataNum * sizeof(float));
     pipe.InitBuffer(sumBuf, sizeof(float));
-    // pipe.InitBuffer(maskBuf, 256);
     pipe.InitBuffer(workBuf, this->tileDataNum * sizeof(float));
 }
 
@@ -139,26 +128,88 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::CopyOut(uint32_t Offs
     outQueueY.FreeTensor(yLocal);
 }
 
+// template <typename TYPE_X, typename TYPE_Y>
+// __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Compute()
+// {
+//     LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
+//     LocalTensor<float> work = workBuf.Get<float>();
+//     LocalTensor<float> xFloat = work;
+    
+//     // 修正2：AI Core中不能使用static_cast在浮点和整数之间转换
+//     // 使用AscendC的Cast指令进行类型转换
+//     if constexpr (std::is_same_v<TYPE_X, half>) {
+//         // float16 -> float32 使用Cast指令
+//         Cast(xFloat, xLocal, RoundMode::CAST_NONE, processDataNum);
+//     }
+//     else if constexpr (std::is_same_v<TYPE_X, float>) {
+//         // 已经是float，直接复制
+//         // 使用DataCopy或者直接从xLocal读取到xFloat
+//         for (uint32_t i = 0; i < processDataNum; i++) {
+//             // 避免static_cast，使用赋值操作
+//             xFloat[i] = xLocal[i];
+//         }
+//     }
+//     else {
+//         // 其他类型，使用Cast转换到float
+//         Cast(xFloat, xLocal, RoundMode::CAST_NONE, processDataNum);
+//     }
+    
+//     // 修正3：ReduceLogSum不是内置函数，需要自己实现或使用ReduceSum + Ln
+//     // 方案：使用ReduceSum累加，然后在外面做Ln
+//     // 或者使用循环手动累加
+    
+//     // 使用AscendC的ReduceSum API（如果存在）或手动实现
+//     // 这里使用简单的循环累加（因为tile大小可控）
+//     float localSum = 0.0f;
+//     for (uint32_t i = 0; i < processDataNum; i++) {
+//         localSum += xFloat[i];
+//     }
+    
+//     // 累加到全局sum
+//     sum[0] += localSum;
+    
+//     inQueueX.FreeTensor(xLocal);
+// }
+
 template <typename TYPE_X, typename TYPE_Y>
 __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Compute()
 {
     LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
     LocalTensor<float> work = workBuf.Get<float>();
     LocalTensor<float> xFloat = work;
-    uint64_t rsvdCnt = 0;
+    
+    // 类型转换：使用 Cast 指令
     if constexpr (std::is_same_v<TYPE_X, half>) {
-        // LocalTensor<uint16_t> mask = maskBuf.Get<uint16_t>();
-        // Duplicate<uint16_t>(mask, 0x8000u, 128);
-        // GatherMaskParams parms = {1, static_cast<uint16_t>(processDataNum), 8, 0};
-        // GatherMask(indices, indices, mask, false, 0, parms, rsvdCnt);
         Cast(xFloat, xLocal, RoundMode::CAST_NONE, processDataNum);
     }
+    else if constexpr (std::is_same_v<TYPE_X, float>) {
+        // float -> float，直接复制
+        DataCopy(xFloat, xLocal, processDataNum);
+    }
     else {
-         for (uint32_t i = 0; i < processDataNum; i++) {
-            xFloat[i] = static_cast<float>(xLocal[i]);
+        Cast(xFloat, xLocal, RoundMode::CAST_NONE, processDataNum);
+    }
+    
+    // 使用 AscendC 的 ReduceSum 或 Add 进行累加
+    // 方案1：使用 ReduceSum API（如果支持）
+    // ReduceSum(sum, xFloat, work, processDataNum);
+    
+    // 方案2：使用 Add 指令循环累加
+    // 先将第一个元素加到 sum
+    if (processDataNum > 0) {
+        // 使用 LocalTensor 的 GetValue 方法读取值
+        float firstVal = xFloat.GetValue(0);
+        float currentSum = sum.GetValue(0);
+        sum.SetValue(0, currentSum + firstVal);
+        
+        // 剩余元素累加
+        for (uint32_t i = 1; i < processDataNum; i++) {
+            float val = xFloat.GetValue(i);
+            currentSum = sum.GetValue(0);
+            sum.SetValue(0, currentSum + val);
         }
     }
-    ReduceLogSum(sum, xFloat, work, processDataNum)
+    
     inQueueX.FreeTensor(xLocal);
 }
 
@@ -195,7 +246,9 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Process()
 {
     sum = sumBuf.Get<float>();
     for (int k = 0; k < coreDataNum; k++) {
+        // 初始化sum为0
         Duplicate(sum, 0.0f, 1);
+        
         uint32_t CopyInOffset = 0;
         // 遍历规约轴上的分组
         for (uint32_t i = 0; i < cycleNum; i++) {
@@ -204,24 +257,29 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Process()
             for (uint32_t j = 0; j < loopCount; j++) {
                 uint32_t tileOffset = j * tileDataNum;
                 CalOffset(i, k, tileOffset, CopyInOffset);
+                processDataNum = tileDataNum;
                 CopyIn(CopyInOffset);
                 Compute();
             }
             if (tailDataNum) {
                 uint32_t tileOffset = (tileNum - 1) * tileDataNum;
-                this->processDataNum = tailDataNum;
+                processDataNum = tailDataNum;
                 CalOffset(i, k, tileOffset, CopyInOffset);
                 CopyIn(CopyInOffset);
                 Compute();
             }
         }
+        
+        // 计算Ln(sum)
         LocalTensor<TYPE_Y> outputLocal = outQueueY.AllocTensor<TYPE_Y>();
+        
+        // 使用AscendC的Ln指令
         Ln(sum, sum, 1);
+        
         if constexpr (std::is_same_v<TYPE_X, half>) {
             Cast(outputLocal, sum, RoundMode::CAST_ROUND, 1);
         } else {
-            // Adds(outputIndices, sum, 0.0f, 1);
-            outputLocal[0]=sum[0];
+            outputLocal[0] = sum[0];
         }
         outQueueY.EnQue(outputLocal);
         CopyOut(k);
