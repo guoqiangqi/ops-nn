@@ -469,11 +469,9 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     pipe_.InitBuffer(
         indicesQue_, 1, Ops::Base::CeilAlign(tiling_.indicesUbFactor * rankSize_ * sizeof(INDICES_T), UB_AGLIN_VALUE));
 
-    if (rankSize_ > 1) {
-        pipe_.InitBuffer(this->strideBuf_, MAX_RANK_COUNT * sizeof(INDICES_T));
-        pipe_.InitBuffer(
-            this->outOfstBuf_, Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(INDICES_T), UB_AGLIN_VALUE));
-    }
+    pipe_.InitBuffer(this->strideBuf_, MAX_RANK_COUNT * sizeof(INDICES_T));
+    pipe_.InitBuffer(
+        this->outOfstBuf_, Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(INDICES_T), UB_AGLIN_VALUE));
 
     pipe_.InitBuffer(this->maxScoreBuf_, HASH_SCORE_BUF_SIZE * sizeof(float));
 
@@ -536,11 +534,9 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         return;
     }
 
-    if (rankSize_ > 1) {
-        LocalTensor<INDICES_T> strideLocal = this->strideBuf_.template Get<INDICES_T>();
-        for (uint32_t i = 0; i < MAX_RANK_COUNT; i++) {
-            strideLocal(i) = static_cast<INDICES_T>(tiling_.strideList[i]);
-        }
+    LocalTensor<INDICES_T> strideLocal = this->strideBuf_.template Get<INDICES_T>();
+    for (uint32_t i = 0; i < MAX_RANK_COUNT; i++) {
+        strideLocal(i) = static_cast<INDICES_T>(tiling_.strideList[i]);
     }
 
     int64_t varFirstDimSize = tiling_.varStorageInAxis;
@@ -555,7 +551,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         uint64_t indicesStartGmOffset = blockIdx * tiling_.normCoreHandleIdx + idx * tiling_.indicesUbFactor;
 
         LocalTensor<INDICES_T> flatOfstLocal;
-        if (rankSize_ > 1) {
+        if (rankSize_ > 1 || tiling_.strideList[0] != static_cast<uint64_t>(1)) {
             CopyInIndices(indicesStartGmOffset * rankSize_, indicesCount * rankSize_);
             LocalTensor<INDICES_T> indicesLocal = indicesQue_.DeQue<INDICES_T>();
 
@@ -605,7 +601,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
                 workspaceMaskAddr, varIdxGmAddr, flatOfstAddr);
         }
 
-        if (rankSize_ <= 1) {
+        if (rankSize_ <= 1 && tiling_.strideList[0] == static_cast<uint64_t>(1)) {
             indicesQue_.FreeTensor(flatOfstLocal);
         }
     }
