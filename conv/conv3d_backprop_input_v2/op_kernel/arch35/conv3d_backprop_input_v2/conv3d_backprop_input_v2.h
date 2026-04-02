@@ -312,11 +312,12 @@ protected:
 
     __aicore__ inline void CalcBlockOffsetA(uint32_t batchIdx)
     {
-        const uint32_t alignedHoStartIdx = (curHoStartIdx_ < 0)
-        ? 0u
-        : ((kernelSplitMode == TPL_NO_SPLIT_KERNEL)
-            ? ((curHoStartIdx_ + tiling_->strideH - 1) / tiling_->strideH)
-            : curHoStartIdx_);
+        uint32_t alignedHoStartIdx = 0;
+        if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+            alignedHoStartIdx = curHoStartIdx_ < 0 ? 0 : ((curHoStartIdx_ + tiling_->strideH - 1) / tiling_->strideH);
+        } else {
+            alignedHoStartIdx = curHoStartIdx_ < 0 ? 0 : curHoStartIdx_;
+        }
 
         uint64_t mOffsetA = 0;
         if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_H) {
