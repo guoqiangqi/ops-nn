@@ -80,11 +80,10 @@ public:
                                 GM_ADDR scale=nullptr)
     {
         InitTilingData(tilingData);
-        enableSplitDk_ = tiling_->singleIterateDk != tiling_->dk;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
-            if (!enableSplitDk_) {
+            if (!tiling_->enableSplitDk) {
                 if ASCEND_IS_AIV_SHOULD_RETURN {
                     return;
                 }
@@ -121,7 +120,7 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
-            if (!enableSplitDk_) {
+            if (!tiling_->enableSplitDk) {
                 if ASCEND_IS_AIV_SHOULD_RETURN {
                     return;
                 }
@@ -218,14 +217,14 @@ protected:
 #endif
     GlobalTensor<scaleType> scaleGm_;
 
-    uint64_t batchStrideA_ = 1;
-    uint64_t batchStrideC_ = 1;
-    uint64_t groupStrideA_ = 1;
-    uint64_t groupStrideB_ = 1;
-    uint64_t groupStrideC_ = 1;
-    uint64_t coutStrideA_ = 1;
-    uint64_t cinStrideB_ = 1;
-    uint64_t cinStrideC_ = 1;
+    uint64_t batchStrideA_;
+    uint64_t batchStrideC_;
+    uint64_t groupStrideA_;
+    uint64_t groupStrideB_;
+    uint64_t groupStrideC_;
+    uint64_t coutStrideA_;
+    uint64_t cinStrideB_;
+    uint64_t cinStrideC_;
 
     uint64_t offsetA_ = 0;
     uint64_t offsetB_ = 0;
@@ -243,16 +242,14 @@ protected:
     uint32_t groupCoreIdx_ = 0;
     int32_t curHoStartIdx_ = 0;
 
-    uint64_t singleShapeBatch_ = 0;
-    uint64_t singleShapeM_ = 0;
-    uint32_t singleShapeN_ = 0;
-    uint64_t singleShapeK_ = 0;
-    uint32_t singleShapeDin_ = 0;
-    uint32_t singleShapeGroup_ = 0;
-    uint32_t singleShapeNInGroup_ = 0;
-    uint64_t singleShapeKInGroup_ = 0;
-    bool enableSplitDk_ = false;
-    bool enableVecTrans_ = false;
+    uint64_t singleShapeBatch_;
+    uint64_t singleShapeM_;
+    uint32_t singleShapeN_;
+    uint64_t singleShapeK_;
+    uint32_t singleShapeDin_;
+    uint32_t singleShapeGroup_;
+    uint32_t singleShapeNInGroup_;
+    uint64_t singleShapeKInGroup_;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
     const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
@@ -271,7 +268,7 @@ protected:
         } else {
             batchStrideA_ = static_cast<uint64_t>(tiling_->dout) * tiling_->ho * tiling_->wo * tiling_->cout;
         }
-        if (this->enableVecTrans_) {
+        if (this->tiling_->enableVecTrans) {
             cinStrideB_ = 1;
         } else {
             if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
@@ -324,15 +321,16 @@ protected:
 
         uint64_t mOffsetA = 0;
         if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_H) {
+            const uint64_t hoWo = static_cast<uint64_t>(alignedHoStartIdx) * tiling_->wo;
             if constexpr (dedyCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
-                mOffsetA = static_cast<uint64_t>(alignedHoStartIdx) * tiling_->wo;
+                mOffsetA = hoWo;
             } else {
-                mOffsetA = (static_cast<uint64_t>(alignedHoStartIdx) * tiling_->wo) * tiling_->cout;
+                mOffsetA = hoWo * tiling_->cout;
             }
         }
-        uint64_t batchOffsetA = batchStrideA_ * batchIdx;
-        uint64_t coutOffsetA = coutStrideA_ * kCoreIdx_ * tiling_->singleCoreCout;
-        offsetA_ = batchOffsetA + coutOffsetA + mOffsetA;
+        offsetA_ = batchStrideA_ * batchIdx +
+                   coutStrideA_ * kCoreIdx_ * tiling_->singleCoreCout +
+                   mOffsetA;
     }
 
     __aicore__ inline void CalcBlockOffsetB()
@@ -346,25 +344,27 @@ protected:
 
     __aicore__ inline void CalcBlockOffsetC(uint32_t batchIdx)
     {
-        uint64_t batchOffsetC = batchStrideC_ * batchIdx;
-        uint64_t cinOffsetC = cinStrideC_ * nCoreIdx_ * tiling_->singleCoreCin;
-        uint64_t mOffsetC = mCoreIdx_ * tiling_->singleCoreM;
+        uint64_t mOffsetC;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
+            mOffsetC = mCoreIdx_ * tiling_->singleCoreM;
             // singleCoreM 不一定会对齐wi，当不对齐时，需要计算非整行时输出地址
             uint64_t curSkipMSize = (mOffsetC / tiling_->wi) *
                 static_cast<uint64_t>(tiling_->wi) * (tiling_->strideH - 1);
             mOffsetC += curSkipMSize;
         } else if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            uint64_t splitWi = DivCeil(tiling_->wi, tiling_->strideW);
-            uint64_t curSingleHi = tiling_->singleCoreM / splitWi;
+            uint64_t curSingleHi = tiling_->singleCoreM / DivCeil(tiling_->wi, tiling_->strideW);
             uint64_t curSingleCoreM = curSingleHi * tiling_->strideH * tiling_->wi;
             mOffsetC = mCoreIdx_ * curSingleCoreM;
+        } else {
+            mOffsetC = mCoreIdx_ * tiling_->singleCoreM;
         }
 
         if constexpr (yCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
             mOffsetC *= tiling_->cin;
         }
-        offsetC_ = batchOffsetC + cinOffsetC + mOffsetC;
+        offsetC_ = batchStrideC_ * batchIdx +
+                   cinStrideC_ * nCoreIdx_ * tiling_->singleCoreCin +
+                   mOffsetC;
     }
 
     __aicore__ inline void CalcGroupBlockOffset(uint32_t groupIdx)

@@ -48,7 +48,7 @@ public:
         }
 
         InitTilingData(tilingData);
-        if (!this->enableVecTrans_) {
+        if (!this->tiling_->enableVecTrans) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
         } else {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
@@ -73,8 +73,7 @@ public:
             }
         }
 
-        if (GetAicBlockIdx() >= this->usedCoreNum_) {
-            ProcessForUnUsedCore();
+        if (block_idx >= this->usedCoreNum_) {
             return;
         }
 
@@ -102,7 +101,7 @@ protected:
 
      __aicore__ inline void CrossCoreWaitVecTrans()
     {
-        if (this->enableVecTrans_) {
+        if (this->tiling_->enableVecTrans) {
             if ASCEND_IS_AIC_SCALAR {
 #if (__NPU_ARCH__ == 5102)
                 AscendC::TQueSync<PIPE_MTE3, PIPE_MTE2> sync;
@@ -191,6 +190,7 @@ protected:
             basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
         }
 
+
         if (this->loopDirect_ == LOOP_MDN) {
             uint64_t depthNcnt = this->dinCnt_ * this->nCnt_;
             this->mCoreIdx_ = basicBlockIdx / depthNcnt;
@@ -236,7 +236,6 @@ protected:
         }
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
-        this->enableVecTrans_ = this->tiling_->enableVecTrans;
         this->CalBasicBlockCnt();
         this->InitBasicBlockLoopDirect();
         this->InitBlockStride();
@@ -263,9 +262,12 @@ protected:
          this->preEnableFullLoad = this->tiling_->enableFullLoad;
      }
 
-    __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum) {
+    __aicore__ inline void CalBasicBlockCore() {
+        if (block_idx < tailCnt_) {
+            ++calRound_;
+        }
         for (uint64_t j = 0; j < this->calRound_; ++j) {
-            this->CalBasicBlockIdx(j * blockNum + blockIdx);
+            this->CalBasicBlockIdx(j * this->usedCoreNum_ + block_idx);
             uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
             uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
@@ -305,14 +307,7 @@ protected:
     }
 
     __aicore__ inline void CalBasicBlock() {
-        uint64_t blockIdx = GetAicBlockIdx();
-        // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮
-        if (blockIdx < tailCnt_) {
-            ++calRound_;
-        }
-
-        uint64_t blockNum = this->usedCoreNum_;
-        CalBasicBlockCore(blockIdx, blockNum);
+        CalBasicBlockCore();
 
         if ASCEND_IS_AIC_SCALAR {
             // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放

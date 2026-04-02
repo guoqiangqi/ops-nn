@@ -77,7 +77,7 @@ static __aicore__ inline void ComputeL1A(Intf *self, uint64_t kIdx, int64_t curD
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    bool loadFlag = false;
+    bool loadFlag;
     if (self->ctx.tiling_->al1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
     } else {
@@ -89,7 +89,7 @@ static __aicore__ inline void ComputeL1A(Intf *self, uint64_t kIdx, int64_t curD
 template <class Intf>
 static __aicore__ inline void ComputeL1B(Intf *self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
 {
-    bool loadFlag = false;
+    bool loadFlag;
     if (self->ctx.tiling_->bl1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
     } else {

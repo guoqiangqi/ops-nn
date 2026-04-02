@@ -402,6 +402,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
         dxt.initOutputFlag = runInfo_.initOutputFlag;
     }
     dxt.isBiasFullLoad = l1Params.isBiasFullLoad;
+    dxt.enableSplitDk = dxt.singleIterateDk != dxt.dk;
 }
 
 void Conv3DDXV2InnerProductTiling::SetTilingData(
