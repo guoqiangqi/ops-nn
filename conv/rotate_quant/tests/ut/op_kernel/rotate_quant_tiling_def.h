@@ -29,7 +29,7 @@ struct RotateQuantTilingData {
     uint32_t multiRowNumHeadCore;
     uint32_t headCoreNum;
     uint32_t rowPerHeadCore;
-    uint32_t rowPerCubeheadCore;
+    uint32_t rowPerCubeHeadCore;
     uint32_t rowPerCubeTailCore;
     uint32_t rowPerVectorTailCore;
     uint32_t rowPerVectorLastCore;
@@ -62,7 +62,7 @@ struct RotateQuantTilingData {
     (tilingData).multiRowNumHeadCore = tilingDataPointer->multiRowNumHeadCore;               \
     (tilingData).headCoreNum = tilingDataPointer->headCoreNum;                               \
     (tilingData).rowPerHeadCore = tilingDataPointer->rowPerHeadCore;                         \
-    (tilingData).rowPerCubeheadCore = tilingDataPointer->rowPerCubeheadCore;                 \
+    (tilingData).rowPerCubeHeadCore = tilingDataPointer->rowPerCubeHeadCore;                 \
     (tilingData).rowPerCubeTailCore = tilingDataPointer->rowPerCubeTailCore;                 \
     (tilingData).rowPerVectorTailCore = tilingDataPointer->rowPerVectorTailCore;             \
     (tilingData).rowPerVectorLastCore = tilingDataPointer->rowPerVectorLastCore;             \

@@ -74,7 +74,7 @@ TEST_F(rotate_quant_test, test_case_rotate_quant_bf16_int8)
     tilingDatafromBin->multiRowNumHeadCore = 1;
     tilingDatafromBin->headCoreNum = 0;
     tilingDatafromBin->rowPerHeadCore = 1;
-    tilingDatafromBin->rowPerCubeheadCore = 1;
+    tilingDatafromBin->rowPerCubeHeadCore = 1;
     tilingDatafromBin->rowPerCubeTailCore = 1;
     tilingDatafromBin->rowPerVectorTailCore = 1;
     tilingDatafromBin->rowPerVectorLastCore = 0;
@@ -131,7 +131,7 @@ TEST_F(rotate_quant_test, test_case_rotate_quant_bf16_int4)
     tilingDatafromBin->multiRowNumHeadCore = 1;
     tilingDatafromBin->headCoreNum = 0;
     tilingDatafromBin->rowPerHeadCore = 1;
-    tilingDatafromBin->rowPerCubeheadCore = 1;
+    tilingDatafromBin->rowPerCubeHeadCore = 1;
     tilingDatafromBin->rowPerCubeTailCore = 1;
     tilingDatafromBin->rowPerVectorTailCore = 1;
     tilingDatafromBin->rowPerVectorLastCore = 0;
@@ -188,7 +188,7 @@ TEST_F(rotate_quant_test, test_case_rotate_quant_fp16_int8)
     tilingDatafromBin->multiRowNumHeadCore = 1;
     tilingDatafromBin->headCoreNum = 0;
     tilingDatafromBin->rowPerHeadCore = 1;
-    tilingDatafromBin->rowPerCubeheadCore = 1;
+    tilingDatafromBin->rowPerCubeHeadCore = 1;
     tilingDatafromBin->rowPerCubeTailCore = 1;
     tilingDatafromBin->rowPerVectorTailCore = 1;
     tilingDatafromBin->rowPerVectorLastCore = 0;
@@ -245,7 +245,7 @@ TEST_F(rotate_quant_test, test_case_rotate_quant_fp16_int4)
     tilingDatafromBin->multiRowNumHeadCore = 1;
     tilingDatafromBin->headCoreNum = 0;
     tilingDatafromBin->rowPerHeadCore = 1;
-    tilingDatafromBin->rowPerCubeheadCore = 1;
+    tilingDatafromBin->rowPerCubeHeadCore = 1;
     tilingDatafromBin->rowPerCubeTailCore = 1;
     tilingDatafromBin->rowPerVectorTailCore = 1;
     tilingDatafromBin->rowPerVectorLastCore = 0;
@@ -302,7 +302,7 @@ TEST_F(rotate_quant_test, test_case_rotate_quant_bf16_int8_k256)
     tilingDatafromBin->multiRowNumHeadCore = 4;
     tilingDatafromBin->headCoreNum = 0;
     tilingDatafromBin->rowPerHeadCore = 4;
-    tilingDatafromBin->rowPerCubeheadCore = 4;
+    tilingDatafromBin->rowPerCubeHeadCore = 4;
     tilingDatafromBin->rowPerCubeTailCore = 4;
     tilingDatafromBin->rowPerVectorTailCore = 2;
     tilingDatafromBin->rowPerVectorLastCore = 2;

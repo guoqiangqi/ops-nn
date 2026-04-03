@@ -94,7 +94,7 @@ private:
     uint32_t loopM_;
     uint32_t rowPerHeadCore_;
     uint32_t rowPerCubeTailCore_;
-    uint32_t rowPerCubeheadCore_;
+    uint32_t rowPerCubeHeadCore_;
     uint32_t rowPerVectorTailCore_;
     uint32_t rowPerVectorLastCore_;
     uint32_t ubSize_;
@@ -119,7 +119,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ParseTilingData(const Ro
     numBlocks_ = tilingData_.numBlocks;
     stepLoop_ = tilingData_.stepLoop;
     rowPerHeadCore_ = tilingData_.rowPerHeadCore;
-    rowPerCubeheadCore_ = tilingData_.rowPerCubeheadCore;
+    rowPerCubeHeadCore_ = tilingData_.rowPerCubeHeadCore;
     rowPerCubeTailCore_ = tilingData_.rowPerCubeTailCore;
     rowPerVectorTailCore_ = tilingData_.rowPerVectorTailCore;
     rowPerVectorLastCore_ = tilingData_.rowPerVectorLastCore;
@@ -139,9 +139,9 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams &p
         stepLoop_ = SPEED_STEP_LOOP;
     }
     if ASCEND_IS_AIC {
-        startRow = coreIdx_ * rowPerCubeheadCore_;
+        startRow = coreIdx_ * rowPerCubeHeadCore_;
         if (coreIdx_ < aicCoreNum_ - 1) {
-            totalRows = rowPerCubeheadCore_;
+            totalRows = rowPerCubeHeadCore_;
         } else {
             totalRows = rowPerCubeTailCore_;
         }
