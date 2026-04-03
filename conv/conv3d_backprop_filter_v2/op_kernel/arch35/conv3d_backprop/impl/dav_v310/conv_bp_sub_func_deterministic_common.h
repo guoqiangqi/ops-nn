@@ -563,7 +563,7 @@ static __aicore__ inline void Rearrange2GmScatterDeter(Intf *self, const uint32_
     uint16_t cinSrcStride = hkWkSrcStride * self->ctx.hwK_;
     uint16_t cinDstStride = BLOCK_CUBE * srcStride;
     uint16_t coutDstStride = C0_PER_REG * cutMNSize.curNSize;
-
+    uint16_t hkWkDstStride = BLOCK_CUBE * srcStride;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<typename Intf::DstT> srcReg;
@@ -578,13 +578,17 @@ static __aicore__ inline void Rearrange2GmScatterDeter(Intf *self, const uint32_
                 for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
                     uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride +
                         cinIndex * cinSrcStride;
-                    uint32_t dstOffset = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
+                 // uint32_t dstOffset = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
+                    //nhwc 
+                    uint32_t dstOffset = coutIndex * coutDstStride + cinIndex + hkWkIndex * hkWkDstStride;
+
                     MicroAPI::DataCopy(srcReg, srcPtr + srcOffset);
                     MicroAPI::DataCopyScatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
                 }
                 uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride +
                     cinIndex * cinSrcStride;
-                uint32_t dstOffsetTail = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
+                //uint32_t dstOffsetTail = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
+                uint32_t dstOffsetTail = coutIndex * coutDstStride + cinIndex + hkWkIndex * hkWkDstStride;
                 MicroAPI::DataCopy(srcReg, srcPtr + srcOffsetTail);
                 MicroAPI::DataCopyScatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
             }
