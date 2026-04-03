@@ -87,12 +87,6 @@ private:
     size_t workspaceSize_ = 0;
 };
 
-template <typename T>
-auto CeilDiv(T dividend, T divisor) -> T
-{
-    return (divisor == 0) ? 0 : ((dividend + divisor - 1) / divisor);
-}
-
 ge::graphStatus RotateQuantTilingClass::CheckInputDtype()
 {
     auto xDesc = tilingContext->GetInputDesc(INDEX_ZERO);
@@ -255,16 +249,16 @@ void RotateQuantTilingClass::CaclVecTilingData()
     maxHandleRowsPerUb_ = maxUbLen / N_;
     maxHandleRowsPerUb_ = std::min(maxHandleRowsPerUb_, static_cast<uint32_t>(M_));
 
-    loopM_ = (maxHandleRowsPerUb_ == 0) ? 0 : CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb_);
-    uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM_, aivCoreNum);
+    loopM_ = (maxHandleRowsPerUb_ == 0) ? 0 : ops::CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb_);
+    uint32_t loopPerHeadCore = ops::CeilDiv<uint32_t>(loopM_, aivCoreNum);
     rowPerHeadCore_ = loopPerHeadCore * maxHandleRowsPerUb_;
-    uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM_, loopPerHeadCore);
+    uint32_t usedCoreNum = ops::CeilDiv<uint32_t>(loopM_, loopPerHeadCore);
     headCoreNum_ = usedCoreNum - 1;
-    usedAicCoreNum_ = CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
+    usedAicCoreNum_ = ops::CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
     usedAivCoreNum_ = usedAicCoreNum_ * VEC_NUM_PER_CUBE;
     rowPerCubeHeadCore_ = rowPerHeadCore_ * VEC_NUM_PER_CUBE;
     rowPerCubeTailCore_ = M_ - (usedAicCoreNum_ - 1) * rowPerCubeHeadCore_;
-    rowPerVectorTailCore_ = CeilDiv<uint32_t>(rowPerCubeTailCore_, VEC_NUM_PER_CUBE);
+    rowPerVectorTailCore_ = ops::CeilDiv<uint32_t>(rowPerCubeTailCore_, VEC_NUM_PER_CUBE);
     rowPerVectorLastCore_ = rowPerCubeTailCore_ - rowPerVectorTailCore_;
     uint32_t tailMod = rowPerVectorTailCore_ % maxHandleRowsPerUb_;
     uint32_t lastMod = rowPerVectorLastCore_ % maxHandleRowsPerUb_;
