@@ -215,6 +215,7 @@ ge::graphStatus RotateQuantTilingClass::CheckOpParams()
         OP_LOGE(tilingContext->GetNodeName(), "Op shape check failed.");
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus RotateQuantTilingClass::ParseInputAndAttr()
