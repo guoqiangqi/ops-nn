@@ -62,12 +62,12 @@ private:
     __aicore__ inline void AicProcess();
     __aicore__ inline void CubeProcessRows(int32_t mStart, int32_t mSize);
     __aicore__ inline void AivProcess();
-    __aicore__ inline void Compute_V0(uint32_t ubRows, uint32_t ubNums, uint32_t srcShape1[DIMENSION_2], uint32_t dstShape1[DIMENSION_2]);
-    __aicore__ inline void CopyOut_V0(uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale);
+    __aicore__ inline void ComputeVector(uint32_t ubRows, uint32_t ubNums, uint32_t srcShape1[DIMENSION_2], uint32_t dstShape1[DIMENSION_2]);
+    __aicore__ inline void CopyOutVector(uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale);
     __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& src_local, uint32_t count);
     __aicore__ inline void ParseTilingData(const RotateQuantTilingData* __restrict tilingData);
     __aicore__ inline void ComputeReduceMax(uint32_t ubRows);
-    __aicore__ inline void CopyIn_V0(GlobalTensor<xDtype> srcGm, DataCopyExtParams& copyInParams, DataCopyPadExtParams<xDtype>& padParams,
+    __aicore__ inline void CopyInVector(GlobalTensor<xDtype> srcGm, DataCopyExtParams& copyInParams, DataCopyPadExtParams<xDtype>& padParams,
                             uint32_t ubRows, uint32_t ubNums);
 
     GlobalTensor<xDtype> xGm_;
@@ -265,7 +265,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ReduceMaxInplace(const L
 }
 
 template <typename xDtype, typename yDtype, typename MT>
-__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyIn_V0(GlobalTensor<xDtype> srcGm, DataCopyExtParams& copyInParams, DataCopyPadExtParams<xDtype>& padParams,
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyInVector(GlobalTensor<xDtype> srcGm, DataCopyExtParams& copyInParams, DataCopyPadExtParams<xDtype>& padParams,
         uint32_t ubRows, uint32_t ubNums)
 {
     DataCopyPad(inLocal, srcGm, copyInParams, padParams);
@@ -280,7 +280,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyIn_V0(GlobalTensor<x
 }
 
 template <typename xDtype, typename yDtype, typename MT>
-__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Compute_V0(uint32_t ubRows, uint32_t ubNums, uint32_t srcShape1[DIMENSION_2], uint32_t dstShape1[DIMENSION_2])
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ComputeVector(uint32_t ubRows, uint32_t ubNums, uint32_t srcShape1[DIMENSION_2], uint32_t dstShape1[DIMENSION_2])
 {
     Abs(absTmp, castTmp, ubNums);
     PipeBarrier<PIPE_V>();
@@ -300,7 +300,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Compute_V0(uint32_t ubRo
 }
 
 template <typename xDtype, typename yDtype, typename MT>
-__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyOut_V0(uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale)
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyOutVector(uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale)
 {
     if (idx != 0) {
         SetFlag<HardEvent::MTE3_V>(event_mte3_v);
@@ -357,9 +357,9 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AivProcess()
                 }
             }
             PipeBarrier<PIPE_V>();
-            CopyIn_V0(workspaceGm_[offsetLoop], copyInParams, padParams, ubRows, ubNums);
-            Compute_V0(ubRows, ubNums, srcShape1, dstShape1);
-            CopyOut_V0(currIdx, ubRows, ubNums, event_mte3_v, offsetLoop, offsetScale);
+            CopyInVector(workspaceGm_[offsetLoop], copyInParams, padParams, ubRows, ubNums);
+            ComputeVector(ubRows, ubNums, srcShape1, dstShape1);
+            CopyOutVector(currIdx, ubRows, ubNums, event_mte3_v, offsetLoop, offsetScale);
         }
         if ((idx % (MAX_REG_COUNT * stepLoop_) == 0) && (idx != 0)) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(SYNC_V2C_0);
