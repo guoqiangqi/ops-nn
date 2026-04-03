@@ -106,7 +106,13 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
     const char* dataFormat = attrs->GetAttrPointer<char>(INDEX_DATAFORMAT);
     OP_CHECK_NULL_WITH_CONTEXT(context, dataFormat);
     std::string dataFormatStr = dataFormat;
+    size_t xDimNum = xShape->GetDimNum();
 
+    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*gradShape)) {
+        SetAllUnknownDim(xDimNum, xGradShape);
+        OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "entering IsUnknownShape");
+        return ge::GRAPH_SUCCESS;
+    }
     // 未知rank处理
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "entering IsUnknownRank");
@@ -114,8 +120,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
         return ge::GRAPH_SUCCESS;
     }
 
-    // 维度数赋值
-    size_t xDimNum = xShape->GetDimNum();
+    // 维度数赋值    
     xGradShape->SetDimNum(xDimNum);
 
     fe::PlatformInfo platform_info;
