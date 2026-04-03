@@ -1849,8 +1849,10 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
     OP_CHECK_IF(offsetX != nullptr && *offsetX != 0,
                 OP_LOGE(opName, "cannot support offset_x attribute parameters"), return false);
     if (!IsSocVersionFuse(context)) {
-        OP_CHECK_IF(offsetWShape != nullptr && offsetWShape->GetStorageShape().GetShapeSize() != 0,
+        if (!IsArchAfter35(context)) {
+            OP_CHECK_IF(offsetWShape != nullptr && offsetWShape->GetStorageShape().GetShapeSize() != 0,
                 OP_LOGE(opName,"cannot support offset_w input parameters"), return false);
+        }        
         auto biasShape = context->GetOptionalInputShape(BAIS_INDEX);
         OP_CHECK_IF(biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0,
                 OP_LOGE(opName, "cannot support bias"), return false);
