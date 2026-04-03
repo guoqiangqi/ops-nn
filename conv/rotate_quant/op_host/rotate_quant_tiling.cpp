@@ -34,6 +34,7 @@ constexpr uint32_t MAX_UB_REPEAT_COUNT = 255;  // 最大UB处理行数
 constexpr uint32_t BASE_M = 128;
 constexpr uint32_t BASE_N = 256;
 constexpr uint32_t BASE_K = 64;
+constexpr uint32_t VEC_NUM_PER_CUBE = 2;
 
 
 class RotateQuantTilingClass {
@@ -120,11 +121,11 @@ void RotateQuantTilingClass::FillTilingData()
     uint32_t rowPerHeadCore = loopPerHeadCore * maxHandleRowsPerUb;
     uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM, loopPerHeadCore);
     uint32_t headCoreNum = usedCoreNum - 1;
-    uint32_t usedAicCoreNum = CeilDiv<uint32_t>(usedCoreNum, 2);
-    uint32_t usedAivCoreNum = usedAicCoreNum * 2;
-    uint32_t rowPerCubeheadCore = rowPerHeadCore * 2;
+    uint32_t usedAicCoreNum = CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
+    uint32_t usedAivCoreNum = usedAicCoreNum * VEC_NUM_PER_CUBE;
+    uint32_t rowPerCubeheadCore = rowPerHeadCore * VEC_NUM_PER_CUBE;
     uint32_t rowPerCubeTailCore = M_ - (usedAicCoreNum - 1) * rowPerCubeheadCore;
-    uint32_t rowPerVectorTailCore = CeilDiv<uint32_t>(rowPerCubeTailCore, 2);
+    uint32_t rowPerVectorTailCore = CeilDiv<uint32_t>(rowPerCubeTailCore, VEC_NUM_PER_CUBE);
     uint32_t rowPerVectorLastCore = rowPerCubeTailCore - rowPerVectorTailCore;
     uint32_t tailMod = rowPerVectorTailCore % maxHandleRowsPerUb;
     uint32_t lastMod = rowPerVectorLastCore % maxHandleRowsPerUb;
