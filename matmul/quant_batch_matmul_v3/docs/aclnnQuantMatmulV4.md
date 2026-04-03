@@ -10,7 +10,7 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品 </term>                             |    √    |
+| <term>Atlas 推理系列产品</term>                             |    √    |
 | <term>Atlas 训练系列产品</term>                              |    ×    |
 
 ## 功能说明
@@ -281,7 +281,7 @@ aclnnStatus aclnnQuantMatmulV4(
   </tbody></table>
   
   - <term>Atlas 推理系列产品</term>：
-    - x1与x2的最后一维大小不能超过65535（x1的最后一维指transposeX1为true时的m或transposeX1为false时的k，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。
+    - x1与x2的最后一维大小不能超过65535（x1的最后一维指transposeX1为true时的m或transposeX1为false时的k，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n）。
  	- x1数据类型支持INT8。
     - x2数据类型支持INT8，为NZ格式时，不支持transposeX2为false的场景。
     - bias数据类型支持INT32。
@@ -624,7 +624,7 @@ aclnnStatus aclnnQuantMatmulV4(
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
                 return ret);
       for (int64_t i = 0; i < size; i++) {
-          LOG_PRINT("result[%ld] is: %u\n", i, resultData[i]);
+          LOG_PRINT("result[%ld] is: %hu\n", i, resultData[i]);
       }
       return ACL_SUCCESS;
   }
@@ -916,7 +916,7 @@ x2为NZ格式场景(transposeX2=false)。
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
                 return ret);
       for (int64_t i = 0; i < size; i++) {
-          LOG_PRINT("result[%ld] is: %u\n", i, resultData[i]);
+          LOG_PRINT("result[%ld] is: %hu\n", i, resultData[i]);
       }
       return ACL_SUCCESS;
   }
@@ -1237,7 +1237,7 @@ x2为NZ格式场景(transposeX2=true)。
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
                 return ret);
       for (int64_t i = 0; i < size; i++) {
-          LOG_PRINT("result[%ld] is: %u\n", i, resultData[i]);
+          LOG_PRINT("result[%ld] is: %hu\n", i, resultData[i]);
       }
       return ACL_SUCCESS;
   }
@@ -1495,7 +1495,7 @@ INT4量化场景(x1和x2数据类型为INT4，transposeX2=false)。
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
                 return ret);
       for (int64_t i = 0; i < size; i++) {
-          LOG_PRINT("result[%ld] is: %u\n", i, resultData[i]);
+          LOG_PRINT("result[%ld] is: %hu\n", i, resultData[i]);
       }
       return ACL_SUCCESS;
   }
