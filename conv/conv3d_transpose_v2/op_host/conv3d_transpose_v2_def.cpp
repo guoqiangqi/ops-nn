@@ -230,17 +230,17 @@ public:
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         aicore_config_950.Input("offset_w")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-                ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8})
+            .DataType({ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
+                ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
