@@ -99,9 +99,9 @@ aclnnStatus aclnnDynamicMxQuantV2GetWorkspaceSize(
   int64_t          dstType,
   int64_t          blocksize,
   int64_t          scaleAlg,
-  float            dstTypeMax,
-  aclTensor       *yOut,
-  aclTensor       *mxscaleOut,
+  double           dstTypeMax,
+  const aclTensor *yOut,
+  const aclTensor *mxscaleOut,
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
@@ -205,7 +205,7 @@ aclnnStatus aclnnDynamicMxQuantV2(
       <td>输入</td>
       <td>表示maxType的取值，对应公式中的Amax(DType)。</td>
       <td><ul><li>支持取值0.0和6.0-12.0，取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为6.0-12.0代表Amax(DType)为传入值。仅支持在FP4E2M1和blocksize取32时设置该值</li></ul></td>
-      <td>FLOAT</td>
+      <td>DOUBLE</td>
       <td>ND</td>
       <td>-</td>
       <td>-</td>
@@ -280,13 +280,13 @@ aclnnStatus aclnnDynamicMxQuantV2(
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td> x、axis、roundModeOptional、dstType、blocksize、scaleAlg、yOut、mxscaleOut的数据类型和数据格式不在支持的范围之内。</td>
+      <td> x、axis、roundModeOptional、dstType、blocksize、scaleAlg、dstTypeMax、yOut、mxscaleOut的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x、yOut或mxscaleOut的shape不满足校验条件。</td>
     </tr>
     <tr>
-      <td>axis、roundModeOptional、dstType、blocksize、scaleAlg不符合当前支持的值。</td>
+      <td>axis、roundModeOptional、dstType、blocksize、scaleAlg、dstTypeMax不符合当前支持的值。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_RUNTIME_ERROR</td>
