@@ -45,7 +45,8 @@ public:
 
 private:
     ge::graphStatus ParseInputAndAttr();
-    void FillTilingData();
+    void CaclVecTilingData();
+    void FillVecTilingData();
     ge::graphStatus DoMatmulTiling();
     void PrintTilingData();
 
@@ -55,10 +56,24 @@ private:
     int32_t M_ = 0;
     int32_t N_ = 0;
     int32_t K_ = 0;
+
+    uint32_t headCoreNum_ = 0;
+    uint32_t rowPerHeadCore_ = 0;
+    uint32_t rowPerVectorTailCore_ = 0;
+    uint32_t rowPerVectorTailCore_ = 0;
+    uint32_t rowPerVectorLastCore_ = 0;
+    uint32_t rowPerCubeTailCore_ = 0;
+    uint32_t rowPerCubeHeadCore_ = 0;
+    uint32_t maxHandleRowsPerUb_ = 0;
+    uint32_t ub_size_ = 0;
+    uint32_t loopM_ = 0;
+    uint32_t usedAicCoreNum_ = 0;
+    uint32_t usedAivCoreNum_ = 0;
+    uint32_t lastUbRows_ = 0;
+
     int64_t yDtype_ = ge::DataType::DT_INT8;
     int64_t xDtype_ = ge::DataType::DT_BF16;
     int32_t numBlocks_ = 0;
-    uint32_t lastUbRows = 0;
 
     size_t workspaceSize_ = 0;
 };
@@ -105,57 +120,59 @@ ge::graphStatus RotateQuantTilingClass::ParseInputAndAttr()
     return ge::GRAPH_SUCCESS;
 }
 
-void RotateQuantTilingClass::FillTilingData()
+void RotateQuantTilingClass::CaclVecTilingData()
 {
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     uint32_t aivCoreNum = compileInfoPtr->aivNum;
-    uint32_t ub_size = static_cast<uint32_t>(compileInfoPtr->ubSize);
+    ub_size_ = static_cast<uint32_t>(compileInfoPtr->ubSize);
     uint32_t maxUbLen = ub_size - RESERVED_LENGTH - (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
     maxUbLen = maxUbLen / MULTI_ROW_NO_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
     maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(MAX_UB_REPEAT_COUNT * ONE_REPEAT_ELE));
-    uint32_t maxHandleRowsPerUb = maxUbLen / N_;
-    maxHandleRowsPerUb = std::min(maxHandleRowsPerUb, static_cast<uint32_t>(M_));
+    maxHandleRowsPerUb_ = maxUbLen / N_;
+    maxHandleRowsPerUb_ = std::min(maxHandleRowsPerUb_, static_cast<uint32_t>(M_));
 
-    uint32_t loopM = (maxHandleRowsPerUb == 0) ? 0 : CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb);
-    uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM, aivCoreNum);
-    uint32_t rowPerHeadCore = loopPerHeadCore * maxHandleRowsPerUb;
-    uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM, loopPerHeadCore);
+    loopM_ = (maxHandleRowsPerUb_ == 0) ? 0 : CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb_);
+    uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM_, aivCoreNum);
+    rowPerHeadCore_ = loopPerHeadCore * maxHandleRowsPerUb_;
+    uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM_, loopPerHeadCore);
     uint32_t headCoreNum = usedCoreNum - 1;
-    uint32_t usedAicCoreNum = CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
-    uint32_t usedAivCoreNum = usedAicCoreNum * VEC_NUM_PER_CUBE;
-    uint32_t rowPerCubeHeadCore = rowPerHeadCore * VEC_NUM_PER_CUBE;
-    uint32_t rowPerCubeTailCore = M_ - (usedAicCoreNum - 1) * rowPerCubeHeadCore;
-    uint32_t rowPerVectorTailCore = CeilDiv<uint32_t>(rowPerCubeTailCore, VEC_NUM_PER_CUBE);
-    uint32_t rowPerVectorLastCore = rowPerCubeTailCore - rowPerVectorTailCore;
-    uint32_t tailMod = rowPerVectorTailCore % maxHandleRowsPerUb;
-    uint32_t lastMod = rowPerVectorLastCore % maxHandleRowsPerUb;
+    usedAicCoreNum_ = CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
+    usedAivCoreNum_ = usedAicCoreNum_ * VEC_NUM_PER_CUBE;
+    usedAivCoreNum_ = rowPerHeadCore_ * VEC_NUM_PER_CUBE;
+    rowPerCubeTailCore_ = M_ - (usedAicCoreNum_ - 1) * usedAivCoreNum_;
+    rowPerVectorTailCore_ = CeilDiv<uint32_t>(rowPerCubeTailCore_, VEC_NUM_PER_CUBE);
+    rowPerVectorLastCore_ = rowPerCubeTailCore_ - rowPerVectorTailCore_;
+    uint32_t tailMod = rowPerVectorTailCore_ % maxHandleRowsPerUb_;
+    uint32_t lastMod = rowPerVectorLastCore_ % maxHandleRowsPerUb_;
     if (tailMod == 0 || lastMod == 0) {
-        lastUbRows = maxHandleRowsPerUb;
+        lastUbRows_ = maxHandleRowsPerUb_;
     } else {
-        lastUbRows = tailMod;
-    }
-
+        lastUbRows_ = tailMod;
+    }    
+}
+void RotateQuantTilingClass::FillVecTilingData()
+{
     tilingData.set_headCoreNum(headCoreNum);
-    tilingData.set_rowPerHeadCore(rowPerHeadCore);
-    tilingData.set_rowPerVectorTailCore(rowPerVectorTailCore);
-    tilingData.set_rowPerVectorLastCore(rowPerVectorLastCore);
-    tilingData.set_rowPerCubeTailCore(rowPerCubeTailCore);
-    tilingData.set_rowPerCubeHeadCore(rowPerCubeHeadCore);
-    tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb);
+    tilingData.set_rowPerHeadCore(rowPerHeadCore_);
+    tilingData.set_rowPerVectorTailCore(rowPerVectorTailCore_);
+    tilingData.set_rowPerVectorLastCore(rowPerVectorLastCore_);
+    tilingData.set_rowPerCubeTailCore(rowPerCubeTailCore_);
+    tilingData.set_rowPerCubeHeadCore(usedAivCoreNum_);
+    tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb_);
 
     if (compileInfoPtr != nullptr) {
-        tilingData.set_ubSize(ub_size);
+        tilingData.set_ubSize(ub_size_);
     }
     tilingData.set_M(M_);
     tilingData.set_N(N_);
     tilingData.set_K(K_);
-    tilingData.set_loopM(loopM);
+    tilingData.set_loopM(loopM_);
     tilingData.set_dstType(yDtype_);
-    tilingData.set_aicCoreNum(usedAicCoreNum);
-    tilingData.set_aivCoreNum(usedAivCoreNum);
+    tilingData.set_aicCoreNum(usedAicCoreNum_);
+    tilingData.set_aivCoreNum(usedAivCoreNum_);
     tilingData.set_numBlocks(numBlocks_);
     tilingData.set_stepLoop(STEP_LOOP);
-    tilingData.set_lastUbRows(lastUbRows);
+    tilingData.set_lastUbRows(lastUbRows_);
 
     // workspace大小：用于存储matmul的中间结果
     workspaceSize_ = static_cast<size_t>(M_) * static_cast<size_t>(N_) * sizeof(float);
@@ -220,7 +237,7 @@ void RotateQuantTilingClass::PrintTilingData()
     OP_LOGD(tilingContext->GetNodeName(), "--- AIV Core Parameters ---");
     OP_LOGD(tilingContext->GetNodeName(), "aivCoreNum:     [%d]", tilingData.get_aivCoreNum());
     OP_LOGD(tilingContext->GetNodeName(), "headCoreNum:    [%d]", tilingData.get_headCoreNum());
-    OP_LOGD(tilingContext->GetNodeName(), "rowPerHeadCore: [%d]", tilingData.get_rowPerHeadCore());
+    OP_LOGD(tilingContext->GetNodeName(), "rowPerHeadCore_: [%d]", tilingData.get_rowPerHeadCore());
     OP_LOGD(tilingContext->GetNodeName(), "ubSize:         [%d]", tilingData.get_ubSize());
     OP_LOGD(tilingContext->GetNodeName(), "workspace:      [%zu]", workspaceSize_);
     OP_LOGD(tilingContext->GetNodeName(), "=== End Tiling Data ===");
@@ -232,7 +249,8 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
         return ge::GRAPH_FAILED;
     }
 
-    FillTilingData();
+    CaclVecTilingData();
+    FillVecTilingData();
 
     if (DoMatmulTiling() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
