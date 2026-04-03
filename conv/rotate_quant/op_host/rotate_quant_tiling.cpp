@@ -60,7 +60,6 @@ private:
     uint32_t headCoreNum_ = 0;
     uint32_t rowPerHeadCore_ = 0;
     uint32_t rowPerVectorTailCore_ = 0;
-    uint32_t rowPerVectorTailCore_ = 0;
     uint32_t rowPerVectorLastCore_ = 0;
     uint32_t rowPerCubeTailCore_ = 0;
     uint32_t rowPerCubeHeadCore_ = 0;
@@ -125,7 +124,7 @@ void RotateQuantTilingClass::CaclVecTilingData()
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     uint32_t aivCoreNum = compileInfoPtr->aivNum;
     ub_size_ = static_cast<uint32_t>(compileInfoPtr->ubSize);
-    uint32_t maxUbLen = ub_size - RESERVED_LENGTH - (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
+    uint32_t maxUbLen = ub_size_ - RESERVED_LENGTH - (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
     maxUbLen = maxUbLen / MULTI_ROW_NO_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
     maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(MAX_UB_REPEAT_COUNT * ONE_REPEAT_ELE));
     maxHandleRowsPerUb_ = maxUbLen / N_;
@@ -135,7 +134,7 @@ void RotateQuantTilingClass::CaclVecTilingData()
     uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM_, aivCoreNum);
     rowPerHeadCore_ = loopPerHeadCore * maxHandleRowsPerUb_;
     uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM_, loopPerHeadCore);
-    uint32_t headCoreNum = usedCoreNum - 1;
+    headCoreNum_ = usedCoreNum - 1;
     usedAicCoreNum_ = CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
     usedAivCoreNum_ = usedAicCoreNum_ * VEC_NUM_PER_CUBE;
     usedAivCoreNum_ = rowPerHeadCore_ * VEC_NUM_PER_CUBE;
@@ -152,7 +151,8 @@ void RotateQuantTilingClass::CaclVecTilingData()
 }
 void RotateQuantTilingClass::FillVecTilingData()
 {
-    tilingData.set_headCoreNum(headCoreNum);
+    auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
+    tilingData.set_headCoreNum(headCoreNum_);
     tilingData.set_rowPerHeadCore(rowPerHeadCore_);
     tilingData.set_rowPerVectorTailCore(rowPerVectorTailCore_);
     tilingData.set_rowPerVectorLastCore(rowPerVectorLastCore_);
@@ -236,7 +236,7 @@ void RotateQuantTilingClass::PrintTilingData()
     OP_LOGD(tilingContext->GetNodeName(), "numBlocks:      [%d]", tilingData.get_numBlocks());
     OP_LOGD(tilingContext->GetNodeName(), "--- AIV Core Parameters ---");
     OP_LOGD(tilingContext->GetNodeName(), "aivCoreNum:     [%d]", tilingData.get_aivCoreNum());
-    OP_LOGD(tilingContext->GetNodeName(), "headCoreNum:    [%d]", tilingData.get_headCoreNum());
+    OP_LOGD(tilingContext->GetNodeName(), "headCoreNum_:    [%d]", tilingData.get_headCoreNum());
     OP_LOGD(tilingContext->GetNodeName(), "rowPerHeadCore_: [%d]", tilingData.get_rowPerHeadCore());
     OP_LOGD(tilingContext->GetNodeName(), "ubSize:         [%d]", tilingData.get_ubSize());
     OP_LOGD(tilingContext->GetNodeName(), "workspace:      [%zu]", workspaceSize_);
