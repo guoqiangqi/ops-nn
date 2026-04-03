@@ -1,12 +1,12 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #include "rotate_quant.h"
 #include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
@@ -20,17 +20,33 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(RotateQuant);
 
+static op::Shape GetOutPutShape(const aclTensor* x)
+{
+    op::Shape outputShape;
+    size_t dimNum = x->GetViewShape().GetDimNum();
+    for (size_t i = 0; i < dimNum - 1; i++) {
+        outputShape.AppendDim(x->GetViewShape().GetDim(i));
+    }
+    return outputShape;
+}
+
 std::tuple<aclTensor*, aclTensor*> RotateQuant(
     const aclTensor* x, const aclTensor* rot, int32_t dst_dtype,
     aclOpExecutor* executor)
 {
     L0_DFX(RotateQuant, x, rot);
 
+    // 获取输入shape信息
+    auto xShape = x->GetViewShape();
+    auto rotShape = rot->GetViewShape();
+
+    // AllocTensor 只传数据类型和格式，shape 由 INFER_SHAPE 推导
     Format format = Format::FORMAT_ND;
 
     auto yOut = executor->AllocTensor(op::DataType(dst_dtype), format, format);
     auto scaleOut = executor->AllocTensor(op::DataType::DT_FLOAT, format, format);
 
+    // 使用 INFER_SHAPE 推导输出 shape
     auto ret = INFER_SHAPE(RotateQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut), OP_ATTR(dst_dtype));
     OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "RotateQuant InferShape failed.");
 
