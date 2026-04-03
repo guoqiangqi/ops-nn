@@ -32,9 +32,7 @@ KERNEL_LINKAGE __global__ __aicore__ void rotate_quant(
     GM_ADDR scale,
     GM_ADDR workSpace,
     GM_ADDR tiling)
-{
-    SetSysWorkspace(workSpace);
-    
+{  
     if (x == nullptr || rot == nullptr || y == nullptr || scale == nullptr) {
         return;
     }

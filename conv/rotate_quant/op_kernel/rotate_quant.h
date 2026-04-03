@@ -156,6 +156,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AllocateLocalBuffers()
     constInvScale = tmp[offsetBytes].ReinterpretCast<float>();
 }
 
+template <typename xDtype, typename yDtype, typename MT>
 __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams &params)
 {
     ParseTilingData(params.tilingData);
