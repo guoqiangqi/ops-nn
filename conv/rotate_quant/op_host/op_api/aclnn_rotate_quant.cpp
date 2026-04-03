@@ -68,7 +68,6 @@ static aclnnStatus CheckDtype(const RotateQuantParams& params)
 
     OP_CHECK_DTYPE_NOT_SUPPORT(params.y, OUTPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
 
-    auto scaleShape = params.scale->GetViewShape();
     OP_CHECK_DTYPE_NOT_MATCH(params.scale, op::DataType::DT_FLOAT, return ACLNN_ERR_PARAM_INVALID);
 
     auto yDtype = params.y->GetDataType();
