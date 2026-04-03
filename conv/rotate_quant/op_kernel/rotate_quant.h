@@ -137,20 +137,28 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AllocateLocalBuffers()
     uint32_t offsetBytes = 0;
     uint32_t singleLoopEleAlign = CeilAlign(singleLoopEle, ALIGN_FACTOR_32);
     uint32_t rowLenAlign = CeilAlign(nN_, ALIGN_FACTOR_32);
+    // inLocal用于将matmul计算的结果拷贝到local，大小 （N * 最小循环行数 32字节对齐） * sizeof(xDtype)
     inLocal = tmp.ReinterpretCast<xDtype>();
     offsetBytes += singleLoopEleAlign * sizeof(xDtype);
+    // castTmp用于暂存vector输入转float32的数据，大小 （N * 最小循环行数 32字节对齐） * sizeof(float)
     castTmp = tmp[offsetBytes].ReinterpretCast<float>();
     offsetBytes += singleLoopEleAlign * sizeof(float);
+    // absTmp用于暂存vector输入转float32的绝对值数据，大小 （N * 最小循环行数 32字节对齐） * sizeof(float)
     absTmp = tmp[offsetBytes].ReinterpretCast<float>();
     offsetBytes += singleLoopEleAlign * sizeof(float);
+    // outLocal用于暂存y输出数据，大小 （N * 最小循环行数 32字节对齐） * sizeof(yDtype)
     outLocal = tmp[offsetBytes].ReinterpretCast<yDtype>();
     offsetBytes += singleLoopEleAlign * sizeof(yDtype);
+    // scaleLocal用于暂存scale输出数据，大小 192 * sizeof(float)
     scaleLocal = tmp[offsetBytes].ReinterpretCast<float>();
     offsetBytes += SCALE_BUFFER_SIZE * sizeof(float);
+    // scaleTmp用于暂存多行取最大值得到的被整除的scale，大小 192 * sizeof(float)
     scaleTmp = tmp[offsetBytes].ReinterpretCast<float>();
     offsetBytes += SCALE_BUFFER_SIZE * sizeof(float);
+    // quantScaleTmp用于暂存多行取最大值得到的整除后的scale，大小 192 * sizeof(float)
     quantScaleTmp = tmp[offsetBytes].ReinterpretCast<float>();
     offsetBytes += SCALE_BUFFER_SIZE * sizeof(float);
+    // constScale用于暂存constscale，大小 8 * sizeof(float)
     constScale = tmp[offsetBytes].ReinterpretCast<float>();
     offsetBytes += CONST_SCALE_ELEMENTS * sizeof(float);
     constInvScale = tmp[offsetBytes].ReinterpretCast<float>();
