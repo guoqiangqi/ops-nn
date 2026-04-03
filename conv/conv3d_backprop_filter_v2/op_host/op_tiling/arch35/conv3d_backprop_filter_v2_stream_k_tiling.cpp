@@ -305,6 +305,7 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
     blockTiling_.singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
     blockTiling_.usedCoreNum = platformInfo_.core_num;
     uint64_t streamkCnt = blockTiling_.totalCnt % platformInfo_.core_num;
+    deterNotSupportFormat_ = false;
     if (streamkCnt == CONST_ZERO) {
         // 没有尾轮基本块
         blockTiling_.streamkType = NO_STREAMK_CALC;
