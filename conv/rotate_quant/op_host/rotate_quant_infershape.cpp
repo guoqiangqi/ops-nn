@@ -90,7 +90,6 @@ static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
 
-    int64_t xM = xShape->GetDim(0);
     int64_t xN = xShape->GetDim(1);
     int64_t rotK = rotShape->GetDim(0);
     int64_t rotN = rotShape->GetDim(1);

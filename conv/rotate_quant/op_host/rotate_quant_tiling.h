@@ -13,6 +13,7 @@
 
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "util/math_util.h"
 
 namespace optiling {
 
