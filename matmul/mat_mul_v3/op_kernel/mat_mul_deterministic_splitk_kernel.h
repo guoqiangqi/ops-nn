@@ -1329,8 +1329,8 @@ struct DeterministicSplitKComputeParams {
     uint64_t vIndex;
 
     __aicore__ inline DeterministicSplitKComputeParams(const TCubeTiling& tiling)
-        : orderNMFlag(tiling.iterateOrder)
-        , orderFlag(!tiling.iterateOrder)
+        : orderNMFlag(tiling.iterateOrder) // orderNMFlag表示L2cache切分后循环遍历方式是for N for M  for K
+        , orderFlag(!tiling.iterateOrder) // tiling侧拿到遍历方向来确认MK或NK，规避知识库
         , isL2cacheSplit(orderFlag ? tiling.M != tiling.singleCoreM : tiling.N != tiling.singleCoreN)
         , mCnt(MMV3DivCeil(tiling.M, tiling.singleCoreM))
         , nCnt(MMV3DivCeil(tiling.N, tiling.singleCoreN))
@@ -1609,65 +1609,4 @@ __aicore__ inline void MatMulKernelDeterministicSplitK_NZ_NZ(
         return;
     }
 }
-
-// ============================================================================
-// 保留原有的通用 kernel（向后兼容）
-// ============================================================================
-
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
-__aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
-                                                       const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
-                                                       uint8_t enAtomic = 0)
-{
-    const TCubeTiling& tiling = matmulTilingData.matmulTiling;
-    TPipe que;
-
-    DeterministicSplitKComputeParams<FIXPIPE_OPT> params(tiling);
-    GM_ADDR mmGM = workspaceGM;
-
-    if ASCEND_IS_AIV {
-        ProcessDeterministicSplitK_AIV<C_TYPE, FIXPIPE_OPT>(cGM, mmGM, tiling, params, que, enAtomic);
-        return;
-    }
-
-    if ASCEND_IS_AIC {
-        if (GetBlockIdx() >= tiling.usedCoreNum) {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
-            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
-            CrossCoreSetFlag<0x2, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-#endif
-            PipeBarrier<PIPE_ALL>();
-            return;
-        }
-        GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * 
-                                                       params.singleSize * NUM_TWO * sizeof(float));
-        using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
-
-        if (!matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
-            CallMatMulFunc<A_TYPE, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
-                                                             matmulTilingData.matmulRunInfo.isHf32,
-                                                             &que, tiling, tiling.isBias, params.isL2cacheSplit);
-        } else if (matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
-            using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
-            CallMatMulFunc<aType, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
-                                                            matmulTilingData.matmulRunInfo.isHf32,
-                                                            &que, tiling, tiling.isBias, params.isL2cacheSplit);
-        } else if (!matmulTilingData.matmulRunInfo.isNzA && matmulTilingData.matmulRunInfo.isNzB) {
-            using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
-            CallMatMulFunc<A_TYPE, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
-                                                            matmulTilingData.matmulRunInfo.isHf32,
-                                                            &que, tiling, tiling.isBias, params.isL2cacheSplit);
-        } else {
-            using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
-            using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
-            CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
-                                                           matmulTilingData.matmulRunInfo.isHf32,
-                                                           &que, tiling, tiling.isBias, params.isL2cacheSplit);
-        }
-        return;
-    }
-}
-
-#endif // __OP_KERNEL_MATMUL_V3_H__
+#endif // __OP_KERNEL_MATMUL_V3_DETERMINISTIC_SPLITK_KERNEL_H__

@@ -10,8 +10,8 @@
 
 /*!
  * \file mat_mul_unaligned_deterministic_splitk_kernel.h
- * \brief
  */
+
 #ifndef __OP_KERNEL_MATMUL_V3_UNALIGNED_DETERMINISTIC_SPLITK_KERNEL_H__
 #define __OP_KERNEL_MATMUL_V3_UNALIGNED_DETERMINISTIC_SPLITK_KERNEL_H__
 
@@ -75,8 +75,8 @@ struct UnAlignedDeterministicSplitKComputeParams {
             }
             coreSize = MMV3DivCeil(tiling.singleCoreM, 
                                   static_cast<uint64_t>(tiling.usedCoreNum) * NUM_TWO) * 
-                       tiling.singleCoreN;
-        } else {
+                       tiling.singleCoreN; // 无论MK还是NK都按照M方向进行分AIV核
+        } else { // 不切L2cache
             if (orderFlag) {
                 if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::BASE) {
                     singleSize = static_cast<uint64_t>(tiling.singleCoreN) * 
@@ -109,7 +109,7 @@ struct UnAlignedDeterministicSplitKComputeParams {
 };
 
 // ============================================================================
-// AIV 核处理：UnAligned 版本的公共逻辑
+// AIV 核处理：公共逻辑
 // ============================================================================
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT>
@@ -185,61 +185,18 @@ __aicore__ inline void ProcessUnAlignedDeterministicSplitK_AIV(
 }
 
 // ============================================================================
-// Kernel 1: UnAligned ND + ND 格式专用
+// Kernel 1: 仅 A 矩阵 ND2NZ 转换 (nd2nzA=true, nd2nzB=false)
 // ============================================================================
 
+/**
+ * @brief 仅 A 矩阵 ND2NZ 转换的 UnAligned DeterministicSplitK Kernel
+ * @description 
+ *   - A 矩阵需要 ND→NZ 转换，B 矩阵不需要
+ *   - A 数据来自 alignedworkspaceGM，B 数据来自原始地址 bGM
+ *   - 根据 isNzB 选择 B 的最终格式（A 已经是 NZ）
+ */
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
-__aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_ND_ND(
-    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
-    const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
-    uint8_t enAtomic = 0)
-{
-    const TCubeTiling& tiling = matmulTilingData.matmulTiling;
-    TPipe que;
-
-    UnAlignedDeterministicSplitKComputeParams<FIXPIPE_OPT> params(tiling, 
-        matmulTilingData.matmulRunInfo.transA, matmulTilingData.matmulRunInfo.transB);
-    
-    GM_ADDR mmGM = workspaceGM;
-    GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * 
-                                                   params.singleSize * NUM_TWO * sizeof(float));
-    GM_ADDR alignedworkspaceGM = reinterpret_cast<GM_ADDR>(mmGM +
-                                 tiling.usedCoreNum * params.singleSize * NUM_TWO * sizeof(float));
-
-    if ASCEND_IS_AIV {
-        ProcessUnAlignedDeterministicSplitK_AIV<A_TYPE, B_TYPE, C_TYPE, FIXPIPE_OPT>(
-            aGM, bGM, cGM, mmGM, matmulTilingData, params, que, enAtomic, alignedworkspaceGM);
-        return;
-    }
-
-    if ASCEND_IS_AIC {
-        WaitEvent(ND2NZ_AIV_SYNC_AIC_FLAG);
-        if (GetBlockIdx() >= tiling.usedCoreNum) {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
-            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
-            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-#endif
-            PipeBarrier<PIPE_ALL>();
-            return;
-        }
-        using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
-        
-        CallMatMulFunc<A_TYPE, B_TYPE, cType, BIAS_TYPE>(
-            aGM, bGM, biasGM, mmOffsetGM, params.singleSize,
-            matmulTilingData.matmulRunInfo.isHf32,
-            &que, tiling, tiling.isBias, params.isL2cacheSplit);
-        return;
-    }
-}
-
-// ============================================================================
-// Kernel 2: UnAligned NZ + ND 格式专用
-// ============================================================================
-
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
-__aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_NZ_ND(
+__aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_A(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
     const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
     uint8_t enAtomic = 0)
@@ -277,21 +234,41 @@ __aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_NZ_ND(
         using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
         using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
         
+        // A 数据来自 alignedworkspaceGM（已转换为 NZ）
         GM_ADDR aActualGM = alignedworkspaceGM;
-        CallMatMulFunc<aType, B_TYPE, cType, BIAS_TYPE>(
-            aActualGM, bGM, biasGM, mmOffsetGM, params.singleSize,
-            matmulTilingData.matmulRunInfo.isHf32,
-            &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        
+        // 根据 isNzB 选择 B 的格式
+        if (matmulTilingData.matmulRunInfo.isNzB) {
+            // NZ + NZ
+            using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
+            CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(
+                aActualGM, bGM, biasGM, mmOffsetGM, params.singleSize,
+                matmulTilingData.matmulRunInfo.isHf32,
+                &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        } else {
+            // NZ + ND
+            CallMatMulFunc<aType, B_TYPE, cType, BIAS_TYPE>(
+                aActualGM, bGM, biasGM, mmOffsetGM, params.singleSize,
+                matmulTilingData.matmulRunInfo.isHf32,
+                &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        }
         return;
     }
 }
 
 // ============================================================================
-// Kernel 3: UnAligned ND + NZ 格式专用
+// Kernel 2: 仅 B 矩阵 ND2NZ 转换 (nd2nzA=false, nd2nzB=true)
 // ============================================================================
 
+/**
+ * @brief 仅 B 矩阵 ND2NZ 转换的 UnAligned DeterministicSplitK Kernel
+ * @description 
+ *   - B 矩阵需要 ND→NZ 转换，A 矩阵不需要
+ *   - A 数据来自原始地址 aGM，B 数据来自 alignedworkspaceGM
+ *   - 根据 isNzA 选择 A 的最终格式（B 已经是 NZ）
+ */
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
-__aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_ND_NZ(
+__aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_B(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
     const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
     uint8_t enAtomic = 0)
@@ -329,21 +306,42 @@ __aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_ND_NZ(
         using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
         using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
         
+        // B 数据来自 alignedworkspaceGM（已转换为 NZ）
         GM_ADDR bActualGM = alignedworkspaceGM;
-        CallMatMulFunc<A_TYPE, bType, cType, BIAS_TYPE>(
-            aGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
-            matmulTilingData.matmulRunInfo.isHf32,
-            &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        
+        // 根据 isNzA 选择 A 的格式
+        if (matmulTilingData.matmulRunInfo.isNzA) {
+            // NZ + NZ
+            using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
+            CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(
+                aGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
+                matmulTilingData.matmulRunInfo.isHf32,
+                &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        } else {
+            // ND + NZ
+            CallMatMulFunc<A_TYPE, bType, cType, BIAS_TYPE>(
+                aGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
+                matmulTilingData.matmulRunInfo.isHf32,
+                &que, tiling, tiling.isBias, params.isL2cacheSplit);
+        }
         return;
     }
 }
 
 // ============================================================================
-// Kernel 4: UnAligned NZ + NZ 格式专用
+// Kernel 3: A 和 B 都 ND2NZ 转换 (nd2nzA=true, nd2nzB=true)
 // ============================================================================
 
+/**
+ * @brief A 和 B 都 ND2NZ 转换的 UnAligned DeterministicSplitK Kernel
+ * @description 
+ *   - A 和 B 矩阵都需要 ND→NZ 转换
+ *   - A 数据来自 alignedworkspaceGM
+ *   - B 数据来自 alignedworkspaceGM + alignedOriM * alignedKaSize * sizeof(A_T)
+ *   - 最终格式都是 NZ
+ */
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
-__aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_NZ_NZ(
+__aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_AB(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
     const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
     uint8_t enAtomic = 0)
@@ -382,8 +380,11 @@ __aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_NZ_NZ(
         using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
         using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
         
+        // A 和 B 数据都来自 alignedworkspaceGM（已转换为 NZ）
         GM_ADDR aActualGM = alignedworkspaceGM;
         GM_ADDR bActualGM = alignedworkspaceGM + params.alignedOriM * params.alignedKaSize * sizeof(typename A_TYPE::T);
+        
+        // 最终格式都是 NZ + NZ
         CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(
             aActualGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
             matmulTilingData.matmulRunInfo.isHf32,
@@ -391,90 +392,4 @@ __aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK_NZ_NZ(
         return;
     }
 }
-
-// ============================================================================
-// 保留原有的通用 UnAligned kernel（向后兼容）
-// ============================================================================
-
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
-__aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
-                                                                const MatmulTilingData& matmulTilingData,
-                                                                GM_ADDR workspaceGM, uint8_t enAtomic = 0)
-{
-    const TCubeTiling& tiling = matmulTilingData.matmulTiling;
-    TPipe que;
-
-    UnAlignedDeterministicSplitKComputeParams<FIXPIPE_OPT> params(tiling, 
-        matmulTilingData.matmulRunInfo.transA, matmulTilingData.matmulRunInfo.transB);
-    
-    GM_ADDR mmGM = workspaceGM;
-    GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * 
-                                                   params.singleSize * NUM_TWO * sizeof(float));
-    GM_ADDR alignedworkspaceGM = reinterpret_cast<GM_ADDR>(mmGM +
-                                 tiling.usedCoreNum * params.singleSize * NUM_TWO * sizeof(float));
-
-    if ASCEND_IS_AIV {
-        ProcessUnAlignedDeterministicSplitK_AIV<A_TYPE, B_TYPE, C_TYPE, FIXPIPE_OPT>(
-            aGM, bGM, cGM, mmGM, matmulTilingData, params, que, enAtomic, alignedworkspaceGM);
-        return;
-    }
-
-    if ASCEND_IS_AIC {
-        WaitEvent(ND2NZ_AIV_SYNC_AIC_FLAG);
-        if (GetBlockIdx() >= tiling.usedCoreNum) {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
-            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
-            NotifyEvent<PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-#endif
-            PipeBarrier<PIPE_ALL>();
-            return;
-        }
-        using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
-        GM_ADDR aActualGM = aGM;
-        GM_ADDR bActualGM = bGM;
-        
-        if (!matmulTilingData.matmulRunInfo.nd2nzA && !matmulTilingData.matmulRunInfo.nd2nzB) {
-            CallMatMulFunc<A_TYPE, B_TYPE, cType, BIAS_TYPE>(aActualGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
-                                                             matmulTilingData.matmulRunInfo.isHf32,
-                                                             &que, tiling, tiling.isBias, params.isL2cacheSplit);
-        } else if (matmulTilingData.matmulRunInfo.nd2nzA && !matmulTilingData.matmulRunInfo.nd2nzB) {
-            using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
-            aActualGM = alignedworkspaceGM;
-            if (matmulTilingData.matmulRunInfo.isNzB) {
-                using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
-                CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(aActualGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
-                                                               matmulTilingData.matmulRunInfo.isHf32,
-                                                               &que, tiling, tiling.isBias, params.isL2cacheSplit);
-            } else {
-                CallMatMulFunc<aType, B_TYPE, cType, BIAS_TYPE>(aActualGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
-                                                                matmulTilingData.matmulRunInfo.isHf32,
-                                                                &que, tiling, tiling.isBias, params.isL2cacheSplit);
-            }
-        } else if (!matmulTilingData.matmulRunInfo.nd2nzA && matmulTilingData.matmulRunInfo.nd2nzB) {
-            using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
-            bActualGM = alignedworkspaceGM;
-            if (matmulTilingData.matmulRunInfo.isNzA) {
-                using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
-                CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(aActualGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
-                                                               matmulTilingData.matmulRunInfo.isHf32,
-                                                               &que, tiling, tiling.isBias, params.isL2cacheSplit);
-            } else {
-                CallMatMulFunc<A_TYPE, bType, cType, BIAS_TYPE>(aActualGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
-                                                                matmulTilingData.matmulRunInfo.isHf32,
-                                                                &que, tiling, tiling.isBias, params.isL2cacheSplit);
-            }
-        } else {
-            using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
-            using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
-            aActualGM = alignedworkspaceGM;
-            bActualGM = alignedworkspaceGM + params.alignedOriM * params.alignedKaSize * sizeof(typename A_TYPE::T);
-            CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(aActualGM, bActualGM, biasGM, mmOffsetGM, params.singleSize,
-                                                           matmulTilingData.matmulRunInfo.isHf32,
-                                                           &que, tiling, tiling.isBias, params.isL2cacheSplit);
-        }
-        return;
-    }
-}
-#endif // __OP_KERNEL_MATMUL_V3_H__
+#endif // __OP_KERNEL_MATMUL_V3_UNALIGNED_DETERMINISTIC_SPLITK_KERNEL_H__
