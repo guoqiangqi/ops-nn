@@ -261,11 +261,10 @@ public:
                 // fp32 need to two parts merge, so align to (nl1Align / 8, 2)
                 uint64_t btAlign = AscendC::BLOCK_CUBE / BIAS_C0;
                 uint64_t nl1Align = Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE);
-                uint16_t burstLength = Cmct::Gemm::Align(nl1Align / BIAS_C0, btAlign);
-                auto layoutBiasL0 = AscendC::Te::MakeNDLayout<float>(1UL, burstLength);
+                // uint16_t burstLength = Cmct::Gemm::Align(nl1Align / BIAS_C0, btAlign);
+                auto layoutBiasL0 = AscendC::Te::MakeNDLayout<float>(1UL, nl1Align);
                 auto tensorBiasL0 = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeBiasmemPtr<float>(baseN_ * biasBufId * sizeof(float)), layoutBiasL0);
-                
                 if (NeedBias(iter0, iter1)) {
                     auto copyL12BT = AscendC::Te::MakeCopy(AscendC::Te::CopyL12BT{});
                     AscendC::Te::Copy(copyL12BT, tensorBiasL0, tensorBiasL1);
@@ -293,9 +292,15 @@ public:
                         ((iter0 + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
                 // 传入自定义Trait类型
-                AscendC::Te::Mad(
-                    AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
-                    tensorL0C, tensorAL0, tensorBL0, mmadParams);
+                if (NeedBias(iter0, iter1)) {
+                    AscendC::Te::Mad(
+                        AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
+                        tensorL0C, tensorAL0, tensorBL0, tensorBiasL0, mmadParams);
+                } else {
+                    AscendC::Te::Mad(
+                        AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
+                        tensorL0C, tensorAL0, tensorBL0, mmadParams);
+                }
 
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 l0PingPong_++;
