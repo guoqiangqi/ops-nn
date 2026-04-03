@@ -32,7 +32,7 @@ struct RotateQuantCompileInfo {
 template <typename T>
 auto CeilDiv(T a, T b) -> T
 {
-    return T1(b == 0 ? a : (a + b - 1) / b);
+    return T(b == 0 ? a : (a + b - 1) / b);
 };
 
 BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
