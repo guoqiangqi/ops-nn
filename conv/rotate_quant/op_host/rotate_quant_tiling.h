@@ -35,6 +35,7 @@ BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
     TILING_DATA_FIELD_DEF(int32_t, N);
     TILING_DATA_FIELD_DEF(int32_t, K);
     TILING_DATA_FIELD_DEF(int32_t, loopM);
+    TILING_DATA_FIELD_DEF(int64_t, dstType);
     TILING_DATA_FIELD_DEF(int64_t, stepLoop);
     TILING_DATA_FIELD_DEF(int32_t, numBlocks);
     TILING_DATA_FIELD_DEF(int32_t, aicCoreNum);
@@ -42,7 +43,7 @@ BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
     TILING_DATA_FIELD_DEF(uint32_t, multiRowNumHeadCore);
     TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeHeadCore);
+    TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeheadCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeTailCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorTailCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorLastCore);

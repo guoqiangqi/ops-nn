@@ -55,8 +55,8 @@ private:
     int32_t M_ = 0;
     int32_t N_ = 0;
     int32_t K_ = 0;
-    int32_t yDtype_ = ge::DataType::DT_INT8;
-    int32_t xDtype_ = ge::DataType::DT_BF16;
+    int64_t yDtype_ = ge::DataType::DT_INT8;
+    int64_t xDtype_ = ge::DataType::DT_BF16;
     int32_t numBlocks_ = 0;
     uint32_t lastUbRows = 0;
 
@@ -150,6 +150,7 @@ void RotateQuantTilingClass::FillTilingData()
     tilingData.set_N(N_);
     tilingData.set_K(K_);
     tilingData.set_loopM(loopM);
+    tilingData.set_dstType(yDtype_);
     tilingData.set_aicCoreNum(usedAicCoreNum);
     tilingData.set_aivCoreNum(usedAivCoreNum);
     tilingData.set_numBlocks(numBlocks_);
@@ -212,6 +213,7 @@ void RotateQuantTilingClass::PrintTilingData()
     OP_LOGD(tilingContext->GetNodeName(), "M:              [%d]", tilingData.get_M());
     OP_LOGD(tilingContext->GetNodeName(), "N:              [%d]", tilingData.get_N());
     OP_LOGD(tilingContext->GetNodeName(), "K:              [%d]", tilingData.get_K());
+    OP_LOGD(tilingContext->GetNodeName(), "dstType:        [%d]", tilingData.get_dstType());
     OP_LOGD(tilingContext->GetNodeName(), "--- AIC Core Parameters ---");
     OP_LOGD(tilingContext->GetNodeName(), "aicCoreNum:     [%d]", tilingData.get_aicCoreNum());
     OP_LOGD(tilingContext->GetNodeName(), "numBlocks:      [%d]", tilingData.get_numBlocks());
