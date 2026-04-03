@@ -5,9 +5,6 @@
 #include "arch35/max_pool_grad_nchw_big_kernel.h"
 #include "arch35/max_pool_grad_simt.h"
 
-#define TPL_INT32 1
-#define TPL_INT64 2
-
 constexpr int64_t NCHW = 0;
 constexpr int64_t NHWC = 1;
 
