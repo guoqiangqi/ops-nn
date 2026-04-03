@@ -94,19 +94,19 @@ ge::graphStatus RotateQuantTilingClass::CheckInputDtype()
     auto xDesc = tilingContext->GetInputDesc(INDEX_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xDesc);
     xDtype_ = xDesc->GetDataType();
-    if (xDtype != ge::DataType::DT_FLOAT16 && xDtype != ge::DataType::DT_BF16) {
-        OP_LOGE(context, "x dtype is only support fp16 or bf16.");
+    if (xDtype_ != ge::DataType::DT_FLOAT16 && xDtype_ != ge::DataType::DT_BF16) {
+        OP_LOGE(tilingContext, "x dtype is only support fp16 or bf16.");
         return ge::GRAPH_FAILED;
     }
     auto rotDesc = tilingContext->GetInputDesc(INDEX_ONE);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rotDesc);
     int64_t rotDtype = rotDesc->GetDataType();
     if (rotDtype != ge::DataType::DT_FLOAT16 && rotDtype != ge::DataType::DT_BF16) {
-        OP_LOGE(context, "rotation dtype is only support fp16 or bf16.");
+        OP_LOGE(tilingContext, "rotation dtype is only support fp16 or bf16.");
         return ge::GRAPH_FAILED;
     }
     if (xDtype_ != rotDtype) {
-        OP_LOGE(context, "rotation dtype must be the same as x dtype.");
+        OP_LOGE(tilingContext, "rotation dtype must be the same as x dtype.");
         return ge::GRAPH_FAILED; 
     }
     return ge::GRAPH_SUCCESS;
@@ -118,14 +118,14 @@ ge::graphStatus RotateQuantTilingClass::CheckOutputDtype()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, yDesc);
     yDtype_ = yDesc->GetDataType();
     if (yDtype_ != ge::DataType::DT_INT8 && yDtype_ != ge::DataType::DT_INT4) {
-        OP_LOGE(context, "y dtype is only support int8 or int4.");
+        OP_LOGE(tilingContext, "y dtype is only support int8 or int4.");
         return ge::GRAPH_FAILED;
     }
     auto scaleDesc = tilingContext->GetOutputDesc(INDEX_ONE);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, scaleDesc);
     int64_t scaleDtype = scaleDesc->GetDataType();
     if (scaleDtype != ge::DataType::DT_FLOAT) {
-        OP_LOGE(context, "scale dtype is only support float32.");
+        OP_LOGE(tilingContext, "scale dtype is only support float32.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
