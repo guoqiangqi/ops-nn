@@ -537,6 +537,64 @@ function(add_modules_sources)
   endif()
 endfunction()
 
+# useage: 
+function(add_kernel_sources)
+  set(oneValueArgs OPTYPE SIMPLIFIED_KEY AUTO_SYNC IMPL_MODE)
+  set(multiValueArgs COMPUTE_UNITS OPTIONS)
+  cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+  if(NOT MODULE_OPTYPE)
+    message(
+      FATAL_ERROR
+        "Should Manually specify OPTYPE\n"
+        "usage: add_kernel_sources(OPTYPE optypes)\n"
+        "example: add_kernel_sources(OPTYPE MatMulV3)"
+      )
+  endif()
+
+  set(simplified_key ${MODULE_SIMPLIFIED_KEY})
+  set(auto_sync ${MODULE_AUTO_SYNC})
+  set(impl_mode ${MODULE_IMPL_MODE})
+  set(options ${MODULE_OPTIONS})
+
+  if(NOT simplified_key)
+    set(simplified_key "0")
+  endif()
+
+  if(NOT impl_mode)
+    set(impl_mode "high_performance,optional")
+  endif()
+
+  set(auto_sync_option "")
+  if(auto_sync STREQUAL "false")
+    set(auto_sync_option ${auto_sync})
+  endif()
+
+  string(JOIN "," unit_options ${options})
+
+  if(NOT MODULE_COMPUTE_UNITS OR MODULE_COMPUTE_UNITS STREQUAL "")
+    set(target_compute_units "ALL")
+  else()
+    set(target_compute_units "${ASCEND_COMPUTE_UNIT}")
+  endif()
+
+  if(NOT MODULE_COMPUTE_UNITS OR "${target_compute_units}" IN_LIST MODULE_COMPUTE_UNITS)
+    set(current_simplified_key_list "${MODULE_OPTYPE} ${target_compute_units} ${simplified_key}")
+    set(current_impl_mode_list "${MODULE_OPTYPE} ${target_compute_units} ${impl_mode}")
+    set(current_auto_sync_list "${MODULE_OPTYPE} ${target_compute_units} ${auto_sync}")
+    set(current_option_list "${MODULE_OPTYPE} ${target_compute_units} ${unit_options}")
+
+    list(APPEND simplified_key_list ${current_simplified_key_list})
+    list(APPEND impl_mode_list ${current_impl_mode_list})
+    list(APPEND auto_sync_list ${current_auto_sync_list})
+    list(APPEND option_list ${current_option_list})
+
+    set(simplified_key_list ${simplified_key_list} CACHE INTERNAL "simplified_key")
+    set(impl_mode_list ${impl_mode_list} CACHE INTERNAL "impl_mode")
+    set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
+    set(option_list ${option_list} CACHE INTERNAL "options")
+  endif()
+endfunction()
+
 # useage: add_graph_plugin_sources()
 macro(add_graph_plugin_sources)
   set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
