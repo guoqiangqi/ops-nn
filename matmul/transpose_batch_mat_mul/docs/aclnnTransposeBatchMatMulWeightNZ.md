@@ -361,6 +361,13 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
     - permX2仅支持输入[0, 1, 2]。
     - 当scale不为空时，B与N的乘积小于65536, 且仅支持输入为FLOAT16和输出为INT8的类型推导。
 
+- <term>Ascend 950PR/Ascend 950DT</term>：
+    - permX2支持输入[0, 1, 2]、[0, 2, 1]。
+    - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
+
+- self只支持3维, mat2只支持昇腾私有格式，调用此接口之前，必须完成mat2从ND到昇腾私有格式的转换。
+- 不支持mat2最后两根轴其中一根轴为1，即k=1或者n=1。
+
 ## 调用示例
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
