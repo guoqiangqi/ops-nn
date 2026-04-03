@@ -68,9 +68,10 @@ public:
             // 只支持32B对齐搬出，这里尽量避免越界，往前凑。如果是小于32B的极小case，那只能越界了
             if (dstOffset > ONE_BLK_ITEM_NUM - realClearSize) {
                 dstOffset -= (ONE_BLK_ITEM_NUM - realClearSize);
+                DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
+            } else {
+                InitTinyGlobalMem(tmpBuf, static_cast<uint32_t>(outputSize_), dstOffset);
             }
-
-            DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
         } else {
             dataCopyParams.blockLen =
                 QUANT_MATMUL_REDUCE_SUM::Min<uint64_t>(tmpBuf.GetSize() * sizeof(yType) / ONE_BLK_SIZE, clearBlkNum);
@@ -118,6 +119,22 @@ public:
         CrossCoreSetFlag<0, PIPE_MTE3>(SYNC_AIC_FLAG);
         CrossCoreWaitFlag(SYNC_AIC_FLAG);
     }
+
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+    __aicore__ inline void InitTinyGlobalMem(LocalTensor<yType> &tmpBuf, uint32_t size, uint64_t dstOffset)
+    {
+        for (uint32_t idx = 0; idx < size; ++idx) {
+            yGm_.SetValue(dstOffset + idx, static_cast<yType>(0));
+        }
+    }
+#else
+    __aicore__ inline void InitTinyGlobalMem(LocalTensor<yType> &tmpBuf, uint32_t size, uint64_t dstOffset)
+    {
+        ClearLocalTensor(tmpBuf, size);
+        DataCopyExtParams safeCopyParam{1, static_cast<uint32_t>(size * sizeof(yType)), 0, 0, 0};
+        DataCopyPad(yGm_[dstOffset], tmpBuf, safeCopyParam);
+    }
+#endif
 
 private:
     uint64_t outputSize_;

@@ -67,9 +67,11 @@ public:
             // 只支持32B对齐搬出，这里尽量避免越界，往前凑。如果是小于32B的极小case，那只能越界了
             if (dstOffset > ONE_BLK_ITEM_NUM - realClearSize) {
                 dstOffset -= (ONE_BLK_ITEM_NUM - realClearSize);
+                DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
+            } else {
+                // 只有dstOffset为0时会走入此分支
+                InitTinyGlobalTensor(tmpBuf, static_cast<uint32_t>(outputSize_), dstOffset);
             }
-
-            DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
         } else {
             dataCopyParams.blockLen =
                 DequantBmm::Min<uint64_t>(tmpBuf.GetSize() * sizeof(yType) / ONE_BLK_SIZE, clearBlkNum);
@@ -132,6 +134,13 @@ public:
         LocalTensor<int32_t> ubWorkspace = localBuffer_.Get<int32_t>();
         SyncAll(workspaceGm_, ubWorkspace);
     }
+
+    __aicore__ inline void InitTinyGlobalTensor(LocalTensor<yType> &tmpBuf, uint32_t size, uint64_t dstOffset)
+    {
+        for (uint32_t idx = 0; idx < size; ++idx) {
+            yGm_.SetValue(dstOffset + idx, static_cast<yType>(0));
+        }
+    }
 #else
     __aicore__ inline void ClearLocalTensor(LocalTensor<yType> &tmpBuf, uint32_t size)
     {
@@ -147,6 +156,13 @@ public:
     {
         CrossCoreSetFlag<0, PIPE_MTE3>(SYNC_AIC_FLAG);
         CrossCoreWaitFlag(SYNC_AIC_FLAG);
+    }
+
+    __aicore__ inline void InitTinyGlobalTensor(LocalTensor<yType> &tmpBuf, uint32_t size, uint64_t dstOffset)
+    {
+        ClearLocalTensor(tmpBuf, size);
+        DataCopyExtParams safeCopyParam{1, static_cast<uint32_t>(size * sizeof(yType)), 0, 0, 0};
+        DataCopyPad(yGm_[dstOffset], tmpBuf, safeCopyParam);
     }
 #endif
 
