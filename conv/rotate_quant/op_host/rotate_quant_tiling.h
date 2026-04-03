@@ -35,7 +35,6 @@ BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
     TILING_DATA_FIELD_DEF(int32_t, N);
     TILING_DATA_FIELD_DEF(int32_t, K);
     TILING_DATA_FIELD_DEF(int32_t, loopM);
-    TILING_DATA_FIELD_DEF(int8_t, dstType);
     TILING_DATA_FIELD_DEF(int64_t, stepLoop);
     TILING_DATA_FIELD_DEF(int32_t, numBlocks);
     TILING_DATA_FIELD_DEF(int32_t, aicCoreNum);
