@@ -45,6 +45,12 @@ public:
 
 private:
     ge::graphStatus ParseInputAndAttr();
+    ge::graphStatus CheckOpParams();
+    ge::graphStatus CheckInputDtype();
+    ge::graphStatus CheckOutputDtype();
+    ge::graphStatus CheckOpShape();
+    ge::graphStatus CheckInputShape();
+    ge::graphStatus CheckOutputShape();
     void CaclVecTilingData();
     void FillVecTilingData();
     ge::graphStatus DoMatmulTiling();
@@ -83,14 +89,50 @@ auto CeilDiv(T dividend, T divisor) -> T
     return (divisor == 0) ? 0 : ((dividend + divisor - 1) / divisor);
 }
 
-ge::graphStatus RotateQuantTilingClass::ParseInputAndAttr()
+ge::graphStatus RotateQuantTilingClass::CheckInputDtype()
 {
-    auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
-    if (compileInfoPtr == nullptr) {
-        OP_LOGE(tilingContext->GetNodeName(), "GetCompileInfo failed.");
+    auto xDesc = tilingContext->GetInputDesc(INDEX_ZERO);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xDesc);
+    xDtype_ = xDesc->GetDataType();
+    if (xDtype != ge::DataType::DT_FLOAT16 && xDtype != ge::DataType::DT_BF16) {
+        OP_LOGE(context, "x dtype is only support fp16 or bf16.");
         return ge::GRAPH_FAILED;
     }
+    auto rotDesc = tilingContext->GetInputDesc(INDEX_ONE);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rotDesc);
+    int64_t rotDtype = rotDesc->GetDataType();
+    if (rotDtype != ge::DataType::DT_FLOAT16 && rotDtype != ge::DataType::DT_BF16) {
+        OP_LOGE(context, "rotation dtype is only support fp16 or bf16.");
+        return ge::GRAPH_FAILED;
+    }
+    if (xDtype_ != rotDtype) {
+        OP_LOGE(context, "rotation dtype must be the same as x dtype.");
+        return ge::GRAPH_FAILED; 
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus RotateQuantTilingClass::CheckOutputDtype()
+{
+    auto yDesc = tilingContext->GetOutputDesc(INDEX_ZERO);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, yDesc);
+    yDtype_ = yDesc->GetDataType();
+    if (yDtype_ != ge::DataType::DT_INT8 && yDtype_ != ge::DataType::DT_INT4) {
+        OP_LOGE(context, "y dtype is only support int8 or int4.");
+        return ge::GRAPH_FAILED;
+    }
+    auto scaleDesc = tilingContext->GetOutputDesc(INDEX_ONE);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, scaleDesc);
+    int64_t scaleDtype = scaleDesc->GetDataType();
+    if (scaleDtype != ge::DataType::DT_FLOAT) {
+        OP_LOGE(context, "scale dtype is only support float32.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantTilingClass::CheckInputShape()
+{
     const gert::StorageShape* xShape = tilingContext->GetInputShape(INDEX_ZERO);
     const gert::StorageShape* rotShape = tilingContext->GetInputShape(INDEX_ONE);
     if (xShape == nullptr || rotShape == nullptr) {
@@ -101,20 +143,90 @@ ge::graphStatus RotateQuantTilingClass::ParseInputAndAttr()
     M_ = static_cast<int32_t>(xShape->GetStorageShape().GetDim(INDEX_ZERO));
     N_ = static_cast<int32_t>(xShape->GetStorageShape().GetDim(INDEX_ONE));
     K_ = static_cast<int32_t>(rotShape->GetStorageShape().GetDim(INDEX_ZERO));
+    int32_t RotK = static_cast<int32_t>(rotShape->GetStorageShape().GetDim(INDEX_ONE));
 
     if (N_ % K_ != 0) {
         OP_LOGE(tilingContext->GetNodeName(), "N(%d) must be divisible by K(%d).", N_, K_);
         return ge::GRAPH_FAILED;
     }
 
-    numBlocks_ = N_ / K_;
+    if (K_ != RotK) {
+        OP_LOGE(tilingContext->GetNodeName(), "Rot dim1(%d) must be the same as dim2(%d).", K_, RotK);
+        return ge::GRAPH_FAILED; 
+    }
 
-    auto yDesc = tilingContext->GetOutputDesc(INDEX_ZERO);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, yDesc);
-    yDtype_ = yDesc->GetDataType();
-    auto xDesc = tilingContext->GetInputDesc(INDEX_ZERO);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xDesc);
-    xDtype_ = xDesc->GetDataType();
+    numBlocks_ = N_ / K_;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantTilingClass::CheckOutputShape()
+{
+    const gert::StorageShape* yShape = tilingContext->GetOutputShape(INDEX_ZERO);
+    const gert::StorageShape* scaleShape = tilingContext->GetOutputShape(INDEX_ONE);
+    if (yShape == nullptr || scaleShape == nullptr) {
+        OP_LOGE(tilingContext->GetNodeName(), "GetOutput shape failed.");
+        return ge::GRAPH_FAILED;
+    }
+    int32_t outyM = static_cast<int32_t>(yShape->GetStorageShape().GetDim(INDEX_ZERO));
+    int32_t outyN = static_cast<int32_t>(yShape->GetStorageShape().GetDim(INDEX_ONE));
+    int32_t outscaleM = static_cast<int32_t>(scaleShape->GetStorageShape().GetDim(INDEX_ZERO));
+
+    if (M_ != outyM) {
+        OP_LOGE(tilingContext->GetNodeName(), "x dim0(%d) must be the same as y dim0(%d).", M_, outyM);
+        return ge::GRAPH_FAILED; 
+    }
+
+    if (N_ != outyN) {
+        OP_LOGE(tilingContext->GetNodeName(), "x dim1(%d) must be the same as y dim1(%d).", N_, outyN);
+        return ge::GRAPH_FAILED; 
+    }
+
+    if (M_ != outscaleM) {
+        OP_LOGE(tilingContext->GetNodeName(), "x dim0(%d) must be the same as scale dim0(%d).", M_, outscaleM);
+        return ge::GRAPH_FAILED; 
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantTilingClass::CheckOpShape()
+{
+    if (CheckInputShape() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(tilingContext->GetNodeName(), "InputShape check failed.");
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOutputShape() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(tilingContext->GetNodeName(), "OutputShape check failed.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantTilingClass::CheckOpParams()
+{
+    if (CheckInputDtype() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(tilingContext->GetNodeName(), "InputDtype check failed.");
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOutputDtype() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(tilingContext->GetNodeName(), "OutputDtype check failed.");
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOpShape() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(tilingContext->GetNodeName(), "Op shape check failed.");
+        return ge::GRAPH_FAILED;
+    }
+}
+
+ge::graphStatus RotateQuantTilingClass::ParseInputAndAttr()
+{
+    auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
+    if (compileInfoPtr == nullptr) {
+        OP_LOGE(tilingContext->GetNodeName(), "GetCompileInfo failed.");
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOpParams() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
