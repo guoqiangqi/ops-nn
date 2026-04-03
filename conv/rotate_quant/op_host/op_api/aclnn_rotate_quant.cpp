@@ -177,7 +177,6 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
 
     const aclTensor* rotContiguous = l0op::Contiguous(rot, uniqueExecutor.get());
     CHECK_RET(rotContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    const aclTensor* outputTensor = nullptr;
     const aclTensor* y = nullptr;
 
     if (yDtype == op::DataType::DT_INT32) {
@@ -187,12 +186,11 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
 
     auto result = l0op::RotateQuant(xContiguous, rotContiguous, yDtype, uniqueExecutor.get());
     y = std::get<0>(result);
-    outputTensor = std::get<0>(result);
     auto scale = std::get<1>(result);
     CHECK_RET(y != nullptr && scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (dstDtype == op::DataType::DT_INT32) {
-        ret = Int42Int32PackedTensor(outputTensor, y, uniqueExecutor.get());
+        ret = Int42Int32PackedTensor(y, y, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
 
