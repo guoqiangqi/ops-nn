@@ -38,7 +38,7 @@ constexpr uint32_t VEC_NUM_PER_CUBE = 2;
 constexpr uint32_t N_MAX = 16000;
 constexpr uint32_t N_MIN = 128;
 constexpr uint32_t K_MAX = 1024;
-constexpr uint32_t K_MAX = 16;
+constexpr uint32_t K_MIN = 16;
 
 
 class RotateQuantTilingClass {
