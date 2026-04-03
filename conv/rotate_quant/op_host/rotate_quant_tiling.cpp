@@ -35,6 +35,10 @@ constexpr uint32_t BASE_M = 128;
 constexpr uint32_t BASE_N = 256;
 constexpr uint32_t BASE_K = 64;
 constexpr uint32_t VEC_NUM_PER_CUBE = 2;
+constexpr uint32_t N_MAX = 16000;
+constexpr uint32_t N_MIN = 128;
+constexpr uint32_t K_MAX = 1024;
+constexpr uint32_t K_MAX = 16;
 
 
 class RotateQuantTilingClass {
@@ -155,6 +159,14 @@ ge::graphStatus RotateQuantTilingClass::CheckInputShape()
         return ge::GRAPH_FAILED; 
     }
 
+    if (N_ > N_MAX || N_ < N_MIN) {
+        OP_LOGE(tilingContext->GetNodeName(), "x dim1(%d) must <= 16000 and >= 128  .", N_);
+    }
+
+    if (K_ > K_MAX || K_ < K_MIN) {
+        OP_LOGE(tilingContext->GetNodeName(), "rotation dim0(%d) must <= 1024 and >= 16.", N_);
+    }
+
     numBlocks_ = N_ / K_;
     return ge::GRAPH_SUCCESS;
 }
@@ -272,10 +284,7 @@ void RotateQuantTilingClass::FillVecTilingData()
     tilingData.set_rowPerCubeTailCore(rowPerCubeTailCore_);
     tilingData.set_rowPerCubeHeadCore(rowPerCubeHeadCore_);
     tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb_);
-
-    if (compileInfoPtr != nullptr) {
-        tilingData.set_ubSize(ub_size_);
-    }
+    tilingData.set_ubSize(ub_size_);
     tilingData.set_M(M_);
     tilingData.set_N(N_);
     tilingData.set_K(K_);
