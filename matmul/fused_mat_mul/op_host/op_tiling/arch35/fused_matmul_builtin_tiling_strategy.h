@@ -21,18 +21,24 @@
 
 #include "tiling/platform/platform_ascendc.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_strategy.h"
+#include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_tiling_strategy.h"
 
 namespace optiling {
 namespace fused_matmul {
 namespace strategy {
+// strategy序号取[0,1000),这样可以保证不会和batch_matmul_v3_advanced::strategy::***_FOR_FMM冲突
 constexpr int32_t ITER_BATCH_BASICAPI = 0;
-constexpr int32_t BASE = 999;
+constexpr int32_t BASIC_STREAM_K = 1;
+constexpr int32_t BASIC_ASWT = 2;
 
 const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = {
-    {NpuArch::DAV_3510,
-     {strategy::ITER_BATCH_BASICAPI, matmul_v3_advanced::strategy::BASIC_STREAM_K,
-      matmul_v3_advanced::strategy::BASIC_ASWT}},
-    {NpuArch::DAV_RESV, {strategy::BASE}}, // supportMmadS8S4平台
+    {NpuArch::DAV_3510, {strategy::ITER_BATCH_BASICAPI, strategy::BASIC_STREAM_K, strategy::BASIC_ASWT}},
+    {NpuArch::DAV_RESV,
+     {batch_matmul_v3_advanced::strategy::ITER_BATCH_BASICAPI_FOR_FMM,
+      batch_matmul_v3_advanced::strategy::AL1_FULL_LOAD_BASIC_FOR_FMM,
+      batch_matmul_v3_advanced::strategy::BL1_FULL_LOAD_BASIC_FOR_FMM,
+      batch_matmul_v3_advanced::strategy::ASW_BASIC_FOR_FMM,
+      batch_matmul_v3_advanced::strategy::BASE_FOR_FMM}}, // supportMmadS8S4平台
 };
 
 inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)
