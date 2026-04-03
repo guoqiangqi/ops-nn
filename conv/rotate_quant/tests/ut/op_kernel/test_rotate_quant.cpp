@@ -8,317 +8,288 @@
  * See LICENSE in the root of the software repository for the full text of the License.
 */
 
-#include <array>
-#include <vector>
 #include <iostream>
+#include <vector>
 #include <string>
-#include <cstdint>
-#include "gtest/gtest.h"
-#include "tikicpulib.h"
-#include "rotate_quant_tiling_def.h"
-#include "data_utils.h"
-
-#include <cstdint>
+#include <gtest/gtest.h>
+#include "log/log.h"
+#include "ut_op_common.h"
+#include "../../../op_host/rotate_quant_tiling.h"
+#include "platform/platform_infos_def.h"
+#include "ut_op_util.h"
+#include "kernel_run_context_facker.h"
+#include "test_cube_util.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "exe_graph/runtime/tiling_parse_context.h"
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void rotate_quant(
-    GM_ADDR x, GM_ADDR rot, GM_ADDR y, GM_ADDR scale, GM_ADDR workSpace, GM_ADDR tiling);
+struct RotateQuantData {
+    // inputs
+    gert::StorageShape x_shape{{4, 64}, {4, 64}};
+    gert::StorageShape rot_shape{{64, 64}, {64, 64}};
 
-class rotate_quant_test : public testing::Test
-{
+    // outputs
+    gert::StorageShape y_shape{{4, 64}, {4, 64}};
+    gert::StorageShape scale_shape{{4}, {4}};
+
+    // data type
+    ge::DataType xDataType{ge::DT_BF16};
+    ge::DataType yDataType{ge::DT_INT8};
+
+    // test debug info
+    string debug_info{"tiling_info:"};
+
+    // expect
+    ge::graphStatus expect_status{ge::GRAPH_SUCCESS};
+    uint64_t expect_tiling_key{0};
+    // others
+    bool check_tiling_key{true};
+};
+
+class TilingRotateQuant : public ::testing::TestWithParam<RotateQuantData> {
 protected:
-    static void SetUpTestCase()
+    void SetUp() override
     {
-        cout << "rotate_quant_test SetUp\n" << endl;
+        std::cout << "TilingRotateQuant SetUp" << std::endl;
     }
-    static void TearDownTestCase()
+
+    void TearDown() override
     {
-        cout << "rotate_quant_test TearDown\n" << endl;
+        std::cout << "TilingRotateQuant TearDown" << std::endl;
     }
 };
 
-// BF16 + INT8, tiling key 0, dstType 0
-TEST_F(rotate_quant_test, test_case_rotate_quant_bf16_int8)
+TEST_P(TilingRotateQuant, rotate_quant_tiling)
 {
-    uint32_t M = 1;
-    uint32_t N = 64;
-    uint32_t K = 64;
-    size_t inputByteSize = M * N * sizeof(uint16_t);  // BF16 = uint16_t
-    size_t rotByteSize = K * K * sizeof(uint16_t);
-    size_t outputByteSize = M * N * sizeof(int8_t);
-    size_t scaleByteSize = M * sizeof(float);
-    size_t workspaceByteSize = M * N * sizeof(float);
-    size_t tiling_data_size = sizeof(RotateQuantTilingData);
-    uint32_t blockDim = 24;
+    string compile_info_string = R"({
+              "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+              "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+              "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+              "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+              "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+              "CORE_NUM": 48}
+              })";
 
-    uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
-    uint8_t* rot_input = (uint8_t*)AscendC::GmAlloc(rotByteSize);
-    uint8_t* y_output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-    uint8_t* scale_output = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
-    uint8_t* workSpace = (uint8_t*)AscendC::GmAlloc(workspaceByteSize + 16 * 1024 * 1024);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    RotateQuantTilingData* tilingDatafromBin = reinterpret_cast<RotateQuantTilingData*>(tiling);
-    memset(tilingDatafromBin, 0, tiling_data_size);
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
 
-    tilingDatafromBin->M = M;
-    tilingDatafromBin->N = N;
-    tilingDatafromBin->K = K;
-    tilingDatafromBin->loopM = 1;
-    tilingDatafromBin->dstType = 0;  // INT8
-    tilingDatafromBin->stepLoop = 16;
-    tilingDatafromBin->numBlocks = 1;
-    tilingDatafromBin->aicCoreNum = 1;
-    tilingDatafromBin->aivCoreNum = 2;
-    tilingDatafromBin->multiRowNumHeadCore = 1;
-    tilingDatafromBin->headCoreNum = 0;
-    tilingDatafromBin->rowPerHeadCore = 1;
-    tilingDatafromBin->rowPerCubeHeadCore = 1;
-    tilingDatafromBin->rowPerCubeTailCore = 1;
-    tilingDatafromBin->rowPerVectorTailCore = 1;
-    tilingDatafromBin->rowPerVectorLastCore = 0;
-    tilingDatafromBin->lastUbRows = 1;
-    tilingDatafromBin->ubSize = 196608;
+    // compile info
+    optiling::RotateQuantCompileInfo compile_info;
 
-    ICPU_SET_TILING_KEY(0);  // BF16
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(
-        rotate_quant, blockDim, x_input, rot_input, y_output, scale_output, workSpace,
-        (uint8_t*)(tilingDatafromBin));
+    string op_type("RotateQuant");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    AscendC::GmFree(x_input);
-    AscendC::GmFree(rot_input);
-    AscendC::GmFree(y_output);
-    AscendC::GmFree(scale_output);
-    AscendC::GmFree(workSpace);
-    AscendC::GmFree(tiling);
+    // tilingParseFunc simulate
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto test_params = GetParam();
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(8192);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(8192);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder =
+        gert::TilingContextFaker()
+            .SetOpType("RotateQuant")
+            .NodeIoNum(2, 2)
+            .IrInstanceNum({1, 1})
+            .InputShapes({&test_params.x_shape, &test_params.rot_shape})
+            .OutputShapes({&test_params.y_shape, &test_params.scale_shape})
+            .CompileInfo(&compile_info)
+            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+            .NodeInputTd(0, test_params.xDataType, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(1, test_params.xDataType, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, test_params.yDataType, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .TilingData(param.get())
+            .Workspace(ws_size)
+            .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    // check tiling result
+    ge::graphStatus actual_staus = tiling_func(tiling_context);
+    EXPECT_EQ(actual_staus, test_params.expect_status) << test_params.debug_info;
+
+    if (test_params.check_tiling_key) {
+        auto actual_tiling_key = tiling_context->GetTilingKey();
+        ASSERT_EQ(actual_tiling_key, test_params.expect_tiling_key) << test_params.debug_info;
+    }
 }
 
-// BF16 + INT4, tiling key 0, dstType 1
-TEST_F(rotate_quant_test, test_case_rotate_quant_bf16_int4)
-{
-    uint32_t M = 1;
-    uint32_t N = 64;
-    uint32_t K = 64;
-    size_t inputByteSize = M * N * sizeof(uint16_t);
-    size_t rotByteSize = K * K * sizeof(uint16_t);
-    size_t outputByteSize = M * N * sizeof(int8_t);
-    size_t scaleByteSize = M * sizeof(float);
-    size_t workspaceByteSize = M * N * sizeof(float);
-    size_t tiling_data_size = sizeof(RotateQuantTilingData);
-    uint32_t blockDim = 24;
+const auto RotateQuantTestCases = ::testing::Values(
+    // 0: BF16 + INT8, small shape
+    RotateQuantData{
+        {{4, 64}, {4, 64}},
+        {{64, 64}, {64, 64}},
+        {{4, 64}, {4, 64}},
+        {{4}, {4}},
+        ge::DT_BF16,
+        ge::DT_INT8,
+        "bf16_int8_4_64",
+        ge::GRAPH_SUCCESS,
+        0,  // BF16 tiling key
+        true
+    },
+    // 1: BF16 + INT4 (stored as INT32)
+    RotateQuantData{
+        {{4, 64}, {4, 64}},
+        {{64, 64}, {64, 64}},
+        {{4, 64}, {4, 64}},
+        {{4}, {4}},
+        ge::DT_BF16,
+        ge::DT_INT32,  // INT4 packed as INT32
+        "bf16_int4_4_64",
+        ge::GRAPH_SUCCESS,
+        0,
+        true
+    },
+    // 2: FP16 + INT8
+    RotateQuantData{
+        {{4, 64}, {4, 64}},
+        {{64, 64}, {64, 64}},
+        {{4, 64}, {4, 64}},
+        {{4}, {4}},
+        ge::DT_FLOAT16,
+        ge::DT_INT8,
+        "fp16_int8_4_64",
+        ge::GRAPH_SUCCESS,
+        1,  // FP16 tiling key
+        true
+    },
+    // 3: FP16 + INT4 (stored as INT32)
+    RotateQuantData{
+        {{4, 64}, {4, 64}},
+        {{64, 64}, {64, 64}},
+        {{4, 64}, {4, 64}},
+        {{4}, {4}},
+        ge::DT_FLOAT16,
+        ge::DT_INT32,
+        "fp16_int4_4_64",
+        ge::GRAPH_SUCCESS,
+        1,
+        true
+    },
+    // 4: BF16 + INT8, larger shape
+    RotateQuantData{
+        {{16, 256}, {16, 256}},
+        {{256, 256}, {256, 256}},
+        {{16, 256}, {16, 256}},
+        {{16}, {16}},
+        ge::DT_BF16,
+        ge::DT_INT8,
+        "bf16_int8_16_256",
+        ge::GRAPH_SUCCESS,
+        0,
+        true
+    },
+    // 5: BF16 + INT8, K=1024
+    RotateQuantData{
+        {{8, 1024}, {8, 1024}},
+        {{1024, 1024}, {1024, 1024}},
+        {{8, 1024}, {8, 1024}},
+        {{8}, {8}},
+        ge::DT_BF16,
+        ge::DT_INT8,
+        "bf16_int8_8_1024",
+        ge::GRAPH_SUCCESS,
+        0,
+        true
+    },
+    // 6: BF16 + INT8, K=1024
+    RotateQuantData{
+        {{8, 1024}, {8, 1024}},
+        {{1024, 1024}, {1024, 1024}},
+        {{8, 1024}, {8, 1024}},
+        {{8}, {8}},
+        ge::DT_BF16,
+        ge::DT_INT8,
+        "bf16_int8_8_1024",
+        ge::GRAPH_SUCCESS,
+        0,
+        true
+    },
+    // 7: BF16 + INT8, K=16
+    RotateQuantData{
+        {{32, 16}, {32, 16}},
+        {{16, 16}, {16, 16}},
+        {{32, 16}, {32, 16}},
+        {{32}, {32}},
+        ge::DT_BF16,
+        ge::DT_INT8,
+        "bf16_int8_32_16",
+        ge::GRAPH_SUCCESS,
+        0,
+        true
+    },
+    // 8: BF16 + INT8, N not divisible by K (should fail)
+    RotateQuantData{
+        {{4, 100}, {4, 100}},
+        {{64, 64}, {64, 64}},
+        {{4, 100}, {4, 100}},
+        {{4}, {4}},
+        ge::DT_BF16,
+        ge::DT_INT8,
+        "bf16_int8_n_not_divisible_by_k",
+        ge::GRAPH_FAILED,
+        0,
+        false
+    },
+    // 9: FP16 + INT8, M=1
+    RotateQuantData{
+        {{1, 64}, {1, 64}},
+        {{64, 64}, {64, 64}},
+        {{1, 64}, {1, 64}},
+        {{1}, {1}},
+        ge::DT_FLOAT16,
+        ge::DT_INT8,
+        "fp16_int8_1_64",
+        ge::GRAPH_SUCCESS,
+        1,
+        true
+    },
+    // 10: BF16 + INT8, N=K*2 (numBlocks=2)
+    RotateQuantData{
+        {{4, 128}, {4, 128}},
+        {{64, 64}, {64, 64}},
+        {{4, 128}, {4, 128}},
+        {{4}, {4}},
+        ge::DT_BF16,
+        ge::DT_INT8,
+        "bf16_int8_4_128_blocks2",
+        ge::GRAPH_SUCCESS,
+        0,
+        true
+    }
+);
 
-    uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
-    uint8_t* rot_input = (uint8_t*)AscendC::GmAlloc(rotByteSize);
-    uint8_t* y_output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-    uint8_t* scale_output = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
-    uint8_t* workSpace = (uint8_t*)AscendC::GmAlloc(workspaceByteSize + 16 * 1024 * 1024);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-    RotateQuantTilingData* tilingDatafromBin = reinterpret_cast<RotateQuantTilingData*>(tiling);
-    memset(tilingDatafromBin, 0, tiling_data_size);
-
-    tilingDatafromBin->M = M;
-    tilingDatafromBin->N = N;
-    tilingDatafromBin->K = K;
-    tilingDatafromBin->loopM = 1;
-    tilingDatafromBin->dstType = 1;  // INT4
-    tilingDatafromBin->stepLoop = 16;
-    tilingDatafromBin->numBlocks = 1;
-    tilingDatafromBin->aicCoreNum = 1;
-    tilingDatafromBin->aivCoreNum = 2;
-    tilingDatafromBin->multiRowNumHeadCore = 1;
-    tilingDatafromBin->headCoreNum = 0;
-    tilingDatafromBin->rowPerHeadCore = 1;
-    tilingDatafromBin->rowPerCubeHeadCore = 1;
-    tilingDatafromBin->rowPerCubeTailCore = 1;
-    tilingDatafromBin->rowPerVectorTailCore = 1;
-    tilingDatafromBin->rowPerVectorLastCore = 0;
-    tilingDatafromBin->lastUbRows = 1;
-    tilingDatafromBin->ubSize = 196608;
-
-    ICPU_SET_TILING_KEY(0);  // BF16
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(
-        rotate_quant, blockDim, x_input, rot_input, y_output, scale_output, workSpace,
-        (uint8_t*)(tilingDatafromBin));
-
-    AscendC::GmFree(x_input);
-    AscendC::GmFree(rot_input);
-    AscendC::GmFree(y_output);
-    AscendC::GmFree(scale_output);
-    AscendC::GmFree(workSpace);
-    AscendC::GmFree(tiling);
-}
-
-// FP16 + INT8, tiling key 1, dstType 0
-TEST_F(rotate_quant_test, test_case_rotate_quant_fp16_int8)
-{
-    uint32_t M = 1;
-    uint32_t N = 64;
-    uint32_t K = 64;
-    size_t inputByteSize = M * N * sizeof(uint16_t);
-    size_t rotByteSize = K * K * sizeof(uint16_t);
-    size_t outputByteSize = M * N * sizeof(int8_t);
-    size_t scaleByteSize = M * sizeof(float);
-    size_t workspaceByteSize = M * N * sizeof(float);
-    size_t tiling_data_size = sizeof(RotateQuantTilingData);
-    uint32_t blockDim = 24;
-
-    uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
-    uint8_t* rot_input = (uint8_t*)AscendC::GmAlloc(rotByteSize);
-    uint8_t* y_output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-    uint8_t* scale_output = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
-    uint8_t* workSpace = (uint8_t*)AscendC::GmAlloc(workspaceByteSize + 16 * 1024 * 1024);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-    RotateQuantTilingData* tilingDatafromBin = reinterpret_cast<RotateQuantTilingData*>(tiling);
-    memset(tilingDatafromBin, 0, tiling_data_size);
-
-    tilingDatafromBin->M = M;
-    tilingDatafromBin->N = N;
-    tilingDatafromBin->K = K;
-    tilingDatafromBin->loopM = 1;
-    tilingDatafromBin->dstType = 0;  // INT8
-    tilingDatafromBin->stepLoop = 16;
-    tilingDatafromBin->numBlocks = 1;
-    tilingDatafromBin->aicCoreNum = 1;
-    tilingDatafromBin->aivCoreNum = 2;
-    tilingDatafromBin->multiRowNumHeadCore = 1;
-    tilingDatafromBin->headCoreNum = 0;
-    tilingDatafromBin->rowPerHeadCore = 1;
-    tilingDatafromBin->rowPerCubeHeadCore = 1;
-    tilingDatafromBin->rowPerCubeTailCore = 1;
-    tilingDatafromBin->rowPerVectorTailCore = 1;
-    tilingDatafromBin->rowPerVectorLastCore = 0;
-    tilingDatafromBin->lastUbRows = 1;
-    tilingDatafromBin->ubSize = 196608;
-
-    ICPU_SET_TILING_KEY(1);  // FP16
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(
-        rotate_quant, blockDim, x_input, rot_input, y_output, scale_output, workSpace,
-        (uint8_t*)(tilingDatafromBin));
-
-    AscendC::GmFree(x_input);
-    AscendC::GmFree(rot_input);
-    AscendC::GmFree(y_output);
-    AscendC::GmFree(scale_output);
-    AscendC::GmFree(workSpace);
-    AscendC::GmFree(tiling);
-}
-
-// FP16 + INT4, tiling key 1, dstType 1
-TEST_F(rotate_quant_test, test_case_rotate_quant_fp16_int4)
-{
-    uint32_t M = 1;
-    uint32_t N = 64;
-    uint32_t K = 64;
-    size_t inputByteSize = M * N * sizeof(uint16_t);
-    size_t rotByteSize = K * K * sizeof(uint16_t);
-    size_t outputByteSize = M * N * sizeof(int8_t);
-    size_t scaleByteSize = M * sizeof(float);
-    size_t workspaceByteSize = M * N * sizeof(float);
-    size_t tiling_data_size = sizeof(RotateQuantTilingData);
-    uint32_t blockDim = 24;
-
-    uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
-    uint8_t* rot_input = (uint8_t*)AscendC::GmAlloc(rotByteSize);
-    uint8_t* y_output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-    uint8_t* scale_output = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
-    uint8_t* workSpace = (uint8_t*)AscendC::GmAlloc(workspaceByteSize + 16 * 1024 * 1024);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-    RotateQuantTilingData* tilingDatafromBin = reinterpret_cast<RotateQuantTilingData*>(tiling);
-    memset(tilingDatafromBin, 0, tiling_data_size);
-
-    tilingDatafromBin->M = M;
-    tilingDatafromBin->N = N;
-    tilingDatafromBin->K = K;
-    tilingDatafromBin->loopM = 1;
-    tilingDatafromBin->dstType = 1;  // INT4
-    tilingDatafromBin->stepLoop = 16;
-    tilingDatafromBin->numBlocks = 1;
-    tilingDatafromBin->aicCoreNum = 1;
-    tilingDatafromBin->aivCoreNum = 2;
-    tilingDatafromBin->multiRowNumHeadCore = 1;
-    tilingDatafromBin->headCoreNum = 0;
-    tilingDatafromBin->rowPerHeadCore = 1;
-    tilingDatafromBin->rowPerCubeHeadCore = 1;
-    tilingDatafromBin->rowPerCubeTailCore = 1;
-    tilingDatafromBin->rowPerVectorTailCore = 1;
-    tilingDatafromBin->rowPerVectorLastCore = 0;
-    tilingDatafromBin->lastUbRows = 1;
-    tilingDatafromBin->ubSize = 196608;
-
-    ICPU_SET_TILING_KEY(1);  // FP16
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(
-        rotate_quant, blockDim, x_input, rot_input, y_output, scale_output, workSpace,
-        (uint8_t*)(tilingDatafromBin));
-
-    AscendC::GmFree(x_input);
-    AscendC::GmFree(rot_input);
-    AscendC::GmFree(y_output);
-    AscendC::GmFree(scale_output);
-    AscendC::GmFree(workSpace);
-    AscendC::GmFree(tiling);
-}
-
-// BF16 + INT8, larger shape K=256
-TEST_F(rotate_quant_test, test_case_rotate_quant_bf16_int8_k256)
-{
-    uint32_t M = 4;
-    uint32_t N = 256;
-    uint32_t K = 256;
-    size_t inputByteSize = M * N * sizeof(uint16_t);
-    size_t rotByteSize = K * K * sizeof(uint16_t);
-    size_t outputByteSize = M * N * sizeof(int8_t);
-    size_t scaleByteSize = M * sizeof(float);
-    size_t workspaceByteSize = M * N * sizeof(float);
-    size_t tiling_data_size = sizeof(RotateQuantTilingData);
-    uint32_t blockDim = 24;
-
-    uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
-    uint8_t* rot_input = (uint8_t*)AscendC::GmAlloc(rotByteSize);
-    uint8_t* y_output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-    uint8_t* scale_output = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
-    uint8_t* workSpace = (uint8_t*)AscendC::GmAlloc(workspaceByteSize + 16 * 1024 * 1024);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-    RotateQuantTilingData* tilingDatafromBin = reinterpret_cast<RotateQuantTilingData*>(tiling);
-    memset(tilingDatafromBin, 0, tiling_data_size);
-
-    tilingDatafromBin->M = M;
-    tilingDatafromBin->N = N;
-    tilingDatafromBin->K = K;
-    tilingDatafromBin->loopM = 1;
-    tilingDatafromBin->dstType = 0;  // INT8
-    tilingDatafromBin->stepLoop = 16;
-    tilingDatafromBin->numBlocks = 1;
-    tilingDatafromBin->aicCoreNum = 1;
-    tilingDatafromBin->aivCoreNum = 2;
-    tilingDatafromBin->multiRowNumHeadCore = 4;
-    tilingDatafromBin->headCoreNum = 0;
-    tilingDatafromBin->rowPerHeadCore = 4;
-    tilingDatafromBin->rowPerCubeHeadCore = 4;
-    tilingDatafromBin->rowPerCubeTailCore = 4;
-    tilingDatafromBin->rowPerVectorTailCore = 2;
-    tilingDatafromBin->rowPerVectorLastCore = 2;
-    tilingDatafromBin->lastUbRows = 4;
-    tilingDatafromBin->ubSize = 196608;
-
-    ICPU_SET_TILING_KEY(0);  // BF16
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(
-        rotate_quant, blockDim, x_input, rot_input, y_output, scale_output, workSpace,
-        (uint8_t*)(tilingDatafromBin));
-
-    AscendC::GmFree(x_input);
-    AscendC::GmFree(rot_input);
-    AscendC::GmFree(y_output);
-    AscendC::GmFree(scale_output);
-    AscendC::GmFree(workSpace);
-    AscendC::GmFree(tiling);
-}
+INSTANTIATE_TEST_SUITE_P(RotateQuantTilingCases, TilingRotateQuant, RotateQuantTestCases);

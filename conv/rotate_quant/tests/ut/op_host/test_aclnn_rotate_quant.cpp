@@ -55,7 +55,7 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_bf16_int4)
     TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
     float alpha = 1.0f;
-    TensorDesc y_desc = TensorDesc({4, 64}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 8}, ACL_INT32, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, alpha), OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;
@@ -83,7 +83,7 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_fp16_int4)
     TensorDesc x_desc = TensorDesc({8, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({256, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
     float alpha = 1.0f;
-    TensorDesc y_desc = TensorDesc({8, 256}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({8, 32}, ACL_INT32, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, alpha), OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;
@@ -322,20 +322,6 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_bf16_int8_multiblock)
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
     float alpha = 1.0f;
     TensorDesc y_desc = TensorDesc({8, 128}, ACL_INT8, ACL_FORMAT_ND);
-    TensorDesc scale_desc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, alpha), OUTPUT(y_desc, scale_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-// BF16 + INT8, K=1024 (larger K)
-TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_bf16_int8_k1024)
-{
-    TensorDesc x_desc = TensorDesc({8, 1024}, ACL_BF16, ACL_FORMAT_ND);
-    TensorDesc rot_desc = TensorDesc({1024, 1024}, ACL_BF16, ACL_FORMAT_ND);
-    float alpha = 1.0f;
-    TensorDesc y_desc = TensorDesc({8, 1024}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, alpha), OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;

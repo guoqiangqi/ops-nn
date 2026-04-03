@@ -7,9 +7,9 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
 */
-#include <gtest/gtest.h> // NOLINT
+#include <gtest/gtest.h>
 #include <iostream>
-#include "infershape_test_util.h" // NOLINT
+#include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "../../../op_host/rotate_quant_tiling.h"
 
@@ -29,7 +29,6 @@ protected:
     }
 };
 
-// 基本shape推导: x=[M, K], rot=[K, K] -> y=[M, K], scale=[M]
 TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
@@ -38,8 +37,8 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_0)
 
     gert::StorageShape x_shape = {{4, 64}, {4, 64}};
     gert::StorageShape rot_shape = {{64, 64}, {64, 64}};
-    gert::StorageShape y_shape = {{4, 64}, {4, 64}};
-    gert::StorageShape scale_shape = {{4}, {4}};
+    gert::StorageShape y_shape = {{}, {}};
+    gert::StorageShape scale_shape = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 2)
@@ -57,15 +56,19 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_0)
     auto context = holder.GetContext<gert::InferShapeContext>();
     EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
 
-    auto output_y_shape = context->GetOutputShape(0);
-    auto output_scale_shape = context->GetOutputShape(1);
-    std::vector<int64_t> expected_y_shape = {4, 64};
-    std::vector<int64_t> expected_scale_shape = {4};
-    EXPECT_EQ(output_y_shape->GetStorageShape().GetDims(), expected_y_shape);
-    EXPECT_EQ(output_scale_shape->GetStorageShape().GetDims(), expected_scale_shape);
+    auto yShape = context->GetOutputShape(0);
+    auto scaleShape = context->GetOutputShape(1);
+    ASSERT_NE(yShape, nullptr);
+    ASSERT_NE(scaleShape, nullptr);
+
+    EXPECT_EQ(yShape->GetDimNum(), 2);
+    EXPECT_EQ(yShape->GetDim(0), 4);
+    EXPECT_EQ(yShape->GetDim(1), 64);
+
+    EXPECT_EQ(scaleShape->GetDimNum(), 1);
+    EXPECT_EQ(scaleShape->GetDim(0), 4);
 }
 
-// shape推导: 更大的shape x=[16, 256], rot=[256, 256]
 TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_1)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
@@ -74,8 +77,8 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_1)
 
     gert::StorageShape x_shape = {{16, 256}, {16, 256}};
     gert::StorageShape rot_shape = {{256, 256}, {256, 256}};
-    gert::StorageShape y_shape = {{16, 256}, {16, 256}};
-    gert::StorageShape scale_shape = {{16}, {16}};
+    gert::StorageShape y_shape = {{}, {}};
+    gert::StorageShape scale_shape = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 2)
@@ -93,12 +96,21 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_1)
     auto context = holder.GetContext<gert::InferShapeContext>();
     EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
 
-    auto output_y_shape = context->GetOutputShape(0);
-    auto output_scale_shape = context->GetOutputShape(1);
-    std::vector<int64_t> expected_y_shape = {16, 256};
-    std::vector<int64_t> expected_scale_shape = {16};
-    EXPECT_EQ(output_y_shape->GetStorageShape().GetDims(), expected_y_shape);
-    EXPECT_EQ(output_scale_shape->GetStorageShape().GetDims(), expected_scale_shape);
+    // ==========================================
+    // 【终极方案】直接用，不调任何 GetStorageShape
+    // ==========================================
+    auto yShape = context->GetOutputShape(0);
+    auto scaleShape = context->GetOutputShape(1);
+    ASSERT_NE(yShape, nullptr);
+    ASSERT_NE(scaleShape, nullptr);
+
+    // 直接比较维度数量和每个维度的值
+    EXPECT_EQ(yShape->GetDimNum(), 2);
+    EXPECT_EQ(yShape->GetDim(0), 16);
+    EXPECT_EQ(yShape->GetDim(1), 256);
+
+    EXPECT_EQ(scaleShape->GetDimNum(), 1);
+    EXPECT_EQ(scaleShape->GetDim(0), 16);
 }
 
 // InferDataType: INT8输出
