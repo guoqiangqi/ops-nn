@@ -17,7 +17,7 @@
 #define MAX_POOL_GRAD_STRUCT_H
 
 #include "../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
-#include "pooling\pool_grad_common\op_kernel\arch35\pool_grad_struct_common.h"
+#include "../pool_grad_common/arch35/pool_grad_struct_common.h"
 
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNCHWTilingCommonData;
