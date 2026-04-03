@@ -104,14 +104,14 @@
       <td>zero_points1</td>
       <td>可选输入</td>
       <td>表示量化过程中得到y1的offset张量，对应公式中的`zero_points1`。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points2</td>
       <td>可选输入</td>
       <td>表示量化过程中得到y2的offset张量，对应公式中的`zero_points2`。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -169,14 +169,11 @@
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：x1、x2、gamma、x、beta的数据类型不支持FLOAT32，输出参数y1、y2的数据类型仅支持INT8。
 
-  - <term>Ascend 950PR/Ascend 950DT</term>：可选输入beta不支持配置。
-
-  - Kirin X90/Kirin 9030处理器系列产品：
-    - x1、x2、gamma、beta和x的数据类型只支持FLOAT16。
-    - scales1和scales2的数据类型只支持FLOAT32。
-    - zero_points1和zero_points2的数据类型只支持INT32。
-    - y1和y2的数据类型只支持INT8。
-
+- Kirin X90/Kirin 9030处理器系列产品：
+  - x1、x2、gamma、beta和x的数据类型只支持FLOAT16。
+  - scales1和scales2的数据类型只支持FLOAT32。
+  - zero_points1和zero_points2的数据类型只支持INT32。
+  - y1和y2的数据类型只支持INT8。
 ## 约束说明
 
 <term>Atlas 推理系列产品</term>：`x1`、`x2`需要norm的维度数据个数不能小于32。`gamma`、`beta`、`scales1`、`scales2`、`zero_points1`、`zero_points2`的数据个数不能小于32。
