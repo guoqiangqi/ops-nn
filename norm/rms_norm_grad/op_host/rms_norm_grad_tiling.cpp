@@ -297,16 +297,68 @@ static void SetTilingDataAndWorkspace(
     uint32_t fixed_output_flag = context->GetDeterministic() == 1 ? 1 : 0;
     OP_LOGI(context, "[RmsNormGrad] GetDeterministic state: %u", context->GetDeterministic());
     tiling.set_fixed_output(fixed_output_flag); // 0 is atomic add, 1 is fixed add output
+    
+    // Calculate chunk parameters for workspace optimization
+    const uint64_t WORKSPACE_LIMIT = 16 * 1024 * 1024;  // 16MB
+    const uint32_t sizeof_float = 4;
+    uint32_t blockDim = tiling.get_block_dim();
+    
+    if (fixed_output_flag == 1) {
+        // Deterministic mode: calculate chunk parameters
+        uint64_t currentWorkspace = (uint64_t)blockDim * col_val_align * sizeof_float;
+        
+        if (currentWorkspace <= WORKSPACE_LIMIT) {
+            // No need for chunk processing
+            tiling.set_need_chunk(0);
+            tiling.set_chunk_size(col_val_align);
+            tiling.set_chunk_num(1);
+            tiling.set_chunk_tail(0);
+        } else {
+            // Need chunk processing to limit workspace within 16MB
+            tiling.set_need_chunk(1);
+            // Calculate chunk_size to fit within workspace limit
+            uint32_t chunk_size = WORKSPACE_LIMIT / (blockDim * sizeof_float);
+            // Align chunk_size to ALIGN_32
+            chunk_size = (chunk_size / ALIGN_32) * ALIGN_32;
+            if (chunk_size == 0) {
+                chunk_size = ALIGN_32;  // Minimum chunk size
+            }
+            tiling.set_chunk_size(chunk_size);
+            // Calculate chunk_num and chunk_tail
+            uint32_t chunk_num = (col_val_align + chunk_size - 1) / chunk_size;
+            uint32_t chunk_tail = col_val_align - (chunk_num - 1) * chunk_size;
+            tiling.set_chunk_num(chunk_num);
+            tiling.set_chunk_tail(chunk_tail);
+        }
+        OP_LOGI(context, "[RmsNormGrad] Chunk params: need_chunk=%u, chunk_size=%u, chunk_num=%u, chunk_tail=%u",
+                tiling.get_need_chunk(), tiling.get_chunk_size(), tiling.get_chunk_num(), tiling.get_chunk_tail());
+    } else {
+        // Non-deterministic mode: no chunk processing needed
+        tiling.set_need_chunk(0);
+        tiling.set_chunk_size(col_val_align);
+        tiling.set_chunk_num(1);
+        tiling.set_chunk_tail(0);
+    }
+    
     context->SetTilingKey(tiling_key);
 
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 
-    size_t usr_workspace_size = fixed_output_flag == 1 ? (col_val_align + ALIGN_32) * tiling.get_block_dim() * 4 :
-                                                         ALIGN_32 * tiling.get_block_dim() * 4;
+    // Calculate workspace size based on chunk parameters
+    size_t usr_workspace_size = 0;
+    if (fixed_output_flag == 1) {
+        // Deterministic mode: use chunk_size instead of col_val_align
+        uint32_t workspace_col_size = tiling.get_need_chunk() ? tiling.get_chunk_size() : col_val_align;
+        usr_workspace_size = (workspace_col_size + ALIGN_32) * tiling.get_block_dim() * 4;
+    } else {
+        usr_workspace_size = ALIGN_32 * tiling.get_block_dim() * 4;
+    }
     size_t sys_work_space_size = 16 * 1024 * 1024;
     size_t* current_workspace = context->GetWorkspaceSizes(1);
     current_workspace[0] = usr_workspace_size + sys_work_space_size;
+    
+    OP_LOGI(context, "[RmsNormGrad] Workspace size: usr=%zu, total=%zu", usr_workspace_size, current_workspace[0]);
 }
 
 static void UpdateShapeInfo(gert::TilingContext* context, uint32_t& col_val, uint32_t& row_val, uint32_t& rstd_shape)

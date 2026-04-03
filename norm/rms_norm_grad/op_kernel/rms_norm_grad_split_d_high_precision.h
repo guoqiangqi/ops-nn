@@ -35,8 +35,10 @@ public:
             InitOutput<float>(dgammaGm_, colVal_, 0);
         }
         if (isDeterministic_) {
-            workspaceGm_.SetGlobalBuffer((__gm__ float*)usrWorkspace + GetBlockIdx() * colValAlign_);
-            InitOutput<float>(workspaceGm_, colVal_, 0);
+            // Use chunk_size for workspace allocation when chunk processing is needed
+            uint32_t workspaceColSize = needChunk_ ? chunkSize_ : colValAlign_;
+            workspaceGm_.SetGlobalBuffer((__gm__ float*)usrWorkspace + GetBlockIdx() * workspaceColSize);
+            InitOutput<float>(workspaceGm_, workspaceColSize, 0);
             workspaceGmOri_.SetGlobalBuffer((__gm__ float*)usrWorkspace);
         }
         SyncAll();
@@ -68,6 +70,12 @@ public:
 
         colValAlign_ = (colVal_ + alignLen_ - 1) / alignLen_ * alignLen_;
         isDeterministic_ = tiling->fixed_output;
+        
+        // Initialize chunk parameters for workspace optimization
+        needChunk_ = tiling->need_chunk;
+        chunkSize_ = tiling->chunk_size;
+        chunkNum_ = tiling->chunk_num;
+        chunkTail_ = tiling->chunk_tail;
     }
 
     __aicore__ inline void InitGmBuffer(
@@ -137,15 +145,346 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (coreCalcTail_ == 0) {
-            ProcessMain(blockFactor_);
+        // Check if chunk processing is needed for deterministic mode
+        if (isDeterministic_ && needChunk_) {
+            ProcessWithChunk();
         } else {
-            if (GetBlockIdx() < blockDim_ - 1) {
+            // Original processing logic
+            if (coreCalcTail_ == 0) {
                 ProcessMain(blockFactor_);
             } else {
-                ProcessMain(coreCalcTail_);
+                if (GetBlockIdx() < blockDim_ - 1) {
+                    ProcessMain(blockFactor_);
+                } else {
+                    ProcessMain(coreCalcTail_);
+                }
             }
         }
+    }
+    
+    // Chunk processing for workspace optimization
+    __aicore__ inline void ProcessWithChunk()
+    {
+        for (uint32_t chunkId = 0; chunkId < chunkNum_; chunkId++) {
+            uint32_t chunkStart, currentChunkLen;
+            GetChunkRange(chunkId, chunkStart, currentChunkLen);
+            
+            // Process current chunk
+            ProcessChunk(chunkId, chunkStart, currentChunkLen);
+            
+            // Synchronize across all cores
+            SyncAll();
+            
+            // Master core performs reduction for this chunk
+            if (GetBlockIdx() == 0) {
+                ReduceDgammaChunk(chunkId, chunkStart, currentChunkLen);
+            }
+            
+            // Wait for reduction to complete
+            SyncAll();
+        }
+    }
+    
+    // Get chunk range (start position and length)
+    __aicore__ inline void GetChunkRange(uint32_t chunkId, uint32_t& chunkStart, uint32_t& currentChunkLen)
+    {
+        chunkStart = chunkId * chunkSize_;
+        currentChunkLen = (chunkId == chunkNum_ - 1) ? chunkTail_ : chunkSize_;
+    }
+    
+    // Process a single chunk
+    __aicore__ inline void ProcessChunk(uint32_t chunkId, uint32_t chunkStart, uint32_t currentChunkLen)
+    {
+        uint32_t loop_len = (coreCalcTail_ == 0) ? blockFactor_ :
+                           (GetBlockIdx() < blockDim_ - 1) ? blockFactor_ : coreCalcTail_;
+        
+        uint32_t loopMainOuter = loop_len / rowFactor_;
+        uint32_t tailOuter = loop_len % rowFactor_;
+        
+        for (uint32_t iOuter = 0; iOuter < loopMainOuter; iOuter++) {
+            SubProcessChunk(iOuter, rowFactor_, chunkStart, currentChunkLen);
+        }
+        if (tailOuter > 0) {
+            SubProcessChunk(loopMainOuter, tailOuter, chunkStart, currentChunkLen);
+        }
+    }
+    
+    // SubProcess for chunk processing
+    __aicore__ inline void SubProcessChunk(uint32_t iOuter, uint32_t calcRow, uint32_t chunkStart, uint32_t currentChunkLen)
+    {
+        CopyRstdIn(iOuter, calcRow);
+        LocalTensor<float> rstdLocal = inQueRstd_.DeQue<float>();
+        LocalTensor<float> meanLocal = meanBuf_.Get<float>();
+        Duplicate(meanLocal, 0.0f, calcRow);
+        PipeBarrier<PIPE_V>();
+        
+        // Process columns within the chunk
+        uint32_t loopMainColChunk = currentChunkLen / ubFactor_;
+        uint32_t tailColChunk = currentChunkLen % ubFactor_;
+        
+        for (uint32_t j = 0; j < loopMainColChunk; j++) {
+            loopColProcessBeforeReduceChunk(iOuter, j, calcRow, ubFactor_, rstdLocal, chunkStart);
+        }
+        if (tailColChunk > 0) {
+            loopColProcessBeforeReduceChunk(iOuter, loopMainColChunk, calcRow, tailColChunk, rstdLocal, chunkStart);
+        }
+        
+        Muls(meanLocal, meanLocal, avgFactor_, calcRow);
+        PipeBarrier<PIPE_V>();
+        
+        for (uint32_t j = 0; j < loopMainColChunk; j++) {
+            loopColProcessAfterReduceChunk(iOuter, j, calcRow, ubFactor_, rstdLocal, chunkStart);
+        }
+        if (tailColChunk > 0) {
+            loopColProcessAfterReduceChunk(iOuter, loopMainColChunk, calcRow, tailColChunk, rstdLocal, chunkStart);
+        }
+        
+        inQueRstd_.FreeTensor(rstdLocal);
+    }
+    
+    // Column processing before reduce for chunk
+    __aicore__ inline void loopColProcessBeforeReduceChunk(
+        uint32_t iOuter, uint32_t j, uint32_t calcRow, uint32_t calcCol, 
+        LocalTensor<float>& rstdLocal, uint32_t chunkStart)
+    {
+        CopyGammaInChunk(j, calcCol, chunkStart);
+        LocalTensor<float> gammaLocal = inQueGamma_.DeQue<float>();
+        Cast2FloatIf<T_GAMMA>(gammaLocal, ubFactor_, calcCol);
+        LocalTensor<float> dgamma = outQueDgamma_.AllocTensor<float>();
+        Duplicate(dgamma, 0.0f, calcCol);
+        PipeBarrier<PIPE_V>();
+        
+        for (uint32_t iInner = 0; iInner < calcRow; iInner++) {
+            CopyInChunk(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
+            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
+            float rstdValue = rstdLocal.GetValue(iInner);
+            event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+            SetFlag<HardEvent::S_V>(eventSV);
+            WaitFlag<HardEvent::S_V>(eventSV);
+            ComputeFormer(iInner, rstdValue, calcCol, gammaLocal, dgamma);
+        }
+        
+        inQueGamma_.FreeTensor(gammaLocal);
+        outQueDgamma_.EnQue(dgamma);
+        CopyDgammaOutChunk(j, calcCol, workspaceGm_, chunkStart);
+        
+        LocalTensor<float> meanTmpLocal = meanTmpBuf_.Get<float>();
+        LocalTensor<float> meanLocal = meanBuf_.Get<float>();
+        Add(meanLocal, meanLocal, meanTmpLocal, calcRow);
+        PipeBarrier<PIPE_V>();
+    }
+    
+    // Column processing after reduce for chunk
+    __aicore__ inline void loopColProcessAfterReduceChunk(
+        uint32_t iOuter, uint32_t j, uint32_t calcRow, uint32_t calcCol, 
+        LocalTensor<float>& rstdLocal, uint32_t chunkStart)
+    {
+        CopyGammaInChunk(j, calcCol, chunkStart);
+        LocalTensor<float> gammaLocal = inQueGamma_.DeQue<float>();
+        Cast2FloatIf<T_GAMMA>(gammaLocal, ubFactor_, calcCol);
+        LocalTensor<float> meanLocal = meanBuf_.Get<float>();
+        
+        for (uint32_t iInner = 0; iInner < calcRow; iInner++) {
+            CopyInChunk(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
+            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
+            float rstdValue = rstdLocal.GetValue(iInner);
+            float meanValue = meanLocal.GetValue(iInner);
+            event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+            SetFlag<HardEvent::S_V>(eventSV);
+            WaitFlag<HardEvent::S_V>(eventSV);
+            ComputeLatter(rstdValue, meanValue, calcCol, gammaLocal);
+            CopyDxOutChunk(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
+        }
+        
+        inQueGamma_.FreeTensor(gammaLocal);
+    }
+    
+    // Copy gamma for chunk
+    __aicore__ inline void CopyGammaInChunk(uint32_t dIdx, uint32_t calcLen, uint32_t chunkStart)
+    {
+        LocalTensor<T_GAMMA> gammaLocal = inQueGamma_.AllocTensor<T_GAMMA>();
+        uint32_t gmOffset = chunkStart + dIdx * ubFactor_;
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+        DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T_GAMMA)), 0, 0, 0};
+        DataCopyPadExtParams<T_GAMMA> padParams{false, 0, 0, 0};
+        if constexpr (!is_same<T_GAMMA, float>::value) {
+            DataCopyPad(gammaLocal[ubFactor_], gammaGm_[gmOffset], dataCopyParams, padParams);
+        } else {
+            DataCopyPad(gammaLocal, gammaGm_[gmOffset], dataCopyParams, padParams);
+        }
+#else
+        uint32_t calcLen_align = ROUND_UP(calcLen, alignLen_);
+        if constexpr (!is_same<T_GAMMA, float>::value) {
+            DataCopy(gammaLocal[ubFactor_], gammaGm_[gmOffset], calcLen_align);
+        } else {
+            DataCopy(gammaLocal, gammaGm_[gmOffset], calcLen_align);
+        }
+#endif
+        inQueGamma_.EnQue(gammaLocal);
+    }
+    
+    // Copy in for chunk
+    __aicore__ inline void CopyInChunk(uint32_t nIdx, uint32_t dIdx, uint32_t calcLen, uint32_t chunkStart)
+    {
+        LocalTensor<T_DY> xLocal = inQueX_.AllocTensor<T_DY>();
+        LocalTensor<T_DY> dyLocal = inQueDY_.AllocTensor<T_DY>();
+        uint32_t gmOffset = nIdx * colVal_ + chunkStart + dIdx * ubFactor_;
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+        DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T_DY)), 0, 0, 0};
+        DataCopyPadExtParams<T_DY> padParams{true, 0, 0, 0};
+        if constexpr (!is_same<T_DY, float>::value) {
+            DataCopyPad(xLocal[ubFactor_], xGm_[gmOffset], dataCopyParams, padParams);
+        } else {
+            DataCopyPad(xLocal, xGm_[gmOffset], dataCopyParams, padParams);
+        }
+        if constexpr (!is_same<T_DY, float>::value) {
+            DataCopyPad(dyLocal[ubFactor_], dyGm_[gmOffset], dataCopyParams, padParams);
+        } else {
+            DataCopyPad(dyLocal, dyGm_[gmOffset], dataCopyParams, padParams);
+        }
+#else
+        uint32_t calcLen_align = ROUND_UP(calcLen, alignLen_);
+        if constexpr (!is_same<T_DY, float>::value) {
+            DataCopy(xLocal[ubFactor_], xGm_[gmOffset], calcLen_align);
+        } else {
+            DataCopy(xLocal, xGm_[gmOffset], calcLen_align);
+        }
+        if constexpr (!is_same<T_DY, float>::value) {
+            DataCopy(dyLocal[ubFactor_], dyGm_[gmOffset], calcLen_align);
+        } else {
+            DataCopy(dyLocal, dyGm_[gmOffset], calcLen_align);
+        }
+#endif
+        inQueX_.EnQue(xLocal);
+        inQueDY_.EnQue(dyLocal);
+    }
+    
+    // Copy dgamma out for chunk
+    __aicore__ inline void CopyDgammaOutChunk(uint32_t dIdx, uint32_t calcLen, GlobalTensor<float>& outGm, uint32_t chunkStart)
+    {
+        LocalTensor<float> dgamma_out = outQueDgamma_.DeQue<float>();
+        SetAtomicAdd<float>();
+        uint32_t gmOffset = dIdx * ubFactor_;
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+        DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(float)), 0, 0, 0};
+        DataCopyPad(outGm[gmOffset], dgamma_out, dataCopyParams);
+#else
+        if (calcLen < ALIGN_32) {
+            for (uint32_t i = 0; i < ALIGN_32; i++) {
+                if (i >= calcLen) {
+                    dgamma_out.SetValue(i, 0.0f);
+                }
+            }
+            DataCopy(outGm[gmOffset], dgamma_out, ALIGN_32);
+            SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+            WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        } else {
+            uint32_t calcLenAlign = (calcLen / ALIGN_32) * ALIGN_32;
+            uint32_t calcLenTail = calcLen - calcLenAlign;
+            DataCopy(outGm[gmOffset], dgamma_out, calcLenAlign);
+            if (calcLenTail > 0) {
+                SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+                for (uint32_t i = 0; i < ALIGN_32; i++) {
+                    if (i < (ALIGN_32 - calcLenTail)) {
+                        dgamma_out.SetValue(i, 0.0f);
+                    } else {
+                        uint32_t tailOffset = calcLenAlign + i - (ALIGN_32 - calcLenTail);
+                        dgamma_out.SetValue(i, dgamma_out.GetValue(tailOffset));
+                    }
+                }
+                DataCopy(outGm[gmOffset + calcLen - ALIGN_32], dgamma_out, ALIGN_32);
+                SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+                WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+            }
+        }
+#endif
+        SetAtomicNone();
+        outQueDgamma_.FreeTensor(dgamma_out);
+    }
+    
+    // Copy dx out for chunk
+    __aicore__ inline void CopyDxOutChunk(uint32_t nIdx, uint32_t dIdx, uint32_t calcLen, uint32_t chunkStart)
+    {
+        LocalTensor<T_DY> dx = outQueDX_.DeQue<T_DY>();
+        uint32_t gmOffset = nIdx * colVal_ + chunkStart + dIdx * ubFactor_;
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+        DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T_DY)), 0, 0, 0};
+        DataCopyPad(dxGm_[gmOffset], dx, dataCopyParams);
+#else
+        uint32_t calcLenAlign32 = (calcLen / alignLen_) * alignLen_;
+        if (calcLenAlign32 > 0) {
+            DataCopy(dxGm_[gmOffset], dx, calcLenAlign32);
+        }
+        uint32_t calcLenTail32 = calcLen % alignLen_;
+        
+        if (calcLenTail32 > 0) {
+            SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+            for (uint32_t i = 0; i < calcLenTail32; i++) {
+                dxGm_.SetValue(gmOffset + calcLenAlign32 + i, dx.GetValue(calcLenAlign32 + i));
+            }
+            DataCacheCleanAndInvalid<T_DY, CacheLine::ENTIRE_DATA_CACHE>(dxGm_);
+            PipeBarrier<PIPE_ALL>();
+            SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+            WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        }
+#endif
+        outQueDX_.FreeTensor(dx);
+    }
+    
+    // Reduce dgamma for a chunk
+    __aicore__ inline void ReduceDgammaChunk(uint32_t chunkId, uint32_t chunkStart, uint32_t currentChunkLen)
+    {
+        uint32_t loopMainColChunk = currentChunkLen / ubFactor_;
+        uint32_t tailColChunk = currentChunkLen % ubFactor_;
+        
+        for (uint32_t j = 0; j < loopMainColChunk; j++) {
+            AddDgammaChunk(j, ubFactor_, chunkStart);
+        }
+        if (tailColChunk > 0) {
+            AddDgammaChunk(loopMainColChunk, tailColChunk, chunkStart);
+        }
+    }
+    
+    // Add dgamma for chunk
+    __aicore__ inline void AddDgammaChunk(uint32_t j, uint32_t calcCol, uint32_t chunkStart)
+    {
+        uint32_t calcCol_align = ROUND_UP(calcCol, ALIGN_32);
+        LocalTensor<float> dgamma = outQueDgamma_.AllocTensor<float>();
+        Duplicate(dgamma, 0.0f, calcCol_align);
+        PipeBarrier<PIPE_V>();
+        DataCopyExtParams dataCopyParams{1, (uint32_t)(calcCol * sizeof(float)), 0, 0, 0};
+        DataCopyPadExtParams<float> padParams{true, 0, 0, 0};
+        
+        for (uint32_t blockidx = 0; blockidx < blockDim_; blockidx++) {
+            LocalTensor<float> dgammaPart = inQueGamma_.AllocTensor<float>();
+            uint32_t workspaceColSize = needChunk_ ? chunkSize_ : colValAlign_;
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+            DataCopyPad(dgammaPart, workspaceGmOri_[blockidx * workspaceColSize + j * ubFactor_], dataCopyParams, padParams);
+#else
+            DataCopy(dgammaPart, workspaceGmOri_[blockidx * workspaceColSize + j * ubFactor_], calcCol_align);
+#endif
+            inQueGamma_.EnQue(dgammaPart);
+            LocalTensor<float> dgammaPartLocal = inQueGamma_.DeQue<float>();
+            Add(dgamma, dgamma, dgammaPartLocal, calcCol);
+            PipeBarrier<PIPE_V>();
+            inQueGamma_.FreeTensor(dgammaPartLocal);
+        }
+        
+        outQueDgamma_.EnQue(dgamma);
+        LocalTensor<float> dgammaOut = outQueDgamma_.DeQue<float>();
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+        DataCopyExtParams dataCopyParamsOut{1, (uint32_t)(calcCol * sizeof(float)), 0, 0, 0};
+        DataCopyPad(dgammaGm_[chunkStart + j * ubFactor_], dgammaOut, dataCopyParamsOut);
+#else
+        DataCopy(dgammaGm_[chunkStart + j * ubFactor_], dgammaOut, calcCol_align);
+#endif
+        outQueDgamma_.FreeTensor(dgammaOut);
     }
 
     __aicore__ inline void ProcessMain(uint32_t loop_len)
@@ -523,6 +862,12 @@ public:
     uint32_t coreOffsetStart_{0};
     uint32_t coreOffsetLen_{0};
     uint32_t isDeterministic_{0};
+    
+    // Chunk processing parameters for workspace optimization
+    uint32_t needChunk_{0};
+    uint32_t chunkSize_{0};
+    uint32_t chunkNum_{0};
+    uint32_t chunkTail_{0};
 
     TPipe pipe;
     GlobalTensor<T_DY> dyGm_;
