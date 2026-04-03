@@ -29,6 +29,14 @@ struct RotateQuantCompileInfo {
     uint64_t l0BSize{0UL};
 };
 
+template <typename T1, typename T2>
+__aicore__ inline T1 CeilDiv(T1 a, T2 b)
+{
+    a = int64_t(a);
+    b = int64_t(b);
+    return T1(b == 0 ? a : (a + b - 1) / b);
+};
+
 BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
 
     TILING_DATA_FIELD_DEF(int32_t, M);
