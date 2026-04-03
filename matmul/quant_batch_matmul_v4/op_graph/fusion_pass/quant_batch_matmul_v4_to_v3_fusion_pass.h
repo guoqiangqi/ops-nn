@@ -12,25 +12,26 @@
  * \file quant_batch_matmul_v4_to_v3_fusion_pass.h
  * \brief quant_batch_matmul_v4_to_v3 fusion pass
  */
-#ifndef OPS_NN_MATMUL_QUANT_BATCH_MATMUL_V4_OP_GRAPH_FUSION_PASS_QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_H
-#define OPS_NN_MATMUL_QUANT_BATCH_MATMUL_V4_OP_GRAPH_FUSION_PASS_QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_H
+#ifndef NN_QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_H
+#define NN_QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_H
 
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 
-namespace ge {
-class QuantBatchMatmulV4ToV3FusionPass : public PatternFusionPass {
- public:
-  QuantBatchMatmulV4ToV3FusionPass();
+namespace ops {
+using namespace ge;
+using namespace fusion;
 
- protected:
-  std::vector<PatternUniqPtr> Patterns() override;
-  bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override;
-  GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) override;
-
- private:
-  static const std::map<size_t, size_t> V3_V4_INDEX_V4_TO_V3_MAP;
-  size_t GetV4InputIdx(size_t qmmV3Index) const;
+class __attribute__((visibility("default"))) QuantBatchMatmulV4ToV3FusionPass : public PatternFusionPass {
+protected:
+    std::vector<PatternUniqPtr> Patterns() override;
+    bool MeetRequirements(const std::unique_ptr<MatchResult>& match_result) override;
+    std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult>& match_result) override;
 };
-}
 
-#endif  // OPS_NN_MATMUL_QUANT_BATCH_MATMUL_V4_OP_GRAPH_FUSION_PASS_QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_H
+static void GetInputsInfo(const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
+    std::vector<DataType>& input_dtypes, std::vector<Format>& input_formats);
+static Status InferShape(const std::unique_ptr<Graph>& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs);
+
+} // namespace ops
+
+#endif  // NN_QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_H
