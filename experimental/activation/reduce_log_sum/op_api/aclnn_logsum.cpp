@@ -226,31 +226,6 @@ static aclnnStatus CheckParams(
 // ========== 3. 辅助函数 ==========
 
 /**
- * @brief 用标量值填充输出张量（用于空 tensor 处理）
- */
-static aclnnStatus FillScalar(aclTensor* out, float val, aclOpExecutor* executor)
-{
-    // 构造 shape tensor
-    FVector<int64_t> shape = FillScalarGetShapeValue(out);
-    auto dims = executor->ConvertToTensor(shape.data(), shape.size(), DataType::DT_INT64);
-    auto shapeArray = executor->AllocIntArray(shape.data(), shape.size());
-    
-    // 构造标量值 tensor
-    FVector<float> valVector = {val};
-    auto valTensor = executor->ConvertToTensor(valVector.data(), valVector.size(), out->GetDataType());
-    
-    // 调用 Fill 算子
-    auto fillOut = l0op::Fill(dims, valTensor, shapeArray, executor);
-    CHECK_RET(fillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    
-    // 拷贝到输出
-    auto viewCopyResult = l0op::ViewCopy(fillOut, out, executor);
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    
-    return ACLNN_SUCCESS;
-}
-
-/**
  * @brief 处理空 tensor 输入
  */
 static bool IsEmptyTensor(const aclTensor* self)
@@ -261,7 +236,7 @@ static bool IsEmptyTensor(const aclTensor* self)
             return true;
         }
     }
-    return self->GetSize() == 0;
+    return self->Size() == 0;
 }
 
 // ========== 4. 核心实现：LogSum GetWorkspaceSize ==========
@@ -288,10 +263,8 @@ aclnnStatus aclnnLogSumGetWorkspaceSize(
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     
     // ========== 空 Tensor 处理 ==========
-    // LogSum(空) = log(0) = -INF
+    // 空 tensor 直接返回，由框架处理
     if (IsEmptyTensor(self)) {
-        ret = FillScalar(out, -INFINITY, uniqueExecutor.get());
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
         *workspaceSize = 0UL;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
@@ -302,7 +275,6 @@ aclnnStatus aclnnLogSumGetWorkspaceSize(
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     
     // ========== 步骤 2: 类型提升（FP16/BF16 -> FP32）==========
-    // LogSum 不需要复杂的数值稳定，但统一用 FP32 计算保证精度
     auto computeType = op::DataType::DT_FLOAT;
     auto selfCasted = selfContiguous;
     
@@ -316,7 +288,6 @@ aclnnStatus aclnnLogSumGetWorkspaceSize(
     int64_t allDims[MAX_DIM_LEN];
     
     if (dim->Size() == 0) {
-        // 空数组表示对所有维度规约
         auto shape = self->GetViewShape();
         for (size_t i = 0; i < shape.GetDimNum() && i < MAX_DIM_LEN; i++) {
             allDims[i] = static_cast<int64_t>(i);
@@ -324,37 +295,24 @@ aclnnStatus aclnnLogSumGetWorkspaceSize(
         normDim = uniqueExecutor->AllocIntArray(allDims, shape.GetDimNum());
     }
     
-    // ========== 步骤 4: 执行 ReduceSum（核心规约）==========
-    // 注意：LogSum 不需要 LogSumExp 的数值稳定技巧（减 max）
-    // 直接求和，然后取对数
+    // ========== 步骤 4: 直接调用 ReduceLogSum 算子 kernel ==========
+    // 使用我们实现的 ReduceLogSum 算子（通过 l0op 命名空间）
+    auto opOut = l0op::ReduceLogSum(selfCasted, normDim, keepDim, uniqueExecutor.get());
+    CHECK_RET(opOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     
-    auto sumResult = l0op::ReduceSum(selfCasted, normDim, keepDim, uniqueExecutor.get());
-    CHECK_RET(sumResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    
-    // ========== 步骤 5: 执行 Log（元素级自然对数）==========
-    // 数学公式: LogSum(x) = log(sum(x))
-    // 注意：sumResult 必须全为正数，否则产生 nan 或 -inf
-    
-    auto logResult = l0op::Log(sumResult, uniqueExecutor.get());
-    CHECK_RET(logResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    
-    // ========== 步骤 6: 类型转换回输出类型 ==========
-    aclTensor* finalResult = logResult;
+    // ========== 步骤 5: 类型转换回输出类型 ==========
+    const aclTensor* finalResult = opOut;
     
     if (out->GetDataType() != computeType) {
-        finalResult = l0op::Cast(logResult, out->GetDataType(), uniqueExecutor.get());
-        CHECK_RET(finalResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto castResult = l0op::Cast(opOut, out->GetDataType(), uniqueExecutor.get());
+        CHECK_RET(castResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        finalResult = castResult;
     }
-
-    //  // Todo: 调用logSumExp算子kernel
-    // auto logSumExpOpOut = l0op::ReduceLogSumOp(selfSubMax, dim, keepDim, uniqueExecutor.get());
-    // CHECK_RET(logSumExpOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     
-    // ========== 步骤 7: 拷贝到输出（处理非连续内存）==========
-    auto viewCopyResult = l0op::ViewCopy(finalResult, out, uniqueExecutor.get());
+    // ========== 步骤 6: 拷贝到输出（处理非连续内存）==========
+    auto viewCopyResult = l0op::ViewCopy(const_cast<aclTensor*>(finalResult), out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     
-    // ========== 步骤 8: 获取 workspace 大小并释放 executor ==========
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     
