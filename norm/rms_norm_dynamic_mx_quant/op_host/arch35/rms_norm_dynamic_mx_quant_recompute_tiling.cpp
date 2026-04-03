@@ -24,7 +24,7 @@ namespace optiling {
 // ============================================================
 int64_t RmsNormDynamicMxQuantRecomputeTiling::GetPowerSplit(int64_t baseN, int64_t numN) const
 {
-    constexpr int64_t ULONG_BIT_LEN = 64;
+    // constexpr int64_t ULONG_BIT_LEN = 64;
     int64_t ubLoops = Ops::Base::CeilDiv(numN, baseN);
     int64_t powerSplit = ubLoops == 0 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(ubLoops)));
     powerSplit = (powerSplit == ubLoops) ? powerSplit / CONST_TWO : powerSplit;
@@ -165,7 +165,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     int64_t nUbLoops = Ops::Base::CeilDiv(numN_, baseN_);
 
     // UB 内二分折叠点（小于 baseN 的最大 2 次幂）
-    constexpr int64_t ULONG_BIT_LEN = 64;
+    // constexpr int64_t ULONG_BIT_LEN = 64;
     int64_t binAddQuotient = baseN_ <= 1 ? 0 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(baseN_ - 1)));
     if (binAddQuotient == baseN_) {
         binAddQuotient /= CONST_TWO;

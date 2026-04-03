@@ -602,24 +602,26 @@ private:
         // 计算 norm：y = x * rstd * gamma [+ beta]，结果放入 normOutBuffer_
         LocalTensor<T_X> normOutLocal = normOutBuffer_.Get<T_X>();
         if (tilingData_->needPadN && isLastN) {
+            uint32_t padN = static_cast<uint32_t>(
+                ops::CeilAlign(static_cast<int64_t>(curN), static_cast<int64_t>(tilingData_->mxBlockSize)) - curN);
             if (tilingData_->hasInputBeta) {
-                ComputeNorm<true, true>(
-                    xLocal, gammaLocal, betaLocal, rstdLocal, normOutLocal, static_cast<uint32_t>(rowIdx),
-                    static_cast<uint32_t>(curN));
+                ComputeYWithPad<true>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, normOutLocal,
+                    static_cast<uint32_t>(rowIdx), static_cast<uint32_t>(curN), padN);
             } else {
-                ComputeNorm<true, false>(
-                    xLocal, gammaLocal, betaLocal, rstdLocal, normOutLocal, static_cast<uint32_t>(rowIdx),
-                    static_cast<uint32_t>(curN));
+                ComputeYWithPad<false>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, normOutLocal,
+                    static_cast<uint32_t>(rowIdx), static_cast<uint32_t>(curN), padN);
             }
         } else {
             if (tilingData_->hasInputBeta) {
-                ComputeNorm<false, true>(
-                    xLocal, gammaLocal, betaLocal, rstdLocal, normOutLocal, static_cast<uint32_t>(rowIdx),
-                    static_cast<uint32_t>(curN));
+                ComputeY<true>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, normOutLocal,
+                    static_cast<uint32_t>(rowIdx), static_cast<uint32_t>(curN));
             } else {
-                ComputeNorm<false, false>(
-                    xLocal, gammaLocal, betaLocal, rstdLocal, normOutLocal, static_cast<uint32_t>(rowIdx),
-                    static_cast<uint32_t>(curN));
+                ComputeY<false>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, normOutLocal,
+                    static_cast<uint32_t>(rowIdx), static_cast<uint32_t>(curN));
             }
         }
 
@@ -653,82 +655,119 @@ private:
     }
 
     // ============================================================
-    // ComputeNorm：y = x * rstd * gamma [+ beta]（N轴分块版本）
-    //   needPad=true 时（仅最后一个N分块）：最后 nMxblockAligned_curBlock - curN 个位置补 0
-    //   rstdLocal[rstdOffset] 为该行的 rstd 标量
-    //   curN: 当前N分块实际元素数
+    // ComputeY：y = x * rstd * gamma [+ beta]（N轴分块，无pad，单行）
     // ============================================================
-    template <bool needPad, bool hasInputBeta>
-    __aicore__ inline void ComputeNorm(
+    template <bool hasInputBeta = false>
+    __aicore__ inline void ComputeY(
         LocalTensor<T_X>& xLocal, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal,
         LocalTensor<float>& rstdLocal, LocalTensor<T_X>& yLocal, uint32_t rstdOffset, uint32_t curN)
     {
         __local_mem__ T_X* xAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ T_GAMMA* gammaAddr = (__local_mem__ T_GAMMA*)gammaLocal.GetPhyAddr();
-        __local_mem__ T_GAMMA* betaAddr = (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr();
+        __local_mem__ T_GAMMA* betaAddr;
+        if constexpr (hasInputBeta) {
+            betaAddr = (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr();
+        }
         __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_X* yAddr = (__local_mem__ T_X*)yLocal.GetPhyAddr();
 
-        uint32_t nNum = curN;
         uint32_t vl_fp32 = VL_FP32;
-        uint32_t nloops = nNum / vl_fp32;
-        uint32_t nTail = nNum % vl_fp32;
-        uint32_t lastLoopN = (nTail == 0) ? vl_fp32 : nTail;
-        if (nTail == 0) {
-            nloops = nNum / vl_fp32 - 1;
-        }
-
+        uint16_t nloops = static_cast<uint16_t>(ops::CeilDiv(static_cast<uint64_t>(curN), static_cast<uint64_t>(vl_fp32)));
         __VEC_SCOPE__
         {
-            RegTensor<float> xReg, gammaReg, betaReg, rstdReg, yReg;
-            RegTensor<float> xRegLast, gammaRegLast, betaRegLast, yRegLast;
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregMask, pregTailMask, pregLastMask;
-            uint32_t sreg = nNum;
+            RegTensor<float> xReg;
+            RegTensor<float> RstdReg;
+            RegTensor<float> gammaReg;
+            RegTensor<float> betaReg;
+            RegTensor<float> yReg;
+            MaskReg pregMask;
+            uint32_t sreg = curN;
+            DataCopy<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdAddr + rstdOffset);
+            for (uint16_t j = 0; j < nloops; ++j) {
+                pregMask = UpdateMask<float>(sreg);
+                uint32_t off = j * vl_fp32;
+                LoadTensorForDtypeT(xAddr, xReg, pregMask, off);
+                Mul(yReg, xReg, RstdReg, pregMask);
+                LoadTensorForDtypeT(gammaAddr, gammaReg, pregMask, off);
+                Mul(yReg, yReg, gammaReg, pregMask);
+                if constexpr (hasInputBeta) {
+                    LoadTensorForDtypeT(betaAddr, betaReg, pregMask, off);
+                    Add(yReg, yReg, betaReg, pregMask);
+                }
+                StoreTensorForDtypeT(yAddr, yReg, pregMask, off);
+            }
+        }
+    }
+
+    // ============================================================
+    // ComputeYWithPad：y = x * rstd * gamma [+ beta]（N轴分块，最后分块补0，单行）
+    // ============================================================
+    template <bool hasInputBeta = false>
+    __aicore__ inline void ComputeYWithPad(
+        LocalTensor<T_X>& xLocal, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal,
+        LocalTensor<float>& rstdLocal, LocalTensor<T_X>& yLocal, uint32_t rstdOffset, uint32_t curN, uint32_t padN)
+    {
+        __local_mem__ T_X* xAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
+        __local_mem__ T_GAMMA* gammaAddr = (__local_mem__ T_GAMMA*)gammaLocal.GetPhyAddr();
+        __local_mem__ T_GAMMA* betaAddr;
+        if constexpr (hasInputBeta) {
+            betaAddr = (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr();
+        }
+        __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
+        __local_mem__ T_X* yAddr = (__local_mem__ T_X*)yLocal.GetPhyAddr();
+
+        uint32_t vl_fp32 = VL_FP32;
+        uint32_t nloops = curN / vl_fp32;
+        uint32_t nTail = curN - nloops * vl_fp32;
+        uint32_t lastLoopN = nTail + padN;
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xReg;
+            RegTensor<float> RstdReg;
+            RegTensor<float> gammaReg;
+            RegTensor<float> betaReg;
+            RegTensor<float> yReg;
+
+            RegTensor<float> xRegLast;
+            RegTensor<float> gammaRegLast;
+            RegTensor<float> betaRegLast;
+            RegTensor<float> yRegLast;
+
+            MaskReg pregMask;
+            MaskReg pregTailMask;
+            MaskReg pregLastLoopMask;
+
+            uint32_t sreg = curN;
             uint32_t sregTail = nTail;
+            uint32_t sregLastLoop = lastLoopN;
 
-            DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
-
+            DataCopy<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdAddr + rstdOffset);
             for (uint16_t j = 0; j < static_cast<uint16_t>(nloops); ++j) {
                 pregMask = UpdateMask<float>(sreg);
                 uint32_t off = j * vl_fp32;
-                LoadTensorForDtypeT(xAddr, xReg, pregFull, off);
-                Mul(yReg, xReg, rstdReg, pregFull);
-                LoadTensorForDtypeT(gammaAddr, gammaReg, pregFull, off);
-                Mul(yReg, yReg, gammaReg, pregFull);
+                LoadTensorForDtypeT(xAddr, xReg, pregMask, off);
+                Mul(yReg, xReg, RstdReg, pregMask);
+                LoadTensorForDtypeT(gammaAddr, gammaReg, pregMask, off);
+                Mul(yReg, yReg, gammaReg, pregMask);
                 if constexpr (hasInputBeta) {
-                    LoadTensorForDtypeT(betaAddr, betaReg, pregFull, off);
-                    Add(yReg, yReg, betaReg, pregFull);
+                    LoadTensorForDtypeT(betaAddr, betaReg, pregMask, off);
+                    Add(yReg, yReg, betaReg, pregMask);
                 }
-                StoreTensorForDtypeT(yAddr, yReg, pregFull, off);
+                StoreTensorForDtypeT(yAddr, yReg, pregMask, off);
             }
 
-            // 最后一循环（可能不足 vl_fp32）
-            pregLastMask = UpdateMask<float>(lastLoopN);
-            pregTailMask = UpdateMask<float>(sregTail == 0 ? lastLoopN : sregTail);
+            pregLastLoopMask = UpdateMask<float>(sregLastLoop);
+            pregTailMask = UpdateMask<float>(sregTail);
             uint32_t lastOff = nloops * vl_fp32;
-
             LoadTensorForDtypeT(xAddr, xRegLast, pregTailMask, lastOff);
-            Mul(yRegLast, xRegLast, rstdReg, pregTailMask);
+            Mul(yRegLast, xRegLast, RstdReg, pregTailMask);
             LoadTensorForDtypeT(gammaAddr, gammaRegLast, pregTailMask, lastOff);
-
-            if constexpr (needPad) {
-                // 补 0：超出 numN_ 的位置 ZEROING
-                Mul<float, MaskMergeMode::ZEROING>(yRegLast, yRegLast, gammaRegLast, pregTailMask);
-                if constexpr (hasInputBeta) {
-                    LoadTensorForDtypeT(betaAddr, betaRegLast, pregTailMask, lastOff);
-                    Add<float, MaskMergeMode::ZEROING>(yRegLast, yRegLast, betaRegLast, pregTailMask);
-                }
-                // 写整个 lastLoopN（超出部分已被 ZEROING 为 0）
-                StoreTensorForDtypeT(yAddr, yRegLast, pregLastMask, lastOff);
-            } else {
-                Mul(yRegLast, yRegLast, gammaRegLast, pregTailMask);
-                if constexpr (hasInputBeta) {
-                    LoadTensorForDtypeT(betaAddr, betaRegLast, pregTailMask, lastOff);
-                    Add(yRegLast, yRegLast, betaRegLast, pregTailMask);
-                }
-                StoreTensorForDtypeT(yAddr, yRegLast, pregLastMask, lastOff);
+            Mul<float, MaskMergeMode::ZEROING>(yRegLast, yRegLast, gammaRegLast, pregTailMask);
+            if constexpr (hasInputBeta) {
+                LoadTensorForDtypeT(betaAddr, betaRegLast, pregTailMask, lastOff);
+                Add<float, MaskMergeMode::ZEROING>(yRegLast, yRegLast, betaRegLast, pregTailMask);
             }
+            StoreTensorForDtypeT(yAddr, yRegLast, pregLastLoopMask, lastOff);
         }
     }
 
