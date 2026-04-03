@@ -282,6 +282,13 @@ private:
         outQueueRstd.FreeTensor(rstdLocal);
 
         normQueueY.EnQue<T_X>(yLocal);
+        // CopyOutY(offset, curRows);
+        // // event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+        // // SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+        // // WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+        // SyncAll();
+
+        // CopyInY(offset, curRows);
         yLocal = normQueueY.DeQue<T_X>();
 
         // Phase 2: MxQuant FP8
@@ -319,6 +326,38 @@ private:
                 dimNeg1ScaleNum_ +
             (blockOffset_ + i) % blockCountPerPage_ % 1 * ubRowLen_ / mxBlockSize_;
         CopyOut(xUbOffset, scale1Offset, scale2Offset, calcRow, calcCol);
+    }
+
+    __aicore__ inline void CopyOutY(uint64_t offset, uint32_t curRows)
+    {
+        LocalTensor<T_X> xLocal = normQueueY.DeQue<T_X>();
+        uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
+        DataCopyExtParams copyParams{
+            static_cast<uint16_t>(curRows),
+            static_cast<uint32_t>(numCol_ * sizeof(T_X)),
+            static_cast<uint32_t>(srcStride),
+            static_cast<uint32_t>(0),
+            0
+        };
+        DataCopyPad(xGm[offset], xLocal, copyParams);
+        normQueueY.FreeTensor(xLocal);
+    }
+
+    __aicore__ inline void CopyInY(uint64_t offset, uint32_t curRows)
+    {
+        LocalTensor<T_X> xLocal1 = normQueueY.AllocTensor<T_X>();
+        
+        DataCopyExtParams extParams{
+            static_cast<uint16_t>(curRows),
+            static_cast<uint32_t>(numCol_ * sizeof(T_X)),
+            static_cast<uint32_t>(0),
+            static_cast<uint32_t>(dstStrideUbBlocks_),
+            0
+        };
+        DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T_X>(0.0)};
+
+        DataCopyPad(xLocal1, xGm[offset], extParams, padParams);
+        normQueueY.EnQue(xLocal1);
     }
 
     __aicore__ inline void CopyOut(
