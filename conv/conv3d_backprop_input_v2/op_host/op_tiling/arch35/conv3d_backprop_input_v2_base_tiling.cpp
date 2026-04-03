@@ -398,12 +398,13 @@ bool Conv3DBackpropInputV2TilingArch35::AnalyzeDtype() const
     bool bf16flag = outputBackpropDtype == ge::DT_BF16 && filterDtype == ge::DT_BF16 && yDtype == ge::DT_BF16;
     bool f16flag = outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_FLOAT16 && yDtype == ge::DT_FLOAT16;
     bool f32flag = outputBackpropDtype == ge::DT_FLOAT && filterDtype == ge::DT_FLOAT && yDtype == ge::DT_FLOAT;
+    bool int8flag = outputBackpropDtype == ge::DT_INT8 && filterDtype == ge::DT_INT8 && yDtype == ge::DT_FLOAT16;
     if (IsSocVersionFuse(context_)) {
         OP_TILING_CHECK(!AnalyzeFuseDtype(f16flag, outputBackpropDtype, filterDtype, yDtype),
             CUBE_INNER_ERR_REPORT(opName_, "check dtype failed!"), return false);
     } else {
         OP_TILING_CHECK(
-        !hif8flag && !fp8e4m3flag && !bf16flag && !f16flag && !f32flag,
+        !hif8flag && !fp8e4m3flag && !bf16flag && !f16flag && !f32flag && !int8flag,
         CUBE_INNER_ERR_REPORT(
             opName_,
             "the dtype of outputBackprop, filter, y only support DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT,"
