@@ -214,9 +214,10 @@ static inline aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const 
 static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t axis, aclOpExecutor* executor) {
   auto dimSize = (int64_t)(self->GetViewShape().GetDimNum());
   std::vector<int64_t> perm(dimSize);
+  OP_CHECK(dimSize > axis, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dimSize is invalid"), return nullptr);
 
   for (int64_t i = 0; i < dimSize; i++) {
-    perm[i] = i;
+    perm.[i] = i;
   }
 
   std::swap(perm[axis], perm[0]);
