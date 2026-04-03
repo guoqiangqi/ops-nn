@@ -17,7 +17,7 @@ using namespace AscendC;
 using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 
 template <
-    uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0,
+    uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_BIGGER_THAN_INT32 = 0,
     uint64_t IS_BIG_KERNEL = 0>
 __global__ __aicore__ void max_pool_grad(
     GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
