@@ -103,14 +103,6 @@ __aicore__ inline void updateParasForSplitW(Intf *self, Out2L1ScalarParams& out2
 }
 
 template <class Intf>
-__aicore__ inline int32_t calculateWoIterTimes(Intf *self, const uint32_t splitWo) {
-    if (splitWo == 0) {
-        return 1;
-    }
-    return Ceil(self->ctx.tiling_->wo, splitWo);
-}
-
-template <class Intf>
 __aicore__ inline void updateSingleShapeWoI(Intf *self, Out2L1ScalarParams& out2L1Params, const int32_t woIterateTimes,
                                             const int32_t splitWoIdx, const int32_t splitWo) {
     if (woIterateTimes > 1) {
