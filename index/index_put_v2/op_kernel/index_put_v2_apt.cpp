@@ -294,7 +294,8 @@ extern "C" __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value
             op.Process();
         } else if (TILING_KEY_IS(105)) {
             GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-            KernelIndex<float, IndexPutAdd<float>, int64_t, uint64_t> op;
+            KernelIndex<float, IndexPutAdd<float>, int64_t, uint32_t> op;
+            // KernelIndex<float, IndexPutAdd<float>, int64_t, uint64_t> op;
             op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
             op.Process();
         } else if (TILING_KEY_IS(108)) {
@@ -501,7 +502,8 @@ extern "C" __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value
             op.Process();
         } else if (TILING_KEY_IS(105)) {
             GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-            KernelIndex<float, IndexPutAssign<float>, int64_t, uint64_t> op;
+            KernelIndex<float, IndexPutAssign<float>, int64_t, uint32_t> op;
+            // KernelIndex<float, IndexPutAssign<float>, int64_t, uint64_t> op;
             op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
             op.Process();
         } else if (TILING_KEY_IS(108)) {
