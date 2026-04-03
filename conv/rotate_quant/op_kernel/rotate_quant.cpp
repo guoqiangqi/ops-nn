@@ -25,9 +25,6 @@ using namespace RotateQuantOpt;
 #define KERNEL_LINKAGE extern "C"
 #endif
 
-constexpr uint32_t AIC_CORE_NUM = 24;
-constexpr uint32_t AIV_CORE_NUM = 48;
-
 KERNEL_LINKAGE __global__ __aicore__ void rotate_quant(
     GM_ADDR x,
     GM_ADDR rot,
