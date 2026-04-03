@@ -20,7 +20,6 @@
 #include "platform/platform_infos_def.h"
 #include "error_util.h"
 
-using namespace Ops::NN::OpTiling;
 namespace optiling {
 
 constexpr uint8_t INDEX_ZERO = 0;
