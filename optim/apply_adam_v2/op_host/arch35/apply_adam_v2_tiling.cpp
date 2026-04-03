@@ -98,6 +98,28 @@ ge::graphStatus ApplyAdamV2RegbaseTiling::CheckShapeAndType() {
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus ApplyAdamV2RegbaseTiling::ComputeGradClipReciprocal() {
+    auto maxGradNormTensor = tilingContext_->GetInputTensor(MAX_GRAD_NORM_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, maxGradNormTensor);
+    auto globalGradNormTensor = tilingContext_->GetInputTensor(GLOBAL_GRAD_NORM_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, globalGradNormTensor);
+
+    const float* maxGradNormData = maxGradNormTensor->GetData<float>();
+    const float* globalGradNormData = globalGradNormTensor->GetData<float>();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, maxGradNormData);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, globalGradNormData);
+
+    float maxGradNorm = maxGradNormData[0];
+    float globalGradNorm = globalGradNormData[0];
+
+    if (maxGradNorm > 0.0f && globalGradNorm > 1.0f) {
+        tiling_->gnormReciprocal = 1.0f / globalGradNorm;
+    } else {
+        tiling_->gnormReciprocal = 1.0f;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus ApplyAdamV2RegbaseTiling::DoElewiseTiling() {
     ElewiseBaseTiling eleBaseTiling(tilingContext_);
     auto varDesc = tilingContext_->GetInputDesc(VAR_INDEX);
@@ -146,6 +168,8 @@ ge::graphStatus ApplyAdamV2RegbaseTiling::RunTiling() {
     tiling_ = tilingContext_->GetTilingData<ApplyAdamV2TilingData>();
     OP_CHECK_IF((tiling_ == nullptr), OP_LOGE(tilingContext_, "Get ApplyAdamV2Tiling from GE context failed"),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ComputeGradClipReciprocal() != ge::GRAPH_SUCCESS,
+                OP_LOGE(tilingContext_, "ComputeGradClipReciprocal failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(DoElewiseTiling() != ge::GRAPH_SUCCESS,
                 OP_LOGE(tilingContext_, "elewiseBaseTiling failed"), return ge::GRAPH_FAILED);
     return SetTilingData();

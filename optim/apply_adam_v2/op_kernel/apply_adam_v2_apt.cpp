@@ -21,7 +21,7 @@ using namespace ApplyAdamV2Op;
 extern "C" __global__ __aicore__ void apply_adam_v2(
     GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR lr, GM_ADDR beta1, GM_ADDR beta2, GM_ADDR epsilon,
     GM_ADDR grad, GM_ADDR max_grad_norm, GM_ADDR global_grad_norm, GM_ADDR weight_decay,
-    GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ApplyAdamV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdamV2TilingData, tilingData, tiling);
@@ -34,6 +34,7 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
 
     if (TILING_KEY_IS(TILING_KEY_FP16)) {
         ElementwiseSch<0UL, ApplyAdamV2Dag<half, float>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
+        sch.template SetVar<float, 0>(static_cast<float>(tilingData.gnormReciprocal));
         sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
                  var_out, m, v);
         sch.Process();
@@ -41,6 +42,7 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
 
     if (TILING_KEY_IS(TILING_KEY_BF16)) {
         ElementwiseSch<0UL, ApplyAdamV2Dag<bfloat16_t, float>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
+        sch.template SetVar<float, 0>(static_cast<float>(tilingData.gnormReciprocal));
         sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
                  var_out, m, v);
         sch.Process();
@@ -48,6 +50,7 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
 
     if (TILING_KEY_IS(TILING_KEY_FP32)) {
         ElementwiseSch<0UL, ApplyAdamV2Dag<float, float>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
+        sch.template SetVar<float, 0>(static_cast<float>(tilingData.gnormReciprocal));
         sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
                  var_out, m, v);
         sch.Process();

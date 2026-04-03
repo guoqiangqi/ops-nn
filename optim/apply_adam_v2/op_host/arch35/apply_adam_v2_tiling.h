@@ -28,6 +28,7 @@ public:
 
 protected:
     ge::graphStatus DoElewiseTiling();
+    ge::graphStatus ComputeGradClipReciprocal();
     ge::graphStatus CheckScalarShape(int32_t inputIdx);
     ge::graphStatus CheckSameShape(int32_t inputIdx, const gert::Shape& input0Shape);
     ge::graphStatus CheckSameDtype(int32_t inputIdx, const ge::DataType& input0Dtype);

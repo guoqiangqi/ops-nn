@@ -16,6 +16,7 @@
 #pragma pack(push, 8)
 struct ApplyAdamV2TilingData {
     Ops::Base::EleBaseTilingDataV2 elewiseTiling;
+    float gnormReciprocal;
 };
 #pragma pack(pop)
 
