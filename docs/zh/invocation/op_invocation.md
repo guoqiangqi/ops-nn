@@ -198,7 +198,8 @@ int main()
     fi
 
     source ${_ASCEND_INSTALL_PATH}/bin/setenv.bash
-    
+    export LD_LIBRARY_PATH=${_ASCEND_INSTALL_PATH}/opp/vendors/custom_nn/op_api/lib:${LD_LIBRARY_PATH}
+
     rm -rf build
     mkdir -p build 
     cd build
@@ -214,7 +215,6 @@ int main()
    ```bash
    bash run.sh
    ```
-   
     默认在当前执行路径 `/build/bin`下生成可执行文件test\_aclnn\_add\_example，运行结果如下：
 
    ```
