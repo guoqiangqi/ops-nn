@@ -65,7 +65,7 @@ KERNEL_LINKAGE __global__ __aicore__ void rotate_quant(
         MT mm;
         mm.Init(&tilingData.matmulTiling, &pipe);
 
-        if (tilingData.dstType == ge::DataType::DT_INT8) {
+        if (tilingData.dstType == DT_INT8) {
             RotateQuant<bfloat16_t, int8_t, MT> op(mm);
             op.Init(params);
             op.Process();
@@ -82,7 +82,7 @@ KERNEL_LINKAGE __global__ __aicore__ void rotate_quant(
         MT mm;
         mm.Init(&tilingData.matmulTiling, &pipe);
 
-        if (tilingData.dstType == ge::DataType::DT_INT8) {
+        if (tilingData.dstType == DT_INT8) {
             RotateQuant<float16_t, int8_t, MT> op(mm);
             op.Init(params);
             op.Process();
