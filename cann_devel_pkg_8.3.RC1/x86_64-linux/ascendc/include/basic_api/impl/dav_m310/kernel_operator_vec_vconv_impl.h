@@ -1,0 +1,584 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file kernel_operator_vec_vconv_impl.h
+ * \brief
+ */
+#ifndef ASCENDC_MODULE_OPERATOR_VEC_VCONV_IMPL_H
+#define ASCENDC_MODULE_OPERATOR_VEC_VCONV_IMPL_H
+#include "kernel_utils.h"
+#include "kernel_operator.h"
+#include "kernel_struct_binary.h"
+#include "kernel_struct_unary.h"
+#include "kernel_struct_vdeq.h"
+
+namespace AscendC {
+#define VCVT_U8_TO_F16(roundMode) vcvt(vreg1, vreg0, preg, PART_EVEN)
+#define VCVT_S8_TO_F16(roundMode) vcvt(vreg1, vreg0, preg, PART_EVEN)
+#define VCVT_F16_TO_F32(roundMode) vcvt(vreg1, vreg0, preg, PART_EVEN)
+#define VCVT_F16_TO_S32(roundMode) vcvt(vreg1, vreg0, preg, roundMode, PART_EVEN)
+#define VCVT_S16_TO_F32(roundMode) vcvt(vreg1, vreg0, preg, PART_EVEN)
+
+#define VCVT_F16_TO_U8(roundMode) vcvt(vreg1, vreg0, preg, roundMode, RS_ENABLE, PART_EVEN)
+#define VCVT_F16_TO_S8(roundMode) vcvt(vreg1, vreg0, preg, roundMode, RS_ENABLE, PART_EVEN)
+#define VCVT_F32_TO_F16(roundMode) vcvt(vreg1, vreg0, preg, roundMode, RS_ENABLE, PART_EVEN)
+#define VCVT_F32_TO_S16(roundMode) vcvt(vreg1, vreg0, preg, roundMode, RS_ENABLE, PART_EVEN)
+#define VCVT_S32_TO_F16(roundMode)                                     \
+    vector_f32 vregTmpF32;                                              \
+    vcvt(vregTmpF32, vreg0, preg, roundMode);                          \
+    vcvt(vreg1, vregTmpF32, preg, roundMode, RS_ENABLE, PART_EVEN)
+#define VCVT_S32_TO_S16(roundMode) vcvt(vreg1, vreg0, preg, RS_ENABLE, PART_EVEN)
+
+#define VCVT_F16_TO_S16(roundMode) vcvt(vreg1, vreg0, preg, roundMode, RS_ENABLE)
+#define VCVT_S16_TO_F16(roundMode) vcvt(vreg1, vreg0, preg, roundMode)
+#define VCVT_F32_TO_F32(roundMode) vtrc(vreg1, vreg0, roundMode, preg)
+#define VCVT_F32_TO_S32(roundMode) vcvt(vreg1, vreg0, preg, roundMode, RS_ENABLE)
+#define VCVT_S32_TO_F32(roundMode) vcvt(vreg1, vreg0, preg, roundMode)
+
+#define GEN_PLT_INSTR_B8(preg, sreg) preg = plt_b8(sreg, POST_UPDATE)
+#define GEN_PLT_INSTR_B16(preg, sreg) preg = plt_b16(sreg, POST_UPDATE)
+#define GEN_PLT_INSTR_B32(preg, sreg) preg = plt_b32(sreg, POST_UPDATE)
+
+#define GEN_VSTS_INSTR_B8(vreg, base, offset, dist, preg) vsts(vreg, base, offset, dist, preg)
+#define GEN_VSTS_INSTR_B16(vreg, base, offset, dist, preg) vsts(vreg, base, offset, dist, preg)
+#define GEN_VSTS_INSTR_B32(vreg, base, offset, dist, preg) vsts(vreg, base, offset, dist, preg)
+
+// deal 128 elements each repeat. (b8->b16 / b16->b8 / b16->b16, depends on the larger data type.)
+#define LV2_INIT_128(repeatSize)                                                                           \
+    uint32_t sregLower = static_cast<uint32_t>(repeatSize);                                                             \
+    uint32_t sregUpper = static_cast<uint32_t>(repeatSize)
+
+// deal 64 elements each repeat. (b16->b32 / b32->b16 / b32->b32, depends on the larger data type.)
+#define LV2_INIT_64(repeatSize)                                                                            \
+    uint32_t sregLower = static_cast<uint32_t>(repeatSize);                                                             \
+    uint32_t sregUpper = static_cast<uint32_t>(repeatSize)
+
+#define LV2_LOAD_UPPER(srcBits, dstBits)                                                                  \
+    GEN_PLT_INSTR_B##dstBits(preg, sregPlt);                                                               \
+    vlds(vreg0, src, i * sregLower, UNPK_B##srcBits)
+
+#define LV2_STORE_UPPER(srcBits, dstBits)                                                                 \
+    GEN_VSTS_INSTR_B##dstBits(vreg1, dst, i * sregUpper, NORM_B##dstBits, preg)
+
+#define LV2_LOAD_LOWER(srcBits, dstBits)                                                                  \
+    GEN_PLT_INSTR_B##srcBits(preg, sregPlt);                                                               \
+    vlds(vreg0, src, i * sregLower, NORM)
+
+#define LV2_STORE_LOWER(srcBits, dstBits)                                                                 \
+    GEN_VSTS_INSTR_B##dstBits(vreg1, dst, i * sregLower, PK_B##srcBits, preg)
+
+#define LV2_LOAD_EQUAL(srcBits, dstBits)                                                                  \
+    GEN_PLT_INSTR_B##dstBits(preg, sregPlt);                                                               \
+    vlds(vreg0, src, i * sregLower, NORM)
+
+#define LV2_STORE_EQUAL(srcBits, dstBits)                                                                 \
+    GEN_VSTS_INSTR_B##dstBits(vreg1, dst, i * sregLower, NORM_B##dstBits, preg)
+
+// Cast::Level 2
+#define REGISTER_CAST_LV2(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,           \
+    repeatSize, roundStr, roundMode, loadFunc, castFunc, storeFunc)                                   \
+    __aicore__ inline void CastIntrinsicsImpl##roundStr(__ubuf__ dstType* dst, __ubuf__ srcType* src,    \
+        const uint32_t calCount)                                                                            \
+    {                                                                                                       \
+        __VEC_SCOPE__                                                                                       \
+        {                                                                                                   \
+            vector_##srcTypeShort vreg0;                                                                  \
+            vector_##dstTypeShort vreg1;                                                                  \
+            uint32_t sregPlt = static_cast<uint32_t>(calCount);                                                          \
+            LV2_INIT_##repeatSize(repeatSize);                                                            \
+            vector_bool preg;                                                                               \
+            uint16_t repeatTimes = CeilDivision(calCount, repeatSize);                                     \
+            for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); ++i) {                                          \
+                loadFunc(srcBits, dstBits);                                                              \
+                castFunc(roundMode);                                                                      \
+                storeFunc(srcBits, dstBits);                                                             \
+            }                                                                                               \
+        }                                                                                                   \
+    }
+
+#define GEN_VSSTB_INSTR_B8(vreg, base, offset, config, preg) vsstb(vreg, base + offset, config, preg)
+#define GEN_VSSTB_INSTR_B16(vreg, base, offset, config, preg) vsstb(vreg, base + offset, config, preg)
+#define GEN_VSSTB_INSTR_B32(vreg, base, offset, config, preg) vsstb(vreg, base + offset, config, preg)
+
+// deal 128 elements each repeat. (b8->b16 / b16->b8 / b16->b16, depends on the larger data type.)
+#define BIT_INIT_128(pregLower, pregUpper)                                                               \
+    plds(pregUpper, ((__ubuf__ uint32_t*)maskBuf), 0, NORM);                                              \
+    punpack(pregLower, pregUpper, LOWER)
+
+// deal 64 elements each repeat. (b16->b32 / b32->b16 / b32->b32, depends on the larger data type.)
+#define BIT_INIT_64(pregLower, pregUpper)                                                                 \
+    plds(pregUpper, ((__ubuf__ uint32_t*)maskBuf), 0, US);                                                 \
+    punpack(pregLower, pregUpper, LOWER)
+
+// deal 128 elements each repeat. (b8->b16 / b16->b8 / b16->b16, depends on the larger data type.)
+#define COUNT_INIT_128(pregLower, pregUpper, bits_lower, bitsUpper)                                      \
+    uint32_t sregLower = static_cast<uint32_t>(mask);                                                                    \
+    uint32_t sregUpper = static_cast<uint32_t>(mask);                                                                    \
+    GEN_PLT_INSTR_B##bits_lower(pregLower, sregLower);                                                     \
+    GEN_PLT_INSTR_B##bitsUpper(pregUpper, sregUpper)
+
+// deal 64 elements each repeat. (b16->b32 / b32->b16 / b32->b32, depends on the larger data type.)
+#define COUNT_INIT_64(pregLower, pregUpper, bits_lower, bitsUpper)                                       \
+    uint32_t sregLower = static_cast<uint32_t>(mask);                                                                    \
+    uint32_t sregUpper = static_cast<uint32_t>(mask);                                                                    \
+    GEN_PLT_INSTR_B##bits_lower(pregLower, sregLower);                                                     \
+    GEN_PLT_INSTR_B##bitsUpper(pregUpper, sregUpper)
+
+#define BIT_INIT_UPPER(srcDtypeShort, dstDtypeShort, srcBits, dstBits, repeatSize)                   \
+    vector_bool pregLower;                                                                                  \
+    BIT_INIT_##repeatSize(preg, pregLower);                                                                \
+    vector_s##srcBits vregTmp
+
+#define COUNTER_INIT_UPPER(srcDtypeShort, dstDtypeShort, srcBits, dstBits, repeatSize)               \
+    vector_bool pregLower;                                                                                  \
+    COUNT_INIT_##repeatSize(pregLower, preg, srcBits, dstBits);                                          \
+    vector_s##srcBits vregTmp
+
+#define LV0_LOAD_UPPER(srcBits)                                                                            \
+    vsldb(vreg0, src + i * strideOffset0, strideConfig0, pregLower);                                        \
+    vintlv((vector_s##srcBits&)vreg0, vregTmp, (vector_s##srcBits&)vreg0, vregTmp)
+
+#define LV0_STORE_UPPER(dstBits)                                                                           \
+    GEN_VSSTB_INSTR_B##dstBits(vreg1, dst, i * strideOffset1, strideConfig1, preg)
+
+#define BIT_INIT_LOWER(srcDtypeShort, dstDtypeShort, srcBits, dstBits, repeatSize)                   \
+    vector_bool pregLower;                                                                                  \
+    BIT_INIT_##repeatSize(preg, pregLower);                                                                \
+    vector_s##dstBits vregTmp
+
+#define COUNTER_INIT_LOWER(srcDtypeShort, dstDtypeShort, srcBits, dstBits, repeatSize)               \
+    vector_bool pregLower;                                                                                  \
+    COUNT_INIT_##repeatSize(pregLower, preg, dstBits, srcBits);                                          \
+    vector_s##dstBits vregTmp
+
+#define LV0_LOAD_LOWER(srcBits)                                                                            \
+    vsldb(vreg0, src + i * strideOffset0, strideConfig0, preg)
+
+#define LV0_STORE_LOWER(dstBits)                                                                           \
+    vdintlv((vector_s##dstBits&)vreg1, vregTmp, (vector_s##dstBits&)vreg1, vregTmp);                      \
+    GEN_VSSTB_INSTR_B##dstBits(vreg1, dst, i * strideOffset1, strideConfig1, pregLower)
+
+#define BIT_INIT_EQUAL(srcDtypeShort, dstDtypeShort, srcBits, dstBits, repeatSize)                   \
+    vector_bool pregLower;                                                                                  \
+    BIT_INIT_##repeatSize(preg, pregLower)
+
+#define COUNTER_INIT_EQUAL(srcDtypeShort, dstDtypeShort, srcBits, dstBits, repeatSize)               \
+    vector_bool preg1;                                                                                      \
+    COUNT_INIT_##repeatSize(preg1, preg, dstBits, srcBits)
+
+#define LV0_LOAD_EQUAL(srcBits)                                                                            \
+    vsldb(vreg0, src + i * strideOffset0, strideConfig0, preg)
+
+#define LV0_STORE_EQUAL(dstBits)                                                                           \
+    GEN_VSSTB_INSTR_B##dstBits(vreg1, dst, i * strideOffset1, strideConfig1, preg)
+
+// common vf function of Cast::Level 0
+#define CAST_LV0_VF(srcTypeShort, dstTypeShort, srcBits, dstBits,                                     \
+    repeatSize, roundMode, init_func, loadFunc, castFunc, storeFunc)                                   \
+    __VEC_SCOPE__                                                                                           \
+    {                                                                                                       \
+        vector_##srcTypeShort vreg0;                                                                      \
+        vector_##dstTypeShort vreg1;                                                                      \
+        vector_bool preg;                                                                                   \
+        init_func(srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                         \
+        uint32_t strideConfig0 = ((static_cast<uint32_t>(repeatParams.srcBlkStride)) << 16);                             \
+        uint32_t strideConfig1 = ((static_cast<uint32_t>(repeatParams.dstBlkStride)) << 16);                             \
+        uint32_t strideOffset0 = static_cast<uint32_t>(repeatParams.srcRepStride) * 256 / srcBits;                      \
+        uint32_t strideOffset1 = static_cast<uint32_t>(repeatParams.dstRepStride) * 256 / dstBits;                      \
+        for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); ++i) {                                              \
+            loadFunc(srcBits);                                                                            \
+            castFunc(roundMode);                                                                          \
+            storeFunc(dstBits);                                                                           \
+        }                                                                                                   \
+    }
+
+// Cast::Level 0 - mask bit mode
+#define REGISTER_CAST_BIT(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,           \
+    repeatSize, roundStr, roundMode, init_func, loadFunc, castFunc, storeFunc)                        \
+    __aicore__ inline void CastIntrinsicsImpl##roundStr(__ubuf__ dstType* dst, __ubuf__ srcType* src,    \
+        const uint64_t mask[], uint8_t repeatTimes, const UnaryRepeatParams& repeatParams)                 \
+    {                                                                                                       \
+        __ubuf__ uint64_t* maskBuf = AscendCUtils::GetTemporaryBufferAddr<uint64_t>(TMP_UB_OFFSET, 4);      \
+        maskBuf[0] = mask[0];                                                                               \
+        maskBuf[1] = mask[1];                                                                               \
+        maskBuf[2] = 0;                                                                                     \
+        maskBuf[3] = 0;                                                                                     \
+        event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));            \
+        SetFlag<HardEvent::S_V>(eventIdSToV);                                                               \
+        WaitFlag<HardEvent::S_V>(eventIdSToV);                                                              \
+        CAST_LV0_VF(srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize, roundMode,            \
+            init_func, loadFunc, castFunc, storeFunc);                                                   \
+        AscendCUtils::FreeTemporaryBuffer<uint64_t>(maskBuf);                                               \
+    }
+
+// Cast::Level 0 - mask counter mode
+#define REGISTER_CAST_COUNTER(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,       \
+    repeatSize, roundStr, roundMode, init_func, loadFunc, castFunc, storeFunc)                        \
+    __aicore__ inline void CastIntrinsicsImpl##roundStr(__ubuf__ dstType* dst, __ubuf__ srcType* src,    \
+        const uint64_t mask, uint8_t repeatTimes, const UnaryRepeatParams& repeatParams)                    \
+    {                                                                                                       \
+        CAST_LV0_VF(srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize, roundMode,            \
+            init_func, loadFunc, castFunc, storeFunc);                                                   \
+    }
+
+// for dataType size: src < dst
+// repeatSize: the num of elements processed in each repeat depends on the larger data type.
+#define REGISTER_CAST_UPPER(castFunc, roundStr, roundMode,                                               \
+    srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize)                    \
+    REGISTER_CAST_LV2(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,               \
+        repeatSize, roundStr, roundMode, LV2_LOAD_UPPER, castFunc, LV2_STORE_UPPER);                    \
+    REGISTER_CAST_BIT(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,               \
+        repeatSize, roundStr, roundMode, BIT_INIT_UPPER, LV0_LOAD_UPPER, castFunc, LV0_STORE_UPPER);    \
+    REGISTER_CAST_COUNTER(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,           \
+        repeatSize, roundStr, roundMode, COUNTER_INIT_UPPER, LV0_LOAD_UPPER, castFunc, LV0_STORE_UPPER)
+
+// for dataType size: src > dst
+// repeatSize: the num of elements processed in each repeat depends on the larger data type.
+#define REGISTER_CAST_LOWER(castFunc, roundStr, roundMode,                                               \
+    srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize)                    \
+    REGISTER_CAST_LV2(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,               \
+        repeatSize, roundStr, roundMode, LV2_LOAD_LOWER, castFunc, LV2_STORE_LOWER);                    \
+    REGISTER_CAST_BIT(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,               \
+        repeatSize, roundStr, roundMode, BIT_INIT_LOWER, LV0_LOAD_LOWER, castFunc, LV0_STORE_LOWER);    \
+    REGISTER_CAST_COUNTER(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,           \
+        repeatSize, roundStr, roundMode, COUNTER_INIT_LOWER, LV0_LOAD_LOWER, castFunc, LV0_STORE_LOWER)
+
+// for dataType size: src == dst
+// repeatSize: the num of elements processed in each repeat depends on the larger data type.
+#define REGISTER_CAST_EQUAL(castFunc, roundStr, roundMode,                                               \
+    srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize)                    \
+    REGISTER_CAST_LV2(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,               \
+        repeatSize, roundStr, roundMode, LV2_LOAD_EQUAL, castFunc, LV2_STORE_EQUAL);                    \
+    REGISTER_CAST_BIT(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,               \
+        repeatSize, roundStr, roundMode, BIT_INIT_EQUAL, LV0_LOAD_EQUAL, castFunc, LV0_STORE_EQUAL);    \
+    REGISTER_CAST_COUNTER(srcType, dstType, srcTypeShort, dstTypeShort, srcBits, dstBits,           \
+        repeatSize, roundStr, roundMode, COUNTER_INIT_EQUAL, LV0_LOAD_EQUAL, castFunc, LV0_STORE_EQUAL)
+
+// Cast::Level 2
+#define REGISTER_CAST_LV2_NOT_SUPPORTED(roundStr, srcType, dstType)                                      \
+    __aicore__ inline void CastIntrinsicsImpl##roundStr(__ubuf__ dstType* dst, __ubuf__ srcType* src,    \
+        const uint32_t calCount)                                                                            \
+        {                                                                                                   \
+            ASCENDC_ASSERT((false), {                                                                       \
+                KERNEL_LOG(KERNEL_ERROR,                                                                    \
+                    "roundStr from srcType to dstType not supported on current device");                    \
+            });                                                                                             \
+        }
+
+// Cast::Level 0 - mask counter mode
+#define REGISTER_CAST_COUNTER_NOT_SUPPORTED(roundStr, srcType, dstType)                                  \
+    __aicore__ inline void CastIntrinsicsImpl##roundStr(__ubuf__ dstType* dst, __ubuf__ srcType* src,    \
+        const uint64_t mask, uint8_t repeatTimes, const UnaryRepeatParams& repeatParams)                    \
+        {                                                                                                   \
+            ASCENDC_ASSERT((false), {                                                                       \
+                KERNEL_LOG(KERNEL_ERROR,                                                                    \
+                    "roundStr from srcType to dstType not supported on current device");                    \
+            });                                                                                             \
+        }
+
+// Cast::Level 0 - mask bit mode
+#define REGISTER_CAST_BIT_NOT_SUPPORTED(roundStr, srcType, dstType)                                      \
+    __aicore__ inline void CastIntrinsicsImpl##roundStr(__ubuf__ dstType* dst, __ubuf__ srcType* src,    \
+        const uint64_t mask[], uint8_t repeatTimes, const UnaryRepeatParams& repeatParams)                 \
+        {                                                                                                   \
+            ASCENDC_ASSERT((false), {                                                                       \
+                KERNEL_LOG(KERNEL_ERROR,                                                                    \
+                    "roundStr from srcType to dstType not supported on current device");                    \
+            });                                                                                             \
+        }
+
+#define REGISTER_CAST_NOT_SUPPORTED(roundStr, srcType, dstType)                                          \
+    REGISTER_CAST_LV2_NOT_SUPPORTED(roundStr, srcType, dstType);                                         \
+    REGISTER_CAST_COUNTER_NOT_SUPPORTED(roundStr, srcType, dstType);                                     \
+    REGISTER_CAST_BIT_NOT_SUPPORTED(roundStr, srcType, dstType)
+
+#define REGISTER_CAST_ROUND_MODE_NOT_SUPPORTED(srcType, dstType)                                          \
+    REGISTER_CAST_NOT_SUPPORTED(CastRint, srcType, dstType);                                              \
+    REGISTER_CAST_NOT_SUPPORTED(CastRound, srcType, dstType);                                             \
+    REGISTER_CAST_NOT_SUPPORTED(CastFloor, srcType, dstType);                                             \
+    REGISTER_CAST_NOT_SUPPORTED(CastCeil, srcType, dstType);                                              \
+    REGISTER_CAST_NOT_SUPPORTED(CastTrunc, srcType, dstType);                                             \
+    REGISTER_CAST_NOT_SUPPORTED(CastOdd, srcType, dstType)
+
+#define REGISTER_CAST_NONE_MODE_NOT_SUPPORTED(srcType, dstType)                                           \
+    REGISTER_CAST_NOT_SUPPORTED(CastNone, srcType, dstType)
+
+#define REGISTER_CAST_ODD_MODE_NOT_SUPPORTED(srcType, dstType)                                            \
+    REGISTER_CAST_NOT_SUPPORTED(CastOdd, srcType, dstType)
+
+// support CAST_RINT, CAST_FLOOR, CAST_CEIL, CAST_ROUND, CAST_TRUNC, CAST_NONE
+#define REGISTER_CAST_ROUND_NONE(size_mode, castFunc, srcType, dstType,                                  \
+    srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize)                                        \
+    REGISTER_CAST_##size_mode(castFunc, CastRound, ROUND_A, srcType, dstType,                            \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastRint, ROUND_R, srcType, dstType,                             \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastFloor, ROUND_F, srcType, dstType,                            \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastTrunc, ROUND_Z, srcType, dstType,                            \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastCeil, ROUND_C, srcType, dstType,                             \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastNone, ROUND_R, srcType, dstType,                             \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_ODD_MODE_NOT_SUPPORTED(srcType, dstType)
+
+// support CAST_RINT, CAST_FLOOR, CAST_CEIL, CAST_ROUND, CAST_TRUNC, CAST_NONE, CAST_ODD
+#define REGISTER_CAST_ALL(size_mode, castFunc, srcType, dstType,                                         \
+    srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize)                                        \
+    REGISTER_CAST_##size_mode(castFunc, CastCeil, ROUND_C, srcType, dstType,                             \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastRound, ROUND_A, srcType, dstType,                            \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastOdd, ROUND_O, srcType, dstType,                              \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastFloor, ROUND_F, srcType, dstType,                            \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastRint, ROUND_R, srcType, dstType,                             \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastTrunc, ROUND_Z, srcType, dstType,                            \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastNone, ROUND_R, srcType, dstType,                             \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize)                                    \
+
+// support CAST_RINT, CAST_FLOOR, CAST_CEIL, CAST_ROUND, CAST_TRUNC
+// not support CAST_NONE
+#define REGISTER_CAST_ONLY_ROUND(size_mode, castFunc, srcType, dstType,                                  \
+    srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize)                                        \
+    REGISTER_CAST_##size_mode(castFunc, CastRint, ROUND_R, srcType, dstType,                             \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastRound, ROUND_A, srcType, dstType,                            \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastFloor, ROUND_F, srcType, dstType,                            \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastCeil, ROUND_C, srcType, dstType,                             \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_##size_mode(castFunc, CastTrunc, ROUND_Z, srcType, dstType,                            \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize);                                   \
+    REGISTER_CAST_NONE_MODE_NOT_SUPPORTED(srcType, dstType);                                              \
+    REGISTER_CAST_ODD_MODE_NOT_SUPPORTED(srcType, dstType)
+
+// support CAST_NONE
+// not support CAST_RINT, CAST_FLOOR, CAST_CEIL, CAST_ROUND, CAST_TRUNC
+#define REGISTER_CAST_ONLY_NONE(size_mode, castFunc, srcType, dstType,                                   \
+    srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize)                                        \
+    REGISTER_CAST_ROUND_MODE_NOT_SUPPORTED(srcType, dstType);                                             \
+    REGISTER_CAST_##size_mode(castFunc, CastNone, ROUND_R, srcType, dstType,                             \
+        srcTypeShort, dstTypeShort, srcBits, dstBits, repeatSize)
+
+REGISTER_CAST_ONLY_NONE(UPPER, VCVT_U8_TO_F16, uint8_t, half, u8, f16, 8, 16, 128);
+REGISTER_CAST_ONLY_NONE(UPPER, VCVT_S8_TO_F16, int8_t, half, s8, f16, 8, 16, 128);
+REGISTER_CAST_ONLY_NONE(UPPER, VCVT_F16_TO_F32, half, float, f16, f32, 16, 32, 64);
+REGISTER_CAST_ONLY_ROUND(UPPER, VCVT_F16_TO_S32, half, int32_t, f16, s32, 16, 32, 64);
+REGISTER_CAST_ONLY_NONE(UPPER, VCVT_S16_TO_F32, int16_t, float, s16, f32, 16, 32, 64);
+
+REGISTER_CAST_ROUND_NONE(LOWER, VCVT_F16_TO_U8, half, uint8_t, f16, u8, 16, 8, 128);
+REGISTER_CAST_ROUND_NONE(LOWER, VCVT_F16_TO_S8, half, int8_t, f16, s8, 16, 8, 128);
+REGISTER_CAST_ALL(LOWER, VCVT_F32_TO_F16, float, half, f32, f16, 32, 16, 64);
+REGISTER_CAST_ONLY_ROUND(LOWER, VCVT_F32_TO_S16, float, int16_t, f32, s16, 32, 16, 64);
+REGISTER_CAST_ONLY_ROUND(LOWER, VCVT_S32_TO_F16, int32_t, half, s32, f16, 32, 16, 64);
+REGISTER_CAST_ONLY_NONE(LOWER, VCVT_S32_TO_S16, int32_t, int16_t, s32, s16, 32, 16, 64);
+
+REGISTER_CAST_ONLY_ROUND(EQUAL, VCVT_F16_TO_S16, half, int16_t, f16, s16, 16, 16, 128);
+REGISTER_CAST_ROUND_NONE(EQUAL, VCVT_S16_TO_F16, int16_t, half, s16, f16, 16, 16, 128);
+REGISTER_CAST_ONLY_ROUND(EQUAL, VCVT_F32_TO_F32, float, float, f32, f32, 32, 32, 64);
+REGISTER_CAST_ONLY_ROUND(EQUAL, VCVT_F32_TO_S32, float, int32_t, f32, s32, 32, 32, 64);
+REGISTER_CAST_ROUND_NONE(EQUAL, VCVT_S32_TO_F32, int32_t, float, s32, f32, 32, 32, 64);
+
+// Cast::Level 2
+template <typename U, typename T>
+__aicore__ inline void CastImpl(__ubuf__ U* dst, __ubuf__ T* src, const RoundMode& roundMode,
+    const uint32_t calCount)
+{
+    switch (roundMode) {
+        case RoundMode::CAST_RINT:
+            CastIntrinsicsImplCastRint(dst, src, calCount);
+            break;
+        case RoundMode::CAST_FLOOR:
+            CastIntrinsicsImplCastFloor(dst, src, calCount);
+            break;
+        case RoundMode::CAST_CEIL:
+            CastIntrinsicsImplCastCeil(dst, src, calCount);
+            break;
+        case RoundMode::CAST_ROUND:
+            CastIntrinsicsImplCastRound(dst, src, calCount);
+            break;
+        case RoundMode::CAST_TRUNC:
+            CastIntrinsicsImplCastTrunc(dst, src, calCount);
+            break;
+        case RoundMode::CAST_ODD:
+            CastIntrinsicsImplCastOdd(dst, src, calCount);
+            break;
+        case RoundMode::CAST_NONE:
+            CastIntrinsicsImplCastNone(dst, src, calCount);
+            break;
+        default:
+            ASCENDC_ASSERT(
+                (false), { KERNEL_LOG(KERNEL_ERROR, "illegal input cast mode %d", static_cast<int32_t>(roundMode)); });
+            break;
+    }
+}
+
+// Cast::Level 0 - mask bit mode
+template <typename U, typename T, bool isSetMask = true>
+__aicore__ inline void CastImpl(__ubuf__ U* dst, __ubuf__ T* src, const RoundMode& roundMode,
+    const uint64_t mask[], uint8_t repeatTimes, const UnaryRepeatParams& repeatParams)
+{
+    switch (roundMode) {
+        case RoundMode::CAST_NONE:
+            CastIntrinsicsImplCastNone(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_ROUND:
+            CastIntrinsicsImplCastRound(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_RINT:
+            CastIntrinsicsImplCastRint(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_FLOOR:
+            CastIntrinsicsImplCastFloor(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_TRUNC:
+            CastIntrinsicsImplCastTrunc(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_ODD:
+            CastIntrinsicsImplCastOdd(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_CEIL:
+            CastIntrinsicsImplCastCeil(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        default:
+            ASCENDC_ASSERT(
+                (false), { KERNEL_LOG(KERNEL_ERROR, "illegal input cast mode %d", static_cast<int32_t>(roundMode)); });
+            break;
+    }
+}
+
+// Cast::Level 0 - mask count mode
+template <typename U, typename T, bool isSetMask = true>
+__aicore__ inline void CastImpl(__ubuf__ U* dst, __ubuf__ T* src, const RoundMode& roundMode,
+    const uint64_t mask, uint8_t repeatTimes, const UnaryRepeatParams& repeatParams)
+{
+    switch (roundMode) {
+        case RoundMode::CAST_RINT:
+            CastIntrinsicsImplCastRint(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_FLOOR:
+            CastIntrinsicsImplCastFloor(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_CEIL:
+            CastIntrinsicsImplCastCeil(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_ROUND:
+            CastIntrinsicsImplCastRound(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_TRUNC:
+            CastIntrinsicsImplCastTrunc(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_ODD:
+            CastIntrinsicsImplCastOdd(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        case RoundMode::CAST_NONE:
+            CastIntrinsicsImplCastNone(dst, src, mask, repeatTimes, repeatParams);
+            break;
+        default:
+            ASCENDC_ASSERT((false),
+                { KERNEL_LOG(KERNEL_ERROR, "illegal input cast mode %d", static_cast<int32_t>(roundMode)); });
+            break;
+    }
+}
+
+template <typename U, typename T, bool isVecDeq, bool halfBlock>
+__aicore__ inline void CastDeqImpl(__ubuf__ U* dst, __ubuf__ T* src,
+    const uint32_t calCount)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "CastDeq is not supported on current device"); });
+}
+
+template <typename U, typename T, bool isSetMask = true, bool isVecDeq, bool halfBlock>
+__aicore__ inline void CastDeqImpl(__ubuf__ U* dst, __ubuf__ T* src,
+    const uint64_t mask[], uint8_t repeatTimes, const UnaryRepeatParams& repeatParams)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "CastDeq is not supported on current device"); });
+}
+
+template <typename U, typename T, bool isSetMask = true, bool isVecDeq, bool halfBlock>
+__aicore__ inline void CastDeqImpl(__ubuf__ U* dst, __ubuf__ T* src,
+    const int32_t mask, uint8_t repeatTimes, const UnaryRepeatParams& repeatParams)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "CastDeq is not supported on current device"); });
+}
+
+// AddReluCast::Level 0 - mask count mode
+template <typename DST_TYPE, typename SRC_TYPE, bool isSetMask = true>
+__aicore__ inline void AddReluCastImpl(__ubuf__ DST_TYPE* dst, __ubuf__ SRC_TYPE* src0, __ubuf__ SRC_TYPE* src1,
+    const uint64_t mask, uint8_t repeatTimes, const BinaryRepeatParams& repeatParams)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "AddReluCast is not supported on current device"); });
+}
+
+// AddReluCast::Level 0 - mask bit mode
+template <typename DST_TYPE, typename SRC_TYPE, bool isSetMask = true>
+__aicore__ inline void AddReluCastImpl(__ubuf__ DST_TYPE* dst, __ubuf__ SRC_TYPE* src0, __ubuf__ SRC_TYPE* src1,
+    const uint64_t mask[], uint8_t repeatTimes, const BinaryRepeatParams& repeatParams)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "AddReluCast is not supported on current device"); });
+}
+
+// AddReluCast::Level 2
+template <typename DST_TYPE, typename SRC_TYPE>
+__aicore__ inline void AddReluCastImpl(__ubuf__ DST_TYPE* dst, __ubuf__ SRC_TYPE* src0, __ubuf__ SRC_TYPE* src1,
+    const uint32_t calCount)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "AddReluCast is not supported on current device"); });
+}
+
+// SubReluCast::Level 0 - mask count mode
+template <typename DST_TYPE, typename SRC_TYPE, bool isSetMask = true>
+__aicore__ inline void SubReluCastImpl(__ubuf__ DST_TYPE* dst, __ubuf__ SRC_TYPE* src0, __ubuf__ SRC_TYPE* src1,
+    const uint64_t mask, uint8_t repeatTimes, const BinaryRepeatParams& repeatParams)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "SubReluCast is not supported on current device"); });
+}
+
+// SubReluCast::Level 0 - mask bit mode
+template <typename DST_TYPE, typename SRC_TYPE, bool isSetMask = true>
+__aicore__ inline void SubReluCastImpl(__ubuf__ DST_TYPE* dst, __ubuf__ SRC_TYPE* src0, __ubuf__ SRC_TYPE* src1,
+    const uint64_t mask[], uint8_t repeatTimes, const BinaryRepeatParams& repeatParams)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "SubReluCast is not supported on current device"); });
+}
+
+// SubReluCast::Level 2
+template <typename DST_TYPE, typename SRC_TYPE>
+__aicore__ inline void SubReluCastImpl(__ubuf__ DST_TYPE* dst, __ubuf__ SRC_TYPE* src0, __ubuf__ SRC_TYPE* src1,
+    const uint32_t calCount)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "SubReluCast is not supported on current device"); });
+}
+
+__aicore__ inline void SetDeqScaleImpl(float scale, int16_t offset, bool signMode)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "SetDeqScale is not supported on current device"); });
+}
+
+template <typename T>
+__aicore__ inline void SetDeqScaleImpl(const LocalTensor<T>& vdeqTensor, const VdeqInfo& vdeqInfo)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "SetDeqScale is not supported on current device"); });
+}
+
+template<typename T>
+__aicore__ inline void SetDeqScaleImpl(T config)
+{
+    ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "SetDeqScale is not supported on current device"); });
+}
+} // namespace AscendC
+#endif // ASCENDC_MODULE_OPERATOR_VEC_VCONV_IMPL_H

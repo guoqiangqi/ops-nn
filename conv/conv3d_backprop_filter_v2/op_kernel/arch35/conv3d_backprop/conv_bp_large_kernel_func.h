@@ -365,19 +365,12 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
     } else {
         l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
     }
-    ClearBaseMNL0C<Intf>(self, l0c);
 
+    ClearBaseMNL0C<Intf>(self, l0c);
     CalcParamsL12L0a<Intf>(self);
-    //todo: baseUseM_=1会走到特殊的处理分支，使用Gemv实现mmad,当前按照m0进行对其，走通用分支使用GEMM，后续需要评估特殊分支是否有性能收益决定特殊分支是否有必要存在；
-    uint32_t baseUseMBak = self->ctx.baseUseM_;
-    if (self->ctx.baseUseM_ == 1) {
-        self->ctx.baseUseM_ = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-        self->ctx.mmad_.m = self->ctx.baseUseM_;
-        CalcParamsL12L0a<Intf>(self);
-    }
+
     LocalTensor<typename Intf::SrcT> l0a;
     LocalTensor<typename Intf::SrcT> l0b;
-
     constexpr uint32_t l0aPingPongAddr = TOTAL_L0A_SIZE / 2 / sizeof(typename Intf::SrcT);
     constexpr uint32_t l0bPingPongAddr = TOTAL_L0B_SIZE / 2 / sizeof(typename Intf::SrcT);
 
@@ -412,10 +405,8 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
             uint64_t out2A1SrcAddrStart = out2L1Params.out2A1SrcAddr;
             uint64_t out2B1SrcAddrStart = out2L1Params.out2B1SrcAddr;
 
-            int32_t woIterateTimes = 1;
-            calculateWoIterTimes(self, woIterateTimes, splitWo);
-            for (int32_t splitWoIdx = 0; splitWoIdx < woIterateTimes; splitWoIdx++) {
-                updateSingleShapeWoI(self, out2L1Params, woIterateTimes, splitWoIdx, splitWo);
+            for (int32_t splitWoIdx = 0; splitWoIdx < self->ctx.woIterateTimes_; splitWoIdx++) {
+                updateSingleShapeWoI(self, out2L1Params, self->ctx.woIterateTimes_, splitWoIdx, splitWo);
                 if (self->ctx.isSplitWo_) {
                     updateParasForSplitW(
                         self, out2L1Params, splitWoIdx * splitWo, out2A1SrcAddrStart, out2B1SrcAddrStart);
@@ -547,8 +538,8 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
         out2L1Params.out2A1SrcAddr = out2A1BatchDoutSrcAddrStart;
         out2L1Params.out2B1SrcAddr = out2B1BatchDoutSrcAddrStart;
     }
+
     self->ctx.dstL0cOffset_ = dstL0cOffsetBase;
-    self->ctx.baseUseM_ = baseUseMBak;
     if (self->ctx.l0cPingPongFlag_) {
         self->ctx.l0cPing_.EnQue(l0c);
     } else {

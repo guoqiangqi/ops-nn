@@ -199,7 +199,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     self->ctx.enableStepNIncludeDkNocinhwk_ = false;
     self->ctx.enableStepNTail_ = false;
-    self->ctx.isSplitWo_ = false;
+    self->ctx.isSplitWo_ = (self->ctx.tiling_->splitWo == self->ctx.tiling_->wo) ? 0 : 1;
     self->ctx.bL1cin1CopyLen = 0;
     self->ctx.singleShapeDk_ = 0;
     self->ctx.curSingleCoreDk_ = 0;
@@ -246,6 +246,7 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.hoStartIdx_ = 0;
     self->ctx.hiStartIdx_ = 0;
     self->ctx.dkStartIdx_ = 0;
+    self->ctx.woIterateTimes_ = (self->ctx.tiling_->splitWo != 0) ? Ceil(self->ctx.tiling_->wo, self->ctx.tiling_->splitWo) : 1;
     InitParamsPart2<Intf>(self);
     InitLoadToB2Params<Intf>(self);
     InitLoadToA2Params<Intf>(self);
@@ -310,29 +311,19 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
     uint64_t batchDoutEndIdx = self->ctx.batchDoutStartIdx_ + self->ctx.singleShapeBatch_;
     bool isFirstMmad = true;
 
-    //todo: baseUseM_=1会走到特殊的处理分支，使用Gemv实现mmad,当前按照m0进行对其，走通用分支使用GEMM，后续需要评估特殊分支是否有性能收益决定特殊分支是否有必要存在；
-    uint32_t baseUseMBak = self->ctx.baseUseM_;
-    if (self->ctx.baseUseM_ == 1) {
-        self->ctx.baseUseM_ = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-        self->ctx.mmad_.m = self->ctx.baseUseM_;
-        CalcParamsL12L0a<Intf>(self);
-    }
-
     for (uint64_t batchDoutIdx = self->ctx.batchDoutStartIdx_; batchDoutIdx < batchDoutEndIdx; batchDoutIdx++) {
         bool skipCurrentDinCompute = false; // dinIdx小于padFront或大于din+padFront则跳过本轮计算
         UpdateSrcAddrBaseOnBatchDoutIdx<Intf>(self, batchDoutIdx, out2L1Params, skipCurrentDinCompute);
         if (skipCurrentDinCompute) {
             continue;
         }
+
         const int32_t splitWo = self->ctx.tiling_->splitWo;
         uint64_t out2A1SrcAddrStart = out2L1Params.out2A1SrcAddr;
         uint64_t out2B1SrcAddrStart = out2L1Params.out2B1SrcAddr;
 
-        int32_t woIterateTimes = 1;
-        calculateWoIterTimes(self, woIterateTimes, splitWo);
-
-        for (int32_t splitWoIdx = 0; splitWoIdx < woIterateTimes; splitWoIdx++) {
-            updateSingleShapeWoI(self, out2L1Params, woIterateTimes, splitWoIdx, splitWo);
+        for (int32_t splitWoIdx = 0; splitWoIdx < self->ctx.woIterateTimes_; splitWoIdx++) {
+            updateSingleShapeWoI(self, out2L1Params, self->ctx.woIterateTimes_, splitWoIdx, splitWo);
             if (self->ctx.isSplitWo_) {
                 updateParasForSplitW(self, out2L1Params, splitWoIdx * splitWo, out2A1SrcAddrStart, out2B1SrcAddrStart);
             }
@@ -458,7 +449,6 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
     if (isFirstMmad == true) {
         ClearBaseMNL0C<Intf>(self, l0c);
     }
-    self->ctx.baseUseM_ = baseUseMBak;
     if (self->ctx.l0cPingPongFlag_) {
         self->ctx.l0cPing_.EnQue(l0c);
     } else {
@@ -471,16 +461,21 @@ struct Compute {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
     static __aicore__ inline void call(Intf* self, Out2L1ScalarParams& out2L1Params)
     {
-        self->ctx.baseUseM_ =
-            (self->ctx.curML0Idx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+        self->ctx.baseUseM_ = (self->ctx.curML0Idx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+        // baseUseM_=1会走到特殊的处理分支，使用Gemv实现mmad, 当前按照m0进行对其，走通用分支使用GEMM，后续需要评估特殊分支是否有性能收益决定特殊分支是否有必要存在
+        uint32_t baseUseMBak = self->ctx.baseUseM_;
+        if (self->ctx.baseUseM_ == 1) {
+            self->ctx.baseUseM_ = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
+        }
         // 由于N循环可能包含cinhkwk循环和dk循环，因此，self->ctx.baseUseN_的判断条件需改变
-        self->ctx.baseUseN_ =
-            ((self->ctx.curNL0Idx_ + 1) % self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
+        self->ctx.baseUseN_ = ((self->ctx.curNL0Idx_ + 1) % self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
+
         if (!self->ctx.tiling_->isSplitKernelHW) {
             ComputeNormal<Intf>(self, out2L1Params);
         } else {
             ComputeSplitKernelHW<Intf>(self, out2L1Params);
         }
+        self->ctx.baseUseM_ = baseUseMBak;
     }
 };
 
@@ -638,7 +633,6 @@ struct UpdateMNIdx {
             self->ctx.kIter_ > self->ctx.tiling_->stepKa * self->ctx.tiling_->al1Pbuffer;
         bool kIterCeilStepKbGreaterBl1Pbuffer =
             self->ctx.kIter_ > self->ctx.tiling_->stepKb * self->ctx.tiling_->bl1Pbuffer;
-        self->ctx.isSplitWo_ = (self->ctx.tiling_->splitWo == self->ctx.tiling_->wo) ? 0 : 1;
         // 当singleShapeBatch大于1时，batchDout循环内移动，L1不驻留数据;当启动splitWo时,L1不能驻留数据
         out2L1Params.isLoad2L1A = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1
                                     || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
