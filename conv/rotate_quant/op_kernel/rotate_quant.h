@@ -62,6 +62,7 @@ private:
     __aicore__ inline void AicProcess();
     __aicore__ inline void CubeProcessRows(int32_t mStart, int32_t mSize);
     __aicore__ inline void AivProcess();
+    __aicore__ inline void AllocateLocalBuffers();
     __aicore__ inline void ComputeVector(uint32_t ubRows, uint32_t ubNums, uint32_t srcShape1[DIMENSION_2], uint32_t dstShape1[DIMENSION_2]);
     __aicore__ inline void CopyOutVector(uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale);
     __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& src_local, uint32_t count);
@@ -129,6 +130,32 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ParseTilingData(const Ro
 }
 
 template <typename xDtype, typename yDtype, typename MT>
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AllocateLocalBuffers()
+{
+    pipe_->InitBuffer(bufQueue, ubSize_ - UB_RESERVED_SIZE);
+    LocalTensor<uint8_t> tmp = bufQueue.Get<uint8_t>();
+    uint32_t offsetBytes = 0;
+    uint32_t singleLoopEleAlign = CeilAlign(singleLoopEle, ALIGN_FACTOR_32);
+    uint32_t rowLenAlign = CeilAlign(nN_, ALIGN_FACTOR_32);
+    inLocal = tmp.ReinterpretCast<xDtype>();
+    offsetBytes += singleLoopEleAlign * sizeof(xDtype);
+    castTmp = tmp[offsetBytes].ReinterpretCast<float>();
+    offsetBytes += singleLoopEleAlign * sizeof(float);
+    absTmp = tmp[offsetBytes].ReinterpretCast<float>();
+    offsetBytes += singleLoopEleAlign * sizeof(float);
+    outLocal = tmp[offsetBytes].ReinterpretCast<yDtype>();
+    offsetBytes += singleLoopEleAlign * sizeof(yDtype);
+    scaleLocal = tmp[offsetBytes].ReinterpretCast<float>();
+    offsetBytes += SCALE_BUFFER_SIZE * sizeof(float);
+    scaleTmp = tmp[offsetBytes].ReinterpretCast<float>();
+    offsetBytes += SCALE_BUFFER_SIZE * sizeof(float);
+    quantScaleTmp = tmp[offsetBytes].ReinterpretCast<float>();
+    offsetBytes += SCALE_BUFFER_SIZE * sizeof(float);
+    constScale = tmp[offsetBytes].ReinterpretCast<float>();
+    offsetBytes += CONST_SCALE_ELEMENTS * sizeof(float);
+    constInvScale = tmp[offsetBytes].ReinterpretCast<float>();
+}
+
 __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams &params)
 {
     ParseTilingData(params.tilingData);
@@ -166,28 +193,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams &p
         loopM_ = CeilDiv(totalRows, singleLoopRows);
         workspaceGm_.SetGlobalBuffer((__gm__ xDtype*)(params.workspace) + static_cast<int64_t>(startRow) * nN_);
         scaleGm_.SetGlobalBuffer((__gm__ float*)(params.scale) + startRow);
-        pipe_->InitBuffer(bufQueue, ubSize_ - UB_RESERVED_SIZE);
-        LocalTensor<uint8_t> tmp = bufQueue.Get<uint8_t>();
-        uint32_t offsetBytes = 0;
-        uint32_t singleLoopEleAlign = CeilAlign(singleLoopEle, ALIGN_FACTOR_32);
-        uint32_t rowLenAlign = CeilAlign(nN_, ALIGN_FACTOR_32);
-        inLocal = tmp.ReinterpretCast<xDtype>();
-        offsetBytes += singleLoopEleAlign * sizeof(xDtype);
-        castTmp = tmp[offsetBytes].ReinterpretCast<float>();
-        offsetBytes += singleLoopEleAlign * sizeof(float);
-        absTmp = tmp[offsetBytes].ReinterpretCast<float>();
-        offsetBytes += singleLoopEleAlign * sizeof(float);
-        outLocal = tmp[offsetBytes].ReinterpretCast<yDtype>();
-        offsetBytes += singleLoopEleAlign * sizeof(yDtype);
-        scaleLocal = tmp[offsetBytes].ReinterpretCast<float>();
-        offsetBytes += SCALE_BUFFER_SIZE * sizeof(float);
-        scaleTmp = tmp[offsetBytes].ReinterpretCast<float>();
-        offsetBytes += SCALE_BUFFER_SIZE * sizeof(float);
-        quantScaleTmp = tmp[offsetBytes].ReinterpretCast<float>();
-        offsetBytes += SCALE_BUFFER_SIZE * sizeof(float);
-        constScale = tmp[offsetBytes].ReinterpretCast<float>();
-        offsetBytes += CONST_SCALE_ELEMENTS * sizeof(float);
-        constInvScale = tmp[offsetBytes].ReinterpretCast<float>();
+        AllocateLocalBuffers();
         if constexpr (IsSameType<yDtype, int4b_t>::value) {
             yGm_.SetGlobalBuffer((__gm__ yDtype*)(params.y) + (static_cast<int64_t>(startRow) * nN_ >> 1));
             Duplicate<float>(constScale, DYNAMIC_QUANT_INT4_SYM_SCALE, CONST_SCALE_ELEMENTS);
