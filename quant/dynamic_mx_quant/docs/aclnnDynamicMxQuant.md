@@ -71,8 +71,8 @@ aclnnStatus aclnnDynamicMxQuantGetWorkspaceSize(
   int64_t          dstType,
   int64_t          blocksize,
   int64_t          scaleAlg,
-  aclTensor       *yOut,
-  aclTensor       *mxscaleOut,
+  const aclTensor *yOut,
+  const aclTensor *mxscaleOut,
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
