@@ -9,20 +9,9 @@
 #include <bitset>
 #include <cmath>
 
+#include "aclnn_logsum.h"
 #include "reduce_logsum.h"
-
-// 基础算子 API
-// #include "../../../reduce_sum/op_host/op_api/reduce_sum.h"
-// #include "../../../log/op_host/op_api/log.h"
-#include "math/add/op_api/add.h"
-#include "math/sub/op_api/sub.h"
-#include "conversion/squeeze/op_host/op_api/squeeze.h"
-#include "math/reduce_max/op_api/reduce_max.h"
-#include "conversion/masked_fill/op_api/masked_fill.h"
-#include "math/abs/op_api/abs.h"
-#include "math/equal/op_api/equal.h"
 #include "aclnn_kernels/cast.h"
-#include "conversion/fill/op_api/fill.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -34,10 +23,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
-#include "opdev/op_errno.h"
-#include "op_api/aclnn_check.h"
-#include "aclnn_logsum.h"
-#include "op_api/level2_base_caculation.h"
+#include "opdev/platform.h"
 
 using namespace op;
 
