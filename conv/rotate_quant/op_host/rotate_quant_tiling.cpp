@@ -19,8 +19,8 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "error_util.h"
-#include "kernel_operator.h"
 
+using namespace Ops::NN::OpTiling;
 namespace optiling {
 
 constexpr uint8_t INDEX_ZERO = 0;
@@ -252,16 +252,16 @@ void RotateQuantTilingClass::CaclVecTilingData()
     maxHandleRowsPerUb_ = std::min(maxHandleRowsPerUb_, static_cast<uint32_t>(M_));
 
     // 根据Vector一次计算的最小行数，算出Cube和Vector每次执行的行数，以及每个核执行次数
-    loopM_ = (maxHandleRowsPerUb_ == 0) ? 0 : ops::CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb_);
-    uint32_t loopPerHeadCore = ops::CeilDiv<uint32_t>(loopM_, aivCoreNum);
+    loopM_ = (maxHandleRowsPerUb_ == 0) ? 0 : Ops::Base::CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb_);
+    uint32_t loopPerHeadCore = Ops::Base::CeilDiv<uint32_t>(loopM_, aivCoreNum);
     rowPerHeadCore_ = loopPerHeadCore * maxHandleRowsPerUb_;
-    uint32_t usedCoreNum = ops::CeilDiv<uint32_t>(loopM_, loopPerHeadCore);
+    uint32_t usedCoreNum = Ops::Base::CeilDiv<uint32_t>(loopM_, loopPerHeadCore);
     headCoreNum_ = usedCoreNum - 1;
-    usedAicCoreNum_ = ops::CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
+    usedAicCoreNum_ = Ops::Base::CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
     usedAivCoreNum_ = usedAicCoreNum_ * VEC_NUM_PER_CUBE;
     rowPerCubeHeadCore_ = rowPerHeadCore_ * VEC_NUM_PER_CUBE;
     rowPerCubeTailCore_ = M_ - (usedAicCoreNum_ - 1) * rowPerCubeHeadCore_;
-    rowPerVectorTailCore_ = ops::CeilDiv<uint32_t>(rowPerCubeTailCore_, VEC_NUM_PER_CUBE);
+    rowPerVectorTailCore_ = Ops::Base::CeilDiv<uint32_t>(rowPerCubeTailCore_, VEC_NUM_PER_CUBE);
     rowPerVectorLastCore_ = rowPerCubeTailCore_ - rowPerVectorTailCore_;
     // 计算尾核尾块的行数，由于两个vector可能不一致，需要算出前一个vector核的实际偏移
     uint32_t tailMod = rowPerVectorTailCore_ % maxHandleRowsPerUb_;
