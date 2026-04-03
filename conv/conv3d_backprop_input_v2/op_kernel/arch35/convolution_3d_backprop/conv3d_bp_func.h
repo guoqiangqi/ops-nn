@@ -279,6 +279,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.isFreeB1_ = false;
     self->ctx.isLastDk_ = true;
     self->ctx.needComputeFlag_ = true;
+    self->ctx.isOutputPaddingD_ = false;
 }
 
 template <class Intf>
@@ -535,6 +536,14 @@ static __aicore__ inline void Compute(Intf *self)
         return;
     }
 
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+    // output_padding_d 位置无需 Mmad，由 GetTensorC 负责写 bias，此处跳过矩阵计算
+    if (self->ctx.isOutputPaddingD_) {
+        FreeFullLoadL1Tensor<Intf>(self);
+        return;
+    }
+#endif
+
     LocalTensor<typename Intf::SrcAT> l0a;
     LocalTensor<typename Intf::SrcBT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
@@ -595,6 +604,7 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
         return;
     }
 
+    self->ctx.isOutputPaddingD_ = false;
     bool isKNeedCompute = false;
     for (uint64_t curKdIdx = self->ctx.curDkIdx_; curKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curKdIdx++) {
         // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
@@ -606,6 +616,15 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
         isKNeedCompute = true;
         break;
     }
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+    // output_padding_d 位置：所有 Dk 均无效，但当前 Di 落在 output_padding 区域
+    // 此时需跳过 Mmad，但仍需写 bias 到输出
+    if (!isKNeedCompute && self->ctx.tiling_->outputPaddingD > 0 &&
+        self->ctx.curDinIdx_ >= self->ctx.tiling_->di - self->ctx.tiling_->outputPaddingD) {
+        self->ctx.isOutputPaddingD_ = true;
+        isKNeedCompute = true; // 保留 needComputeFlag_=true，让 Compute() 继续执行
+    }
+#endif
     self->ctx.needComputeFlag_ = isKNeedCompute;
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         UpdateHkComputeStatus<Intf>(self);
@@ -1032,6 +1051,15 @@ struct GetTensorC {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
+#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+        if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (self->ctx.isOutputPaddingD_ && self->ctx.tiling_->isBiasFullLoad) {
+                Convolution3DBackpropFunc::WriteBiasForOutputPaddingD<Intf>(self, output);
+                self->ctx.isOutputPaddingD_ = false;
+                return;
+            }
+        }
+#endif
         LoadL0c2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
     }
 };

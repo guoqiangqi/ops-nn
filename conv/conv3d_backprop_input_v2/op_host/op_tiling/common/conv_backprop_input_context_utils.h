@@ -91,6 +91,7 @@ struct Conv3dBpInputV2RunInfo {
     int32_t initOutputFlag = 0;
     uint8_t enRelu = 0;
     uint8_t quantMode = 0;
+    int32_t output_padding_d = 0;
 
     ge::Format outBackpropFormat = ge::FORMAT_NCDHW;
     ge::Format filterFormat = ge::FORMAT_NCDHW;
