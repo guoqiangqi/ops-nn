@@ -116,9 +116,9 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
 uint64_t RmsNormDynamicMxQuantFullLoadTiling::GetTilingKey() const
 {
     if (IsOptimizeCondition()) {
-        return TILING_KEY_FULL_LOAD_OPTIMIZE;
+        return 1000;//TILING_KEY_FULL_LOAD_OPTIMIZE;
     }
-    return TILINGKEY_FULL_LOAD_GENERAL;
+    return 10000;//TILINGKEY_FULL_LOAD_GENERAL;
 }
 
 ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::PostTiling()

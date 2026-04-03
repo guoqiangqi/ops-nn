@@ -224,7 +224,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
 
 uint64_t RmsNormDynamicMxQuantRecomputeTiling::GetTilingKey() const
 {
-    return TILINGKEY_RECOMPUTE;
+    return 20000;//TILINGKEY_RECOMPUTE;
 }
 
 ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::PostTiling()

@@ -90,6 +90,10 @@ const std::set<ge::DataType> MXSCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
 const std::set<ge::DataType> RSTD_SUPPORT_DTYPE_SET = {ge::DT_FLOAT};
 
 // ============== TilingData Definitions ==============
+BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantTilingData)
+TILING_DATA_FIELD_DEF(uint32_t, reverse);
+END_TILING_DATA_DEF;
+
 BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantRecomputeTilingData)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, mTailCores);
@@ -142,10 +146,9 @@ TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 
 // ============== Register TilingData ==============
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTilingData);
-//REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_1000, RmsNormDynamicMxQuantFullLoadTilingData);
-//REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadTilingData);
-
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantTilingData);
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_1000, RmsNormDynamicMxQuantFullLoadTilingData);
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadTilingData);
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_20000, RmsNormDynamicMxQuantRecomputeTilingData);
 
 // ============== CompileInfo ==============
