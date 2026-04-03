@@ -212,11 +212,13 @@ static inline aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const 
 }
 
 static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t axis, aclOpExecutor* executor) {
+  // todo：我这里猜测是executor执行完释放了，导致所有都释放了。self对应的也释放了？但是释放了这里的访问不应该出问题了吗？不是的，因为在执行看来这里就是一个地址，
+  // self这个地址在编译时是正常的，所以这里执行时就拿到了，但是实际取到的值可能已经无意义了。
   auto dimSize = (int64_t)(self->GetViewShape().GetDimNum());
-  std::vector<int64_t> perm(dimSize);
+  std::vector<int64_t> perm;
 
   for (int64_t i = 0; i < dimSize; i++) {
-    perm[i] = i;
+    perm.push_back(i);
   }
 
   std::swap(perm[axis], perm[0]);
