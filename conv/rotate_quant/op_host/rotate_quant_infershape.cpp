@@ -31,7 +31,7 @@ const constexpr int64_t SCALE_INDEX = 1;
 const constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 const constexpr uint32_t OUTPUT_NUM_ROTATE_QUANT = 2;
 const constexpr uint32_t INPUT_NUM_ROTATE_QUANT = 2;
-const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_INT32};
+const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_INT4};
 
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
 {
