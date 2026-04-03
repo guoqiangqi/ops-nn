@@ -243,12 +243,14 @@ void RotateQuantTilingClass::CaclVecTilingData()
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     uint32_t aivCoreNum = compileInfoPtr->aivNum;
     ub_size_ = static_cast<uint32_t>(compileInfoPtr->ubSize);
+    // 根据UB的限制，计算出最小计算的行数maxHandleRowsPerUb_
     uint32_t maxUbLen = ub_size_ - RESERVED_LENGTH - (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
     maxUbLen = maxUbLen / MULTI_ROW_NO_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
     maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(MAX_UB_REPEAT_COUNT * ONE_REPEAT_ELE));
     maxHandleRowsPerUb_ = maxUbLen / N_;
     maxHandleRowsPerUb_ = std::min(maxHandleRowsPerUb_, static_cast<uint32_t>(M_));
 
+    // 根据Vector一次计算的最小行数，算出Cube和Vector每次执行的行数，以及每个核执行次数
     loopM_ = (maxHandleRowsPerUb_ == 0) ? 0 : ops::CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb_);
     uint32_t loopPerHeadCore = ops::CeilDiv<uint32_t>(loopM_, aivCoreNum);
     rowPerHeadCore_ = loopPerHeadCore * maxHandleRowsPerUb_;
@@ -260,6 +262,7 @@ void RotateQuantTilingClass::CaclVecTilingData()
     rowPerCubeTailCore_ = M_ - (usedAicCoreNum_ - 1) * rowPerCubeHeadCore_;
     rowPerVectorTailCore_ = ops::CeilDiv<uint32_t>(rowPerCubeTailCore_, VEC_NUM_PER_CUBE);
     rowPerVectorLastCore_ = rowPerCubeTailCore_ - rowPerVectorTailCore_;
+    // 计算尾核尾块的行数，由于两个vector可能不一致，需要算出前一个vector核的实际偏移
     uint32_t tailMod = rowPerVectorTailCore_ % maxHandleRowsPerUb_;
     uint32_t lastMod = rowPerVectorLastCore_ % maxHandleRowsPerUb_;
     if (tailMod == 0 || lastMod == 0) {
