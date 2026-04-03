@@ -561,7 +561,7 @@ static __aicore__ inline void Rearrange2GmScatterDeter(Intf *self, const uint32_
     uint16_t iterCout = Ceil(coutNum, C0_PER_REG);
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
     uint16_t cinSrcStride = hkWkSrcStride * self->ctx.hwK_;
-    uint16_t cinDstStride = BLOCK_CUBE * srcStride;
+    //uint16_t cinDstStride = BLOCK_CUBE * srcStride;
     uint16_t coutDstStride = C0_PER_REG * cutMNSize.curNSize;
     uint16_t hkWkDstStride = BLOCK_CUBE * srcStride;
     __VEC_SCOPE__
