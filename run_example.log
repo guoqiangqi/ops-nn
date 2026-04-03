@@ -1,0 +1,65 @@
+[2026-04-03 00:53:19] COMPUTE_UNIT: ascend910b;
+[2026-04-03 00:53:19] CMAKE_ARGS: -DBUILD_PATH=/root/czw/ops-nn/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_DUMP_CCE=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=TRUE -DENABLE_STATIC=FALSE -UASCEND_OP_NAME -DVENDOR_NAME=sigmoid_cross_entropy_with_logits_grad_v2 -DENABLE_BINARY=TRUE -DENABLE_PACKAGE=FALSE -DENABLE_EXPERIMENTAL=TRUE -DNO_FORCE=FALSE -DBUILD_MODE= -DOP_HOST_UT=FALSE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DASCEND_COMPUTE_UNIT=ascend910b; -DCANN_3RD_LIB_PATH=/root/czw/ops-nn/build/third_party
+[2026-04-03 00:53:19] ----------------------------------------------------------------
+[2026-04-03 00:53:20] Start to run example,op_name:sigmoid_cross_entropy_with_logits_grad_v2 example_name:sigmoid_cross_entropy_with_logits_grad_v2 mode:eager.
+[2026-04-03 00:53:22] host predict[0]=1.000000 target[0]=0.500000 dout[0]=1.000000 weight[0]=1.000000 pos_weight[0]=2.000000
+[2026-04-03 00:53:22] host predict[1]=1.000000 target[1]=0.500000 dout[1]=1.000000 weight[1]=1.000000 pos_weight[1]=2.000000
+[2026-04-03 00:53:22] host predict[2]=1.000000 target[2]=0.500000 dout[2]=1.000000 weight[2]=1.000000 pos_weight[2]=2.000000
+[2026-04-03 00:53:22] host predict[3]=1.000000 target[3]=0.500000 dout[3]=1.000000 weight[3]=1.000000 pos_weight[3]=2.000000
+[2026-04-03 00:53:22] host predict[4]=1.000000 target[4]=0.500000 dout[4]=1.000000 weight[4]=1.000000 pos_weight[4]=2.000000
+[2026-04-03 00:53:22] host predict[5]=1.000000 target[5]=0.500000 dout[5]=1.000000 weight[5]=1.000000 pos_weight[5]=2.000000
+[2026-04-03 00:53:22] host predict[6]=1.000000 target[6]=0.500000 dout[6]=1.000000 weight[6]=1.000000 pos_weight[6]=2.000000
+[2026-04-03 00:53:22] host predict[7]=1.000000 target[7]=0.500000 dout[7]=1.000000 weight[7]=1.000000 pos_weight[7]=2.000000
+[2026-04-03 00:53:22] device predict[0]=1.000000 target[0]=0.500000 dout[0]=1.000000
+[2026-04-03 00:53:22] device predict[1]=1.000000 target[1]=0.500000 dout[1]=1.000000
+[2026-04-03 00:53:22] device predict[2]=1.000000 target[2]=0.500000 dout[2]=1.000000
+[2026-04-03 00:53:22] device predict[3]=1.000000 target[3]=0.500000 dout[3]=1.000000
+[2026-04-03 00:53:22] device predict[4]=1.000000 target[4]=0.500000 dout[4]=1.000000
+[2026-04-03 00:53:22] device predict[5]=1.000000 target[5]=0.500000 dout[5]=1.000000
+[2026-04-03 00:53:22] device predict[6]=1.000000 target[6]=0.500000 dout[6]=1.000000
+[2026-04-03 00:53:22] device predict[7]=1.000000 target[7]=0.500000 dout[7]=1.000000
+[2026-04-03 00:53:22] device output(before)[0]=7.000000
+[2026-04-03 00:53:22] device output(before)[1]=7.000000
+[2026-04-03 00:53:22] device output(before)[2]=7.000000
+[2026-04-03 00:53:22] device output(before)[3]=7.000000
+[2026-04-03 00:53:22] device output(before)[4]=7.000000
+[2026-04-03 00:53:22] device output(before)[5]=7.000000
+[2026-04-03 00:53:22] device output(before)[6]=7.000000
+[2026-04-03 00:53:22] device output(before)[7]=7.000000
+[2026-04-03 00:53:22] [Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file kl_div_v2.cc, line 41
+[2026-04-03 00:53:22] [Warning]: tiling struct [RepeatInterleaveGradTilingData] is conflict with one in file repeat_interleave_grad_tiling.h, line 21
+[2026-04-03 00:53:22] [Warning]: tiling struct [IndexFillTilingData] is conflict with one in file index_fill_tiling.h, line 21
+[2026-04-03 00:53:22] [Warning]: tiling struct [MapIndexTilingData] is conflict with one in file map_index_tiling_arch35.h, line 23
+[2026-04-03 00:53:22] [Warning]: tiling struct [MaskedSelectV3TilingData] is conflict with one in file masked_select_v3_tiling.h, line 27
+[2026-04-03 00:53:22] [Warning]: tiling struct [MaskedSelectV3TilingData] is conflict with one in file masked_select_v3_tiling.h, line 27
+[2026-04-03 00:53:22] [Warning]: tiling struct [ScatterPaKvCacheTilingData] is conflict with one in file scatter_pa_kv_cache_tiling.h, line 35
+[2026-04-03 00:53:22] [Warning]: tiling struct [ScatterPaKvCacheTilingData] is conflict with one in file scatter_pa_kv_cache_tiling.h, line 35
+[2026-04-03 00:53:22] [Warning]: tiling struct [TopKTopPSampleTilingData] is conflict with one in file top_k_top_p_sample_tiling.h, line 26
+[2026-04-03 00:53:22] [Warning]: tiling struct [AvgPool3dGradTilingBlockParam] is conflict with one in file avg_pool_3d_grad_tiling.h, line 99
+[2026-04-03 00:53:22] [Warning]: tiling struct [AvgPool3dGradTilingParam] is conflict with one in file avg_pool_3d_grad_tiling.h, line 125
+[2026-04-03 00:53:22] [Warning]: tiling struct [FusedCrossEntropyLossWithMaxSumTilingData] is conflict with one in file fused_cross_entropy_loss_with_max_sum_tiling.h, line 27
+[2026-04-03 00:53:22] [Warning]: tiling struct [TilingDataBackgroundReplace] is conflict with one in file background_replace_tiling.h, line 22
+[2026-04-03 00:53:22] [Warning]: tiling struct [TilingDataBlendImages] is conflict with one in file blend_images_custom_tiling.h, line 24
+[2026-04-03 00:53:22] [SigmoidCEGradV2][Tiling] total=1024 dtype_enum=1 input_dtype=0 block=1 tileNum=1 tileLen=1024
+[2026-04-03 00:53:23] workspaceSize=512
+[2026-04-03 00:53:23] output[0]=9.43241175e-05
+[2026-04-03 00:53:23] output[1]=9.43241175e-05
+[2026-04-03 00:53:23] output[2]=9.43241175e-05
+[2026-04-03 00:53:23] output[3]=9.43241175e-05
+[2026-04-03 00:53:23] output[4]=9.43241175e-05
+[2026-04-03 00:53:23] output[5]=9.43241175e-05
+[2026-04-03 00:53:23] output[6]=9.43241175e-05
+[2026-04-03 00:53:23] output[7]=9.43241175e-05
+[2026-04-03 00:53:23] result[0] is: 9.43241175e-05
+[2026-04-03 00:53:23] result[1] is: 9.43241175e-05
+[2026-04-03 00:53:23] result[2] is: 9.43241175e-05
+[2026-04-03 00:53:23] result[3] is: 9.43241175e-05
+[2026-04-03 00:53:23] result[4] is: 9.43241175e-05
+[2026-04-03 00:53:23] result[5] is: 9.43241175e-05
+[2026-04-03 00:53:23] result[6] is: 9.43241175e-05
+[2026-04-03 00:53:23] result[7] is: 9.43241175e-05
+[2026-04-03 00:53:23] 
+[2026-04-03 00:53:23] ----------------------------------------------------------------
+[2026-04-03 00:53:23] Run test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2 success.
+[2026-04-03 00:53:23] ----------------------------------------------------------------
+[2026-04-03 00:53:23] 

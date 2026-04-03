@@ -1,0 +1,1348 @@
+[2026-04-03 00:40:48] COMPUTE_UNIT: ascend910b;
+[2026-04-03 00:40:48] CMAKE_ARGS: -DBUILD_PATH=/root/czw/ops-nn/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_DUMP_CCE=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=TRUE -DENABLE_STATIC=FALSE -DASCEND_OP_NAME=sigmoid_cross_entropy_with_logits_grad_v2 -DVENDOR_NAME=sigmoid_cross_entropy_with_logits_grad_v2 -DENABLE_BINARY=TRUE -DENABLE_PACKAGE=TRUE -DENABLE_EXPERIMENTAL=TRUE -DNO_FORCE=FALSE -DBUILD_MODE= -DOP_HOST_UT=FALSE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DASCEND_COMPUTE_UNIT=ascend910b; -DCANN_3RD_LIB_PATH=/root/czw/ops-nn/build/third_party
+[2026-04-03 00:40:48] -- The C compiler identification is GNU 10.3.1
+[2026-04-03 00:40:48] -- The CXX compiler identification is GNU 10.3.1
+[2026-04-03 00:40:48] -- Detecting C compiler ABI info
+[2026-04-03 00:40:48] -- Detecting C compiler ABI info - done
+[2026-04-03 00:40:48] -- Check for working C compiler: /usr/bin/cc - skipped
+[2026-04-03 00:40:48] -- Detecting C compile features
+[2026-04-03 00:40:48] -- Detecting C compile features - done
+[2026-04-03 00:40:48] -- Detecting CXX compiler ABI info
+[2026-04-03 00:40:48] -- Detecting CXX compiler ABI info - done
+[2026-04-03 00:40:48] -- Check for working CXX compiler: /usr/bin/c++ - skipped
+[2026-04-03 00:40:48] -- Detecting CXX compile features
+[2026-04-03 00:40:48] -- Detecting CXX compile features - done
+[2026-04-03 00:40:48] -- compile project with library
+[2026-04-03 00:40:50] -- Search libs under install path /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:50] -- CMAKE_MODULE_PATH            :/root/czw/ops-nn/cmake/modules
+[2026-04-03 00:40:50] -- compile option:  -O2 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wformat-signedness
+[2026-04-03 00:40:50] -- [add_es_library] Module loaded from: /usr/local/Ascend/cann-9.0.0-beta.1/include/ge/cmake
+[2026-04-03 00:40:50] -- Found dlog: /usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base  
+[2026-04-03 00:40:50] -- Variables in dlog module:
+[2026-04-03 00:40:50] -- dlog_INCLUDE_DIR="/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base"
+[2026-04-03 00:40:50] -- dlog_SHARED_LIBRARY="/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:40:50] -- 
+[2026-04-03 00:40:50]  Properties for TARGET dlog:
+[2026-04-03 00:40:50]    dlog.INTERFACE_COMPILE_DEFINITIONS = "LOG_CPP;PROCESS_LOG"
+[2026-04-03 00:40:50]    dlog.INTERFACE_LINK_LIBRARIES = "dlog_headers"
+[2026-04-03 00:40:50]    dlog.IMPORTED_LOCATION = "/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:40:50] 
+[2026-04-03 00:40:50] -- 
+[2026-04-03 00:40:50]  Properties for TARGET dlog_headers:
+[2026-04-03 00:40:50]    dlog_headers.INTERFACE_INCLUDE_DIRECTORIES = "/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base;/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base/../"
+[2026-04-03 00:40:50] 
+[2026-04-03 00:40:50] -- Found securec: /usr/local/Ascend/cann-9.0.0-beta.1/include  
+[2026-04-03 00:40:50] -- Found OPBASE: /root/czw/ops-nn/build/third_party/opbase/pkg_inc  
+[2026-04-03 00:40:50] -- Found OPABSE include:/root/czw/ops-nn/build/third_party/opbase/pkg_inc
+[2026-04-03 00:40:50] -- Found platform: /usr/local/Ascend/cann-9.0.0-beta.1/include  
+[2026-04-03 00:40:50] -- Found platform include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:50] -- Found register library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libregister.so
+[2026-04-03 00:40:50] -- Found opp_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libopp_registry.so
+[2026-04-03 00:40:50] -- Found exe_graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libexe_graph.so
+[2026-04-03 00:40:50] -- Found error_manager library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/liberror_manager.so
+[2026-04-03 00:40:50] -- Found metadef library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libmetadef.so
+[2026-04-03 00:40:50] -- Found graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph.so
+[2026-04-03 00:40:50] -- Found graph_base library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph_base.so
+[2026-04-03 00:40:50] -- Found rt2_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/librt2_registry.a
+[2026-04-03 00:40:50] -- Found metadef: /usr/local/Ascend/cann-9.0.0-beta.1/include  
+[2026-04-03 00:40:50] -- Found source metadef include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/exe_graph
+[2026-04-03 00:40:50] -- Found source acl include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:50] -- [nn]Found source npuruntime include dir: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/runtime
+[2026-04-03 00:40:50] -- Found aclnn include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:50] -- Found opdev include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aclnn
+[2026-04-03 00:40:50] -- Found tilingapi include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:50] -- TILINGAPI_INC_DIRS: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/lib;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/impl;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/tiling
+[2026-04-03 00:40:50] -- Found tilingapi lib:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libtiling_api.a
+[2026-04-03 00:40:50] -- Using AICPU include dirs: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/msprof;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/datagw/aicpu/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu
+[2026-04-03 00:40:50] -- Could NOT find json (missing: JSON_INCLUDE) 
+[2026-04-03 00:40:50] -- Could NOT find abseil-cpp (missing: ABSL_SOURCE_DIR) 
+[2026-04-03 00:40:50] -- [ThirdPartyLib][abseil-cpp] https://gitcode.com/cann-src-third-party/abseil-cpp/releases/download/20230802.1/abseil-cpp-20230802.1.tar.gz not found, need download.
+[2026-04-03 00:40:50] -- Could NOT find ascend_protobuf_build_nn (missing: Protobuf_PATH) 
+[2026-04-03 00:40:50] -- [ThirdPartyLib][ascend protobuf] ascend protobuf shared not found, finding binary file.
+[2026-04-03 00:40:50] -- [ThirdPartyLib][ascend protobuf] https://gitcode.com/cann-src-third-party/protobuf/releases/download/v25.1/protobuf-25.1.tar.gz not found, need download.
+[2026-04-03 00:40:50] -- System processor: aarch64
+[2026-04-03 00:40:50] -- Package dlog has been found.
+[2026-04-03 00:40:50] -- Generated helper script: /root/czw/ops-nn/build/cmake/run_gen_esb_with_lock.sh
+[2026-04-03 00:40:51] -- Found Python3: /usr/bin/python3.9 (found version "3.9.9") found components: Interpreter 
+[2026-04-03 00:40:51] -- Found Python3: /usr/bin/python3.9
+[2026-04-03 00:40:51] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-04-03 00:40:51] -- add_es_package: Using default output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:51] -- add_es_package: OPP_PROTO_TARGET output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:51] -- add_es_package: Derived ASCEND_OPP_PATH: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:51] --   - Created standard OPP path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:51] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-04-03 00:40:51] --     Found gen_esb in PATH (environment variables configured)
+[2026-04-03 00:40:51] --     - gen_esb path: /usr/local/Ascend/cann-9.0.0-beta.1/bin/gen_esb
+[2026-04-03 00:40:51] --     - library path: /usr/local/Ascend/cann-9.0.0-beta.1/lib64
+[2026-04-03 00:40:51] -- Using proto library path (derived from OPP_PROTO_TARGET): /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:51] -- add_es_package: Module name for gen_esb: math
+[2026-04-03 00:40:51] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-04-03 00:40:51] --   Found library in run package: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so
+[2026-04-03 00:40:51] -- Configuring ES package: es_math
+[2026-04-03 00:40:51] --   - Exported target: es_math (public interface)
+[2026-04-03 00:40:51] --   - Internal .so target: es_math_so
+[2026-04-03 00:40:51] --   - Module name (for gen_esb): math
+[2026-04-03 00:40:51] --   - OPP proto target: proto_math
+[2026-04-03 00:40:51] --   - OPP proto path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:51] --   - Output path: /root/czw/ops-nn/build/es_packages_math
+[2026-04-03 00:40:51] --   - Library file: libes_math.so
+[2026-04-03 00:40:51] --   - Python package: es_math
+[2026-04-03 00:40:51] -- Found 1 source file(s) for package 'es_math'
+[2026-04-03 00:40:51] -- add_es_library: Using default compile options: -fPIC;-Wall;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-04-03 00:40:51] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-04-03 00:40:51] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:51] -- add_es_library: metadef_headers target not found, skipping
+[2026-04-03 00:40:51] -- add_es_library: Found c_sec target
+[2026-04-03 00:40:51] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-04-03 00:40:51] -- add_es_package: 'build_es_math' is the first ES package (will be built first)
+[2026-04-03 00:40:51] -- ES package 'es_math' configured successfully:
+[2026-04-03 00:40:51] --   - Exported target (for linking): es_math
+[2026-04-03 00:40:51] --   - Smart build target: build_es_math
+[2026-04-03 00:40:51] --   - Internal targets:
+[2026-04-03 00:40:51] --     * Code generation: generate_es_math_code
+[2026-04-03 00:40:51] --     * Shared library: es_math_so
+[2026-04-03 00:40:51] --     * Imported library (linking): es_math_imported
+[2026-04-03 00:40:51] --     * Wheel generation: generate_es_math_whl
+[2026-04-03 00:40:51] --     * Install: install_es_math
+[2026-04-03 00:40:51] --   - Library file: libes_math.so
+[2026-04-03 00:40:51] --   - Python package: es_math
+[2026-04-03 00:40:51] --   - ES base library: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-04-03 00:40:51] -- 
+[2026-04-03 00:40:51] -- Quick start:
+[2026-04-03 00:40:51] --   1. Link:    target_link_libraries(your_target PRIVATE es_math)
+[2026-04-03 00:40:51] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-04-03 00:40:51] -- 
+[2026-04-03 00:40:51] -- === Debug: start ops.activation.silu_mul.graph_plugin.CMakeLists.txt 
+[2026-04-03 00:40:51] -- === Debug: start ops.activation.op_host.CMakeLists.txt 
+[2026-04-03 00:40:51] -- === Debug: start ops.index.gather_elements_v3.CMakeLists.txt 
+[2026-04-03 00:40:51] -- Ops for this compilation contains: matmul_fp32;weight_quant_batch_matmul_experiment;celu_v2;hard_swish_v2;leakyrelu_v2;mish_grad;relu_v2;silu_mul;swish_grad;gather_elements_v3;binary_cross_entropy_grad_v2;sigmoid_cross_entropy_with_logits_grad_v2;sigmoid_cross_entropy_with_logits_grad_v3
+[2026-04-03 00:40:51] -- No aclnnInner srcs, skip opbuild_gen_aclnnInner
+[2026-04-03 00:40:51] -- create aclnn master header file: /root/czw/ops-nn/build/aclnn_ops_nn.h
+[2026-04-03 00:40:51] -- Found Python3: /usr/bin/python3.9
+[2026-04-03 00:40:51] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-04-03 00:40:51] -- add_es_package: Using default output directory: /root/czw/ops-nn/build
+[2026-04-03 00:40:51] -- add_es_package: OPP_PROTO_TARGET output directory: /root/czw/ops-nn/build
+[2026-04-03 00:40:51] -- add_es_package: Derived ASCEND_OPP_PATH: /root/czw/ops-nn/build
+[2026-04-03 00:40:51] --   - Created standard OPP path: /root/czw/ops-nn/build/es_nn_build/opp_standard_path_proto_nn
+[2026-04-03 00:40:51] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-04-03 00:40:51] --     Found gen_esb in PATH (environment variables configured)
+[2026-04-03 00:40:51] --     - gen_esb path: /usr/local/Ascend/cann-9.0.0-beta.1/bin/gen_esb
+[2026-04-03 00:40:51] --     - library path: /usr/local/Ascend/cann-9.0.0-beta.1/lib64
+[2026-04-03 00:40:51] -- Using proto library path (derived from OPP_PROTO_TARGET): /root/czw/ops-nn/build/es_nn_build/opp_standard_path_proto_nn
+[2026-04-03 00:40:51] -- add_es_package: Module name for gen_esb: nn
+[2026-04-03 00:40:51] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-04-03 00:40:51] --   Found library in run package: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so
+[2026-04-03 00:40:51] -- Configuring ES package: es_nn
+[2026-04-03 00:40:51] --   - Exported target: es_nn (public interface)
+[2026-04-03 00:40:51] --   - Internal .so target: es_nn_so
+[2026-04-03 00:40:51] --   - Module name (for gen_esb): nn
+[2026-04-03 00:40:51] --   - OPP proto target: proto_nn
+[2026-04-03 00:40:51] --   - OPP proto path: /root/czw/ops-nn/build/es_nn_build/opp_standard_path_proto_nn
+[2026-04-03 00:40:51] --   - Output path: /root/czw/ops-nn/build/es_packages
+[2026-04-03 00:40:51] --   - Library file: libes_nn.so
+[2026-04-03 00:40:51] --   - Python package: es_nn
+[2026-04-03 00:40:51] -- Found 1 source file(s) for package 'es_nn'
+[2026-04-03 00:40:51] -- add_es_library: Using default compile options: -fPIC;-Wall;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-04-03 00:40:51] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-04-03 00:40:51] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:51] -- add_es_library: metadef_headers target not found, skipping
+[2026-04-03 00:40:51] -- add_es_library: Found c_sec target
+[2026-04-03 00:40:51] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-04-03 00:40:51] -- add_es_package: 'build_es_nn' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-04-03 00:40:51] -- ES package 'es_nn' configured successfully:
+[2026-04-03 00:40:51] --   - Exported target (for linking): es_nn
+[2026-04-03 00:40:51] --   - Smart build target: build_es_nn
+[2026-04-03 00:40:51] --   - Internal targets:
+[2026-04-03 00:40:51] --     * Code generation: generate_es_nn_code
+[2026-04-03 00:40:51] --     * Shared library: es_nn_so
+[2026-04-03 00:40:51] --     * Imported library (linking): es_nn_imported
+[2026-04-03 00:40:51] --     * Wheel generation: generate_es_nn_whl
+[2026-04-03 00:40:51] --     * Install: install_es_nn
+[2026-04-03 00:40:51] --   - Library file: libes_nn.so
+[2026-04-03 00:40:51] --   - Python package: es_nn
+[2026-04-03 00:40:51] --   - ES base library: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-04-03 00:40:51] -- 
+[2026-04-03 00:40:51] -- Quick start:
+[2026-04-03 00:40:51] --   1. Link:    target_link_libraries(your_target PRIVATE es_nn)
+[2026-04-03 00:40:51] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-04-03 00:40:51] -- 
+[2026-04-03 00:40:51] -- Configuring done (3.2s)
+[2026-04-03 00:40:51] -- Generating done (0.1s)
+[2026-04-03 00:40:51] -- Build files have been written to: /root/czw/ops-nn/build
+[2026-04-03 00:40:51] ----------------------------------------------------------------
+[2026-04-03 00:40:51] Start to parse op dependencies for sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:40:51] INFO:root:op_dependencies:sigmoid_cross_entropy_with_logits_grad_v2, reverse_op_dependencies:sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:40:51] -- compile project with library
+[2026-04-03 00:40:51] -- Find opbase source dir: /root/czw/ops-nn/build/third_party/opbase
+[2026-04-03 00:40:51] -- Search libs under install path /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:51] -- CMAKE_MODULE_PATH            :/root/czw/ops-nn/cmake/modules
+[2026-04-03 00:40:51] -- compile option:  -O2 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wformat-signedness
+[2026-04-03 00:40:51] -- [add_es_library] Module loaded from: /usr/local/Ascend/cann-9.0.0-beta.1/include/ge/cmake
+[2026-04-03 00:40:51] -- Variables in dlog module:
+[2026-04-03 00:40:51] -- dlog_INCLUDE_DIR="/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base"
+[2026-04-03 00:40:51] -- dlog_SHARED_LIBRARY="/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:40:51] -- 
+[2026-04-03 00:40:51]  Properties for TARGET dlog:
+[2026-04-03 00:40:51]    dlog.INTERFACE_COMPILE_DEFINITIONS = "LOG_CPP;PROCESS_LOG"
+[2026-04-03 00:40:51]    dlog.INTERFACE_LINK_LIBRARIES = "dlog_headers"
+[2026-04-03 00:40:51]    dlog.IMPORTED_LOCATION = "/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:40:51] 
+[2026-04-03 00:40:51] -- 
+[2026-04-03 00:40:51]  Properties for TARGET dlog_headers:
+[2026-04-03 00:40:51]    dlog_headers.INTERFACE_INCLUDE_DIRECTORIES = "/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base;/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base/../"
+[2026-04-03 00:40:51] 
+[2026-04-03 00:40:51] -- Found OPABSE include:/root/czw/ops-nn/build/third_party/opbase/pkg_inc
+[2026-04-03 00:40:51] -- Found platform include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:51] -- Found register library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libregister.so
+[2026-04-03 00:40:51] -- Found opp_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libopp_registry.so
+[2026-04-03 00:40:51] -- Found exe_graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libexe_graph.so
+[2026-04-03 00:40:51] -- Found error_manager library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/liberror_manager.so
+[2026-04-03 00:40:51] -- Found metadef library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libmetadef.so
+[2026-04-03 00:40:51] -- Found graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph.so
+[2026-04-03 00:40:51] -- Found graph_base library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph_base.so
+[2026-04-03 00:40:51] -- Found rt2_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/librt2_registry.a
+[2026-04-03 00:40:51] -- Found source metadef include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/exe_graph
+[2026-04-03 00:40:51] -- Found source acl include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:51] -- [nn]Found source npuruntime include dir: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/runtime
+[2026-04-03 00:40:51] -- Found aclnn include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:51] -- Found opdev include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aclnn
+[2026-04-03 00:40:51] -- Found tilingapi include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:51] -- TILINGAPI_INC_DIRS: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/lib;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/impl;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/tiling
+[2026-04-03 00:40:51] -- Found tilingapi lib:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libtiling_api.a
+[2026-04-03 00:40:51] -- Using AICPU include dirs: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/msprof;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/datagw/aicpu/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu
+[2026-04-03 00:40:51] -- Could NOT find json (missing: JSON_INCLUDE) 
+[2026-04-03 00:40:51] -- Could NOT find abseil-cpp (missing: ABSL_SOURCE_DIR) 
+[2026-04-03 00:40:51] -- [ThirdPartyLib][abseil-cpp] https://gitcode.com/cann-src-third-party/abseil-cpp/releases/download/20230802.1/abseil-cpp-20230802.1.tar.gz not found, need download.
+[2026-04-03 00:40:51] -- Could NOT find ascend_protobuf_build_nn (missing: Protobuf_PATH) 
+[2026-04-03 00:40:51] -- [ThirdPartyLib][ascend protobuf] ascend protobuf shared not found, finding binary file.
+[2026-04-03 00:40:51] -- [ThirdPartyLib][ascend protobuf] https://gitcode.com/cann-src-third-party/protobuf/releases/download/v25.1/protobuf-25.1.tar.gz not found, need download.
+[2026-04-03 00:40:51] -- System processor: aarch64
+[2026-04-03 00:40:51] -- Package dlog has been found.
+[2026-04-03 00:40:52] -- Found Python3: /usr/bin/python3.9
+[2026-04-03 00:40:52] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-04-03 00:40:52] -- add_es_package: Using default output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:52] -- add_es_package: OPP_PROTO_TARGET output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:52] -- add_es_package: Derived ASCEND_OPP_PATH: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:52] --   - Created standard OPP path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:52] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-04-03 00:40:52] --     Found gen_esb in PATH (environment variables configured)
+[2026-04-03 00:40:52] --     - gen_esb path: /usr/local/Ascend/cann-9.0.0-beta.1/bin/gen_esb
+[2026-04-03 00:40:52] --     - library path: /usr/local/Ascend/cann-9.0.0-beta.1/lib64
+[2026-04-03 00:40:52] -- Using proto library path (derived from OPP_PROTO_TARGET): /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:52] -- add_es_package: Module name for gen_esb: math
+[2026-04-03 00:40:52] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-04-03 00:40:52] --   Found library in run package: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so
+[2026-04-03 00:40:52] -- Configuring ES package: es_math
+[2026-04-03 00:40:52] --   - Exported target: es_math (public interface)
+[2026-04-03 00:40:52] --   - Internal .so target: es_math_so
+[2026-04-03 00:40:52] --   - Module name (for gen_esb): math
+[2026-04-03 00:40:52] --   - OPP proto target: proto_math
+[2026-04-03 00:40:52] --   - OPP proto path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:52] --   - Output path: /root/czw/ops-nn/build/es_packages_math
+[2026-04-03 00:40:52] --   - Library file: libes_math.so
+[2026-04-03 00:40:52] --   - Python package: es_math
+[2026-04-03 00:40:52] -- Found 1 source file(s) for package 'es_math'
+[2026-04-03 00:40:52] -- add_es_library: Using default compile options: -fPIC;-Wall;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-04-03 00:40:52] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-04-03 00:40:52] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:52] -- add_es_library: metadef_headers target not found, skipping
+[2026-04-03 00:40:52] -- add_es_library: Found c_sec target
+[2026-04-03 00:40:52] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-04-03 00:40:52] -- add_es_package: 'build_es_math' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-04-03 00:40:52] -- ES package 'es_math' configured successfully:
+[2026-04-03 00:40:52] --   - Exported target (for linking): es_math
+[2026-04-03 00:40:52] --   - Smart build target: build_es_math
+[2026-04-03 00:40:52] --   - Internal targets:
+[2026-04-03 00:40:52] --     * Code generation: generate_es_math_code
+[2026-04-03 00:40:52] --     * Shared library: es_math_so
+[2026-04-03 00:40:52] --     * Imported library (linking): es_math_imported
+[2026-04-03 00:40:52] --     * Wheel generation: generate_es_math_whl
+[2026-04-03 00:40:52] --     * Install: install_es_math
+[2026-04-03 00:40:52] --   - Library file: libes_math.so
+[2026-04-03 00:40:52] --   - Python package: es_math
+[2026-04-03 00:40:52] --   - ES base library: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-04-03 00:40:52] -- 
+[2026-04-03 00:40:52] -- Quick start:
+[2026-04-03 00:40:52] --   1. Link:    target_link_libraries(your_target PRIVATE es_math)
+[2026-04-03 00:40:52] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-04-03 00:40:52] -- 
+[2026-04-03 00:40:52] -- === Debug: start ops.activation.silu_mul.graph_plugin.CMakeLists.txt 
+[2026-04-03 00:40:52] -- === Debug: start ops.activation.op_host.CMakeLists.txt 
+[2026-04-03 00:40:52] -- === Debug: start ops.index.gather_elements_v3.CMakeLists.txt 
+[2026-04-03 00:40:52] -- Ops for this compilation contains: matmul_fp32;weight_quant_batch_matmul_experiment;celu_v2;hard_swish_v2;leakyrelu_v2;mish_grad;relu_v2;silu_mul;swish_grad;gather_elements_v3;binary_cross_entropy_grad_v2;sigmoid_cross_entropy_with_logits_grad_v2;sigmoid_cross_entropy_with_logits_grad_v3
+[2026-04-03 00:40:52] -- No aclnnInner srcs, skip opbuild_gen_aclnnInner
+[2026-04-03 00:40:52] -- create aclnn master header file: /root/czw/ops-nn/build/aclnn_ops_nn.h
+[2026-04-03 00:40:52] -- Found Python3: /usr/bin/python3.9
+[2026-04-03 00:40:52] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-04-03 00:40:52] -- add_es_package: Using default output directory: /root/czw/ops-nn/build
+[2026-04-03 00:40:52] -- add_es_package: OPP_PROTO_TARGET output directory: /root/czw/ops-nn/build
+[2026-04-03 00:40:52] -- add_es_package: Derived ASCEND_OPP_PATH: /root/czw/ops-nn/build
+[2026-04-03 00:40:52] --   - Created standard OPP path: /root/czw/ops-nn/build/es_nn_build/opp_standard_path_proto_nn
+[2026-04-03 00:40:52] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-04-03 00:40:52] --     Found gen_esb in PATH (environment variables configured)
+[2026-04-03 00:40:52] --     - gen_esb path: /usr/local/Ascend/cann-9.0.0-beta.1/bin/gen_esb
+[2026-04-03 00:40:52] --     - library path: /usr/local/Ascend/cann-9.0.0-beta.1/lib64
+[2026-04-03 00:40:52] -- Using proto library path (derived from OPP_PROTO_TARGET): /root/czw/ops-nn/build/es_nn_build/opp_standard_path_proto_nn
+[2026-04-03 00:40:52] -- add_es_package: Module name for gen_esb: nn
+[2026-04-03 00:40:52] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-04-03 00:40:52] --   Found library in run package: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so
+[2026-04-03 00:40:52] -- Configuring ES package: es_nn
+[2026-04-03 00:40:52] --   - Exported target: es_nn (public interface)
+[2026-04-03 00:40:52] --   - Internal .so target: es_nn_so
+[2026-04-03 00:40:52] --   - Module name (for gen_esb): nn
+[2026-04-03 00:40:52] --   - OPP proto target: proto_nn
+[2026-04-03 00:40:52] --   - OPP proto path: /root/czw/ops-nn/build/es_nn_build/opp_standard_path_proto_nn
+[2026-04-03 00:40:52] --   - Output path: /root/czw/ops-nn/build/es_packages
+[2026-04-03 00:40:52] --   - Library file: libes_nn.so
+[2026-04-03 00:40:52] --   - Python package: es_nn
+[2026-04-03 00:40:52] -- Found 1 source file(s) for package 'es_nn'
+[2026-04-03 00:40:52] -- add_es_library: Using default compile options: -fPIC;-Wall;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-04-03 00:40:52] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-04-03 00:40:52] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:52] -- add_es_library: metadef_headers target not found, skipping
+[2026-04-03 00:40:52] -- add_es_library: Found c_sec target
+[2026-04-03 00:40:52] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-04-03 00:40:52] -- add_es_package: 'build_es_nn' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-04-03 00:40:52] -- ES package 'es_nn' configured successfully:
+[2026-04-03 00:40:52] --   - Exported target (for linking): es_nn
+[2026-04-03 00:40:52] --   - Smart build target: build_es_nn
+[2026-04-03 00:40:52] --   - Internal targets:
+[2026-04-03 00:40:52] --     * Code generation: generate_es_nn_code
+[2026-04-03 00:40:52] --     * Shared library: es_nn_so
+[2026-04-03 00:40:52] --     * Imported library (linking): es_nn_imported
+[2026-04-03 00:40:52] --     * Wheel generation: generate_es_nn_whl
+[2026-04-03 00:40:52] --     * Install: install_es_nn
+[2026-04-03 00:40:52] --   - Library file: libes_nn.so
+[2026-04-03 00:40:52] --   - Python package: es_nn
+[2026-04-03 00:40:52] --   - ES base library: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-04-03 00:40:52] -- 
+[2026-04-03 00:40:52] -- Quick start:
+[2026-04-03 00:40:52] --   1. Link:    target_link_libraries(your_target PRIVATE es_nn)
+[2026-04-03 00:40:52] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-04-03 00:40:52] -- 
+[2026-04-03 00:40:52] -- Configuring done (0.9s)
+[2026-04-03 00:40:52] -- Generating done (0.1s)
+[2026-04-03 00:40:52] -- Build files have been written to: /root/czw/ops-nn/build
+[2026-04-03 00:40:52] ----------------------------------------------------------------
+[2026-04-03 00:40:52] End to parse op dependencies
+[2026-04-03 00:40:52] -- compile project with library
+[2026-04-03 00:40:52] -- Find opbase source dir: /root/czw/ops-nn/build/third_party/opbase
+[2026-04-03 00:40:52] -- Search libs under install path /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:52] -- CMAKE_MODULE_PATH            :/root/czw/ops-nn/cmake/modules
+[2026-04-03 00:40:52] -- compile option:  -O2 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wformat-signedness
+[2026-04-03 00:40:52] -- [add_es_library] Module loaded from: /usr/local/Ascend/cann-9.0.0-beta.1/include/ge/cmake
+[2026-04-03 00:40:52] -- Variables in dlog module:
+[2026-04-03 00:40:52] -- dlog_INCLUDE_DIR="/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base"
+[2026-04-03 00:40:52] -- dlog_SHARED_LIBRARY="/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:40:52] -- 
+[2026-04-03 00:40:52]  Properties for TARGET dlog:
+[2026-04-03 00:40:52]    dlog.INTERFACE_COMPILE_DEFINITIONS = "LOG_CPP;PROCESS_LOG"
+[2026-04-03 00:40:52]    dlog.INTERFACE_LINK_LIBRARIES = "dlog_headers"
+[2026-04-03 00:40:52]    dlog.IMPORTED_LOCATION = "/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:40:52] 
+[2026-04-03 00:40:52] -- 
+[2026-04-03 00:40:52]  Properties for TARGET dlog_headers:
+[2026-04-03 00:40:52]    dlog_headers.INTERFACE_INCLUDE_DIRECTORIES = "/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base;/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base/../"
+[2026-04-03 00:40:52] 
+[2026-04-03 00:40:52] -- Found OPABSE include:/root/czw/ops-nn/build/third_party/opbase/pkg_inc
+[2026-04-03 00:40:52] -- Found platform include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:52] -- Found register library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libregister.so
+[2026-04-03 00:40:52] -- Found opp_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libopp_registry.so
+[2026-04-03 00:40:52] -- Found exe_graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libexe_graph.so
+[2026-04-03 00:40:52] -- Found error_manager library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/liberror_manager.so
+[2026-04-03 00:40:52] -- Found metadef library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libmetadef.so
+[2026-04-03 00:40:52] -- Found graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph.so
+[2026-04-03 00:40:52] -- Found graph_base library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph_base.so
+[2026-04-03 00:40:52] -- Found rt2_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/librt2_registry.a
+[2026-04-03 00:40:52] -- Found source metadef include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/exe_graph
+[2026-04-03 00:40:52] -- Found source acl include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:52] -- [nn]Found source npuruntime include dir: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/runtime
+[2026-04-03 00:40:52] -- Found aclnn include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:52] -- Found opdev include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aclnn
+[2026-04-03 00:40:52] -- Found tilingapi include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:52] -- TILINGAPI_INC_DIRS: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/lib;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/impl;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/tiling
+[2026-04-03 00:40:52] -- Found tilingapi lib:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libtiling_api.a
+[2026-04-03 00:40:52] -- Using AICPU include dirs: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/msprof;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/datagw/aicpu/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu
+[2026-04-03 00:40:52] -- Could NOT find json (missing: JSON_INCLUDE) 
+[2026-04-03 00:40:52] -- Could NOT find abseil-cpp (missing: ABSL_SOURCE_DIR) 
+[2026-04-03 00:40:52] -- [ThirdPartyLib][abseil-cpp] https://gitcode.com/cann-src-third-party/abseil-cpp/releases/download/20230802.1/abseil-cpp-20230802.1.tar.gz not found, need download.
+[2026-04-03 00:40:52] -- Could NOT find ascend_protobuf_build_nn (missing: Protobuf_PATH) 
+[2026-04-03 00:40:52] -- [ThirdPartyLib][ascend protobuf] ascend protobuf shared not found, finding binary file.
+[2026-04-03 00:40:52] -- [ThirdPartyLib][ascend protobuf] https://gitcode.com/cann-src-third-party/protobuf/releases/download/v25.1/protobuf-25.1.tar.gz not found, need download.
+[2026-04-03 00:40:52] -- System processor: aarch64
+[2026-04-03 00:40:52] -- Package dlog has been found.
+[2026-04-03 00:40:53] -- Found Python3: /usr/bin/python3.9
+[2026-04-03 00:40:53] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-04-03 00:40:53] -- add_es_package: Using default output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:53] -- add_es_package: OPP_PROTO_TARGET output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:53] -- add_es_package: Derived ASCEND_OPP_PATH: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:53] --   - Created standard OPP path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:53] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-04-03 00:40:53] --     Found gen_esb in PATH (environment variables configured)
+[2026-04-03 00:40:53] --     - gen_esb path: /usr/local/Ascend/cann-9.0.0-beta.1/bin/gen_esb
+[2026-04-03 00:40:53] --     - library path: /usr/local/Ascend/cann-9.0.0-beta.1/lib64
+[2026-04-03 00:40:53] -- Using proto library path (derived from OPP_PROTO_TARGET): /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:53] -- add_es_package: Module name for gen_esb: math
+[2026-04-03 00:40:53] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-04-03 00:40:53] --   Found library in run package: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so
+[2026-04-03 00:40:53] -- Configuring ES package: es_math
+[2026-04-03 00:40:53] --   - Exported target: es_math (public interface)
+[2026-04-03 00:40:53] --   - Internal .so target: es_math_so
+[2026-04-03 00:40:53] --   - Module name (for gen_esb): math
+[2026-04-03 00:40:53] --   - OPP proto target: proto_math
+[2026-04-03 00:40:53] --   - OPP proto path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:53] --   - Output path: /root/czw/ops-nn/build/es_packages_math
+[2026-04-03 00:40:53] --   - Library file: libes_math.so
+[2026-04-03 00:40:53] --   - Python package: es_math
+[2026-04-03 00:40:53] -- Found 1 source file(s) for package 'es_math'
+[2026-04-03 00:40:53] -- add_es_library: Using default compile options: -fPIC;-Wall;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-04-03 00:40:53] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-04-03 00:40:53] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:53] -- add_es_library: metadef_headers target not found, skipping
+[2026-04-03 00:40:53] -- add_es_library: Found c_sec target
+[2026-04-03 00:40:53] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-04-03 00:40:53] -- add_es_package: 'build_es_math' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-04-03 00:40:53] -- ES package 'es_math' configured successfully:
+[2026-04-03 00:40:53] --   - Exported target (for linking): es_math
+[2026-04-03 00:40:53] --   - Smart build target: build_es_math
+[2026-04-03 00:40:53] --   - Internal targets:
+[2026-04-03 00:40:53] --     * Code generation: generate_es_math_code
+[2026-04-03 00:40:53] --     * Shared library: es_math_so
+[2026-04-03 00:40:53] --     * Imported library (linking): es_math_imported
+[2026-04-03 00:40:53] --     * Wheel generation: generate_es_math_whl
+[2026-04-03 00:40:53] --     * Install: install_es_math
+[2026-04-03 00:40:53] --   - Library file: libes_math.so
+[2026-04-03 00:40:53] --   - Python package: es_math
+[2026-04-03 00:40:53] --   - ES base library: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-04-03 00:40:53] -- 
+[2026-04-03 00:40:53] -- Quick start:
+[2026-04-03 00:40:53] --   1. Link:    target_link_libraries(your_target PRIVATE es_math)
+[2026-04-03 00:40:53] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-04-03 00:40:53] -- 
+[2026-04-03 00:40:53] -- Ops for this compilation contains: sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:40:53] -- No aclnn srcs, skip opbuild_gen_aclnn
+[2026-04-03 00:40:53] -- No aclnnInner srcs, skip opbuild_gen_aclnnInner
+[2026-04-03 00:40:53] -- create aclnn master header file: /root/czw/ops-nn/build/aclnn_ops_nn_sigmoid_cross_entropy_with_logits_grad_v2.h
+[2026-04-03 00:40:53] -- [INFO] On [ascend910b], [sigmoid_cross_entropy_with_logits_grad_v2] compile binary with def config.
+[2026-04-03 00:40:53] -- start generate_bin_scripts for op: sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:40:53] -- start to compile op: sigmoid_cross_entropy_with_logits_grad_v2, op_type: SigmoidCrossEntropyWithLogitsGradV2
+[2026-04-03 00:40:53] -- Directory does not exist. Create: /root/czw/ops-nn/build/binary/ascend910b/bin/config
+[2026-04-03 00:40:53] -- No aicpu json files to merge, skipping.
+[2026-04-03 00:40:53] -- No aicpu cust obj targets found, skipping.
+[2026-04-03 00:40:53] -- Downloading makeself from https://gitcode.com/cann-src-third-party/makeself/releases/download/release-2.5.0-patch1.0/makeself-release-2.5.0-patch1.tar.gz
+[2026-04-03 00:40:53] -- set package config: ENABLE_SOURCE_PACKAGE;True;ENABLE_BINARY_PACKAGE;True;INSTALL_PATH;/root/czw/ops-nn/build_out/;VENDOR_NAME;sigmoid_cross_entropy_with_logits_grad_v2_nn;ENABLE_DEFAULT_PACKAGE_NAME_RULE;False
+[2026-04-03 00:40:53] -- Configuring done (1.2s)
+[2026-04-03 00:40:54] -- Generating done (0.1s)
+[2026-04-03 00:40:54] -- Build files have been written to: /root/czw/ops-nn/build
+[2026-04-03 00:40:54] ----------------------------------------------------------------
+[2026-04-03 00:40:54] Start to build binary
+[2026-04-03 00:40:54] --------------- build tiling start ---------------
+[2026-04-03 00:40:54] ----------------------------------------------------------------
+[2026-04-03 00:40:54] Start to build libs ophost_nn
+[2026-04-03 00:40:54] -- compile project with library
+[2026-04-03 00:40:54] -- Find opbase source dir: /root/czw/ops-nn/build/third_party/opbase
+[2026-04-03 00:40:54] -- Search libs under install path /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:54] -- CMAKE_MODULE_PATH            :/root/czw/ops-nn/cmake/modules
+[2026-04-03 00:40:54] -- compile option:  -O2 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wformat-signedness
+[2026-04-03 00:40:54] -- [add_es_library] Module loaded from: /usr/local/Ascend/cann-9.0.0-beta.1/include/ge/cmake
+[2026-04-03 00:40:54] -- Variables in dlog module:
+[2026-04-03 00:40:54] -- dlog_INCLUDE_DIR="/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base"
+[2026-04-03 00:40:54] -- dlog_SHARED_LIBRARY="/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:40:54] -- 
+[2026-04-03 00:40:54]  Properties for TARGET dlog:
+[2026-04-03 00:40:54]    dlog.INTERFACE_COMPILE_DEFINITIONS = "LOG_CPP;PROCESS_LOG"
+[2026-04-03 00:40:54]    dlog.INTERFACE_LINK_LIBRARIES = "dlog_headers"
+[2026-04-03 00:40:54]    dlog.IMPORTED_LOCATION = "/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:40:54] 
+[2026-04-03 00:40:54] -- 
+[2026-04-03 00:40:54]  Properties for TARGET dlog_headers:
+[2026-04-03 00:40:54]    dlog_headers.INTERFACE_INCLUDE_DIRECTORIES = "/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base;/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base/../"
+[2026-04-03 00:40:54] 
+[2026-04-03 00:40:54] -- Found OPABSE include:/root/czw/ops-nn/build/third_party/opbase/pkg_inc
+[2026-04-03 00:40:54] -- Found platform include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:54] -- Found register library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libregister.so
+[2026-04-03 00:40:54] -- Found opp_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libopp_registry.so
+[2026-04-03 00:40:54] -- Found exe_graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libexe_graph.so
+[2026-04-03 00:40:54] -- Found error_manager library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/liberror_manager.so
+[2026-04-03 00:40:54] -- Found metadef library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libmetadef.so
+[2026-04-03 00:40:54] -- Found graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph.so
+[2026-04-03 00:40:54] -- Found graph_base library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph_base.so
+[2026-04-03 00:40:54] -- Found rt2_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/librt2_registry.a
+[2026-04-03 00:40:54] -- Found source metadef include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/exe_graph
+[2026-04-03 00:40:54] -- Found source acl include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:54] -- [nn]Found source npuruntime include dir: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/runtime
+[2026-04-03 00:40:54] -- Found aclnn include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:54] -- Found opdev include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aclnn
+[2026-04-03 00:40:54] -- Found tilingapi include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:40:54] -- TILINGAPI_INC_DIRS: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/lib;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/impl;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/tiling
+[2026-04-03 00:40:54] -- Found tilingapi lib:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libtiling_api.a
+[2026-04-03 00:40:54] -- Using AICPU include dirs: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/msprof;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/datagw/aicpu/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu
+[2026-04-03 00:40:54] -- Could NOT find json (missing: JSON_INCLUDE) 
+[2026-04-03 00:40:54] -- Could NOT find abseil-cpp (missing: ABSL_SOURCE_DIR) 
+[2026-04-03 00:40:54] -- [ThirdPartyLib][abseil-cpp] https://gitcode.com/cann-src-third-party/abseil-cpp/releases/download/20230802.1/abseil-cpp-20230802.1.tar.gz not found, need download.
+[2026-04-03 00:40:54] -- Could NOT find ascend_protobuf_build_nn (missing: Protobuf_PATH) 
+[2026-04-03 00:40:54] -- [ThirdPartyLib][ascend protobuf] ascend protobuf shared not found, finding binary file.
+[2026-04-03 00:40:54] -- [ThirdPartyLib][ascend protobuf] https://gitcode.com/cann-src-third-party/protobuf/releases/download/v25.1/protobuf-25.1.tar.gz not found, need download.
+[2026-04-03 00:40:54] -- System processor: aarch64
+[2026-04-03 00:40:54] -- Package dlog has been found.
+[2026-04-03 00:40:54] -- Found Python3: /usr/bin/python3.9
+[2026-04-03 00:40:54] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-04-03 00:40:54] -- add_es_package: Using default output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:54] -- add_es_package: OPP_PROTO_TARGET output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:54] -- add_es_package: Derived ASCEND_OPP_PATH: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:40:54] --   - Created standard OPP path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:54] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-04-03 00:40:54] --     Found gen_esb in PATH (environment variables configured)
+[2026-04-03 00:40:54] --     - gen_esb path: /usr/local/Ascend/cann-9.0.0-beta.1/bin/gen_esb
+[2026-04-03 00:40:54] --     - library path: /usr/local/Ascend/cann-9.0.0-beta.1/lib64
+[2026-04-03 00:40:54] -- Using proto library path (derived from OPP_PROTO_TARGET): /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:54] -- add_es_package: Module name for gen_esb: math
+[2026-04-03 00:40:54] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-04-03 00:40:54] --   Found library in run package: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so
+[2026-04-03 00:40:54] -- Configuring ES package: es_math
+[2026-04-03 00:40:54] --   - Exported target: es_math (public interface)
+[2026-04-03 00:40:54] --   - Internal .so target: es_math_so
+[2026-04-03 00:40:54] --   - Module name (for gen_esb): math
+[2026-04-03 00:40:54] --   - OPP proto target: proto_math
+[2026-04-03 00:40:54] --   - OPP proto path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:40:54] --   - Output path: /root/czw/ops-nn/build/es_packages_math
+[2026-04-03 00:40:54] --   - Library file: libes_math.so
+[2026-04-03 00:40:54] --   - Python package: es_math
+[2026-04-03 00:40:54] -- Found 1 source file(s) for package 'es_math'
+[2026-04-03 00:40:54] -- add_es_library: Using default compile options: -fPIC;-Wall;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-04-03 00:40:54] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-04-03 00:40:54] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:54] -- add_es_library: metadef_headers target not found, skipping
+[2026-04-03 00:40:54] -- add_es_library: Found c_sec target
+[2026-04-03 00:40:54] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-04-03 00:40:54] -- add_es_package: 'build_es_math' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-04-03 00:40:54] -- ES package 'es_math' configured successfully:
+[2026-04-03 00:40:54] --   - Exported target (for linking): es_math
+[2026-04-03 00:40:54] --   - Smart build target: build_es_math
+[2026-04-03 00:40:54] --   - Internal targets:
+[2026-04-03 00:40:54] --     * Code generation: generate_es_math_code
+[2026-04-03 00:40:54] --     * Shared library: es_math_so
+[2026-04-03 00:40:54] --     * Imported library (linking): es_math_imported
+[2026-04-03 00:40:54] --     * Wheel generation: generate_es_math_whl
+[2026-04-03 00:40:54] --     * Install: install_es_math
+[2026-04-03 00:40:54] --   - Library file: libes_math.so
+[2026-04-03 00:40:54] --   - Python package: es_math
+[2026-04-03 00:40:54] --   - ES base library: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-04-03 00:40:54] -- 
+[2026-04-03 00:40:54] -- Quick start:
+[2026-04-03 00:40:54] --   1. Link:    target_link_libraries(your_target PRIVATE es_math)
+[2026-04-03 00:40:54] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-04-03 00:40:54] -- 
+[2026-04-03 00:40:54] -- Ops for this compilation contains: sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:40:54] -- No aclnn srcs, skip opbuild_gen_aclnn
+[2026-04-03 00:40:54] -- No aclnnInner srcs, skip opbuild_gen_aclnnInner
+[2026-04-03 00:40:54] -- create aclnn master header file: /root/czw/ops-nn/build/aclnn_ops_nn.h
+[2026-04-03 00:40:54] -- start generate_bin_scripts for op: sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:40:54] -- start to compile op: sigmoid_cross_entropy_with_logits_grad_v2, op_type: SigmoidCrossEntropyWithLogitsGradV2
+[2026-04-03 00:40:55] -- Found Python3: /usr/bin/python3.9
+[2026-04-03 00:40:55] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-04-03 00:40:55] -- add_es_package: Using default output directory: /root/czw/ops-nn/build
+[2026-04-03 00:40:55] -- add_es_package: OPP_PROTO_TARGET output directory: /root/czw/ops-nn/build
+[2026-04-03 00:40:55] -- add_es_package: Derived ASCEND_OPP_PATH: /root/czw/ops-nn/build
+[2026-04-03 00:40:55] --   - Created standard OPP path: /root/czw/ops-nn/build/es_nn_build/opp_standard_path_proto_nn
+[2026-04-03 00:40:55] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-04-03 00:40:55] --     Found gen_esb in PATH (environment variables configured)
+[2026-04-03 00:40:55] --     - gen_esb path: /usr/local/Ascend/cann-9.0.0-beta.1/bin/gen_esb
+[2026-04-03 00:40:55] --     - library path: /usr/local/Ascend/cann-9.0.0-beta.1/lib64
+[2026-04-03 00:40:55] -- Using proto library path (derived from OPP_PROTO_TARGET): /root/czw/ops-nn/build/es_nn_build/opp_standard_path_proto_nn
+[2026-04-03 00:40:55] -- add_es_package: Module name for gen_esb: nn
+[2026-04-03 00:40:55] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-04-03 00:40:55] --   Found library in run package: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so
+[2026-04-03 00:40:55] -- Configuring ES package: es_nn
+[2026-04-03 00:40:55] --   - Exported target: es_nn (public interface)
+[2026-04-03 00:40:55] --   - Internal .so target: es_nn_so
+[2026-04-03 00:40:55] --   - Module name (for gen_esb): nn
+[2026-04-03 00:40:55] --   - OPP proto target: proto_nn
+[2026-04-03 00:40:55] --   - OPP proto path: /root/czw/ops-nn/build/es_nn_build/opp_standard_path_proto_nn
+[2026-04-03 00:40:55] --   - Output path: /root/czw/ops-nn/build/es_packages
+[2026-04-03 00:40:55] --   - Library file: libes_nn.so
+[2026-04-03 00:40:55] --   - Python package: es_nn
+[2026-04-03 00:40:55] -- Found 1 source file(s) for package 'es_nn'
+[2026-04-03 00:40:55] -- add_es_library: Using default compile options: -fPIC;-Wall;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-04-03 00:40:55] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-04-03 00:40:55] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:40:55] -- add_es_library: metadef_headers target not found, skipping
+[2026-04-03 00:40:55] -- add_es_library: Found c_sec target
+[2026-04-03 00:40:55] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-04-03 00:40:55] -- add_es_package: 'build_es_nn' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-04-03 00:40:55] -- ES package 'es_nn' configured successfully:
+[2026-04-03 00:40:55] --   - Exported target (for linking): es_nn
+[2026-04-03 00:40:55] --   - Smart build target: build_es_nn
+[2026-04-03 00:40:55] --   - Internal targets:
+[2026-04-03 00:40:55] --     * Code generation: generate_es_nn_code
+[2026-04-03 00:40:55] --     * Shared library: es_nn_so
+[2026-04-03 00:40:55] --     * Imported library (linking): es_nn_imported
+[2026-04-03 00:40:55] --     * Wheel generation: generate_es_nn_whl
+[2026-04-03 00:40:55] --     * Install: install_es_nn
+[2026-04-03 00:40:55] --   - Library file: libes_nn.so
+[2026-04-03 00:40:55] --   - Python package: es_nn
+[2026-04-03 00:40:55] --   - ES base library: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-04-03 00:40:55] -- 
+[2026-04-03 00:40:55] -- Quick start:
+[2026-04-03 00:40:55] --   1. Link:    target_link_libraries(your_target PRIVATE es_nn)
+[2026-04-03 00:40:55] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-04-03 00:40:55] -- 
+[2026-04-03 00:40:55] -- Configuring done (0.9s)
+[2026-04-03 00:40:55] -- Generating done (0.1s)
+[2026-04-03 00:40:55] -- Build files have been written to: /root/czw/ops-nn/build
+[2026-04-03 00:40:55] Building target ophost_nn
+[2026-04-03 00:40:55] [  5%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_util_objs.dir/__/__/__/__/third_party/opbase/src/op_common/log/log.cpp.o
+[2026-04-03 00:40:55] [ 10%] Creating directories for 'nlohmann_json'
+[2026-04-03 00:40:55] [ 25%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_util_objs.dir/__/__/__/__/third_party/opbase/src/op_common/op_host/util/fp16.cpp.o
+[2026-04-03 00:40:55] [ 25%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_infer_objs.dir/__/__/__/__/third_party/opbase/src/op_common/op_host/infershape_elewise_util.cpp.o
+[2026-04-03 00:40:55] [ 25%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_infer_objs.dir/__/__/__/__/third_party/opbase/src/op_common/op_host/infershape_broadcast_util.cpp.o
+[2026-04-03 00:40:55] [ 25%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_util_objs.dir/__/__/__/__/third_party/opbase/src/op_common/op_host/util/math_util.cpp.o
+[2026-04-03 00:40:55] [ 25%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_infer_objs.dir/__/__/__/__/third_party/opbase/src/op_common/op_host/infershape_reduce_util.cpp.o
+[2026-04-03 00:40:55] [ 30%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_util_objs.dir/__/__/__/__/third_party/opbase/src/op_common/op_host/util/shape_util.cpp.o
+[2026-04-03 00:40:55] [ 40%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/__/third_party/opbase/src/op_common/atvoss/broadcast/broadcast_tiling.cpp.o
+[2026-04-03 00:40:55] [ 40%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/__/third_party/opbase/src/op_common/atvoss/broadcast/broadcast_tiling_noncontiguous.cpp.o
+[2026-04-03 00:40:55] [ 40%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/__/third_party/opbase/src/op_common/atvoss/broadcast/broadcast_tiling_base.cpp.o
+[2026-04-03 00:40:55] [ 40%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/__/third_party/opbase/src/op_common/atvoss/reduce/reduce_tiling.cpp.o
+[2026-04-03 00:40:55] [ 45%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/__/third_party/opbase/src/op_common/atvoss/elewise/elewise_tiling.cpp.o
+[2026-04-03 00:40:55] [ 50%] Performing download step (download, verify and extract) for 'nlohmann_json'
+[2026-04-03 00:40:55] -- Downloading...
+[2026-04-03 00:40:55]    dst='/root/czw/ops-nn/build/third_party/pkg/include.zip'
+[2026-04-03 00:40:55]    timeout='none'
+[2026-04-03 00:40:55]    inactivity timeout='none'
+[2026-04-03 00:40:55] -- Using src='https://gitcode.com/cann-src-third-party/json/releases/download/v3.11.3/include.zip'
+[2026-04-03 00:40:55] -- [download 5% complete]
+[2026-04-03 00:40:55] -- [download 11% complete]
+[2026-04-03 00:40:55] -- [download 16% complete]
+[2026-04-03 00:40:55] -- [download 22% complete]
+[2026-04-03 00:40:55] -- [download 27% complete]
+[2026-04-03 00:40:55] -- [download 32% complete]
+[2026-04-03 00:40:55] -- [download 38% complete]
+[2026-04-03 00:40:55] -- [download 43% complete]
+[2026-04-03 00:40:55] -- [download 49% complete]
+[2026-04-03 00:40:55] -- [download 54% complete]
+[2026-04-03 00:40:55] -- [download 60% complete]
+[2026-04-03 00:40:55] -- [download 65% complete]
+[2026-04-03 00:40:55] -- [download 71% complete]
+[2026-04-03 00:40:55] -- [download 76% complete]
+[2026-04-03 00:40:55] -- [download 82% complete]
+[2026-04-03 00:40:55] -- [download 87% complete]
+[2026-04-03 00:40:55] -- [download 93% complete]
+[2026-04-03 00:40:55] -- [download 100% complete]
+[2026-04-03 00:40:55] -- verifying file...
+[2026-04-03 00:40:55]        file='/root/czw/ops-nn/build/third_party/pkg/include.zip'
+[2026-04-03 00:40:55] -- Downloading... done
+[2026-04-03 00:40:55] -- extracting...
+[2026-04-03 00:40:55]      src='/root/czw/ops-nn/build/third_party/pkg/include.zip'
+[2026-04-03 00:40:55]      dst='/root/czw/ops-nn/build/third_party/json'
+[2026-04-03 00:40:55] -- extracting... [tar xfz]
+[2026-04-03 00:40:55] -- extracting... [analysis]
+[2026-04-03 00:40:55] -- extracting... [rename]
+[2026-04-03 00:40:55] -- extracting... [clean up]
+[2026-04-03 00:40:55] -- extracting... done
+[2026-04-03 00:40:55] [ 55%] No update step for 'nlohmann_json'
+[2026-04-03 00:40:55] [ 55%] No patch step for 'nlohmann_json'
+[2026-04-03 00:40:55] [ 60%] No configure step for 'nlohmann_json'
+[2026-04-03 00:40:55] [ 60%] No build step for 'nlohmann_json'
+[2026-04-03 00:40:55] [ 60%] No install step for 'nlohmann_json'
+[2026-04-03 00:40:55] [ 65%] Completed 'nlohmann_json'
+[2026-04-03 00:40:55] [ 65%] Built target nlohmann_json
+[2026-04-03 00:40:57] [ 65%] Built target opbase_util_objs
+[2026-04-03 00:40:58] [ 65%] Built target opbase_infer_objs
+[2026-04-03 00:40:58] [ 70%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/ophost_nn_infer_obj.dir/sigmoid_cross_entropy_with_logits_grad_v2_infershape.cpp.o
+[2026-04-03 00:41:00] [ 70%] Built target ophost_nn_infer_obj
+[2026-04-03 00:41:03] [ 70%] Built target opbase_tiling_objs
+[2026-04-03 00:41:03] [ 75%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/__/common/src/legacy_common_manager.cpp.o
+[2026-04-03 00:41:03] [ 80%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/__/common/src/op_host/cache_runinfo.cpp.o
+[2026-04-03 00:41:03] [ 80%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/__/common/src/op_host/hash.cpp.o
+[2026-04-03 00:41:03] [ 85%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/__/common/src/op_host/op_cache_tiling.cpp.o
+[2026-04-03 00:41:03] [ 95%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/__/common/src/op_host/tbe_tiling_api.cpp.o
+[2026-04-03 00:41:03] [ 95%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/sigmoid_cross_entropy_with_logits_grad_v2_tiling.cpp.o
+[2026-04-03 00:41:03] [ 95%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/__/common/src/op_host/runtime_kb_api.cpp.o
+[2026-04-03 00:41:03] [ 95%] Building CXX object experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/__/common/src/op_host/lock.cpp.o
+[2026-04-03 00:41:07] [ 95%] Built target ophost_nn_tiling_obj
+[2026-04-03 00:41:07] [100%] Linking CXX shared library libophost_nn.so
+[2026-04-03 00:41:08] [100%] Built target ophost_nn
+[2026-04-03 00:41:08] 
+[2026-04-03 00:41:08] ----------------------------------------------------------------
+[2026-04-03 00:41:08] [32m[SUCCESS] Build libs ophost_nn success![0m
+[2026-04-03 00:41:08] ----------------------------------------------------------------
+[2026-04-03 00:41:08] 
+[2026-04-03 00:41:08] --------------- build tiling end ---------------
+[2026-04-03 00:41:08] -- compile project with library
+[2026-04-03 00:41:08] -- Find opbase source dir: /root/czw/ops-nn/build/third_party/opbase
+[2026-04-03 00:41:08] -- Search libs under install path /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:41:08] -- CMAKE_MODULE_PATH            :/root/czw/ops-nn/cmake/modules
+[2026-04-03 00:41:08] -- compile option:  -O2 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wformat-signedness
+[2026-04-03 00:41:08] -- [add_es_library] Module loaded from: /usr/local/Ascend/cann-9.0.0-beta.1/include/ge/cmake
+[2026-04-03 00:41:08] -- Variables in dlog module:
+[2026-04-03 00:41:08] -- dlog_INCLUDE_DIR="/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base"
+[2026-04-03 00:41:08] -- dlog_SHARED_LIBRARY="/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:41:08] -- 
+[2026-04-03 00:41:08]  Properties for TARGET dlog:
+[2026-04-03 00:41:08]    dlog.INTERFACE_COMPILE_DEFINITIONS = "LOG_CPP;PROCESS_LOG"
+[2026-04-03 00:41:08]    dlog.INTERFACE_LINK_LIBRARIES = "dlog_headers"
+[2026-04-03 00:41:08]    dlog.IMPORTED_LOCATION = "/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:41:08] 
+[2026-04-03 00:41:08] -- 
+[2026-04-03 00:41:08]  Properties for TARGET dlog_headers:
+[2026-04-03 00:41:08]    dlog_headers.INTERFACE_INCLUDE_DIRECTORIES = "/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base;/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base/../"
+[2026-04-03 00:41:08] 
+[2026-04-03 00:41:08] -- Found OPABSE include:/root/czw/ops-nn/build/third_party/opbase/pkg_inc
+[2026-04-03 00:41:08] -- Found platform include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:41:08] -- Found register library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libregister.so
+[2026-04-03 00:41:08] -- Found opp_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libopp_registry.so
+[2026-04-03 00:41:08] -- Found exe_graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libexe_graph.so
+[2026-04-03 00:41:08] -- Found error_manager library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/liberror_manager.so
+[2026-04-03 00:41:08] -- Found metadef library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libmetadef.so
+[2026-04-03 00:41:08] -- Found graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph.so
+[2026-04-03 00:41:08] -- Found graph_base library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph_base.so
+[2026-04-03 00:41:08] -- Found rt2_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/librt2_registry.a
+[2026-04-03 00:41:08] -- Found source metadef include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/exe_graph
+[2026-04-03 00:41:08] -- Found source acl include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:41:08] -- [nn]Found source npuruntime include dir: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/runtime
+[2026-04-03 00:41:08] -- Found aclnn include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:41:08] -- Found opdev include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aclnn
+[2026-04-03 00:41:08] -- Found tilingapi include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:41:08] -- TILINGAPI_INC_DIRS: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/lib;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/impl;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/tiling
+[2026-04-03 00:41:08] -- Found tilingapi lib:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libtiling_api.a
+[2026-04-03 00:41:08] -- Using AICPU include dirs: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/msprof;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/datagw/aicpu/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu
+[2026-04-03 00:41:08] -- Found json: /root/czw/ops-nn/build/third_party/json/include  
+[2026-04-03 00:41:08] -- Could NOT find abseil-cpp (missing: ABSL_SOURCE_DIR) 
+[2026-04-03 00:41:08] -- [ThirdPartyLib][abseil-cpp] https://gitcode.com/cann-src-third-party/abseil-cpp/releases/download/20230802.1/abseil-cpp-20230802.1.tar.gz not found, need download.
+[2026-04-03 00:41:08] -- Could NOT find ascend_protobuf_build_nn (missing: Protobuf_PATH) 
+[2026-04-03 00:41:08] -- [ThirdPartyLib][ascend protobuf] ascend protobuf shared not found, finding binary file.
+[2026-04-03 00:41:08] -- [ThirdPartyLib][ascend protobuf] https://gitcode.com/cann-src-third-party/protobuf/releases/download/v25.1/protobuf-25.1.tar.gz not found, need download.
+[2026-04-03 00:41:08] -- System processor: aarch64
+[2026-04-03 00:41:08] -- Package dlog has been found.
+[2026-04-03 00:41:08] -- Found Python3: /usr/bin/python3.9
+[2026-04-03 00:41:08] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-04-03 00:41:08] -- add_es_package: Using default output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:41:08] -- add_es_package: OPP_PROTO_TARGET output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:41:08] -- add_es_package: Derived ASCEND_OPP_PATH: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:41:08] --   - Created standard OPP path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:41:08] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-04-03 00:41:08] --     Found gen_esb in PATH (environment variables configured)
+[2026-04-03 00:41:08] --     - gen_esb path: /usr/local/Ascend/cann-9.0.0-beta.1/bin/gen_esb
+[2026-04-03 00:41:08] --     - library path: /usr/local/Ascend/cann-9.0.0-beta.1/lib64
+[2026-04-03 00:41:08] -- Using proto library path (derived from OPP_PROTO_TARGET): /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:41:08] -- add_es_package: Module name for gen_esb: math
+[2026-04-03 00:41:08] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-04-03 00:41:08] --   Found library in run package: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so
+[2026-04-03 00:41:08] -- Configuring ES package: es_math
+[2026-04-03 00:41:08] --   - Exported target: es_math (public interface)
+[2026-04-03 00:41:08] --   - Internal .so target: es_math_so
+[2026-04-03 00:41:08] --   - Module name (for gen_esb): math
+[2026-04-03 00:41:08] --   - OPP proto target: proto_math
+[2026-04-03 00:41:08] --   - OPP proto path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:41:08] --   - Output path: /root/czw/ops-nn/build/es_packages_math
+[2026-04-03 00:41:08] --   - Library file: libes_math.so
+[2026-04-03 00:41:08] --   - Python package: es_math
+[2026-04-03 00:41:08] -- Found 1 source file(s) for package 'es_math'
+[2026-04-03 00:41:08] -- add_es_library: Using default compile options: -fPIC;-Wall;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-04-03 00:41:08] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-04-03 00:41:08] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:41:08] -- add_es_library: metadef_headers target not found, skipping
+[2026-04-03 00:41:08] -- add_es_library: Found c_sec target
+[2026-04-03 00:41:08] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-04-03 00:41:08] -- add_es_package: 'build_es_math' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-04-03 00:41:08] -- ES package 'es_math' configured successfully:
+[2026-04-03 00:41:08] --   - Exported target (for linking): es_math
+[2026-04-03 00:41:08] --   - Smart build target: build_es_math
+[2026-04-03 00:41:08] --   - Internal targets:
+[2026-04-03 00:41:08] --     * Code generation: generate_es_math_code
+[2026-04-03 00:41:08] --     * Shared library: es_math_so
+[2026-04-03 00:41:08] --     * Imported library (linking): es_math_imported
+[2026-04-03 00:41:08] --     * Wheel generation: generate_es_math_whl
+[2026-04-03 00:41:08] --     * Install: install_es_math
+[2026-04-03 00:41:08] --   - Library file: libes_math.so
+[2026-04-03 00:41:08] --   - Python package: es_math
+[2026-04-03 00:41:08] --   - ES base library: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-04-03 00:41:08] -- 
+[2026-04-03 00:41:08] -- Quick start:
+[2026-04-03 00:41:08] --   1. Link:    target_link_libraries(your_target PRIVATE es_math)
+[2026-04-03 00:41:08] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-04-03 00:41:08] -- 
+[2026-04-03 00:41:08] -- Ops for this compilation contains: sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:08] -- No aclnn srcs, skip opbuild_gen_aclnn
+[2026-04-03 00:41:08] -- No aclnnInner srcs, skip opbuild_gen_aclnnInner
+[2026-04-03 00:41:08] -- create aclnn master header file: /root/czw/ops-nn/build/aclnn_ops_nn_sigmoid_cross_entropy_with_logits_grad_v2.h
+[2026-04-03 00:41:08] -- start generate_bin_scripts for op: sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:08] -- start to compile op: sigmoid_cross_entropy_with_logits_grad_v2, op_type: SigmoidCrossEntropyWithLogitsGradV2
+[2026-04-03 00:41:08] -- No aicpu json files to merge, skipping.
+[2026-04-03 00:41:08] -- No aicpu cust obj targets found, skipping.
+[2026-04-03 00:41:08] -- set package config: ENABLE_SOURCE_PACKAGE;True;ENABLE_BINARY_PACKAGE;True;INSTALL_PATH;/root/czw/ops-nn/build_out/;VENDOR_NAME;sigmoid_cross_entropy_with_logits_grad_v2_nn;ENABLE_DEFAULT_PACKAGE_NAME_RULE;False
+[2026-04-03 00:41:08] -- Configuring done (0.6s)
+[2026-04-03 00:41:09] -- Generating done (0.1s)
+[2026-04-03 00:41:09] -- Build files have been written to: /root/czw/ops-nn/build
+[2026-04-03 00:41:09] --------------- prepare build start ---------------
+[2026-04-03 00:41:09] [  8%] Building CXX object CMakeFiles/gen_op_host_aclnnExc.dir/experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2/op_host/sigmoid_cross_entropy_with_logits_grad_v2_def.cpp.o
+[2026-04-03 00:41:09] [  8%] Built target atvoss_src_copy
+[2026-04-03 00:41:09] [  8%] Built target sigmoid_cross_entropy_with_logits_grad_v2_src_copy
+[2026-04-03 00:41:09] [  8%] Built target common_copy
+[2026-04-03 00:41:09] [  8%] Built target ascendc_kernel_src_copy
+[2026-04-03 00:41:12] [  8%] Linking CXX shared library libgen_op_host_aclnnExc.so
+[2026-04-03 00:41:12] [  8%] Built target gen_op_host_aclnnExc
+[2026-04-03 00:41:12] [ 16%] Generating autogen/exc/aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp, autogen/exc/aclnn_sigmoid_cross_entropy_with_logits_grad_v2.h
+[2026-04-03 00:41:12] [ 16%] Built target opbuild_gen_aclnnExc
+[2026-04-03 00:41:12] [ 16%] Built target opbuild_custom_gen_aclnn_all
+[2026-04-03 00:41:12] [ 16%] Generating tbe/config/aic-ascend910b-ops-info.ini
+[2026-04-03 00:41:12] [ 16%] Generating tbe/op_info_cfg/ai_core/ascend310p/aic-ascend310p-ops-info.json
+[2026-04-03 00:41:12] [ 16%] Generating tbe/op_info_cfg/ai_core/ascend910b/aic-ascend910b-ops-info.json
+[2026-04-03 00:41:12] [ 25%] Generating tbe/op_info_cfg/ai_core/ascend910/aic-ascend910-ops-info.json
+[2026-04-03 00:41:12] [ 41%] Generating tbe/op_info_cfg/ai_core/ascend910_93/aic-ascend910_93-ops-info.json
+[2026-04-03 00:41:12] [ 41%] Generating tbe/op_info_cfg/ai_core/ascend950/aic-ascend950-ops-info.json
+[2026-04-03 00:41:12] [ 50%] Generating tbe/op_info_cfg/ai_core/ascend031/aic-ascend031-ops-info.json
+[2026-04-03 00:41:12] [ 50%] Generating tbe/op_info_cfg/ai_core/ascend035/aic-ascend035-ops-info.json
+[2026-04-03 00:41:12] [ 66%] Generating tbe/op_info_cfg/ai_core/mc62cm12a/aic-mc62cm12a-ops-info.json
+[2026-04-03 00:41:12] [ 66%] Generating tbe/op_info_cfg/ai_core/ascend910_55/aic-ascend910_55-ops-info.json
+[2026-04-03 00:41:12] [ 83%] Generating tbe/op_info_cfg/ai_core/kirin9030/aic-kirin9030-ops-info.json
+[2026-04-03 00:41:12] [ 83%] Generating tbe/op_info_cfg/ai_core/ascend310b/aic-ascend310b-ops-info.json
+[2026-04-03 00:41:12] [ 83%] Generating tbe/op_info_cfg/ai_core/kirinx90/aic-kirinx90-ops-info.json
+[2026-04-03 00:41:12] 
+[2026-04-03 00:41:12] 
+[2026-04-03 00:41:12] ==============check valid for ops info start==============
+[2026-04-03 00:41:12] ==============check valid for ops info end================
+[2026-04-03 00:41:12] 
+[2026-04-03 00:41:12] 
+[2026-04-03 00:41:12] Compile op info cfg successfully.
+[2026-04-03 00:41:12] [Warning] ini file /root/czw/ops-nn/build/autogen/aic-ascend910b-ops-info.ini not exist, skip
+[2026-04-03 00:41:12] [Warning] ini file /root/czw/ops-nn/build/autogen/inner/aic-ascend910b-ops-info.ini not exist, skip
+[2026-04-03 00:41:12] [Info] ini files success merged to /root/czw/ops-nn/build/tbe/config/aic-ascend910b-ops-info.ini
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_ascend910b
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_ascend910_93
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_ascend031
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_ascend310p
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_ascend910
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_ascend950
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_ascend035
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_mc62cm12a
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_kirinx90
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_kirin9030
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_ascend310b
+[2026-04-03 00:41:12] [ 83%] Built target ops_info_gen_ascend910_55
+[2026-04-03 00:41:12] [ 83%] Built target merge_ini_ascend910b
+[2026-04-03 00:41:12] [ 91%] Generating tbe/.impl_timestamp
+[2026-04-03 00:41:12] [100%] Generating tbe/ascend910b/.gen_timestamp
+[2026-04-03 00:41:12] [100%] Built target gen_compile_options_ascend910b
+[2026-04-03 00:41:12] [100%] Built target ascendc_impl_gen
+[2026-04-03 00:41:12] [  8%] Built target gen_op_host_aclnnExc
+[2026-04-03 00:41:12] [ 16%] Generating autogen/exc/aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp, autogen/exc/aclnn_sigmoid_cross_entropy_with_logits_grad_v2.h
+[2026-04-03 00:41:12] [ 16%] Built target atvoss_src_copy
+[2026-04-03 00:41:12] [ 16%] Built target sigmoid_cross_entropy_with_logits_grad_v2_src_copy
+[2026-04-03 00:41:12] [ 16%] Built target common_copy
+[2026-04-03 00:41:12] [ 16%] Built target ascendc_kernel_src_copy
+[2026-04-03 00:41:12] [ 16%] Built target opbuild_gen_aclnnExc
+[2026-04-03 00:41:13] [ 16%] Built target opbuild_custom_gen_aclnn_all
+[2026-04-03 00:41:13] [ 33%] Generating tbe/op_info_cfg/ai_core/ascend310p/aic-ascend310p-ops-info.json
+[2026-04-03 00:41:13] [ 33%] Built target merge_ini_ascend910b
+[2026-04-03 00:41:13] [ 33%] Generating tbe/op_info_cfg/ai_core/ascend910_93/aic-ascend910_93-ops-info.json
+[2026-04-03 00:41:13] [ 33%] Generating tbe/op_info_cfg/ai_core/ascend310b/aic-ascend310b-ops-info.json
+[2026-04-03 00:41:13] [ 41%] Generating tbe/op_info_cfg/ai_core/ascend910/aic-ascend910-ops-info.json
+[2026-04-03 00:41:13] [ 41%] Generating tbe/op_info_cfg/ai_core/ascend031/aic-ascend031-ops-info.json
+[2026-04-03 00:41:13] [ 50%] Generating tbe/op_info_cfg/ai_core/ascend950/aic-ascend950-ops-info.json
+[2026-04-03 00:41:13] [ 50%] Generating tbe/op_info_cfg/ai_core/kirinx90/aic-kirinx90-ops-info.json
+[2026-04-03 00:41:13] [ 75%] Generating tbe/op_info_cfg/ai_core/ascend910_55/aic-ascend910_55-ops-info.json
+[2026-04-03 00:41:13] [ 75%] Generating tbe/op_info_cfg/ai_core/kirin9030/aic-kirin9030-ops-info.json
+[2026-04-03 00:41:13] [ 75%] Generating tbe/op_info_cfg/ai_core/ascend035/aic-ascend035-ops-info.json
+[2026-04-03 00:41:13] [ 58%] Built target ops_info_gen_ascend910b
+[2026-04-03 00:41:13] [ 83%] Generating tbe/op_info_cfg/ai_core/mc62cm12a/aic-mc62cm12a-ops-info.json
+[2026-04-03 00:41:13] [100%] Built target gen_compile_options_ascend910b
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_ascend310p
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_kirinx90
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_ascend950
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_ascend910_93
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_ascend310b
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_ascend910
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_ascend031
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_kirin9030
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_ascend910_55
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_ascend035
+[2026-04-03 00:41:13] [100%] Built target ops_info_gen_mc62cm12a
+[2026-04-03 00:41:13] [100%] Built target ascendc_impl_gen
+[2026-04-03 00:41:13] INFO: /root/czw/ops-nn/build/autogen/aic-ascend910b-ops-info.ini does not exists in this project, skip generating compile commands.
+[2026-04-03 00:41:13] INFO: /root/czw/ops-nn/build/autogen/inner/aic-ascend910b-ops-info.ini does not exists in this project, skip generating compile commands.
+[2026-04-03 00:41:13] ops config files: /root/czw/ops-nn/build/binary/ascend910b/gen/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary.json
+[2026-04-03 00:41:13] [100%] Built target generate_bin_scripts_ascend910b_sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:13] [100%] Built target gen_bin_scripts
+[2026-04-03 00:41:13] --------------- prepare build end ---------------
+[2026-04-03 00:41:13] --------------- binary build start ---------------
+[2026-04-03 00:41:13] [  6%] Built target gen_op_host_aclnnExc
+[2026-04-03 00:41:13] [ 13%] Generating autogen/exc/aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp, autogen/exc/aclnn_sigmoid_cross_entropy_with_logits_grad_v2.h
+[2026-04-03 00:41:13] [ 13%] Built target opbuild_gen_aclnnExc
+[2026-04-03 00:41:13] [ 13%] Built target opbuild_custom_gen_aclnn_all
+[2026-04-03 00:41:13] [ 13%] Built target merge_ini_ascend910b
+[2026-04-03 00:41:13] [ 13%] Built target atvoss_src_copy
+[2026-04-03 00:41:13] [ 13%] Built target sigmoid_cross_entropy_with_logits_grad_v2_src_copy
+[2026-04-03 00:41:13] [ 13%] Built target ascendc_kernel_src_copy
+[2026-04-03 00:41:13] [ 26%] Built target gen_compile_options_ascend910b
+[2026-04-03 00:41:13] [ 26%] Built target common_copy
+[2026-04-03 00:41:13] [ 26%] Generating tbe/op_info_cfg/ai_core/ascend310p/aic-ascend310p-ops-info.json
+[2026-04-03 00:41:14] [ 26%] Built target ops_info_gen_ascend310p
+[2026-04-03 00:41:14] [ 33%] Generating tbe/op_info_cfg/ai_core/ascend910/aic-ascend910-ops-info.json
+[2026-04-03 00:41:14] [ 33%] Built target ops_info_gen_ascend910
+[2026-04-03 00:41:14] [ 33%] Built target ops_info_gen_ascend910b
+[2026-04-03 00:41:14] [ 40%] Generating tbe/op_info_cfg/ai_core/ascend910_93/aic-ascend910_93-ops-info.json
+[2026-04-03 00:41:14] [ 40%] Built target ops_info_gen_ascend910_93
+[2026-04-03 00:41:14] [ 46%] Generating tbe/op_info_cfg/ai_core/ascend950/aic-ascend950-ops-info.json
+[2026-04-03 00:41:14] [ 46%] Built target ops_info_gen_ascend950
+[2026-04-03 00:41:14] [ 46%] Generating tbe/op_info_cfg/ai_core/ascend031/aic-ascend031-ops-info.json
+[2026-04-03 00:41:14] [ 46%] Built target ops_info_gen_ascend031
+[2026-04-03 00:41:14] [ 53%] Generating tbe/op_info_cfg/ai_core/ascend035/aic-ascend035-ops-info.json
+[2026-04-03 00:41:14] [ 53%] Built target ops_info_gen_ascend035
+[2026-04-03 00:41:14] [ 60%] Generating tbe/op_info_cfg/ai_core/ascend310b/aic-ascend310b-ops-info.json
+[2026-04-03 00:41:14] [ 60%] Built target ops_info_gen_ascend310b
+[2026-04-03 00:41:14] [ 66%] Generating tbe/op_info_cfg/ai_core/ascend910_55/aic-ascend910_55-ops-info.json
+[2026-04-03 00:41:14] [ 66%] Built target ops_info_gen_ascend910_55
+[2026-04-03 00:41:14] [ 73%] Generating tbe/op_info_cfg/ai_core/mc62cm12a/aic-mc62cm12a-ops-info.json
+[2026-04-03 00:41:14] [ 73%] Built target ops_info_gen_mc62cm12a
+[2026-04-03 00:41:14] [ 73%] Generating tbe/op_info_cfg/ai_core/kirinx90/aic-kirinx90-ops-info.json
+[2026-04-03 00:41:14] [ 73%] Built target ops_info_gen_kirinx90
+[2026-04-03 00:41:14] [ 80%] Generating tbe/op_info_cfg/ai_core/kirin9030/aic-kirin9030-ops-info.json
+[2026-04-03 00:41:14] [ 80%] Built target ops_info_gen_kirin9030
+[2026-04-03 00:41:14] [ 80%] Built target ascendc_impl_gen
+[2026-04-03 00:41:14] INFO: /root/czw/ops-nn/build/autogen/aic-ascend910b-ops-info.ini does not exists in this project, skip generating compile commands.
+[2026-04-03 00:41:14] INFO: /root/czw/ops-nn/build/autogen/inner/aic-ascend910b-ops-info.ini does not exists in this project, skip generating compile commands.
+[2026-04-03 00:41:15] ops config files: /root/czw/ops-nn/build/binary/ascend910b/gen/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary.json
+[2026-04-03 00:41:15] [ 80%] Built target generate_bin_scripts_ascend910b_sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:15] [ 80%] Built target gen_bin_scripts
+[2026-04-03 00:41:15] [ 80%] Built target ascendc_bin_ascend910b_sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:15] [INFO] excute file: /root/czw/ops-nn/scripts/kernel/binary_script/build_binary_gen_opc_info.sh
+[2026-04-03 00:41:15] [INFO] excute file: /root/czw/ops-nn/scripts/kernel/binary_script/gen_opcinfo_for_socversion.sh
+[2026-04-03 00:41:15] [INFO] gen_opcinfo_for_socversion.sh: soc_version: ascend910b
+[2026-04-03 00:41:15] [INFO] gen_opcinfo_for_socversion.sh: out_opcinfo_csv_file: /root/czw/ops-nn/build/tbe/temp/_ascend910b_tmp.csv
+[2026-04-03 00:41:15] [INFO] gen_opcinfo_for_socversion.sh: gen opinfo script path: /root/czw/ops-nn/scripts/kernel/binary_script/gen_opinfo_json_from_ini.sh
+[2026-04-03 00:41:15] [INFO] gen opcinfo script path: /root/czw/ops-nn/scripts/kernel/binary_script/gen_opcinfo_from_opinfo.py
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] [INFO] excute file: /root/czw/ops-nn/scripts/kernel/binary_script/gen_opinfo_json_from_ini.sh
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] [INFO] gen_opinfo_json_from_ini.sh: soc_version: ascend910b
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] [INFO] gen_opinfo_json_from_ini.sh: output_file: /root/czw/ops-nn/build/tbe/temp/_ascend910b.json
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] [INFO] op ini path: /root/czw/ops-nn/build/tbe/config/aic-ascend910b-ops-info.ini
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] [INFO] parser cmd: python3 /root/czw/ops-nn/scripts/kernel/binary_script/parser_ini.py /root/czw/ops-nn/build/tbe/config/aic-ascend910b-ops-info.ini /root/czw/ops-nn/build/tbe/temp/_ascend910b.json
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] 
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] 
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] ==============check valid for ops info start==============
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] ==============check valid for ops info end================
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] 
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] 
+[2026-04-03 00:41:15] [2026-04-03 00:41:15] Compile op info cfg successfully.
+[2026-04-03 00:41:15] [INFO] parser cmd: python3 /root/czw/ops-nn/scripts/kernel/binary_script/gen_opcinfo_from_opinfo.py /root/czw/ops-nn/build/tbe/temp/_ascend910b.json  /root/czw/ops-nn/build/tbe/temp/_ascend910b_tmp.csv
+[2026-04-03 00:41:15] [INFO] end to gen opcinfo use gen_opcinfo_for_socversion.sh
+[2026-04-03 00:41:15] [ 86%] Built target gen_opc_info_ascend910b
+[2026-04-03 00:41:15] [ 93%] cp /root/czw/ops-nn/build/binary/ascend910b/gen/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary.json  /root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:15] [ 93%] Built target bin_conf_sigmoid_cross_entropy_with_logits_grad_v2_ascend910b_copy
+[2026-04-03 00:41:15] [INFO] excute file: /root/czw/ops-nn/scripts/kernel/binary_script/build_binary_opc.sh
+[2026-04-03 00:41:15] [INFO] excute file: build_binary_opc_gen_task.sh
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2: opc_task_cmd_file=/root/czw/ops-nn/build/binary/ascend910b/bin/opc_cmd/opc_cmd.sh
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2: out_task_cmd_file=/root/czw/ops-nn/build/binary/ascend910b/bin/opc_cmd/out_cmd.sh
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 get the opc info from /root/czw/ops-nn/build/tbe/temp/_ascend910b_tmp.csv is SigmoidCrossEntropyWithLogitsGradV2,dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py,sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 python path is /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 python func is sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 binary config path is /root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary.json
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 binary bin path is /root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 binary json file path is /root/czw/ops-nn/build/binary/ascend910b/bin/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2.json
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 create binary bin path /root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 create binary json path /root/czw/ops-nn/build/binary/ascend910b/bin/config/ascend910b
+[2026-04-03 00:41:15] [INFO] No simplified_key_file found. Using default key_mode_default=0
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 do opc cmd is asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_0 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 gen compile json cmd is python3 gen_output_json.py /root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_0 /root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ /root/czw/ops-nn/build/binary/ascend910b/bin/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2.json
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 do opc cmd is asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_1 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 gen compile json cmd is python3 gen_output_json.py /root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_1 /root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ /root/czw/ops-nn/build/binary/ascend910b/bin/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2.json
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 do opc cmd is asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_2 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:15] [INFO] op:SigmoidCrossEntropyWithLogitsGradV2 gen compile json cmd is python3 gen_output_json.py /root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_2 /root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ /root/czw/ops-nn/build/binary/ascend910b/bin/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2.json
+[2026-04-03 00:41:15] [100%] Built target config_compile_ascend910b_sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:15] [100%] Built target prepare_binary_compile_ascend910b
+[2026-04-03 00:41:15] -- compile project with library
+[2026-04-03 00:41:15] -- Find opbase source dir: /root/czw/ops-nn/build/third_party/opbase
+[2026-04-03 00:41:15] -- Search libs under install path /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:41:15] -- CMAKE_MODULE_PATH            :/root/czw/ops-nn/cmake/modules
+[2026-04-03 00:41:15] -- compile option:  -O2 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wformat-signedness
+[2026-04-03 00:41:15] -- [add_es_library] Module loaded from: /usr/local/Ascend/cann-9.0.0-beta.1/include/ge/cmake
+[2026-04-03 00:41:15] -- Variables in dlog module:
+[2026-04-03 00:41:15] -- dlog_INCLUDE_DIR="/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base"
+[2026-04-03 00:41:15] -- dlog_SHARED_LIBRARY="/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:41:15] -- 
+[2026-04-03 00:41:15]  Properties for TARGET dlog:
+[2026-04-03 00:41:15]    dlog.INTERFACE_COMPILE_DEFINITIONS = "LOG_CPP;PROCESS_LOG"
+[2026-04-03 00:41:15]    dlog.INTERFACE_LINK_LIBRARIES = "dlog_headers"
+[2026-04-03 00:41:15]    dlog.IMPORTED_LOCATION = "/usr/local/Ascend/cann-9.0.0-beta.1/lib64/libascendalog.so"
+[2026-04-03 00:41:15] 
+[2026-04-03 00:41:15] -- 
+[2026-04-03 00:41:15]  Properties for TARGET dlog_headers:
+[2026-04-03 00:41:15]    dlog_headers.INTERFACE_INCLUDE_DIRECTORIES = "/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base;/usr/local/Ascend/cann-9.0.0-beta.1/pkg_inc/base/../"
+[2026-04-03 00:41:15] 
+[2026-04-03 00:41:15] -- Found OPABSE include:/root/czw/ops-nn/build/third_party/opbase/pkg_inc
+[2026-04-03 00:41:15] -- Found platform include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:41:15] -- Found register library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libregister.so
+[2026-04-03 00:41:15] -- Found opp_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libopp_registry.so
+[2026-04-03 00:41:15] -- Found exe_graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libexe_graph.so
+[2026-04-03 00:41:15] -- Found error_manager library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/liberror_manager.so
+[2026-04-03 00:41:15] -- Found metadef library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libmetadef.so
+[2026-04-03 00:41:15] -- Found graph library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph.so
+[2026-04-03 00:41:15] -- Found graph_base library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libgraph_base.so
+[2026-04-03 00:41:15] -- Found rt2_registry library:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/librt2_registry.a
+[2026-04-03 00:41:15] -- Found source metadef include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/exe_graph
+[2026-04-03 00:41:15] -- Found source acl include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:41:15] -- [nn]Found source npuruntime include dir: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/runtime
+[2026-04-03 00:41:15] -- Found aclnn include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:41:15] -- Found opdev include dir:  /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aclnn
+[2026-04-03 00:41:15] -- Found tilingapi include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include
+[2026-04-03 00:41:15] -- TILINGAPI_INC_DIRS: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/lib;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/impl;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/ascendc/include/highlevel_api/tiling
+[2026-04-03 00:41:15] -- Found tilingapi lib:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/lib64/libtiling_api.a
+[2026-04-03 00:41:15] -- Using AICPU include dirs: /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/msprof;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/experiment/datagw/aicpu/common;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc;/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/pkg_inc/aicpu
+[2026-04-03 00:41:15] -- Could NOT find abseil-cpp (missing: ABSL_SOURCE_DIR) 
+[2026-04-03 00:41:15] -- [ThirdPartyLib][abseil-cpp] https://gitcode.com/cann-src-third-party/abseil-cpp/releases/download/20230802.1/abseil-cpp-20230802.1.tar.gz not found, need download.
+[2026-04-03 00:41:15] -- Could NOT find ascend_protobuf_build_nn (missing: Protobuf_PATH) 
+[2026-04-03 00:41:15] -- [ThirdPartyLib][ascend protobuf] ascend protobuf shared not found, finding binary file.
+[2026-04-03 00:41:15] -- [ThirdPartyLib][ascend protobuf] https://gitcode.com/cann-src-third-party/protobuf/releases/download/v25.1/protobuf-25.1.tar.gz not found, need download.
+[2026-04-03 00:41:15] -- System processor: aarch64
+[2026-04-03 00:41:15] -- Package dlog has been found.
+[2026-04-03 00:41:16] -- Found Python3: /usr/bin/python3.9
+[2026-04-03 00:41:16] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-04-03 00:41:16] -- add_es_package: Using default output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:41:16] -- add_es_package: OPP_PROTO_TARGET output directory: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:41:16] -- add_es_package: Derived ASCEND_OPP_PATH: /root/czw/ops-nn/build/common/stub/op_graph
+[2026-04-03 00:41:16] --   - Created standard OPP path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:41:16] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-04-03 00:41:16] --     Found gen_esb in PATH (environment variables configured)
+[2026-04-03 00:41:16] --     - gen_esb path: /usr/local/Ascend/cann-9.0.0-beta.1/bin/gen_esb
+[2026-04-03 00:41:16] --     - library path: /usr/local/Ascend/cann-9.0.0-beta.1/lib64
+[2026-04-03 00:41:16] -- Using proto library path (derived from OPP_PROTO_TARGET): /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:41:16] -- add_es_package: Module name for gen_esb: math
+[2026-04-03 00:41:16] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-04-03 00:41:16] --   Found library in run package: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so
+[2026-04-03 00:41:16] -- Configuring ES package: es_math
+[2026-04-03 00:41:16] --   - Exported target: es_math (public interface)
+[2026-04-03 00:41:16] --   - Internal .so target: es_math_so
+[2026-04-03 00:41:16] --   - Module name (for gen_esb): math
+[2026-04-03 00:41:16] --   - OPP proto target: proto_math
+[2026-04-03 00:41:16] --   - OPP proto path: /root/czw/ops-nn/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-04-03 00:41:16] --   - Output path: /root/czw/ops-nn/build/es_packages_math
+[2026-04-03 00:41:16] --   - Library file: libes_math.so
+[2026-04-03 00:41:16] --   - Python package: es_math
+[2026-04-03 00:41:16] -- Found 1 source file(s) for package 'es_math'
+[2026-04-03 00:41:16] -- add_es_library: Using default compile options: -fPIC;-Wall;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-04-03 00:41:16] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-04-03 00:41:16] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.0-beta.1
+[2026-04-03 00:41:16] -- add_es_library: metadef_headers target not found, skipping
+[2026-04-03 00:41:16] -- add_es_library: Found c_sec target
+[2026-04-03 00:41:16] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-04-03 00:41:16] -- add_es_package: 'build_es_math' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-04-03 00:41:16] -- ES package 'es_math' configured successfully:
+[2026-04-03 00:41:16] --   - Exported target (for linking): es_math
+[2026-04-03 00:41:16] --   - Smart build target: build_es_math
+[2026-04-03 00:41:16] --   - Internal targets:
+[2026-04-03 00:41:16] --     * Code generation: generate_es_math_code
+[2026-04-03 00:41:16] --     * Shared library: es_math_so
+[2026-04-03 00:41:16] --     * Imported library (linking): es_math_imported
+[2026-04-03 00:41:16] --     * Wheel generation: generate_es_math_whl
+[2026-04-03 00:41:16] --     * Install: install_es_math
+[2026-04-03 00:41:16] --   - Library file: libes_math.so
+[2026-04-03 00:41:16] --   - Python package: es_math
+[2026-04-03 00:41:16] --   - ES base library: /usr/local/Ascend/cann-9.0.0-beta.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-04-03 00:41:16] -- 
+[2026-04-03 00:41:16] -- Quick start:
+[2026-04-03 00:41:16] --   1. Link:    target_link_libraries(your_target PRIVATE es_math)
+[2026-04-03 00:41:16] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-04-03 00:41:16] -- 
+[2026-04-03 00:41:16] -- Ops for this compilation contains: sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:16] -- No aclnn srcs, skip opbuild_gen_aclnn
+[2026-04-03 00:41:16] -- No aclnnInner srcs, skip opbuild_gen_aclnnInner
+[2026-04-03 00:41:16] -- create aclnn master header file: /root/czw/ops-nn/build/aclnn_ops_nn_sigmoid_cross_entropy_with_logits_grad_v2.h
+[2026-04-03 00:41:16] -- start generate_bin_scripts for op: sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:16] -- start to compile op: sigmoid_cross_entropy_with_logits_grad_v2, op_type: SigmoidCrossEntropyWithLogitsGradV2
+[2026-04-03 00:41:16] -- No aicpu json files to merge, skipping.
+[2026-04-03 00:41:16] -- No aicpu cust obj targets found, skipping.
+[2026-04-03 00:41:16] -- set package config: ENABLE_SOURCE_PACKAGE;True;ENABLE_BINARY_PACKAGE;True;INSTALL_PATH;/root/czw/ops-nn/build_out/;VENDOR_NAME;sigmoid_cross_entropy_with_logits_grad_v2_nn;ENABLE_DEFAULT_PACKAGE_NAME_RULE;False
+[2026-04-03 00:41:16] -- Configuring done (0.6s)
+[2026-04-03 00:41:16] -- Generating done (0.1s)
+[2026-04-03 00:41:16] -- Build files have been written to: /root/czw/ops-nn/build
+[2026-04-03 00:41:16] [INFO] exe_task: begin to build kernel with cmd: asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_2 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:16] [INFO] exe_task: begin to build kernel with cmd: asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_0 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:16] [INFO] exe_task: begin to build kernel with cmd: asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_1 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:24] [ERROR] exe_task: build kernel FAILED, op name: sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_2. Run this command again for debug:
+[2026-04-03 00:41:24] [ERROR] exe_task: build kernel FAILED, op name: sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_0. Run this command again for debug:
+[2026-04-03 00:41:24] [ERROR] asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_0 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:24] [ERROR] asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_2 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:24] [2026-04-03 00:41:16] Build started: asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_0 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:24] Opc tool start working now, please wait for a moment.
+[2026-04-03 00:41:24] start compile Ascend C operator SigmoidCrossEntropyWithLogitsGradV2. kernel name is SigmoidCrossEntropyWithLogitsGradV2_2f392a80784778fed7f320d59f6f5614_high_performance
+[2026-04-03 00:41:24] [2026-04-03 00:41:20] [WARNING] [ascend910b] SigmoidCrossEntropyWithLogitsGradV2 [Main process] Custom tiling so not existed: /root/czw/ops-nn/build/tbe/dynamic/../../op_tiling/liboptiling.so in online compile op.
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.900.301 [log_utils.py:183][plog_print] [ascend910b]  SigmoidCrossEntropyWithLogitsGradV2_2f392a80784778fed7f320d59f6f5614 /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<float, A
+[2026-04-03 00:41:24] [2026-04-03 00:41:23] [ERROR] [ascend910b] SigmoidCrossEntropyWithLogitsGradV2_2f392a80784778fed7f320d59f6f5614 /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<float, AscendC::LocalTensor<float>>::value' was not satisfied [with T = float, U = AscendC::LocalTensor<float>, isSetMask = true]
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:170:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:184:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:199:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:213:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] 1 error generated.
+[2026-04-03 00:41:24] 
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.900.785 [op_compilation.py:311][__single_op_compile] Exception occured, An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: require
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.917.994 [opc_common.py:227][_log_error] Traceback (most recent call last):
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_opc_tool/op_compilation.py", line 303, in __single_op_compile
+[2026-04-03 00:41:24]     json_file_path = single_op_obj.op_compile()
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_opc_tool/single_op_compile.py", line 233, in op_compile
+[2026-04-03 00:41:24]     json_file_path = self.__call_op()
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_opc_tool/single_op_compile.py", line 143, in __call_op
+[2026-04-03 00:41:24]     op_func(*inputs, *outputs, *new_attrs, self.__op_info.get(OpcOptions.KERNEL_NAME), **kwargs)
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/common/register/operation_func_mgr.py", line 55, in wrapper
+[2026-04-03 00:41:24]     return func(*args, **kwargs)
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.918.044 [opc_common.py:227][_log_error]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/common/utils/para_check.py", line 527, in _in_wrapper
+[2026-04-03 00:41:24]     return func(*args, **kwargs)
+[2026-04-03 00:41:24]   File "/root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py", line 225, in sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:24]     compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1281, in compile_op
+[2026-04-03 00:41:24]     compile_op_common_part(cce_file, origin_func_name, op_info, compile_option_tuple, infered_info_from_ifile,
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.918.072 [opc_common.py:227][_log_error]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1047, in compile_op_common_part
+[2026-04-03 00:41:24]     code_channel, hardware_sync_in_asm = get_code_channel_v220_by_first_tiling_key(
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_compile_v220.py", line 648, in get_code_channel_v220_by_first_tiling_key
+[2026-04-03 00:41:24]     CommonUtility.dump_build_log(out.decode(), compile_cmd, CompileStage.INFERCHANNEL, proc.returncode)
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_common_utility.py", line 616, in dump_build_log
+[2026-04-03 00:41:24]     raise Exception("An error occurred during compile phases of {}, msg is {}".\
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.918.097 [opc_common.py:227][_log_error] Exception: An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<fl
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.918.144 [op_compilation.py:190][record_compile_error_info] Op[SigmoidCrossEntropyWithLogitsGradV2] of index[0] compile failed, kernelName: SigmoidCrossEntropyWithLogitsGradV2_2f392a80784778fed7f320d59f6f5614_high_performance.
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.918.412 [opc_common.py:520][opc_log_full] [op_compilation.py:192][record_compile_error_info] reason is:[An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.918.443 [opc_common.py:520][opc_log_full] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<float, AscendC::LocalTensor<float>>::value' was not satisfied [with T = float, U = AscendC::LocalTensor<float>, isSetMask = true]
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:170:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.918.468 [opc_common.py:520][opc_log_full] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:184:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:199:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.918.492 [opc_common.py:520][opc_log_full] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:213:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] 1 error generated.
+[2026-04-03 00:41:24] ].
+[2026-04-03 00:41:24] [ERROR] TBE(1049979,python3):2026-04-03-00:41:23.921.547 [opc.py:680][main] Opc tool compile failed.
+[2026-04-03 00:41:24] [2026-04-03 00:41:16] Build started: asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_2 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:24] Opc tool start working now, please wait for a moment.
+[2026-04-03 00:41:24] start compile Ascend C operator SigmoidCrossEntropyWithLogitsGradV2. kernel name is SigmoidCrossEntropyWithLogitsGradV2_121661607fd6578aca5338a5ce7f3eaf_high_performance
+[2026-04-03 00:41:24] [2026-04-03 00:41:20] [WARNING] [ascend910b] SigmoidCrossEntropyWithLogitsGradV2 [Main process] Custom tiling so not existed: /root/czw/ops-nn/build/tbe/dynamic/../../op_tiling/liboptiling.so in online compile op.
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.900.300 [log_utils.py:183][plog_print] [ascend910b]  SigmoidCrossEntropyWithLogitsGradV2_121661607fd6578aca5338a5ce7f3eaf /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<float, A
+[2026-04-03 00:41:24] [2026-04-03 00:41:23] [ERROR] [ascend910b] SigmoidCrossEntropyWithLogitsGradV2_121661607fd6578aca5338a5ce7f3eaf /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<float, AscendC::LocalTensor<float>>::value' was not satisfied [with T = float, U = AscendC::LocalTensor<float>, isSetMask = true]
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:170:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:184:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:199:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:213:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] 1 error generated.
+[2026-04-03 00:41:24] 
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.900.787 [op_compilation.py:311][__single_op_compile] Exception occured, An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: require
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.917.982 [opc_common.py:227][_log_error] Traceback (most recent call last):
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_opc_tool/op_compilation.py", line 303, in __single_op_compile
+[2026-04-03 00:41:24]     json_file_path = single_op_obj.op_compile()
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_opc_tool/single_op_compile.py", line 233, in op_compile
+[2026-04-03 00:41:24]     json_file_path = self.__call_op()
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_opc_tool/single_op_compile.py", line 143, in __call_op
+[2026-04-03 00:41:24]     op_func(*inputs, *outputs, *new_attrs, self.__op_info.get(OpcOptions.KERNEL_NAME), **kwargs)
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/common/register/operation_func_mgr.py", line 55, in wrapper
+[2026-04-03 00:41:24]     return func(*args, **kwargs)
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.918.032 [opc_common.py:227][_log_error]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/common/utils/para_check.py", line 527, in _in_wrapper
+[2026-04-03 00:41:24]     return func(*args, **kwargs)
+[2026-04-03 00:41:24]   File "/root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py", line 225, in sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:24]     compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1281, in compile_op
+[2026-04-03 00:41:24]     compile_op_common_part(cce_file, origin_func_name, op_info, compile_option_tuple, infered_info_from_ifile,
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.918.058 [opc_common.py:227][_log_error]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1047, in compile_op_common_part
+[2026-04-03 00:41:24]     code_channel, hardware_sync_in_asm = get_code_channel_v220_by_first_tiling_key(
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_compile_v220.py", line 648, in get_code_channel_v220_by_first_tiling_key
+[2026-04-03 00:41:24]     CommonUtility.dump_build_log(out.decode(), compile_cmd, CompileStage.INFERCHANNEL, proc.returncode)
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_common_utility.py", line 616, in dump_build_log
+[2026-04-03 00:41:24]     raise Exception("An error occurred during compile phases of {}, msg is {}".\
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.918.082 [opc_common.py:227][_log_error] Exception: An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<fl
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.918.129 [op_compilation.py:190][record_compile_error_info] Op[SigmoidCrossEntropyWithLogitsGradV2] of index[0] compile failed, kernelName: SigmoidCrossEntropyWithLogitsGradV2_121661607fd6578aca5338a5ce7f3eaf_high_performance.
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.918.414 [opc_common.py:520][opc_log_full] [op_compilation.py:192][record_compile_error_info] reason is:[An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.918.446 [opc_common.py:520][opc_log_full] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<float, AscendC::LocalTensor<float>>::value' was not satisfied [with T = float, U = AscendC::LocalTensor<float>, isSetMask = true]
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:170:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.918.472 [opc_common.py:520][opc_log_full] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:184:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:199:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.918.495 [opc_common.py:520][opc_log_full] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:213:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] 1 error generated.
+[2026-04-03 00:41:24] ].
+[2026-04-03 00:41:24] [ERROR] TBE(1049980,python3):2026-04-03-00:41:23.921.537 [opc.py:680][main] Opc tool compile failed.
+[2026-04-03 00:41:24] [ERROR] exe_task: build kernel FAILED, op name: sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_1. Run this command again for debug:
+[2026-04-03 00:41:24] [ERROR] asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_1 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:24] [2026-04-03 00:41:16] Build started: asc_opc /root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py --main_func=sigmoid_cross_entropy_with_logits_grad_v2 --input_param=/root/czw/ops-nn/build/tbe/config/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2_binary_high_performance.json_1 --soc_version=Ascend910B1 --output=/root/czw/ops-nn/build/binary/ascend910b/bin/ascend910b/sigmoid_cross_entropy_with_logits_grad_v2/ --impl_mode=high_performance,optional --simplified_key_mode=0 --op_mode=dynamic
+[2026-04-03 00:41:24] Opc tool start working now, please wait for a moment.
+[2026-04-03 00:41:24] start compile Ascend C operator SigmoidCrossEntropyWithLogitsGradV2. kernel name is SigmoidCrossEntropyWithLogitsGradV2_bad674df3cdb68c63db44f94712dd6fd_high_performance
+[2026-04-03 00:41:24] [2026-04-03 00:41:20] [WARNING] [ascend910b] SigmoidCrossEntropyWithLogitsGradV2 [Main process] Custom tiling so not existed: /root/czw/ops-nn/build/tbe/dynamic/../../op_tiling/liboptiling.so in online compile op.
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.190.612 [log_utils.py:183][plog_print] [ascend910b]  SigmoidCrossEntropyWithLogitsGradV2_bad674df3cdb68c63db44f94712dd6fd /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<float, A
+[2026-04-03 00:41:24] [2026-04-03 00:41:24] [ERROR] [ascend910b] SigmoidCrossEntropyWithLogitsGradV2_bad674df3cdb68c63db44f94712dd6fd /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<float, AscendC::LocalTensor<float>>::value' was not satisfied [with T = float, U = AscendC::LocalTensor<float>, isSetMask = true]
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:170:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:184:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:199:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:213:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] 1 error generated.
+[2026-04-03 00:41:24] 
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.191.080 [op_compilation.py:311][__single_op_compile] Exception occured, An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: require
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.192.387 [opc_common.py:227][_log_error] Traceback (most recent call last):
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_opc_tool/op_compilation.py", line 303, in __single_op_compile
+[2026-04-03 00:41:24]     json_file_path = single_op_obj.op_compile()
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_opc_tool/single_op_compile.py", line 233, in op_compile
+[2026-04-03 00:41:24]     json_file_path = self.__call_op()
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_opc_tool/single_op_compile.py", line 143, in __call_op
+[2026-04-03 00:41:24]     op_func(*inputs, *outputs, *new_attrs, self.__op_info.get(OpcOptions.KERNEL_NAME), **kwargs)
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/common/register/operation_func_mgr.py", line 55, in wrapper
+[2026-04-03 00:41:24]     return func(*args, **kwargs)
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.192.427 [opc_common.py:227][_log_error]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/common/utils/para_check.py", line 527, in _in_wrapper
+[2026-04-03 00:41:24]     return func(*args, **kwargs)
+[2026-04-03 00:41:24]   File "/root/czw/ops-nn/build/tbe/dynamic/sigmoid_cross_entropy_with_logits_grad_v2.py", line 225, in sigmoid_cross_entropy_with_logits_grad_v2
+[2026-04-03 00:41:24]     compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1281, in compile_op
+[2026-04-03 00:41:24]     compile_op_common_part(cce_file, origin_func_name, op_info, compile_option_tuple, infered_info_from_ifile,
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.192.453 [opc_common.py:227][_log_error]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1047, in compile_op_common_part
+[2026-04-03 00:41:24]     code_channel, hardware_sync_in_asm = get_code_channel_v220_by_first_tiling_key(
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_compile_v220.py", line 648, in get_code_channel_v220_by_first_tiling_key
+[2026-04-03 00:41:24]     CommonUtility.dump_build_log(out.decode(), compile_cmd, CompileStage.INFERCHANNEL, proc.returncode)
+[2026-04-03 00:41:24]   File "/usr/local/Ascend/cann-9.0.0-beta.1/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_common_utility.py", line 616, in dump_build_log
+[2026-04-03 00:41:24]     raise Exception("An error occurred during compile phases of {}, msg is {}".\
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.192.476 [opc_common.py:227][_log_error] Exception: An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<fl
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.192.524 [op_compilation.py:190][record_compile_error_info] Op[SigmoidCrossEntropyWithLogitsGradV2] of index[0] compile failed, kernelName: SigmoidCrossEntropyWithLogitsGradV2_bad674df3cdb68c63db44f94712dd6fd_high_performance.
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.192.808 [opc_common.py:520][opc_log_full] [op_compilation.py:192][record_compile_error_info] reason is:[An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is /root/czw/ops-nn/build/tbe/dynamic/../ascendc/sigmoid_cross_entropy_with_logits_grad_v2/sigmoid_cross_entropy_with_logits_grad_v2.cpp:180:9: error: no matching function for call to 'Muls'
+[2026-04-03 00:41:24]         Muls(x_fp32, x_fp32, tmp3, calCount);
+[2026-04-03 00:41:24]         ^~~~
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:236:24: note: candidate template ignored: deduced conflicting types for parameter 'T' ('float' vs. 'LocalTensor<float>')
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.192.840 [opc_common.py:520][opc_log_full] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:250:24: note: candidate template ignored: requirement 'Std::is_same<float, AscendC::LocalTensor<float>>::value' was not satisfied [with T = float, U = AscendC::LocalTensor<float>, isSetMask = true]
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:170:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.192.867 [opc_common.py:520][opc_log_full] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:184:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:199:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.192.890 [opc_common.py:520][opc_log_full] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const T& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] /usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_binary_scalar_intf_impl.h:213:24: note: candidate function template not viable: requires 6 arguments, but 4 were provided
+[2026-04-03 00:41:24] __aicore__ inline void Muls(const LocalTensor<T>& dst, const LocalTensor<T>& src, const U& scalarValue,
+[2026-04-03 00:41:24]                        ^
+[2026-04-03 00:41:24] 1 error generated.
+[2026-04-03 00:41:24] ].
+[2026-04-03 00:41:24] [ERROR] TBE(1049978,python3):2026-04-03-00:41:24.195.824 [opc.py:680][main] Opc tool compile failed.

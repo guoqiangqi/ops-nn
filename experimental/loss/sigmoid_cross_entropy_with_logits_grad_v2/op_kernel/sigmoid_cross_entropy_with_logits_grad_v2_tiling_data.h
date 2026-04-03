@@ -8,7 +8,7 @@
 
 namespace optiling {
 
-BEGIN_TILING_DATA_DEF(SigmoidGradTilingData)
+BEGIN_TILING_DATA_DEF(SigmoidCrossEntropyWithLogitsGradV2TilingData)
   TILING_DATA_FIELD_DEF(uint32_t, totalLength);
   TILING_DATA_FIELD_DEF(uint32_t, tileNum);
   TILING_DATA_FIELD_DEF(uint32_t, tileLength);
@@ -22,8 +22,7 @@ BEGIN_TILING_DATA_DEF(SigmoidGradTilingData)
   TILING_DATA_FIELD_DEF(uint32_t, dtype_enum);
 END_TILING_DATA_DEF;
 
-// 注册 TilingData 类
-REGISTER_TILING_DATA_CLASS(SigmoidCrossEntropyWithLogitsGradV2, SigmoidGradTilingData)
+REGISTER_TILING_DATA_CLASS(SigmoidCrossEntropyWithLogitsGradV2, SigmoidCrossEntropyWithLogitsGradV2TilingData)
 
 } // namespace optiling
 #endif
