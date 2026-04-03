@@ -1,8 +1,0 @@
-#ifndef OPS_BASE_VERSION_H
-#define OPS_BASE_VERSION_H
-
-#define OPS_BASE_VERSION_STR "8.3.RC1"
-#define OPS_BASE_VERSION ((9 * 100000000) + (4 * 1000000) + ((2 * 100) + 5000))
-#define OPS_BASE_TIMESTAMP 0
-
-#endif /* OPS_BASE_VERSION_H */

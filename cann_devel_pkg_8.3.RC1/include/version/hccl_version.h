@@ -1,8 +1,0 @@
-#ifndef HCCL_VERSION_H
-#define HCCL_VERSION_H
-
-#define HCCL_VERSION_STR "8.3.RC1"
-#define HCCL_VERSION ((9 * 100000000) + (4 * 1000000) + ((2 * 100) + 5000))
-#define HCCL_TIMESTAMP 20250924001527224
-
-#endif /* HCCL_VERSION_H */
