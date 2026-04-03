@@ -200,6 +200,7 @@ int main()
     source ${_ASCEND_INSTALL_PATH}/bin/setenv.bash
     export LD_LIBRARY_PATH=${_ASCEND_INSTALL_PATH}/opp/vendors/custom_nn/op_api/lib:${LD_LIBRARY_PATH}
 
+6754097a095eda7d3a8e8aaf50fda562da19d986
     rm -rf build
     mkdir -p build 
     cd build
