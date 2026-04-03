@@ -137,8 +137,8 @@ void RotateQuantTilingClass::CaclVecTilingData()
     headCoreNum_ = usedCoreNum - 1;
     usedAicCoreNum_ = CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
     usedAivCoreNum_ = usedAicCoreNum_ * VEC_NUM_PER_CUBE;
-    usedAivCoreNum_ = rowPerHeadCore_ * VEC_NUM_PER_CUBE;
-    rowPerCubeTailCore_ = M_ - (usedAicCoreNum_ - 1) * usedAivCoreNum_;
+    rowPerCubeHeadCore_ = rowPerHeadCore_ * VEC_NUM_PER_CUBE;
+    rowPerCubeTailCore_ = M_ - (usedAicCoreNum_ - 1) * rowPerCubeHeadCore_;
     rowPerVectorTailCore_ = CeilDiv<uint32_t>(rowPerCubeTailCore_, VEC_NUM_PER_CUBE);
     rowPerVectorLastCore_ = rowPerCubeTailCore_ - rowPerVectorTailCore_;
     uint32_t tailMod = rowPerVectorTailCore_ % maxHandleRowsPerUb_;
@@ -157,7 +157,7 @@ void RotateQuantTilingClass::FillVecTilingData()
     tilingData.set_rowPerVectorTailCore(rowPerVectorTailCore_);
     tilingData.set_rowPerVectorLastCore(rowPerVectorLastCore_);
     tilingData.set_rowPerCubeTailCore(rowPerCubeTailCore_);
-    tilingData.set_rowPerCubeHeadCore(usedAivCoreNum_);
+    tilingData.set_rowPerCubeHeadCore(rowPerCubeHeadCore_);
     tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb_);
 
     if (compileInfoPtr != nullptr) {
