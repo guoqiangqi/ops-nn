@@ -15,7 +15,7 @@
 
 /*!
  * \file softplus_v2.h
- * \brief SoftplusV2 kernel implementation (arch35)
+ * \brief SoftplusV2 kernel implementation (arch32)
  *
  * Iteration 3: Full coverage (FP32 + FP16 + BF16 + edge cases)
  *
@@ -23,7 +23,7 @@
  *   - Empty tensor (0 elements): early return in Process/Init
  *   - Scalar input (0-dim): handled by Host Tiling EnsureNotScalar -> {1}
  *   - Non-aligned data: DataCopyPad handles non-32B alignment
- *   - beta=0: rejected by Host Tiling with GRAPH_FAILED
+ *   - beta=0: invBeta = +inf, output = inf for all elements (aligned with PyTorch)
  *   - NaN input: propagated through Exp/Log/Select (IEEE 754 behavior, same as PyTorch)
  *
  * TilingKey_0 (FP32 direct):

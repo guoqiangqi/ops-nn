@@ -135,6 +135,102 @@ static uint32_t ComputeFp16TileLength(uint64_t ubSize)
     return maxTile;
 }
 
+static ge::graphStatus GetInputInfo(gert::TilingContext* context,
+                                    int64_t& totalLength, ge::DataType& dataType,
+                                    float& beta, float& threshold)
+{
+    auto inputX = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
+    totalLength = inputShapeX.GetShapeSize();
+
+    auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    dataType = inputDesc->GetDataType();
+
+    const gert::RuntimeAttrs *attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    beta = (attrs->GetAttrPointer<float>(0) != nullptr) ? *(attrs->GetAttrPointer<float>(0)) : 1.0f;
+    threshold = (attrs->GetAttrPointer<float>(1) != nullptr) ? *(attrs->GetAttrPointer<float>(1)) : 20.0f;
+
+    // beta=0 is allowed: invBeta = 1/0 = +inf, output = inf (aligned with PyTorch)
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context,
+                                         ge::DataType dataType, float beta, float threshold)
+{
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    SoftplusV2TilingData* tiling = context->GetTilingData<SoftplusV2TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(SoftplusV2TilingData), 0, sizeof(SoftplusV2TilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    tiling->beta = beta;
+    tiling->threshold = threshold;
+    tiling->invBeta = 1.0f / beta;
+    context->SetBlockDim(1);
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    return ge::GRAPH_SUCCESS;
+}
+
+static uint32_t ComputeTileLength(ge::DataType dataType, uint64_t ubSize)
+{
+    if (dataType == ge::DT_FLOAT) {
+        return ComputeFp32TileLength(ubSize);
+    }
+    return ComputeFp16TileLength(ubSize);
+}
+
+static int64_t ComputeUsedCoreNum(int64_t totalLength, ge::DataType dataType, int64_t coreNum)
+{
+    constexpr int64_t MIN_BYTES_PER_CORE = 2048; // 2KB
+    uint32_t elemSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
+    int64_t totalBytes = totalLength * elemSize;
+    int64_t maxCores = CeilDiv(totalBytes, MIN_BYTES_PER_CORE);
+    int64_t effectiveCoreNum = std::min(maxCores, coreNum);
+    if (effectiveCoreNum < 1) {
+        effectiveCoreNum = 1;
+    }
+    int64_t blockFactor = CeilDiv(totalLength, effectiveCoreNum);
+    return CeilDiv(totalLength, blockFactor);
+}
+
+static ge::graphStatus FillTilingData(gert::TilingContext* context,
+                                      int64_t totalLength, int64_t usedCoreNum,
+                                      uint32_t tileLength, ge::DataType dataType,
+                                      float beta, float threshold)
+{
+    SoftplusV2TilingData* tiling = context->GetTilingData<SoftplusV2TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(SoftplusV2TilingData), 0, sizeof(SoftplusV2TilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    int64_t effectiveCoreNum = usedCoreNum;
+    if (effectiveCoreNum < 1) {
+        effectiveCoreNum = 1;
+    }
+    tiling->totalLength = totalLength;
+    tiling->blockFactor = CeilDiv(totalLength, effectiveCoreNum);
+    tiling->tileLength = static_cast<int64_t>(tileLength);
+    tiling->beta = beta;
+    tiling->threshold = threshold;
+    tiling->invBeta = 1.0f / beta;
+
+    context->SetBlockDim(usedCoreNum);
+
+    OP_LOGI(context, "totalLength:%ld blockFactor:%d tileLength:%ld beta:%f threshold:%f invBeta:%f",
+        tiling->totalLength, tiling->blockFactor, tiling->tileLength, tiling->beta, tiling->threshold, tiling->invBeta);
+
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus SoftplusV2TilingFunc(gert::TilingContext* context)
 {
     // 1. Platform info
@@ -144,41 +240,17 @@ static ge::graphStatus SoftplusV2TilingFunc(gert::TilingContext* context)
         GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
-    // 2. Shape and dtype info
-    auto inputX = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
-    int64_t totalLength = inputShapeX.GetShapeSize();
+    // 2. Input info (shape, dtype, attrs)
+    int64_t totalLength;
+    ge::DataType dataType;
+    float beta, threshold;
+    OP_CHECK_IF(
+        GetInputInfo(context, totalLength, dataType, beta, threshold) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetInputInfo error"), return ge::GRAPH_FAILED);
 
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
-
-    // 3. Get attributes (beta, threshold)
-    const gert::RuntimeAttrs *attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    float beta = (attrs->GetAttrPointer<float>(0) != nullptr) ? *(attrs->GetAttrPointer<float>(0)) : 1.0f;
-    float threshold = (attrs->GetAttrPointer<float>(1) != nullptr) ? *(attrs->GetAttrPointer<float>(1)) : 20.0f;
-
-    OP_CHECK_IF(beta == 0.0f, OP_LOGE(context, "beta cannot be zero"), return ge::GRAPH_FAILED);
-
-    // 3b. Handle empty tensor (0 elements) -- early return to avoid division-by-zero
+    // 3. Empty tensor early return
     if (totalLength == 0) {
-        OP_CHECK_IF(
-            GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-            OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-        SoftplusV2TilingData* tiling = context->GetTilingData<SoftplusV2TilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-        OP_CHECK_IF(
-            memset_s(tiling, sizeof(SoftplusV2TilingData), 0, sizeof(SoftplusV2TilingData)) != EOK,
-            OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-        tiling->beta = beta;
-        tiling->threshold = threshold;
-        tiling->invBeta = 1.0f / beta;
-        context->SetBlockDim(1);
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX);
-        return ge::GRAPH_SUCCESS;
+        return HandleEmptyTensor(context, dataType, beta, threshold);
     }
 
     // 4. Workspace
@@ -186,40 +258,12 @@ static ge::graphStatus SoftplusV2TilingFunc(gert::TilingContext* context)
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
-    // 5. Compute tileLength based on dtype
-    uint32_t tileLength = 0;
-    if (dataType == ge::DT_FLOAT) {
-        tileLength = ComputeFp32TileLength(ubSize);
-    } else {
-        // FP16 / BF16 path
-        tileLength = ComputeFp16TileLength(ubSize);
-    }
+    // 5. Compute tileLength and multi-core split
+    uint32_t tileLength = ComputeTileLength(dataType, ubSize);
+    int64_t usedCoreNum = ComputeUsedCoreNum(totalLength, dataType, coreNum);
 
-    // 6. Multi-core split
-    int64_t blockFactor = CeilDiv(totalLength, coreNum);
-    int64_t usedCoreNum = CeilDiv(totalLength, blockFactor);
-
-    // 7. Fill TilingData
-    SoftplusV2TilingData* tiling = context->GetTilingData<SoftplusV2TilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(SoftplusV2TilingData), 0, sizeof(SoftplusV2TilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    tiling->totalLength = totalLength;
-    tiling->blockFactor = blockFactor;
-    tiling->tileLength = static_cast<int64_t>(tileLength);
-    tiling->beta = beta;
-    tiling->threshold = threshold;
-    tiling->invBeta = 1.0f / beta;
-
-    context->SetBlockDim(usedCoreNum);
-
-    // 8. Set TilingKey: select template by dtype
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
-
-    return ge::GRAPH_SUCCESS;
+    // 6. Fill TilingData and set BlockDim/TilingKey
+    return FillTilingData(context, totalLength, usedCoreNum, tileLength, dataType, beta, threshold);
 }
 
 static ge::graphStatus TilingParseForSoftplusV2([[maybe_unused]] gert::TilingParseContext* context)
