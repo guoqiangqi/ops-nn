@@ -12,31 +12,33 @@ MaskedScatter 算子是深度学习框架中高频使用的数据操作算子，
 
 基于 MaskedScatter 算子历史 TBE 版本，使用 Ascend C 编程语言进行优化实现，保证算子功能、精度与原 TBE 版本完全对齐，性能满足验收要求，最终合入昇腾算子开源仓。
 
-#### 1.2.2.1 TBE 版本支持能力
+#### [1.2.2.1](1.2.2.1) TBE 版本支持能力
 
 MaskedScatter 算子 TBE 版本支持的能力如下：
 
 - **支持的数据类型**：x/updates/y：float、float16、int8、uint8、int16、int32、bfloat16；mask：bool
+
 - **支持的数据格式**：ND（任意维度格式）
+
 - **支持的张量维度**：1-8 维
 
-#### 1.2.2.2 TBE 实现分析
+#### [1.2.2.2](1.2.2.2) TBE 实现分析
 
 **TBE 实现使用的 API**：
 
-| API 名称 | 功能说明 | 使用场景 |
-|----------|----------|----------|
-| `tvm.compute` | 定义计算逻辑 | 定义 mask 判断和元素赋值的核心计算 |
-| `tvm.if_then_else` | 条件判断 | 判断 mask 是否为 True，决定使用 updates 还是 x |
-| `tvm.reduce_axis` | 定义归约轴 | 计算 mask 中 True 的累计数量，用于 updates 索引 |
-| `tvm.sum` | 累加计算 | 统计 mask 中 True 的个数，确定 updates 读取位置 |
-| `get_shape_size` | 获取 shape 大小 | 计算输入张量的元素总数 |
-| `check_input_type` | 输入类型检查 | 验证输入数据类型是否符合要求 |
-| `check_shape_rule` | shape 规则检查 | 验证 x 与 mask shape 是否一致 |
-
+|API 名称|功能说明|使用场景|
+|---|---|---|
+|`tvm.compute`|定义计算逻辑|定义 mask 判断和元素赋值的核心计算|
+|`tvm.if_then_else`|条件判断|判断 mask 是否为 True，决定使用 updates 还是 x|
+|`tvm.reduce_axis`|定义归约轴|计算 mask 中 True 的累计数量，用于 updates 索引|
+|`tvm.sum`|累加计算|统计 mask 中 True 的个数，确定 updates 读取位置|
+|`get_shape_size`|获取 shape 大小|计算输入张量的元素总数|
+|`check_input_type`|输入类型检查|验证输入数据类型是否符合要求|
+|`check_shape_rule`|shape 规则检查|验证 x 与 mask shape 是否一致|
 **核心计算逻辑**：
 
-```python
+```Python
+
 for i in range(total_elements):
     y[i] = tvm.if_then_else(
         mask[i] == True,
@@ -45,7 +47,7 @@ for i in range(total_elements):
     )
 ```
 
-#### 1.2.2.3 TBE 实现流程图
+#### [1.2.2.3](1.2.2.3) TBE 实现流程图
 
 ```mermaid
 flowchart TB
@@ -92,7 +94,6 @@ flowchart TB
     R --> J
     Q -->|是| S([算子开发完成])
 ```
-
 ---
 
 ## 二、需求分析
@@ -111,20 +112,28 @@ flowchart TB
 
 ### 3.1 使能方式
 
-| 框架 | 是否支持 |
-|------|:--------:|
-| TF训练/推理 | - |
-| PyTorch训练/推理 | - |
-| ATC推理 | - |
-| **Aclnn直调** | **√** |
-| OPAT调优 | - |
-| SGAT子图切分 | - |
-
+|框架|是否支持|
+|---|---|
+|TF训练/推理|-|
+|PyTorch训练/推理|-|
+|ATC推理|-|
+|**Aclnn直调**|**√**|
+|OPAT调优|-|
+|SGAT子图切分|-|
 ### 3.2 算子原型定义
 
+#### 算子原型
+
+|名称|类别|dtype|format|shape|介绍|
+|---|---|---|---|---|---|
+|x|输入|float16/float/int32/int8/uint8/int16/bfloat16|ND|all|待更新的输入张量|
+|mask|输入|bool|ND|与x完全一致|布尔掩码张量，用于标记需要更新的位置|
+|updates|输入|float16/float/int32/int8/uint8/int16/bfloat16|ND|元素总数等于mask中True的个数|用于散布更新的张量|
+|y|输出|float16/float/int32/int8/uint8/int16/bfloat16|ND|同输入x|输出张量，更新后的结果张量|
 **文件路径**：`op_host/masked_scatter_def.cpp`
 
-```cpp
+```C++
+
 /**
  * MaskedScatter 算子原型定义
  *
@@ -209,22 +218,22 @@ OP_ADD(MaskedScatter);
 
 #### 3.3.1 host 侧设计
 
-##### 3.3.1.1 分核策略
+##### [3.3.1.1](3.3.1.1) 分核策略
 
 **多核任务均分策略**：将 x/mask 的总元素数均分到各核心，每个核心处理相等的数据量。
 
-| 参数 | 计算公式 | 说明 |
-|------|----------|------|
-| usedCoreNum | min(coreNum, totalElements) | 确定使用核心数 |
-| coreDataNum | ceil(totalElements / usedCoreNum) | 单核心处理数据量，对齐到 alignNum |
-| tileNum | ceil(coreDataNum / tileSize) | 每个核心内的 Tile 分块数 |
-| tailDataNum | coreDataNum mod tileSize | 尾块数据量 |
-
-##### 3.3.1.2 数据分块内存优化策略
+|参数|计算公式|说明|
+|---|---|---|
+|usedCoreNum|min(coreNum, totalElements)|确定使用核心数|
+|coreDataNum|ceil(totalElements / usedCoreNum)|单核心处理数据量，对齐到 alignNum|
+|tileNum|ceil(coreDataNum / tileSize)|每个核心内的 Tile 分块数|
+|tailDataNum|coreDataNum mod tileSize|尾块数据量|
+##### [3.3.1.2](3.3.1.2) 数据分块内存优化策略
 
 **UB 内存分配**：
 
-```cpp
+```C++
+
 // UB 内存预留（保留 2048 字节给系统）
 constexpr uint64_t RESERVED_UB = 2048;
 constexpr uint32_t BUFFER_NUM = 2;
@@ -248,19 +257,21 @@ uint32_t tileSize = static_cast<uint32_t>(maxTileElems);
 **内存计算公式**：
 
 - x buffer 大小：`tileSize * sizeof(T)`（32 字节对齐）
+
 - mask buffer 大小：`tileSize * sizeof(uint8_t)`（32 字节对齐）
+
 - y buffer 大小：`tileSize * sizeof(T)`（32 字节对齐）
 
-##### 3.3.1.3 tilingKey 规划策略
+##### [3.3.1.3](3.3.1.3) tilingKey 规划策略
 
-| tilingKey | 条件 | 处理方式 |
-|-----------|------|----------|
-| **SCALAR (0)** | updates 元素数 == 1 | 所有 mask==True 位置填同一个标量值 |
-| **TENSOR (1)** | updates 元素数 > 1 | 按 mask 中 True 的顺序依次从 updates 取值 |
-
+|tilingKey|条件|处理方式|
+|---|---|---|
+|**SCALAR (0)**|updates 元素数 == 1|所有 mask==True 位置填同一个标量值|
+|**TENSOR (1)**|updates 元素数 > 1|按 mask 中 True 的顺序依次从 updates 取值|
 **Host 侧核心逻辑**：
 
-```cpp
+```C++
+
 // 确定 tilingkey
 uint32_t tilingKey = (updatesElements == 1) ? TILING_KEY_SCALAR : TILING_KEY_TENSOR;
 
@@ -281,24 +292,23 @@ context->SetTilingKey(tilingKey);
 
 #### 3.3.2 kernel 侧设计
 
-##### 3.3.2.1 kernel 实现类（与 TBE 源码完全一致）
+##### [3.3.2.1](3.3.2.1) kernel 实现类（与 TBE 源码完全一致）
 
 **Ascend C 实现使用的 API**（与源码一致）：
 
-| API 类别 | API 名称 | 功能说明 | 使用场景 |
-|----------|----------|----------|----------|
-| **内存管理** | `AllocTensor` | 分配 UB 片上内存 | CopyIn/Compute 阶段分配输入/输出缓冲区 |
-| | `FreeTensor` | 释放 UB 内存 | Compute/CopyOut 阶段释放已使用的缓冲区 |
-| **数据搬运** | `DataCopyPad` | 带填充的数据搬运 | CopyIn 阶段 GM到UB，CopyOut 阶段 UB到GM，保证 32 字节对齐 |
-| **流水队列** | `EnQue` | 数据入队 | CopyIn 后将数据压入输入队列，Compute 后将结果压入输出队列 |
-| | `DeQue` | 数据出队 | Compute 前从输入队列取数据，CopyOut 前从输出队列取结果 |
-| **队列初始化** | `pipe.InitBuffer` | 初始化流水队列 | Init 阶段配置输入/输出队列的 Buffer 数量和大小 |
-| **张量操作** | `GetValue` | 获取张量元素值 | Compute 阶段读取 x、mask、updates 的元素 |
-| | `SetValue` | 设置张量元素值 | Compute 阶段写入 y 的元素 |
-| | `SetGlobalBuffer` | 设置全局内存缓冲区 | Init 阶段绑定 GM 地址到 GlobalTensor |
-| **并行控制** | `GetBlockIdx` | 获取当前核心编号 | Init 阶段获取多核并行参数 |
-
-##### 3.3.2.2 AscendC 实现流程图（与源码完全一致）
+|API 类别|API 名称|功能说明|使用场景|
+|---|---|---|---|
+|**内存管理**|`AllocTensor`|分配 UB 片上内存|CopyIn/Compute 阶段分配输入/输出缓冲区|
+||`FreeTensor`|释放 UB 内存|Compute/CopyOut 阶段释放已使用的缓冲区|
+|**数据搬运**|`DataCopyPad`|带填充的数据搬运|CopyIn 阶段 GM到UB，CopyOut 阶段 UB到GM，保证 32 字节对齐|
+|**流水队列**|`EnQue`|数据入队|CopyIn 后将数据压入输入队列，Compute 后将结果压入输出队列|
+||`DeQue`|数据出队|Compute 前从输入队列取数据，CopyOut 前从输出队列取结果|
+|**队列初始化**|`pipe.InitBuffer`|初始化流水队列|Init 阶段配置输入/输出队列的 Buffer 数量和大小|
+|**张量操作**|`GetValue`|获取张量元素值|Compute 阶段读取 x、mask、updates 的元素|
+||`SetValue`|设置张量元素值|Compute 阶段写入 y 的元素|
+||`SetGlobalBuffer`|设置全局内存缓冲区|Init 阶段绑定 GM 地址到 GlobalTensor|
+|**并行控制**|`GetBlockIdx`|获取当前核心编号|Init 阶段获取多核并行参数|
+##### [3.3.2.2](3.3.2.2) AscendC 实现流程图（与源码完全一致）
 
 ```mermaid
 flowchart TB
@@ -384,63 +394,66 @@ flowchart TB
     U --> L
     T -->|是| V([算子开发完成])
 ```
+##### [3.3.2.3](3.3.2.3) AscendC 实现与 TBE 实现存在的差异
 
-##### 3.3.2.3 AscendC 实现与 TBE 实现存在的差异
-
-| 差异项 | TBE 实现 | Ascend C 实现 |
-|--------|----------|---------------|
-| **编程语言** | Python (TVM) | C++ (Ascend C) |
-| **执行方式** | 图编译后执行 | 核函数直接执行 |
-| **数据搬运** | tvm.compute 自动调度 | DataCopyPad 手动显式搬运 |
-| **tilingkey 判断** | Python 层面判断 | C++ 层面判断 (if-else) |
-| **内存管理** | TVM 自动管理 | 手动 AllocTensor/FreeTensor |
-| **多核并行** | TVM 调度器自动分配 | GetBlockIdx 获取核心编号 |
-| **流水队列** | TVM 自动调度 | TQue + EnQue/DeQue 显式管理 |
-| **数据精度** | float16/float32/int8 等 | float16/float32/int8/uint8/int16/int32/bfloat16 |
-| **mask 类型** | bool | uint8_t (Ascend C 不支持 bool) |
-
+|差异项|TBE 实现|Ascend C 实现|
+|---|---|---|
+|**编程语言**|Python (TVM)|C++ (Ascend C)|
+|**执行方式**|图编译后执行|核函数直接执行|
+|**数据搬运**|tvm.compute 自动调度|DataCopyPad 手动显式搬运|
+|**tilingkey 判断**|Python 层面判断|C++ 层面判断 (if-else)|
+|**内存管理**|TVM 自动管理|手动 AllocTensor/FreeTensor|
+|**多核并行**|TVM 调度器自动分配|GetBlockIdx 获取核心编号|
+|**流水队列**|TVM 自动调度|TQue + EnQue/DeQue 显式管理|
+|**数据精度**|float16/float32/int8 等|float16/float32/int8/uint8/int16/int32/bfloat16|
+|**mask 类型**|bool|uint8_t (Ascend C 不支持 bool)|
 **核心差异说明**：
 
 1. **编程语言差异**：TBE 使用 Python + TVM DSL，Ascend C 使用 C++ 原生编程
+
 2. **内存管理**：TBE 由 TVM 自动管理 UB 内存，Ascend C 需要手动 AllocTensor/FreeTensor
+
 3. **数据搬运**：TBE 通过 tvm.compute 自动调度，Ascend C 需要显式调用 DataCopyPad
+
 4. **流水并行**：TBE 由 TVM 调度器实现，Ascend C 需要手动管理 TQue 队列
+
 5. **mask 类型**：Ascend C 使用 uint8_t 替代 bool，避免 SIMD 指令兼容问题
 
 ### 3.3 支持硬件
 
-| 芯片版本 | 是否支持 |
-|----------|:--------:|
-| Atlas A2 训练系列产品 | **√** |
-
+|芯片版本|是否支持|
+|---|---|
+|Atlas A2 训练系列产品|**√**|
 ### 3.4 算子约束
 
 - **不支持广播**：所有输入张量不进行自动广播处理，输入 shape 不一致直接报错
+
 - **Shape 一致性**：x 与 mask 的 shape 必须完全一致
+
 - **元素数量匹配**：updates 的元素总数必须等于 mask 中 True 的元素个数
+
 - **输出一致性**：输出 y 与 x 的 shape、dtype 完全一致
+
 - **泛化支持**：支持所有合法输入场景，适配泛化数据验收要求
 
 ---
 
 ## 四、验收标准
 
-| 验收标准 | 描述 |
-|----------|------|
-| 精度标准 | 严格符合 AscendOpTest 工具默认阈值：float32 最大绝对误差不超过1e-5，float16 最大绝对误差不超过1e-3，整数类型精确计算 |
-| 性能标准 | 所有核参与计算场景下，性能不低于原 TBE 算子的 95%；针对 10us 以下的小 shape 场景，若存在 3us 以内的差值，将提供性能仿真图和分析结论 |
-
+|验收标准|描述|
+|---|---|
+|精度标准|严格符合 AscendOpTest 工具默认阈值：float32 最大绝对误差不超过1e-5，float16 最大绝对误差不超过1e-3，整数类型精确计算|
+|性能标准|所有核参与计算场景下，性能不低于原 TBE 算子的 95%；针对 10us 以下的小 shape 场景，若存在 3us 以内的差值，将提供性能仿真图和分析结论|
 ---
 
 ## 五、可维可测
 
 ### 5.1 精度标准/性能标准
 
-| 验收标准 | 描述 |
-|----------|------|
-| 精度标准 | 严格符合 AscendOpTest 工具默认阈值：float32 最大绝对误差不超过1e-5，float16 最大绝对误差不超过1e-3，整数类型精确计算 |
-| 性能标准 | 1. 所有核参与计算场景下，性能不低于原 TBE 算子的 95%；2. 针对 10us 以下的小 shape 场景，若存在 3us 以内的差值，将提供性能仿真图和分析结论 |
-
+|验收标准|描述|
+|---|---|
+|精度标准|严格符合 AscendOpTest 工具默认阈值：float32 最大绝对误差不超过1e-5，float16 最大绝对误差不超过1e-3，整数类型精确计算|
+|性能标准|1. 所有核参与计算场景下，性能不低于原 TBE 算子的 95%；2. 针对 10us 以下的小 shape 场景，若存在 3us 以内的差值，将提供性能仿真图和分析结论|
 ### 5.2 兼容性分析
 
 新算子实现，与原 TBE 算子接口、功能完全对齐，不涉及兼容性问题。
@@ -449,17 +462,17 @@ flowchart TB
 
 ## 六、版本信息
 
-| 项目 | 版本 |
-|------|------|
-| 算子版本 | v1.0 |
-| CANN 版本 | 算子开源仓指定版本 |
-| 目标硬件 | Atlas A2 训练系列产品 |
-| 开发语言 | Ascend C |
-
+|项目|版本|
+|---|---|
+|算子版本|v1.0|
+|CANN 版本|算子开源仓指定版本|
+|目标硬件|Atlas A2 训练系列产品|
+|开发语言|Ascend C|
 ---
 
 ## 七、代码仓库
 
-**上游开源仓地址**：https://gitcode.com/cann/ops-nn
+**上游开源仓地址**：[https://gitcode.com/cann/ops-nn](https://gitcode.com/cann/ops-nn)
 
-**个人开发仓地址（fork 自上游开源仓）**：https://gitcode.com/gcw_3bzf0JPe/ops-nn/tree/feature/masked_scatter_readme
+**个人开发仓地址（fork 自上游开源仓）**：[https://gitcode.com/gcw_3bzf0JPe/ops-nn/tree/feature/masked_scatter_readme](https://gitcode.com/gcw_3bzf0JPe/ops-nn/tree/feature/masked_scatter_readme)
+> （注：文档部分内容可能由 AI 生成）
