@@ -208,19 +208,23 @@ struct ConvPreProcess {
                         WaitFlag<HardEvent::FIX_MTE2>(eventId);
                     }
                     self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
+                    uint64_t scaleLoadNum = self->ctx.singleCoreCo;
+                    if constexpr (Intf::groupOptPreloadFlag) {
+                        scaleLoadNum = self->ctx.orgCo;
+                    }
                     if constexpr (Intf::isExtendConv2d) {
                         if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                             self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1, self->ctx.scalegm,
-                                self->ctx.singleCoreCo, 0);
+                                scaleLoadNum, 0);
                         }
                         if (self->ctx.convTiling->dualOutput &&
                             self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                             self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1[self->ctx.scale1L1offset],
-                                self->ctx.scale1gm, self->ctx.singleCoreCo, 0);
+                                self->ctx.scale1gm, scaleLoadNum, 0);
                         }
                     } else {
                         self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1, self->ctx.scalegm,
-                            self->ctx.singleCoreCo, 0);
+                            scaleLoadNum, 0);
                     }
                     self->ctx.queueScaleL1.EnQue(self->ctx.scaleL1);
                     self->ctx.scaleL1 = self->ctx.queueScaleL1.template DeQue<typename Intf::ScaleT>();
