@@ -1,0 +1,4 @@
+testcase_name,op_name,stc_inputs,stc_outputs,dyn_inputs,other_compilation_params,other_runtime_params,input_data_ranges,stc_input_dtypes,output_dtypes,precision_tolerances
+OP-aclnnSoftplusV2-L1-001,softplus_v2,"((141053),)","((141053),)","((-1),)","{'beta': -0.7663612101530697, 'threshold': 0.0}","{'beta': -0.7663612101530697, 'threshold': 0.0}","(('inf', 'inf'))","('fp16',)","('fp16',)",
+
+
