@@ -1,0 +1,1 @@
+/usr/bin/c++ CMakeFiles/test_aclnn_softplus_v2.dir/test_aclnn_softplus_v2.cpp.o -o test_aclnn_softplus_v2 

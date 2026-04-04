@@ -1,0 +1,2 @@
+Op Name,Op Type,Task Duration(us),Block Dim,Mix Block Dim,Device Id,Pid,Current Freq,Rated Freq,
+softplus_v2_beta_custom,vector,3.500000,1,NA,0,1198026,1800,1800,
