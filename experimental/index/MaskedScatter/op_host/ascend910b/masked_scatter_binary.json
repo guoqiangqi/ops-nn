@@ -1,0 +1,82 @@
+{
+  "op_type": "MaskedScatter",
+  "op_list": [
+    {
+      "bin_filename": "MaskedScatter_fp32",
+      "inputs": [
+        {"name": "x",       "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "mask",    "index": 1, "dtype": "bool",    "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "updates", "index": 2, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]}
+      ]
+    },
+    {
+      "bin_filename": "MaskedScatter_fp16",
+      "inputs": [
+        {"name": "x",       "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "mask",    "index": 1, "dtype": "bool",     "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "updates", "index": 2, "dtype": "float16",  "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2]}
+      ]
+    },
+    {
+      "bin_filename": "MaskedScatter_bf16",
+      "inputs": [
+        {"name": "x",       "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "mask",    "index": 1, "dtype": "bool",      "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "updates", "index": 2, "dtype": "bfloat16",  "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]}
+      ]
+    },
+    {
+      "bin_filename": "MaskedScatter_int8",
+      "inputs": [
+        {"name": "x",       "index": 0, "dtype": "int8", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "mask",    "index": 1, "dtype": "bool", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "updates", "index": 2, "dtype": "int8", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "int8", "format": "ND", "paramType": "required", "shape": [-2]}
+      ]
+    },
+    {
+      "bin_filename": "MaskedScatter_uint8",
+      "inputs": [
+        {"name": "x",       "index": 0, "dtype": "uint8", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "mask",    "index": 1, "dtype": "bool",  "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "updates", "index": 2, "dtype": "uint8", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "uint8", "format": "ND", "paramType": "required", "shape": [-2]}
+      ]
+    },
+    {
+      "bin_filename": "MaskedScatter_int16",
+      "inputs": [
+        {"name": "x",       "index": 0, "dtype": "int16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "mask",    "index": 1, "dtype": "bool",  "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "updates", "index": 2, "dtype": "int16", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "int16", "format": "ND", "paramType": "required", "shape": [-2]}
+      ]
+    },
+    {
+      "bin_filename": "MaskedScatter_int32",
+      "inputs": [
+        {"name": "x",       "index": 0, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "mask",    "index": 1, "dtype": "bool",  "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "updates", "index": 2, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]}
+      ]
+    }
+  ]
+}
