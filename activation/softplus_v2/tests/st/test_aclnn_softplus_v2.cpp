@@ -24,7 +24,7 @@
 
 #ifndef USE_MOCK_ACLNN
 #include "acl/acl.h"
-#include "aclnn_softplus_v2.h"
+#include "aclnn_softplus.h"
 #endif
 
 // ============================================================================
@@ -595,6 +595,12 @@ bool RunTest(const TestCase& tc, aclrtStream stream) {
         case DType::BFLOAT16: aclDtype = ACL_BF16; break;
     }
 
+    // Create aclScalar for beta and threshold
+    float sbeta = tc.beta;
+    float sthreshold = td.threshold;
+    aclScalar* betaScalar = aclCreateScalar(&sbeta, ACL_FLOAT);
+    aclScalar* thresholdScalar = aclCreateScalar(&sthreshold, ACL_FLOAT);
+
     // Prepare input data in the correct dtype format
     void* x_dev = nullptr;
     void* y_dev = nullptr;
@@ -608,20 +614,23 @@ bool RunTest(const TestCase& tc, aclrtStream stream) {
 
         if (CreateAclTensor(x_host, tc.shape, &x_dev, aclDtype, &x_tensor) != ACL_SUCCESS) {
             LOG_PRINT("  Failed to create x tensor");
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             return false;
         }
         if (CreateAclTensor(y_host, tc.shape, &y_dev, aclDtype, &y_tensor) != ACL_SUCCESS) {
             LOG_PRINT("  Failed to create y tensor");
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             aclDestroyTensor(x_tensor); aclrtFree(x_dev);
             return false;
         }
 
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
-        auto ret = aclnnSoftplusV2GetWorkspaceSize(x_tensor, tc.beta, tc.threshold,
+        auto ret = aclnnSoftplusGetWorkspaceSize(x_tensor, betaScalar, thresholdScalar,
                                                     y_tensor, &workspaceSize, &executor);
         if (ret != ACL_SUCCESS) {
             LOG_PRINT("  GetWorkspaceSize failed: %d", ret);
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             aclDestroyTensor(x_tensor); aclDestroyTensor(y_tensor);
             aclrtFree(x_dev); aclrtFree(y_dev);
             return false;
@@ -632,10 +641,11 @@ bool RunTest(const TestCase& tc, aclrtStream stream) {
             aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         }
 
-        ret = aclnnSoftplusV2(workspace, workspaceSize, executor, stream);
+        ret = aclnnSoftplus(workspace, workspaceSize, executor, stream);
         if (ret != ACL_SUCCESS) {
-            LOG_PRINT("  aclnnSoftplusV2 failed: %d", ret);
+            LOG_PRINT("  aclnnSoftplus failed: %d", ret);
             if (workspace) aclrtFree(workspace);
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             aclDestroyTensor(x_tensor); aclDestroyTensor(y_tensor);
             aclrtFree(x_dev); aclrtFree(y_dev);
             return false;
@@ -661,20 +671,23 @@ bool RunTest(const TestCase& tc, aclrtStream stream) {
 
         if (CreateAclTensor(x_host, tc.shape, &x_dev, aclDtype, &x_tensor) != ACL_SUCCESS) {
             LOG_PRINT("  Failed to create x tensor");
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             return false;
         }
         if (CreateAclTensor(y_host, tc.shape, &y_dev, aclDtype, &y_tensor) != ACL_SUCCESS) {
             LOG_PRINT("  Failed to create y tensor");
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             aclDestroyTensor(x_tensor); aclrtFree(x_dev);
             return false;
         }
 
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
-        auto ret = aclnnSoftplusV2GetWorkspaceSize(x_tensor, tc.beta, tc.threshold,
+        auto ret = aclnnSoftplusGetWorkspaceSize(x_tensor, betaScalar, thresholdScalar,
                                                     y_tensor, &workspaceSize, &executor);
         if (ret != ACL_SUCCESS) {
             LOG_PRINT("  GetWorkspaceSize failed: %d", ret);
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             aclDestroyTensor(x_tensor); aclDestroyTensor(y_tensor);
             aclrtFree(x_dev); aclrtFree(y_dev);
             return false;
@@ -685,10 +698,11 @@ bool RunTest(const TestCase& tc, aclrtStream stream) {
             aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         }
 
-        ret = aclnnSoftplusV2(workspace, workspaceSize, executor, stream);
+        ret = aclnnSoftplus(workspace, workspaceSize, executor, stream);
         if (ret != ACL_SUCCESS) {
-            LOG_PRINT("  aclnnSoftplusV2 failed: %d", ret);
+            LOG_PRINT("  aclnnSoftplus failed: %d", ret);
             if (workspace) aclrtFree(workspace);
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             aclDestroyTensor(x_tensor); aclDestroyTensor(y_tensor);
             aclrtFree(x_dev); aclrtFree(y_dev);
             return false;
@@ -714,20 +728,23 @@ bool RunTest(const TestCase& tc, aclrtStream stream) {
 
         if (CreateAclTensor(x_host, tc.shape, &x_dev, aclDtype, &x_tensor) != ACL_SUCCESS) {
             LOG_PRINT("  Failed to create x tensor");
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             return false;
         }
         if (CreateAclTensor(y_host, tc.shape, &y_dev, aclDtype, &y_tensor) != ACL_SUCCESS) {
             LOG_PRINT("  Failed to create y tensor");
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             aclDestroyTensor(x_tensor); aclrtFree(x_dev);
             return false;
         }
 
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
-        auto ret = aclnnSoftplusV2GetWorkspaceSize(x_tensor, tc.beta, tc.threshold,
+        auto ret = aclnnSoftplusGetWorkspaceSize(x_tensor, betaScalar, thresholdScalar,
                                                     y_tensor, &workspaceSize, &executor);
         if (ret != ACL_SUCCESS) {
             LOG_PRINT("  GetWorkspaceSize failed: %d", ret);
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             aclDestroyTensor(x_tensor); aclDestroyTensor(y_tensor);
             aclrtFree(x_dev); aclrtFree(y_dev);
             return false;
@@ -738,10 +755,11 @@ bool RunTest(const TestCase& tc, aclrtStream stream) {
             aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         }
 
-        ret = aclnnSoftplusV2(workspace, workspaceSize, executor, stream);
+        ret = aclnnSoftplus(workspace, workspaceSize, executor, stream);
         if (ret != ACL_SUCCESS) {
-            LOG_PRINT("  aclnnSoftplusV2 failed: %d", ret);
+            LOG_PRINT("  aclnnSoftplus failed: %d", ret);
             if (workspace) aclrtFree(workspace);
+            aclDestroyScalar(betaScalar); aclDestroyScalar(thresholdScalar);
             aclDestroyTensor(x_tensor); aclDestroyTensor(y_tensor);
             aclrtFree(x_dev); aclrtFree(y_dev);
             return false;
@@ -762,6 +780,8 @@ bool RunTest(const TestCase& tc, aclrtStream stream) {
         if (workspace) aclrtFree(workspace);
     }
 
+    aclDestroyScalar(betaScalar);
+    aclDestroyScalar(thresholdScalar);
     aclDestroyTensor(x_tensor);
     aclDestroyTensor(y_tensor);
     if (x_dev) aclrtFree(x_dev);
