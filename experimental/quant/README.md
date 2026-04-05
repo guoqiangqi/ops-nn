@@ -1,6 +1,6 @@
-# 需求背景（required）
+# 1 需求背景（required）
 
-## 需求来源
+## 1.1 需求来源
 
 昇腾算子开源社区任务，基于AscendC编程语言实现Quantize算子设计、开发与测试，最终将代码合入昇腾开源仓。
 
@@ -14,7 +14,7 @@
 
 开源共建生态：昇腾以开源众包模式聚合全球开发者，高质量Quantize算子合入ops-nn仓可满足模型量化刚需，赋能全AI产业链，加速繁荣CANN算子生态。
 
-## 背景介绍
+## 1.2 背景介绍
 
 本次开发任务的核心目标是完成量化算子的全流程开发与交付具体的业务与技术背景体现在以下几个方面：
 
@@ -26,7 +26,7 @@
 
 涵盖全流程的交付闭环：本次任务不仅仅包含内核侧代码的编写，而是要求开发者主导并完成包含"算子设计、开发、测试"内部的全流程工作最终的结论不仅要通过严格的准确性与性能自验证，还需要经过代码评审与功能验收，最终将高质量的代码提交PR申请，合入升腾算子开源仓。
 
-### Quantize算子（TBE）实现路径
+### 1.2.1 Quantize算子（TBE）实现路径
 
 Quantize算子Kernel实现路径为：/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/
 
@@ -34,7 +34,7 @@ Quantize算子Kernel实现路径为：/usr/local/Ascend/ascend-toolkit/latest/op
 
 算子信息库路径为：/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b
 
-### Quantize算子现状分析
+### 1.2.2 Quantize算子现状分析
 
 Quantize算子为数据量化算子，将高精度浮点数据转换为低精度定点数据，用于模型训练/推理的精度压缩与性能加速，支持对称量化、非对称量化、逐层量化、逐通道量化核心能力，是昇腾NPU上基础且高频使用的算子。
 
@@ -72,10 +72,93 @@ Quantize算子为数据量化算子，将高精度浮点数据转换为低精度
 
 极端大小场景：需同时兼容极小Shape（单核即可处理完毕）和极大Shape（需要进行多次循环搬运与双缓冲DoubleBuffer掩盖延时）的平滑切换。
 
+Quantize算子整体流程图如下图所示：
 
-# 需求分析
+```mermaid
+graph TD
+    A([Input: x, scale, offset]) --> B{Host侧: Tiling 策略与切分}
+    
+    B -->|计算总长度与分核机制| C[计算 total_length]
+    C --> D[根据可用 CoreNum 和 UB 内存划分 Tile 大小]
+    D --> E[生成 TilingData 参数下发至 NPU]
+    
+    E --> F((Kernel侧: NPU 多核并发执行))
+    
+    subgraph Kernel侧 Pipeline [单核执行流水线 Process]
+        F --> G[获取当前 Core 负责的起始地址与偏移]
+        
+        G --> H_loop{循环处理各个 Tile 块}
+        
+        H_loop -->|阶段 1: 数据搬入| I[CopyIn: 将 x, scale, offset 从 Global Memory 搬入 Local Memory / UB]
+        
+        I -->|阶段 2: 核心计算| J[Compute: 调用 Ascend C 矢量接口]
+        J --> K["运算 1: val1 = Mul(x, scale)"]
+        K --> L["运算 2: val2 = Add(val1, offset)"]
+        L --> M["运算 3: y_ub = Cast/Round(val2, target_dtype)"]
+        
+        M -->|阶段 3: 数据搬出| N[CopyOut: 将 y_ub 从 Local Memory 搬出至 Global Memory]
+        
+        N --> O{是否还有未处理的尾块?}
+        O -->|是| H_loop
+        O -->|否, 当前核任务结束| P
+    end
+    
+    P([输出: result y])
+```
 
-## 外部组件依赖
+Mul接口（乘法）具体实现逻辑：
+```mermaid
+graph TD
+    A([输入: LocalTensor x, LocalTensor/Scalar scale, length]) --> B{判断 scale 类型}
+    
+    B -->|scale 为 Scalar 标量| C["调用 Ascend C 单值乘法 API: Muls(val1, x, scale, length)"]
+    B -->|scale 为 Vector 矢量| D["调用 Ascend C 矢量乘法 API: Mul(val1, x, scale, length)"]
+    
+    C --> E{数据类型安全检查}
+    D --> E
+    
+    E -->|合法: fp16, fp32, bf16| F([输出: LocalTensor val1])
+    E -->|非法: int64, double| G[编译报错 / GetOperatorWorkspace failed]
+```
+
+Add接口(加法)具体实现逻辑：
+```mermaid
+graph TD
+    A([输入: LocalTensor val1, LocalTensor/Scalar offset, length]) --> B{判断 offset 类型}
+    
+    B -->|offset 为 Scalar 标量| C["调用 Ascend C 单值加法 API: Adds(val2, val1, offset, length)"]
+    B -->|offset 为 Vector 矢量| D["调用 Ascend C 矢量加法 API: Add(val2, val1, offset, length)"]
+    
+    C --> E{精度对齐检查}
+    D --> E
+    
+    E -->|输入类型与中间变量一致| F([输出: LocalTensor val2])
+    E -->|类型不匹配| G[触发内部 Cast 对齐精度后输出]
+```
+Cast接口(类型转换与舍入)具体实现逻辑：
+```mermaid
+graph TD
+    A([输入: LocalTensor val2, target_dtype, length]) --> B{判定目标数据类型 target_dtype}
+    
+    B -->|是低精度整型 int8 / int32等| C[设置舍入模式 RoundMode]
+    B -->|是浮点型 fp16等| D[设置 RoundMode::CAST_NONE 不做额外舍入]
+    
+    C --> E{选择具体的舍入规则<br>根据TBE原逻辑对齐}
+    E -->|四舍五入| F["RoundMode::CAST_ROUND"]
+    E -->|向下取整| G["RoundMode::CAST_FLOOR"]
+    E -->|向上取整| H["RoundMode::CAST_CEIL"]
+    
+    F --> I
+    G --> I
+    H --> I
+    D --> I["调用 Ascend C 转换 API: Cast(y, val2, round_mode, length)"]
+    
+    I --> J([输出最终量化结果: LocalTensor y])
+```
+
+# 2 需求分析
+
+## 2.1 外部组件依赖
 
 本算子的实现不涉及第三方或外部组件依赖。
 
@@ -83,7 +166,7 @@ Quantize算子作为底层的基础转换算子，其核心的数据访存和计
 
 算子的编译、测试与运行仅依赖于任务指定的CANNToolkit开发套件（包括内置的编译器、Tiling解析库和AscendOpTest测试工具）以及AtlasA2训练系列产品基础软硬件平台。
 
-## 内部适配模块
+## 2.2 内部适配模块
 
 为了确保算子能够在昇腾软硬件栈中被上层AI框架顺畅调度，本模块需要重点适配CANN架构内的以下核心机制：
 
@@ -91,9 +174,9 @@ Quantize算子作为底层的基础转换算子，其核心的数据访存和计
 
 图模式（GraphMode）图引擎适配：需适配昇腾GE（GraphEngine）图执行引擎。在模型的整网编译和执行过程中，确保该算子的原型（OpProto）能够被正确解析，Host侧的Tiling策略能准确根据编译期的Shape信息进行内存切分参数推导，并与其他网络算子实现无缝的图结构拼接与下发。
 
-## 需求模块设计
+## 2.3 需求模块设计
 
-### 算子原型
+### 2.3.1 算子原型
 
 基于原TBE算子功能，Quantize的基本操作涉及将输入数据进行量化转换。
 
@@ -109,7 +192,7 @@ Quantize算子作为底层的基础转换算子，其核心的数据访存和计
       y         输出    int8/int32/fp16 等      ND          同x      量化后的输出数据
   ---------- ---------- ------------------ ------------ ----------- ------------------
 
-### 相关约束
+### 2.3.2 相关约束
 
 1\. 硬件约束
 
@@ -136,9 +219,9 @@ A2的硬件架构进行专门的使能。当前阶段暂不要求对旧代际产
 。这一约束极大简化了Host侧的Tiling推导逻辑。开发者无需编写复杂的多维Shape广播对齐代码，可直接将所有多维输入降维并等效视为一维连续向量（1D
 Vector）处理，从而最大化DataCopy的连续内存搬运长度，提升访存带宽利用率。
 
-# 需求详细设计
+# 3 需求详细设计
 
-## 使能方式
+## 3.1 使能方式
 
   ----------------------------------- -----------------------------------
              **上层框架**                     **涉及的框架勾选**
@@ -156,9 +239,9 @@ Vector）处理，从而最大化DataCopy的连续内存搬运长度，提升访
              SGAT子图切分             
   ----------------------------------- -----------------------------------
 
-## 总体设计
+## 3.2 总体设计
 
-### Host侧设计
+### 3.2.1 Host侧设计
 
 Tiling策略：
 
@@ -172,9 +255,28 @@ Tiling策略：
 
 TilingKey规划策略：根据输入数据类型的不同（如float16、float32等），可分配不同的TilingKey，以指导Kernel侧走不同的实例化分支，实现最优性能。
 
+```mermaid
+graph TD
+    A([Host侧入口: 启动 Tiling 推导]) --> B[获取输入信息<br>GetInputShape / GetDataTypeLength]
+    B --> C[降维处理<br>不支持广播，将输入视为一维连续向量<br>计算数据总个数 total_length 和总字节数]
+    
+    C --> D[分核策略计算<br>获取可用核心数 coreNum]
+    D --> E{任务能否被核心均分?}
+    E -->|能均分| F[所有核心分配完全一致的数据块]
+    E -->|不能均分| G[多余的数据块分摊给前几个核心<br>避免产生数据碎片]
+    
+    F --> H
+    G --> H[内存优化与数据分块<br>调用 GetCoreMemSize 获取 UB 内存大小]
+    
+    H --> I[结合双缓冲机制设定 BLOCK_SIZE / BUFFER_NUM<br>计算出单核单次循环搬运的 Tile 块大小与数量]
+    
+    I --> J[TilingKey 规划<br>根据数据类型 fp16/fp32/bf16 分配不同 TilingKey]
+    
+    J --> K[将参数写入 TilingData 结构体并下发至 Kernel]
+    K --> L([Host侧结束: 等待 NPU 调度])
+```
 
-
-### Kernel侧设计
+### 3.2.2 Kernel侧设计
 
 整体流程：算子的执行分为Init（初始化）和Process（数据处理）两个主要阶段。
 
@@ -188,8 +290,28 @@ TilingKey规划策略：根据输入数据类型的不同（如float16、float32
 
 由于不需要支持广播，直接基于一维索引进行连续内存的元素级计算。
 
+```mermaid
+graph TD
+    A([Kernel侧入口: NPU 单核拉起]) --> B[Init 阶段<br>初始化 TPipe 队列、Global Tensor 及 Local Tensor]
+    B --> C[Process 阶段入口]
+    
+    C --> D_loop{循环遍历分配给该核的所有 Tile 块}
+    
+    D_loop -->|流水线开始| E[1. CopyIn 阶段<br>使用 DataCopy 将数据、scale、offset<br>从 Global Memory 搬入 Local Memory UB]
+    
+    E --> F[2. Compute 阶段<br>基于一维连续索引读取 Local Tensor 数据]
+    F --> G["Ascend C 矢量计算: 乘法 val1 = Mul(x, scale)"]
+    G --> H["Ascend C 矢量计算: 加法 val2 = Add(val1, offset)"]
+    H --> I["Ascend C 矢量计算: 量化 Cast/Round(val2)"]
+    
+    I --> J[3. CopyOut 阶段<br>使用 DataCopy 将计算结果<br>从 Local Memory 搬出至 Global Memory]
+    
+    J --> K{当前核心数据是否已全处理完毕?}
+    K -->|否, 还有尾块或下个 Tile| D_loop
+    K -->|是| L([当前核计算任务结束])
+```
 
-## 支持硬件
+## 3.3 支持硬件
 
   ----------------------------------- -----------------------------------
           **支持的芯片版本**                     **涉及勾选**
@@ -201,7 +323,7 @@ TilingKey规划策略：根据输入数据类型的不同（如float16、float32
              Atlas800I/TA2                             √
   ----------------------------------- -----------------------------------
 
-## 算子约束限制
+## 3.4 算子约束限制
 
 为了保证算子在特定硬件上的最大性能，并聚焦于量化场景的核心需求，本量化算子当前版本存在以下设计约束与限制：
 
@@ -223,37 +345,37 @@ TilingKey规划策略：根据输入数据类型的不同（如float16、float32
 
 异常处理：若上层框架确定了不支持的数据类型，Host侧平铺函数会返回GetOperatorWorkspacefailed.errorcodeis561002或相应的类型不匹配错误，并在编译/运行早期终止。
 
-# 特性交叉分析
+# 4 特性交叉分析
 
 本节主要分析量化子在实际中，其核心逻辑与系统运行其他重要特性（如动态形状、内存排布、硬件计算等）的交叉交互影响与复位策略。
 
-## 动态形状特性与一维平铺策略的交叉对抗
+## 4.1 动态形状特性与一维平铺策略的交叉对抗
 
 分析说明：在上层框架（如PyTorch）中，经常会遇到动态形状场景（即在编译期无法确定Tensor的具体大小，直到运行期才确定）。
 
 针对与优势：由于本阶段量化算子不支持且不需要复杂的广播（广播）语义，我们在主持人侧设计了"降维处理为一维连续供给"的平铺策略。这种策略与动态形状特性天然高度契合。无论上层制定的动态形状如何变化（例如\$\[N,C\]\$价值\$\[N,C,H,W\]\$），只要内存是连续的，主机侧均只需在运行期动态获取一个total_length即可完成完美切分，极大地降低了动态形状平铺的计算复杂度，规避了由于图形变化导致的平铺推导超时风险。
 
-## 数据排布格式与内存连续性的交叉分析
+## 4.2 数据排布格式与内存连续性的交叉分析
 
 分析说明：深度学习模型中存在多种数据排布格式（如NCHW、NHWC、ND等）。
 
 对应与优势：在元素级（Element-wise）的量化操作中，输入数据的物理图像存储通常是连续的。本算子的核心算法不依赖特定的空间位置信息，仅对元素本身的值进行数学计算。因此，算子具有极强的格式泛化能力。total_length计算正确，无论是ND还是专用的排布格式，算子均能正确处理，且能保证内存访问的最佳连续性（即最大化利用32字节逻辑排列特性）。
 
-## 双缓冲机制与极小形状场景的交叉影响
+## 4.3 双缓冲机制与极小形状场景的交叉影响
 
 分析说明：为了提升性能，内核侧采用了双缓冲（DoubleBuffer）技术，通过切分多个Tile块，让CopyIn（数据搬运）与Compute（矢量计算）时间相互欺骗。
 
 针对：对于策略数据量增大的常规场景，双缓冲能力带来显着的吞吐量提升。但对于极小的形状（例如总计算时间在10us以下的场景，如任务书要求提到的特殊达标场景）因此，在Tiling策略的参数推导中，针对total_length极小场景，会动态关闭双缓冲或将切分数第1个（单次搬运计算完成），以小形状场景下的最大限度性能，确保与原TBE算子持平。
 
-## Bfloat16数据类型与AtlasA2硬件指令的交叉编译
+## 4.4 Bfloat16数据类型与AtlasA2硬件指令的交叉编译
 
 分析说明：当前模型训练越来越倾向于使用bfloat16数据类型。
 
 应对策略：Quantize算子支持bfloat16输入在AscendC的具体实现中，我们会充分结合AtlasA2硬件架构由于bfloat16支持AscendC开发的硬件中Addcdiv支持float16、float32和int32数据的输入，如果量化算子底层需要复用类似的累加或转换转换逻辑（参考Addcdiv的设计经验），我们会根据硬件是否直接支持bfloat16向特定类型的Cast操作，在Tiling阶段进行拦截或在Kernel侧将进行bfloat16转发float32中间计算，从而在保证硬件兼容性的同时兼顾计算精度。
 
-# 可维可测分析
+# 5 可维可测分析
 
-## 精度与性能标准
+## 5.1 精度与性能标准
 
   ----------------------------------- -----------------------------------------------------------------------------------
              **验收标准**                                                  **描述**
@@ -263,7 +385,7 @@ TilingKey规划策略：根据输入数据类型的不同（如float16、float32
                性能标准                算子整体性能需与原TBE实现持平。所有核参与计算场景下，性能不得低于原TBE算子的95%。
   ----------------------------------- -----------------------------------------------------------------------------------
 
-## 自验证与测试用例
+## 5.2 自验证与测试用例
 
 全场景覆盖：需参考内置TBE算子，自行设计全场景的自验证用例。测试用例必须覆盖常规场景、边界场景等所有功能场景。
 
@@ -271,7 +393,7 @@ TilingKey规划策略：根据输入数据类型的不同（如float16、float32
 
 提前验证：所有交付件在提交验收前，必须提前完成自验证，确认完全符合验收标准。
 
-## 交付物清单
+## 5.3交付物清单
 
 根据要求，申请验收需提交以下交付件：
 
