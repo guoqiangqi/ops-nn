@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #include "rotate_quant.h"
 #include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
@@ -21,8 +21,7 @@ namespace l0op {
 OP_TYPE_REGISTER(RotateQuant);
 
 std::tuple<aclTensor*, aclTensor*> RotateQuant(
-    const aclTensor* x, const aclTensor* rot, int32_t dst_dtype,
-    aclOpExecutor* executor)
+    const aclTensor* x, const aclTensor* rot, int32_t dst_dtype, aclOpExecutor* executor)
 {
     L0_DFX(RotateQuant, x, rot);
 
@@ -34,8 +33,7 @@ std::tuple<aclTensor*, aclTensor*> RotateQuant(
     auto ret = INFER_SHAPE(RotateQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut), OP_ATTR(dst_dtype));
     OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "RotateQuant InferShape failed.");
 
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        RotateQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut), OP_ATTR(dst_dtype));
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut), OP_ATTR(dst_dtype));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "RotateQuant launch kernel failed.");
         return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);

@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #ifndef OP_API_INC_LEVEL0_OP_ROTATE_QUANT_OP_H
 #define OP_API_INC_LEVEL0_OP_ROTATE_QUANT_OP_H
 
@@ -14,8 +14,7 @@
 
 namespace l0op {
 std::tuple<aclTensor*, aclTensor*> RotateQuant(
-    const aclTensor* x, const aclTensor* rot, int32_t dst_dtype,
-    aclOpExecutor* executor);
+    const aclTensor* x, const aclTensor* rot, int32_t dst_dtype, aclOpExecutor* executor);
 }
 
 #endif

@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #include "aclnn_rotate_quant.h"
 #include "rotate_quant.h"
 #include "acl/acl.h"
@@ -63,8 +63,8 @@ static aclnnStatus CheckDtype(const RotateQuantParams& params)
     OP_CHECK_DTYPE_NOT_SUPPORT(params.x, INPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_SUPPORT(params.rot, INPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
     CHECK_COND(
-        params.x->GetDataType() == params.rot->GetDataType(),
-        ACLNN_ERR_PARAM_INVALID, "The dtypes of x and rot are not equal.");
+        params.x->GetDataType() == params.rot->GetDataType(), ACLNN_ERR_PARAM_INVALID,
+        "The dtypes of x and rot are not equal.");
 
     OP_CHECK_DTYPE_NOT_SUPPORT(params.y, OUTPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
 
@@ -72,9 +72,9 @@ static aclnnStatus CheckDtype(const RotateQuantParams& params)
 
     auto yDtype = params.y->GetDataType();
     if (static_cast<int64_t>(yDtype) != params.dstType) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-            "dstType (%ld) does not match y dtype (%d).",
-            params.dstType, static_cast<int>(yDtype));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "dstType (%ld) does not match y dtype (%d).", params.dstType,
+            static_cast<int>(yDtype));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -89,30 +89,27 @@ static aclnnStatus CheckShape(const RotateQuantParams& params)
     auto scaleShape = params.scale->GetViewShape();
 
     auto xDimNum = xShape.GetDimNum();
-    CHECK_COND(xDimNum == DIM_MIN, ACLNN_ERR_PARAM_INVALID,
-        "The dimNum[%lu] of x should be 2.", xDimNum);
+    CHECK_COND(xDimNum == DIM_MIN, ACLNN_ERR_PARAM_INVALID, "The dimNum[%lu] of x should be 2.", xDimNum);
 
     auto rotDimNum = rotShape.GetDimNum();
-    CHECK_COND(rotDimNum == DIM_MIN, ACLNN_ERR_PARAM_INVALID,
-        "The dimNum[%lu] of rot should be 2.", rotDimNum);
+    CHECK_COND(rotDimNum == DIM_MIN, ACLNN_ERR_PARAM_INVALID, "The dimNum[%lu] of rot should be 2.", rotDimNum);
 
-    int64_t xM = xShape.GetDim(0);  // M
-    int64_t xN = xShape.GetDim(1);  // N
-    int64_t rotK = rotShape.GetDim(0);  // K
-    int64_t rotN = rotShape.GetDim(1);  // K
+    int64_t xM = xShape.GetDim(0);     // M
+    int64_t xN = xShape.GetDim(1);     // N
+    int64_t rotK = rotShape.GetDim(0); // K
+    int64_t rotN = rotShape.GetDim(1); // K
 
-    CHECK_COND(rotK == rotN, ACLNN_ERR_PARAM_INVALID,
-        "The rotation matrix must be a square matrix.");
+    CHECK_COND(rotK == rotN, ACLNN_ERR_PARAM_INVALID, "The rotation matrix must be a square matrix.");
 
-    CHECK_COND(yShape.GetDimNum() == DIM_MIN, ACLNN_ERR_PARAM_INVALID,
-        "The dimNum of y should be 2.");
-    CHECK_COND(yShape.GetDim(0) == xM, ACLNN_ERR_PARAM_INVALID,
-        "The first dim of y (%ld) should equal M (%ld).", yShape.GetDim(0), xM);
+    CHECK_COND(yShape.GetDimNum() == DIM_MIN, ACLNN_ERR_PARAM_INVALID, "The dimNum of y should be 2.");
+    CHECK_COND(
+        yShape.GetDim(0) == xM, ACLNN_ERR_PARAM_INVALID, "The first dim of y (%ld) should equal M (%ld).",
+        yShape.GetDim(0), xM);
 
-    CHECK_COND(scaleShape.GetDimNum() == 1, ACLNN_ERR_PARAM_INVALID,
-        "The dimNum of scale should be 1.");
-    CHECK_COND(scaleShape.GetDim(0) == xM, ACLNN_ERR_PARAM_INVALID,
-        "The first dim of scale (%ld) should equal M (%ld).", scaleShape.GetDim(0), xM);
+    CHECK_COND(scaleShape.GetDimNum() == 1, ACLNN_ERR_PARAM_INVALID, "The dimNum of scale should be 1.");
+    CHECK_COND(
+        scaleShape.GetDim(0) == xM, ACLNN_ERR_PARAM_INVALID, "The first dim of scale (%ld) should equal M (%ld).",
+        scaleShape.GetDim(0), xM);
 
     return ACLNN_SUCCESS;
 }
@@ -120,8 +117,7 @@ static aclnnStatus CheckShape(const RotateQuantParams& params)
 inline static aclnnStatus CheckParams(RotateQuantParams& params)
 {
     CHECK_COND(
-        CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR,
-        "One of the required inputs is nullptr.");
+        CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR, "One of the required inputs is nullptr.");
     CHECK_COND(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "invalid dtype.");
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
@@ -142,8 +138,7 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* out, const aclTensor*
 }; // namespace
 
 aclnnStatus aclnnRotateQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* rot, float alpha,
-    aclTensor* yOut, aclTensor* scaleOut,
+    const aclTensor* x, const aclTensor* rot, float alpha, aclTensor* yOut, aclTensor* scaleOut,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     CHECK_RET(x != nullptr, ACLNN_ERR_INNER_NULLPTR);

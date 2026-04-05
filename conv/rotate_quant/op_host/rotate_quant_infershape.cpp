@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file rotate_quant_infershape.cpp
@@ -37,15 +37,15 @@ static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
 {
     // 检查输入数量
     if (context->GetComputeNodeInputNum() != INPUT_NUM_ROTATE_QUANT) {
-        OP_LOGE(context, "Input num must be %u, but got %zu",
-            INPUT_NUM_ROTATE_QUANT, context->GetComputeNodeInputNum());
+        OP_LOGE(
+            context, "Input num must be %u, but got %zu", INPUT_NUM_ROTATE_QUANT, context->GetComputeNodeInputNum());
         return GRAPH_FAILED;
     }
 
     // 检查输出数量
     if (context->GetComputeNodeOutputNum() != OUTPUT_NUM_ROTATE_QUANT) {
-        OP_LOGE(context, "Output num must be %u, but got %zu",
-            OUTPUT_NUM_ROTATE_QUANT, context->GetComputeNodeOutputNum());
+        OP_LOGE(
+            context, "Output num must be %u, but got %zu", OUTPUT_NUM_ROTATE_QUANT, context->GetComputeNodeOutputNum());
         return GRAPH_FAILED;
     }
 
@@ -147,11 +147,10 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
 
             OP_CHECK_IF(
                 std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
-                OP_LOGE(context, "attr dst_type only support int4, int8"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context, "attr dst_type only support int4, int8"), return ge::GRAPH_FAILED);
         }
     }
-    
+
     context->SetOutputDataType(Y_INDEX, yDtype);
     context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT);
 
@@ -159,8 +158,6 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(RotateQuant)
-    .InferShape(RotateQuantInferShape)
-    .InferDataType(RotateQuantInferDataType);
+IMPL_OP_INFERSHAPE(RotateQuant).InferShape(RotateQuantInferShape).InferDataType(RotateQuantInferDataType);
 
 } // namespace ops

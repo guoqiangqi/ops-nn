@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 #ifndef __OP_HOST_ROTATE_QUANT_TILING_H
 #define __OP_HOST_ROTATE_QUANT_TILING_H
@@ -37,25 +37,25 @@ auto CeilDiv(T a, T b) -> T
 
 BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
 
-    TILING_DATA_FIELD_DEF(int32_t, M);
-    TILING_DATA_FIELD_DEF(int32_t, N);
-    TILING_DATA_FIELD_DEF(int32_t, K);
-    TILING_DATA_FIELD_DEF(int32_t, loopM);
-    TILING_DATA_FIELD_DEF(int64_t, dstType);
-    TILING_DATA_FIELD_DEF(int64_t, stepLoop);
-    TILING_DATA_FIELD_DEF(int32_t, numBlocks);
-    TILING_DATA_FIELD_DEF(int32_t, aicCoreNum);
-    TILING_DATA_FIELD_DEF(int32_t, aivCoreNum);
-    TILING_DATA_FIELD_DEF(uint32_t, multiRowNumHeadCore);
-    TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeHeadCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeTailCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorTailCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorLastCore);
-    TILING_DATA_FIELD_DEF(uint32_t, lastUbRows);
-    TILING_DATA_FIELD_DEF(uint32_t, ubSize);
-    TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
+TILING_DATA_FIELD_DEF(int32_t, M);
+TILING_DATA_FIELD_DEF(int32_t, N);
+TILING_DATA_FIELD_DEF(int32_t, K);
+TILING_DATA_FIELD_DEF(int32_t, loopM);
+TILING_DATA_FIELD_DEF(int64_t, dstType);
+TILING_DATA_FIELD_DEF(int64_t, stepLoop);
+TILING_DATA_FIELD_DEF(int32_t, numBlocks);
+TILING_DATA_FIELD_DEF(int32_t, aicCoreNum);
+TILING_DATA_FIELD_DEF(int32_t, aivCoreNum);
+TILING_DATA_FIELD_DEF(uint32_t, multiRowNumHeadCore);
+TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
+TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
+TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeHeadCore);
+TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeTailCore);
+TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorTailCore);
+TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorLastCore);
+TILING_DATA_FIELD_DEF(uint32_t, lastUbRows);
+TILING_DATA_FIELD_DEF(uint32_t, ubSize);
+TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RotateQuant, RotateQuantTilingData);

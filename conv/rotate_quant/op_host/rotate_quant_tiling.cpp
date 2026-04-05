@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 /*!
  * \file rotate_quant_tiling.cpp
  * \brief Unified tiling implementation for RotateQuant operator (AIC + AIV 1C2V mode)
@@ -30,7 +30,7 @@ constexpr uint32_t NUM_TWO_FIVE_SIX = 256;
 constexpr uint32_t ONE_REPEAT_ELE = 64;
 constexpr uint32_t MEMORY_ALLOC_COEFFICIENT = 12;
 constexpr uint32_t MULTI_ROW_NO_SMOOTH_SPLIT = 11;
-constexpr uint32_t MAX_UB_REPEAT_COUNT = 255;  // 最大UB处理行数
+constexpr uint32_t MAX_UB_REPEAT_COUNT = 255; // 最大UB处理行数
 constexpr uint32_t BASE_M = 128;
 constexpr uint32_t BASE_N = 256;
 constexpr uint32_t BASE_K = 64;
@@ -40,10 +40,10 @@ constexpr int32_t N_MIN = 128;
 constexpr int32_t K_MAX = 1024;
 constexpr int32_t K_MIN = 16;
 
-
 class RotateQuantTilingClass {
 public:
-    explicit RotateQuantTilingClass(gert::TilingContext* context) : tilingContext(context) {}
+    explicit RotateQuantTilingClass(gert::TilingContext* context) : tilingContext(context)
+    {}
 
     ge::graphStatus RunTiling();
 
@@ -105,7 +105,7 @@ ge::graphStatus RotateQuantTilingClass::CheckInputDtype()
     }
     if (xDtype_ != rotDtype) {
         OP_LOGE(tilingContext, "rotation dtype must be the same as x dtype.");
-        return ge::GRAPH_FAILED; 
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -150,7 +150,7 @@ ge::graphStatus RotateQuantTilingClass::CheckInputShape()
 
     if (K_ != RotK) {
         OP_LOGE(tilingContext->GetNodeName(), "Rot dim1(%d) must be the same as dim2(%d).", K_, RotK);
-        return ge::GRAPH_FAILED; 
+        return ge::GRAPH_FAILED;
     }
 
     if (N_ > N_MAX || N_ < N_MIN) {
@@ -179,17 +179,17 @@ ge::graphStatus RotateQuantTilingClass::CheckOutputShape()
 
     if (M_ != outyM) {
         OP_LOGE(tilingContext->GetNodeName(), "x dim0(%d) must be the same as y dim0(%d).", M_, outyM);
-        return ge::GRAPH_FAILED; 
+        return ge::GRAPH_FAILED;
     }
 
     if (N_ != outyN) {
         OP_LOGE(tilingContext->GetNodeName(), "x dim1(%d) must be the same as y dim1(%d).", N_, outyN);
-        return ge::GRAPH_FAILED; 
+        return ge::GRAPH_FAILED;
     }
 
     if (M_ != outscaleM) {
         OP_LOGE(tilingContext->GetNodeName(), "x dim0(%d) must be the same as scale dim0(%d).", M_, outscaleM);
-        return ge::GRAPH_FAILED; 
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -244,7 +244,8 @@ void RotateQuantTilingClass::CaclVecTilingData()
     uint32_t aivCoreNum = compileInfoPtr->aivNum;
     ub_size_ = static_cast<uint32_t>(compileInfoPtr->ubSize);
     // 根据UB的限制，计算出最小计算的行数maxHandleRowsPerUb_
-    uint32_t maxUbLen = ub_size_ - RESERVED_LENGTH - (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
+    uint32_t maxUbLen = ub_size_ - RESERVED_LENGTH -
+                        (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
     maxUbLen = maxUbLen / MULTI_ROW_NO_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
     maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(MAX_UB_REPEAT_COUNT * ONE_REPEAT_ELE));
     maxHandleRowsPerUb_ = maxUbLen / N_;
@@ -269,7 +270,7 @@ void RotateQuantTilingClass::CaclVecTilingData()
         lastUbRows_ = maxHandleRowsPerUb_;
     } else {
         lastUbRows_ = tailMod;
-    }    
+    }
 }
 void RotateQuantTilingClass::FillVecTilingData()
 {
@@ -297,18 +298,23 @@ void RotateQuantTilingClass::FillVecTilingData()
     workspaceSize_ = static_cast<size_t>(M_) * static_cast<size_t>(N_) * sizeof(float);
 }
 
-
 ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
 {
     matmul_tiling::MatmulApiTiling mmTiling;
     if (xDtype_ == ge::DataType::DT_BF16) {
-        mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
-        mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
-        mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);        
+        mmTiling.SetAType(
+            matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
+        mmTiling.SetBType(
+            matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
+        mmTiling.SetCType(
+            matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
     } else {
-        mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
-        mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
-        mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
+        mmTiling.SetAType(
+            matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
+        mmTiling.SetBType(
+            matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
+        mmTiling.SetCType(
+            matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
     }
 
     int32_t rowsPerCore = tilingData.get_stepLoop() * 2 * tilingData.get_multiRowNumHeadCore();
@@ -322,7 +328,7 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
         OP_LOGE(tilingContext->GetNodeName(), "Matmul GetTiling failed.");
         return ge::GRAPH_FAILED;
     }
-    
+
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     tilingData.matmulTiling.set_iterateOrder(1);
     tilingData.matmulTiling.set_usedCoreNum(compileInfoPtr->aicNum);
@@ -333,9 +339,9 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
     tilingData.matmulTiling.set_baseM(BASE_M);
     tilingData.matmulTiling.set_baseN(BASE_N);
     tilingData.matmulTiling.set_baseK(BASE_K);
-    tilingData.matmulTiling.set_stepKa(8);  // 8: L1中左矩阵单次搬运基于baseK的8倍数据
-    tilingData.matmulTiling.set_stepKb(4);  // 4: L1中右矩阵单次搬运基于baseK的4倍数据
-    tilingData.matmulTiling.set_depthA1(16);  // 16: stepKa的两倍，开启double buffer
+    tilingData.matmulTiling.set_stepKa(8);   // 8: L1中左矩阵单次搬运基于baseK的8倍数据
+    tilingData.matmulTiling.set_stepKb(4);   // 4: L1中右矩阵单次搬运基于baseK的4倍数据
+    tilingData.matmulTiling.set_depthA1(16); // 16: stepKa的两倍，开启double buffer
     tilingData.matmulTiling.set_depthB1(8);  // 8: stepKb的两倍，开启double buffer
     tilingData.matmulTiling.set_stepM(1);
     tilingData.matmulTiling.set_stepN(1);
@@ -378,8 +384,7 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
     PrintTilingData();
 
     tilingData.SaveToBuffer(
-        tilingContext->GetRawTilingData()->GetData(),
-        tilingContext->GetRawTilingData()->GetCapacity());
+        tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     // 使用AIC核数量作为blockDim，AIV核与AIC核共享tiling空间
@@ -387,14 +392,13 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     uint32_t blockDim = compileInfoPtr->aicNum;
     tilingContext->SetBlockDim(blockDim);
-    tilingContext->SetScheduleMode(1);  // 使用1C2V混合调度模式
+    tilingContext->SetScheduleMode(1); // 使用1C2V混合调度模式
 
     if (xDtype_ == ge::DataType::DT_BF16) {
         tilingContext->SetTilingKey(0);
     } else {
         tilingContext->SetTilingKey(1);
     }
-    
 
     size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
@@ -446,9 +450,9 @@ static ge::graphStatus TilingPrepareRotateQuant(gert::TilingParseContext* contex
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0BSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
 
-    OP_LOGI(context->GetNodeName(),
-            "RotateQuant TilingPrepare: aicNum=%lu, aivNum=%lu, ubSize=%lu",
-            compileInfoPtr->aicNum, compileInfoPtr->aivNum, compileInfoPtr->ubSize);
+    OP_LOGI(
+        context->GetNodeName(), "RotateQuant TilingPrepare: aicNum=%lu, aivNum=%lu, ubSize=%lu", compileInfoPtr->aicNum,
+        compileInfoPtr->aivNum, compileInfoPtr->ubSize);
 
     return ge::GRAPH_SUCCESS;
 }

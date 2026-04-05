@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 /*!
  * \file rotate_quant.h
  * \brief Unified kernel implementation for RotateQuant operator (AIC + AIV 1C2V mode)
@@ -46,16 +46,17 @@ struct InitParams {
     GM_ADDR y;
     GM_ADDR scale;
     GM_ADDR workspace;
-    TPipe *pipe;
-    const RotateQuantTilingData *tilingData;
+    TPipe* pipe;
+    const RotateQuantTilingData* tilingData;
 };
 
 template <typename xDtype, typename yDtype, typename MT>
 class RotateQuant {
 public:
-    __aicore__ inline RotateQuant(MT &mm) : mm_(mm) {}
+    __aicore__ inline RotateQuant(MT& mm) : mm_(mm)
+    {}
 
-    __aicore__ inline void Init(const InitParams &params);
+    __aicore__ inline void Init(const InitParams& params);
     __aicore__ inline void Process();
 
 private:
@@ -63,27 +64,31 @@ private:
     __aicore__ inline void CubeProcessRows(int32_t mStart, int32_t mSize);
     __aicore__ inline void AivProcess();
     __aicore__ inline void AllocateLocalBuffers();
-    __aicore__ inline void ComputeVector(uint32_t ubRows, uint32_t ubNums, uint32_t srcShape1[DIMENSION_2], uint32_t dstShape1[DIMENSION_2]);
-    __aicore__ inline void CopyOutVector(uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale);
+    __aicore__ inline void ComputeVector(
+        uint32_t ubRows, uint32_t ubNums, uint32_t srcShape1[DIMENSION_2], uint32_t dstShape1[DIMENSION_2]);
+    __aicore__ inline void CopyOutVector(
+        uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop,
+        uint64_t offsetScale);
     __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& src_local, uint32_t count);
     __aicore__ inline void ParseTilingData(const RotateQuantTilingData* __restrict tilingData);
     __aicore__ inline void ComputeReduceMax(uint32_t ubRows);
-    __aicore__ inline void CopyInVector(GlobalTensor<xDtype> srcGm, DataCopyExtParams& copyInParams, DataCopyPadExtParams<xDtype>& padParams,
-                            uint32_t ubRows, uint32_t ubNums);
+    __aicore__ inline void CopyInVector(
+        GlobalTensor<xDtype> srcGm, DataCopyExtParams& copyInParams, DataCopyPadExtParams<xDtype>& padParams,
+        uint32_t ubRows, uint32_t ubNums);
 
     GlobalTensor<xDtype> xGm_;
     GlobalTensor<xDtype> rotGm_;
     GlobalTensor<yDtype> yGm_;
     GlobalTensor<float> scaleGm_;
     GlobalTensor<xDtype> workspaceGm_;
-    MT &mm_;
+    MT& mm_;
     TBuf<QuePosition::VECCALC> bufQueue;
     LocalTensor<float> constScale, constInvScale;
     LocalTensor<float> castTmp, absTmp, scaleTmp, quantScaleTmp;
     LocalTensor<yDtype> outLocal;
     LocalTensor<xDtype> inLocal;
     LocalTensor<float> scaleLocal;
-    TPipe *pipe_;
+    TPipe* pipe_;
     RotateQuantTilingData tilingData_;
     int32_t M_;
     int32_t N_;
@@ -109,7 +114,8 @@ private:
 };
 
 template <typename xDtype, typename yDtype, typename MT>
-__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ParseTilingData(const RotateQuantTilingData* __restrict tilingData)
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ParseTilingData(
+    const RotateQuantTilingData* __restrict tilingData)
 {
     tilingData_ = *tilingData;
     M_ = tilingData_.M;
@@ -165,7 +171,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AllocateLocalBuffers()
 }
 
 template <typename xDtype, typename yDtype, typename MT>
-__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams &params)
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams& params)
 {
     ParseTilingData(params.tilingData);
     pipe_ = params.pipe;
@@ -219,7 +225,8 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams &p
 template <typename xDtype, typename yDtype, typename MT>
 __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CubeProcessRows(int32_t mStart, int32_t mSize)
 {
-    if (mSize <= 0) return;
+    if (mSize <= 0)
+        return;
     uint64_t cubeOffset = static_cast<uint64_t>(mStart) * static_cast<uint64_t>(N_);
     uint64_t totalVirtualRows = mSize * numBlocks_;
     mm_.SetOrgShape(totalVirtualRows, K_, K_);
@@ -255,7 +262,8 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AicProcess()
 }
 
 template <typename xDtype, typename yDtype, typename MT>
-__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ReduceMaxInplace(const LocalTensor<float>& src_local, uint32_t count)
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ReduceMaxInplace(
+    const LocalTensor<float>& src_local, uint32_t count)
 {
     uint64_t repsFp32 = count >> 6;
     uint64_t offsetsFp32 = repsFp32 << 6;
@@ -280,8 +288,9 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ReduceMaxInplace(const L
 }
 
 template <typename xDtype, typename yDtype, typename MT>
-__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyInVector(GlobalTensor<xDtype> srcGm, DataCopyExtParams& copyInParams, DataCopyPadExtParams<xDtype>& padParams,
-        uint32_t ubRows, uint32_t ubNums)
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyInVector(
+    GlobalTensor<xDtype> srcGm, DataCopyExtParams& copyInParams, DataCopyPadExtParams<xDtype>& padParams,
+    uint32_t ubRows, uint32_t ubNums)
 {
     DataCopyPad(inLocal, srcGm, copyInParams, padParams);
     event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
@@ -295,7 +304,8 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyInVector(GlobalTenso
 }
 
 template <typename xDtype, typename yDtype, typename MT>
-__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ComputeVector(uint32_t ubRows, uint32_t ubNums, uint32_t srcShape1[DIMENSION_2], uint32_t dstShape1[DIMENSION_2])
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ComputeVector(
+    uint32_t ubRows, uint32_t ubNums, uint32_t srcShape1[DIMENSION_2], uint32_t dstShape1[DIMENSION_2])
 {
     Abs(absTmp, castTmp, ubNums);
     PipeBarrier<PIPE_V>();
@@ -315,7 +325,8 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::ComputeVector(uint32_t u
 }
 
 template <typename xDtype, typename yDtype, typename MT>
-__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyOutVector(uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale)
+__aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CopyOutVector(
+    uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale)
 {
     if (idx != 0) {
         SetFlag<HardEvent::MTE3_V>(event_mte3_v);
@@ -359,7 +370,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AivProcess()
         for (uint32_t j = 0; j < currentLoop; j++) {
             int32_t currIdx = idx + j;
             uint64_t offsetLoop = currIdx * singleLoopEle * 2 + vecCoreIdx * ubNums;
-            uint64_t offsetScale = currIdx * 2 * singleLoopRows  + vecCoreIdx * ubRows;
+            uint64_t offsetScale = currIdx * 2 * singleLoopRows + vecCoreIdx * ubRows;
             if (currIdx == loopM_ - 1) {
                 ubRows = totalRows - currIdx * singleLoopRows;
                 ubNums = ubRows * nN_;
@@ -368,7 +379,7 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::AivProcess()
                 copyInParams.blockLen = ubNums * sizeof(xDtype);
                 if (coreIdx_ == aivCoreNum_ - 1) {
                     offsetLoop = currIdx * singleLoopEle * 2 + lastUbRows * nN_;
-                    offsetScale = currIdx * 2 * singleLoopRows  + lastUbRows;
+                    offsetScale = currIdx * 2 * singleLoopRows + lastUbRows;
                 }
             }
             PipeBarrier<PIPE_V>();

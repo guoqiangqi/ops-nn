@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file rotate_quant.cpp
@@ -25,20 +25,15 @@ using namespace RotateQuantOpt;
 #define KERNEL_LINKAGE extern "C"
 #endif
 
-KERNEL_LINKAGE __global__ __aicore__ void rotate_quant(
-    GM_ADDR x,
-    GM_ADDR rot,
-    GM_ADDR y,
-    GM_ADDR scale,
-    GM_ADDR workSpace,
-    GM_ADDR tiling)
-{  
+KERNEL_LINKAGE __global__
+    __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR y, GM_ADDR scale, GM_ADDR workSpace, GM_ADDR tiling)
+{
     if (x == nullptr || rot == nullptr || y == nullptr || scale == nullptr) {
         return;
     }
 
     GET_TILING_DATA(tilingData, tiling);
-    __gm__ uint8_t *userWorkspace = GetUserWorkspace(workSpace);
+    __gm__ uint8_t* userWorkspace = GetUserWorkspace(workSpace);
     if (userWorkspace == nullptr) {
         return;
     }
@@ -89,5 +84,5 @@ KERNEL_LINKAGE __global__ __aicore__ void rotate_quant(
             op.Init(params);
             op.Process();
         }
-    } 
+    }
 }

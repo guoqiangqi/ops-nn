@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #ifndef ACLNN_ROTATE_QUANT_H
 #define ACLNN_ROTATE_QUANT_H
 
@@ -37,8 +37,7 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 __attribute__((visibility("default"))) aclnnStatus aclnnRotateQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* rot, float alpha,
-    aclTensor* yOut, aclTensor* scaleOut,
+    const aclTensor* x, const aclTensor* rot, float alpha, aclTensor* yOut, aclTensor* scaleOut,
     uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
@@ -50,8 +49,8 @@ __attribute__((visibility("default"))) aclnnStatus aclnnRotateQuantGetWorkspaceS
  * @param [in] executor: op执行器，包含了算子计算流程。调用该接口后，executor不再可用
  * @return aclnnStatus: 返回状态码。
  */
-__attribute__((visibility("default"))) aclnnStatus aclnnRotateQuant(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+__attribute__((visibility("default"))) aclnnStatus
+aclnnRotateQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
