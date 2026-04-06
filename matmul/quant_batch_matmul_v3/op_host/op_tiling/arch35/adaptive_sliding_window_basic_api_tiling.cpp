@@ -281,6 +281,8 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
             AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad();
+        } else if (compileInfo_.supportMmadS8S4) {
+            AdaptiveSlidingWindowTiling::CalcTailBasicBlock4MmadS8S4();
         } else {
             AdaptiveSlidingWindowTiling::CalcTailBasicBlock();
         }
