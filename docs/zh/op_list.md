@@ -1767,6 +1767,16 @@
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
+    <td>index</td>
+    <td><a href="../../index/reverse_sequence/README.md">reverse_sequence</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core/AI Cpu</td>
+    <td>该算子用于对张量中指定维度上的序列进行反转操作</a>。</td>
+  </tr>
+  <tr>
     <td>loss</td>
     <td><a href="../../loss/binary_cross_entropy/README.md">binary_cross_entropy</a></td>
     <td>✓</td>
