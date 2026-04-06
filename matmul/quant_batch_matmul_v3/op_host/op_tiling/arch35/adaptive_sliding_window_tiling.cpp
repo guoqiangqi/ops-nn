@@ -1035,18 +1035,29 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlock()
         std::min(tileMax, MathUtil::CeilDivision(std::min(inputParams_.nSize, adaptiveWin_.baseN), baseNAlignNum));
     uint64_t preSplitMax = adaptiveWin_.mTail >= adaptiveWin_.nTail ? mTileMax : nTileMax;
     uint64_t secSplitMax = adaptiveWin_.mTail >= adaptiveWin_.nTail ? nTileMax : mTileMax;
-    while ((preSplit < preSplitMax && CalUsedCoreNum(preSplit + 1UL, secSplit) <= aicoreParams_.aicNum) ||
-           (secSplit < secSplitMax && CalUsedCoreNum(preSplit, secSplit + 1UL) <= aicoreParams_.aicNum)) {
-        if (preSplit < preSplitMax && CalUsedCoreNum(preSplit + 1UL, secSplit) <= aicoreParams_.aicNum) {
-            ++preSplit;
-            if (inputParams_.isPerBlock || !IsInValidWeighNzTailSplit(preSplit, true)) {
-                preSplitValid = preSplit;
+    if (compileInfo_.supportMmadS8S4) {
+        while (CalUsedCoreNum(preSplit + 1, secSplit) <= aicoreParams_.aicNum) {
+            preSplit += 1UL;
+            preSplitValid = !IsInValidWeighNzTailSplit(preSplit, true) ? preSplit : preSplitValid;
+            if (CalUsedCoreNum(preSplit, secSplit + 1) <= aicoreParams_.aicNum) {
+                secSplit += 1UL;
+                secSplitValid = !IsInValidWeighNzTailSplit(secSplit, false) ? secSplit : secSplitValid;
             }
         }
-        if (secSplit < secSplitMax && CalUsedCoreNum(preSplit, secSplit + 1UL) <= aicoreParams_.aicNum) {
-            ++secSplit;
-            if (inputParams_.isPerBlock || !IsInValidWeighNzTailSplit(secSplit, false)) {
-                secSplitValid = secSplit;
+    } else {
+        while ((preSplit < preSplitMax && CalUsedCoreNum(preSplit + 1UL, secSplit) <= aicoreParams_.aicNum) ||
+               (secSplit < secSplitMax && CalUsedCoreNum(preSplit, secSplit + 1UL) <= aicoreParams_.aicNum)) {
+            if (preSplit < preSplitMax && CalUsedCoreNum(preSplit + 1UL, secSplit) <= aicoreParams_.aicNum) {
+                ++preSplit;
+                if (inputParams_.isPerBlock || !IsInValidWeighNzTailSplit(preSplit, true)) {
+                    preSplitValid = preSplit;
+                }
+            }
+            if (secSplit < secSplitMax && CalUsedCoreNum(preSplit, secSplit + 1UL) <= aicoreParams_.aicNum) {
+                ++secSplit;
+                if (inputParams_.isPerBlock || !IsInValidWeighNzTailSplit(secSplit, false)) {
+                    secSplitValid = secSplit;
+                }
             }
         }
     }
