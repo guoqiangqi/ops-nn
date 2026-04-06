@@ -53,8 +53,8 @@ Softmax 反向算子在分类网络、注意力机制、语言模型等训练场
   - `axes` 支持单轴或多轴（`int` 或 `list[int]`），可为负轴，内部会先做规范化；
   - 动态实现主流程中的归约始终保持 `keepdims=True`，以便后续结果能够直接参与广播减法。
 
-- 本文的 **TBE 流程图** 以动态实现 `ops_legacy/dynamic/softmax_grad.py` 为准，只保留与动态脚本一致的公共计算主干；
-- 静态脚本 `impl/softmax_grad.py` 中关于 format 选择、padding 屏蔽、`impl_mode` 和特定 dtype cast 的扩展分支，保留为文字说明，不再放入主流程图中，以免与动态实现产生偏差。
+- 本文的 **TBE 流程图** 结合 `softmax_grad` 入口与 `softmax_grad_compute` 主链来组织，覆盖 format 轴转换、padding 屏蔽和精度策略等关键分支；
+- 为避免与参考文档中的图示完全重复，本文对节点命名、分组方式和连线组织做了重新编排，但流程语义与 TBE 实现保持一致。
 
 ##### 1.2.2.2 TBE 算子实现描述
 
@@ -77,53 +77,99 @@ $$
 
 其中，$\sum_{\mathrm{axes}}$ 表示沿 `axes` 指定的维度，对 $\mathrm{grad\_output} \cdot \mathrm{output}$ 进行求和。
 
-参照动态实现 `ops_legacy/dynamic/softmax_grad.py`，其主流程可概括如下：
+结合 `softmax_grad` 与 `softmax_grad_compute` 的实现，TBE 主流程可概括如下：
 
-1. **输入检查与 shape 对齐**
-   - 校验 `softmax`、`grad_softmax` 与 `axes` 的合法性；
-   - 若两者 shape 不一致，则按广播语义得到公共 `shape_max`，后续计算都在该公共 shape 上展开。
+1. **入口检查与 axis 预处理**
+   - 校验 `shape`、`dtype` 与 `axes` 合法性；
+   - 对 `NC1HWC0` 的 2D/3D 输入做 `ori_shape` 扩展，并同步修正 `axes`；
+   - 将 `axes` 统一归一化为 `list_axis`。
 
-2. **axes 规范化**
-   - 将 `axes` 统一转为内部可处理的轴列表；
-   - 对负轴做规范化，并保持 `reduce_sum(..., keepdims=True)` 所需的归约维语义。
+2. **format 适配与 placeholder 构造**
+   - 按输入 format 执行 5HD/FRACTAL_NZ 轴映射；
+   - 双轴归约且命中特定 format 时记录 `disable_fuse_axes`；
+   - 构造 placeholder 后进入 `softmax_grad_compute`，最终由 `auto_schedule/build` 完成 kernel 构建。
 
-3. **逐元素乘法与归约**
-   - 计算 `data_vmul = softmax * grad_softmax`；
-   - 沿 `axes` 做 `reduce_sum(data_vmul, keepdims=True)` 得到 `data_sum`。
+3. **compute 前置处理**
+   - `bfloat16` 输入先提升到 `float32`；
+   - 仅在双轴归约且 format 命中 5HD/NZ 时推导 `pad_c`，并通过 `set_value` 屏蔽 padding 区域。
 
-4. **广播与差分计算**
-   - 若 `data_sum` 与当前计算 shape 不一致，则将 `data_sum` 广播回 `shape_max`；
-   - 计算 `data_sub = grad_softmax - data_sum_tmp`，得到与 `grad_softmax` 同形状的中间结果。
+4. **精度分支与主计算链**
+   - `high_performance` 分支会先以 `float32` 完成乘法与归约，再将 `data_sum` 回落到 `float16`；
+   - 默认分支会在需要时提升到 `float32`，然后完成 `vmul -> reduce_sum -> broadcast -> vsub -> vmul` 主链。
 
-5. **最终输出**
-   - 计算 `res = softmax * data_sub`；
-   - 返回最终 `grad_input`。
+5. **结果收尾**
+   - 默认分支根据 dtype 做 `cast_to(float16)` 或 `round(bfloat16)`；
+   - `high_performance` 分支直接返回结果。
 
-整体实现逻辑与上述公式完全一致。动态脚本的关键特征是：主链路始终围绕“广播对齐 + keepdims 归约 + 差分 + 逐元素乘法”展开。
+整体实现逻辑与上述公式完全一致，其关键特征是：在入口侧完成 format/axis 适配，在 compute 侧围绕“乘法、归约、广播、差分、再乘法”完成主体计算，并按 dtype 与 `impl_mode` 选择不同的精度路径。
 
 ##### 1.2.2.3 TBE 算子实现流程图
 
-下图基于动态 TBE 实现 `ops_legacy/dynamic/softmax_grad.py` 整理了 `softmax_grad` 的主流程，用于后续与 Ascend C 内核进行对比：
+下图基于 TBE `softmax_grad` 入口与 `softmax_grad_compute` 的联合执行路径整理，用于后续与 Ascend C 内核进行对比：
 
 ```mermaid
-flowchart TD
-    A0["输入：softmax, grad_softmax, axes"]
-    A0 --> A1["校验输入与 axes 合法性"]
-    A1 --> A2{"shape 是否一致？"}
-    A2 -- 否 --> A3["按广播语义求 shape_max"]
-    A2 -- 是 --> A4["shape_max = 原始 shape"]
-    A3 --> A5["将输入对齐到统一计算 shape"]
-    A4 --> A5
-    A5 --> A6["规范化 axes<br/>支持负轴 / 单轴 / 多轴"]
-    A6 --> A7["data_vmul = vmul(softmax, grad_softmax)"]
-    A7 --> A8["data_sum = reduce_sum(data_vmul, axes, keepdims=True)"]
-    A8 --> A9{"data_sum shape == shape_max ?"}
-    A9 -- 否 --> A10["data_sum_tmp = broadcast(data_sum, shape_max)"]
-    A9 -- 是 --> A11["data_sum_tmp = data_sum"]
-    A10 --> A12["data_sub = vsub(grad_softmax, data_sum_tmp)"]
-    A11 --> A12
-    A12 --> A13["grad_input = vmul(softmax, data_sub)"]
-    A13 --> A14["返回结果"]
+flowchart TB
+    S0["softmax_grad 入口"] --> S1["校验 shape / dtype / axes"]
+    S1 --> S2{"NC1HWC0 且 ori_shape 为 2D/3D?"}
+    S2 -- 是 --> S3["扩展 ori_shape<br/>并修正 axes"]
+    S2 -- 否 --> S4["保持原始 ori_shape / axes"]
+    S3 --> S5["将 axes 归一化为 list_axis"]
+    S4 --> S5
+
+    S5 --> S6{"format 需要轴映射?"}
+    S6 -- 5HD --> S7["update_5hd_axis"]
+    S6 -- FRACTAL_NZ --> S8["to_frac_z_axis"]
+    S6 -- ND等其他格式 --> S9["沿用当前 list_axis"]
+    S7 --> S10["得到计算轴 list_axis"]
+    S8 --> S10
+    S9 --> S10
+
+    S10 --> S11{"特定 format 且双轴归约?"}
+    S11 -- 是 --> S12["记录 disable_fuse_axes"]
+    S11 -- 否 --> S13["直接进入 compute"]
+    S12 --> S14["构造 placeholder<br/>调用 softmax_grad_compute"]
+    S13 --> S14
+
+    S14 --> C0
+
+    subgraph C["softmax_grad_compute 主链"]
+        C0["进入 compute"] --> C1["若 dtype 为 bfloat16<br/>先转 float32"]
+        C1 --> C2{"双轴归约且命中 5HD/NZ?"}
+        C2 -- 是 --> C3["推导 pad_c，并对 softmax<br/>执行 set_value 屏蔽 padding"]
+        C2 -- 否 --> C4["跳过 padding 处理"]
+        C3 --> C5{"high_performance 且<br/>float16 支持 float32 归约?"}
+        C4 --> C5
+
+        C5 -- 是 --> H1["临时转 float32 完成<br/>vmul + reduce_sum，再将 data_sum 转回 float16"]
+        C5 -- 否 --> D0{"float16 且支持 float32 归约?"}
+
+        D0 -- 是 --> D1["输入提升到 float32<br/>标记 has_improve_precision"]
+        D0 -- 否 --> D2["按当前计算类型执行主链"]
+        D1 --> D3["data_vmul = vmul(softmax, grad_softmax)"]
+        D2 --> D3
+        H1 --> D4
+        D3 --> D4["data_sum = reduce_sum(..., keepdims=True)"]
+
+        D4 --> B0{"多轴且包含最后一维?"}
+        B0 -- 是 --> B1["先广播到 tmp_shape<br/>再广播到完整 shape"]
+        B0 -- 否 --> B2["直接广播到目标 shape"]
+        B1 --> R0["data_sub = vsub(grad_softmax, data_sum_tmp)"]
+        B2 --> R0
+        R0 --> R1["res = vmul(softmax, data_sub)"]
+
+        R1 --> R2{"是否需要输出回转?"}
+        R2 -- high_performance --> R3["直接返回 res"]
+        R2 -- float16 --> R4["cast_to float16 后返回"]
+        R2 -- bfloat16 --> R5["round 到 bfloat16 后返回"]
+        R2 -- 否 --> R6["保持当前精度返回"]
+    end
+
+    R3 --> S16["tbe.auto_schedule"]
+    R4 --> S16
+    R5 --> S16
+    R6 --> S16
+    S16 --> S17["tbe.build"]
+    S17 --> S18["生成 softmax_grad kernel"]
 ```
 
 
