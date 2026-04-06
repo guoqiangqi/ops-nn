@@ -165,9 +165,8 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::CopyOutSplitIndices(
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     for (int64_t i = 0; i < rowLen; i++) {
-        int64_t rowOfset = outOfstLocal(i) * tilingData_.afterAxis;
-        int64_t outOfset = rowOfset + colIdx * tilingData_.afterAxisFactor;
         int64_t indicesValue = outOfstLocal(i);
+        int64_t outOfset = indicesValue + colIdx * tilingData_.afterAxisFactor;
  	    if (indicesValue >= 0 && indicesValue < varInAxis) {
  	        this->template CopyOut<T>(yGm_[outOfset], dataLocal[i * colLenAlignSize], colLen);
  	    }
