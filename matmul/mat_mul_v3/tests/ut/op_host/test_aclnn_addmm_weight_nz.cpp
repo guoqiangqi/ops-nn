@@ -576,7 +576,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP16_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_addmmWeightNz_test, case_nullptr_self)
+TEST_F(l2_addmmWeightNz_test, case_empty_tensor_self)
 {
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
