@@ -92,40 +92,36 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
+ge::graphStatus ScatterNdUpdateTiling::ValidateVarInfo(gert::TensorPtr& var, const gert::Shape& varOriginShape, int64_t& shapeRank, int64_t& varShapeSize)
 {
-    auto var = context_->GetInputTensor(INPUT_IDX_VAR);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, var);
-    
     // 获取并记录 var 的形状信息
-    auto varShape = context_->GetInputShape(INPUT_IDX_VAR);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, varShape);
-    const auto& varOriginShape = EnsureNotScalar(varShape->GetOriginShape());
-    int64_t varOriginDims = varOriginShape.GetDimNum();
+    shapeRank = varOriginShape.GetDimNum();
     
     // 计算基于 origin shape 的 varShapeSize
-    int64_t varShapeSize = 1;
-    for (int64_t i = 0; i < varOriginDims; i++) {
-        varShapeSize *= varOriginShape.GetDim(i);
+    for (int64_t i = 0; i < shapeRank; i++) {
+        outputShapeSize_ *= varOriginShape.GetDim(i);
     }
-    OP_CHECK_IF((varShapeSize <= 0),
-            OP_LOGE(opName, "var shape size is invalid(%ld)", varShapeSize),
+    OP_CHECK_IF((outputShapeSize_ <= 0),
+            OP_LOGE(opName, "output shape size is invalid(%ld)", outputShapeSize_),
             return ge::GRAPH_FAILED);
     
     std::ostringstream originShapeStr;
-    for (int64_t i = 0; i < varOriginDims; i++) {
+    for (int64_t i = 0; i < shapeRank; i++) {
         originShapeStr << varOriginShape.GetDim(i);
-        if (i < varOriginDims - 1) originShapeStr << ", ";
+        if (i < shapeRank - 1) originShapeStr << ", ";
     }
-    OP_LOGI(opName, "Input var origin shape: (%s), dims: %lld", originShapeStr.str().c_str(), varOriginDims);
+    OP_LOGI(opName, "Input var origin shape: (%s), dims: %lld", originShapeStr.str().c_str(), shapeRank);
     
     auto varDesc = context_->GetInputDesc(INPUT_IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, varDesc);
     auto varDtype = varDesc->GetDataType();
     varTypeSize_ = ge::GetSizeByDataType(varDtype);
+    
+    return ge::GRAPH_SUCCESS;
+}
 
-    auto indices = context_->GetInputTensor(INPUT_IDX_INDICES);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indices);
+ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(gert::TensorPtr& indices, gert::Shape& indiceShape, int64_t& indiceDims)
+{
     indiceShapeSize = indices->GetShapeSize();
     OP_CHECK_IF(
         (indiceShapeSize < 0UL), OP_LOGE(opName, "indices shape size is invalid(%ld)", indiceShapeSize),
@@ -135,8 +131,8 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     indiceDtype_ = indicesDesc->GetDataType();
     indicesTypeSize_ = ge::GetSizeByDataType(indiceDtype_);
 
-    auto indiceShape = indices->GetStorageShape();
-    auto indiceDims = indiceShape.GetDimNum();
+    indiceShape = indices->GetStorageShape();
+    indiceDims = indiceShape.GetDimNum();
     rankSize_ = indiceShape.GetDim(indiceDims - 1);
     OP_CHECK_IF(
         (indiceDims < TWO),
@@ -146,9 +142,67 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(
         (RANK_MIN_VALUE > static_cast<uint16_t>(rankSize_) || static_cast<uint16_t>(rankSize_) > RANK_MAX_VALUE),
         OP_LOGE(opName, "rankSize_ %u out of range[1, 7], please check.", rankSize_), return ge::GRAPH_FAILED);
+    
+    return ge::GRAPH_SUCCESS;
+}
 
-    auto updates = context_->GetInputTensor(INPUT_IDX_UPDATES);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, updates);
+ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(gert::TensorPtr& var, const gert::Shape& varOriginShape)
+{
+    auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
+    if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
+        constexpr uint16_t MAX_INDICES_RANK_FOR_VIEW = 4;
+        OP_CHECK_IF(
+            (static_cast<uint16_t>(rankSize_) > MAX_INDICES_RANK_FOR_VIEW),
+            OP_LOGE(opName, "viewstride exists but rankSize_ %u exceeds max limit %u, "
+                    "non-contiguous scenario only supports rankSize <= 4.",
+                    rankSize_, MAX_INDICES_RANK_FOR_VIEW),
+            return ge::GRAPH_FAILED);
+
+        // 检查非索引轴是否连续：var 的 [rankSize_, shapeRank-1] 维度范围应连续
+        uint64_t varShapeRank = varOriginShape.GetDimNum();
+        bool nonIndexAxesContiguous = true;
+        if (rankSize_ < static_cast<int64_t>(varShapeRank)) {
+            int64_t expectedStride = 1;
+            for (int64_t dim = static_cast<int64_t>(varShapeRank) - 1; dim >= static_cast<int64_t>(rankSize_); --dim) {
+                int64_t dimSize = varOriginShape.GetDim(dim);
+                int64_t actualStride = varViewStride->GetStride(dim);
+                if (dimSize > 1 && actualStride != expectedStride) {
+                    nonIndexAxesContiguous = false;
+                    break;
+                }
+                expectedStride *= dimSize;
+            }
+        }
+
+        OP_CHECK_IF(
+            (!nonIndexAxesContiguous),
+            OP_LOGE(opName, "viewstride exists but non-index axes are not contiguous. "
+                    "Non-contiguous scenario requires non-index axes to be contiguous."),
+            return ge::GRAPH_FAILED);
+    }
+    IsContiguous_ = 0; // 非连续内存
+    
+    // 获取 var 的 storage shape，将第一维赋值给 outputStorageShapeSize_
+    auto varStorageShape = var->GetStorageShape();
+    int64_t storageShapeRank = varStorageShape.GetDimNum();
+    if (storageShapeRank > 0) {
+        outputStorageShapeSize_ = varStorageShape.GetDim(0);
+        OP_LOGI(opName, "var storage shape first dim: %lld, outputStorageShapeSize_: %lld", 
+                varStorageShape.GetDim(0), outputStorageShapeSize_);
+    }
+    
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterNdUpdateTiling::HandleContiguousCase()
+{
+    IsContiguous_ = 1; // 连续内存
+    outputStorageShapeSize_ = outputShapeSize;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterNdUpdateTiling::ValidateUpdatesInfo(gert::TensorPtr& updates, gert::Shape& updateShape)
+{
     updateShapeSize = updates->GetShapeSize();
     OP_CHECK_IF(
         (updateShapeSize < 0UL), OP_LOGE(opName, "update shape size is invalid(%ld)", updateShapeSize),
@@ -156,7 +210,7 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
 
     auto updateDesc = context_->GetInputDesc(INPUT_IDX_UPDATES);
     OP_CHECK_NULL_WITH_CONTEXT(context_, updateDesc);
-    auto updateShape = updates->GetStorageShape();
+    updateShape = updates->GetStorageShape();
     updateDtype_ = updateDesc->GetDataType();
     OP_CHECK_IF(
         (updateDtype_ != varDtype),
@@ -164,44 +218,22 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
             opName, "updates [%s] and var [%s] must have the same dtype.", Ops::Base::ToString(updateDtype_).c_str(),
             Ops::Base::ToString(varDtype).c_str()),
         return ge::GRAPH_FAILED);
+    
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 使用 var 的 Origin Shape 进行形状校验
-    auto varStorageShape = varShape->GetStorageShape();
-    uint64_t shapeRank = varOriginShape.GetDimNum();
+ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(int64_t shapeRank, const gert::Shape& varOriginShape, 
+                                                             gert::Shape& indiceShape, gert::Shape& updateShape, 
+                                                             int64_t varShapeSize)
+{
     OP_CHECK_IF((shapeRank < rankSize_),
             OP_LOGE(opName,"varShapeRank %lu less than rank %u, please check.", shapeRank, rankSize_), 
             return ge::GRAPH_FAILED);
 
-    // 检查是否存在 view stride
-    bool hasViewStride = false;
-    if (context_->InputIsView(INPUT_IDX_VAR)) {
-        auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
-        if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
-            hasViewStride = true;
-        }
-    }
-
-    // 根据是否存在 view stride 选择使用的形状
-    if (hasViewStride) {
-        // 非连续场景：使用 origin shape（view shape）
-        auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
-        for (int64_t idx = static_cast<int64_t>(shapeRank) - 1; idx >= 0; idx--) {
-            uint64_t dimStride = varViewStride->GetStride(idx) / outputShapeSize;
-            outPutShape[idx] = dimStride * varOriginShape.GetDim(idx);
-            outputShapeSize *= outPutShape[idx];
-            if (idx < static_cast<int64_t>(rankSize_)) {
-                strideList[idx] = dimStride;
-            }
-            OP_LOGI(opName, "outPutShape[%d]: %llu (from origin shape)", idx, outPutShape[idx]);
-        }
-    } else {
-        // 连续场景：使用 storage shape
-        shapeRank = varStorageShape.GetDimNum();
-        for (uint64_t idx = 0; idx < shapeRank; idx++) {
-          outPutShape[idx] = varStorageShape.GetDim(idx);
-          outputShapeSize *= outPutShape[idx];
-          OP_LOGI(opName, "outPutShape[%d]: %llu (from storage shape)", idx, outPutShape[idx]);
-        }
+    for (int64_t idx = 0; idx < shapeRank; idx++) {
+      outPutShape[idx] = varOriginShape.GetDim(idx);
+      outputShapeSize *= outPutShape[idx];
+      OP_LOGI(opName, "outPutShape[%d]: %llu (from origin shape)", idx, outPutShape[idx]);
     }
 
     if (indiceShapeSize == 0UL || updateShapeSize == 0UL) {
@@ -217,7 +249,6 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     indicesAxis_ = static_cast<int64_t>(indiceShapeSize / rankSize_);
     afterAxis_ = static_cast<int64_t>(updateShapeSize) / indicesAxis_;
     varInAxis_ = varShapeSize / afterAxis_;
-    varStorageInAxis_ = outputShapeSize / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
     // if (context_->GetDeterministic() == 1) {
@@ -230,6 +261,49 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT) {
         isSimtWithSort_ = 1;
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
+{
+    auto var = context_->GetInputTensor(INPUT_IDX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, var);
+    
+    // 获取并记录 var 的形状信息
+    auto varShape = context_->GetInputShape(INPUT_IDX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, varShape);
+    const auto& varOriginShape = EnsureNotScalar(varShape->GetOriginShape());
+    int64_t shapeRank = 0;
+    int64_t varShapeSize = 0;
+    
+    // 验证和获取 var 的基本信息
+    GE_CHK_STATUS_RET(ValidateVarInfo(var, varOriginShape, shapeRank, varShapeSize));
+
+    auto indices = context_->GetInputTensor(INPUT_IDX_INDICES);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indices);
+    gert::Shape indiceShape;
+    int64_t indiceDims = 0;
+    
+    // 验证和获取 indices 的基本信息
+    GE_CHK_STATUS_RET(ValidateIndicesInfo(indices, indiceShape, indiceDims));
+
+    // 处理内存连续性
+    if (context_->InputIsView(INPUT_IDX_VAR)) {
+        GE_CHK_STATUS_RET(HandleNonContiguousCase(var, varOriginShape));
+    } else {
+        GE_CHK_STATUS_RET(HandleContiguousCase());
+    }
+
+    auto updates = context_->GetInputTensor(INPUT_IDX_UPDATES);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, updates);
+    gert::Shape updateShape;
+    
+    // 验证和获取 updates 的基本信息
+    GE_CHK_STATUS_RET(ValidateUpdatesInfo(updates, updateShape));
+
+    // 计算派生参数
+    GE_CHK_STATUS_RET(CalculateDerivedParams(shapeRank, varOriginShape, indiceShape, updateShape, varShapeSize));
+    
     return ge::GRAPH_SUCCESS;
 }
 
@@ -845,9 +919,9 @@ ge::graphStatus ScatterNdUpdateTiling::SetStride()
         auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
         if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
             OP_LOGI(opName, "Processing non-contiguous scenario for stride, rankSize: %u, varViewStride dimNum: %zu", rankSize_, varViewStride->GetDimNum());
-            for (int16_t dim = static_cast<int16_t>(rankSize_ - TWO); dim >= 0; --dim) {
-                strideList[dim] *= strideList[dim + 1] * varOriginShape.GetDim(dim + 1);
-                OP_LOGI(opName, "Non-contiguous stride[%d]: %llu", dim, strideList[dim]);
+            for (int16_t dim = 0; dim < static_cast<int16_t>(shapeRank_); ++dim) {
+                strideList[dim] = varViewStride->GetStride(dim);
+                OP_LOGI(opName, "Non-contiguous stride[%d]: %llu (from view stride)", dim, strideList[dim]);
             }
             return ge::GRAPH_SUCCESS;
         } else {
@@ -859,8 +933,8 @@ ge::graphStatus ScatterNdUpdateTiling::SetStride()
     
     // 连续场景的默认 stride 计算
     OP_LOGI(opName, "Processing contiguous scenario for stride, rankSize: %u", rankSize_);
-    strideList[rankSize_ - ONE] = static_cast<uint64_t>(1);
-    for (int16_t dim = static_cast<int16_t>(rankSize_ - TWO); dim >= 0; --dim) {
+    strideList[shapeRank_ - ONE] = static_cast<uint64_t>(1);
+    for (int16_t dim = static_cast<int16_t>(shapeRank_ - TWO); dim >= 0; --dim) {
         strideList[dim] = strideList[dim + 1] * varOriginShape.GetDim(dim + 1);
         OP_LOGI(opName, "Contiguous stride[%d]: %llu (shape[%d]: %lld, stride[%d]: %llu)", dim, strideList[dim], dim + 1, varOriginShape.GetDim(dim + 1), dim + 1, strideList[dim + 1]);
     }
@@ -883,8 +957,8 @@ void ScatterNdUpdateTiling::SetTilingData()
     for (int32_t i = 0; i < MAX_SHAPE_RANK; i++) {
         tilingData->outPutShape[i] = outPutShape[i];
     }
+    tilingData->outputStorageShapeSize = outputStorageShapeSize_;
     tilingData->varInAxis = varInAxis_;
-    tilingData->varStorageInAxis = varStorageInAxis_;
     tilingData->indexRankSize = rankSize_;
     tilingData->afterAxis = afterAxis_;
     tilingData->usedCoreNumBefore = usedCoreNumBefore_;
@@ -911,6 +985,7 @@ void ScatterNdUpdateTiling::SetTilingData()
     tilingData->isSimtWithSort = isSimtWithSort_;
     tilingData->isSimdNonDeterminstic = isSimdNonDeterminstic_;
     tilingData->isMask = isMask_;
+    tilingData->IsContiguous_ = IsContiguous_;
     tilingData->isSplitOneLine = isSplitOneLine_;
     tilingData->calcMaskUsedCoreNum = calcMaskUsedCoreNum_;
     tilingData->normCoreHandleIdx = normCoreHandleIdx_;
@@ -929,6 +1004,7 @@ void ScatterNdUpdateTiling::SetTilingData()
 void ScatterNdUpdateTiling::DumpTilingInfo()
 {
     std::ostringstream info;
+    info << "outputStorageShapeSize: " << outputStorageShapeSize_ << std::endl;
     info << "normCoreHandleIdx: " << normCoreHandleIdx_ << std::endl;
     info << "tailCoreHandleIdx: " << tailCoreHandleIdx_ << std::endl;
     info << "maskNormBlockLen: " << maskNormBlockLen_ << std::endl;
@@ -940,7 +1016,6 @@ void ScatterNdUpdateTiling::DumpTilingInfo()
     info << "usedCoreNumBefore: " << usedCoreNumBefore_ << std::endl;
     info << "afterAxisFactor: " << afterAxisFactor_ << std::endl;
     info << "varInAxis: " << varInAxis_ << std::endl;
-    info << "varStorageInAxis: " << varStorageInAxis_ << std::endl;
     info << "afterAxis: " << afterAxis_ << std::endl;
     info << "updateLoopSize: " << updateLoopSize_ << std::endl;
     info << "updateTailNum: " << updateTailNum_ << std::endl;

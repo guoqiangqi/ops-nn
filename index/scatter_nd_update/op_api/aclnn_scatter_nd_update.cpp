@@ -120,7 +120,7 @@ static bool IsAxesContiguous(const aclTensor *tensor, int64_t startAxis, int64_t
   return true;
 }
 
-// 判断 varRef 是否满足：非索引轴部分连续，索引轴部分非连续
+// 判断 varRef 是否满足：总体非连续，非索引轴部分连续
 // indexAxisNum: 索引轴的数量（varRef 的前 indexAxisNum 个维度是索引轴）
 static bool IsSupportNonContiguous(const aclTensor *varRef, int64_t indexAxisNum) {
   if (varRef == nullptr || indexAxisNum < 0) {
@@ -133,18 +133,18 @@ static bool IsSupportNonContiguous(const aclTensor *varRef, int64_t indexAxisNum
   if (indexAxisNum > varRefDimNum) {
     return false;
   }
+
+  bool indicesContiguous = true;
+  if (indexAxisNum > 0) {
+    indicesContiguous = IsAxesContiguous(varRef, 0, varRefDimNum);
+  }
   
   bool nonIndexAxesContiguous = true;
   if (indexAxisNum < varRefDimNum) {
     nonIndexAxesContiguous = IsAxesContiguous(varRef, indexAxisNum, varRefDimNum);
   }
   
-  bool indexAxesContiguous = true;
-  if (indexAxisNum > 0) {
-    indexAxesContiguous = IsAxesContiguous(varRef, 0, varRefDimNum);
-  }
-  
-  return nonIndexAxesContiguous && (!indexAxesContiguous);
+  return nonIndexAxesContiguous && (!indicesContiguous);
 }
 
 // 执行 ScatterNdUpdate 算子计算（公共实现）

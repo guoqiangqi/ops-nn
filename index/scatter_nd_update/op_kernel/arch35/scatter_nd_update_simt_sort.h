@@ -173,7 +173,7 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::Com
     LocalTensor<INDICES_T> varIndexLocal;
     LocalTensor<INDICES_T> indiceLocal = indicesQueue_.AllocTensor<INDICES_T>();
 
-    if (tiling_.rankSize >= INDICE_RANK_TWO) {
+    if (tiling_.rankSize >= INDICE_RANK_TWO || !tiling_.IsContiguous_) {
         ComputeSortDimensionOther(indiceLocal);
         varIndexLocal = this->outOfstBuf_.template Get<INDICES_T>();
     } else {
@@ -211,7 +211,7 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::Sor
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t uniqueIdNum = this->uniqueIdNum_;
     TYPE_T indiceBlockOffSets = this->indiceBlockOffSet;
-    int64_t varInAxis = tiling_.varStorageInAxis;
+    int64_t varInAxis = tiling_.varInAxis;
     TYPE_T magic = 0;
     TYPE_T shift = 0;
 
