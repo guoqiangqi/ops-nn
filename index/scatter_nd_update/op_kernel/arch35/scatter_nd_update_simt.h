@@ -45,14 +45,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
         bool outOfBound = false;
         for (TYPE_T dim = 0; dim < rankSize; ++dim) {
             INDICES_T indiceVal = idxLocalAddr[currIndiceIdx + dim - indiceOffSet];
-            outOfBound |= static_cast<TYPE_T>(indiceVal) > outputShapeAddr[dim];
+            outOfBound |= (indiceVal < static_cast<INDICES_T>(0) ||
+                            static_cast<TYPE_T>(indiceVal) > outputShapeAddr[dim]);
             idx += indiceVal * strideListAddr[dim];
         }
         if (!outOfBound) {
-            if (idx >= 0 && idx < varInAxis){
-                uint64_t dst = static_cast<uint64_t>(idx * sliceSize + scatterAxisIdx);
-                outputGmAddr[dst] = xLocalAddr[index];
-            }
+            uint64_t dst = static_cast<uint64_t>(idx + scatterAxisIdx);
+            outputGmAddr[dst] = xLocalAddr[index];
         }
     }
 }
@@ -202,7 +201,7 @@ __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Compute
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t rankSize = tiling_.rankSize;
     TYPE_T indiceOffSet = this->indiceOffSet;
-    int64_t varInAxis = tiling_.varStorageInAxis;
+    int64_t varInAxis = tiling_.varInAxis;
     TYPE_T sliceStride = sliceSize * tiling_.strideList[0];
 
     TYPE_T magic = 0;
