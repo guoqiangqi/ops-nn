@@ -82,6 +82,7 @@ private:
   ge::graphStatus SetStride();
 
 private:
+    int64_t shapeRank_ = 0;
     int64_t totalCoreNum_ {0};
     ge::DataType updateDtype_;
     ge::DataType indiceDtype_;
@@ -101,7 +102,6 @@ private:
 
     int64_t indicesAxis_ = 0;
     int64_t varInAxis_ = 1;
-    int64_t varStorageInAxis_ = 1;
     int64_t updatesInAxis_ = 1;
     int64_t afterAxis_ = 1;
     int64_t varTypeSize_ = 0;

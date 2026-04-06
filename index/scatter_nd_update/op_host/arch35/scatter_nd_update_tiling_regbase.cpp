@@ -101,11 +101,11 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     auto varShape = context_->GetInputShape(INPUT_IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, varShape);
     const auto& varOriginShape = EnsureNotScalar(varShape->GetOriginShape());
-    int64_t varOriginDims = varOriginShape.GetDimNum();
+    int64_t shapeRank = varOriginShape.GetDimNum();
     
     // 计算基于 origin shape 的 varShapeSize
     int64_t varShapeSize = 1;
-    for (int64_t i = 0; i < varOriginDims; i++) {
+    for (int64_t i = 0; i < shapeRank; i++) {
         varShapeSize *= varOriginShape.GetDim(i);
     }
     OP_CHECK_IF((varShapeSize <= 0),
@@ -113,11 +113,11 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
             return ge::GRAPH_FAILED);
     
     std::ostringstream originShapeStr;
-    for (int64_t i = 0; i < varOriginDims; i++) {
+    for (int64_t i = 0; i < shapeRank; i++) {
         originShapeStr << varOriginShape.GetDim(i);
-        if (i < varOriginDims - 1) originShapeStr << ", ";
+        if (i < shapeRank - 1) originShapeStr << ", ";
     }
-    OP_LOGI(opName, "Input var origin shape: (%s), dims: %lld", originShapeStr.str().c_str(), varOriginDims);
+    OP_LOGI(opName, "Input var origin shape: (%s), dims: %lld", originShapeStr.str().c_str(), shapeRank);
     
     auto varDesc = context_->GetInputDesc(INPUT_IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, varDesc);
@@ -165,43 +165,14 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
             Ops::Base::ToString(varDtype).c_str()),
         return ge::GRAPH_FAILED);
 
-    // 使用 var 的 Origin Shape 进行形状校验
-    auto varStorageShape = varShape->GetStorageShape();
-    uint64_t shapeRank = varOriginShape.GetDimNum();
     OP_CHECK_IF((shapeRank < rankSize_),
             OP_LOGE(opName,"varShapeRank %lu less than rank %u, please check.", shapeRank, rankSize_), 
             return ge::GRAPH_FAILED);
 
-    // 检查是否存在 view stride
-    bool hasViewStride = false;
-    if (context_->InputIsView(INPUT_IDX_VAR)) {
-        auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
-        if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
-            hasViewStride = true;
-        }
-    }
-
-    // 根据是否存在 view stride 选择使用的形状
-    if (hasViewStride) {
-        // 非连续场景：使用 origin shape（view shape）
-        auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
-        for (int64_t idx = static_cast<int64_t>(shapeRank) - 1; idx >= 0; idx--) {
-            uint64_t dimStride = varViewStride->GetStride(idx) / outputShapeSize;
-            outPutShape[idx] = dimStride * varOriginShape.GetDim(idx);
-            outputShapeSize *= outPutShape[idx];
-            if (idx < static_cast<int64_t>(rankSize_)) {
-                strideList[idx] = dimStride;
-            }
-            OP_LOGI(opName, "outPutShape[%d]: %llu (from origin shape)", idx, outPutShape[idx]);
-        }
-    } else {
-        // 连续场景：使用 storage shape
-        shapeRank = varStorageShape.GetDimNum();
-        for (uint64_t idx = 0; idx < shapeRank; idx++) {
-          outPutShape[idx] = varStorageShape.GetDim(idx);
-          outputShapeSize *= outPutShape[idx];
-          OP_LOGI(opName, "outPutShape[%d]: %llu (from storage shape)", idx, outPutShape[idx]);
-        }
+    for (uint64_t idx = 0; idx < shapeRank; idx++) {
+      outPutShape[idx] = varStorageShape.GetDim(idx);
+      outputShapeSize *= outPutShape[idx];
+      OP_LOGI(opName, "outPutShape[%d]: %llu (from storage shape)", idx, outPutShape[idx]);
     }
 
     if (indiceShapeSize == 0UL || updateShapeSize == 0UL) {
@@ -217,7 +188,6 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     indicesAxis_ = static_cast<int64_t>(indiceShapeSize / rankSize_);
     afterAxis_ = static_cast<int64_t>(updateShapeSize) / indicesAxis_;
     varInAxis_ = varShapeSize / afterAxis_;
-    varStorageInAxis_ = outputShapeSize / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
     // if (context_->GetDeterministic() == 1) {
@@ -884,7 +854,6 @@ void ScatterNdUpdateTiling::SetTilingData()
         tilingData->outPutShape[i] = outPutShape[i];
     }
     tilingData->varInAxis = varInAxis_;
-    tilingData->varStorageInAxis = varStorageInAxis_;
     tilingData->indexRankSize = rankSize_;
     tilingData->afterAxis = afterAxis_;
     tilingData->usedCoreNumBefore = usedCoreNumBefore_;
@@ -940,7 +909,6 @@ void ScatterNdUpdateTiling::DumpTilingInfo()
     info << "usedCoreNumBefore: " << usedCoreNumBefore_ << std::endl;
     info << "afterAxisFactor: " << afterAxisFactor_ << std::endl;
     info << "varInAxis: " << varInAxis_ << std::endl;
-    info << "varStorageInAxis: " << varStorageInAxis_ << std::endl;
     info << "afterAxis: " << afterAxis_ << std::endl;
     info << "updateLoopSize: " << updateLoopSize_ << std::endl;
     info << "updateTailNum: " << updateTailNum_ << std::endl;
