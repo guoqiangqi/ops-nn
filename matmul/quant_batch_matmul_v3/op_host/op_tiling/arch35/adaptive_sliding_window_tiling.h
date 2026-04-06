@@ -92,6 +92,7 @@ protected:
     virtual void CalcTailBasicBlock();
     virtual void CalcTailBasicBlockAfullLoad();
     void CalcTailBasicBlockBfullLoad();
+    void CalcTailBasicBlock4MmadS8S4();
     uint32_t CalUsedCoreNum(uint32_t mTile, uint32_t nTile);
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit);
     uint64_t GetDepthB1AfullLoad(uint64_t leftSize);
