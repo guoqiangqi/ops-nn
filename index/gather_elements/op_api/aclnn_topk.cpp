@@ -254,7 +254,8 @@ static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, b
 
 static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, aclOpExecutor *executor)
 {
-    auto viewCopyValuesResult = l0op::ViewCopy(self, values, executor);
+    OP_LOGI("TopKCopy Start to process Topk Copy");
+    auto viewCopyValuesResult = l0op::TopKTensorMove(self, values, executor);
     CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputShape = self->GetViewShape();
     int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
@@ -319,7 +320,7 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
     }
 
     auto indicesRetCast = l0op::Cast(indiceRet, op::DataType::DT_INT64, executor);
-    auto viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, executor);
+    auto viewCopyIndicesResult = l0op::TopKTensorMove(indicesRetCast, indices, executor);
     CHECK_RET(viewCopyIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
