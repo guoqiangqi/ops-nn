@@ -43,14 +43,6 @@ namespace RotateQuantOpt {
         AscendC::tiling::TCubeTiling matmulTiling;
     };
     #pragma pack(pop)
-
-    struct ChunkGroup {
-        int64_t startPos = 0;    // 该ChunkGroup在T上的起始位置
-        int64_t length = 0;      // 该ChunkGroup的长度
-        int64_t chunkSize = 0;   // 每个chunk的长度
-        int64_t coreStart = 0;   // 预留
-        int64_t coreEnd = 0;     // 预留
-    };
 }  // RotateQuantOpt
 
 #endif  // ROTATE_QUANT_TILING_DATA_H
