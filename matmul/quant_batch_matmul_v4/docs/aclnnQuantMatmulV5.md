@@ -155,7 +155,8 @@
         $$
 
       - x1，x2为INT8，无x1Scale，x2Scale为INT64/UINT64，可选参数bias为INT32；
-      或x1，x2为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8，无x1Scale，x2Scale为INT64/UINT64，可选参数bias为FLOAT32：
+      或x1，x2为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8，无x1Scale，x2Scale为INT64/UINT64，可选参数bias为FLOAT32；
+      或x1，x2为INT4，无x1Scale，x2Scale为INT64/UINT64，可选参数bias为INT32：
 
         $$
         out = (x1@x2 + bias) * x2Scale
@@ -171,12 +172,6 @@
 
         $$
         out = (x1@x2 + bias) * x2Scale * x1Scale
-        $$
-      
-      - x1，x2为INT4，无x1Scale，x2Scale为INT64/UINT64，可选参数bias为INT32：
-
-        $$
-        out = (x1@x2 + bias) * x2Scale
         $$
 
     </details>
@@ -757,7 +752,7 @@ aclnnStatus aclnnQuantMatmulV5(
 - **公共约束：**
   <a id="公共约束2"></a>
   
-  - int4输入只支持transposeX1为false
+  - int4输入只支持transposeX1为false。
   - transposeX1为false时x1的shape：(batch, m, k)。transposeX1为true时x1的shape：(batch, k, m)。其中batch代表前0~4维，0维表示batch不存在。
   - transposeX2为false时x2的shape：(batch, k, n)。transposeX2为true时x2的shape：(batch, n, k)。其中batch代表前0~4维，0维表示batch不存在。k与x1的shape中的k一致。
   - 当x2Scale的原始输入类型不满足量化场景约束中组合时，需提前调用aclnnTransQuantParamV2接口来将scale转成INT64、UINT64数据类型。
