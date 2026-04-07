@@ -50,25 +50,6 @@ const int32_t strideIndex = 0;
 const int32_t dilationIndex = 2;
 const int32_t groupIndex = 3;
 
-// 0: best base block; 1: threshold base block
-constexpr uint32_t BASE_BLOCK_TYPE_BEST = 0;
-constexpr uint32_t BASE_BLOCK_TYPE_THRESHOLD = 1;
-
-const std::vector<Ops::NN::Conv::TilingBestBaseBlock> TILING_BEST_BASE_BLOCK_DEF{
-    {128, 128, 256},
-    {128, 128, 256},
-};
-
-const std::vector<Ops::NN::Conv::TilingBestBaseBlock> TILING_BEST_BASE_BLOCK_D1{
-    {256, 128, 256},
-    {256, 128, 128},
-};
-
-const std::map<NpuArch, std::vector<Ops::NN::Conv::TilingBestBaseBlock>> TILING_BEST_BASE{
-    {NpuArch::DAV_3510, TILING_BEST_BASE_BLOCK_D1},
-};
-} // namespace
-
 namespace Ops {
 namespace NN {
 namespace Conv {
