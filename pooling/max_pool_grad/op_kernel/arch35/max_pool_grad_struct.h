@@ -33,4 +33,17 @@ struct MaxPoolGradNCHWBigKernelTilingData {
     int64_t ncOuter;   // nc分几次搬入
 };
 
+
+struct MaxPoolGradNHWCSmallKernelTilingData {
+    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData common;
+
+    int64_t hInput = 0;
+    int64_t wInput = 0;
+    int64_t cInput = 0;
+
+    int64_t inputBufferSize = 0;
+
+    int64_t isPad = 0;
+}
+
 #endif // MAX_POOL_GRAD_STRUCT_H
