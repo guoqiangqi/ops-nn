@@ -6,9 +6,9 @@
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品 </term> |    ×     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
@@ -116,7 +116,7 @@
     <tr>
       <td>level0_scale</td>
       <td>输出</td>
-      <td><ul><li>表示第一级量化的scale，对应公式中的level0_scale；</li><li>shape在尾轴上的值，为x尾轴的值除以level0_block_size向上取整。</li></ul></td>
+      <td><ul><li>表示第一级量化的scale，对应公式中的level0_scale；</li><li>shape在尾轴上的值，为x尾轴的值除以level0_block_size向上取整</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>

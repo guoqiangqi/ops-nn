@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -17,21 +17,31 @@
 
 #include "kernel_operator.h"
 
+#ifdef __CCE_AICORE__
+#include "op_kernel/platform_util.h"
+#endif
+
+using namespace Ops::Base;
 namespace Glu {
 using namespace AscendC;
 
 template <typename T>
-class GluSmallShape
-{
+class GluSmallShape {
 public:
     __aicore__ inline GluSmallShape(){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const GluTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const GluTilingData* tilingData);
     __aicore__ inline void Process();
 
     constexpr static int32_t bufferNum = 2;
     constexpr static int64_t bufferSize = 10 * 1024;
     constexpr static int32_t BLOCK_BYTES = 32;
+
+    constexpr static AscendC::MicroAPI::CastTrait castTrait0 = {
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
+        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    constexpr static AscendC::MicroAPI::CastTrait castTrait1 = {
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
 private:
     __aicore__ inline void CopyIn(const int64_t& index, const int64_t& blockCount);
@@ -67,12 +77,10 @@ private:
     TQue<QuePosition::VECIN, bufferNum> inQueueX1;
     TQue<QuePosition::VECIN, bufferNum> inQueueX2;
     TQue<QuePosition::VECOUT, bufferNum> outQueue;
-
 };
 
 template <typename T>
-__aicore__ inline void GluSmallShape<T>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const GluTilingData* tilingData)
+__aicore__ inline void GluSmallShape<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const GluTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
 
@@ -105,7 +113,7 @@ __aicore__ inline void GluSmallShape<T>::Init(
     one_process_out_stride = group * splitSize;
 
     isLastCore = (this->blockIdx == realCoreNum - 1) && (tailLoopNum != 0 || lastTailGroup != 0);
-    
+
     pipe.InitBuffer(inQueueX1, bufferNum, bufferSize * sizeof(float));
     pipe.InitBuffer(inQueueX2, bufferNum, bufferSize * sizeof(float));
     pipe.InitBuffer(outQueue, bufferNum, bufferSize * sizeof(float));
@@ -189,7 +197,9 @@ __aicore__ inline void GluSmallShape<T>::CopyIn(const int64_t& index, const int6
         intriPadParams.paddingValue = 1;
         if constexpr (std::is_same_v<T, bfloat16_t>) {
             DataCopyPad(ubX1[bufferSize], xGm[gmXOffset + index * one_process_in_stride], intriParams, intriPadParams);
-            DataCopyPad(ubX2[bufferSize], xGm[gmXOffset + index * one_process_in_stride + splitSize], intriParams, intriPadParams);
+            DataCopyPad(
+                ubX2[bufferSize], xGm[gmXOffset + index * one_process_in_stride + splitSize], intriParams,
+                intriPadParams);
         } else {
             DataCopyPad(ubX1, xGm[gmXOffset + index * one_process_in_stride], intriParams, intriPadParams);
             DataCopyPad(ubX2, xGm[gmXOffset + index * one_process_in_stride + splitSize], intriParams, intriPadParams);
@@ -201,9 +211,9 @@ __aicore__ inline void GluSmallShape<T>::CopyIn(const int64_t& index, const int6
 }
 
 template <typename T>
-__aicore__ inline void GluSmallShape<T>::ComputeSigmoidAndMul(const int64_t& ub_num)
+__aicore__ inline void GluSmallShape<T>::ComputeSigmoidAndMul(const int64_t& count)
 {
-    
+#ifdef __CCE_AICORE__
     constexpr uint32_t VECTOR_LENGTH = GetVRegSize();
     uint32_t dtypeSize = sizeof(T);
     uint32_t vl = VECTOR_LENGTH / dtypeSize;
@@ -223,39 +233,39 @@ __aicore__ inline void GluSmallShape<T>::ComputeSigmoidAndMul(const int64_t& ub_
 
     __VEC_SCOPE__
     {
-        RegTensor<float> vreg0;
-        RegTensor<float> vreg1;
-        RegTensor<float> vreg2;
-        RegTensor<float> vreg3;
-        MaskReg preg0;
+        AscendC::MicroAPI::RegTensor<float> vreg0;
+        AscendC::MicroAPI::RegTensor<float> vreg1;
+        AscendC::MicroAPI::RegTensor<float> vreg2;
+        AscendC::MicroAPI::RegTensor<float> vreg3;
+        AscendC::MicroAPI::RegTensor<float> vreg4;
+        AscendC::MicroAPI::RegTensor<float> vreg5;
+        AscendC::MicroAPI::RegTensor<float> vreg6;
+        AscendC::MicroAPI::MaskReg preg0;
         uint32_t size = count;
         preg0 = AscendC::MicroAPI::CreateMask<float>();
         AscendC::MicroAPI::MaskReg mask;
         for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
-            if constexpr (std::is_same_v<T, bfloat16_t>) {
-                LocalTensor<float> ubX1Fp32 = ubX1.template ReinterpretCast<float>();
-                LocalTensor<float> ubX2Fp32 = ubX2.template ReinterpretCast<float>();
-                LocalTensor<float> outFp32 = out.template ReinterpretCast<float>();
+            preg0 = AscendC::MicroAPI::UpdateMask<float>(size);
+            // OpCopyIn
+            AscendC::MicroAPI::DataCopy(vregInput1, (__ubuf__ T*)(x1LocalPtr + loopIdx * vlSize));
+            AscendC::MicroAPI::DataCopy(vregInput2, (__ubuf__ T*)(x2LocalPtr + loopIdx * vlSize));
+            if constexpr (std::is_same_v<T, bfloat16_t>||std::is_same_v<T, half>) {
+                AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg4, vregInput1, preg0);
+                AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg5, vregInput2, preg0);
 
-                Cast(ubX1Fp32, ubX1[bufferSize], RoundMode::CAST_NONE, length);
-                Cast(ubX2Fp32, ubX2[bufferSize], RoundMode::CAST_NONE, length);
-                PipeBarrier<PIPE_V>();
+                // sigmoid
+                AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                    vreg0, vreg5, static_cast<float>(-1), preg0);
+                AscendC::MicroAPI::Exp<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg1, vreg0, preg0);
+                AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                    vreg2, vreg1, static_cast<float>(1), preg0);
+                AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg3, vreg0, vreg2, preg0);
 
-                Sigmoid(outFp32, ubX2Fp32, tmpBuf, length);
-                PipeBarrier<PIPE_V>();
-
-                Mul(outFp32, outFp32, ubX1Fp32, length);
-                PipeBarrier<PIPE_V>();
-
-                Cast(out, outFp32, RoundMode::CAST_RINT, length);
-                PipeBarrier<PIPE_V>();
+                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                    vreg6, vreg4, vreg3, preg0);
+                AscendC::MicroAPI::Cast<T, float, castTrait1>(vregOutput, vreg6, preg0);
+                AscendC::MicroAPI::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
             } else {
-                preg0 = AscendC::MicroAPI::UpdateMask<float>(size);
-                mask = AscendC::MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
-                // OpCopyIn
-                AscendC::MicroAPI::DataCopy(vregInput1, (__ubuf__ T*)(x1LocalPtr + loopIdx * vlSize));
-                AscendC::MicroAPI::DataCopy(vregInput2, (__ubuf__ T*)(x2LocalPtr + loopIdx * vlSize));
-
                 // sigmoid
                 AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                     vreg0, vregInput2, static_cast<float>(-1), preg0);
@@ -264,10 +274,10 @@ __aicore__ inline void GluSmallShape<T>::ComputeSigmoidAndMul(const int64_t& ub_
                     vreg2, vreg1, static_cast<float>(1), preg0);
                 AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg3, vreg0, vreg2, preg0);
 
-                AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                     vregOutput, vregInput1, vreg3, preg0);
 
-                AscendC::MicroAPI::DataCopy<float>(outLocal + loopIdx * vlSize, vregOutput, mask);
+                AscendC::MicroAPI::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
             }
         }
     }
@@ -275,8 +285,7 @@ __aicore__ inline void GluSmallShape<T>::ComputeSigmoidAndMul(const int64_t& ub_
 }
 
 template <typename T>
-__aicore__ inline void GluSmallShape<T>::CopyOut(
-    const int64_t& index, const int64_t& ub_num, const int64_t& group)
+__aicore__ inline void GluSmallShape<T>::CopyOut(const int64_t& index, const int64_t& ub_num, const int64_t& group)
 {
     LocalTensor<T> outLocal = outQueue.DeQue<T>();
     if (splitSize % blockSize == 0) {
