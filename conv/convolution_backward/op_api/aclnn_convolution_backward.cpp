@@ -2087,6 +2087,13 @@ bool IsTransTo1x1Dw(const ConvolutionBackwardInputTensor &inputTensor,
   if ((*params.stride)[CONV3D_ATTR_H_IDX] < 8 || (*params.stride)[CONV3D_ATTR_W_IDX] < 8) { // 8: 经验值，stride越大Dw搬运膨胀越大，越容易回本
     return false;
   }
+  // output_padding=0
+  if (params.outputPadding != nullptr) {
+    if ((*params.outputPadding)[NCDHW_D_INDEX] != 0 || (*params.outputPadding)[NCDHW_H_INDEX] != 0 ||
+        (*params.outputPadding)[NCDHW_W_INDEX] != 0) {
+      return false;
+    }
+  }
 
   OP_LOGD("Original ConvBackpropFilter can convert to ConvBackpropFilter with kernelD=kernelH=kernelW=1.");
   return true;
