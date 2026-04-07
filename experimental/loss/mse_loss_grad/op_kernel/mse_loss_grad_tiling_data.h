@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,15 +17,15 @@
 #define __MSE_LOSS_GRAD_TILLING_DATA_H__
 
 struct MseLossGradTilingData {
-    uint64_t smallCoreDataNum;
-    uint64_t bigCoreDataNum;
-    uint64_t finalBigTileNum;
-    uint64_t finalSmallTileNum;
-    uint64_t tileDataNum;
-    uint64_t smallTailDataNum;
-    uint64_t bigTailDataNum;
-    uint64_t tailBlockNum; 
-    float cof;  
-    uint32_t usedDb; 
+    uint64_t smallCoreDataNum = 0;
+    uint64_t bigCoreDataNum = 0;
+    uint64_t finalBigTileNum = 0;
+    uint64_t finalSmallTileNum = 0;
+    uint64_t tileDataNum = 0;
+    uint64_t smallTailDataNum = 0;
+    uint64_t bigTailDataNum = 0;
+    uint64_t tailBlockNum = 0; 
+    float cof = 0.0;  
+    uint32_t usedDb = 0; 
 };
 #endif
