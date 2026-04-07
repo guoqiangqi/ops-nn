@@ -92,17 +92,17 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterNdUpdateTiling::ValidateVarInfo(gert::TensorPtr& var, const gert::Shape& varOriginShape, int64_t& shapeRank, int64_t& varShapeSize)
+ge::graphStatus ScatterNdUpdateTiling::ValidateVarInfo(const gert::Tensor* var, const gert::Shape& varOriginShape, int64_t& shapeRank, int64_t& varShapeSize)
 {
     // 获取并记录 var 的形状信息
     shapeRank = varOriginShape.GetDimNum();
     
     // 计算基于 origin shape 的 varShapeSize
     for (int64_t i = 0; i < shapeRank; i++) {
-        outputShapeSize_ *= varOriginShape.GetDim(i);
+        outputShapeSize *= varOriginShape.GetDim(i);
     }
-    OP_CHECK_IF((outputShapeSize_ <= 0),
-            OP_LOGE(opName, "output shape size is invalid(%ld)", outputShapeSize_),
+    OP_CHECK_IF((outputShapeSize <= 0),
+            OP_LOGE(opName, "output shape size is invalid(%ld)", outputShapeSize),
             return ge::GRAPH_FAILED);
     
     std::ostringstream originShapeStr;
@@ -114,13 +114,13 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateVarInfo(gert::TensorPtr& var, con
     
     auto varDesc = context_->GetInputDesc(INPUT_IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, varDesc);
-    auto varDtype = varDesc->GetDataType();
-    varTypeSize_ = ge::GetSizeByDataType(varDtype);
+    varDtype_ = varDesc->GetDataType();
+    varTypeSize_ = ge::GetSizeByDataType(varDtype_);
     
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(gert::TensorPtr& indices, gert::Shape& indiceShape, int64_t& indiceDims)
+ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(const gert::Tensor* indices, gert::Shape& indiceShape, int64_t& indiceDims)
 {
     indiceShapeSize = indices->GetShapeSize();
     OP_CHECK_IF(
@@ -146,7 +146,7 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(gert::TensorPtr& indi
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(gert::TensorPtr& var, const gert::Shape& varOriginShape)
+ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(const gert::Tensor* var, const gert::Shape& varOriginShape)
 {
     auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
     if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
@@ -201,7 +201,7 @@ ge::graphStatus ScatterNdUpdateTiling::HandleContiguousCase()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterNdUpdateTiling::ValidateUpdatesInfo(gert::TensorPtr& updates, gert::Shape& updateShape)
+ge::graphStatus ScatterNdUpdateTiling::ValidateUpdatesInfo(const gert::Tensor* updates, gert::Shape& updateShape)
 {
     updateShapeSize = updates->GetShapeSize();
     OP_CHECK_IF(
@@ -213,10 +213,10 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateUpdatesInfo(gert::TensorPtr& upda
     updateShape = updates->GetStorageShape();
     updateDtype_ = updateDesc->GetDataType();
     OP_CHECK_IF(
-        (updateDtype_ != varDtype),
+        (updateDtype_ != varDtype_),
         OP_LOGE(
             opName, "updates [%s] and var [%s] must have the same dtype.", Ops::Base::ToString(updateDtype_).c_str(),
-            Ops::Base::ToString(varDtype).c_str()),
+            Ops::Base::ToString(varDtype_).c_str()),
         return ge::GRAPH_FAILED);
     
     return ge::GRAPH_SUCCESS;
@@ -266,7 +266,7 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(int64_t shapeRank,
 
 ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
 {
-    auto var = context_->GetInputTensor(INPUT_IDX_VAR);
+    const gert::Tensor* var = context_->GetInputTensor(INPUT_IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, var);
     
     // 获取并记录 var 的形状信息
@@ -277,32 +277,38 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     int64_t varShapeSize = 0;
     
     // 验证和获取 var 的基本信息
-    GE_CHK_STATUS_RET(ValidateVarInfo(var, varOriginShape, shapeRank, varShapeSize));
+    ge::graphStatus status = ValidateVarInfo(var, varOriginShape, shapeRank, varShapeSize);
+    OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "ValidateVarInfo failed"), return status);
 
-    auto indices = context_->GetInputTensor(INPUT_IDX_INDICES);
+    const gert::Tensor* indices = context_->GetInputTensor(INPUT_IDX_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indices);
     gert::Shape indiceShape;
     int64_t indiceDims = 0;
     
     // 验证和获取 indices 的基本信息
-    GE_CHK_STATUS_RET(ValidateIndicesInfo(indices, indiceShape, indiceDims));
+    status = ValidateIndicesInfo(indices, indiceShape, indiceDims);
+    OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "ValidateIndicesInfo failed"), return status);
 
     // 处理内存连续性
     if (context_->InputIsView(INPUT_IDX_VAR)) {
-        GE_CHK_STATUS_RET(HandleNonContiguousCase(var, varOriginShape));
+        status = HandleNonContiguousCase(var, varOriginShape);
+        OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "HandleNonContiguousCase failed"), return status);
     } else {
-        GE_CHK_STATUS_RET(HandleContiguousCase());
+        status = HandleContiguousCase();
+        OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "HandleContiguousCase failed"), return status);
     }
 
-    auto updates = context_->GetInputTensor(INPUT_IDX_UPDATES);
+    const gert::Tensor* updates = context_->GetInputTensor(INPUT_IDX_UPDATES);
     OP_CHECK_NULL_WITH_CONTEXT(context_, updates);
     gert::Shape updateShape;
     
     // 验证和获取 updates 的基本信息
-    GE_CHK_STATUS_RET(ValidateUpdatesInfo(updates, updateShape));
+    status = ValidateUpdatesInfo(updates, updateShape);
+    OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "ValidateUpdatesInfo failed"), return status);
 
     // 计算派生参数
-    GE_CHK_STATUS_RET(CalculateDerivedParams(shapeRank, varOriginShape, indiceShape, updateShape, varShapeSize));
+    status = CalculateDerivedParams(shapeRank, varOriginShape, indiceShape, updateShape, varShapeSize);
+    OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "CalculateDerivedParams failed"), return status);
     
     return ge::GRAPH_SUCCESS;
 }
@@ -985,7 +991,7 @@ void ScatterNdUpdateTiling::SetTilingData()
     tilingData->isSimtWithSort = isSimtWithSort_;
     tilingData->isSimdNonDeterminstic = isSimdNonDeterminstic_;
     tilingData->isMask = isMask_;
-    tilingData->IsContiguous_ = IsContiguous_;
+    tilingData->IsContiguous = IsContiguous_;
     tilingData->isSplitOneLine = isSplitOneLine_;
     tilingData->calcMaskUsedCoreNum = calcMaskUsedCoreNum_;
     tilingData->normCoreHandleIdx = normCoreHandleIdx_;
