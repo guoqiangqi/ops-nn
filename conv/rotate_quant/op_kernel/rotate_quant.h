@@ -429,6 +429,6 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Process()
     }
 }
 
-} // namespace RotateQuant
+} // namespace RotateQuantOpt
 
 #endif // ROTATE_QUANT_H
