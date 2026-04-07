@@ -17,7 +17,7 @@
 #include "rotate_quant.h"
 
 using namespace AscendC;
-using namespace RotateQuant;
+using namespace RotateQuantOpt;
 
 #ifdef __CCE_KT_TEST__
 #define KERNEL_LINKAGE static
