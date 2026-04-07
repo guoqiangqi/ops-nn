@@ -126,7 +126,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void Co
     }
 }
 
-template <typename TX, typename Index, uint8_t Mode>
+template <typename TX, typename Index, typename F1>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void SimtGatherValue(
     __ubuf__ TX* midResPtr, __ubuf__ TX* xUbLocalPtr, __ubuf__ Index* indexUb, const uint32_t outputOuterDimSize,
     const uint32_t innerDimSize, const uint32_t needIndexOneUb, const uint32_t outputOffset)
@@ -138,16 +138,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void Si
         if (indexVal >= 0 && indexVal < outputOuterDimSize) {
             Index midResOffSet = indexVal * innerDimSize;
             Index xUbLocalOffSet = offset * innerDimSize;
-            if constexpr (Mode == 0) {
-                TX midResP = midResPtr[midBaseOffset + midResOffSet + Simt::GetThreadIdx<0>()];
-                TX xUbLocalRes = xUbLocalPtr[xUbLocalOffSet + Simt::GetThreadIdx<0>()];
-                midResPtr[midBaseOffset + midResOffSet + Simt::GetThreadIdx<0>()] = midResP < xUbLocalRes ? midResP : xUbLocalRes;
-            }
+            Index ubOffset = midBaseOffset + midResOffSet + Simt::GetThreadIdx<0>();
+            TX midResP = midResPtr[ubOffset];
+            TX xUbLocalRes = xUbLocalPtr[xUbLocalOffSet + Simt::GetThreadIdx<0>()];
+            midResPtr[ubOffset] = F1()(midResP, xUbLocalRes);
         }
     }
 }
 
-template <typename TX, typename Index, typename COM_T, uint8_t Mode>
+template <typename TX, typename Index, typename COM_T, typename F2>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void SimtComputeSegment(
     __gm__ TX* xGm, __gm__ Index* segmentIdsGm, __gm__ TX* outputGm, const uint32_t blockNums, const COM_T inputLength,
     const COM_T innerDimSize, const uint64_t outputOuterDimSize, const COM_T magic, const COM_T shift)
@@ -161,13 +160,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void Si
             continue;
         }
         const uint64_t outputIndex = outputSegmentIndex * innerDimSize + segmentOffset;
-        if constexpr (Mode == 0) {
-            Simt::AtomicMin(outputGm + outputIndex, xGm[inputIndex]);
-        }
+        TX curGmValue = xGm[inputIndex];
+        F2()(outputGm, outputIndex, curGmValue);
     }
 }
 
-template <typename TX, typename Index, uint8_t Mode>
+template <typename TX, typename Index, typename F1, typename F2, typename F3>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void SegmentReduceSortSimt(
     __ubuf__ TX* inputAddr, __ubuf__ uint32_t* sortedOriginIndexAddr, __ubuf__ Index* sortedAddr,
     __ubuf__ uint32_t* cumSumAddr, __gm__ TX* outputAddr, int32_t uniqueIndexNum, uint32_t lastDim,
@@ -180,21 +178,20 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void Se
         if (sortedAddr[cumSumAddr[i]] < 0 || sortedAddr[cumSumAddr[i]] >= outputOuterDimSize) {
             continue;
         }
-        if constexpr (Mode == 0) {
-            TX result = GetDtypeMax<TX>();
-            for (int32_t tid = 0; tid < cumSumAddr[i + 1] - cumSumAddr[i]; tid++) {
-                int32_t srcOffset = sortedOriginIndexAddr[cumSumAddr[i] + tid] * lastDim + innerOffset;
-                TX inputRes = inputAddr[srcOffset];
-                result = result < inputRes ? result : inputRes;
-            }
-            int64_t gmDstOffset = sortedAddr[cumSumAddr[i]] * lastDim + innerOffset;
-            Simt::AtomicMin(outputAddr + gmDstOffset, result);
+
+        TX result = F3();
+        for (int32_t tid = 0; tid < cumSumAddr[i + 1] - cumSumAddr[i]; tid++) {
+            int32_t srcOffset = sortedOriginIndexAddr[cumSumAddr[i] + tid] * lastDim + innerOffset;
+            TX inputRes = inputAddr[srcOffset];
+            result = F1()(result, inputRes);
         }
+        int64_t gmDstOffset = sortedAddr[cumSumAddr[i]] * lastDim + innerOffset;
+        F2()(outputAddr, gmDstOffset, result);
     }
     return;
 }
 
-template <typename T, uint8_t Mode>
+template <typename T, typename F4>
 __aicore__ inline void InitGm(GM_ADDR output, uint64_t totalNum)
 {
     uint64_t initPerCore = (totalNum + GetBlockNum() - 1) / GetBlockNum();
@@ -208,9 +205,7 @@ __aicore__ inline void InitGm(GM_ADDR output, uint64_t totalNum)
     AscendC::GlobalTensor<T> yGmInit;
     yGmInit.SetGlobalBuffer((__gm__ T*)output + GetBlockIdx() * initPerCore);
     if (GetBlockIdx() < coreNum) {
-        if constexpr (Mode == 0) {
-            InitGlobalMemory(yGmInit, initCoreReal, GetDtypeMax<T>());
-        }
+        F4()(yGmInit, initCoreReal);
     }
     SyncAll();
 }
