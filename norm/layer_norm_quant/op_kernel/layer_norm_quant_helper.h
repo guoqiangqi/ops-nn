@@ -19,6 +19,8 @@ using namespace AscendC;
 using AscendC::HardEvent;
 
 namespace {
+  static constexpr uint32_t BLOCK_NUM = 16;
+  static constexpr uint32_t DATA_BYTE = 2;
   static constexpr uint32_t BLOCK_SIZE = 32;
   static constexpr uint32_t BUFFER_NUM = 1;
   static constexpr uint32_t TAIL_BUFFER_SIZE = 32;
@@ -78,6 +80,48 @@ __aicore__ inline void CastFromF16ToI8(const AscendC::LocalTensor<int8_t> &res, 
     Cast(res, in, AscendC::RoundMode::CAST_NONE, count);
 #endif
     AscendC::PipeBarrier<PIPE_V>();
+}
+
+template <typename T, template <typename U> typename R, template <typename U> typename S>
+__aicore__ inline void DataCopyEx(
+    const R<T>& dst, const S<T>& src, const uint32_t typeSize, const uint32_t num_last_dim, const uint32_t size = 1,
+    const DataCopyPadExtParams& padParams = {})
+{
+#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+    DataCopyExtParams copyParams;
+    copyParams.blockLen = num_last_dim * typeSize;
+    copyParams.blockCount = size;
+    if constexpr (is_same<R<T>, AscendC::LocalTensor<T>>::value) {
+        DataCopyPad(dst, src, copyParams, padParams);
+    } else {
+        DataCopyPad(dst, src, copyParams);
+    }
+#else
+    auto eleCount = num_last_dim * size;
+    int32_t numPerBlock = BLOCK_SIZE / typeSize;
+    if (eleCount % numPerBlock == 0) {
+        DataCopy(dst, src, eleCount);
+    } else {
+        if constexpr (is_same<R<T>, AscendC::LocalTensor<T>>::value) {
+            auto num = AlignUp(eleCount, numPerBlock);
+            DataCopy(dst, src, num);
+        } else {
+            int32_t num = eleCount / numPerBlock * numPerBlock;
+            DataCopy(dst, src, num);
+            if (eleCount != num) {
+                SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+                for (int32_t i = 0; i < numPerBlock; i++) {
+                    auto tensorValue = src.GetValue(eleCount - numPerBlock + i);
+                    src.SetValue(i, tensorValue);
+                }
+                SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+                WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+                DataCopy(dst[eleCount - numPerBlock], src, numPerBlock);
+            }
+        }
+    }
+#endif
 }
 
 #endif // LAYER_NORM_QUANT_HELPER_H
