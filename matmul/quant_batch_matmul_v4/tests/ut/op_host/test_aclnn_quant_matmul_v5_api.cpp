@@ -97,6 +97,8 @@ vector<int64_t> GenerateNZShape(const vector<int64_t> &viewShape, const aclDataT
 static void TestOneParamCase(const QuantBatchMatmulV5TestParam &param)
 {
     std::cout << "run case " << param.caseName << std::endl;
+    std::string npuArchStr = "ascend950";
+    op::NpuArchManager archManager(param.caseName.compare(0, npuArchStr.length(), npuArchStr) == 0 ? NpuArch::DAV_3510 : NpuArch::DAV_2201);
     vector<int64_t> stride;
     void* deviceAddr = nullptr;
     aclTensor* x1Desc = nullptr;
@@ -421,6 +423,8 @@ static QuantBatchMatmulV5TestParam casesParams950[] = {
     // {"ascend950_test_quant_bmm_v5_MxA8W4_NZ_C0_32", {16, 128}, {128, 128}, {128, 4}, {}, {16, 4}, {1, 128}, {}, {}, {}, {16, 128}, {}, {}, ACL_FLOAT8_E4M3FN, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_BF16, ACL_FLOAT8_E8M0, ACL_BF16, ACL_UINT64, ACL_BF16, ACL_BF16, ACL_BF16, false, true, 32, ACLNN_SUCCESS, ACL_FORMAT_FRACTAL_NZ_C0_32},
     // {"ascend950_test_quant_bmm_v5_MxA8W4_NZ_C0_32_X2_No_TransX2_ERROR", {16, 128}, {128, 128}, {128, 4}, {}, {16, 4}, {1, 128}, {}, {}, {}, {16, 128}, {}, {}, ACL_FLOAT8_E4M3FN, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_BF16, ACL_FLOAT8_E8M0, ACL_BF16, ACL_UINT64, ACL_BF16, ACL_BF16, ACL_BF16, false, false, 32, ACLNN_ERR_PARAM_INVALID, ACL_FORMAT_FRACTAL_NZ_C0_32},
     // {"ascend950_test_quant_bmm_v5_A8W4_NZ_TransX2_ERROR", {16, 128}, {128, 128}, {128, 4}, {}, {}, {}, {1, 128}, {}, {}, {16, 128}, {}, {}, ACL_FLOAT8_E4M3FN, ACL_FLOAT4_E2M1, ACL_BF16, ACL_BF16, ACL_BF16, ACL_BF16, ACL_UINT64, ACL_BF16, ACL_BF16, ACL_BF16, false, true, 32, ACLNN_ERR_PARAM_INVALID, ACL_FORMAT_FRACTAL_NZ},
+    {"ascend950_test_quant_bmm_v5_MxA8W4_Bias_fp16", {16, 128}, {128, 128}, {128, 2, 2}, {}, {16, 2, 2}, {1, 128}, {}, {}, {}, {16, 128}, {128, 1}, {128, 1}, ACL_FLOAT8_E4M3FN, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT16, ACL_FLOAT8_E8M0, ACL_FLOAT16, ACL_UINT64, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, false, true, 32, ACLNN_SUCCESS},
+    {"ascend950_test_quant_bmm_v5_MxA8W4_Bias_Error_dtype", {16, 128}, {128, 128}, {128, 2, 2}, {}, {16, 2, 2}, {1, 128}, {}, {}, {}, {16, 128}, {128, 1}, {128, 1}, ACL_FLOAT8_E4M3FN, ACL_FLOAT4_E2M1, ACL_FLOAT8_E8M0, ACL_FLOAT16, ACL_FLOAT8_E8M0, ACL_FLOAT16, ACL_UINT64, ACL_FLOAT16, ACL_FLOAT16, ACL_BF16, false, true, 32, ACLNN_ERR_PARAM_INVALID},
 };
 
 INSTANTIATE_TEST_SUITE_P(Ascend950_QuantBatchMatmulV5, l2_QuantBatchMatmulV5_test_950, testing::ValuesIn(casesParams950));
@@ -1245,4 +1249,38 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_PERGROUP_4)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend910D_A4W4_test_case_PERTOKEN_PERGROUP_0)
+{
+    // A4W4 pertoken-pergroup_scale out: bf16
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc x1_desc = TensorDesc({9, 1024}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({256, 1024}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1scale_desc = TensorDesc({9,1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({4, 256}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2offset_desc = TensorDesc({4, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({9, 256}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t groupSize = 256L;
+    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, x2offset_desc, nullptr, nullptr, false, true, groupSize), OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend910D_A4W4_test_case_PERTOKEN_PERGROUP_1)
+{
+    // A4W4 pertoken-pergroup_scale out: float16
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc x1_desc = TensorDesc({9, 1024}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({256, 1024}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1scale_desc = TensorDesc({9,1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({4, 256}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2offset_desc = TensorDesc({4, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({9, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int64_t groupSize = 256L;
+    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, x2offset_desc, nullptr, nullptr, false, true, groupSize), OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
