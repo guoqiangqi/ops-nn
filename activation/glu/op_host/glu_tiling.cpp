@@ -34,11 +34,15 @@ static const int64_t FP16_BLOCK_SIZE = 16;
 static const int64_t BF16_BLOCK_SIZE = 16;
 static const int64_t FP32_BLOCK_SIZE = 8;
 
-static const int64_t COMMON_BUFFER_SIZE = 8 * 1024;
-static const int64_t SINGLE_BUFFER_SIZE = 6 * 1024;
+// static const int64_t COMMON_BUFFER_SIZE = 8 * 1024;
+// static const int64_t SINGLE_BUFFER_SIZE = 6 * 1024;
+
+static const int64_t COMMON_BUFFER_SIZE = 10 * 1024;
+static const int64_t SINGLE_BUFFER_SIZE = 10 * 1024;
 
 static const uint32_t BUFFER_NUM = 2;
 constexpr uint32_t BATCH_MODE = 1;
+bool isSoc950{false};
 
 inline static ge::graphStatus SetTilingDataForGlu(gert::TilingContext* context, GluTilingData& tilingData)
 {
@@ -100,7 +104,6 @@ static void GetTilingData(ge::DataType dtype, GluTilingData& tilingData, TilingP
     int64_t commonBufSize = COMMON_BUFFER_SIZE;
     int64_t singleBufSize = SINGLE_BUFFER_SIZE;
 
-    bool isSoc950 = ascendcPlatform.GetSocVersion == platform_ascendc::SocVersion::ASCEND950;
     if (isSoc950) {
         commonBufSize = 10 * 1024;
         singleBufSize = 10 * 1024;
@@ -182,6 +185,7 @@ static ge::graphStatus TilingPrepare4Glu(gert::TilingParseContext* context)
     OP_LOGD(
         context, "TilingPrepare4Glu exit. coreNum: %d ubSize: %lu", compileInfo->totalCoreNum,
         compileInfo->ubSizePlatForm);
+    bool isSoc950 = ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -277,8 +281,8 @@ static ge::graphStatus Tiling4Glu(gert::TilingContext* context)
     context->SetBlockDim(tilingData.get_realCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    workspaces[0] = WORK_SPACE_SIZE + tilingParam.coreNum * BYTES_ONE_BLOCK * FP32_DTYPE_BYTES;
-    bool isSoc950 = ascendcPlatform.GetSocVersion == platform_ascendc::SocVersion::ASCEND950;
+    // workspaces[0] = WORK_SPACE_SIZE + tilingParam.coreNum * BYTES_ONE_BLOCK * FP32_DTYPE_BYTES;
+    workspaces[0] = 0;
     if (isSoc950) {
         workspaces[0] = 0;
     }

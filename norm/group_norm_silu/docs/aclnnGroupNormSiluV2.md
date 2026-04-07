@@ -13,7 +13,6 @@
 | <term>Atlas 推理系列产品</term>                             |    √     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
 
-
 ## 功能说明
 
 - 接口功能：计算输入self的组归一化结果out，均值meanOut，标准差的倒数rstdOut，以及silu的输出。
@@ -64,7 +63,7 @@ aclnnStatus aclnnGroupNormSiluV2(
 
 ## aclnnGroupNormSiluV2GetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 220px">
@@ -202,9 +201,9 @@ aclnnStatus aclnnGroupNormSiluV2(
 
   - <term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16。
 
-  - <term>Ascend 950PR/Ascend 950DT</term>：meanOut和rstdOut数据类型要求与gamma和beta相同。
+  - <term>Ascend 950PR/Ascend 950DT</term>：gamma或beta支持为空。当gamma或beta不为空时，meanOut和rstdOut数据类型要求与gamma或beta相同；当gamma和beta均为空时，meanOut和rstdOut数据类型要求与self相同。
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -240,7 +239,7 @@ aclnnStatus aclnnGroupNormSiluV2(
 
 ## aclnnGroupNormSiluV2
 
-- **参数说明：**
+- **参数说明**
 
   <table>
   <thead>
@@ -273,7 +272,7 @@ aclnnStatus aclnnGroupNormSiluV2(
     </tr>
   </tbody></table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -493,4 +492,3 @@ int main() {
   return 0;
 }
 ```
-

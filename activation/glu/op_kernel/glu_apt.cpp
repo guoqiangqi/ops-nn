@@ -13,8 +13,9 @@
  * \file glu_apt.cpp
  * \brief Ascend950 (arch35) GLU kernel implementation
  */
-#include "arch35/glu_impl.hpp"
-#include "arch35/glu_tilingdata.h"
+#include "arch35/glu_big_shape.h"
+#include "arch35/glu_small_shape.h"
+#include "arch35/glu_single_shape.h"
 
 using namespace Glu;
 extern "C" __global__ __aicore__ void glu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
@@ -31,12 +32,16 @@ extern "C" __global__ __aicore__ void glu(GM_ADDR x, GM_ADDR y, GM_ADDR workspac
 
     GET_TILING_DATA(tilingData, tiling);
 
-    if (tilingData.isDoubleBuffer) {
-        GluUnified<DTYPE_X, DTYPE_X, 2> op;
+    if (TILING_KEY_IS(1)) {
+        GluSingleShape<DTYPE_X> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else {
-        GluUnified<DTYPE_X, DTYPE_X, 1> op;
+    } else if (TILING_KEY_IS(2)) {
+        GluSmallShape<DTYPE_X> op;
+        op.Init(x, y, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(3)) {
+        GluBigShape<DTYPE_X> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
     }
