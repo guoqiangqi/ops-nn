@@ -159,7 +159,7 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::CopyOutSplitIndices(
     LocalTensor<T> dataLocal = this->dataQueue_.template DeQue<T>();
     LocalTensor<U> outOfstLocal = this->outOfstBuf_.template Get<U>();
     int64_t colLenAlignSize = Ops::Base::CeilAlign(colLen * sizeof(T), UB_AGLIN_VALUE) / sizeof(T);
-    int64_t varInAxis = tilingData_.outStorageShapeSize;
+    int64_t varInAxis = tilingData_.outputStorageShapeSize;
 
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
