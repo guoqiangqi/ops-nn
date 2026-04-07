@@ -1374,7 +1374,7 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
     std::vector<uint32_t> dimsRecord;
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
     numBlocksRes_ = numBlocksResTmp;
-    numBlocksResOpt_ = numBlocksResTmp
+    numBlocksResOpt_ = numBlocksResTmp;
 
     // /**
     //  * An optimized core partitioning logic is implemented here to ensure that the dout axis partitioning (doDim) is 
