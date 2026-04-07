@@ -65,12 +65,12 @@ constexpr uint32_t MAX_16_BIT_NUM = 65535;
 namespace Ops {
 namespace NN {
 namespace Conv {
-ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetPlatformInfo()
+ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv3DBackpropInputV2TilingArch35::PostTiling()
+ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
