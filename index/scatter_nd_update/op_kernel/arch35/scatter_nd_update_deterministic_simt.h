@@ -38,7 +38,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtComputeData(
         INDICES_T idx = varIdxGmAddr[currIndiceIdx];
        
         if (idx >= 0 && idx < varInAxis && maskGmAddr[idx] == currIndiceIdx) {
-            uint64_t dst = static_cast<uint64_t>(idx * sliceSize + scatterAxisIdx);
+            uint64_t dst = static_cast<uint64_t>(idx + scatterAxisIdx);
             outputGmAddr[dst] = updateLocalAddr[i];
         } 
     }
@@ -79,7 +79,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
     uint32_t rankSize = this->tiling_.rankSize;
     TYPE_T updateOffSet = this->updateOffSet;
 
-    int64_t varInAxis = this->tiling_.varInAxis;
+    int64_t varInAxis = this->tiling_.outputStorageShapeSize;
     uint32_t afterAxisFactor = this->tiling_.afterAxisFactor;
 
     TYPE_T magic = 0;
