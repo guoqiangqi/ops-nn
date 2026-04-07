@@ -254,7 +254,7 @@ static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, b
 
 static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, UniqueExecutor &uniqueExecutor)
 {
-    aclOpExecutor *executor = uniqueExecutor.get();
+    OP_LOGE("TopKCopy", "Start to process Topk Copy");
     auto viewCopyValuesResult = l0op::ViewCopy(self, values, uniqueExecutor.get());
     CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputShape = self->GetViewShape();
@@ -264,11 +264,11 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
       inputSize *= inputShape.GetDim(i);
     }
 
-    auto start = executor->AllocScalar(0);
-    auto step = executor->AllocScalar(1);
+    auto start = uniqueExecutor.get()->AllocScalar(0);
+    auto step = uniqueExecutor.get()->AllocScalar(1);
 
-    auto kScalar = executor->AllocScalar(k);
-    auto kTensor = executor->ConvertToTensor(kScalar, kScalar->GetDataType());
+    auto kScalar = uniqueExecutor.get()->AllocScalar(k);
+    auto kTensor = uniqueExecutor.get()->ConvertToTensor(kScalar, kScalar->GetDataType());
 
     const aclTensor* indiceRet = nullptr;
     int64_t batchNum = inputSize / k;
@@ -281,14 +281,14 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
      *   （2）k大于int32_max,可以生成[0,inputSize)，然后ConcatD Batch轴个前面的索引即可
      */
     if (inputSize <= INT32_MAX) {
-        auto end = executor->AllocScalar(inputSize);
+        auto end = uniqueExecutor.get()->AllocScalar(inputSize);
         auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
         auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, uniqueExecutor.get());
         auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, uniqueExecutor.get());
         indiceRet = l0op::Mod(arangeCasted, kCasted, uniqueExecutor.get());
     } else if (k <= INT32_MAX) {
         int64_t int32MaxBatchNum = INT32_MAX / k;
-        auto end = executor->AllocScalar(int32MaxBatchNum * k);
+        auto end = uniqueExecutor.get()->AllocScalar(int32MaxBatchNum * k);
         int64_t int32Num = batchNum / int32MaxBatchNum;
         auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
         auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, uniqueExecutor.get());
@@ -300,22 +300,22 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
         }
         int64_t remainIn32Num = batchNum % int32MaxBatchNum;
         if (remainIn32Num != 0) {
-            end = executor->AllocScalar(remainIn32Num * k);
+            end = uniqueExecutor.get()->AllocScalar(remainIn32Num * k);
             arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
             arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, uniqueExecutor.get());
             singleIndiceRet = l0op::Mod(arangeCasted, kCasted, uniqueExecutor.get());
             tensorFVector.emplace_back(singleIndiceRet);
         }
-        auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
+        auto tensorList = uniqueExecutor.get()->AllocTensorList(tensorFVector.data(), tensorFVector.size());
         indiceRet = l0op::ConcatD(tensorList, 0, uniqueExecutor.get());
     } else {
-        auto end = executor->AllocScalar(inputSize);
+        auto end = uniqueExecutor.get()->AllocScalar(inputSize);
         auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
         op::FVector<const aclTensor*> tensorFVector;
         for (int16_t i = 0; i < batchNum; i++) {
           tensorFVector.emplace_back(arangeIndiceRet);
         }
-        auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
+        auto tensorList = uniqueExecutor.get()->AllocTensorList(tensorFVector.data(), tensorFVector.size());
         indiceRet = l0op::ConcatD(tensorList, 0, uniqueExecutor.get());
     }
 
