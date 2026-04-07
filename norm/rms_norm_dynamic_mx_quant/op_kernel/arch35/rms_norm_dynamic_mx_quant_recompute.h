@@ -932,10 +932,15 @@ private:
         // scale 输出：当前N分块对应的mxblock数
         int64_t baseMxblockNum = ops::CeilDiv(baseN_, static_cast<int64_t>(tilingData_->mxBlockSize));
         int64_t curNMxblockNum = ops::CeilDiv(curN, static_cast<int64_t>(tilingData_->mxBlockSize));
+        // 最后一个N分块且需要scale pad时，写回长度包含对齐补位（pad0已在UB PadScaleData中完成）
+        bool isLastNScale = (curN < baseN_);
+        int64_t copyScaleNum = (tilingData_->needPadScale && isLastNScale && (curNMxblockNum % DIGIT_TWO != 0))
+            ? (curNMxblockNum + 1)
+            : curNMxblockNum;
         LocalTensor<uint8_t> scaleLocal = scaleOutQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutScale = {0, 0, 0, 0, 0};
         copyOutScale.blockCount = 1;
-        copyOutScale.blockLen = static_cast<uint32_t>(curM * curNMxblockNum);
+        copyOutScale.blockLen = static_cast<uint32_t>(curM * copyScaleNum);
         int64_t scaleGmOff = scaleOutOffset - scaleGmBlockOffset_ + nIdx * baseMxblockNum;
         DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[scaleGmOff], scaleLocal, copyOutScale);
         scaleOutQueue_.FreeTensor(scaleLocal);
