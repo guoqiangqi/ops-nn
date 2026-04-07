@@ -12,7 +12,6 @@
  * \file mse_loss_grad_tiling.cpp
  * \brief
  */
-#include <iostream>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
@@ -122,11 +121,9 @@ static ge::graphStatus MseLossGradTilingFunc(gert::TilingContext* context)
     {
         uint64_t tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1);
         context->SetTilingKey(tilingKey); 
-        std::cout << "tilingKey: " << tilingKey << std::endl;
     } else {
         uint64_t tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
         context->SetTilingKey(tilingKey); 
-        std::cout << "tilingKey: " << tilingKey << std::endl;
     }
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = 0;
