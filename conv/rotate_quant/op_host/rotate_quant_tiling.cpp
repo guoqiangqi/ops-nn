@@ -384,7 +384,7 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
     auto rawTilingData = tilingContext->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTilingData);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTilingData->GetData());   
-    auto tilingDataSize = sizeof(RotateQuant::RotateQuantTilingData);
+    auto tilingDataSize = sizeof(RotateQuantOpt::RotateQuantTilingData);
     OP_CHECK_IF(rawTilingData->GetCapacity() < tilingDataSize,
                 OP_LOGE(tilingContext->GetNodeName(), "raw tiling data capacity %zu is smaller than tiling data size %zu",
                         rawTilingData->GetCapacity(), tilingDataSize),
