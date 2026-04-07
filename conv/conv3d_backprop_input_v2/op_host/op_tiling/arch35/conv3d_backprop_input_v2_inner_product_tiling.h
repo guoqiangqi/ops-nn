@@ -18,7 +18,7 @@
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "op_host/tiling_base.h"
-#include "conv3d_backprop_input_v2_base_tiling.h"
+#include "../common/conv3d_backprop_input_v2_base.h"
 #include "conv3d_backprop_input_v2_common.h"
 #include "../common/conv_backprop_input_tuning_tiling.h"
 
@@ -29,9 +29,10 @@ namespace Conv {
 constexpr int32_t NUM_THREE = 3;
 constexpr uint32_t NUM_FIVE = 5;
 
-class Conv3DDXV2InnerProductTiling : public Conv3DBackpropInputV2TilingArch35 {
+class Conv3DDXV2InnerProductTiling : public TilingBaseClass, public Conv3DBackpropInputV2Base {
 public:
-    explicit Conv3DDXV2InnerProductTiling(gert::TilingContext* context) : Conv3DBackpropInputV2TilingArch35(context)
+    explicit Conv3DDXV2InnerProductTiling(gert::TilingContext* context)
+        : TilingBaseClass(context), Conv3DBackpropInputV2Base()
     {
         Reset();
     }
