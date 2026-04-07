@@ -315,7 +315,7 @@ aclnnStatus aclnnQuantMatmulV5(
             <li>不支持空Tensor。</li>
           </ul>
           </td>
-        <td>FLOAT32、FLOAT8_E8M0<sup>2</sup>、FLOAT8_E4M3FN<sup>2</sup>、FLOAT8_E5M2<sup>2</sup>、HIFLOAT8<sup>2</sup></td>
+        <td>FLOAT32、FLOAT8_E8M0<sup>2</sup></td>
         <td>ND</td>
         <td>1-6</td>
         <td>✓</td>
