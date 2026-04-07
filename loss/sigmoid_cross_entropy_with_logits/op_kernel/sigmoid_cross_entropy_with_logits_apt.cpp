@@ -30,7 +30,17 @@ __global__ __aicore__ void sigmoid_cross_entropy_with_logits(
     REGISTER_TILING_DEFAULT(SigmoidCrossEntropyWithLogitsTilingData);
     GET_TILING_DATA_WITH_STRUCT(SigmoidCrossEntropyWithLogitsTilingData, tilingData, tiling);
     TPipe pipe;
-    ElementwiseSch<schMode, SigmoidCrossEntropyWithLogitsDag<DTYPE_PREDICT, DTYPE_LOSS>::OpDag> sch(&tilingData.elewiseTiling, &pipe);
-    sch.Init(predict, target, loss);
-    sch.Process();
+    if constexpr (schMode == TILING_KEY_SEL_FP32_NO_CAST) {
+        ElementwiseSch<schMode, SigmoidCrossEntropyWithLogitsDagNoCast<float>::OpDag> sch(&tilingData.elewiseTiling, &pipe);
+        sch.Init(predict, target, loss);
+        sch.Process();
+    } else if constexpr (schMode == TILING_KEY_SEL_FP16_WITH_CAST) {
+        ElementwiseSch<schMode, SigmoidCrossEntropyWithLogitsDagWithCast<half, float>::OpDag> sch(&tilingData.elewiseTiling, &pipe);
+        sch.Init(predict, target, loss);
+        sch.Process();
+    } else {
+        ElementwiseSch<schMode, SigmoidCrossEntropyWithLogitsDagWithCast<bfloat16_t, float>::OpDag> sch(&tilingData.elewiseTiling, &pipe);
+        sch.Init(predict, target, loss);
+        sch.Process();
+    }
 }

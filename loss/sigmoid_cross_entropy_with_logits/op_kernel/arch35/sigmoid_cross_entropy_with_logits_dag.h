@@ -107,8 +107,22 @@ namespace SigmoidCrossEntropyWithLogitsOp {
 using namespace AscendC;
 using namespace Ops::Base;
 
+template <typename T>
+struct SigmoidCrossEntropyWithLogitsDagNoCast {
+    using OpCopyInPredict = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
+    using OpCopyInTarget = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
+
+    using OpLoss = Bind<CalcSigmoidCrossEntropyWithLogits<T>, OpCopyInPredict, OpCopyInTarget>;
+
+    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpLoss>;
+
+    using Outputs = Elems<OpCopyOut>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
+};
+
 template <typename U, typename R, typename T = float>
-struct SigmoidCrossEntropyWithLogitsDag {
+struct SigmoidCrossEntropyWithLogitsDagWithCast {
     constexpr static int CAST_MODE_RINT = 1;
     
     using OpCopyInPredict = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;

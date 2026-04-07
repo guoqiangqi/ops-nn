@@ -95,11 +95,14 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsTiling::DoElewiseTiling() {
     ge::graphStatus ret = ge::GRAPH_FAILED;
 
     if (predictDType == ge::DT_FLOAT) {
-        ret = eleBaseTiling.DoTiling<SigmoidCrossEntropyWithLogitsOp::SigmoidCrossEntropyWithLogitsDag<float, float>::OpDag>(tiling_->elewiseTiling);
+        tiling_->elewiseTiling.scheMode = TILING_KEY_SEL_FP32_NO_CAST;
+        ret = eleBaseTiling.DoTiling<SigmoidCrossEntropyWithLogitsOp::SigmoidCrossEntropyWithLogitsDagNoCast<float>::OpDag>(tiling_->elewiseTiling);
     } else if (predictDType == ge::DT_FLOAT16) {
-        ret = eleBaseTiling.DoTiling<SigmoidCrossEntropyWithLogitsOp::SigmoidCrossEntropyWithLogitsDag<half, float>::OpDag>(tiling_->elewiseTiling);
+        tiling_->elewiseTiling.scheMode = TILING_KEY_SEL_FP16_WITH_CAST;
+        ret = eleBaseTiling.DoTiling<SigmoidCrossEntropyWithLogitsOp::SigmoidCrossEntropyWithLogitsDagWithCast<half, float>::OpDag>(tiling_->elewiseTiling);
     } else if (predictDType == ge::DT_BF16) {
-        ret = eleBaseTiling.DoTiling<SigmoidCrossEntropyWithLogitsOp::SigmoidCrossEntropyWithLogitsDag<bfloat16_t, float>::OpDag>(tiling_->elewiseTiling);
+        tiling_->elewiseTiling.scheMode = TILING_KEY_SEL_BF16_WITH_CAST;
+        ret = eleBaseTiling.DoTiling<SigmoidCrossEntropyWithLogitsOp::SigmoidCrossEntropyWithLogitsDagWithCast<bfloat16_t, float>::OpDag>(tiling_->elewiseTiling);
     } else {
         OP_LOGE(tilingContext_, "input dtype is not support!");
         ret = ge::GRAPH_FAILED;
@@ -117,6 +120,7 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsTiling::SetTilingData() {
     currentWorkspace[0] = usrWorkspaceSize + sysWorkspaceSize;
 
     tilingKey_ = GET_TPL_TILING_KEY(tiling_->elewiseTiling.scheMode);
+    OP_LOGI(tilingContext_, "tilingKey_ is %lu", tilingKey_);
     tilingContext_->SetTilingKey(tilingKey_);
 
     uint32_t blockDim = static_cast<uint32_t>(tiling_->elewiseTiling.blockNum);
