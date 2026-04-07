@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,6 +16,8 @@
 #ifndef GROUPED_DYNAMIC_MX_QUANT_NOT_TAIL_AXIS_FP8_H
 #define GROUPED_DYNAMIC_MX_QUANT_NOT_TAIL_AXIS_FP8_H
 #include "grouped_dynamic_mx_quant_common.h"
+#include "grouped_dynamic_mx_quant_tilingdata.h"
+#include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 
@@ -59,6 +61,7 @@ private:
     int64_t preAxisSize_ = 0; // m轴大小
     int64_t postAxisSize_ = 0; // n轴大小
     int64_t blockSize_ = 0;     // 使用核数，仅支持32
+    int64_t scaleAlg_ = 0;
 };
 
 template <typename T, typename U>
@@ -72,6 +75,7 @@ __aicore__ inline void GroupedDynamicMxQuantBaseFP8<T, U>::ParseTilingData(const
     blockFactor_ = tilingData.blockFactor;
     tailBlockFactor_ = tilingData.tailBlockFactor;
     blockSize_ = tilingData.blockSize;
+    scaleAlg_ = tilingData.scaleAlg;
     preAxisSize_ = tilingData.preAxisSize;
     postAxisSize_ = tilingData.postAxisSize;
 }
@@ -125,7 +129,7 @@ __aicore__ inline void GroupedDynamicMxQuantBaseFP8<T, U>::Init(GM_ADDR x, GM_AD
     const GroupedDynamicMxQuantTilingData &tilingData)
 {
     #if (__NPU_ARCH__ == 3510)
-    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL,FLOAT_OVERFLOW_MODE_CTRL>(0);
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
     #endif
     blockIdx_ = GetBlockIdx();
     ParseTilingData(tilingData);
