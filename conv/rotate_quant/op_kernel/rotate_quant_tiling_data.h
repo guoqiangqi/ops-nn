@@ -18,7 +18,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-namespace RotateQuant {
+namespace RotateQuantOpt {
     constexpr uint64_t STRUCT_ALIGNAS = 8;
     #pragma pack(push, 8)
     struct alignas(STRUCT_ALIGNAS) RotateQuantTilingData {
@@ -51,6 +51,6 @@ namespace RotateQuant {
         int64_t coreStart = 0;   // 预留
         int64_t coreEnd = 0;     // 预留
     };
-}  // RotateQuant
+}  // RotateQuantOpt
 
 #endif  // ROTATE_QUANT_TILING_DATA_H

@@ -42,7 +42,7 @@ KERNEL_LINKAGE __global__
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     TPipe pipe;
 
-    RotateQuant::InitParams params;
+    RotateQuantOpt::InitParams params;
     params.x = x;
     params.rot = rot;
     params.y = y;

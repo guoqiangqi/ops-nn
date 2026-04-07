@@ -19,7 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "rotate_quant_tiling_data.h"
 
-namespace RotateQuant {
+namespace RotateQuantOpt {
 using namespace AscendC;
 using namespace matmul;
 
