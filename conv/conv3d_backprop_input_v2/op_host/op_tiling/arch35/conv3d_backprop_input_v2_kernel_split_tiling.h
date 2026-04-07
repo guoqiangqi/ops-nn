@@ -84,10 +84,11 @@ protected:
 
 private:
     void SetParamForKernelSplit(bool isKernelSplitOnlyH = true);
+    bool CheckKernelSplitHW11Enable();
     int32_t CalFmapHForKernelSplit(const int32_t& mL1Size, bool isKernelSplitOnlyH = false) const;
     bool IsBaseShapeFitKernelSplitHW(const uint32_t bestBaseMN);
     bool CheckKernelSplitHWEnable(
-        bool isEnableKernelSplitFlag1, const int32_t kernelSplitStrideVal, const uint32_t bestBaseMN);
+        bool isEnableKernelSplitFlag2, const int32_t kernelSplitStrideVal, const uint32_t bestBaseMN);
     bool IsBaseShapeFitKernelSplitH(const uint32_t bestBaseMN);
     bool CheckKernelSplitHEnable(const uint32_t bestBaseMN);
 
@@ -96,6 +97,9 @@ private:
     void UpdateBaseKParams(L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
     void ShrinkBaseKForKernelSplit(
         L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
+    
+    bool CheckBestBlockEnable(uint64_t nValue, uint64_t bestBlockCnt);
+    bool CheckShapeConditions();
 };
 
 } // namespace Conv

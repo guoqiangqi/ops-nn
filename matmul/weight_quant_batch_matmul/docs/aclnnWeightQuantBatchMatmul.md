@@ -10,7 +10,7 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √       |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |     ×     |
-| <term>Atlas 推理系列产品 </term>                             |   ×     |
+| <term>Atlas 推理系列产品</term>                             |   ×     |
 | <term>Atlas 训练系列产品</term>                              |   ×     |
 
 ## 功能说明
@@ -44,6 +44,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(
   uint64_t        *workspaceSize, 
   aclOpExecutor   **executor)
 ```
+
 ```cpp
 aclnnStatus aclnnWeightQuantBatchMatmul(
   void              *workspace, 
@@ -304,7 +305,6 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-
 ## 约束说明
 
 - 确定性说明：
@@ -423,10 +423,10 @@ int main() {
   float antiquantScale = 1;
 
   std::vector<float> addOffsetHostData = {1.0, 1.0, 1.0, 0.0};
-  float* addOffsetDate = addOffsetHostData.data();
+  float* addOffsetData = addOffsetHostData.data();
   uint64_t addOffsetSize = 4;
   std::vector<float> mulScaleHostData = {2.0, 2.0, 1.0, 1.0};
-  float* mulScaleDate = mulScaleHostData.data();
+  float* mulScaleData = mulScaleHostData.data();
   uint64_t mulScaleSize = 4;
 
   // diagonalMatrixData
@@ -442,7 +442,7 @@ int main() {
   uint64_t deqOffsetSize = addOffsetSize;
   int32_t *deqOffsetData = (int32_t *)calloc(deqOffsetSize, sizeof(int32_t));
   for (int64_t i = 0; i < deqOffsetSize; i++) {
-    deqOffsetData[i] = static_cast<int32_t>(round(addOffsetDate[i] / antiquantScale - antiquantOffset));
+    deqOffsetData[i] = static_cast<int32_t>(round(addOffsetData[i] / antiquantScale - antiquantOffset));
   }
   std::vector<int32_t> deqOffsetHostData(deqOffsetData, deqOffsetData + deqOffsetSize);
 
@@ -450,7 +450,7 @@ int main() {
   uint64_t deqScaleSize = mulScaleSize;
   uint64_t *deqScaleData = (uint64_t *)calloc(deqScaleSize, sizeof(uint64_t));
   for (int64_t i = 0; i < deqScaleSize; i++) {
-    mulScaleDate[i] = mulScaleDate[i] * antiquantScale;
+    mulScaleData[i] = mulScaleData[i] * antiquantScale;
   }
   std::vector<uint64_t> deqScaleHostData(deqScaleData, deqScaleData + deqScaleSize);
 
