@@ -1,0 +1,2 @@
+testcast_name,stc_inputs,dyn_inputs,stc_ori_inputs,dyn_ori_inputs,stc_outputs,stc_ori_outputs,dyn_outputs,dyn_ori_outputs,stc_input_dtypes,dyn_input_dtypes,output_dtypes,input_data_ranges
+test_001,sigmoid_cross_entropy_with_logits
