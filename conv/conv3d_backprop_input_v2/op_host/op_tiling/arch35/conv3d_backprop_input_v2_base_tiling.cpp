@@ -1088,6 +1088,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " hf32Flag: " << static_cast<uint32_t>(tiling.hf32Flag)
        << " initOutputFlag: " << static_cast<uint32_t>(tiling.initOutputFlag)
        << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad)
+       << " quantMode: " << static_cast<uint32_t>(tiling.quantMode)
        << " cinG: " << tiling.cinG
        << " coutG: " << tiling.coutG << " cout1: " << tiling.cout1 << " cin1: " << tiling.cin1
        << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G  
