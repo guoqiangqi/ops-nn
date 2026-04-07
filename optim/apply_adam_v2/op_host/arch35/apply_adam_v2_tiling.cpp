@@ -156,19 +156,19 @@ ge::graphStatus ApplyAdamV2Tiling::ParseAttrs()
 
 ge::graphStatus ApplyAdamV2Tiling::PrecomputeScalars()
 {
-    auto maxGradNormDesc = tilingContext_->GetInputDesc(MAX_GRAD_NORM_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, maxGradNormDesc);
-    auto globalGradNormDesc = tilingContext_->GetInputDesc(GLOBAL_GRAD_NORM_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, globalGradNormDesc);
-    auto weightDecayDesc = tilingContext_->GetInputDesc(WEIGHT_DECAY_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, weightDecayDesc);
-    auto lrDesc = tilingContext_->GetInputDesc(LR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, lrDesc);
+    const gert::Tensor* maxGradNormTensor = tilingContext_->GetInputTensor(MAX_GRAD_NORM_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, maxGradNormTensor);
+    const gert::Tensor* globalGradNormTensor = tilingContext_->GetInputTensor(GLOBAL_GRAD_NORM_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, globalGradNormTensor);
+    const gert::Tensor* weightDecayTensor = tilingContext_->GetInputTensor(WEIGHT_DECAY_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, weightDecayTensor);
+    const gert::Tensor* lrTensor = tilingContext_->GetInputTensor(LR_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, lrTensor);
 
-    const float* maxGradNorm = reinterpret_cast<const float*>(maxGradNormDesc->GetAddr());
-    const float* globalGradNorm = reinterpret_cast<const float*>(globalGradNormDesc->GetAddr());
-    const float* weightDecay = reinterpret_cast<const float*>(weightDecayDesc->GetAddr());
-    const float* lr = reinterpret_cast<const float*>(lrDesc->GetAddr());
+    const float* maxGradNorm = maxGradNormTensor->GetData<float>();
+    const float* globalGradNorm = globalGradNormTensor->GetData<float>();
+    const float* weightDecay = weightDecayTensor->GetData<float>();
+    const float* lr = lrTensor->GetData<float>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, maxGradNorm);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, globalGradNorm);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, weightDecay);
