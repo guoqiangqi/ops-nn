@@ -44,9 +44,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 }
 
 void CalculateMseLossGradTiling(MseLossGradTilingData* tiling, uint64_t inputNum, uint32_t typeLength, int64_t realCoreNum, gert::TilingContext* context) {
-    if ((tiling == nullptr) || (typeLength == 0)) {
-        return;
-    }
+    OP_CHECK_IF(tiling == nullptr, OP_LOGE(context, "tiling is nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return ge::GRAPH_FAILED);
+
     uint64_t elemsPerGmBlock = (GM_ALIGN / typeLength);
     uint64_t inputLengthAlgin512 = (inputNum + elemsPerGmBlock - 1) / elemsPerGmBlock * elemsPerGmBlock;
     uint64_t tileDataNum = MAX_TILEDATA;
