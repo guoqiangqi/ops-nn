@@ -186,14 +186,14 @@ private:
     GlobalTensor<T> outGm;
     TBuf<TPosition::VECCALC> resultTmpBuf;
     TBuf<TPosition::VECCALC> calcValueLocal;
-    float doutScaleValue;
-    float cof;
-    uint64_t coreDataNum;
-    uint64_t tileNum;
-    uint64_t tileDataNum;
-    uint64_t tailDataNum;
-    uint64_t processDataNum;
-    int32_t bufferNum;
+    float doutScaleValue = 0.0;
+    float cof = 2.0;
+    uint64_t coreDataNum = 0;
+    uint64_t tileNum = 0;
+    uint64_t tileDataNum = 0;
+    uint64_t tailDataNum = 0;
+    uint64_t processDataNum = 0;
+    int32_t bufferNum = 1;
 };
 
 template <typename T>
