@@ -147,8 +147,7 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsTiling::DoElewiseTiling() {
         OP_LOGE(tilingContext_->GetNodeName(), "elewiseBaseTiling failed");
         return ge::GRAPH_FAILED;
     }
-
-    tilingKey_ = GET_TPL_TILING_KEY(1, dType_);
+    tilingKey_ = GET_TPL_TILING_KEY(dType_);
     OP_LOGD(tilingContext_->GetNodeName(), "[TilingData] tilingKey=%lu, dType=%lu", tilingKey_, dType_);
     tilingContext_->SetTilingKey(tilingKey_);
     tilingContext_->SetBlockDim(eleBaseTiling.GetBlockDim());
