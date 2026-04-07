@@ -75,7 +75,7 @@ public:
     }
 
 protected:
-    ge::graphStatus GetShapeAttrsInfo();
+    ge::graphStatus GetShapeAttrsInfoBase();
     bool GetShapeFormatInfo();
     bool CheckDtypeFormatAttrs(size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const;
     bool AnalyzeDtype() const;

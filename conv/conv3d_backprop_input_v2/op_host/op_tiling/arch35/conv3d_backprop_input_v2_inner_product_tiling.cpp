@@ -109,7 +109,7 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
     return true;
 }
 
-ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo()
+ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
         NpuArch::DAV_3510 && !IsSocVersionFuse(context_)) {
@@ -525,7 +525,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 {
-    if (Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
+    if (Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
