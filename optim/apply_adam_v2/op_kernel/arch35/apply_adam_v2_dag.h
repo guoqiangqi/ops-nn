@@ -170,7 +170,7 @@ struct CalcVt : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
 };
 
 template <typename T, typename U = float>
-struct CalcVarT : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float, float, float> {
+struct CalcVarT : public Ops::Base::Vec::Elemwise6OP<U, U, U, U, float, float, float> {
     __aicore__ inline CalcVarT(
         Ops::Base::LocalTensor<U>& varT, Ops::Base::LocalTensor<U>& var, Ops::Base::LocalTensor<U>& mT,
         Ops::Base::LocalTensor<U>& vT, float& lr, float& epsilon, float& weightDecay, int32_t count)
@@ -250,7 +250,7 @@ struct ApplyAdamV2DagFusion {
 
     using OpGradScaled = Ops::Base::Bind<
         AscendC::Vec::CalcGradScaledOp<T, U>, OpGradCast,
-        Ops::Base::Placeholder::Var<float, Ops::Base::Placeholder::ScalarAttr<true>, 0>>;
+        Ops::Base::Placeholder::Var<float, 0>>;
 
     using OpMt = Ops::Base::Bind<
         AscendC::Vec::CalcMt<T, U>, OpMCast, OpGradScaled,
