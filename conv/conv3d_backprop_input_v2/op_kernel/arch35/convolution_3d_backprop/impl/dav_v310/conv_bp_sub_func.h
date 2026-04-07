@@ -669,80 +669,80 @@ __aicore__ inline void LoadBiasToBT(Intf *self)
 // output_padding_d 位置无 Mmad 数据，直接将 bias 值写入输出 GM
 // 仅在 isBiasFullLoad 路径下调用（biasL1Buf_ 已有效）
 // 支持 ND (NDHWC) 和 DN (NCDHW) 两种格式
-template <class Intf>
-static __aicore__ inline void WriteBiasForOutputPaddingD(
-    Intf *self, const GlobalTensor<typename Intf::DstT> &output)
-{
-    if ASCEND_IS_AIV_SHOULD_RETURN {
-        return;
-    }
-
-    constexpr uint32_t ONE_BLK_SIZE_BYTES = 32;
-    const uint32_t nSize = self->ctx.baseUseN_;
-    const uint32_t mSize = self->ctx.baseUseM_;
-    const uint32_t biasOffset = self->ctx.tiling_->isBiasFullLoad
-        ? (self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN) : 0U;
-
-    // 从 biasL1Buf_ 中取当前 N 块对应的 bias，写入 UB vecBuf_
-    LocalTensor<typename Intf::BiasT> ubBiasBuf =
-        self->ctx.vecBuf_.template Get<typename Intf::BiasT>();
-    const uint16_t biasBlockLen =
-        static_cast<uint16_t>(DivCeil(nSize * static_cast<uint32_t>(sizeof(typename Intf::BiasT)),
-                                      ONE_BLK_SIZE_BYTES));
-    DataCopyParams copyBiasParams(1, biasBlockLen, 0, 0);
-#ifndef __CCE_KT_TEST__
-    DataCopy(ubBiasBuf, self->ctx.biasL1Buf_[biasOffset], copyBiasParams);
-#endif
-    PipeBarrier<PIPE_MTE2>();
-
-    // 将 bias 广播写入 GM 所有 M 行
-    if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-        // DN 格式: output[n][cin][di][hi*wi]
-        // 对每个 cin（N 维），用同一 bias 值填充 mSize 个空间位置
-        // tmpBuf 偏移到 ubBiasBuf 之后，避免覆盖 bias 数据
-        const uint32_t biasAlignedElems =
-            DivCeil(nSize * static_cast<uint32_t>(sizeof(typename Intf::BiasT)), ONE_BLK_SIZE_BYTES) *
-            (ONE_BLK_SIZE_BYTES / static_cast<uint32_t>(sizeof(typename Intf::DstT)));
-        LocalTensor<typename Intf::DstT> tmpBuf =
-            self->ctx.vecBuf_.template Get<typename Intf::DstT>()[biasAlignedElems];
-        for (uint32_t nIdx = 0; nIdx < nSize; nIdx++) {
-            uint64_t dstOffset =
-                static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ +
-                static_cast<uint64_t>(nIdx) * self->ctx.diHiWi_ +
-                static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ +
-                static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM;
-            typename Intf::DstT biasVal = static_cast<typename Intf::DstT>(ubBiasBuf.GetValue(nIdx));
-            AscendC::Duplicate(tmpBuf, biasVal, mSize);
-            PipeBarrier<PIPE_V>();
-            const uint16_t mBlockLen = static_cast<uint16_t>(
-                DivCeil(mSize * static_cast<uint32_t>(sizeof(typename Intf::DstT)), ONE_BLK_SIZE_BYTES));
-            DataCopyParams copyMParams(1, mBlockLen, 0, 0);
-#ifndef __CCE_KT_TEST__
-            DataCopy(output[dstOffset], tmpBuf, copyMParams);
-#endif
-            PipeBarrier<PIPE_MTE3>();
-        }
-    } else {
-        // ND 格式: output[n][di][hi*wi][cin]
-        // 每 M 行写 nSize 个 cin 元素（同一 bias），srcStride=0 重复读 ubBiasBuf
-        uint64_t dstOffset =
-            static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN +
-            static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin +
-            static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin;
-        const uint16_t nBlockLen = static_cast<uint16_t>(
-            DivCeil(nSize * static_cast<uint32_t>(sizeof(typename Intf::DstT)), ONE_BLK_SIZE_BYTES));
-        // dstStride: 每行写完后跳过 (cin - nSize) 个元素
-        const uint16_t dstStride = static_cast<uint16_t>(
-            (static_cast<uint32_t>(self->ctx.tiling_->cin) - nSize) *
-            static_cast<uint32_t>(sizeof(typename Intf::DstT)) / ONE_BLK_SIZE_BYTES);
-        // srcStride=0: 重复读 ubBiasBuf 第 0 块（每行 bias 相同）
-        DataCopyParams copyParams(static_cast<uint16_t>(mSize), nBlockLen, dstStride, 0U);
-#ifndef __CCE_KT_TEST__
-        DataCopy(output[dstOffset], ubBiasBuf, copyParams);
-#endif
-        PipeBarrier<PIPE_MTE3>();
-    }
-}
+//template <class Intf>
+//static __aicore__ inline void WriteBiasForOutputPaddingD(
+//    Intf *self, const GlobalTensor<typename Intf::DstT> &output)
+//{
+//    if ASCEND_IS_AIV_SHOULD_RETURN {
+//        return;
+//    }
+//
+//    constexpr uint32_t ONE_BLK_SIZE_BYTES = 32;
+//    const uint32_t nSize = self->ctx.baseUseN_;
+//    const uint32_t mSize = self->ctx.baseUseM_;
+//    const uint32_t biasOffset = self->ctx.tiling_->isBiasFullLoad
+//        ? (self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN) : 0U;
+//
+//    // 从 biasL1Buf_ 中取当前 N 块对应的 bias，写入 UB vecBuf_
+//    LocalTensor<typename Intf::BiasT> ubBiasBuf =
+//        self->ctx.vecBuf_.template Get<typename Intf::BiasT>();
+//    const uint16_t biasBlockLen =
+//        static_cast<uint16_t>(DivCeil(nSize * static_cast<uint32_t>(sizeof(typename Intf::BiasT)),
+//                                      ONE_BLK_SIZE_BYTES));
+//    DataCopyParams copyBiasParams(1, biasBlockLen, 0, 0);
+//#ifndef __CCE_KT_TEST__
+//    DataCopy(ubBiasBuf, self->ctx.biasL1Buf_[biasOffset], copyBiasParams);
+//#endif
+//    PipeBarrier<PIPE_MTE2>();
+//
+//    // 将 bias 广播写入 GM 所有 M 行
+//    if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+//        // DN 格式: output[n][cin][di][hi*wi]
+//        // 对每个 cin（N 维），用同一 bias 值填充 mSize 个空间位置
+//        // tmpBuf 偏移到 ubBiasBuf 之后，避免覆盖 bias 数据
+//        const uint32_t biasAlignedElems =
+//            DivCeil(nSize * static_cast<uint32_t>(sizeof(typename Intf::BiasT)), ONE_BLK_SIZE_BYTES) *
+//            (ONE_BLK_SIZE_BYTES / static_cast<uint32_t>(sizeof(typename Intf::DstT)));
+//        LocalTensor<typename Intf::DstT> tmpBuf =
+//            self->ctx.vecBuf_.template Get<typename Intf::DstT>()[biasAlignedElems];
+//        for (uint32_t nIdx = 0; nIdx < nSize; nIdx++) {
+//            uint64_t dstOffset =
+//                static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ +
+//                static_cast<uint64_t>(nIdx) * self->ctx.diHiWi_ +
+//                static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ +
+//                static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM;
+//            typename Intf::DstT biasVal = static_cast<typename Intf::DstT>(ubBiasBuf.GetValue(nIdx));
+//            AscendC::Duplicate(tmpBuf, biasVal, mSize);
+//            PipeBarrier<PIPE_V>();
+//            const uint16_t mBlockLen = static_cast<uint16_t>(
+//                DivCeil(mSize * static_cast<uint32_t>(sizeof(typename Intf::DstT)), ONE_BLK_SIZE_BYTES));
+//            DataCopyParams copyMParams(1, mBlockLen, 0, 0);
+//#ifndef __CCE_KT_TEST__
+//            DataCopy(output[dstOffset], tmpBuf, copyMParams);
+//#endif
+//            PipeBarrier<PIPE_MTE3>();
+//        }
+//    } else {
+//        // ND 格式: output[n][di][hi*wi][cin]
+//        // 每 M 行写 nSize 个 cin 元素（同一 bias），srcStride=0 重复读 ubBiasBuf
+//        uint64_t dstOffset =
+//            static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN +
+//            static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin +
+//            static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin;
+//        const uint16_t nBlockLen = static_cast<uint16_t>(
+//            DivCeil(nSize * static_cast<uint32_t>(sizeof(typename Intf::DstT)), ONE_BLK_SIZE_BYTES));
+//        // dstStride: 每行写完后跳过 (cin - nSize) 个元素
+//        const uint16_t dstStride = static_cast<uint16_t>(
+//            (static_cast<uint32_t>(self->ctx.tiling_->cin) - nSize) *
+//            static_cast<uint32_t>(sizeof(typename Intf::DstT)) / ONE_BLK_SIZE_BYTES);
+//        // srcStride=0: 重复读 ubBiasBuf 第 0 块（每行 bias 相同）
+//        DataCopyParams copyParams(static_cast<uint16_t>(mSize), nBlockLen, dstStride, 0U);
+//#ifndef __CCE_KT_TEST__
+//        DataCopy(output[dstOffset], ubBiasBuf, copyParams);
+//#endif
+//        PipeBarrier<PIPE_MTE3>();
+//    }
+//}
 
 template <class Intf>
 __aicore__ inline void FullLoadToScaleL1(Intf *self)
