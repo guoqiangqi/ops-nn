@@ -274,7 +274,6 @@ void RotateQuantTilingClass::CaclVecTilingData()
 }
 void RotateQuantTilingClass::FillVecTilingData()
 {
-    auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     tilingData_.headCoreNum = headCoreNum_;
     tilingData_.rowPerHeadCore = rowPerHeadCore_;
     tilingData_.rowPerVectorTailCore = rowPerVectorTailCore_;
@@ -318,7 +317,7 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
 
     int32_t rowsPerCore = tilingData_.stepLoop * 2 * tilingData_.multiRowNumHeadCore;
     int32_t numBlocks = tilingData_.numBlocks;
-    int32_t K = tilingData_.K();
+    int32_t K = tilingData_.K;
 
     mmTiling.SetOrgShape(rowsPerCore * numBlocks, K, K);
     mmTiling.SetShape(rowsPerCore * numBlocks, K, K);
@@ -329,21 +328,21 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
     }
 
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
-    tilingData_.matmulTiling.set_iterateOrder(1);
-    tilingData_.matmulTiling.set_usedCoreNum(compileInfoPtr->aicNum);
-    tilingData_.matmulTiling.set_shareMode(0);
-    tilingData_.matmulTiling.set_dbL0C(1);
-    tilingData_.matmulTiling.set_dbL0A(2);
-    tilingData_.matmulTiling.set_dbL0B(2);
-    tilingData_.matmulTiling.set_baseM(BASE_M);
-    tilingData_.matmulTiling.set_baseN(BASE_N);
-    tilingData_.matmulTiling.set_baseK(BASE_K);
-    tilingData_.matmulTiling.set_stepKa(8);   // 8: L1中左矩阵单次搬运基于baseK的8倍数据
-    tilingData_.matmulTiling.set_stepKb(4);   // 4: L1中右矩阵单次搬运基于baseK的4倍数据
-    tilingData_.matmulTiling.set_depthA1(16); // 16: stepKa的两倍，开启double buffer
-    tilingData_.matmulTiling.set_depthB1(8);  // 8: stepKb的两倍，开启double buffer
-    tilingData_.matmulTiling.set_stepM(1);
-    tilingData_.matmulTiling.set_stepN(1);
+    tilingData_.matmulTiling.iterateOrder = 1;
+    tilingData_.matmulTiling.usedCoreNum = compileInfoPtr->aicNum;
+    tilingData_.matmulTiling.shareMode = 0;
+    tilingData_.matmulTiling.dbL0C = 1;
+    tilingData_.matmulTiling.dbL0A = 2;
+    tilingData_.matmulTiling.dbL0B = 2;
+    tilingData_.matmulTiling.baseM = BASE_M;
+    tilingData_.matmulTiling.baseN = BASE_N;
+    tilingData_.matmulTiling.baseK = BASE_K;
+    tilingData_.matmulTiling.stepKa = 8;   // 8: L1中左矩阵单次搬运基于baseK的8倍数据
+    tilingData_.matmulTiling.stepKb = 4;   // 4: L1中右矩阵单次搬运基于baseK的4倍数据
+    tilingData_.matmulTiling.depthA1 = 16; // 16: stepKa的两倍，开启double buffer
+    tilingData_.matmulTiling.depthB1 = 8;  // 8: stepKb的两倍，开启double buffer
+    tilingData_.matmulTiling.stepM = 1;
+    tilingData_.matmulTiling.stepN = 1;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -382,9 +381,19 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
 
     PrintTilingData();
 
-    tilingData_.SaveToBuffer(
-        tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
-    tilingContext->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    auto rawTilingData = tilingContext->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTilingData);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTilingData->GetData());   
+    auto tilingDataSize = sizeof(RotateQuant::RotateQuantTilingData);
+    OP_CHECK_IF(rawTilingData->GetCapacity() < tilingDataSize,
+                OP_LOGE(tilingContext->GetNodeName(), "raw tiling data capacity %zu is smaller than tiling data size %zu",
+                        rawTilingData->GetCapacity(), tilingDataSize),
+                return ge::GRAPH_FAILED);
+    if (ret != EOK) {
+        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        return ge::GRAPH_FAILED;
+    }
+    rawTilingData->SetDataSize(tilingDataSize);
 
     // 使用AIC核数量作为blockDim，AIV核与AIC核共享tiling空间
     // 在1C2V模式下，AIC核和AIV核的coreIdx都是0-23
