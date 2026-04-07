@@ -39,7 +39,7 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
     if (TILING_KEY_IS(TILING_KEY_FP16)) {
         ElementwiseSch<0UL, ApplyAdamV2DagFusion<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
         sch.template SetVar<float, 0>(tilingData.gnormReciprocal);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
+        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, weight_decay,
                  var_out, m, v);
         sch.Process();
     }
@@ -47,7 +47,7 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
     if (TILING_KEY_IS(TILING_KEY_BF16)) {
         ElementwiseSch<0UL, ApplyAdamV2DagFusion<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
         sch.template SetVar<float, 0>(tilingData.gnormReciprocal);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
+        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, weight_decay,
                  var_out, m, v);
         sch.Process();
     }
@@ -55,7 +55,7 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
     if (TILING_KEY_IS(TILING_KEY_FP32)) {
         ElementwiseSch<0UL, ApplyAdamV2DagFusion<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
         sch.template SetVar<float, 0>(tilingData.gnormReciprocal);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
+        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, weight_decay,
                  var_out, m, v);
         sch.Process();
     }

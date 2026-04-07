@@ -264,7 +264,7 @@ struct ApplyAdamV2DagFusion {
         AscendC::Vec::CalcVarT<T, U>, OpVarCast, OpMt, OpVt,
         Ops::Base::Placeholder::In3<float, Ops::Base::Placeholder::ScalarAttr<true>>,
         Ops::Base::Placeholder::In6<float, Ops::Base::Placeholder::ScalarAttr<true>>,
-        Ops::Base::Placeholder::In10<float, Ops::Base::Placeholder::ScalarAttr<true>>>;
+        Ops::Base::Placeholder::In8<float, Ops::Base::Placeholder::ScalarAttr<true>>>;
 
     using OpVarTCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, CAST_MODE_RINT>, OpVarT>;
     using OpMtCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, CAST_MODE_RINT>, OpMt>;
