@@ -19,7 +19,7 @@
 #include <tiling/tiling_api.h>
 #include "op_host/tiling_templates_registry.h"
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
-#include "conv3d_backprop_input_v2_common.h"
+#include "../common/conv3d_backprop_input_v2_common.h"
 
 namespace Ops {
 namespace NN {
