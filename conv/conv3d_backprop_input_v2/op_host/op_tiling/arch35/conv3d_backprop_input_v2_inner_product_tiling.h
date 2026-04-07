@@ -38,6 +38,12 @@ public:
     }
     ~Conv3DDXV2InnerProductTiling() override = default;
 
+    void Reset(gert::TilingContext* context) override
+    {
+        TilingBaseClass::Reset(context);
+        Reset();
+    }
+
 protected:
     bool IsCapable() override;
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
