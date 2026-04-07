@@ -65,6 +65,16 @@ constexpr uint32_t MAX_16_BIT_NUM = 65535;
 namespace Ops {
 namespace NN {
 namespace Conv {
+ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetPlatformInfo()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv3DBackpropInputV2TilingArch35::PostTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
 {
     OP_TILING_CHECK(context_ == nullptr,

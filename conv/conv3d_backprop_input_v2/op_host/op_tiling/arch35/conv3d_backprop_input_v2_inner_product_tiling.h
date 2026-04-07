@@ -117,6 +117,7 @@ protected:
 
     bool IsCapable() override;
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
+    ge::graphStatus GetPlatformInfo() override;
     // 2、获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
     // 3、计算数据切分TilingData
@@ -128,6 +129,7 @@ protected:
     // 6、计算Workspace 大小
     ge::graphStatus GetWorkspaceSize() override;
     // 7、保存Tiling数据
+    ge::graphStatus PostTiling() override;
 
      void Reset();
     ge::graphStatus GetPublicShapeAttrsInfo();
