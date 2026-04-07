@@ -20,6 +20,7 @@
 #include "../unsorted_segment_common/arch35/unsorted_segment_out_full_load.h"
 #include "../unsorted_segment_common/arch35/unsorted_segment_sort_simt.h"
 #include "../unsorted_segment_common/arch35/unsorted_segment_struct.h"
+#include "./unsorted_segment_min.h"
 
 using namespace AscendC;
 using namespace UnsortedSegment;
@@ -111,10 +112,10 @@ extern "C" __global__ __aicore__ void unsorted_segment_min(GM_ADDR x, GM_ADDR se
         if constexpr (
             std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value ||
             std::is_same<int64_t, DTYPE_X>::value) { // 空tensor处理
-            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE> op(&pipe);
+            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, SimtGatherMinValue<DTYPE_X>, SimtGetTypeMaxValue<DTYPE_X>, InitGmMax<DTYPE_X>> op(&pipe);
             op.Init(x, segment_ids, output, &tilingData);
         } else {
-            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE> op(&pipe);
+            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, SimtGatherMinValue<DTYPE_X>, SimtGetTypeMaxValue<DTYPE_X> op(&pipe);
             op.Init(x, segment_ids, output, &tilingData);
             op.Process();
         }
