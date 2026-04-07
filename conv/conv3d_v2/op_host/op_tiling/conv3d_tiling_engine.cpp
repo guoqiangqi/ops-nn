@@ -1374,30 +1374,31 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
     std::vector<uint32_t> dimsRecord;
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
     numBlocksRes_ = numBlocksResTmp;
+    numBlocksResOpt_ = numBlocksResTmp;
 
-    /**
-     * An optimized core partitioning logic is implemented here to ensure that the dout axis partitioning (doDim) is 
-     * used as fully as possible on the kernel side.
-     * In order to ensure that part of the logic entering this optimized core partitioning does not degrade performance,
-     * the following two constraints are implemented:
-     * ** 1. This logic only updates the inter-core allocation for different axes (such as doDim) and the amount of 
-     *       data that each core needs to process (such as singleCoreDo)
-     * ** 2. Optimized core partitioning is only performed for cases that meet DO_DIM_FILTER_THRESHOLD
-    */
-    InitNumBlocksRes(numBlocksResTmp);
-    // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
-    NumBlocksRangesFilter(shapeInfo_.dOut, numBlocksRanges_.doRange);
-    allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
-    NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
-    if (numBlocksRes_.doDim > DO_DIM_FILTER_THRESHOLD) {
-        OP_LOGD(logTag_.c_str(), "Using original block dimensions: doDim (%u) > threshold (%u), keeping original block dimensions", 
-                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
-        numBlocksResOpt_ = numBlocksRes_;
-    } else {
-        OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: original doDim (%u) <= threshold (%u), using filtered optimized doDim (%u)", 
-                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD, numBlocksResTmp.doDim);
-        numBlocksResOpt_ = numBlocksResTmp;
-    }
+    // /**
+    //  * An optimized core partitioning logic is implemented here to ensure that the dout axis partitioning (doDim) is 
+    //  * used as fully as possible on the kernel side.
+    //  * In order to ensure that part of the logic entering this optimized core partitioning does not degrade performance,
+    //  * the following two constraints are implemented:
+    //  * ** 1. This logic only updates the inter-core allocation for different axes (such as doDim) and the amount of 
+    //  *       data that each core needs to process (such as singleCoreDo)
+    //  * ** 2. Optimized core partitioning is only performed for cases that meet DO_DIM_FILTER_THRESHOLD
+    // */
+    // InitNumBlocksRes(numBlocksResTmp);
+    // // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
+    // NumBlocksRangesFilter(shapeInfo_.dOut, numBlocksRanges_.doRange);
+    // allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
+    // NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
+    // if (numBlocksRes_.doDim > DO_DIM_FILTER_THRESHOLD) {
+    //     OP_LOGD(logTag_.c_str(), "Using original block dimensions: doDim (%u) > threshold (%u), keeping original block dimensions", 
+    //             numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
+    //     numBlocksResOpt_ = numBlocksRes_;
+    // } else {
+    //     OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: original doDim (%u) <= threshold (%u), using filtered optimized doDim (%u)", 
+    //             numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD, numBlocksResTmp.doDim);
+    //     numBlocksResOpt_ = numBlocksResTmp;
+    // }
 }
 
 void Conv3dTilingEngine::InitNumBlocksRes(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes)
