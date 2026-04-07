@@ -862,10 +862,10 @@ struct Iterate {
                     return true;
                 }
             }
-            if (++self->ctx.curMIdx >= self->ctx.mIter_) {
-                self->ctx.curMIdx = 0;
-                if (++self->ctx.curNIdx >= self->ctx.nIter_) {
-                    self->ctx.curNIdx = 0;
+            if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
+                self->ctx.curMIdx_ = 0;
+                if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
+                    self->ctx.curNIdx_ = 0;
                     if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
                         return false;
                     }
