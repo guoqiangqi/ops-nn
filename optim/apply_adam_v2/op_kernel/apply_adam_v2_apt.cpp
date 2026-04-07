@@ -16,7 +16,6 @@
 #include "atvoss/elewise/elewise_sch.h"
 
 using namespace AscendC;
-using namespace ApplyAdamV2Op;
 
 extern "C" __global__ __aicore__ void apply_adam_v2(
     GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR lr, GM_ADDR beta1, GM_ADDR beta2, GM_ADDR epsilon,
@@ -33,26 +32,23 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
     TPipe pipe;
 
     if (TILING_KEY_IS(TILING_KEY_FP16)) {
-        ElementwiseSch<0UL, ApplyAdamV2Dag<half, float>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
+        ElementwiseSch<0UL, AscendC::Vec::ApplyAdamV2DagFusion<half>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
         sch.template SetVar<float, 0>(static_cast<float>(tilingData.gnormReciprocal));
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
-                 var_out, m, v);
+        sch.Init(var, m, v, grad, var_out, m, v);
         sch.Process();
     }
 
     if (TILING_KEY_IS(TILING_KEY_BF16)) {
-        ElementwiseSch<0UL, ApplyAdamV2Dag<bfloat16_t, float>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
+        ElementwiseSch<0UL, AscendC::Vec::ApplyAdamV2DagFusion<bfloat16_t>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
         sch.template SetVar<float, 0>(static_cast<float>(tilingData.gnormReciprocal));
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
-                 var_out, m, v);
+        sch.Init(var, m, v, grad, var_out, m, v);
         sch.Process();
     }
 
     if (TILING_KEY_IS(TILING_KEY_FP32)) {
-        ElementwiseSch<0UL, ApplyAdamV2Dag<float, float>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
+        ElementwiseSch<0UL, AscendC::Vec::ApplyAdamV2DagFusion<float>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
         sch.template SetVar<float, 0>(static_cast<float>(tilingData.gnormReciprocal));
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
-                 var_out, m, v);
+        sch.Init(var, m, v, grad, var_out, m, v);
         sch.Process();
     }
 
