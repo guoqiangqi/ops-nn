@@ -182,7 +182,7 @@ static __aicore__ inline void LoadL12L0a(Intf *self, const LocalTensor<typename 
         self->ctx.tiling_->k0);
     uint32_t mOffset = ShiftCeilM0((self->ctx.curML0Idx_ % self->ctx.tiling_->stepM) * self->ctx.tiling_->baseM,
         self->ctx.tiling_->m0);
-    if (unlikely(self->ctx.isSplitWo_ && IsSameType<typename Intf::SrcT, float>::value)) {
+    if (self->ctx.isSplitWo_ && IsSameType<typename Intf::SrcT, float>::value) {
         mOffset = ShiftDivM0((self->ctx.curML0Idx_ % self->ctx.tiling_->stepM) * self->ctx.tiling_->baseM, self->ctx.tiling_->m0);
         kOffset = ShiftDivM0((kPos % self->ctx.tiling_->stepKa) * self->ctx.tiling_->baseK, self->ctx.tiling_->m0);
     }
