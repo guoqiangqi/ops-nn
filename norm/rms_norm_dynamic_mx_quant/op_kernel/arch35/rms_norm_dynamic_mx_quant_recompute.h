@@ -51,41 +51,27 @@ public:
         oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
-        // tiling params
-        numM_ = tilingData_->numM;
-        numN_ = tilingData_->numN;
-        baseM_ = tilingData_->baseM;
-        baseN_ = tilingData_->baseN;
-        mPerCore_ = tilingData_->mPerCore;
-        mLastCore_ = tilingData_->mLastCore;
-        mTailCores_ = tilingData_->mTailCores;
-        nUbLoops_ = tilingData_->nUbLoops;
-        binAddQuotient_ = tilingData_->binAddQuotient;
-        powerSplit_ = tilingData_->powerSplit;
-        mainFoldCount_ = tilingData_->mainFoldCount;
-        foldTail_ = tilingData_->foldTail;
-
         // 当前核处理行数
-        int64_t usedTailCores = (blockIdx_ < mTailCores_) ? blockIdx_ : mTailCores_;
-        int64_t xBlockRowOffset = blockIdx_ * mPerCore_ + usedTailCores;
-        mCurCore_ = (blockIdx_ < mTailCores_) ? (mPerCore_ + 1) : mPerCore_;
-        xGmBlockOffset_ = xBlockRowOffset * numN_;
+        int64_t usedTailCores = (blockIdx_ < static_cast<uint32_t>(tilingData_->mTailCores)) ? blockIdx_ : static_cast<uint32_t>(tilingData_->mTailCores);
+        int64_t xBlockRowOffset = blockIdx_ * tilingData_->mPerCore + usedTailCores;
+        mCurCore_ = (blockIdx_ < static_cast<uint32_t>(tilingData_->mTailCores)) ? (tilingData_->mPerCore + 1) : tilingData_->mPerCore;
+        xGmBlockOffset_ = xBlockRowOffset * tilingData_->numN;
         rstdGmBlockOffset_ = xBlockRowOffset;
         scaleGmBlockOffset_ = xBlockRowOffset * tilingData_->nMxblockNumAlignedTwo;
 
         // ub 间二分累加结果 cache slot id
-        resultCacheId_ = GetCacheId(powerSplit_ - 1);
+        resultCacheId_ = GetCacheId(tilingData_->powerSplit - 1);
 
         // GM 初始化
-        gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numN_);
-        betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numN_);
-        xGm_.SetGlobalBuffer((__gm__ T_X*)x + xGmBlockOffset_, mCurCore_ * numN_);
+        gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, tilingData_->numN);
+        betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)beta, tilingData_->numN);
+        xGm_.SetGlobalBuffer((__gm__ T_X*)x + xGmBlockOffset_, mCurCore_ * tilingData_->numN);
         rstdGm_.SetGlobalBuffer((__gm__ float*)rstd, mCurCore_);
         mxScaleGm_.SetGlobalBuffer(
             (__gm__ uint8_t*)mxScale + scaleGmBlockOffset_, mCurCore_ * tilingData_->nMxblockNumAlignedTwo);
 
         int64_t yGmBlockOffset = xGmBlockOffset_;
-        int64_t yLen = mCurCore_ * numN_;
+        int64_t yLen = mCurCore_ * tilingData_->numN;
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             yGmBlockOffset /= DIGIT_TWO;
             yLen /= DIGIT_TWO;
