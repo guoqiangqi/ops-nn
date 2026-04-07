@@ -16,7 +16,6 @@
 #ifndef CONV_BP_FUNC_COMMON_H
 #define CONV_BP_FUNC_COMMON_H
 
-
 namespace ConvolutionBackpropFunc {
 
 template <class Intf>
@@ -104,8 +103,8 @@ __aicore__ inline void updateParasForSplitW(Intf *self, Out2L1ScalarParams& out2
 
 template <class Intf>
 __aicore__ inline void updateSingleShapeWoI(Intf *self, Out2L1ScalarParams& out2L1Params, const int32_t woIterateTimes,
-                                            const int32_t splitWoIdx, const int32_t splitWo) {
-    if (woIterateTimes > 1) {
+    const int32_t splitWoIdx, const int32_t splitWo) {
+    if (unlikely(woIterateTimes > 1)) {
         if ((splitWoIdx + 1) == woIterateTimes) {
             self->ctx.singleShapeWo_ = self->ctx.tiling_->wo - splitWoIdx * splitWo;
         } else {
@@ -117,6 +116,23 @@ __aicore__ inline void updateSingleShapeWoI(Intf *self, Out2L1ScalarParams& out2
 
     // 包含pad等在内，所以singleShapeWi可能大于wi。关注特殊case，当singleShapeWi > wi时是否能够正常运行；
     out2L1Params.singleShapeWi = self->ctx.singleShapeWo_ * self->ctx.tiling_->strideW + self->ctx.strideKernelDilationW;
+}
+
+__aicore__ inline void UpdateIdx(bool isLastStepKa, bool isLastStepKb, uint32_t& kaIdx, uint32_t& kbIdx,
+    uint64_t& kaStepIdx, uint64_t& kbStepIdx)
+{
+    if (isLastStepKa) {
+        ++kaStepIdx;
+        kaIdx = 0;
+    } else {
+        ++kaIdx;
+    }
+    if (isLastStepKb) {
+        ++kbStepIdx;
+        kbIdx = 0;
+    } else {
+        ++kbIdx;
+    }
 }
 
 }  // namespace ConvolutionBackpropFunc

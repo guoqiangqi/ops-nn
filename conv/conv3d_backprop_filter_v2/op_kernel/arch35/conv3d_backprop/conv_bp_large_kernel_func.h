@@ -183,24 +183,6 @@ __aicore__ inline void getHWkIdx(Intf* self, uint64_t hwkLoopIdx, uint64_t& hkId
     wkIdx = hwkLoopIdx % self->ctx.tiling_->wk;
 }
 
-__aicore__ inline void UpdateIdx(
-    bool isLastStepKa, bool isLastStepKb, uint32_t& kaIdx, uint32_t& kbIdx,
-    uint64_t& kaStepIdx, uint64_t& kbStepIdx)
-{
-    if (isLastStepKa) {
-        ++kaStepIdx;
-        kaIdx = 0;
-    } else {
-        ++kaIdx;
-    }
-    if (isLastStepKb) {
-        ++kbStepIdx;
-        kbIdx = 0;
-    } else {
-        ++kbIdx;
-    }
-}
-
 /*
  * 为规避load3d限制stride<=63的限制，H方向和W方向均跳着搬运有效数据
  * 因此循环搬运hiCopyLen次，每次搬运dnNum数量为W方向有效数据个数
@@ -377,7 +359,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
     CalcParamsL12L0b<Intf>(self);
     CalcParamsMmad<Intf>(self);
     CalOut2L1ScalarParams(self, out2L1Params);
-    bool isFirstMmad = true;
+
     uint64_t dstL0cOffsetBase = self->ctx.dstL0cOffset_;
     uint64_t usedN = self->ctx.curNL1Idx_ * self->ctx.tiling_->baseN; //基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
     uint64_t hwkLoopStart = usedN / self->ctx.tiling_->n0;
@@ -389,7 +371,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
         self->ctx.dstL0cOffset_ = dstL0cOffsetBase +
                                   (hwkLoopIdx - hwkLoopStart) * self->ctx.tiling_->baseM * self->ctx.tiling_->n0;
         initParasSplitKernelHW(self);
-        isFirstMmad = true;
+        self->ctx.mmad_.cmatrixInitVal = true;
 
         uint64_t out2A1BatchDoutSrcAddrStart = out2L1Params.out2A1SrcAddr;
         uint64_t out2B1BatchDoutSrcAddrStart = out2L1Params.out2B1SrcAddr;
@@ -435,7 +417,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
                     bool isLoadA1 = kaIdx == 0;
                     bool isLoadB1 = kbIdx == 0;
                     self->ctx.baseUseK_ = isLastKIter ? self->ctx.tailK_ : self->ctx.tiling_->baseK;
-
+                    self->ctx.mmad_.k = self->ctx.baseUseK_;
                     /*
                     通过M*K的奇偶判断load到L1A ping还是L1A pong, BL1同理
                                 kL1Idx=0  kL1Idx=1 kL1Idx=2
@@ -453,7 +435,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
 
                     if (isLoadB1) {
                         LoadToB1SplitKernelHW<Intf, typename Intf::SrcT>(
-                        self, b1PingPongFlag, out2L1Params, kbStepIdx, hkIdx, splitWoIdx * splitWo, skipCurrentHiCompute);
+                            self, b1PingPongFlag, out2L1Params, kbStepIdx, hkIdx, splitWoIdx * splitWo, skipCurrentHiCompute);
                     }
                     if (skipCurrentHiCompute) {
                         UpdateIdx(isLastStepKa, isLastStepKb, kaIdx, kbIdx, kaStepIdx, kbStepIdx);
@@ -462,10 +444,10 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
                     if (isAL1PingPong) {
                         a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
                     }
-                    ConvolutionBackpropFunc::LoadToA1<Intf, typename Intf::SrcT>(
-                        self, a1PingPongFlag, k,
-                        out2L1Params, isLoadA1, kaStepIdx);
-
+                    if (isLoadA1) {
+                        ConvolutionBackpropFunc::LoadToA1<Intf, typename Intf::SrcT>(
+                            self, a1PingPongFlag, k, out2L1Params, kaStepIdx);
+                    }
                     WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_ & 1);
 
                     l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcT>();
@@ -520,11 +502,9 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
 
                     SetFlag<HardEvent::MTE1_M>(self->ctx.l0aPingPongFlag_);
                     WaitFlag<HardEvent::MTE1_M>(self->ctx.l0aPingPongFlag_);
-                    // isFirstMmadd为true时，compute还没有被完整执行过，此时dkIdx第一次滑窗到din的有效位置上进行mmad计算，因此重置L0C
-                    self->ctx.mmad_.cmatrixInitVal = isFirstMmad;
-                    self->ctx.mmad_.k = self->ctx.baseUseK_;
+                    // cmatrixInitVal为true时，compute还没有被完整执行过，此时dkIdx第一次滑窗到din的有效位置上进行mmad计算，因此重置L0C
                     MmadLocal<Intf>(self, l0a, l0b, l0c);
-                    isFirstMmad = false;
+                    self->ctx.mmad_.cmatrixInitVal = false;
                     SetFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
 
                     self->ctx.l0aPingPongFlag_ ^= self->ctx.useL0PingPong_;

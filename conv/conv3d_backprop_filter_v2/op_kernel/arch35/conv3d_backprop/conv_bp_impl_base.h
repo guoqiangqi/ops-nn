@@ -163,6 +163,7 @@ public:
         DEFINE_STUCT_FIELD(bool, isNoDeterministic_);
 
         DEFINE_STUCT_FIELD(int32_t, woIterateTimes_);
+        DEFINE_STUCT_FIELD(uint32_t, hkwk16_);
     };
 };
 } // namespace ConvolutionBackprop

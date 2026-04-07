@@ -89,6 +89,7 @@ static __aicore__ inline void CalcParamsMmad(Intf *self)
 {
     self->ctx.mmad_.m = self->ctx.baseUseM_;
     self->ctx.mmad_.n = self->ctx.baseUseN_;
+    self->ctx.mmad_.cmatrixInitVal = true;
 }
 
 template <class Intf>
@@ -122,7 +123,7 @@ static __aicore__ inline void CalcParamsL12L0a(Intf *self)
     // kStartPosition/kStep(non-continuous axis): m1
     if constexpr (IsSameType<typename Intf::SrcT, float>::value || IsSameType<typename Intf::SrcT, hifloat8_t>::value) {
     // (N, (Ho*Wo)/C8, Co1, Co0, C8) -> (N, (Ho*Wo)/C8, Co1, Co0, C8)
-        if (!self->ctx.isSplitWo_) {
+        if (likely(!self->ctx.isSplitWo_)) {
             self->ctx.load2dv2_.ifTranspose = 0;
             self->ctx.load2dv2_.mStep = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0);
             self->ctx.load2dv2_.srcStride = self->ctx.load2dv2_.mStep;
@@ -151,8 +152,7 @@ template <class Intf>
 __aicore__ inline void CalcParamsL12L0b(Intf *self)
 {
     // load3dStepK
-    if ((self->ctx.dhwK_ != 1) &&
-        (IsSameType<typename Intf::SrcT, float>::value || IsSameType<typename Intf::SrcT, hifloat8_t>::value)) {
+    if ((self->ctx.dhwK_ != 1) && (IsSameType<typename Intf::SrcT, float>::value || IsSameType<typename Intf::SrcT, hifloat8_t>::value)) {
         self->ctx.load3d_.kExtension = self->ctx.tiling_->channelSize;
     } else {
         self->ctx.load3d_.kExtension = self->ctx.baseUseN_;
@@ -161,20 +161,16 @@ __aicore__ inline void CalcParamsL12L0b(Intf *self)
     // posK
     // 当存在dk循环，且tailN不等于baseN时，如果curNL1Idx_不对self->ctx.cinHkWkLoop_取余，则会精度不对
     // 当dk循环第二次，cinhkwk第一次循环，kStartPt应为0
-    uint32_t hkwk16 = self->ctx.hwK_ * self->ctx.tiling_->n0;
     // cinHkWkLoop_不等于1时，stepN偏移需考虑dk
-    uint32_t curNL0Idx = (self->ctx.enableStepNTail_) ? (self->ctx.curNL0Idx_ % self->ctx.cinHkWkLoop_) :
-            self->ctx.curNL0Idx_;
+    uint32_t curNL0Idx = (self->ctx.enableStepNTail_) ? (self->ctx.curNL0Idx_ % self->ctx.cinHkWkLoop_) : self->ctx.curNL0Idx_;
     uint32_t curStepN = (self->ctx.enableStepNIncludeDkNocinhwk_) ? (self->ctx.tiling_->stepN /
         self->ctx.cinHkWkLoop_ * self->ctx.cinHkWkLoop_) : self->ctx.tiling_->stepN;
-    self->ctx.load3d_.kStartPt = ((self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) % hkwk16 +
+    self->ctx.load3d_.kStartPt = ((self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) % self->ctx.hkwk16_ +
         (curNL0Idx % curStepN) * self->ctx.tiling_->baseN;
     if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
-        self->ctx.load3d_.channelSize = Ceil(self->ctx.load3d_.kStartPt + self->ctx.baseUseN_, hkwk16) *
-            self->ctx.tiling_->n0;
+        self->ctx.load3d_.channelSize = Ceil(self->ctx.load3d_.kStartPt + self->ctx.baseUseN_, self->ctx.hkwk16_) * self->ctx.tiling_->n0;
     } else {
-        self->ctx.load3d_.channelSize = Ceil(self->ctx.load3d_.kStartPt + self->ctx.baseUseN_, hkwk16) *
-            self->ctx.tiling_->channelSize;
+        self->ctx.load3d_.channelSize = Ceil(self->ctx.load3d_.kStartPt + self->ctx.baseUseN_, self->ctx.hkwk16_) * self->ctx.tiling_->channelSize;
     }
 }
 
@@ -186,21 +182,21 @@ static __aicore__ inline void LoadL12L0a(Intf *self, const LocalTensor<typename 
         self->ctx.tiling_->k0);
     uint32_t mOffset = ShiftCeilM0((self->ctx.curML0Idx_ % self->ctx.tiling_->stepM) * self->ctx.tiling_->baseM,
         self->ctx.tiling_->m0);
-    if (self->ctx.isSplitWo_ && IsSameType<typename Intf::SrcT, float>::value) {
+    if (unlikely(self->ctx.isSplitWo_ && IsSameType<typename Intf::SrcT, float>::value)) {
         mOffset = ShiftDivM0((self->ctx.curML0Idx_ % self->ctx.tiling_->stepM) * self->ctx.tiling_->baseM, self->ctx.tiling_->m0);
         kOffset = ShiftDivM0((kPos % self->ctx.tiling_->stepKa) * self->ctx.tiling_->baseK, self->ctx.tiling_->m0);
     }
 
     if constexpr (IsSameType<typename Intf::SrcT, float>::value || IsSameType<typename Intf::SrcT, hifloat8_t>::value) {
-        if (!self->ctx.isSplitWo_) {
+        if (likely(!self->ctx.isSplitWo_)) {
             self->ctx.load2dv2_.kStep = ShiftCeilChannelSize<Intf>(self->ctx.baseUseK_, self->ctx.tiling_->k0);
             self->ctx.srcL12L0aOffset_ =
                 (mOffset * self->ctx.tiling_->m0 + kOffset * self->ctx.alignedL1UseM_) * self->ctx.tiling_->k0;
         } else {
-        self->ctx.load2dv2_.srcStride = ShiftDivM0(self->ctx.alignedL1UseKa_, self->ctx.tiling_->m0);
-        self->ctx.load2dv2_.mStep = ShiftCeilM0(self->ctx.baseUseK_, self->ctx.tiling_->m0);
-        self->ctx.srcL12L0aOffset_ = (mOffset * self->ctx.alignedL1UseKa_ + kOffset * self->ctx.tiling_->m0) * self->ctx.tiling_->k0 +
-            (kPos / self->ctx.tiling_->stepKa) * self->ctx.kal1_ % self->ctx.singleShapeWo_ * self->ctx.tiling_->k0;
+            self->ctx.load2dv2_.srcStride = ShiftDivM0(self->ctx.alignedL1UseKa_, self->ctx.tiling_->m0);
+            self->ctx.load2dv2_.mStep = ShiftCeilM0(self->ctx.baseUseK_, self->ctx.tiling_->m0);
+            self->ctx.srcL12L0aOffset_ = (mOffset * self->ctx.alignedL1UseKa_ + kOffset * self->ctx.tiling_->m0) * self->ctx.tiling_->k0 +
+                (kPos / self->ctx.tiling_->stepKa) * self->ctx.kal1_ % self->ctx.singleShapeWo_ * self->ctx.tiling_->k0;
         }
     } else if (self->ctx.baseUseM_ == 1) { // fp16 且 baseUseM_ == 1
         self->ctx.load2dv2_.kStep = ShiftCeilChannelSize<Intf>(self->ctx.baseUseK_, self->ctx.tiling_->k0);
@@ -209,7 +205,7 @@ static __aicore__ inline void LoadL12L0a(Intf *self, const LocalTensor<typename 
     } else {
         self->ctx.load2dv2_.srcStride = ShiftDivM0(self->ctx.alignedL1UseKa_, self->ctx.tiling_->k0);
         self->ctx.load2dv2_.mStep = ShiftCeilM0(self->ctx.baseUseK_, self->ctx.tiling_->k0);
-        if (!self->ctx.isSplitWo_) {
+        if (likely(!self->ctx.isSplitWo_)) {
             self->ctx.srcL12L0aOffset_ =
                 (mOffset * self->ctx.alignedL1UseKa_ + kOffset * self->ctx.tiling_->k0) * self->ctx.tiling_->m0;
         } else {
@@ -230,21 +226,18 @@ __aicore__ inline void LoadL12L0bFp32(Intf *self, const LocalTensor<typename Int
     // 当前计算的kStart是c0连续的情况，c0不连续时，跳过已计算的数据为kStart需除以k_repeat，kStart为src跳过的地址
     uint32_t curNL0Idx = (self->ctx.enableStepNTail_) ? (self->ctx.curNL0Idx_ % self->ctx.cinHkWkLoop_) :
         self->ctx.curNL0Idx_;
-    uint32_t curStepN = (self->ctx.enableStepNIncludeDkNocinhwk_) ? (self->ctx.tiling_->stepN /
-        self->ctx.cinHkWkLoop_ * self->ctx.cinHkWkLoop_) : self->ctx.tiling_->stepN;
+    uint32_t curStepN = (self->ctx.enableStepNIncludeDkNocinhwk_) ? (self->ctx.tiling_->stepN / self->ctx.cinHkWkLoop_ * self->ctx.cinHkWkLoop_) :
+        self->ctx.tiling_->stepN;
     uint32_t calculatedL1N = (curNL0Idx % curStepN) * self->ctx.tiling_->baseN;
-    uint32_t hkwk16 = self->ctx.hwK_ * self->ctx.tiling_->n0;
-    self->ctx.load3d_.kStartPt = (((self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) %
-        hkwk16) / DOUBLE + calculatedL1N / hkwk16 * hkwk16 + (calculatedL1N % hkwk16) / DOUBLE;
+    self->ctx.load3d_.kStartPt = (((self->ctx.curNL1Idx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) % self->ctx.hkwk16_) >> 1
+        + calculatedL1N / self->ctx.hkwk16_ * self->ctx.hkwk16_ + (calculatedL1N % self->ctx.hkwk16_) >> 1;
 
     // 先加载c0上的数据， 使用k_repeat方式来加载c1上的8个数， 从而凑齐16个数
-    uint16_t repeatStride =(self->ctx.tiling_->singleCoreCin <= 8) ?
-        self->ctx.hwK_ * self->ctx.curSingleCoreDk_ : self->ctx.hwK_; // 跳hkwk个c0就能读取c1上的数据，src跳过的地址
-    uint8_t repeatTime = DOUBLE; // repeat 2次
-    uint8_t repeatMode = 1; // K方向repeat
+    uint16_t repeatStride = (self->ctx.tiling_->singleCoreCin <= 8) ? self->ctx.hwK_ * self->ctx.curSingleCoreDk_ :
+        self->ctx.hwK_; // 跳hkwk个c0就能读取c1上的数据，src跳过的地址
     // 跳c1hkwk16放howo方向的数据，即m_dst_stride
     uint16_t dstStride = static_cast<uint16_t>(ShiftCeilM0(self->ctx.baseUseN_, self->ctx.tiling_->n0));
-    LoadDataRepeatParamWithStride repeatParam = {repeatStride, repeatTime, repeatMode, dstStride};
+    LoadDataRepeatParamWithStride repeatParam = {repeatStride, DOUBLE, 1, dstStride};
     SetLoadDataRepeatWithStride(repeatParam);
 
     // 由于load3d不支持配置k_dst_stride, 因此循环下hkwk条load3d命令去实现k_dst_stride
@@ -277,11 +270,10 @@ __aicore__ inline void LoadL12L0bFp8(Intf *self, const LocalTensor<typename Intf
     uint32_t curStepN = (self->ctx.enableStepNIncludeDkNocinhwk_) ? (self->ctx.tiling_->stepN /
         self->ctx.cinHkWkLoop_ * self->ctx.cinHkWkLoop_) : self->ctx.tiling_->stepN;
     uint32_t calculatedL1N = (curNL0Idx % curStepN) * self->ctx.tiling_->baseN;
-    uint32_t hkwk16 = self->ctx.hwK_ * self->ctx.tiling_->n0;
     // kStartPt为BL1到BL0的起始跳过的地址，它由两部分组成，一部分是baseN，一部分是StepN
     // kStartPt的位置可能是wk、hk、等多种情况，以下计算确定hkwk的位置
-    self->ctx.load3d_.kStartPt = ((self->ctx.curNL1Idx_ * self->ctx.tiling_->baseN) %
-        hkwk16) * DOUBLE + (calculatedL1N % hkwk16) * DOUBLE;
+    self->ctx.load3d_.kStartPt = ((self->ctx.curNL1Idx_ * self->ctx.tiling_->baseN) % self->ctx.hkwk16_) << 1
+        + (calculatedL1N % self->ctx.hkwk16_) << 1;
 
     LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, 0};
     SetLoadDataRepeatWithStride(repeatParam);
@@ -339,10 +331,7 @@ template <class Intf>
 static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename Intf::SrcT> &l0a,
     const LocalTensor<typename Intf::SrcT> &l0b, LocalTensor<typename Intf::L0cT> &l0c)
 {
-    Mmad(l0c[self->ctx.dstL0cOffset_],
-        l0a[self->ctx.srcL0aOffset_],
-        l0b[self->ctx.srcL0bOffset_],
-        self->ctx.mmad_);
+    Mmad(l0c[self->ctx.dstL0cOffset_], l0a[self->ctx.srcL0aOffset_], l0b[self->ctx.srcL0bOffset_], self->ctx.mmad_);
 
     // MMAD计算量baseM*baseN小于一定阈值时需要添加PIPE_M同步,当前平台阈值为10*256
     if (self->ctx.mmad_.m * self->ctx.mmad_.n < 2560) {
@@ -651,9 +640,9 @@ static __aicore__ inline void LoadL0c2GmNormal(Intf *self, const GlobalTensor<ty
     // loop3_src_stride, dn_src_stride
     fixPipeParams.params.srcNzMatrixStride = 1;
     // loop1_src_stride, d_src_stride
-    fixPipeParams.srcStride = self->ctx.hwK_ * ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
+    fixPipeParams.srcStride = self->ctx.hwK_ * ShiftMulM0(ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE), BLOCK_CUBE);
     // loop0_src_stride, n_src_stride
-    fixPipeParams.params.srcNzC0Stride = ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
+    fixPipeParams.params.srcNzC0Stride = ShiftMulM0(ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE), BLOCK_CUBE);
 
     // loop3_dst_stride, dn_dst_stride
     fixPipeParams.params.dstDnMatrixStride = self->ctx.cinG_ * self->ctx.dhwK_;
@@ -663,8 +652,8 @@ static __aicore__ inline void LoadL0c2GmNormal(Intf *self, const GlobalTensor<ty
     fixPipeParams.quantPre = QuantMode_t::NoQuant;
     fixPipeParams.unitFlag = 0;
     for (uint32_t i = 0; i < self->ctx.curSingleCoreDk_; i++) {
-        int64_t srcDkStride = i * ShiftCeilM0(fixPipeParams.nSize, BLOCK_CUBE) * BLOCK_CUBE * self->ctx.hwK_
-                                * ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
+        int64_t srcDkStride = i * ShiftMulM0(ShiftCeilM0(fixPipeParams.nSize, BLOCK_CUBE), BLOCK_CUBE) * self->ctx.hwK_
+                                * ShiftMulM0(ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE), BLOCK_CUBE);
         int64_t dstDkStride = i * self->ctx.hwK_;
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset + dstDkStride],
             l0c[srcDkStride], fixPipeParams);

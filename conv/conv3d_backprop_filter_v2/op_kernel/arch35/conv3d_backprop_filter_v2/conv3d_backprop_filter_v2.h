@@ -106,49 +106,6 @@ public:
         dw_.End();
     }
 
-    __aicore__ inline void ProcessWithDeterministic()
-    {
-        if constexpr (conv3ddwConfig.l0cCondition != TPL_MN_STREAM_K) {
-            return;
-        }
-
-        if (block_idx >= GetBlockNum()) {
-            return;
-        }
-        CalSingleCoreShape();
-        for (uint32_t i = 0; i < singleShapeGroup_; ++i) {
-            uint32_t groupIdx = groupCoreIndx_ * singleCoreGroup_ + i;
-            uint64_t batchDoutIdx = batchCoreIndx_ * singleCoreBatch_;
-            uint64_t batchIdx = batchDoutIdx / dout_;
-            uint64_t doutIdx = batchDoutIdx - batchIdx * dout_;
-            for (uint32_t t = 0; t < singleCoreDk_; ++t) {
-                uint32_t dkIdx = dkCoreIndx_ * singleCoreDk_ + t;
-                /* 使用singleCoreBatch进行循环，若尾块超出了有效数据范围，
-                * 则设置singleShapeNInCurrentHo_和singleShapeMInCurrentHo_为零，不在IterateAll中计算 */
-                ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
-
-                /* 在确定性计算当中，即使当前核没有有效数据进行计算，
-                * 仍然需要进行workspace置零操作和同步操作，因此不能直接跳过计算 */
-                if (singleShapeNInCurrentHo_ == 0 || singleShapeMInCurrentHo_ == 0) {
-                    // 跳过场景只需要用到C矩阵运算，只传入group和dk偏移即可
-                    CalcOffset(0, 0, groupIdx, dkIdx);
-                    dw_.SetSingleShape(singleShapeM_, singleShapeN_, singleShapeK_, singleShapeCin_, singleShapeBatch_);
-                } else {
-                    /* 当且仅当当前核有有效数据进行计算时，需要计算Gm地址中的offset并进行设置 */
-                    CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx);
-                    dw_.SetFmap(xGm_[offsetB_]);
-                    dw_.SetOutBackprop(dedyGm_[offsetA_]);
-                    dw_.SetSingleShape(
-                        singleShapeMInCurrentHo_, singleShapeNInCurrentHo_,
-                        singleShapeK_, singleShapeCin_, singleShapeBatch_);
-                }
-                dw_.SetStartIdx(batchDoutIdx, hoStartIdx_, dkIdx);
-                DeterministicIterateAll();
-            }
-        }
-        dw_.End();
-    }
-
 protected:
     static constexpr ConvolutionBackprop::CubeFormat xCubeFormat = GetFormat(xFormat);
     static constexpr ConvolutionBackprop::CubeFormat dedyCubeFormat = GetFormat(dedyFormat);
@@ -633,65 +590,6 @@ protected:
         }
     }
 
-    __aicore__ inline void ClearL0C()
-    {
-        constexpr uint32_t FRACTAL_LEN_BITS = 9; // 512 = 2^9
-        LocalTensor<half> l0a = dw_.ctx.l0aBuf_.template Get<half>();
-        LocalTensor<half> l0b = dw_.ctx.l0bBuf_.template Get<half>();
-        LocalTensor<float> l0c = dw_.ctx.l0cPingPongFlag_ ?
-                                     dw_.ctx.l0cPing_.template AllocTensor<float>() :
-                                     dw_.ctx.l0cPong_.template AllocTensor<float>();
-
-        PipeBarrier<PIPE_MTE1>();
-        InitConstValue(l0a, {1, static_cast<uint16_t>(TOTAL_L0A_SIZE >> FRACTAL_LEN_BITS), 0, 0U});
-        InitConstValue(l0b, {1, static_cast<uint16_t>(TOTAL_L0B_SIZE >> FRACTAL_LEN_BITS), 0, 0U});
-        MmadParams mmadParams;
-        mmadParams.m = dw_.ctx.tiling_->baseM;
-        mmadParams.n = dw_.ctx.tiling_->baseN;
-        mmadParams.k = 1;
-        mmadParams.cmatrixInitVal = true;
-
-        TEventID eventId = GetTPipePtr()->FetchEventID<HardEvent::MTE1_M>();
-        SetFlag<HardEvent::MTE1_M>(eventId);
-        WaitFlag<HardEvent::MTE1_M>(eventId);
-        MmadImpl(l0c, l0a, l0b, mmadParams);
-        // MMAD计算量baseM*baseN小于一定阈值时需要添加PIPE_M同步,当前平台阈值为2560: 10*256
-        if (mmadParams.m * mmadParams.n < 2560) {
-            PipeBarrier<PIPE_M>();
-        }
-        eventId = GetTPipePtr()->FetchEventID<HardEvent::M_MTE1>();
-        SetFlag<HardEvent::M_MTE1>(eventId);
-        WaitFlag<HardEvent::M_MTE1>(eventId);
-        if (dw_.ctx.l0cPingPongFlag_) {
-            dw_.ctx.l0cPing_.EnQue(l0c);
-        } else {
-            dw_.ctx.l0cPong_.EnQue(l0c);
-        }
-    }
-
-    __aicore__ inline void LoadL0CToWorkspace(const GlobalTensor<float>& output)
-    {
-        LocalTensor<float> l0c = dw_.ctx.l0cPingPongFlag_ ?
-                                     dw_.ctx.l0cPing_.template DeQue<float>() :
-                                     dw_.ctx.l0cPong_.template DeQue<float>();
-        FixpipeParamsC310<CO2Layout::NZ> fixPipeParams;
-        fixPipeParams.mSize = dw_.ctx.tiling_->baseM;
-        fixPipeParams.nSize = dw_.ctx.tiling_->baseN;
-        fixPipeParams.srcStride = ShiftCeilM0(dw_.ctx.tiling_->baseM, BLOCK_CUBE) * BLOCK_CUBE;
-        fixPipeParams.dstStride = dw_.ctx.tiling_->baseM * BLOCK_CUBE;
-        fixPipeParams.quantPre = QuantMode_t::QF322F32_PRE;
-        fixPipeParams.deqScalar = 0;
-        fixPipeParams.unitFlag = 0;
-
-        if (dw_.ctx.l0cPingPongFlag_) {
-            Fixpipe<float, float, CFG_NZ>(output, l0c, fixPipeParams);
-            dw_.ctx.l0cPing_.FreeTensor(l0c);
-        } else {
-            Fixpipe<float, float, CFG_NZ>(output[CUBE_WORKSPACE >> 1], l0c, fixPipeParams);
-            dw_.ctx.l0cPong_.FreeTensor(l0c);
-        }
-    }
-
     __aicore__ inline void ClearWorkspace(const GlobalTensor<float>& workspace)
     {
         event_t eventIdMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
@@ -721,38 +619,6 @@ protected:
                                                   mDim_) * nDim_) * kDim_ * batchDim_;
         offsetCubeWorkSpaceC_ = (kCoreIndx_ + batchCoreIndx_ * kDim_ + addCoreStartInx) * CUBE_WORKSPACE;
         dw_.SetDeterministicCoreInfo(batchDim_ * kDim_, kCoreIndx_ + batchCoreIndx_ * kDim_, addCoreStartInx, false);
-    }
-
-    __aicore__ inline void DeterministicIterateAll()
-    {
-        GetDeterAddCore();
-        bool isCompute = (singleShapeNInCurrentHo_ != 0 && singleShapeMInCurrentHo_ != 0);
-        for (uint64_t iter = 0; iter < dw_.ctx.mIter_ * dw_.ctx.nIter_; iter++) {
-            if ASCEND_IS_AIC {
-                // 确定性计算的Pingpong逻辑关闭，此处AIC启动需要来自AIV确定性计算结束
-                CubeWaitVector();
-                ClearL0C();
-                LoadL0CToWorkspace(workspaceGm_[offsetCubeWorkSpaceC_]);
-                if (isCompute) {
-                    dw_.Iterate();
-                    // 0: disable atomic add; true: enable sequential write
-                    dw_.GetTensorC(workspaceGm_[offsetCubeWorkSpaceC_], 0, true);
-                } else if (dw_.ctx.tiling_->cl0Pbuffer > 1) {
-                    dw_.ctx.l0cPingPongFlag_ = !dw_.ctx.l0cPingPongFlag_;
-                }
-                CubeNotifyVector();
-            }
-            if ASCEND_IS_AIV {
-                dw_.Iterate();
-                VecWaitCube();
-                dw_.DeterministicReduceKInUb(yGm_[offsetC_], workspaceGm_);
-                VecNotifyCube();
-                if (dw_.ctx.tiling_->cl0Pbuffer > 1) {
-                    dw_.ctx.l0cPingPongFlag_ = !dw_.ctx.l0cPingPongFlag_;
-                }
-            }
-        }
-        dw_.ctx.isFirstIter_ = true;
     }
 
     __aicore__ inline void CubeNotifyVector()
