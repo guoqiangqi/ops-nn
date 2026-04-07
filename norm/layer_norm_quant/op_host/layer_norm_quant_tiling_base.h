@@ -90,14 +90,16 @@ inline __attribute__((always_inline)) ge::graphStatus PostLayerNormPtrFunc(T* ti
 }
 
 template <typename T>
-inline __attribute__((always_inline)) ge::graphStatus CheckSplit(T* tilingDataPtr, const int32_t& totalMemNeed,
-                                                                 const int32_t& sumData,
+inline __attribute__((always_inline)) ge::graphStatus CheckSplit(T* tilingDataPtr, const uint64_t& totalMemNeed,
+                                                                 const uint32_t& sumData,
                                                                  const NormTilingDataPtrCon& ptrCon,
                                                                  gert::TilingContext* context)
 {
     OP_CHECK_IF(tilingDataPtr == nullptr,
                     OP_LOGE(context->GetNodeName(), "tilingDataPtr should not be empty"),
                     return ge::GRAPH_FAILED);
+    OP_LOGD(context, "11===totalMemNeed: %llu", totalMemNeed);
+    OP_LOGD(context, "11===sumData: %u", sumData);
     if (totalMemNeed > sumData) {
         OP_CHECK_IF(sumData <= 0, OP_LOGE(context->GetNodeName(), "sumData is invalid!"),
                         return ge::GRAPH_FAILED);
