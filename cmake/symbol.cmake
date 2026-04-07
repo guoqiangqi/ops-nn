@@ -12,8 +12,8 @@ function(gen_ophost_symbol)
   if (NOT TARGET ${OPHOST_NAME}_infer_obj AND NOT TARGET ${OPHOST_NAME}_tiling_obj AND NOT TARGET ${OPHOST_NAME}_aicpu_objs)
     return()
   endif()
-  add_library(
-    ${OPHOST_NAME} SHARED
+  npu_op_library(${OPHOST_NAME}_obj TILING)
+  target_sources(${OPHOST_NAME}_obj PUBLIC
     $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
     $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
     $<$<TARGET_EXISTS:${OPHOST_NAME}_aicpu_objs>:$<TARGET_OBJECTS:${OPHOST_NAME}_aicpu_objs>>
@@ -21,20 +21,12 @@ function(gen_ophost_symbol)
     $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
     $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
     )
-
+  add_library(${OPHOST_NAME} SHARED $<TARGET_OBJECTS:${OPHOST_NAME}_obj>)
   target_link_libraries(
     ${OPHOST_NAME}
     PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
-            c_sec
-            -Wl,--no-as-needed
-            register
-            -Wl,--as-needed
-            -Wl,--whole-archive
-            rt2_registry_static
-            tiling_api
-            -Wl,--no-whole-archive
+            ${OPHOST_NAME}_obj
             -Wl,-Bsymbolic
-            unified_dlog
     )
 
   target_link_directories(${OPHOST_NAME} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
@@ -69,10 +61,21 @@ function(gen_es_nn_lib_ready)
     OUTPUT_PATH ${CMAKE_BINARY_DIR}/es_packages
   )
   install(
-    DIRECTORY ${CMAKE_BINARY_DIR}/es_packages
-    DESTINATION ${VERSION_INFO_INSTALL_DIR}
+    FILES ${CMAKE_BINARY_DIR}/es_packages/lib64/libes_nn.so
+    DESTINATION ${VERSION_INFO_INSTALL_DIR}/lib64
     OPTIONAL
   )
+  install(
+    DIRECTORY ${CMAKE_BINARY_DIR}/es_packages/include/es_nn
+    DESTINATION ${VERSION_INFO_INSTALL_DIR}/include/es
+    OPTIONAL
+    )
+ 	install(
+    DIRECTORY ${CMAKE_BINARY_DIR}/es_packages/whl/
+    DESTINATION ${WHL_INSTALL_DIR}/es_packages/whl
+    OPTIONAL
+    )
+
 endfunction()
 
 # gen es_nn for custom
@@ -121,6 +124,7 @@ function(gen_opgraph_symbol)
   add_library(
     ${OPGRAPH_NAME} SHARED
     $<$<TARGET_EXISTS:${GRAPH_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>>
+    $<$<TARGET_EXISTS:${CUBE_UTILS_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${CUBE_UTILS_PLUGIN_NAME}_obj>>
     $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
     $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
   )
@@ -163,7 +167,6 @@ function(gen_opgraph_symbol)
         es_math
         es_nn
       )
-
       target_link_libraries(
         ${OPGRAPH_NAME}
         PRIVATE 
@@ -194,11 +197,15 @@ function(gen_opapi_symbol)
   if((NOT TARGET ${OPHOST_NAME}_opapi_obj AND NOT TARGET opbuild_gen_aclnn_all) OR NO_ACLNN)
     return()
   endif()
+  npu_op_library(${OPAPI_NAME}_obj ACLNN)
+  target_sources(${OPAPI_NAME}_obj PUBLIC
+    $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
+    $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
+  )
   # opapi shared
   add_library(
     ${OPAPI_NAME} SHARED
-    $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
-    $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
+    $<TARGET_OBJECTS:${OPAPI_NAME}_obj>
     )
 
   if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -208,8 +215,10 @@ function(gen_opapi_symbol)
   target_link_libraries(
     ${OPAPI_NAME}
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
-    PRIVATE c_sec nnopbase $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
+    PRIVATE ${OPAPI_NAME}_obj $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
+    -Wl,-Bsymbolic
     )
+  target_link_directories(${OPAPI_NAME} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
 
   install(
     TARGETS ${OPAPI_NAME}
@@ -237,6 +246,7 @@ function(gen_cust_opapi_symbol)
     cust_opapi
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
     PRIVATE $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
+    -Wl,-Bsymbolic
     )
 endfunction()
 

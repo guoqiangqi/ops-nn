@@ -44,6 +44,7 @@ constexpr uint64_t GM_ALIGN = 512;
 constexpr uint64_t MIN_SIZE_SORT_INDICES_128 = 128;
 constexpr uint64_t INT32_TYPE_SIZE = 4;
 constexpr uint64_t VAR_TAIL_DIM_SIZE = 128;
+constexpr uint64_t VAR_TAIL_DIM_SIZE_SORT = 512;
 constexpr uint32_t TILING_KEY_PLACE_HOLD = 3;
 constexpr size_t VAR_SHAPE_LENGTH = 2;
 constexpr uint32_t SORT_UTIL_SIZE = 20;
@@ -54,9 +55,9 @@ constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t THREE = 3;
 constexpr uint32_t TEN = 10;
 constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
-static constexpr uint64_t BASE_A_SIZE = 512;
-static constexpr uint64_t BASE_BLOCK_SIZE = 1024;
-static constexpr uint64_t COL_LIMIT_SIZE = 1024;
+static constexpr uint64_t BASE_A_SIZE = 4096;
+static constexpr uint64_t BASE_BLOCK_SIZE = 4096;
+static constexpr uint64_t COL_LIMIT_SIZE = 4096;
 static constexpr uint32_t SORT_STAT_PADDING = 64;
 static constexpr uint64_t CASTMODE1 = 1;   // int32 Cast int16
 static constexpr uint64_t CASTMODE2 = 2;   // int64 Cast int32
@@ -123,7 +124,7 @@ uint64_t ScatterAddTiling::GetSortTmpSize(ge::DataType dataType, uint32_t lastAx
 }
 
 ge::graphStatus ScatterAddTiling::getRestAvailableSize(uint64_t sampleNum, uint64_t valueTypeBytes, uint64_t originalSize, uint64_t postAxisSize,
-    ge::DataType idType)
+    ge::DataType idType) const
 {
     uint64_t indicesDtypeSize = ge::GetSizeByDataType(idType);
     OP_CHECK_IF(indicesDtypeSize <= 0, OP_LOGE(opName, "get indicesType size fail."),
@@ -186,7 +187,7 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
     auto updateShape = updates->GetStorageShape();
     updatesSize_ = updateShape.GetShapeSize();
     uint64_t updateDims = updateShape.GetDimNum();
-    if (updateDims == 0) {
+    if ((updateDims == 1 && updatesSize_ == 1) || updateDims == 0) {
         isUpdateScalar_ = 1;
     } else {
         OP_CHECK_IF(CheckUpdatesShape(varShape, indiceShape, updateShape) != ge::GRAPH_SUCCESS,
@@ -195,6 +196,7 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS,
                     OP_LOGE(opName, "input dtype check failed."), return ge::GRAPH_FAILED);
 
+    isSimt_ = varShape_[1] * varTypeSize_ < VAR_TAIL_DIM_SIZE;
     bool supportAtomicAdd =
         isSimt_ ? SIMT_ATOMIC_ADD_NOT_SUPPORT_DTYPE.find(varDtype_) == SIMT_ATOMIC_ADD_NOT_SUPPORT_DTYPE.end()
                 : SIMD_ATOMIC_ADD_NOT_SUPPORT_DTYPE.find(varDtype_) == SIMD_ATOMIC_ADD_NOT_SUPPORT_DTYPE.end();
@@ -203,12 +205,16 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
         if (varShape_[1] >= VAR_LASTDIM_10W && indicesNum_ > MIN_SIZE_SORT_INDICES_128) {
             isSort_ = indicesNum_ > varShape_[0] * THREE ? 1 : 0;
         }
+        if (isSort_ == 1 && varDtype_ != ge::DataType::DT_INT8) {           // 排序场景尾轴小于512B走simt性能更好，simt AtomicAdd不支持int8
+            isSimt_ = varShape_[1] * varTypeSize_ < VAR_TAIL_DIM_SIZE_SORT;
+        }
     }
 
-    if (context_->GetDeterministic() == 1 && isUpdateScalar_ == 0 &&
-        scatterAddDeterminsiticType.find(varDtype_) != scatterAddDeterminsiticType.end()) {
-        isDeterminTemplate_ = 1;
+    if (context_->GetDeterministic() == 1 && scatterAddDeterminsiticType.find(varDtype_) != scatterAddDeterminsiticType.end()) {
         isSort_ = 0;
+        if (isUpdateScalar_ == 0) {
+            isDeterminTemplate_ = 1;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -236,7 +242,6 @@ ge::graphStatus ScatterAddTiling::CheckInputDtype()
     varTypeSize_ = ge::GetSizeByDataType(varDtype_);
     OP_CHECK_IF(varTypeSize_ <= 0, OP_LOGE(opName, "get dataType size fail."),
                     return ge::GRAPH_FAILED);
-    isSimt_ = varShape_[1] * varTypeSize_ < VAR_TAIL_DIM_SIZE;
     auto updatePtr = context_->GetInputDesc(UPDATES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, updatePtr);
     auto updatesType = updatePtr->GetDataType();
@@ -390,7 +395,7 @@ void ScatterAddTiling::DoBlockTiling(uint64_t baseCol)
 /**
  * @brief Find best baseSize in range [baseXoStart, baseXoEnd], use dichotomy algorithm.
  */
-uint64_t ScatterAddTiling::CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd)
+uint64_t ScatterAddTiling::CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd) const
 {
     uint64_t indicesSortBufCnt = 2;
     uint64_t baseXoMid;
