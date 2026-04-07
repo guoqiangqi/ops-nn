@@ -18,6 +18,7 @@
  * \brief SoftplusV2 Host-side Tiling implementation (arch35)
  */
 
+#include <limits>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -35,6 +36,14 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr uint64_t UB_SIZE_BYTES = 192ULL * 1024; // 192KB
 
 static const gert::Shape g_vec_1_shape = {1};
+
+static inline float SafeInvBeta(float beta)
+{
+    if (beta == 0.0f) {
+        return std::numeric_limits<float>::infinity();
+    }
+    return 1.0f / beta;
+}
 
 static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
 {
@@ -170,7 +179,7 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     tiling->beta = beta;
     tiling->threshold = threshold;
-    tiling->invBeta = 1.0f / beta;
+    tiling->invBeta = SafeInvBeta(beta);
     context->SetBlockDim(1);
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
@@ -219,7 +228,7 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context,
     tiling->tileLength = static_cast<int64_t>(tileLength);
     tiling->beta = beta;
     tiling->threshold = threshold;
-    tiling->invBeta = 1.0f / beta;
+    tiling->invBeta = SafeInvBeta(beta);
 
     context->SetBlockDim(usedCoreNum);
 
