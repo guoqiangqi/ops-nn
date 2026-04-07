@@ -77,8 +77,8 @@ constexpr int32_t TEMPLATE_RECOMPUTE_PRIORITY = 200;
 // ============== TilingKey ==============
 constexpr int64_t TILINGKEY_FULL_LOAD_GENERAL = 1000;
 constexpr int64_t TILING_KEY_FULL_LOAD_OPTIMIZE = 10000;
-constexpr int64_t TILINGKEY_RECOMPUTE = 20000;
-constexpr int64_t TILINGKEY_RECOMPUTE_OPTIMIZE = 30000;
+constexpr int64_t TILINGKEY_RECOMPUTE = 2000;
+constexpr int64_t TILINGKEY_RECOMPUTE_OPTIMIZE = 20000;
 
 // ============== Dtype Support ==============
 const std::set<ge::DataType> X_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
@@ -91,38 +91,6 @@ const std::set<ge::DataType> MXSCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
 const std::set<ge::DataType> RSTD_SUPPORT_DTYPE_SET = {ge::DT_FLOAT};
 
 // ============== TilingData Definitions ==============
-BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantTilingData)
-TILING_DATA_FIELD_DEF(uint32_t, reverse);
-END_TILING_DATA_DEF;
-
-BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantRecomputeTilingData)
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, mTailCores);
-TILING_DATA_FIELD_DEF(int64_t, numM);
-TILING_DATA_FIELD_DEF(int64_t, numN);
-TILING_DATA_FIELD_DEF(int64_t, baseM);
-TILING_DATA_FIELD_DEF(int64_t, baseN);
-TILING_DATA_FIELD_DEF(int64_t, mPerCore);
-TILING_DATA_FIELD_DEF(int64_t, mLastCore);
-TILING_DATA_FIELD_DEF(int64_t, nUbLoops);
-TILING_DATA_FIELD_DEF(int64_t, binAddQuotient);
-TILING_DATA_FIELD_DEF(int64_t, powerSplit);
-TILING_DATA_FIELD_DEF(int64_t, mainFoldCount);
-TILING_DATA_FIELD_DEF(int64_t, foldTail);
-TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
-TILING_DATA_FIELD_DEF(int64_t, nMxblockAligned);
-TILING_DATA_FIELD_DEF(int64_t, nMxblockNumAlignedTwo);
-TILING_DATA_FIELD_DEF(int64_t, nMxblockNum);
-TILING_DATA_FIELD_DEF(int64_t, needPadN);
-TILING_DATA_FIELD_DEF(int64_t, needPadScale);
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
-TILING_DATA_FIELD_DEF(int64_t, roundMode);
-TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
-TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
-TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(float, avgFactor);
-END_TILING_DATA_DEF;
-
 BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantFullLoadTilingData)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, mTailCores);
@@ -146,12 +114,38 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 
+BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantRecomputeTilingData)
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, mPerCore);
+TILING_DATA_FIELD_DEF(int64_t, mLastCore);
+TILING_DATA_FIELD_DEF(int64_t, numM);
+TILING_DATA_FIELD_DEF(int64_t, numN);
+TILING_DATA_FIELD_DEF(int64_t, baseM);
+TILING_DATA_FIELD_DEF(int64_t, baseN);
+TILING_DATA_FIELD_DEF(int64_t, nUbLoops);
+TILING_DATA_FIELD_DEF(int64_t, binAddQuotient);
+TILING_DATA_FIELD_DEF(int64_t, powerSplit);
+TILING_DATA_FIELD_DEF(int64_t, mainFoldCount);
+TILING_DATA_FIELD_DEF(int64_t, foldTail);
+TILING_DATA_FIELD_DEF(int64_t, resultCacheId);
+TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockAligned);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockNumAlignedTwo);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockNum);
+TILING_DATA_FIELD_DEF(int64_t, needPadN);
+TILING_DATA_FIELD_DEF(int64_t, needPadScale);
+TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
+TILING_DATA_FIELD_DEF(int64_t, roundMode);
+TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
+TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
+TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(float, avgFactor);
+END_TILING_DATA_DEF;
+
 // ============== Register TilingData ==============
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantTilingData);
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_1000, RmsNormDynamicMxQuantFullLoadTilingData);
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_20000, RmsNormDynamicMxQuantRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_30000, RmsNormDynamicMxQuantRecomputeTilingData);
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantRecomputeTilingData);
 
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {

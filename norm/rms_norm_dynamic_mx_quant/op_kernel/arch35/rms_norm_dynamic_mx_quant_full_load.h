@@ -205,16 +205,6 @@ public:
         LocalTensor<float> xReduceOutTmpLocal = xReduceOutBuffer_.Get<float>();
         ComputeSquareReduceSum(xLocal, xReduceTmpLocal, xReduceOutTmpLocal, curM);
         ComputeRstd(xReduceOutTmpLocal, rstdLocal, curM, tilingData_->epsilon, tilingData_->avgFactor);
-        rstdOutQueue_.EnQue(rstdLocal);
-        rstdLocal = rstdOutQueue_.DeQue<float>();
-        if (tilingData_->hasOutputRstd) {
-            DataCopyExtParams copyOutParamsRstd;
-            copyOutParamsRstd.blockCount = 1;
-            copyOutParamsRstd.blockLen = curM * sizeof(float);
-            copyOutParamsRstd.srcStride = 0;
-            copyOutParamsRstd.dstStride = 0;
-            DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
-        }
 
         LocalTensor<T_X> yLocal = normOutBuffer_.Get<T_X>();
         if (tilingData_->needPadN) {
@@ -245,6 +235,16 @@ public:
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
 #endif
         xInQueue_.FreeTensor(xLocal);
+        rstdOutQueue_.EnQue(rstdLocal);
+        rstdLocal = rstdOutQueue_.DeQue<float>();
+        if (tilingData_->hasOutputRstd) {
+            DataCopyExtParams copyOutParamsRstd;
+            copyOutParamsRstd.blockCount = 1;
+            copyOutParamsRstd.blockLen = curM * sizeof(float);
+            copyOutParamsRstd.srcStride = 0;
+            copyOutParamsRstd.dstStride = 0;
+            DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
+        }
         rstdOutQueue_.FreeTensor(rstdLocal);
     }
 
