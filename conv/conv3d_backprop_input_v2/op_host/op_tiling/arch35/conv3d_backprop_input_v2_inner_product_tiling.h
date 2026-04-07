@@ -59,6 +59,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     // 7、保存Tiling数据
 
+     void Reset();
     ge::graphStatus GetPublicShapeAttrsInfo();
     void EqualL1MatchStepMNKCore(
         L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t curHiWiSize,

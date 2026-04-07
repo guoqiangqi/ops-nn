@@ -666,6 +666,14 @@ uint64_t Conv3DDXV2InnerProductTiling::GetTilingKey() const
     return tilingKey;
 }
 
+void Conv3DDXV2InnerProductTiling::Reset()
+{
+    OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                                 1, context_->GetRawTilingData()->GetCapacity()) != EOK,
+                        CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
+    opName_ = nullptr;
+}
+
 bool Conv3DDXV2InnerProductTiling::IsHkWkAligned(const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     bool isAL1Aligned = (l1Params.stepKa * l0Params.baseK) % tilingRunInfo_.lenHkWkC0 == 0U;
