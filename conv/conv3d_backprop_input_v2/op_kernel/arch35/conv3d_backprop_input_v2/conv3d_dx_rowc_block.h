@@ -229,6 +229,11 @@ protected:
         } else {
             if constexpr (b1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
+                // todo 开启splitK 传入coutSegment
+                if (this->tiling_->enableSplitK) {
+                    this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->kSegment) * this->tiling_->hk * this->tiling_->wk;
+                    printf("lrh this->singleShapeK_:%d", this->singleShapeK_);
+                }
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {

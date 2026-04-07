@@ -47,7 +47,7 @@ bool Conv3DDXV2InnerProductSplitKTiling::IsCapable()
     }
 
     // K轴大小: Cout * H * W * k0，当K轴大于65536时启用SplitK切分策略
-    uint64_t kValue = static_cast<uint64_t>(runInfo_.dedy_cout1_g) *
+    uint64_t kValue = static_cast<uint64_t>(runInfo_.dedy_cout_g) *
                       runInfo_.kernel_h * runInfo_.kernel_w * blockSize_;
 
     return kValue > MAX_K_VALUE_SPLIT_K;
@@ -70,6 +70,9 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
     // kSegment: 每个段的 Cout 数量
     tilingRunInfo_.kSegment = static_cast<uint64_t>(coutThreshold);
 
+    // kSegmentTail：循环尾块
+    tilingRunInfo_.kSegmentTail = runInfo_.dedy_cout_g - (coutSegmentCount - 1) * tilingRunInfo_.kSegment;
+
     // kValueSegment: 每次循环计算的 K 大小 = kSegment * HkWkK0
     tilingRunInfo_.kValueSegment = tilingRunInfo_.kSegment * hkWkK0;
 
@@ -78,9 +81,9 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
     splitKMode_ = (coutSegmentCount > 1) ? 1 : 0;
     tilingRunInfo_.enableSplitK = splitKMode_;
 
-    OP_LOGD(opName_, "Enable inner product split K tiling: kValue=%lu, kSegment=%lu, kValueSegment=%lu, "
+    OP_LOGD(opName_, "Enable inner product split K tiling: kValue=%lu, kSegment=%lu, kValueSegment=%lu, kSegmentTail=%lu,"
             "splitKMode_=%u, hkWkK0=%lu, coutThreshold=%u, coutSegmentCount=%u, dedy_cout_g=%d",
-            tilingRunInfo_.kValue, tilingRunInfo_.kSegment, tilingRunInfo_.kValueSegment, splitKMode_,
+            tilingRunInfo_.kValue, tilingRunInfo_.kSegment, tilingRunInfo_.kValueSegment, tilingRunInfo_.kSegmentTail, splitKMode_,
             hkWkK0, coutThreshold, coutSegmentCount, runInfo_.dedy_cout_g);
 }
 
@@ -189,30 +192,31 @@ void Conv3DDXV2InnerProductSplitKTiling::AdjustBaseMNK(
     // kValueSegment = kSegment * HkWkK0，是每次循环计算的 K 大小
     // 必须使用 uint64_t，避免截断风险
     uint64_t kValueSegment = tilingRunInfo_.kValueSegment;
+    uint32_t hkWkK0 = static_cast<uint32_t>(runInfo_.kernel_h) * runInfo_.kernel_w * blockSize_;
     OP_LOGD(opName_, "Split K AdjustBaseMNK: before baseM=%u, baseN=%u, baseK=%u, "
             "kValueSegment=%lu, kSegment=%lu, k0=%u",
-            l0Params.baseM, l0Params.baseN, l0Params.baseK, 
+            l0Params.baseM, l0Params.baseN, l0Params.baseK,
             kValueSegment, tilingRunInfo_.kSegment, tilingRunInfo_.k0);
-    
+
     if (l0Params.baseK > kValueSegment) {
-        // 从当前baseK往下找，找到第一个 <= kValueSegment 且 >= k0 的值
-        // k0 = blockSize = 16，是baseK的最小单位
-        while (l0Params.baseK > kValueSegment && l0Params.baseK > tilingRunInfo_.k0) {
-            l0Params.baseK -= tilingRunInfo_.k0;
-        }
-
-        // 重新检查L0约束，确保baseM/baseN仍然合法
-        uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
-        uint32_t maxL0ABaseM = l0abMaxNum / std::max(l0Params.baseN, tilingRunInfo_.m0);
-        uint32_t maxL0ABaseN = l0abMaxNum / std::max(l0Params.baseM, tilingRunInfo_.m0);
-
-        l0Params.baseM = std::min(l0Params.baseM, maxL0ABaseM);
-        l0Params.baseN = std::min(l0Params.baseN, maxL0ABaseN);
+        // kValueSegment是k0对齐的
+        l0Params.baseK = kValueSegment;
+    } else if (l0Params.baseK > hkWkK0 && l0Params.baseK % hkWkK0 != 0) {
+        // todo 临时使用 对于只切Cout需要baseK是hkWkK0的倍数，直接对齐到最近的大小
+        l0Params.baseK = Ops::Base::CeilAlign(l0Params.baseK, hkWkK0);
     }
+
+    // 重新检查L0约束，确保baseM/baseN仍然合法
+    uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
+    uint32_t maxL0ABaseM = l0abMaxNum / std::max(l0Params.baseN, tilingRunInfo_.m0);
+    uint32_t maxL0ABaseN = l0abMaxNum / std::max(l0Params.baseM, tilingRunInfo_.m0);
+
+    l0Params.baseM = std::min(l0Params.baseM, maxL0ABaseM);
+    l0Params.baseN = std::min(l0Params.baseN, maxL0ABaseN);
 
     // 确保baseK不小于k0（最小单位）
     l0Params.baseK = std::max(l0Params.baseK, tilingRunInfo_.k0);
-    
+
     OP_LOGD(opName_, "Split K AdjustBaseMNK: after baseM=%u, baseN=%u, baseK=%u",
             l0Params.baseM, l0Params.baseN, l0Params.baseK);
 }
