@@ -134,13 +134,6 @@ public:
     using MakeLayoutB =
         AscendC::Std::conditional_t<transB, AscendC::Te::DNLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>;
 
-    // no need to have tensortrait
-    // AscendC::GlobalTensor<AType> aGlobal_;
-    // AscendC::GlobalTensor<BType> bGlobal_;
-    // AscendC::GlobalTensor<CType> cGlobal_;
-    // AscendC::GlobalTensor<BiasType> biasGlobal_;
-    // AscendC::GlobalTensor<float> workspaceGlobal_;
-
     __gm__ AType* aGmAddr_;
     __gm__ BType* bGmAddr_;
     __gm__ CType* cGmAddr_;
@@ -218,7 +211,6 @@ public:
         int64_t nTileNum = Get<MNK_N>(bs.GetMNKTileNum());
         int64_t skKTileNum = Get<MNK_K>(bs.GetMNKTileNum()); // it only used in sk
         int64_t tileNum = bs.GetTotalTileNum();
-
         if ASCEND_IS_AIC {
             // Instantiate mmadOp
             BlockMmadOp blockMmadOp;
@@ -253,6 +245,7 @@ public:
                 }
                 auto singleCoreShape = bs.GetSingleCoreShape(tmpTileIdx);
                 auto singleCoreCoord = bs.GetSingleCoreCoord(tmpTileIdx);
+                int64_t kSingleCore = bs.GetCurKSingleCore(tmpTileIdx);
                 int64_t offsetWorkspace =
                     (((tmpTileIdx % usedCoreNum_) / skKTileNum) * skKTileNum + Get<MNK_K>(singleCoreCoord)) *
                     BLOCK_BASE_M * BLOCK_BASE_N;
@@ -260,30 +253,40 @@ public:
                 auto layoutB = MakeLayoutB{}(params.problemShape.k, params.problemShape.n);
                 auto layoutC = AscendC::Te::MakeNDLayout<CType>(params.problemShape.m, params.problemShape.n);
                 auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, params.problemShape.n);
-                auto layoutWorkspace = AscendC::Te::MakeNDLayout<float>(params.problemShape.m, params.problemShape.n);
+                auto workspaceStrideColumn0 =
+                    BlockMmadBuilder::BlockMatmulPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2 ?
+                        Cmct::Gemm::Align(Get<MNK_N>(tileL0), 32) :
+                        Get<MNK_N>(tileL0);
+                auto layoutWorkspace = AscendC::Te::MakeLayout(
+                    AscendC::Te::MakeShape(
+                        AscendC::Te::MakeShape(Std::Int<1>{}, Get<MNK_M>(tileL0)),
+                        AscendC::Te::MakeShape(Std::Int<1>{}, Get<MNK_N>(tileL0))),
+                    AscendC::Te::MakeStride(
+                        AscendC::Te::MakeStride(Std::Int<0>{}, workspaceStrideColumn0),
+                        AscendC::Te::MakeStride(Std::Int<0>{}, Std::Int<1>{})));
                 auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(aGmAddr_), layoutA);
                 auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(bGmAddr_), layoutB);
                 auto gmC = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(cGmAddr_), layoutC);
                 auto gmBias = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(biasGmAddr_), layoutBias);
-                auto gmWorkSpace =
-                    AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(workspaceGmAddr_), layoutWorkspace);
+                auto gmWorkSpace = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeGMmemPtr(workspaceGmAddr_ + offsetWorkspace), layoutWorkspace);
                 auto gmBlockA =
-                    gmA(AscendC::Te::MakeCoord(Get<MNK_M>(singleCoreCoord), Get<MNK_K>(singleCoreCoord)),
+                    gmA(AscendC::Te::MakeCoord(
+                            Get<MNK_M>(singleCoreCoord) * mL1,
+                            Get<MNK_K>(singleCoreCoord) * kSingleCore), // 取元素的坐标，不是tile块地址
                         AscendC::Te::MakeShape(Get<MNK_M>(singleCoreShape), Get<MNK_K>(singleCoreShape)));
                 auto gmBlockB =
-                    gmB(AscendC::Te::MakeCoord(Get<MNK_K>(singleCoreCoord), Get<MNK_N>(singleCoreCoord)),
+                    gmB(AscendC::Te::MakeCoord(
+                            Get<MNK_K>(singleCoreCoord) * kSingleCore, Get<MNK_N>(singleCoreCoord) * nL1),
                         AscendC::Te::MakeShape(Get<MNK_K>(singleCoreShape), Get<MNK_N>(singleCoreShape)));
                 auto gmBlockC =
-                    gmC(AscendC::Te::MakeCoord(Get<MNK_M>(singleCoreCoord), Get<MNK_N>(singleCoreCoord)),
+                    gmC(AscendC::Te::MakeCoord(Get<MNK_M>(singleCoreCoord) * mL1, Get<MNK_N>(singleCoreCoord) * nL1),
                         AscendC::Te::MakeShape(Get<MNK_M>(singleCoreShape), Get<MNK_N>(singleCoreShape)));
                 auto gmBlockBias = gmBias(
-                    AscendC::Te::MakeCoord(0L, Get<MNK_N>(singleCoreCoord)),
-                    AscendC::Te::MakeShape(1L, Get<MNK_N>(singleCoreShape)));
-                auto gmBlockWorkspace = gmWorkSpace(
-                    AscendC::Te::MakeCoord(((tmpTileIdx % usedCoreNum_) / skKTileNum) * skKTileNum, Get<MNK_K>(singleCoreCoord)),
-                    AscendC::Te::MakeShape(BLOCK_BASE_M, BLOCK_BASE_N));
+                    AscendC::Te::MakeCoord(0L, Get<MNK_N>(singleCoreCoord) * nL1),
+                    AscendC::Te::MakeShape(1L, Get<MNK_N>(singleCoreCoord) * nL1));
                 blockMmadOp(
-                    gmBlockC, gmBlockA, gmBlockB, gmBlockBias, gmBlockWorkspace, singleCoreShape,
+                    gmBlockC, gmBlockA, gmBlockB, gmBlockBias, gmWorkSpace, singleCoreShape,
                     Get<MNK_K>(singleCoreCoord), bs.CheckIsSkScene(tmpTileIdx),
                     BlockMmadBuilder::formatB == CubeFormat::NZ);
                 if (tmpTileIdx + usedCoreNum_ >= tileNum) {

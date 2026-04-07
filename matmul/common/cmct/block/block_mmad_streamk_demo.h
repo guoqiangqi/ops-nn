@@ -24,6 +24,13 @@
 namespace Cmct {
 namespace Gemm {
 namespace Block {
+
+constexpr AscendC::Te::MmadTrait MMAD_TRAIT{0, false, false, true, AscendC::Te::MmadType::NORMAL};
+struct MmadMmTraitConfig {
+    using TraitType = AscendC::Te::MmadTrait;
+    static constexpr const TraitType value = MMAD_TRAIT;
+};
+
 template <
     class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class BType_, class CType_,
     class BiasType_, class TileCopy_>
@@ -205,7 +212,7 @@ public:
                     tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curML1, curK0));
                 AscendC::Te::Copy(CopyL12L0, tensorAL0, tensorBlockAL1);
                 // CopyInA2(l0aLocal_[l0Offset], l1Local_[offsetAl1], curML1, curKL1, curK0);
-                offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
+                // offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
                 if (iter1 == 0) {
                     AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId + L1_EVENT_ID_OFFSET);
                 }
@@ -239,7 +246,7 @@ public:
                 mmadParams.cmatrixSource = false;
                 AscendC::Te::Mad(
                     AscendC::Te::MmadAtom<
-                        AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, AscendC::Te::MmadTraitDefault>>{},
+                        AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
                     tensorL0C, tensorAL0, tensorBL0, mmadParams);
                 //}
 
@@ -249,9 +256,9 @@ public:
             if (iter0 + 1 == curKL1Iter) {
                 auto CopyL0C2GM = AscendC::Te::MakeCopy(AscendC::Te::CopyL0C2GM{});
                 if (checkIsSkScene) {
-                    AscendC::Te::Copy(CopyL0C2GM, gmWorkspace, tensorL0C);
+                    AscendC::Te::Copy(CopyL0C2GM, gmWorkspace, tensorL0C, AscendC::Te::FixpipeParams(FINAL_ACCUMULATION));
                 } else {
-                    AscendC::Te::Copy(CopyL0C2GM, gmC, tensorL0C);
+                    AscendC::Te::Copy(CopyL0C2GM, gmC, tensorL0C, AscendC::Te::FixpipeParams(FINAL_ACCUMULATION));
                 }
                 // CopyOut(cGlobal, workspaceGlobal, c1Local_, curML1, curNL1, checkIsSkScene); // Copy out to GM
             }
