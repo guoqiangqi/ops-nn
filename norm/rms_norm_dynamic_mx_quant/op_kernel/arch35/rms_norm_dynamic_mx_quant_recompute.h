@@ -152,8 +152,8 @@ public:
 
             // --- 第三、四步：N轴分块，重新搬入 x，计算 norm + MX quant 输出 ---
             for (int64_t nIdx = 0; nIdx < tilingData_->nUbLoops; ++nIdx) {
-                int64_t curN = (nIdx == tilingData_->nUbLoops - 1) ? (tilingData_->numN - (tilingData_->nUbLoops - 1) * tilingData_->baseN) :
-                                                         tilingData_->baseN;
+                bool isLastN = nIdx == tilingData_->nUbLoops - 1;
+                int64_t curN = isLastN ? tilingData_->foldTail : tilingData_->baseN;
                 int64_t nOffset = nIdx * tilingData_->baseN;
 
                 // 分块拷贝 gamma / beta
@@ -166,10 +166,14 @@ public:
 
                 // M轴逐行处理
                 for (int64_t rowIdx = 0; rowIdx < curM; ++rowIdx) {
-                    int64_t rowGmOffset =
+                    int64_t yOutOffset =
                         batchIdx * tilingData_->baseM * tilingData_->numN + rowIdx * tilingData_->numN + nOffset;
+                    int64_t scaleOutOffset =
+                        (batchIdx * tilingData_->baseM + rowIdx) * tilingData_->nMxblockNumAlignedTwo +
+                        nOffset / tilingData_->mxBlockSize;
+
                     ComputeNormAndQuantOneRow(
-                        rstdLocal, rowGmOffset, rowIdx, batchIdx, nIdx, gammaLocal, betaLocal, curN, nOffset);
+                        rstdLocal, yOutOffset, rowIdx, isLastN, gammaLocal, betaLocal, curN, scaleOutOffset);
                 }
 
                 gammaInQueue_.FreeTensor(gammaLocal);
@@ -548,8 +552,8 @@ private:
     //   nOffset: 当前N分块在N轴的起始偏移（元素数）
     // ============================================================
     __aicore__ inline void ComputeNormAndQuantOneRow(
-        LocalTensor<float>& rstdLocal, int64_t rowGmOffset, int64_t rowIdx, int64_t batchIdx, int64_t nIdx,
-        LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, int64_t curN, int64_t nOffset)
+        LocalTensor<float>& rstdLocal, int64_t xOffset, int64_t rowIdx, bool isLastN, LocalTensor<T_GAMMA>& gammaLocal,
+        LocalTensor<T_GAMMA>& betaLocal, int64_t curN, int64_t scaleOutOffset)
     {
         // 搬入 x（当前N分块，curN个元素）
         DataCopyPadParams padParams{false, 0, 0, 0};
@@ -560,12 +564,11 @@ private:
         xCopy.dstStride = 0;
 
         LocalTensor<T_X> xLocal = xInQueue_.AllocTensor<T_X>();
-        DataCopyPad(xLocal, xGm_[rowGmOffset], xCopy, padParams);
+        DataCopyPad(xLocal, xGm_[xOffset], xCopy, padParams);
         xInQueue_.EnQue<T_X>(xLocal);
         xLocal = xInQueue_.DeQue<T_X>();
 
         // 判断当前分块是否需要pad（仅最后一个N分块且needPadN时）
-        bool isLastN = (nIdx == tilingData_->nUbLoops - 1);
 
         // 计算 norm：y = x * rstd * gamma [+ beta]，结果放入 normOutBuffer_
         LocalTensor<T_X> normOutLocal = normOutBuffer_.Get<T_X>();
@@ -595,27 +598,18 @@ private:
 
         xInQueue_.FreeTensor(xLocal);
 
-        // 计算输出地址偏移
-        // xOffset用于y输出：行偏移 + N分块偏移（以元素数为单位，从xGm_基址算起）
-        int64_t xOffset =  rowGmOffset;
-
-        // MX quant 输出
-        // scaleOutOffset：当前行的scale输出起始位置（nIdx==0时才计算，整行scale连续输出）
-        int64_t scaleOutOffset =
-             (batchIdx * tilingData_->baseM + rowIdx) * tilingData_->nMxblockNumAlignedTwo;
-
 #if (__NPU_ARCH__ == 3510)
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
         if (tilingData_->roundMode == MODE_RINT) {
             ComputeMxQuantAndOutput<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                normOutLocal, 1, xOffset, scaleOutOffset, nIdx, static_cast<int64_t>(curN));
+                normOutLocal, 1, xOffset, scaleOutOffset, static_cast<int64_t>(curN), isLastN);
         } else if (tilingData_->roundMode == MODE_ROUND) {
             ComputeMxQuantAndOutput<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                normOutLocal, 1, xOffset, scaleOutOffset, nIdx, static_cast<int64_t>(curN));
+                normOutLocal, 1, xOffset, scaleOutOffset, static_cast<int64_t>(curN), isLastN);
         } else if (tilingData_->roundMode == MODE_FLOOR) {
             ComputeMxQuantAndOutput<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                normOutLocal, 1, xOffset, scaleOutOffset, nIdx, static_cast<int64_t>(curN));
+                normOutLocal, 1, xOffset, scaleOutOffset, static_cast<int64_t>(curN), isLastN);
         }
 #if (__NPU_ARCH__ == 3510)
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
@@ -747,27 +741,30 @@ private:
     // ============================================================
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void ComputeMxQuantAndOutput(
-        LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, int64_t scaleOutOffset, int64_t nIdx, int64_t curN)
+        LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, int64_t scaleOutOffset, int64_t curN, bool isLastN)
     {
         LocalTensor<uint16_t> scaleOutLocal = scaleOutQueue_.AllocTensor<uint16_t>();
         LocalTensor<int8_t> yOutLocal = yOutQueue_.AllocTensor<int8_t>();
+  
 
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
-            ComputeFp4Mxquant<toBf16RoundMode, roundMode>(yLocal, curM, xOffset, scaleOutLocal, yOutLocal, curN);
+            ComputeFp4Mxquant<toBf16RoundMode, roundMode>(
+                yLocal, curM, xOffset, scaleOutLocal, yOutLocal, curN, isLastN);
         } else {
-            ComputeFp8Mxquant<toBf16RoundMode, roundMode>(yLocal, curM, xOffset, scaleOutLocal, yOutLocal, curN);
+            ComputeFp8Mxquant<toBf16RoundMode, roundMode>(
+                yLocal, curM, xOffset, scaleOutLocal, yOutLocal, curN, isLastN);
         }
 
         yOutQueue_.EnQue(yOutLocal);
         scaleOutQueue_.EnQue(scaleOutLocal);
 
-        CopyOutScaleAndY(xOffset, scaleOutOffset, curM, nIdx, curN);
+        CopyOutScaleAndY(xOffset, scaleOutOffset, curM, curN, isLastN);
     }
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void ComputeFp4Mxquant(
         LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, LocalTensor<uint16_t>& scaleOutLocal,
-        LocalTensor<int8_t>& yOutLocal, int64_t curN)
+        LocalTensor<int8_t>& yOutLocal, int64_t curN, bool isLastN)
     {
         // 当前N分块的mxblock数（向上取整）
         int64_t curNMxblockNum = ops::CeilDiv(curN, static_cast<int64_t>(tilingData_->mxBlockSize));
@@ -792,17 +789,14 @@ private:
         ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
         ComputeScaleOCP<T_X, T_Y>(maxExpAddr, padScaleAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
 
-        if (tilingData_->needPadScale) {
+        if (tilingData_->needPadScale && isLastN) {
             auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padScaleLocal.GetPhyAddr());
             auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(scaleOutLocal.GetPhyAddr());
             PadScaleData(dstLocal, tmpLocal, static_cast<uint32_t>(curM), static_cast<uint32_t>(curNMxblockNum));
-            PipeBarrier<PIPE_V>();
         }
 
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yOutLocal.GetPhyAddr());
 
-        // 最后一个N分块且needPadN时才做DeletePadData
-        bool isLastN = (curN < tilingData_->baseN);
         if (tilingData_->needPadN && isLastN) {
             LocalTensor<int8_t> outBufLocal = yOutTmpBuffer_.Get<int8_t>();
             auto outBufAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufLocal.GetPhyAddr());
@@ -830,7 +824,7 @@ private:
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void ComputeFp8Mxquant(
         LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, LocalTensor<uint16_t>& scaleOutLocal,
-        LocalTensor<int8_t>& yOutLocal, int64_t curN)
+        LocalTensor<int8_t>& yOutLocal, int64_t curN, bool isLastN)
     {
         // 当前N分块的mxblock数（向上取整）
         int64_t curNMxblockNum = ops::CeilDiv(curN, static_cast<int64_t>(tilingData_->mxBlockSize));
@@ -860,17 +854,14 @@ private:
             ComputeScalecuBLAS<T_X, T_Y>(maxExpAddr, padScaleAddr, halfScaleAddr, totalScaleInUB, loopNumScale4NV);
         }
 
-        if (tilingData_->needPadScale) {
+        if (tilingData_->needPadScale && isLastN) {
             auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padScaleLocal.GetPhyAddr());
             auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(scaleOutLocal.GetPhyAddr());
             PadScaleData(dstLocal, tmpLocal, static_cast<uint32_t>(curM), static_cast<uint32_t>(curNMxblockNum));
-            PipeBarrier<PIPE_V>();
         }
 
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yOutLocal.GetPhyAddr());
 
-        // 最后一个N分块且needPadN时才做DeletePadData
-        bool isLastN = (curN < tilingData_->baseN);
         if (tilingData_->needPadN && isLastN) {
             LocalTensor<int8_t> outBufLocal = yOutTmpBuffer_.Get<int8_t>();
             auto outBufAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufLocal.GetPhyAddr());
@@ -891,16 +882,15 @@ private:
     //   curN: 当前N分块元素数
     // ============================================================
     __aicore__ inline void CopyOutScaleAndY(
-        int64_t xOffset, int64_t scaleOutOffset, int64_t curM, int64_t nIdx, int64_t curN)
+        int64_t xOffset, int64_t scaleOutOffset, int64_t curM, int64_t curN, bool isLastN)
     {
         // y 输出：当前行、当前N分块
         LocalTensor<uint8_t> outLocal = yOutQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutY = {0, 0, 0, 0, 0};
         copyOutY.blockCount = 1;
-        copyOutY.blockLen = static_cast<uint32_t>(curM * curN);
-        // yOffset：从yGm_基址算起，xOffset已包含行偏移和N分块偏移（xOffset = xGmBlockOffset_ +
-        // rowGmOffset，rowGmOffset含nOffset）
-        int64_t yOffset = xOffset ;
+       copyOutY.blockLen = static_cast<uint32_t>(curM * curN);
+        int64_t yOffset = xOffset;
+
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             yOffset /= NUM_TWO;
             copyOutY.blockLen /= static_cast<uint32_t>(NUM_TWO);
@@ -908,20 +898,15 @@ private:
         DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[yOffset], outLocal, copyOutY);
         yOutQueue_.FreeTensor(outLocal);
 
-        // scale 输出：当前N分块对应的mxblock数
-        int64_t baseMxblockNum = ops::CeilDiv(tilingData_->baseN, static_cast<int64_t>(tilingData_->mxBlockSize));
         int64_t curNMxblockNum = ops::CeilDiv(curN, static_cast<int64_t>(tilingData_->mxBlockSize));
         // 最后一个N分块且需要scale pad时，写回长度包含对齐补位（pad0已在UB PadScaleData中完成）
-        bool isLastNScale = (curN < tilingData_->baseN);
-        int64_t copyScaleNum = (tilingData_->needPadScale && isLastNScale && (curNMxblockNum % DIGIT_TWO != 0)) ?
-                                   (curNMxblockNum + 1) :
-                                   curNMxblockNum;
+        int64_t copyScaleNum = (tilingData_->needPadScale && isLastN) ? (curNMxblockNum + 1) : curNMxblockNum;
         LocalTensor<uint8_t> scaleLocal = scaleOutQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutScale = {0, 0, 0, 0, 0};
         copyOutScale.blockCount = 1;
         copyOutScale.blockLen = static_cast<uint32_t>(curM * copyScaleNum);
-        int64_t scaleGmOff = scaleOutOffset + nIdx * baseMxblockNum;
-        DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[scaleGmOff], scaleLocal, copyOutScale);
+
+        DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[scaleOutOffset], scaleLocal, copyOutScale);
         scaleOutQueue_.FreeTensor(scaleLocal);
     }
 

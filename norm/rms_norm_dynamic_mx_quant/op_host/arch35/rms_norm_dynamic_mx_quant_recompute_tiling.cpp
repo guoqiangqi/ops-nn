@@ -172,9 +172,8 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     tilingData_.set_foldTail(foldTail);
     tilingData_.set_resultCacheId(resultCacheId);
     tilingData_.set_mxBlockSize(mxBlockSize);
-    tilingData_.set_nMxblockAligned(nMxblockAligned);
+
     tilingData_.set_nMxblockNumAlignedTwo(nMxblockNumAlignedTwo);
-    tilingData_.set_nMxblockNum(nMxblockNum);
     tilingData_.set_needPadN(needPadN);
     tilingData_.set_needPadScale(needPadScale);
     tilingData_.set_scaleAlg(scaleAlg_);
@@ -190,8 +189,8 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
         "mPerCore: %ld, mLastCore: %ld,  nUbLoops: %ld, "
         "binAddQuotient: %ld, powerSplit: %ld, mainFoldCount: %ld, foldTail: %ld, "
         "needPadN: %ld, needPadScale: %ld",
-        usedCoreNum_, numM_, numN_, baseM_, baseN_, mPerCore, mLastCore,  nUbLoops, binAddQuotient,
-        powerSplit, mainFoldCount, foldTail, needPadN, needPadScale);
+        usedCoreNum_, numM_, numN_, baseM_, baseN_, mPerCore, mLastCore, nUbLoops, binAddQuotient, powerSplit,
+        mainFoldCount, foldTail, needPadN, needPadScale);
 
     return ge::GRAPH_SUCCESS;
 }
