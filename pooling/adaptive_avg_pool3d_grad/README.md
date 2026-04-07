@@ -1,10 +1,10 @@
 # AdaptiveAvgPool3dGrad
 
-##  产品支持情况
+## 产品支持情况
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Ascend 950PR/Ascend 950DT|×|
+|Ascend 950PR/Ascend 950DT|√|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
 |Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
@@ -14,7 +14,6 @@
 ## 功能说明
 
 - 算子功能：AdaptiveAvgPool3d的反向计算。
-
 
 ## 参数说明
 
@@ -56,7 +55,6 @@
       <td>ND</td>
     </tr>
   </tbody></table>
-
 
 ## 约束说明
 

@@ -94,7 +94,7 @@ __aicore__ inline void CopyPadNd2Nz(const GlobalTensor<T>& dstGlobal, const Glob
                 {static_cast<uint16_t>(baseH), 1, 1, nRowBlock});
         }
     }
-
+    
     SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
     WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
 
@@ -227,7 +227,7 @@ __aicore__ inline void MatrixtoNZ(uint64_t oriN, uint64_t oriD, uint64_t nValue,
 
 template <class T>
 __aicore__ inline void MatrixAtoNZV2(GM_ADDR workspace, GM_ADDR src, const TCubeTiling &cfg, bool isTransposeA,
-    TBuf<TPosition::VECCALC>& tmpBuf, uint32_t baseAN, uint32_t baseAD, uint32_t batch = 1) {
+    TBuf<TPosition::VECCALC>& tmpBuf, uint32_t baseAN, uint32_t baseAD, uint32_t batch = 1, uint32_t originalBatch = 1) {
     uint64_t c0Size = 16;
     GetSizeC0<T>(c0Size);
     uint32_t usedCoreNum = cfg.usedCoreNum * GetTaskRation();  // 使用最大的核数
@@ -255,7 +255,7 @@ __aicore__ inline void MatrixAtoNZV2(GM_ADDR workspace, GM_ADDR src, const TCube
             (oriD * sizeof(T) <= 512 && oriD % 4 == 0))) { // 32 is blocksize, 512 is cacheline
             Nd2nzVnchwMM(tempDstGlobal, tempSrcGlobal, oriN, oriD, batch, tmpBuf, usedCoreNum);
         } else {
-            if (nValue * dValue * sizeof(T) * 2 > 192 * 1024){  // nd2nz cannot exceed the size of UB
+            if (originalBatch > 1 && nValue * dValue * sizeof(T) * 2 > 192 * 1024){  // nd2nz cannot exceed the size of UB
                 Nd2nzVnchwBMM(tempDstGlobal, tempSrcGlobal, oriN, oriD, batch, tmpBuf, usedCoreNum);
             } else {
                 MatrixtoNZ(oriN, oriD, nValue, dValue, baseAN, baseAD, usedCoreNum, tempSrcGlobal, tempDstGlobal, tmpBuf);
@@ -269,7 +269,7 @@ __aicore__ inline void MatrixAtoNZV2(GM_ADDR workspace, GM_ADDR src, const TCube
 
 template <class T>
 __aicore__ inline void MatrixBtoNZV2(GM_ADDR workspace, GM_ADDR src, const TCubeTiling &cfg, bool isTransposeB,
-    TBuf<TPosition::VECCALC> &tmpBuf, uint32_t baseBN, uint32_t baseBD, uint32_t batch = 1) {
+    TBuf<TPosition::VECCALC> &tmpBuf, uint32_t baseBN, uint32_t baseBD, uint32_t batch = 1, uint32_t originalBatch = 1) {
     uint64_t c0Size = 16;
     GetSizeC0<T>(c0Size);
     uint32_t usedCoreNum = cfg.usedCoreNum * GetTaskRation();  // 使用最大的核数
@@ -295,7 +295,7 @@ __aicore__ inline void MatrixBtoNZV2(GM_ADDR workspace, GM_ADDR src, const TCube
             (oriD * sizeof(T) <= 512 && oriD % 4 == 0))) { // 32 is blocksize, 512 is cacheline
             Nd2nzVnchwMM(tempDstGlobal1, tempSrcGlobal1, oriN, oriD, batch, tmpBuf, usedCoreNum);
         } else {
-            if (nValue * dValue * sizeof(T) * 2 > 192 * 1024){  // nd2nz cannot exceed the size of UB
+            if (originalBatch > 1 && nValue * dValue * sizeof(T) * 2 > 192 * 1024){  // nd2nz cannot exceed the size of UB
                 Nd2nzVnchwBMM(tempDstGlobal1, tempSrcGlobal1, oriN, oriD, batch, tmpBuf, usedCoreNum);
             } else {
                 MatrixtoNZ(oriN, oriD, nValue, dValue, baseBN, baseBD, usedCoreNum, tempSrcGlobal1, tempDstGlobal1, tmpBuf);

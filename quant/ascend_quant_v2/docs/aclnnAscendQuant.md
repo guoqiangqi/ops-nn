@@ -183,8 +183,7 @@ aclnnStatus aclnnAscendQuant(
     - 出参`y`数据类型仅支持INT8，数据格式不支持NZ。
     - 入参`dstType`仅支持取值2，表示INT8。
 
-
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -211,13 +210,14 @@ aclnnStatus aclnnAscendQuant(
     <tr>
       <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="7">161002</td>
-      <td>x、scale、offset、y的数据类型或数据格式不在支持的范围之内。</td>
+      <td>x、scale、offset、y的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x、scale、offset、y的shape不满足限制条件。</td>
     </tr>
     <tr>
-      <td>roundMode不在有效取值范围。</tr>
+      <td>roundMode不在有效取值范围。</td>
+    </tr>
     <tr>
       <td>dstType不在有效取值范围。</td>
     </tr>
@@ -268,7 +268,7 @@ aclnnStatus aclnnAscendQuant(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
