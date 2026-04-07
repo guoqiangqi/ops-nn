@@ -371,9 +371,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     dAxisIndex_ = tempTail / (hOutputOuter_ * wOutputOuter_); 
     dOutputActual_ = dAxisIndex_ == (dOutputOuter_ - 1) ? dOutputTail_ : dOutputInner_; 
     int64_t tempTail2 = tempTail % (hOutputOuter_ * wOutputOuter_);  
-    hAxisIndex_ = tempTail2 / wOutputOuter_;  
+    hAxisIndex_ = tempTail2 / wOutputOuter_;  //反向h
     hOutputActual_ = hAxisIndex_ == (hOutputOuter_ - 1) ? hOutputTail_ : hOutputInner_;
-    wAxisIndex_ = tempTail2 % wOutputOuter_;
+    wAxisIndex_ = tempTail2 % wOutputOuter_; //反向w
     wOutputActual_ = wAxisIndex_ == (wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
 
     wOutputAligned_ =
