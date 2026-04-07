@@ -536,13 +536,13 @@ static __aicore__ inline void Compute(Intf *self)
         return;
     }
 
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-    // output_padding_d 位置无需 Mmad，由 GetTensorC 负责写 bias，此处跳过矩阵计算
-    if (self->ctx.isOutputPaddingD_) {
-        FreeFullLoadL1Tensor<Intf>(self);
-        return;
-    }
-#endif
+// #if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+//     // output_padding_d 位置无需 Mmad，由 GetTensorC 负责写 bias，此处跳过矩阵计算
+//     if (self->ctx.isOutputPaddingD_) {
+//         FreeFullLoadL1Tensor<Intf>(self);
+//         return;
+//     }
+// #endif
 
     LocalTensor<typename Intf::SrcAT> l0a;
     LocalTensor<typename Intf::SrcBT> l0b;
@@ -1051,15 +1051,15 @@ struct GetTensorC {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-        if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (self->ctx.isOutputPaddingD_ && self->ctx.tiling_->isBiasFullLoad) {
-                Convolution3DBackpropFunc::WriteBiasForOutputPaddingD<Intf>(self, output);
-                self->ctx.isOutputPaddingD_ = false;
-                return;
-            }
-        }
-#endif
+// #if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+//         if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+//             if (self->ctx.isOutputPaddingD_ && self->ctx.tiling_->isBiasFullLoad) {
+//                 Convolution3DBackpropFunc::WriteBiasForOutputPaddingD<Intf>(self, output);
+//                 self->ctx.isOutputPaddingD_ = false;
+//                 return;
+//             }
+//         }
+// #endif
         LoadL0c2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
     }
 };
