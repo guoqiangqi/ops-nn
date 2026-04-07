@@ -19,6 +19,8 @@ using namespace AscendC;
 using AscendC::HardEvent;
 
 namespace {
+  static constexpr uint32_t BLOCK_NUM = 16;
+  static constexpr uint32_t DATA_BYTE = 2;
   static constexpr uint32_t BLOCK_SIZE = 32;
   static constexpr uint32_t BUFFER_NUM = 1;
   static constexpr uint32_t TAIL_BUFFER_SIZE = 32;

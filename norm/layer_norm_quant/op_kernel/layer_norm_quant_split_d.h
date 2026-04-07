@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,21 +9,18 @@
  */
 
 /*!
- * \file layer_norm_quant.h
+ * \file layer_norm_quant_split_d.h
  * \brief
  */
 #include "kernel_operator.h"
 #include "layer_norm_quant_helper.h"
 
-
-static constexpr uint32_t BLOCK_NUM = 16;
-static constexpr uint32_t DATA_BYTE = 2;
 using AscendC::HardEvent;
 
-template <typename T, bool FastComputeMode = false>
-class KernelLayerNormQuant {
+template <typename T>
+class LayerNormQuantSplitD {
 public:
-    __aicore__ inline KernelLayerNormQuant() {}
+    __aicore__ inline LayerNormQuantSplitD() {}
 
     __aicore__ inline uint32_t ROUND_UP_FUNC(uint32_t x) { return (x + BLOCK_NUM - 1) / BLOCK_NUM * BLOCK_NUM; }
 
@@ -33,7 +30,6 @@ public:
         half_num = 2;
         num_core = tilingData.numCore;
         num_last_dim = tilingData.numLastDim;
-        num_first_dim = tilingData.numFirstDim;
         nl_first_dim_per_core = tilingData.nlFirstdimPerCore;
         l_first_dim_per_core = tilingData.lFirstdimPerCore;
         first_dim_per_times = tilingData.firstDimPerTimes;
@@ -51,7 +47,6 @@ public:
         slice_size = tilingData.sliceSize;
         num_slice = tilingData.sliceNum;
         tail_slice_size = tilingData.tailSliceSize;
-        row_tail_ = (row_work % first_dim_per_times == 0) ? first_dim_per_times : (row_work % first_dim_per_times);
         gm_offset_ = static_cast<uint64_t>(nl_first_dim_per_core) * num_last_dim;
 
         x_gm.SetGlobalBuffer((__gm__ T *)x + AscendC::GetBlockIdx() * gm_offset_);
@@ -73,160 +68,6 @@ public:
     }
 
     __aicore__ inline void Process()
-    {
-        if constexpr (FastComputeMode) {
-            FastCompute();
-        } else {
-            SliceCompute();
-        }
-    }
-
-private:
-    __aicore__ inline void FastCompute()
-    {
-        uint32_t move_cnt = CEIL_DIV(row_work, row_step);
-        for (uint32_t i = 0; i < move_cnt; ++i) {
-            if (i < move_cnt - 1) {
-                FastCopyIn(i, row_step * num_last_dim);
-
-                AscendC::SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-                AscendC::WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
-                FastPrecisionCompute(row_step);
-                AscendC::SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
-                AscendC::WaitFlag<HardEvent::V_MTE2>(EVENT_ID0);
-
-                FastCopyOut(i, row_step * num_last_dim);
-            } else {
-                FastCopyIn(i, row_tail_ * num_last_dim);
-
-                AscendC::SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-                AscendC::WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
-                FastPrecisionCompute(row_tail_);
-                AscendC::SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
-                AscendC::WaitFlag<HardEvent::V_MTE2>(EVENT_ID0);
-
-                FastCopyOut(i, row_tail_ * num_last_dim);
-            }
-        }
-    }
-
-    __aicore__ inline void FastCopyIn(uint64_t proc_id, uint64_t size)
-    {
-        AscendC::LocalTensor<T> x_local = x_que.AllocTensor<T>();
-        AscendC::LocalTensor<T> beta_local = beta_que.AllocTensor<T>();
-        AscendC::LocalTensor<T> gamma_local = gamma_que.AllocTensor<T>();
-        uint64_t offset = proc_id * row_step * num_last_dim;
-        DataCopy(x_local, x_gm[offset], size);
-        DataCopy(beta_local, beta_gm[0], num_last_dim);
-        DataCopy(gamma_local, gamma_gm[0], num_last_dim);
-        x_que.EnQue(x_local);
-        beta_que.EnQue(beta_local);
-        gamma_que.EnQue(gamma_local);
-    }
-
-    __aicore__ inline float ComputeMeanValue(LocalTensor<float>& x_local_fp32)
-    {
-        AscendC::LocalTensor<float> y_local_fp32 = y_buf_fp32.Get<float>();
-        AscendC::LocalTensor<float> z_fp32_local = z_buf_fp32.Get<float>();
-        AscendC::LocalTensor<float> ave_local = ave_buf.Get<float>();
-
-        Duplicate(y_local_fp32, aveNum, num_last_dim);
-        AscendC::PipeBarrier<PIPE_V>();
-        Mul(z_fp32_local, x_local_fp32, y_local_fp32, num_last_dim);
-        AscendC::PipeBarrier<PIPE_V>();
-        ReduceSum(ave_local, z_fp32_local, y_local_fp32, num_last_dim);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
-        AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
-        float ave_local_temp = ave_local.GetValue(0);
-        return ave_local_temp;
-    }
-
-    __aicore__ inline float ComputeVarValue(LocalTensor<float>& x_local_fp32, LocalTensor<float>& y_local_fp32, float ave_local_temp)
-    {
-        AscendC::LocalTensor<float> var_local = var_buf.Get<float>();
-        AscendC::LocalTensor<float> z_fp32_local = z_buf_fp32.Get<float>();
-        Duplicate(y_local_fp32, ave_local_temp, num_last_dim);
-        AscendC::PipeBarrier<PIPE_V>();
-        Sub(z_fp32_local, x_local_fp32, y_local_fp32, num_last_dim);
-        AscendC::PipeBarrier<PIPE_V>();
-        Mul(x_local_fp32, z_fp32_local, z_fp32_local, num_last_dim);
-        AscendC::PipeBarrier<PIPE_V>();
-        Muls(y_local_fp32, x_local_fp32, aveNum, num_last_dim);
-        AscendC::PipeBarrier<PIPE_V>();
-        ReduceSum(var_local, y_local_fp32, x_local_fp32, num_last_dim);
-        AscendC::PipeBarrier<PIPE_V>();
-        Adds(var_local, var_local, eps, BLOCK_NUMEL / half_num);
-        AscendC::PipeBarrier<PIPE_V>();
-        Sqrt(var_local, var_local, BLOCK_NUMEL / half_num);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::SetFlag<HardEvent::V_S>(EVENT_ID2);
-        AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID2);
-        float var_local_temp = var_local.GetValue(0);
-        return var_local_temp;
-    }
-
-    __aicore__ inline void FastPrecisionCompute(uint64_t nums)
-    {
-        AscendC::LocalTensor<T> x_local = x_que.DeQue<T>();
-        AscendC::LocalTensor<T> gamma_local = gamma_que.DeQue<T>();
-        AscendC::LocalTensor<T> beta_local = beta_que.DeQue<T>();
-        AscendC::LocalTensor<int8_t> z_local = z_que.AllocTensor<int8_t>();
-        AscendC::LocalTensor<float> x_local_fp32 = x_buf_fp32.Get<float>();
-        AscendC::LocalTensor<float> z_fp32_local = z_buf_fp32.Get<float>();
-        AscendC::LocalTensor<float> y_local_fp32 = y_buf_fp32.Get<float>();
-        for (uint64_t rid = 0; rid < nums; ++rid) {
-            Cast(x_local_fp32, x_local[rid * num_last_dim], AscendC::RoundMode::CAST_NONE, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            float ave_local_temp = ComputeMeanValue(x_local_fp32);
-            AscendC::SetFlag<HardEvent::S_V>(EVENT_ID0);
-            AscendC::WaitFlag<HardEvent::S_V>(EVENT_ID0);
-            AscendC::PipeBarrier<PIPE_V>();
-            float var_local_temp = ComputeVarValue(x_local_fp32, y_local_fp32, ave_local_temp);
-            AscendC::SetFlag<HardEvent::S_V>(EVENT_ID2);
-            AscendC::WaitFlag<HardEvent::S_V>(EVENT_ID2);
-            AscendC::PipeBarrier<PIPE_V>();
-            Duplicate(x_local_fp32, var_local_temp, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            Duplicate(y_local_fp32, (float)1, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            Div(y_local_fp32, y_local_fp32, x_local_fp32, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            Mul(x_local_fp32, z_fp32_local, y_local_fp32, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            Cast(z_fp32_local, gamma_local, AscendC::RoundMode::CAST_NONE, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            Mul(y_local_fp32, x_local_fp32, z_fp32_local, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            Cast(x_local_fp32, beta_local, AscendC::RoundMode::CAST_NONE, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            Add(z_fp32_local, y_local_fp32, x_local_fp32, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            Muls(z_fp32_local, z_fp32_local, inputScale, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            Adds(z_fp32_local, z_fp32_local, inputOffset, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::LocalTensor<half> tmpFp16 = x_buf_fp32.Get<half>();
-            CastFrom32To16(tmpFp16, z_fp32_local, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-            CastFromF16ToI8(z_local[rid * num_last_dim], tmpFp16, QUANT_MIN, num_last_dim);
-            AscendC::PipeBarrier<PIPE_V>();
-        }
-        x_que.FreeTensor(x_local);
-        beta_que.FreeTensor(beta_local);
-        gamma_que.FreeTensor(gamma_local);
-        z_que.EnQue(z_local);
-    }
-
-    __aicore__ inline void FastCopyOut(uint64_t proc_id, uint64_t size)
-    {
-        AscendC::LocalTensor<int8_t> z = z_que.DeQue<int8_t>();
-        uint64_t offset = proc_id * row_step * num_last_dim;
-        DataCopy(z_gm[offset], z, size);
-        z_que.FreeTensor(z);
-    }
-
-    __aicore__ inline void SliceCompute()
     {
         for (uint32_t pid = 0; pid < row_work; pid++) {
             uint32_t row_offset = pid * num_last_dim;
@@ -253,6 +94,7 @@ private:
         }
     }
 
+private:
     __aicore__ inline void GetScaleAndOffset(__gm__ uint8_t *scale, __gm__ uint8_t *offset)
     {
         AscendC::GlobalTensor<T> gm_s;
@@ -262,7 +104,7 @@ private:
         if constexpr (AscendC::IsSameType<T, half>::value) {
             AscendC::SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
             AscendC::WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
-            inputScale = 1 / (float)(tmpFp16.GetValue(0));
+            inputScale = 1 / ((float)(tmpFp16.GetValue(0)) == 0 ? 1 : (float)(tmpFp16.GetValue(0)));
         } else {
             AscendC::LocalTensor<float> tmpFp32 = y_buf_fp32.Get<float>();
             AscendC::SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -270,7 +112,7 @@ private:
             Cast(tmpFp32, tmpFp16, AscendC::RoundMode::CAST_NONE, 1);
             AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
-            inputScale = 1 / (float)(tmpFp32.GetValue(0));
+            inputScale = 1 / ((float)(tmpFp32.GetValue(0)) == 0 ? 1 : (float)(tmpFp32.GetValue(0)));
         }
         AscendC::GlobalTensor<int8_t> gm_o;
         gm_o.SetGlobalBuffer((__gm__ int8_t *)offset);
@@ -319,7 +161,19 @@ private:
     __aicore__ inline float ComputeSliceMean(uint64_t col_offset, uint32_t size)
     {
         AscendC::LocalTensor<T> x_local = x_que.AllocTensor<T>();
-        DataCopy(x_local, x_gm[col_offset], size);
+
+        DataCopyPadExtParams<T> padParams;
+        padParams.isPad = false;
+        padParams.paddingValue = static_cast<T>(0.0);
+
+        DataCopyExtParams dataCopyParams;
+        dataCopyParams.blockCount = 1;
+        dataCopyParams.blockLen = size * sizeof(T);
+        dataCopyParams.srcStride = 0;
+        dataCopyParams.dstStride = 0;
+
+        DataCopyPad(x_local, x_gm[col_offset], dataCopyParams, padParams);
+
         x_que.EnQue(x_local);
         AscendC::LocalTensor<T> x_local2 = x_que.DeQue<T>();
         AscendC::LocalTensor<float> x_local_fp32 = x_buf_fp32.Get<float>();
@@ -342,7 +196,18 @@ private:
     __aicore__ inline float ComputeSliceSSD(uint64_t col_offset, uint32_t size, float mean)
     {
         AscendC::LocalTensor<T> x_local = x_que.AllocTensor<T>();
-        DataCopy(x_local, x_gm[col_offset], size);
+
+        DataCopyExtParams dataCopyParams;
+        dataCopyParams.blockCount = 1;
+        dataCopyParams.blockLen = size * sizeof(T);
+        dataCopyParams.srcStride = 0;
+        dataCopyParams.dstStride = 0;
+
+        DataCopyPadExtParams<T> padParams;
+        padParams.isPad = false;
+        padParams.paddingValue = static_cast<T>(0.0);
+
+        DataCopyPad(x_local, x_gm[col_offset], dataCopyParams, padParams);
         x_que.EnQue(x_local);
         AscendC::LocalTensor<T> x_local2 = x_que.DeQue<T>();
         AscendC::LocalTensor<float> var_local = var_buf.Get<float>();
@@ -374,9 +239,21 @@ private:
         AscendC::LocalTensor<T> x_local = x_que.AllocTensor<T>();
         AscendC::LocalTensor<T> beta_local = beta_que.AllocTensor<T>();
         AscendC::LocalTensor<T> gamma_local = gamma_que.AllocTensor<T>();
-        DataCopy(x_local, x_gm[col_offset], size);
-        DataCopy(beta_local, beta_gm[slice_offset], size);
-        DataCopy(gamma_local, gamma_gm[slice_offset], size);
+
+        DataCopyPadExtParams<T> padParams;
+        padParams.isPad = false;
+        padParams.paddingValue = static_cast<T>(0.0);
+
+        DataCopyExtParams dataCopyParams;
+        dataCopyParams.blockCount = 1;
+        dataCopyParams.blockLen = size * sizeof(T);
+        dataCopyParams.srcStride = 0;
+        dataCopyParams.dstStride = 0;
+
+        DataCopyPad(x_local, x_gm[col_offset], dataCopyParams, padParams);
+        DataCopyPad(beta_local, beta_gm[slice_offset], dataCopyParams, padParams);
+        DataCopyPad(gamma_local, gamma_gm[slice_offset], dataCopyParams, padParams);
+
         x_que.EnQue(x_local);
         beta_que.EnQue(beta_local);
         gamma_que.EnQue(gamma_local);
@@ -436,7 +313,17 @@ private:
     __aicore__ inline void SliceCopyOut(uint64_t offset, uint32_t size)
     {
         AscendC::LocalTensor<int8_t> z = z_que.DeQue<int8_t>();
-        DataCopy(z_gm[offset], z, size);
+        DataCopyPadExtParams<T> padParams;
+        padParams.isPad = false;
+        padParams.paddingValue = static_cast<T>(0.0);
+
+        DataCopyExtParams dataCopyParams;
+        dataCopyParams.blockCount = 1;  // 搬多少块
+        dataCopyParams.blockLen = size;  // 搬多长
+        dataCopyParams.srcStride = 0;
+        dataCopyParams.dstStride = 0;
+
+        DataCopyPad(z_gm[offset], z, dataCopyParams);
         z_que.FreeTensor(z);
     }
 
@@ -457,11 +344,9 @@ private:
     AscendC::GlobalTensor<int8_t> z_gm;
     uint32_t half_num{0};
     uint32_t num_core{0};
-    uint32_t num_first_dim{0};
     uint32_t num_last_dim{0};
     uint32_t row_step{0};
     uint32_t row_work{0};
-    uint32_t row_tail_{0};
     uint64_t gm_offset_{0};
     uint32_t first_dim_per_times{0};
     uint32_t nl_first_dim_per_core{0};
