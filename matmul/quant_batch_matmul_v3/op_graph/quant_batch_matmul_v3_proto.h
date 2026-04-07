@@ -33,7 +33,7 @@ namespace ge {
           When the data type is int4, float4_e2m1, the last dim must be even. \n
 * @li x2: A matrix tensor. Must be one of the following types: int8, int4, hifloat8, float8_e5m2, float8_e4m3fn, float4_e2m1. \n
           when the data type is int8, float8_e4m3fn, float4_e2m1, the format supports ND and NZ formats. \n
-          when the data type is int4, hifloat8, float8_e5m2, float8_e4m3fn, the format only supports ND. \n
+          when the data type is int4, hifloat8, float8_e5m2, the format only supports ND. \n
           - In ND format and Non-int4 type, the shape ranges from 2D to 6D. When transpose_x2 is false, the shape is (batch,k,n), where
           batch is optional; In int4 type, shape only supports 2D. \n
           - In NZ (Ascend affinity) format, the shape ranges from 4D to 8D. \n
@@ -113,7 +113,7 @@ namespace ge {
 * @li If input type of x1 and x2 is int4, transpose_x1 should be false, the size of the last dimension of x1 or x2 should
 * be an even number.
 * @li On the Ascend 950PR/Ascend 950DT platforms, when x2 is ND format, the output is an empty tensor if input x1 has m=0 or x2 has n=0.
-* When x2 is NZ format, the output is an empty tensor is input x1 has m=0.
+* When x2 is NZ format, the output is an empty tensor if input x1 has m=0.
 * In all other cases, inputs does not support tensor with dimension size 0. 
 * @li If input type of x1 and x2 is int4, transpose_x1 should be false.
 * @li When input type of x1 and x2 is int4, x1 should be ND format.
