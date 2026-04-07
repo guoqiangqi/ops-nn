@@ -288,6 +288,7 @@ function(add_graph_plugin_modules)
     target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE 
       ${OP_PROTO_INCLUDE}
       ${PROJECT_SOURCE_DIR}/common/inc
+      ${PROJECT_SOURCE_DIR}/common/graph_fusion
       ${ASCEND_DIR}/include
       ${ASCEND_DIR}/include/external
       ${ASCEND_DIR}/include/exe_graph
@@ -748,6 +749,68 @@ function(add_onnx_plugin_modules)
   endif()
 endfunction()
 
+# 添加 cube_utils 插件模块
+function(add_cube_utils_plugin_modules)
+  if (NOT TARGET ${CUBE_UTILS_PLUGIN_NAME}_obj)
+    if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+      npu_op_library(${CUBE_UTILS_PLUGIN_NAME}_obj GRAPH)
+    else()
+      add_library(${CUBE_UTILS_PLUGIN_NAME}_obj OBJECT)
+    endif()
+
+    # 设置 C++14 标准
+    set_target_properties(${CUBE_UTILS_PLUGIN_NAME}_obj PROPERTIES
+      CXX_STANDARD 14
+      CXX_STANDARD_REQUIRED ON
+      CXX_EXTENSIONS OFF
+    )
+    
+    # 设置头文件包含路径
+    target_include_directories(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+      ${OP_PROTO_INCLUDE} 
+      ${ASCEND_DIR}/include
+      ${CMAKE_CURRENT_SOURCE_DIR}
+      ${PROJECT_SOURCE_DIR}/common/inc
+    )
+    
+    # 设置编译定义
+    target_compile_definitions(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+      OPS_UTILS_LOG_SUB_MOD_NAME="CUBE_UTILS_PLUGIN" 
+      LOG_CPP
+    )
+
+    # 设置编译选项
+    if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+      target_compile_options(
+        ${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+          -Dgoogle=ascend_private 
+          -fvisibility=hidden 
+          -Wno-shadow 
+          -Wno-unused-parameter
+          -Wno-deprecated-declarations
+      )
+    else()
+      target_compile_options(
+        ${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+          $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> 
+          -Dgoogle=ascend_private
+          -fvisibility=hidden 
+          -Wno-shadow 
+          -Wno-unused-parameter
+      )
+    endif()
+
+    # 设置链接库
+    target_link_libraries(
+      ${CUBE_UTILS_PLUGIN_NAME}_obj
+      PRIVATE 
+        $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx14>>
+        $<BUILD_INTERFACE:dlog_headers>
+        eager_style_graph_builder_base
+    )
+  endif()
+endfunction()
+
 macro(add_onnx_plugin_sources)
   set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -758,7 +821,22 @@ macro(add_onnx_plugin_sources)
   else()
     message(STATUS "ONNX_PLUGIN_SRCS is empty")
   endif()
+  endmacro()
+
+# 添加 cube_utils 插件源文件
+macro(add_cube_utils_plugin_sources)
+  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+
+  # 收集所有 cube_utils/*.cc 文件
+  file(GLOB CUBE_UTILS_PLUGIN_SRCS ${SOURCE_DIR}/cube_utils/*.cc)
+  if(CUBE_UTILS_PLUGIN_SRCS)
+    add_cube_utils_plugin_modules()
+    target_sources(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE ${CUBE_UTILS_PLUGIN_SRCS})
+  else()
+    message(STATUS "CUBE_UTILS_PLUGIN_SRCS is empty")
+  endif()
 endmacro()
+
 # 设置包和版本号
 function(set_package name)
   cmake_parse_arguments(VERSION "" "VERSION" "" ${ARGN})
@@ -832,3 +910,67 @@ function(add_version_info_targets)
       message(FATAL_ERROR "Generate ${pkg_name} version.info failed!")
   endif()
 endfunction()
+
+# PyTorch extension
+# usage: add_sources("--npu-arch=dav-3510")
+# usage: add_sources("--npu-arch=dav-3510" "file1.cpp;file2.cpp;file3.cpp")
+macro(add_sources ARGS)
+    # 解析参数
+    set(COMPILE_ARGS "${ARGS}")  # 第一个参数为编译参数
+    set(CUSTOM_SOURCES "")       # 第二个参数为自定义源文件列表（可选）
+    
+    # 检查是否有第二个参数
+    if(${ARGC} GREATER 1)
+        set(CUSTOM_SOURCES "${ARGV1}")
+    endif()
+
+    message(STATUS "CMAKE_CURRENT_SOURCE_DIR = ${CMAKE_CURRENT_SOURCE_DIR}")
+
+    # get parent dir name as OP_NAME
+    get_filename_component(OP_NAME ${CMAKE_CURRENT_SOURCE_DIR} NAME)
+    message(STATUS "OP_NAME: ${OP_NAME}")
+
+    # get compile flags for current op
+    set(COMPILE_FLAGS "${COMPILE_ARGS} -xasc ")
+    message(STATUS "COMPILE FLAGS: ${COMPILE_FLAGS}")
+
+    file(GLOB_RECURSE SOURCE_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+
+    # 根据是否传入自定义源文件列表决定如何获取源文件
+    if(CUSTOM_SOURCES)
+        foreach(SRC ${CUSTOM_SOURCES})
+            # 确保文件存在
+            if(EXISTS ${SRC})
+                # 获取相对于当前源目录的相对路径
+                file(RELATIVE_PATH REL_SRC ${CMAKE_CURRENT_SOURCE_DIR} ${SRC})
+                list(APPEND SOURCE_FILES ${REL_SRC})
+            else()
+                message(WARNING "Source file not found: ${SRC}")
+            endif()
+        endforeach()
+    endif()
+    
+    message(STATUS "SOURCE FILES: ${SOURCE_FILES}")
+    if(SOURCE_FILES STREQUAL "")
+        message(FATAL_ERROR "No source files found")
+    endif()
+
+    # set_source_files_properties
+    set_source_files_properties(
+        ${SOURCE_FILES} PROPERTIES
+        LANGUAGE CXX
+        COMPILE_FLAGS "${COMPILE_FLAGS}"
+    )
+
+    # set target name
+    set(TARGET_NAME ${OP_NAME}_obj)
+    add_library(${TARGET_NAME} OBJECT ${SOURCE_FILES})
+    target_compile_options(${TARGET_NAME} PRIVATE ${COMPILE_OPTIONS})
+    target_include_directories(${TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${INCLUDE_DIRECTORIES})
+
+    # add target obj to PE_OBJECTS_LIST
+    set(NEW_OBJECT_EXPRESSION $<TARGET_OBJECTS:${TARGET_NAME}>)
+    set(TEMP_LIST ${PE_OBJECTS_LIST})
+    list(APPEND TEMP_LIST ${NEW_OBJECT_EXPRESSION})
+    set(PE_OBJECTS_LIST ${TEMP_LIST} CACHE INTERNAL "List of PyTorch extension objects" FORCE)
+endmacro()

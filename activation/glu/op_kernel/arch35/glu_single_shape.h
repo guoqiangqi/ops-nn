@@ -16,7 +16,11 @@
 #define GLU_SINGLE_SHAPE_H
 
 #include "kernel_operator.h"
+#ifdef __CCE_AICORE__
+#include "op_kernel/platform_util.h"
+#endif
 
+using namespace Ops::Base;
 namespace Glu {
 using namespace AscendC;
 
@@ -29,6 +33,13 @@ public:
 
     constexpr static int32_t bufferNum = 2;
     constexpr static int64_t bufferSize = 10 * 1024;
+
+    constexpr static AscendC::MicroAPI::CastTrait castTrait0 = {
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
+        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    constexpr static AscendC::MicroAPI::CastTrait castTrait1 = {
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
 private:
     __aicore__ inline void CopyIn(const int64_t& index, const int64_t& blockCount);
@@ -171,7 +182,7 @@ __aicore__ inline void GluSingleShape<T>::ComputeSigmoidAndMul(const int64_t& co
 
     LocalTensor<T> xLocal = inQueueX.DeQue<T>();
     LocalTensor<T> outLocal = outQueue.AllocTensor<T>();
-    __local_mem__ T* x1LocalPtr = (__local_mem__ T*)x1Local.GetPhyAddr();
+    __local_mem__ T* x1LocalPtr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ T* x2LocalPtr = (__local_mem__ T*)(xLocal.GetPhyAddr() + count * dtypeSize);
     __local_mem__ T* outLocalPtr = (__local_mem__ T*)outLocal.GetPhyAddr();
 
@@ -181,51 +192,56 @@ __aicore__ inline void GluSingleShape<T>::ComputeSigmoidAndMul(const int64_t& co
 
     __VEC_SCOPE__
     {
-        RegTensor<float> vreg0;
-        RegTensor<float> vreg1;
-        RegTensor<float> vreg2;
-        RegTensor<float> vreg3;
-        MaskReg preg0;
+        AscendC::MicroAPI::RegTensor<float> vreg0;
+        AscendC::MicroAPI::RegTensor<float> vreg1;
+        AscendC::MicroAPI::RegTensor<float> vreg2;
+        AscendC::MicroAPI::RegTensor<float> vreg3;
+        AscendC::MicroAPI::RegTensor<float> vreg4;
+        AscendC::MicroAPI::RegTensor<float> vreg5;
+        AscendC::MicroAPI::RegTensor<float> vreg6;
+        AscendC::MicroAPI::RegTensor<T> vreg7;
+        AscendC::MicroAPI::RegTensor<T> vreg8;
+        AscendC::MicroAPI::MaskReg preg0;
         uint32_t size = count;
         preg0 = AscendC::MicroAPI::CreateMask<float>();
         AscendC::MicroAPI::MaskReg mask;
         for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
-            if constexpr (std::is_same_v<T, bfloat16_t>) {
-                LocalTensor<float> ubX1Fp32 = ubX1.template ReinterpretCast<float>();
-                LocalTensor<float> ubX2Fp32 = ubX2.template ReinterpretCast<float>();
-                LocalTensor<float> outFp32 = out.template ReinterpretCast<float>();
-
-                Cast(ubX1Fp32, ubX1[bufferSize], RoundMode::CAST_NONE, length);
-                Cast(ubX2Fp32, ubX2[bufferSize], RoundMode::CAST_NONE, length);
-                PipeBarrier<PIPE_V>();
-
-                Sigmoid(outFp32, ubX2Fp32, tmpBuf, length);
-                PipeBarrier<PIPE_V>();
-
-                Mul(outFp32, outFp32, ubX1Fp32, length);
-                PipeBarrier<PIPE_V>();
-
-                Cast(out, outFp32, RoundMode::CAST_RINT, length);
-                PipeBarrier<PIPE_V>();
-            } else {
-                preg0 = AscendC::MicroAPI::UpdateMask<float>(size);
-                mask = AscendC::MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
-                // OpCopyIn
-                AscendC::MicroAPI::DataCopy(vregInput1, (__ubuf__ T*)(x1LocalPtr + loopIdx * vlSize));
-                AscendC::MicroAPI::DataCopy(vregInput2, (__ubuf__ T*)(x2LocalPtr + loopIdx * vlSize));
+            preg0 = AscendC::MicroAPI::UpdateMask<float>(size);
+            // OpCopyIn
+            AscendC::MicroAPI::DataCopy(vregInput1, (__ubuf__ T*)(x1LocalPtr + loopIdx * vlSize));
+            AscendC::MicroAPI::DataCopy(vregInput2, (__ubuf__ T*)(x2LocalPtr + loopIdx * vlSize));
+            
+            if constexpr (std::is_same_v<T, bfloat16_t>||std::is_same_v<T, half>) {
+                MicroAPI::DeInterleave<T>(vreg8, vreg7, vregInput1, vregInput2);
+                AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg4, vreg7, preg0);
+                AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg5, vreg8, preg0);
 
                 // sigmoid
                 AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                    vreg0, vregInput2, static_cast<float>(-1), preg0);
+                    vreg0, vreg5, static_cast<float>(-1), preg0);
                 AscendC::MicroAPI::Exp<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg1, vreg0, preg0);
                 AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                     vreg2, vreg1, static_cast<float>(1), preg0);
                 AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg3, vreg0, vreg2, preg0);
 
+                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                    vreg6, vreg4, vreg3, preg0);
+                AscendC::MicroAPI::Cast<T, float, castTrait1>(vregOutput, vreg6, preg0);
+                AscendC::MicroAPI::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
+            } else {
+                MicroAPI::DeInterleave<T>(vreg8, vreg7, vregInput1, vregInput2);
+                // sigmoid
                 AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                    vregOutput, vregInput1, vreg3, preg0);
+                    vreg0, vreg8, static_cast<float>(-1), preg0);
+                AscendC::MicroAPI::Exp<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg1, vreg0, preg0);
+                AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                    vreg2, vreg1, static_cast<float>(1), preg0);
+                AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg3, vreg0, vreg2, preg0);
 
-                AscendC::MicroAPI::DataCopy<float>(outLocal + loopIdx * vlSize, vregOutput, mask);
+                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                    vregOutput, vreg7, vreg3, preg0);
+
+                AscendC::MicroAPI::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
             }
         }
     }

@@ -206,6 +206,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
+        ${PROJECT_SOURCE_DIR}/common/graph_fusion
         ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/external
@@ -237,6 +238,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     target_link_libraries(${OP_GRAPH_MODULE_NAME}_static_lib PRIVATE
             ${OP_GRAPH_MODULE_NAME}_cases_obj
             ${GRAPH_PLUGIN_NAME}_obj
+            ${CUBE_UTILS_PLUGIN_NAME}_obj
             es_math
             es_nn
     )

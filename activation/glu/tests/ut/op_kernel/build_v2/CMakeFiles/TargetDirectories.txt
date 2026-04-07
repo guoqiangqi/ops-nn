@@ -1,4 +1,0 @@
-/mnt/workspace/gitCode/cann/skills/teams/ascendc-ops-dev-team/glu/tests/ut/op_kernel/build_v2/CMakeFiles/rebuild_cache.dir
-/mnt/workspace/gitCode/cann/skills/teams/ascendc-ops-dev-team/glu/tests/ut/op_kernel/build_v2/CMakeFiles/edit_cache.dir
-/mnt/workspace/gitCode/cann/skills/teams/ascendc-ops-dev-team/glu/tests/ut/op_kernel/build_v2/CMakeFiles/test_glu_kernel_v2.dir
-/mnt/workspace/gitCode/cann/skills/teams/ascendc-ops-dev-team/glu/tests/ut/op_kernel/build_v2/CMakeFiles/test.dir
