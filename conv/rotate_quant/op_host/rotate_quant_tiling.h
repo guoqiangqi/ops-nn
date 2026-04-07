@@ -1,32 +1,23 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, * WITHOUT WARRANTIES OF ANY KIND, * either express or implied.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef __OP_HOST_ROTATE_QUANT_TILING_H__
-#define __OP_HOST_ROTATE_QUANT_TILING_H__
+#ifndef __OP_HOST_ROTATE_QUANT_TILING_H
+#define __OP_HOST_ROTATE_QUANT_TILING_H
 
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "../op_kernel/rotate_quant_tiling_data.h"
 
 namespace optiling {
 
-// AIC和AIV核数量常量
-constexpr uint32_t AIC_CORE_NUM = 24;
-constexpr uint32_t AIV_CORE_NUM = 48;
-// constexpr int64_t BASE_M = 128;
-constexpr int64_t BASE_M = 128;
-constexpr int64_t LOOP_BASE_M = 6;
-constexpr int64_t BASE_K = 256;
-constexpr int64_t MAX_K_NO_SPLIT = 384;
 constexpr int64_t STEP_LOOP = 16;
-
-// AIV核处理常量
 
 struct RotateQuantCompileInfo {
     uint64_t aicNum{0UL};
@@ -39,47 +30,11 @@ struct RotateQuantCompileInfo {
     uint64_t l0BSize{0UL};
 };
 
-BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
-    // 公共参数
-    TILING_DATA_FIELD_DEF(int32_t, M);
-    TILING_DATA_FIELD_DEF(int32_t, N);
-    TILING_DATA_FIELD_DEF(int32_t, K);
-    TILING_DATA_FIELD_DEF(int32_t, totalBaseMBlocks);
-    TILING_DATA_FIELD_DEF(int32_t, loopM);
-    TILING_DATA_FIELD_DEF(int8_t, dstType);
-    TILING_DATA_FIELD_DEF(int64_t, BASE_M);
-    TILING_DATA_FIELD_DEF(int64_t, stepLoop);
-
-    // AIC核参数
-    TILING_DATA_FIELD_DEF(int32_t, numBlocks);
-    TILING_DATA_FIELD_DEF(int32_t, virtualM);
-    TILING_DATA_FIELD_DEF(int32_t, aicCoreNum);
-    TILING_DATA_FIELD_DEF(int32_t, aivCoreNum);
-    TILING_DATA_FIELD_DEF(int32_t, rowsPerCore);
-    TILING_DATA_FIELD_DEF(int32_t, kSplitSize);
-    TILING_DATA_FIELD_DEF(int32_t, kSplitCount);
-
-    // AIV核参数
-    TILING_DATA_FIELD_DEF(uint32_t, vecbaseM);
-    TILING_DATA_FIELD_DEF(uint32_t, vecloopM);
-    TILING_DATA_FIELD_DEF(uint32_t, multiRowNumHeadCore);
-    TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerTailCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeheadCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeTailCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorTailCore);
-    TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorLastCore);
-    TILING_DATA_FIELD_DEF(uint32_t, offsetEle);
-
-
-    TILING_DATA_FIELD_DEF(uint32_t, ubSize);
-
-    // Matmul tiling (AIC核使用)
-    TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(RotateQuant, RotateQuantTilingData);
+template <typename T>
+auto CeilDiv(T a, T b) -> T
+{
+    return T(b == 0 ? a : (a + b - 1) / b);
+};
 
 } // namespace optiling
 
