@@ -254,6 +254,7 @@ static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, b
 
 static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, auto uniqueExecutor)
 {
+    aclOpExecutor *executor = uniqueExecutor.get();
     auto viewCopyValuesResult = l0op::ViewCopy(self, values, uniqueExecutor.get());
     CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputShape = self->GetViewShape();
@@ -299,22 +300,22 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
         }
         int64_t remainIn32Num = batchNum % int32MaxBatchNum;
         if (remainIn32Num != 0) {
-            end = uniqueExecutor.get()->AllocScalar(remainIn32Num * k);
+            end = executor->AllocScalar(remainIn32Num * k);
             arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
             arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, uniqueExecutor.get());
             singleIndiceRet = l0op::Mod(arangeCasted, kCasted, uniqueExecutor.get());
             tensorFVector.emplace_back(singleIndiceRet);
         }
-        auto tensorList = uniqueExecutor.get()->AllocTensorList(tensorFVector.data(), tensorFVector.size());
+        auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
         indiceRet = l0op::ConcatD(tensorList, 0, uniqueExecutor.get());
     } else {
-        auto end = uniqueExecutor.get()->AllocScalar(inputSize);
+        auto end = executor->AllocScalar(inputSize);
         auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
         op::FVector<const aclTensor*> tensorFVector;
         for (int16_t i = 0; i < batchNum; i++) {
           tensorFVector.emplace_back(arangeIndiceRet);
         }
-        auto tensorList = uniqueExecutor.get()->AllocTensorList(tensorFVector.data(), tensorFVector.size());
+        auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
         indiceRet = l0op::ConcatD(tensorList, 0, uniqueExecutor.get());
     }
 
