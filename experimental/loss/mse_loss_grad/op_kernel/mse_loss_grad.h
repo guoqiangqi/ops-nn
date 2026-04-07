@@ -46,7 +46,7 @@ private:
     GlobalTensor<T> outGm;
     TBuf<TPosition::VECCALC> resultTmpBuf;
     TBuf<TPosition::VECCALC> calcValueLocal;
-    float cof;
+    float cof = 2.0;
     uint64_t coreDataNum = 0;
     uint64_t tileNum = 0;
     uint64_t tileDataNum = 0;
