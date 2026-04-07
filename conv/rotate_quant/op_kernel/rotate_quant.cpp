@@ -32,6 +32,7 @@ KERNEL_LINKAGE __global__
         return;
     }
 
+    REGISTER_TILING_DEFAULT(RotateQuantTilingData);
     GET_TILING_DATA(tilingData, tiling);
     __gm__ uint8_t* userWorkspace = GetUserWorkspace(workSpace);
     if (userWorkspace == nullptr) {
