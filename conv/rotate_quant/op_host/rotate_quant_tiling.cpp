@@ -389,8 +389,10 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
                 OP_LOGE(tilingContext->GetNodeName(), "raw tiling data capacity %zu is smaller than tiling data size %zu",
                         rawTilingData->GetCapacity(), tilingDataSize),
                 return ge::GRAPH_FAILED);
+    errno_t ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(),
+                           reinterpret_cast<void *>(&tilingData_), tilingDataSize);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        OP_LOGE(tilingContext->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
     rawTilingData->SetDataSize(tilingDataSize);
