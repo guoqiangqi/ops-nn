@@ -59,20 +59,23 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
 };
 
-// Small kernel uses different buffer calculation (includes inputBufferSize)
+// Small kernel uses different buffer calculation.
 class MaxPoolGradNCHWSmallKernelTilingCommon : public MaxPoolGradNCHWTilingCommon {
 public:
-    MaxPoolGradNCHWSmallKernelTilingCommon(PoolGradInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
+    explicit MaxPoolGradNCHWSmallKernelTilingCommon(PoolGradInputInfoCommon* input)
+        : MaxPoolGradNCHWTilingCommon(input)
     {}
 
 protected:
     void DoBufferCalculate() override;
 };
 
-// Big kernel uses different buffer calculation (no inputBuffer, argmax*2)
+// Big kernel uses different buffer calculation.
+// 第一版按 pure-overlap 实现：HW 不切，只切 NC。
 class MaxPoolGradNCHWBigKernelTilingCommon : public MaxPoolGradNCHWTilingCommon {
 public:
-    MaxPoolGradNCHWBigKernelTilingCommon(PoolGradInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
+    explicit MaxPoolGradNCHWBigKernelTilingCommon(PoolGradInputInfoCommon* input)
+        : MaxPoolGradNCHWTilingCommon(input)
     {}
 
 protected:
@@ -100,17 +103,15 @@ private:
     ge::graphStatus GetPlatformInfo() override;
 };
 
-static constexpr int64_t ARGMAX_BUFFER_LIMIT = 8 * 1024; // 8KB限制
-
-// BigKernel专用tiling数据（包含核级变量）
+// BigKernel 专用 tiling 数据（common + kernel 辅助字段）
 struct MaxPoolGradNCHWBigKernelTilingData {
-    // 公共tiling数据（UB级）
+    // 公共 tiling 数据（严格兼容 backward base）
     MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData common;
 
-    // 核级变量（新增）
-    int64_t ncPerCore = 0; // 每个核处理的nc总数
-    int64_t ncPerUb = 0;   // 每次搬入UB的nc数
-    int64_t ncOuter = 0;   // nc分几次搬入
+    // big-kernel 专用字段
+    int64_t ncPerCore = 0; // 供 kernel 侧辅助使用，不参与 common block 语义
+    int64_t ncPerUb = 0;   // 每次 forward/backward 处理的 NC 数
+    int64_t ncOuter = 0;   // 全局 highAxis outer
 };
 
 class MaxPoolGradNCHWBigKernelTiling : public MaxPoolGradTilingBase {
@@ -125,7 +126,8 @@ private:
     MaxPoolGradWithArgmaxHardwareInfo hwInfo_;
     MaxPoolGradNCHWBigKernelTilingData bigKernelTilingData_;
 
-    int64_t BinarySearchBestSplit(int64_t dim, bool isH, int64_t availableUb, MaxPoolGradNCHWSplitInfo& splitData);
+    int64_t BinarySearchBestSplit(
+        int64_t dim, bool isH, int64_t availableUb, MaxPoolGradNCHWSplitInfo& splitData);
 
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
@@ -134,6 +136,7 @@ private:
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
 };
+
 } // namespace optiling
 
 #endif
