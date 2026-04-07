@@ -61,7 +61,7 @@ private:
     void PrintTilingData();
 
     gert::TilingContext* tilingContext = nullptr;
-    RotateQuant::RotateQuantTilingData tilingData;
+    RotateQuant::RotateQuantTilingData tilingData_;
 
     int32_t M_ = 0;
     int32_t N_ = 0;
@@ -275,25 +275,24 @@ void RotateQuantTilingClass::CaclVecTilingData()
 void RotateQuantTilingClass::FillVecTilingData()
 {
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
-    tilingData.set_headCoreNum(headCoreNum_);
-    tilingData.set_rowPerHeadCore(rowPerHeadCore_);
-    tilingData.set_rowPerVectorTailCore(rowPerVectorTailCore_);
-    tilingData.set_rowPerVectorLastCore(rowPerVectorLastCore_);
-    tilingData.set_rowPerCubeTailCore(rowPerCubeTailCore_);
-    tilingData.set_rowPerCubeHeadCore(rowPerCubeHeadCore_);
-    tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb_);
-    tilingData.set_ubSize(ub_size_);
-    tilingData.set_M(M_);
-    tilingData.set_N(N_);
-    tilingData.set_K(K_);
-    tilingData.set_loopM(loopM_);
-    tilingData.set_dstType(yDtype_);
-    tilingData.set_aicCoreNum(usedAicCoreNum_);
-    tilingData.set_aivCoreNum(usedAivCoreNum_);
-    tilingData.set_numBlocks(numBlocks_);
-    tilingData.set_stepLoop(STEP_LOOP);
-    tilingData.set_lastUbRows(lastUbRows_);
-
+    tilingData_.headCoreNum = headCoreNum_;
+    tilingData_.rowPerHeadCore = rowPerHeadCore_;
+    tilingData_.rowPerVectorTailCore = rowPerVectorTailCore_;
+    tilingData_.rowPerVectorLastCore = rowPerVectorLastCore_;
+    tilingData_.rowPerCubeTailCore = rowPerCubeTailCore_;
+    tilingData_.rowPerCubeHeadCore = rowPerCubeHeadCore_;
+    tilingData_.multiRowNumHeadCore = maxHandleRowsPerUb_;
+    tilingData_.ubSize = ub_size_;
+    tilingData_.M = M_;
+    tilingData_.N = N_;
+    tilingData_.K = K_;
+    tilingData_.loopM = loopM_;
+    tilingData_.dstType = yDtype_;
+    tilingData_.aicCoreNum = usedAicCoreNum_;
+    tilingData_.aivCoreNum = usedAivCoreNum_;
+    tilingData_.numBlocks = numBlocks_;
+    tilingData_.stepLoop = STEP_LOOP;
+    tilingData_.lastUbRows = lastUbRows_;
     // workspace大小：用于存储matmul的中间结果
     workspaceSize_ = static_cast<size_t>(M_) * static_cast<size_t>(N_) * sizeof(float);
 }
@@ -317,34 +316,34 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
             matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
     }
 
-    int32_t rowsPerCore = tilingData.get_stepLoop() * 2 * tilingData.get_multiRowNumHeadCore();
-    int32_t numBlocks = tilingData.get_numBlocks();
-    int32_t K = tilingData.get_K();
+    int32_t rowsPerCore = tilingData_.stepLoop * 2 * tilingData_.multiRowNumHeadCore;
+    int32_t numBlocks = tilingData_.numBlocks;
+    int32_t K = tilingData_.K();
 
     mmTiling.SetOrgShape(rowsPerCore * numBlocks, K, K);
     mmTiling.SetShape(rowsPerCore * numBlocks, K, K);
 
-    if (mmTiling.GetTiling(tilingData.matmulTiling) == -1) {
+    if (mmTiling.GetTiling(tilingData_.matmulTiling) == -1) {
         OP_LOGE(tilingContext->GetNodeName(), "Matmul GetTiling failed.");
         return ge::GRAPH_FAILED;
     }
 
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
-    tilingData.matmulTiling.set_iterateOrder(1);
-    tilingData.matmulTiling.set_usedCoreNum(compileInfoPtr->aicNum);
-    tilingData.matmulTiling.set_shareMode(0);
-    tilingData.matmulTiling.set_dbL0C(1);
-    tilingData.matmulTiling.set_dbL0A(2);
-    tilingData.matmulTiling.set_dbL0B(2);
-    tilingData.matmulTiling.set_baseM(BASE_M);
-    tilingData.matmulTiling.set_baseN(BASE_N);
-    tilingData.matmulTiling.set_baseK(BASE_K);
-    tilingData.matmulTiling.set_stepKa(8);   // 8: L1中左矩阵单次搬运基于baseK的8倍数据
-    tilingData.matmulTiling.set_stepKb(4);   // 4: L1中右矩阵单次搬运基于baseK的4倍数据
-    tilingData.matmulTiling.set_depthA1(16); // 16: stepKa的两倍，开启double buffer
-    tilingData.matmulTiling.set_depthB1(8);  // 8: stepKb的两倍，开启double buffer
-    tilingData.matmulTiling.set_stepM(1);
-    tilingData.matmulTiling.set_stepN(1);
+    tilingData_.matmulTiling.set_iterateOrder(1);
+    tilingData_.matmulTiling.set_usedCoreNum(compileInfoPtr->aicNum);
+    tilingData_.matmulTiling.set_shareMode(0);
+    tilingData_.matmulTiling.set_dbL0C(1);
+    tilingData_.matmulTiling.set_dbL0A(2);
+    tilingData_.matmulTiling.set_dbL0B(2);
+    tilingData_.matmulTiling.set_baseM(BASE_M);
+    tilingData_.matmulTiling.set_baseN(BASE_N);
+    tilingData_.matmulTiling.set_baseK(BASE_K);
+    tilingData_.matmulTiling.set_stepKa(8);   // 8: L1中左矩阵单次搬运基于baseK的8倍数据
+    tilingData_.matmulTiling.set_stepKb(4);   // 4: L1中右矩阵单次搬运基于baseK的4倍数据
+    tilingData_.matmulTiling.set_depthA1(16); // 16: stepKa的两倍，开启double buffer
+    tilingData_.matmulTiling.set_depthB1(8);  // 8: stepKb的两倍，开启double buffer
+    tilingData_.matmulTiling.set_stepM(1);
+    tilingData_.matmulTiling.set_stepN(1);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -352,18 +351,18 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
 void RotateQuantTilingClass::PrintTilingData()
 {
     OP_LOGD(tilingContext->GetNodeName(), "=== RotateQuant Tiling Data (1C2V Mode) ===");
-    OP_LOGD(tilingContext->GetNodeName(), "M:              [%d]", tilingData.get_M());
-    OP_LOGD(tilingContext->GetNodeName(), "N:              [%d]", tilingData.get_N());
-    OP_LOGD(tilingContext->GetNodeName(), "K:              [%d]", tilingData.get_K());
-    OP_LOGD(tilingContext->GetNodeName(), "dstType:        [%d]", tilingData.get_dstType());
+    OP_LOGD(tilingContext->GetNodeName(), "M:              [%d]", tilingData_.M);
+    OP_LOGD(tilingContext->GetNodeName(), "N:              [%d]", tilingData_.N);
+    OP_LOGD(tilingContext->GetNodeName(), "K:              [%d]", tilingData_.K);
+    OP_LOGD(tilingContext->GetNodeName(), "dstType:        [%d]", tilingData_.dstType);
     OP_LOGD(tilingContext->GetNodeName(), "--- AIC Core Parameters ---");
-    OP_LOGD(tilingContext->GetNodeName(), "aicCoreNum:     [%d]", tilingData.get_aicCoreNum());
-    OP_LOGD(tilingContext->GetNodeName(), "numBlocks:      [%d]", tilingData.get_numBlocks());
+    OP_LOGD(tilingContext->GetNodeName(), "aicCoreNum:     [%d]", tilingData_.aicCoreNum);
+    OP_LOGD(tilingContext->GetNodeName(), "numBlocks:      [%d]", tilingData_.numBlocks);
     OP_LOGD(tilingContext->GetNodeName(), "--- AIV Core Parameters ---");
-    OP_LOGD(tilingContext->GetNodeName(), "aivCoreNum:     [%d]", tilingData.get_aivCoreNum());
-    OP_LOGD(tilingContext->GetNodeName(), "headCoreNum_:    [%d]", tilingData.get_headCoreNum());
-    OP_LOGD(tilingContext->GetNodeName(), "rowPerHeadCore_: [%d]", tilingData.get_rowPerHeadCore());
-    OP_LOGD(tilingContext->GetNodeName(), "ubSize:         [%d]", tilingData.get_ubSize());
+    OP_LOGD(tilingContext->GetNodeName(), "aivCoreNum:     [%d]", tilingData_.aivCoreNum);
+    OP_LOGD(tilingContext->GetNodeName(), "headCoreNum_:    [%d]", tilingData_.headCoreNum);
+    OP_LOGD(tilingContext->GetNodeName(), "rowPerHeadCore_: [%d]", tilingData_.rowPerHeadCore);
+    OP_LOGD(tilingContext->GetNodeName(), "ubSize:         [%d]", tilingData_.ubSize);
     OP_LOGD(tilingContext->GetNodeName(), "workspace:      [%zu]", workspaceSize_);
     OP_LOGD(tilingContext->GetNodeName(), "=== End Tiling Data ===");
 }
@@ -383,9 +382,9 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
 
     PrintTilingData();
 
-    tilingData.SaveToBuffer(
+    tilingData_.SaveToBuffer(
         tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
-    tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    tilingContext->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 
     // 使用AIC核数量作为blockDim，AIV核与AIC核共享tiling空间
     // 在1C2V模式下，AIC核和AIV核的coreIdx都是0-23
