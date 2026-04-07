@@ -458,7 +458,6 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
 __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
                                                    uint64_t singleSize, bool isHf32, TPipe *que,
                                                    const TCubeTiling& tiling, bool isBias)
-    __attribute__((noinline)) // 禁止内联以减少编译时的模板展开复杂度
 {
     using A_T = typename A_TYPE::T;
     using B_T = typename B_TYPE::T;
@@ -1058,7 +1057,6 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
 __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
                                                    uint64_t singleSize, bool isHf32, TPipe *que,
                                                    const TCubeTiling& tiling, bool isBias)
-    __attribute__((noinline)) // 禁止内联以减少编译时的模板展开复杂度
 {
     using A_T = typename A_TYPE::T;
     using B_T = typename B_TYPE::T;
