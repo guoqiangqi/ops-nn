@@ -52,7 +52,6 @@ const int32_t strideIndex = 0;
 const int32_t dilationIndex = 2;
 const int32_t groupIndex = 3;
 
-
 constexpr uint8_t NO_TILING_HWK = 0;
 constexpr uint8_t TILING_HK = 1;
 constexpr uint8_t TILING_HK_WK = 2;
@@ -513,9 +512,6 @@ void Conv3DDXV2InnerProductTiling::PrintRunInfoData() {
        << " yFormat: " << static_cast<uint32_t>(runInfo_.yFormat);
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
 }
-
-
-
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
 {

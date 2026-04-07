@@ -75,46 +75,6 @@ public:
     }
 
 protected:
-    ge::graphStatus GetShapeAttrsInfoBase();
-    bool GetShapeFormatInfo();
-    bool CheckDtypeFormatAttrs(size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const;
-    bool AnalyzeDtype() const;
-    void PrintTilingData();
-    int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk = false) const;
-    void SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
-    void SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
-    void SetGroupConvMode(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
-    void SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
-    ge::graphStatus SetCoreMemSizeInfo();
-    void PrintRunInfoData();
-
-    bool a1DbFlag_ = false;
-    bool b1DbFlag_ = false;
-    bool c0DbFlag_ = false;
-    bool enableSplitDk_ = false;
-    bool hasBiasFlag_ = false;
-    bool hasScaleFlag_ = false;
-    uint8_t loadB2Condition_ = 0;
-    uint8_t loadB1Condition_ = 0;
-    uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
-    platform_ascendc::SocVersion shortSocVersion_;
-	NpuArch npuArch_;
-    int32_t coreNum_ = 1;
-    int32_t isBiasFullLoad_ = 0;
-    uint32_t singleIterateDk_ = 1;
-
-    int32_t blockSize_ = 16;
-    uint32_t dtypeByteL0a_ = 2;
-    uint32_t dtypeByteL0b_ = 2;
-    uint32_t dtypeByteL0c_ = 4;
-    const char* opName_ = "";
-    uint64_t usrSpaceSizeForSplitDk_ = 0;
-    optiling::OpTypeV2 opType_ = optiling::OpTypeV2::kConv3DBackpropInputV2;
-    conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData tilingData_ = {};
-    Conv3dBpInputV2RunInfo runInfo_ = {};
-    PlatformInfo platformInfo_;
-
-
     bool IsCapable() override;
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
     ge::graphStatus GetPlatformInfo() override;
@@ -164,7 +124,6 @@ protected:
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
     void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CloseL0PingPong(L0TilingParams& l0Params);
-    TilingRunInfo tilingRunInfo_;
     uint64_t GetCVRation();
 
     bool GetTilingFromRepo();
@@ -172,13 +131,51 @@ protected:
     bool TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
     void TranslateRunInfoData();
     void TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
+
+    ge::graphStatus GetShapeAttrsInfoBase();
+    bool GetShapeFormatInfo();
+    bool CheckDtypeFormatAttrs(size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const;
+    bool AnalyzeDtype() const;
+    void PrintTilingData();
+    int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk = false) const;
+    void SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    void SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    void SetGroupConvMode(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    void SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    ge::graphStatus SetCoreMemSizeInfo();
+    void PrintRunInfoData();
+
+    bool a1DbFlag_ = false;
+    bool b1DbFlag_ = false;
+    bool c0DbFlag_ = false;
+    bool enableSplitDk_ = false;
+    bool hasBiasFlag_ = false;
+    bool hasScaleFlag_ = false;
+    uint8_t loadB2Condition_ = 0;
+    uint8_t loadB1Condition_ = 0;
+    uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+    platform_ascendc::SocVersion shortSocVersion_;
+	NpuArch npuArch_;
+    int32_t coreNum_ = 1;
+    int32_t isBiasFullLoad_ = 0;
+    uint32_t singleIterateDk_ = 1;
+
+    int32_t blockSize_ = 16;
+    uint32_t dtypeByteL0a_ = 2;
+    uint32_t dtypeByteL0b_ = 2;
+    uint32_t dtypeByteL0c_ = 4;
+    const char* opName_ = "";
+    uint64_t usrSpaceSizeForSplitDk_ = 0;
+    optiling::OpTypeV2 opType_ = optiling::OpTypeV2::kConv3DBackpropInputV2;
+    conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData tilingData_ = {};
+    Conv3dBpInputV2RunInfo runInfo_ = {};
+    PlatformInfo platformInfo_;
+    TilingRunInfo tilingRunInfo_;
 private:
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};
     bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
         const ge::DataType filterDtype, const ge::DataType yDtype) const;
     bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling);
-
-
     bool CheckC04Enable();
     bool CheckVecTrans16bitPlus(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
     bool CheckVecTransEnable(
