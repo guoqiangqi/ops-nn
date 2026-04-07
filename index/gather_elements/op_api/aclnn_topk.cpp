@@ -252,7 +252,7 @@ static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, b
   return k == 1 || !sorted;
 }
 
-static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, auto uniqueExecutor)
+static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, auto &uniqueExecutor)
 {
     aclOpExecutor *executor = uniqueExecutor.get();
     auto viewCopyValuesResult = l0op::ViewCopy(self, values, uniqueExecutor.get());
