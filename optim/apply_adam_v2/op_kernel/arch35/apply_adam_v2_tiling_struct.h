@@ -17,6 +17,9 @@ using namespace Ops::Base;
 
 struct ApplyAdamV2TilingData {
     EleBaseTilingData baseTiling;
-    float gnormReciprocal;
+    float globalGradNormReciprocal;
+    float weightDecayTerm;
+    int32_t adamMode;
 };
-#endif
+
+#endif // APPLY_ADAM_V2_TILING_STRUCT_H

@@ -8,21 +8,42 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
- * \file apply_adam_v2_tiling.h
- * \brief apply_adam_v2_tiling head file
- */
 #ifndef RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_TILING_H_
 #define RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_TILING_H_
 
 #include "register/tilingdata_base.h"
 #include "atvoss/elewise/elewise_tiling.h"
+#include "../../op_kernel/arch35/apply_adam_v2_tiling_struct.h"
 
 namespace optiling {
 struct ApplyAdamV2CompileInfo {
     uint64_t coreNum;
     uint64_t ubSize;
 };
+
+class ApplyAdamV2Tiling {
+public:
+    explicit ApplyAdamV2Tiling(gert::TilingContext* context) : tilingContext_(context){};
+
+    ge::graphStatus RunTiling();
+    ApplyAdamV2TilingData* tiling_ = nullptr;
+
+protected:
+    ge::graphStatus ValidateInput();
+    ge::graphStatus ParseAttrs();
+    ge::graphStatus PrecomputeScalars();
+    ge::graphStatus CalculateTiling();
+    ge::graphStatus SetTilingData();
+    bool CheckIsScalar(int32_t inputIdx);
+    ge::graphStatus CheckShape();
+
+private:
+    gert::TilingContext* tilingContext_ = nullptr;
+    ge::DataType varDtype_;
+    std::string adamMode_;
+    int32_t adamModeInt_ = 0;
+};
+
 } // namespace optiling
 
 #endif // RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_TILING_H_

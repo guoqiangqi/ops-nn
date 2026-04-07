@@ -16,42 +16,40 @@
 
 namespace ge {
 /**
- *@brief Updates "var" according to the Adam algorithm with gradient clipping and weight decay.
- *  Used for BERT/MBART training scenarios.
+ *@brief Updates "var" according to the AdamV2 algorithm with gradient clipping and weight decay.
  *
- *  computing process (default mode):
- *@code{.c}
- *  if max_grad_norm > 0 and global_grad_norm > 1:
- *      grad = grad / global_grad_norm
- *  m = m * beta1 + grad * (1 - beta1)
- *  v = v * beta2 + grad * grad * (1 - beta2)
- *  update = m / (sqrt(v) + epsilon)
- *  if weight_decay > 0:
- *      update = update + weight_decay * var
- *  var = var - lr * update
- *@endcode
+ *@attention Constraints:
+ *  *The input tensors (var, m, v, grad) must have the same shape.*
+ *  *Scalar inputs (lr, beta1, beta2, epsilon, max_grad_norm, global_grad_norm, weight_decay) must be (1,) or scalar.*
+ *  *Tensor inputs support FLOAT16, BFLOAT16, FLOAT32.*
+ *  *Scalar inputs must be FLOAT32.*
  *
  *@par Inputs:
- *@li var: A mutable Tensor. Support float16/bfloat16/float32.
- *@li m: A mutable Tensor. Datatype and shape are same as var.
- *@li v: A mutable Tensor. Datatype and shape are same as var.
- *@li lr: A scalar of type DT_FLOAT32.
- *@li beta1: A scalar of type DT_FLOAT32.
- *@li beta2: A scalar of type DT_FLOAT32.
- *@li epsilon: A scalar of type DT_FLOAT32.
- *@li grad: A Tensor. Datatype and shape are same as var.
- *@li max_grad_norm: A scalar of type DT_FLOAT32.
- *@li global_grad_norm: A scalar of type DT_FLOAT32.
- *@li weight_decay: A scalar of type DT_FLOAT32.
+ *@li var: A mutable Tensor. Must be of dtype float16, bfloat16 or float32.
+ *    Should be from a Variable().
+ *@li m: A mutable Tensor of the same type and shape as "var".
+ *    Should be from a Variable().
+ *@li v: A mutable Tensor of the same type and shape as "var".
+ *    Should be from a Variable().
+ *@li lr: A scalar of dtype DT_FLOAT32. Specifying the learning rate.
+ *@li beta1: A scalar of dtype DT_FLOAT32. Specifying beta1 (e.g. 0.9).
+ *@li beta2: A scalar of dtype DT_FLOAT32. Specifying beta2 (e.g. 0.999).
+ *@li epsilon: A scalar of dtype DT_FLOAT32. Specifying epsilon (e.g. 1e-8).
+ *@li grad: A Tensor of the same type and shape as "var", for the gradient.
+ *@li max_grad_norm: A scalar of dtype DT_FLOAT32. Gradient clipping threshold.
+ *@li global_grad_norm: A scalar of dtype DT_FLOAT32. Global gradient norm.
+ *@li weight_decay: A scalar of dtype DT_FLOAT32. Weight decay coefficient.
+ *@li step_size: An optional scalar of dtype DT_FLOAT32. Step size for mbart_adam mode.
  *
  *@par Attributes:
- *@li use_locking: An optional bool. Defaults to "False".
+ *@li adam_mode: An optional string. Defaults to "adam".
+ *    If "mbart_adam", uses step_size instead of lr for the update and applies weight_decay as weight_decay*lr*var.
  *
  *@par Outputs:
- *@li var: A mutable tensor. Has the same type as input "var".
+ *@li var: A mutable tensor. Has the same shape and type as input "var".
  *
  *@par Third-party framework compatibility
- *Compatible with the BERT ApplyAdamV2 operator.
+ *Compatible with the BERT/MBART ApplyAdamV2 operator.
  */
 REG_OP(ApplyAdamV2)
     .INPUT(var, TensorType::NumberType())
@@ -65,8 +63,9 @@ REG_OP(ApplyAdamV2)
     .INPUT(max_grad_norm, TensorType::NumberType())
     .INPUT(global_grad_norm, TensorType::NumberType())
     .INPUT(weight_decay, TensorType::NumberType())
+    .OPTIONAL_INPUT(step_size, TensorType::NumberType())
     .OUTPUT(var, TensorType::NumberType())
-    .ATTR(use_locking, Bool, false)
+    .ATTR(adam_mode, String, "adam")
     .OP_END_FACTORY_REG(ApplyAdamV2)
 } // namespace ge
 
