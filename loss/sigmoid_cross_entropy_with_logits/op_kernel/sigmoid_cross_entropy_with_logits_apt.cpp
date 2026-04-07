@@ -15,31 +15,34 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/sigmoid_cross_entropy_with_logits_dag.h"
-#include "arch35/sigmoid_cross_entropy_with_logits_tiling_key.h"
-#include "arch35/sigmoid_cross_entropy_with_logits_tiling_data.h"
-#include "atvoss/elewise/elewise_sch.h"
+#include "arch35/sigmoid_cross_entropy_with_logits_struct.h"
+#include "atvoss/elewise/elewise_sch_with_scalar.h"
+#include "atvoss/elewise/elewise_sch_16b.h"
+#include "atvoss/util/dfx.h"
 
 using namespace AscendC;
+using namespace Ops::Base;
 using namespace SigmoidCrossEntropyWithLogitsOp;
 
-template <uint64_t schMode>
+template <uint64_t schMode, uint64_t dType>
 __global__ __aicore__ void sigmoid_cross_entropy_with_logits(
     GM_ADDR predict, GM_ADDR target, GM_ADDR loss,
     GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(SigmoidCrossEntropyWithLogitsTilingData);
-    GET_TILING_DATA_WITH_STRUCT(SigmoidCrossEntropyWithLogitsTilingData, tilingData, tiling);
-    TPipe pipe;
-    if constexpr (schMode == TILING_KEY_SEL_FP32_NO_CAST) {
-        ElementwiseSch<schMode, SigmoidCrossEntropyWithLogitsDagNoCast<float>::OpDag> sch(&tilingData.elewiseTiling, &pipe);
+    REGISTER_TILING_DEFAULT(EleBaseTilingData16B);
+    GET_TILING_DATA_PTR_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+
+    if constexpr (dType == TPL_FP16) {
+        ElementwiseSch16B<schMode, SigmoidCrossEntropyWithLogitsDagWithCast<half>::OpDag> sch(tilingData);
         sch.Init(predict, target, loss);
         sch.Process();
-    } else if constexpr (schMode == TILING_KEY_SEL_FP16_WITH_CAST) {
-        ElementwiseSch<schMode, SigmoidCrossEntropyWithLogitsDagWithCast<half, float>::OpDag> sch(&tilingData.elewiseTiling, &pipe);
+    } else if constexpr (dType == TPL_BF16) {
+        ElementwiseSch16B<schMode, SigmoidCrossEntropyWithLogitsDagWithCast<bfloat16_t>::OpDag> sch(tilingData);
         sch.Init(predict, target, loss);
         sch.Process();
-    } else {
-        ElementwiseSch<schMode, SigmoidCrossEntropyWithLogitsDagWithCast<bfloat16_t, float>::OpDag> sch(&tilingData.elewiseTiling, &pipe);
+    } else if constexpr (dType == TPL_FP32) {
+        ElementwiseSch16B<schMode, SigmoidCrossEntropyWithLogitsDagNoCast<float>::OpDag> sch(tilingData);
         sch.Init(predict, target, loss);
         sch.Process();
     }

@@ -18,27 +18,35 @@
 #include "atvoss/elewise/elewise_tiling.h"
 #include "register/tilingdata_base.h"
 #include "../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_dag.h"
-#include "../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_tiling_key.h"
-#include "../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_tiling_data.h"
+#include "../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_struct.h"
 
 namespace optiling {
 using namespace Ops::Base;
+
+struct SigmoidCrossEntropyWithLogitsCompileInfo {
+    uint64_t coreNum;
+    uint64_t ubSize;
+};
+
 class SigmoidCrossEntropyWithLogitsTiling {
  public:
   explicit SigmoidCrossEntropyWithLogitsTiling(gert::TilingContext *context) : tilingContext_(context) {};
 
   ge::graphStatus RunTiling();
-  SigmoidCrossEntropyWithLogitsTilingData *tiling_ = nullptr;
 
  protected:
   ge::graphStatus DoElewiseTiling();
+  ge::graphStatus CalcInputDtype();
+  ge::graphStatus CalcOutputDtype();
+  ge::graphStatus CheckShape();
   ge::graphStatus CheckSameShape(int32_t inputIdx, const gert::Shape& input0Shape);
   ge::graphStatus CheckSameDtype(int32_t inputIdx, const ge::DataType& input0Dtype);
-  ge::graphStatus CheckShapeAndType();
-  ge::graphStatus SetTilingData();
 
  private:
   gert::TilingContext *tilingContext_;
+  ge::DataType inputDtype_ = ge::DT_UNDEFINED;
+  ge::DataType outputDtype_ = ge::DT_UNDEFINED;
+  uint64_t dType_ = 0;
   uint64_t tilingKey_ = 0;
 };
 }  // namespace optiling

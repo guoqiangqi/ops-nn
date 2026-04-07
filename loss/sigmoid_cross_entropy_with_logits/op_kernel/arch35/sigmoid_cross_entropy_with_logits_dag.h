@@ -36,70 +36,66 @@ constexpr static uint16_t VECTOR_LENGTH = platform::GetVRegSize();
 
 #endif
 
-template <typename T = float>
-struct CalcSigmoidCrossEntropyWithLogits : public Vec::ElemwiseTernaryOP<T, T, T, T> {
-    __aicore__ inline CalcSigmoidCrossEntropyWithLogits(
-        LocalTensor<T>& loss, 
-        LocalTensor<T>& predict, 
-        LocalTensor<T>& target,
-        int32_t count)
-    {
+namespace SigmoidCrossEntropyWithLogitsDag1 {
+template<class T>
+struct CalcSigmoidCrossEntropyWithLogits : public Vec::ElemwiseBinaryOP<T, T, T> {
+    __aicore__ inline CalcSigmoidCrossEntropyWithLogits(LocalTensor<T> &dst, LocalTensor<T> &src0, LocalTensor<T> &src1, uint32_t count) {
 #ifdef __CCE_AICORE__
-        uint32_t oneRepeat = VECTOR_LENGTH / sizeof(T);
-        uint32_t totalLen = count;
-        uint32_t repeatTimes = ops::CeilDiv<uint32_t>(totalLen, oneRepeat);
+        uint32_t dtypeSize = sizeof(T);
+        uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
+        uint16_t loopNum = CeilDivision(count, vl);
+        uint32_t vlSize = vl;
+        __ubuf__ T* src0Addr = (__ubuf__ T*)src0.GetPhyAddr();
+        __ubuf__ T* src1Addr = (__ubuf__ T*)src1.GetPhyAddr();
+        __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
 
-        __ubuf__ T* predictAddr = (__ubuf__ T*)predict.GetPhyAddr();
-        __ubuf__ T* targetAddr = (__ubuf__ T*)target.GetPhyAddr();
-        __ubuf__ T* lossAddr = (__ubuf__ T*)loss.GetPhyAddr();
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregPredict;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregTarget;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregMaxPredict;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregAbsPredict;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregNegAbsPredict;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregExpNegAbs;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregOneAddExp;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregLog;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregMulPredictTarget;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregOutput;
+        MicroAPI::MaskReg mask;
 
-        __VEC_SCOPE__
-        {
-            MicroAPI::MaskReg pregUp;
-            MicroAPI::RegTensor<T> regPredict;
-            MicroAPI::RegTensor<T> regTarget;
-            MicroAPI::RegTensor<T> regLoss;
-
-            MicroAPI::RegTensor<T> regMaxPredict;
-            MicroAPI::RegTensor<T> regAbsPredict;
-            MicroAPI::RegTensor<T> regNegAbsPredict;
-            MicroAPI::RegTensor<T> regExpNegAbs;
-            MicroAPI::RegTensor<T> regOneAddExp;
-            MicroAPI::RegTensor<T> regLog;
-            MicroAPI::RegTensor<T> regMulPredictTarget;
-            MicroAPI::RegTensor<T> regOne;
-
-            for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
-                pregUp = MicroAPI::UpdateMask<T>(totalLen);
-                
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regPredict, predictAddr, (int32_t)oneRepeat);
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regTarget, targetAddr, (int32_t)oneRepeat);
-                
-                MicroAPI::Duplicate(regOne, (T)1.0f, pregUp);
-                
-                MicroAPI::Maxs(regMaxPredict, regPredict, (T)0.0f, pregUp);
-                
-                MicroAPI::Abs(regAbsPredict, regPredict, pregUp);
-                
-                MicroAPI::Neg(regNegAbsPredict, regAbsPredict, pregUp);
-                
-                MicroAPI::Exp(regExpNegAbs, regNegAbsPredict, pregUp);
-                
-                MicroAPI::Add(regOneAddExp, regExpNegAbs, regOne, pregUp);
-                
-                MicroAPI::Log(regLog, regOneAddExp, pregUp);
-                
-                MicroAPI::Mul(regMulPredictTarget, regPredict, regTarget, pregUp);
-                
-                MicroAPI::Sub(regLoss, regMaxPredict, regMulPredictTarget, pregUp);
-                MicroAPI::Add(regLoss, regLoss, regLog, pregUp);
-                
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(lossAddr, regLoss, (int32_t)oneRepeat, pregUp);
+        if constexpr(std::is_same_v<T, float>) {
+            __VEC_SCOPE__ {
+                for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
+                    mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
+                    
+                    MicroAPI::DataCopy(vregPredict, (__ubuf__ T*)(src0Addr + loopIdx * vlSize));
+                    MicroAPI::DataCopy(vregTarget, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                    
+                    MicroAPI::Duplicate(vregOneAddExp, (T)1.0f, mask);
+                    
+                    MicroAPI::Maxs(vregMaxPredict, vregPredict, (T)0.0f, mask);
+                    
+                    MicroAPI::Abs(vregAbsPredict, vregPredict, mask);
+                    
+                    MicroAPI::Neg(vregNegAbsPredict, vregAbsPredict, mask);
+                    
+                    MicroAPI::Exp(vregExpNegAbs, vregNegAbsPredict, mask);
+                    
+                    MicroAPI::Add(vregOneAddExp, vregExpNegAbs, vregOneAddExp, mask);
+                    
+                    MicroAPI::Log(vregLog, vregOneAddExp, mask);
+                    
+                    MicroAPI::Mul(vregMulPredictTarget, vregPredict, vregTarget, mask);
+                    
+                    MicroAPI::Sub(vregOutput, vregMaxPredict, vregMulPredictTarget, mask);
+                    MicroAPI::Add(vregOutput, vregOutput, vregLog, mask);
+                    
+                    MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                }
             }
         }
 #endif
     }
 };
+} // namespace SigmoidCrossEntropyWithLogitsDag1
 
 } // namespace AscendC
 
@@ -112,7 +108,7 @@ struct SigmoidCrossEntropyWithLogitsDagNoCast {
     using OpCopyInPredict = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
     using OpCopyInTarget = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
 
-    using OpLoss = Bind<CalcSigmoidCrossEntropyWithLogits<T>, OpCopyInPredict, OpCopyInTarget>;
+    using OpLoss = Bind<SigmoidCrossEntropyWithLogitsDag1::CalcSigmoidCrossEntropyWithLogits<T>, OpCopyInPredict, OpCopyInTarget>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpLoss>;
 
@@ -121,21 +117,22 @@ struct SigmoidCrossEntropyWithLogitsDagNoCast {
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
-template <typename U, typename R, typename T = float>
+template <typename U, typename T = float>
 struct SigmoidCrossEntropyWithLogitsDagWithCast {
+    constexpr static int CAST_MODE_NONE = 0;
     constexpr static int CAST_MODE_RINT = 1;
     
     using OpCopyInPredict = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
     using OpCopyInTarget = Bind<Vec::CopyIn<U>, Placeholder::In1<U>>;
 
-    using OpCopyInPredictCast = Bind<Vec::Cast<T, U, 0>, OpCopyInPredict>;
-    using OpCopyInTargetCast = Bind<Vec::Cast<T, U, 0>, OpCopyInTarget>;
+    using OpCopyInPredictCast = Bind<Vec::Cast<T, U, CAST_MODE_NONE>, OpCopyInPredict>;
+    using OpCopyInTargetCast = Bind<Vec::Cast<T, U, CAST_MODE_NONE>, OpCopyInTarget>;
 
-    using OpLoss = Bind<CalcSigmoidCrossEntropyWithLogits<T>, OpCopyInPredictCast, OpCopyInTargetCast>;
+    using OpLoss = Bind<SigmoidCrossEntropyWithLogitsDag1::CalcSigmoidCrossEntropyWithLogits<T>, OpCopyInPredictCast, OpCopyInTargetCast>;
 
-    using OpResCast = Bind<Vec::Cast<R, T, CAST_MODE_RINT>, OpLoss>;
+    using OpResCast = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpLoss>;
 
-    using OpCopyOut = Bind<Vec::CopyOut<R>, Placeholder::Out0<R>, OpResCast>;
+    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResCast>;
 
     using Outputs = Elems<OpCopyOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
