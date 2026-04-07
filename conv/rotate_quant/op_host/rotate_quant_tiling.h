@@ -13,6 +13,7 @@
 
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "../op_kernel/rotate_quant_tiling_data.h"
 
 namespace optiling {
 
@@ -34,31 +35,6 @@ auto CeilDiv(T a, T b) -> T
 {
     return T(b == 0 ? a : (a + b - 1) / b);
 };
-
-BEGIN_TILING_DATA_DEF(RotateQuantTilingData)
-
-TILING_DATA_FIELD_DEF(int32_t, M);
-TILING_DATA_FIELD_DEF(int32_t, N);
-TILING_DATA_FIELD_DEF(int32_t, K);
-TILING_DATA_FIELD_DEF(int32_t, loopM);
-TILING_DATA_FIELD_DEF(int64_t, dstType);
-TILING_DATA_FIELD_DEF(int64_t, stepLoop);
-TILING_DATA_FIELD_DEF(int32_t, numBlocks);
-TILING_DATA_FIELD_DEF(int32_t, aicCoreNum);
-TILING_DATA_FIELD_DEF(int32_t, aivCoreNum);
-TILING_DATA_FIELD_DEF(uint32_t, multiRowNumHeadCore);
-TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
-TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
-TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeHeadCore);
-TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeTailCore);
-TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorTailCore);
-TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorLastCore);
-TILING_DATA_FIELD_DEF(uint32_t, lastUbRows);
-TILING_DATA_FIELD_DEF(uint32_t, ubSize);
-TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(RotateQuant, RotateQuantTilingData);
 
 } // namespace optiling
 

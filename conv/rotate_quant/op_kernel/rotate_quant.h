@@ -18,7 +18,7 @@
 #include "lib/matmul_intf.h"
 #include "kernel_tiling/kernel_tiling.h"
 
-namespace RotateQuantOpt {
+namespace RotateQuant {
 using namespace AscendC;
 using namespace matmul;
 
@@ -428,6 +428,6 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Process()
     }
 }
 
-} // namespace RotateQuantOpt
+} // namespace RotateQuant
 
 #endif // ROTATE_QUANT_H

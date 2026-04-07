@@ -61,7 +61,7 @@ private:
     void PrintTilingData();
 
     gert::TilingContext* tilingContext = nullptr;
-    RotateQuantTilingData tilingData;
+    ChunkGatedDeltaRule::RotateQuantTilingData tilingData;
 
     int32_t M_ = 0;
     int32_t N_ = 0;
