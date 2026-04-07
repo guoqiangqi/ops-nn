@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,11 +14,17 @@
  */
 
 #include "grouped_dynamic_mx_quant_tiling_arch35.h"
+#include "../op_kernel/arch35/grouped_dynamic_mx_quant_tilingdata.h"
 #include <cmath>
-#include "op_host/util/platform_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "platform/platform_infos_def.h"
+#include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "util/math_util.h"
 #include "register/op_impl_registry.h"
+#include "register/tilingdata_base.h"
 
 using namespace std;
 using namespace ge;
@@ -28,7 +34,10 @@ namespace optiling {
 constexpr int64_t INDEX_ATTR_ROUND_MODE = 0;
 constexpr int64_t INDEX_ATTR_DST_DTYPE = 1;
 constexpr int64_t INDEX_ATTR_BLOCK_SIZE = 2;
+constexpr int64_t INDEX_ATTR_SCALE_ALG = 3;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
+constexpr int64_t DIGIT_ZERO= 0;
+constexpr int64_t DIGIT_ONE = 1;
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t DIGIT_TEN = 10;
 constexpr int64_t N_BUFFER = 2;
@@ -40,6 +49,21 @@ const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = { ge::DT_FLOAT16, ge::DT_
 const std::set<ge::DataType> GROUPIDX_SUPPORT_DTYPE_SET = { ge::DT_INT32 };
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = { ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2 };
 const std::set<ge::DataType> OUTPUT_SUPPORT_DTYPE_SET = { ge::DT_FLOAT8_E8M0 };
+
+inline static ge::graphStatus GroupedDynamicMxQuantSetTilingData(gert::TilingContext* context, GroupedDynamicMxQuantTilingData& tilingData)
+{
+    uint64_t tilingDataSize = sizeof(tilingData);
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetRawTilingData());
+    auto rawTilingData = context->GetRawTilingData();
+    errno_t ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(),
+        reinterpret_cast<void *>(&tilingData), tilingDataSize);
+        if (ret != EOK) {
+            OP_LOGE(context->GetNodeName(), "memcpy_s failed, ret = %d", ret);
+            return ge::GRAPH_FAILED;
+        }
+        context->GetRawTilingData()->SetDataSize(tilingDataSize);
+    return ge::GRAPH_SUCCESS;
+}
 
 static ge::graphStatus GetAttr(const gert::TilingContext *context, GroupedDynamicMxQuantTilingParam &tilingParam)
 {
@@ -70,6 +94,13 @@ static ge::graphStatus GetAttr(const gert::TilingContext *context, GroupedDynami
     OP_CHECK_IF(tilingParam.blockSize != ATTR_BLOCK_SIZE,
         OP_LOGE(context->GetNodeName(),
         "The blocksize only supports 32."),
+        return ge::GRAPH_FAILED);
+    
+    auto *attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrScaleAlg);
+    tilingParam.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
+    OP_CHECK_IF(tilingParam.scaleAlg != DIGIT_ZERO || tilingParam.scaleAlg != DIGIT_ONE,
+        OP_LOGE(context->GetNodeName(), "The scale_alg only supports 0 or 1."),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -137,31 +168,26 @@ static ge::graphStatus CheckShape(const gert::TilingContext *context, GroupedDyn
     auto mxScaleShape = mxScaleShapePtr->GetStorageShape();
 
     OP_CHECK_IF(xShape != yShape,
-        OP_LOGE(context->GetNodeName(),
-        "The shape of output y must be same with shape of input x."),
+        OP_LOGE(context->GetNodeName(), "The shape of output y must be same with shape of input x."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(xShape.GetDimNum() != 2,
-        OP_LOGE(context->GetNodeName(),
-        "The shape of input x must be 2-D."),
+        OP_LOGE(context->GetNodeName(), "The shape of input x must be 2-D."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(groupIndexShape.GetDimNum() != 1,
-        OP_LOGE(context->GetNodeName(),
-        "The shape of input group_index must be 1-D."),
+        OP_LOGE(context->GetNodeName(), "The shape of input group_index must be 1-D."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(mxScaleShape.GetDimNum() != SCALE_DIM_NUM,
-        OP_LOGE(context->GetNodeName(),
-        "The shape of output mxscale must be 3-D."),
+        OP_LOGE(context->GetNodeName(), "The shape of output mxscale must be 3-D."),
         return ge::GRAPH_FAILED);
 
     tilingParam.groupSize = groupIndexShape.GetDim(0);
     tilingParam.preAxisSize = xShape.GetDim(0);
     tilingParam.postAxisSize = xShape.GetDim(1);
     OP_CHECK_IF(tilingParam.groupSize == 0,
-        OP_LOGE(context->GetNodeName(),
-        "group_index does not support empty tensor."),
+        OP_LOGE(context->GetNodeName(), "group_index does not support empty tensor."),
         return ge::GRAPH_FAILED);
 
-    xShape.SetDim(0, tilingParam.preAxisSize/(tilingParam.blockSize *DIGIT_TWO)+tilingParam.groupSize);
+    xShape.SetDim(0, tilingParam.preAxisSize / (tilingParam.blockSize * DIGIT_TWO) + tilingParam.groupSize);
     xShape.SetDim(1, tilingParam.postAxisSize * DIGIT_TWO);
     OP_CHECK_IF(
         mxScaleShape[0] != xShape[0] || mxScaleShape[1] != tilingParam.postAxisSize ||
@@ -197,16 +223,16 @@ static ge::graphStatus DoTiling(const gert::TilingContext *context, GroupedDynam
     OP_LOGD(context->GetNodeName(), "DoTiling begin.");
     // 计算tilingkey
     // 十位数为1、2，分别表示输入类型是float16、bfloat16;
-    int64_t hundredDigit = tilingParam.inDtype == DT_FLOAT16 ? 1 : DIGIT_TWO;
+    int64_t hundredDigit = tilingParam.inDtype == DT_FLOAT16 ? DIGIT_ONE : DIGIT_TWO;
     // 个位数为1、2，分别表示输出类型是float8_e4m3fn、float8_e5m2
-    int64_t tenDigit = tilingParam.outDtype == DT_FLOAT8_E4M3FN? 1: 2;
+    int64_t tenDigit = tilingParam.outDtype == DT_FLOAT8_E4M3FN ? DIGIT_ONE : DIGIT_TWO;
     tilingParam.tilingKey = hundredDigit * DIGIT_TEN + tenDigit;
 
     // 计算ubFactor
     const int64_t cacheline = static_cast<int64_t>(tilingParam.vfLen / BYTES_OF_INPUT_TYPE);
     int64_t maxUbAvailable = tilingParam.ubSize / N_BUFFER / EXIST_NODE_NUM;
     // 按照2倍blocksize对齐，保证e8m0_2可以ub内交织计算
-    tilingParam.maxUbCol = static_cast<int64_t>(maxUbAvailable / static_cast<int64_t>(tilingParam.vfLen) / (tilingParam.blockSize*DIGIT_TWO) * (tilingParam.blockSize*DIGIT_TWO)); 
+    tilingParam.maxUbCol = static_cast<int64_t>(maxUbAvailable / static_cast<int64_t>(tilingParam.vfLen) / (tilingParam.blockSize * DIGIT_TWO) * (tilingParam.blockSize * DIGIT_TWO)); 
     tilingParam.ubFactor = cacheline;
     tilingParam.uo = CeilDiv(tilingParam.postAxisSize, tilingParam.ubFactor);
     tilingParam.tailUbFactor = tilingParam.postAxisSize - (tilingParam.uo - 1) * tilingParam.ubFactor;
@@ -224,25 +250,25 @@ inline static ge::graphStatus SetTilingData(gert::TilingContext *context,
     const GroupedDynamicMxQuantTilingParam &tilingParam, GroupedDynamicMxQuantTilingData &tilingData)
 {
     OP_LOGD(context->GetNodeName(), "SetTilingData begin.");
-    tilingData.set_totalCoreNum(tilingParam.totalCoreNum);
-    tilingData.set_usedCoreNum(tilingParam.usedCoreNum);
-    tilingData.set_blockFactor(tilingParam.blockFactor);
-    tilingData.set_tailBlockFactor(tilingParam.tailBlockFactor);
-    tilingData.set_uo(tilingParam.uo);
-    tilingData.set_maxUbCol(tilingParam.maxUbCol);
-    tilingData.set_ubFactor(tilingParam.ubFactor);
-    tilingData.set_tailUbFactor(tilingParam.tailUbFactor);
-    tilingData.set_blockSize(tilingParam.blockSize);
-    tilingData.set_preAxisSize(tilingParam.preAxisSize);
-    tilingData.set_postAxisSize(tilingParam.postAxisSize);
+    tilingData.totalCoreNum = tilingParam.totalCoreNum;
+    tilingData.usedCoreNum = tilingParam.usedCoreNum;
+    tilingData.blockFactor = tilingParam.blockFactor;
+    tilingData.tailBlockFactor = tilingParam.tailBlockFactor;
+    tilingData.uo = tilingParam.uo;
+    tilingData.maxUbCol = tilingParam.maxUbCol;
+    tilingData.ubFactor = tilingParam.ubFactor;
+    tilingData.tailUbFactor = tilingParam.tailUbFactor;
+    tilingData.blockSize = tilingParam.blockSize;
+    tilingData.scaleAlg = tilingParam.scaleAlg;
+    tilingData.preAxisSize = tilingParam.preAxisSize;
+    tilingData.postAxisSize = tilingParam.postAxisSize;
 
     OP_CHECK_IF(tilingData.GetDataSize() > context->GetRawTilingData()->GetCapacity(),
             OP_LOGE(context->GetNodeName(), "tiling datasize: %zu is bigger than %zu",
                                         tilingData.GetDataSize(), context->GetRawTilingData()->GetCapacity()),
             return ge::GRAPH_FAILED);
-    tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
-    context->SetBlockDim(tilingData.get_usedCoreNum());
+
+    context->SetBlockDim(tilingData.usedCoreNum);
     context->SetTilingKey(tilingParam.tilingKey);
     size_t *workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
@@ -252,12 +278,11 @@ inline static ge::graphStatus SetTilingData(gert::TilingContext *context,
 
 inline static void PrintTilingData(const gert::TilingContext *context, GroupedDynamicMxQuantTilingData &tilingData)
 {
-    OP_LOGI(context->GetNodeName(), "tilingData is totalCoreNum:%ld, usedCoreNum:%ld,  ubFactor:%ld, \
-        tailUbFactor:%ld, blockFactor:%ld, tailBlockFactor:%ld, uo:%ld, maxUbCol:%ld, blockSize:%ld, preAxisSize:%ld, postAxisSize:%ld",
-        tilingData.get_totalCoreNum(), tilingData.get_usedCoreNum(), tilingData.get_ubFactor(),
-        tilingData.get_tailUbFactor(), tilingData.get_blockFactor(), tilingData.get_tailBlockFactor(),
-        tilingData.get_uo(), tilingData.get_maxUbCol(), tilingData.get_blockSize(),
-        tilingData.get_preAxisSize(), tilingData.get_postAxisSize());
+    OP_LOGI(context, "tilingData is totalCoreNum:%ld, usedCoreNum:%ld,  ubFactor:%ld, tailUbFactor:%ld, blockFactor:%ld, \
+        tailBlockFactor:%ld, uo:%ld, maxUbCol:%ld, blockSize:%ld, scaleAlg:%ld, preAxisSize:%ld, postAxisSize:%ld",
+        tilingData.totalCoreNum, tilingData.usedCoreNum, tilingData.ubFactor, tilingData.tailUbFactor, tilingData.blockFactor,
+        tilingData.tailBlockFactor, tilingData.uo, tilingData.maxUbCol, tilingData.blockSize, tilingData.scaleAlg,
+        tilingData.preAxisSize, tilingData.postAxisSize);
 }
 
 ge::graphStatus Tiling4GroupedDynamicMxQuant(gert::TilingContext *context)
