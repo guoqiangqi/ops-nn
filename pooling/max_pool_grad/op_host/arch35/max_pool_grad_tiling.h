@@ -20,10 +20,10 @@
 #include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
 #include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "../../../pool_grad_common/op_host/arch35/max_pool_grad_nchw_tiling_common.h"
+#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_nhwc_tiling_common.h"
 #include "../../../pool_grad_common/op_host/arch35/util.h"
 #include "platform/platform_info.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "register/op_def_registry.h"
 
 namespace optiling {
@@ -134,6 +134,29 @@ private:
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
 };
+
+class MaxPoolGradNHWCSmallKernelTiling : public MaxPoolGradTilingBase {
+public:
+    explicit MaxPoolGradNHWCSmallKernelTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
+    {}
+
+    ~MaxPoolGradNHWCSmallKernelTiling() override
+    {}
+
+private:
+    MaxPoolGradWithArgmaxNHWCTilingCommon nhwcCommonTiling{&inputData};
+    MaxPoolGradWithArgmaxHardwareInfo nhwcHwInfo;
+
+    uint64_t GetTilingKey() const override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetPlatformInfo() override;
+};
+
 } // namespace optiling
 
 #endif
