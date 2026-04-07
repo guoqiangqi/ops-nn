@@ -98,6 +98,8 @@ inline __attribute__((always_inline)) ge::graphStatus CheckSplit(T* tilingDataPt
     OP_CHECK_IF(tilingDataPtr == nullptr,
                     OP_LOGE(context->GetNodeName(), "tilingDataPtr should not be empty"),
                     return ge::GRAPH_FAILED);
+    OP_LOGD(context, "===totalMemNeed: %ld", totalMemNeed);
+    OP_LOGD(context, "===sumData: %ld", sumData);
     if (totalMemNeed > sumData) {
         OP_CHECK_IF(sumData <= 0, OP_LOGE(context->GetNodeName(), "sumData is invalid!"),
                         return ge::GRAPH_FAILED);
