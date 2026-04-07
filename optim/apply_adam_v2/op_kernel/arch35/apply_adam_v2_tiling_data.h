@@ -8,16 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef APPLY_ADAM_V2_TILING_DATA_H
-#define APPLY_ADAM_V2_TILING_DATA_H
+#ifndef APPLY_ADAM_V2_TILING_STRUCT_H
+#define APPLY_ADAM_V2_TILING_STRUCT_H
 
 #include "atvoss/elewise/elewise_base_struct.h"
 
-#pragma pack(push, 8)
+using namespace Ops::Base;
+
 struct ApplyAdamV2TilingData {
-    Ops::Base::EleBaseTilingDataV2 elewiseTiling;
+    EleBaseTilingData baseTiling;
     float gnormReciprocal;
 };
-#pragma pack(pop)
-
-#endif // APPLY_ADAM_V2_TILING_DATA_H
+#endif

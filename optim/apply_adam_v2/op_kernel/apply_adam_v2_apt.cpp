@@ -8,12 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/* !
+ * \file apply_adam_v2_apt.cpp
+ * \brief ApplyAdamV2 kernel entry
+ */
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/apply_adam_v2_dag.h"
 #include "arch35/apply_adam_v2_tiling_data.h"
 #include "arch35/apply_adam_v2_tiling_key.h"
 #include "atvoss/elewise/elewise_sch.h"
+#include "atvoss/util/dfx.h"
 
 using namespace AscendC;
 
@@ -25,30 +30,33 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
     REGISTER_TILING_DEFAULT(ApplyAdamV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdamV2TilingData, tilingData, tiling);
 
-    if (GetBlockIdx() >= tilingData.elewiseTiling.blockNum) {
+    if (GetBlockIdx() >= tilingData.baseTiling.blockNum) {
         return;
     }
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
 
     if (TILING_KEY_IS(TILING_KEY_FP16)) {
-        ElementwiseSch<0UL, AscendC::Vec::ApplyAdamV2DagFusion<half>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
-        sch.template SetVar<float, 0>(static_cast<float>(tilingData.gnormReciprocal));
-        sch.Init(var, m, v, grad, var_out, m, v);
+        ElementwiseSch<0UL, ApplyAdamV2DagFusion<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+        sch.template SetVar<float, 0>(tilingData.gnormReciprocal);
+        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
+                 var_out, m, v);
         sch.Process();
     }
 
     if (TILING_KEY_IS(TILING_KEY_BF16)) {
-        ElementwiseSch<0UL, AscendC::Vec::ApplyAdamV2DagFusion<bfloat16_t>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
-        sch.template SetVar<float, 0>(static_cast<float>(tilingData.gnormReciprocal));
-        sch.Init(var, m, v, grad, var_out, m, v);
+        ElementwiseSch<0UL, ApplyAdamV2DagFusion<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+        sch.template SetVar<float, 0>(tilingData.gnormReciprocal);
+        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
+                 var_out, m, v);
         sch.Process();
     }
 
     if (TILING_KEY_IS(TILING_KEY_FP32)) {
-        ElementwiseSch<0UL, AscendC::Vec::ApplyAdamV2DagFusion<float>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
-        sch.template SetVar<float, 0>(static_cast<float>(tilingData.gnormReciprocal));
-        sch.Init(var, m, v, grad, var_out, m, v);
+        ElementwiseSch<0UL, ApplyAdamV2DagFusion<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+        sch.template SetVar<float, 0>(tilingData.gnormReciprocal);
+        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
+                 var_out, m, v);
         sch.Process();
     }
 

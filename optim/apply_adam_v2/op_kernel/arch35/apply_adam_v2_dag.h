@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef APPLY_ADAM_V2_DAG_H
-#define APPLY_ADAM_V2_DAG_H
+#ifndef CANN_CUSTOM_OPS_APPLY_ADAM_V2_DAG_H
+#define CANN_CUSTOM_OPS_APPLY_ADAM_V2_DAG_H
 
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
@@ -17,6 +17,8 @@
 
 #ifdef __CCE_AICORE__
 #include "kernel_operator.h"
+#include "op_kernel/math_util.h"
+#include "op_kernel/platform_util.h"
 #endif
 
 namespace AscendC {
@@ -26,12 +28,25 @@ using MicroAPI::RegTensor;
 
 constexpr static uint16_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
 
+template <typename U = float>
+__aicore__ inline void CalcGradScaled(
+    MicroAPI::RegTensor<U>& regGradScaled, MicroAPI::RegTensor<U>& regGrad, MicroAPI::MaskReg& pregUp,
+    float gnormReciprocal)
+{
+    MicroAPI::RegTensor<U> regGnormRecip;
+    MicroAPI::Duplicate(regGnormRecip, gnormReciprocal, pregUp);
+    MicroAPI::Mul(regGradScaled, regGnormRecip, regGrad, pregUp);
+}
+
+#endif
+
 template <typename T, typename U = float>
-struct CalcGradScaled : public Ops::Base::Vec::ElemwiseBinaryOP<U, U, float> {
-    __aicore__ inline CalcGradScaled(
+struct CalcGradScaledOp : public Ops::Base::Vec::ElemwiseBinaryOP<U, U, float> {
+    __aicore__ inline CalcGradScaledOp(
         Ops::Base::LocalTensor<U>& gradScaled, Ops::Base::LocalTensor<U>& grad,
         float& gnormReciprocal, int32_t count)
     {
+#ifdef __CCE_AICORE__
         uint32_t oneRepeat = VECTOR_LENGTH / sizeof(U);
         uint32_t totalLen = count;
         uint32_t repeatTimes = Ops::Base::CeilDiv<uint32_t>(totalLen, oneRepeat);
@@ -42,28 +57,31 @@ struct CalcGradScaled : public Ops::Base::Vec::ElemwiseBinaryOP<U, U, float> {
         __VEC_SCOPE__
         {
             MicroAPI::MaskReg pregUp;
-            MicroAPI::RegTensor<U> regGrad, regGnormRecip, regGradScaled;
+            MicroAPI::RegTensor<U> regGrad;
+            MicroAPI::RegTensor<U> regGradScaled;
 
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = MicroAPI::UpdateMask<U>(totalLen);
 
                 MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regGrad, gradAddr, (int32_t)oneRepeat);
-                MicroAPI::Duplicate(regGnormRecip, gnormReciprocal, pregUp);
-                MicroAPI::Mul(regGradScaled, regGnormRecip, regGrad, pregUp);
+
+                CalcGradScaled<U>(regGradScaled, regGrad, pregUp, gnormReciprocal);
 
                 MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     gradScaledAddr, regGradScaled, (int32_t)oneRepeat, pregUp);
             }
         }
+#endif
     }
 };
 
 template <typename T, typename U = float>
 struct CalcMt : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
     __aicore__ inline CalcMt(
-        Ops::Base::LocalTensor<U>& mT, Ops::Base::LocalTensor<U>& m,
-        Ops::Base::LocalTensor<U>& gradScaled, float& beta1, int32_t count)
+        Ops::Base::LocalTensor<U>& mT, Ops::Base::LocalTensor<U>& m, Ops::Base::LocalTensor<U>& gradScaled,
+        float& beta1, int32_t count)
     {
+#ifdef __CCE_AICORE__
         uint32_t oneRepeat = VECTOR_LENGTH / sizeof(U);
         uint32_t totalLen = count;
         uint32_t repeatTimes = Ops::Base::CeilDiv<uint32_t>(totalLen, oneRepeat);
@@ -75,13 +93,19 @@ struct CalcMt : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
         __VEC_SCOPE__
         {
             MicroAPI::MaskReg pregUp;
-            MicroAPI::RegTensor<U> regM, regBeta1, regGradScaled, regSubMGrad, regMulM, regMt;
+            MicroAPI::RegTensor<U> regM;
+            MicroAPI::RegTensor<U> regBeta1;
+            MicroAPI::RegTensor<U> regGradScaled;
+            MicroAPI::RegTensor<U> regSubMGrad;
+            MicroAPI::RegTensor<U> regMulM;
+            MicroAPI::RegTensor<U> regMt;
 
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = MicroAPI::UpdateMask<U>(totalLen);
 
                 MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regM, mAddr, (int32_t)oneRepeat);
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regGradScaled, gradScaledAddr, (int32_t)oneRepeat);
+                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    regGradScaled, gradScaledAddr, (int32_t)oneRepeat);
 
                 MicroAPI::Duplicate(regBeta1, beta1, pregUp);
                 MicroAPI::Adds(regBeta1, regBeta1, -1.0f, pregUp);
@@ -93,15 +117,17 @@ struct CalcMt : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
                     mTAddr, regMt, (int32_t)oneRepeat, pregUp);
             }
         }
+#endif
     }
 };
 
 template <typename T, typename U = float>
 struct CalcVt : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
     __aicore__ inline CalcVt(
-        Ops::Base::LocalTensor<U>& vT, Ops::Base::LocalTensor<U>& v,
-        Ops::Base::LocalTensor<U>& gradScaled, float& beta2, int32_t count)
+        Ops::Base::LocalTensor<U>& vT, Ops::Base::LocalTensor<U>& v, Ops::Base::LocalTensor<U>& gradScaled,
+        float& beta2, int32_t count)
     {
+#ifdef __CCE_AICORE__
         uint32_t oneRepeat = VECTOR_LENGTH / sizeof(U);
         uint32_t totalLen = count;
         uint32_t repeatTimes = Ops::Base::CeilDiv<uint32_t>(totalLen, oneRepeat);
@@ -113,13 +139,20 @@ struct CalcVt : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
         __VEC_SCOPE__
         {
             MicroAPI::MaskReg pregUp;
-            MicroAPI::RegTensor<U> regV, regBeta2, regGradScaled, regGradSquare, regSubVGrad, regMulV, regVt;
+            MicroAPI::RegTensor<U> regV;
+            MicroAPI::RegTensor<U> regBeta2;
+            MicroAPI::RegTensor<U> regGradScaled;
+            MicroAPI::RegTensor<U> regGradSquare;
+            MicroAPI::RegTensor<U> regSubVGrad;
+            MicroAPI::RegTensor<U> regMulV;
+            MicroAPI::RegTensor<U> regVt;
 
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = MicroAPI::UpdateMask<U>(totalLen);
 
                 MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regV, vAddr, (int32_t)oneRepeat);
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regGradScaled, gradScaledAddr, (int32_t)oneRepeat);
+                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    regGradScaled, gradScaledAddr, (int32_t)oneRepeat);
 
                 MicroAPI::Duplicate(regBeta2, beta2, pregUp);
                 MicroAPI::Adds(regBeta2, regBeta2, -1.0f, pregUp);
@@ -132,6 +165,7 @@ struct CalcVt : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
                     vTAddr, regVt, (int32_t)oneRepeat, pregUp);
             }
         }
+#endif
     }
 };
 
@@ -141,6 +175,7 @@ struct CalcVarT : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float, f
         Ops::Base::LocalTensor<U>& varT, Ops::Base::LocalTensor<U>& var, Ops::Base::LocalTensor<U>& mT,
         Ops::Base::LocalTensor<U>& vT, float& lr, float& epsilon, float& weightDecay, int32_t count)
     {
+#ifdef __CCE_AICORE__
         uint32_t oneRepeat = VECTOR_LENGTH / sizeof(U);
         uint32_t totalLen = count;
         uint32_t repeatTimes = Ops::Base::CeilDiv<uint32_t>(totalLen, oneRepeat);
@@ -153,9 +188,19 @@ struct CalcVarT : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float, f
         __VEC_SCOPE__
         {
             MicroAPI::MaskReg pregUp;
-            MicroAPI::RegTensor<U> regVar, regMt, regVt, regSqrtVt, regAddSqrtV;
-            MicroAPI::RegTensor<U> regDivRes, regWdVar, regUpdate, regLrMul, regVarT;
-            MicroAPI::RegTensor<U> regEpsilon, regLr, regWd;
+            MicroAPI::RegTensor<U> regVar;
+            MicroAPI::RegTensor<U> regMt;
+            MicroAPI::RegTensor<U> regVt;
+            MicroAPI::RegTensor<U> regVarT;
+            MicroAPI::RegTensor<U> regEpsilon;
+            MicroAPI::RegTensor<U> regWeightDecay;
+            MicroAPI::RegTensor<U> regSqrtVt;
+            MicroAPI::RegTensor<U> regAddSqrtV;
+            MicroAPI::RegTensor<U> regDivRes;
+            MicroAPI::RegTensor<U> regWdVar;
+            MicroAPI::RegTensor<U> regUpdate;
+            MicroAPI::RegTensor<U> regLr;
+            MicroAPI::RegTensor<U> regLrMul;
 
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = MicroAPI::UpdateMask<U>(totalLen);
@@ -169,8 +214,8 @@ struct CalcVarT : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float, f
                 MicroAPI::Adds(regAddSqrtV, regSqrtVt, regEpsilon, pregUp);
                 MicroAPI::Div(regDivRes, regMt, regAddSqrtV, pregUp);
 
-                MicroAPI::Duplicate(regWd, weightDecay, pregUp);
-                MicroAPI::Mul(regWdVar, regWd, regVar, pregUp);
+                MicroAPI::Duplicate(regWeightDecay, weightDecay, pregUp);
+                MicroAPI::Mul(regWdVar, regWeightDecay, regVar, pregUp);
                 MicroAPI::Add(regUpdate, regDivRes, regWdVar, pregUp);
 
                 MicroAPI::Duplicate(regLr, lr, pregUp);
@@ -181,10 +226,12 @@ struct CalcVarT : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float, f
                     varTAddr, regVarT, (int32_t)oneRepeat, pregUp);
             }
         }
+#endif
     }
 };
 
-#endif
+} // namespace Vec
+} // namespace AscendC
 
 const int CAST_MODE_NONE = 0;
 const int CAST_MODE_RINT = 1;
@@ -202,7 +249,7 @@ struct ApplyAdamV2DagFusion {
     using OpGradCast = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_NONE>, OpCopyInGrad>;
 
     using OpGradScaled = Ops::Base::Bind<
-        AscendC::Vec::CalcGradScaled<T, U>, OpGradCast,
+        AscendC::Vec::CalcGradScaledOp<T, U>, OpGradCast,
         Ops::Base::Placeholder::Var<float, Ops::Base::Placeholder::ScalarAttr<true>, 0>>;
 
     using OpMt = Ops::Base::Bind<
@@ -232,7 +279,4 @@ struct ApplyAdamV2DagFusion {
     using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
 };
 
-} // namespace Vec
-} // namespace AscendC
-
-#endif // APPLY_ADAM_V2_DAG_H
+#endif // CANN_CUSTOM_OPS_APPLY_ADAM_V2_DAG_H

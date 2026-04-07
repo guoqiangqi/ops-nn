@@ -8,38 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_REGBASE_TILING_H_
-#define RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_REGBASE_TILING_H_
+/* !
+ * \file apply_adam_v2_tiling.h
+ * \brief apply_adam_v2_tiling head file
+ */
+#ifndef RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_TILING_H_
+#define RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_TILING_H_
 
-#include "atvoss/elewise/elewise_tiling.h"
 #include "register/tilingdata_base.h"
-#include "../../op_kernel/arch35/apply_adam_v2_dag.h"
-#include "../../op_kernel/arch35/apply_adam_v2_tiling_data.h"
+#include "atvoss/elewise/elewise_tiling.h"
 
 namespace optiling {
-using namespace Ops::Base;
-
-class ApplyAdamV2RegbaseTiling {
-public:
-    explicit ApplyAdamV2RegbaseTiling(gert::TilingContext* context) : tilingContext_(context) {};
-
-    ge::graphStatus RunTiling();
-    ApplyAdamV2TilingData* tiling_ = nullptr;
-
-protected:
-    ge::graphStatus DoElewiseTiling();
-    ge::graphStatus ComputeGradClipReciprocal();
-    ge::graphStatus CheckScalarShape(int32_t inputIdx);
-    ge::graphStatus CheckSameShape(int32_t inputIdx, const gert::Shape& input0Shape);
-    ge::graphStatus CheckSameDtype(int32_t inputIdx, const ge::DataType& input0Dtype);
-    ge::graphStatus CheckShapeAndType();
-    ge::graphStatus SetTilingData();
-
-private:
-    gert::TilingContext* tilingContext_;
-    uint64_t tilingKey_ = 0;
+struct ApplyAdamV2CompileInfo {
+    uint64_t coreNum;
+    uint64_t ubSize;
 };
+} // namespace optiling
 
-}  // namespace optiling
-
-#endif  // RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_REGBASE_TILING_H_
+#endif // RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_TILING_H_
