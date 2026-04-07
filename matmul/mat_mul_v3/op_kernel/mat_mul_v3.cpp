@@ -263,6 +263,7 @@ __global__ __aicore__ void mat_mul_v3(
         MMV3_IMPL_CLASS( 
             MatmulBaseKernel, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD 
         ); //65536
+    }
 #else
     if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
