@@ -8,22 +8,22 @@
 
 namespace optiling {
 
-BEGIN_TILING_DATA_DEF(SigmoidGradTilingData)
-  TILING_DATA_FIELD_DEF(uint32_t, totalLength);
-  TILING_DATA_FIELD_DEF(uint32_t, tileNum);
-  TILING_DATA_FIELD_DEF(uint32_t, tileLength);
+BEGIN_TILING_DATA_DEF(SigmoidCrossEntropyWithLogitsGradV2TilingData)
+  TILING_DATA_FIELD_DEF(uint64_t, smallCoreDataNum);
+  TILING_DATA_FIELD_DEF(uint64_t, bigCoreDataNum);
+  TILING_DATA_FIELD_DEF(uint64_t, finalBigTileNum);
+  TILING_DATA_FIELD_DEF(uint64_t, finalSmallTileNum);
+  TILING_DATA_FIELD_DEF(uint64_t, tileDataNum);
+  TILING_DATA_FIELD_DEF(uint64_t, smallTailDataNum);
+  TILING_DATA_FIELD_DEF(uint64_t, bigTailDataNum);
+  TILING_DATA_FIELD_DEF(uint64_t, tailBlockNum);
   TILING_DATA_FIELD_DEF(float, globalScale);
-  TILING_DATA_FIELD_DEF(uint8_t, has_weight);
-  TILING_DATA_FIELD_DEF(uint8_t, has_pos_weight);
-  TILING_DATA_FIELD_DEF(uint8_t, bcast_mode_pos);
-  TILING_DATA_FIELD_DEF(uint8_t, bcast_mode_weight);
-  TILING_DATA_FIELD_DEF(uint32_t, bcast_vec_len_pos);
-  TILING_DATA_FIELD_DEF(uint32_t, bcast_vec_len_weight);
+  TILING_DATA_FIELD_DEF(uint32_t, has_weight);
+  TILING_DATA_FIELD_DEF(uint32_t, has_pos_weight);
   TILING_DATA_FIELD_DEF(uint32_t, dtype_enum);
 END_TILING_DATA_DEF;
 
-// 注册 TilingData 类
-REGISTER_TILING_DATA_CLASS(SigmoidCrossEntropyWithLogitsGradV2, SigmoidGradTilingData)
+REGISTER_TILING_DATA_CLASS(SigmoidCrossEntropyWithLogitsGradV2, SigmoidCrossEntropyWithLogitsGradV2TilingData)
 
 } // namespace optiling
 #endif
