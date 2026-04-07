@@ -70,7 +70,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv3DBackpropInputV2TilingArch35::PostTiling()
+ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
 {
     OP_LOGD(opName_, "final tiling data size: %zu", sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
 
