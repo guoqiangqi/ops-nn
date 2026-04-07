@@ -539,7 +539,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         strideLocal(i) = static_cast<INDICES_T>(tiling_.strideList[i]);
     }
 
-    int64_t varFirstDimSize = tiling_.varStorageInAxis;
+    int64_t varFirstDimSize = tiling_.varInAxis;
     __gm__ TYPE_T* workspaceMaskAddr = (__gm__ TYPE_T*)(maskGm.GetPhyAddr());
     __gm__ TYPE_T* varIdxGmAddr = (__gm__ TYPE_T*)(varIdxGm.GetPhyAddr());
 
@@ -551,7 +551,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         uint64_t indicesStartGmOffset = blockIdx * tiling_.normCoreHandleIdx + idx * tiling_.indicesUbFactor;
 
         LocalTensor<INDICES_T> flatOfstLocal;
-        if (rankSize_ > 1 || tiling_.strideList[0] != static_cast<uint64_t>(1)) {
+        if (rankSize_ > 1 || tiling_.IsContiguous == 0) {
             CopyInIndices(indicesStartGmOffset * rankSize_, indicesCount * rankSize_);
             LocalTensor<INDICES_T> indicesLocal = indicesQue_.DeQue<INDICES_T>();
 
@@ -601,7 +601,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
                 workspaceMaskAddr, varIdxGmAddr, flatOfstAddr);
         }
 
-        if (rankSize_ <= 1 && tiling_.strideList[0] == static_cast<uint64_t>(1)) {
+        if (rankSize_ <= 1 && tiling_.IsContiguous == 1) {
             indicesQue_.FreeTensor(flatOfstLocal);
         }
     }

@@ -40,7 +40,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SortSim
         {
             INDICES_T updateIndex = updatesOriginIdexLocalAddr[indiceIndex];
 
-            int64_t varOffset = varIndex * sliceSize + sliceIndex;
+            int64_t varOffset = varIndex + sliceIndex;
             int64_t updateOffset = (indiceBlockOffSet + updateIndex) * sliceSize + sliceIndex;
             varAddr[varOffset] = updateAddr[updateOffset];
         }
@@ -61,7 +61,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void NoSortS
         
         if (varIndex >= 0 && varIndex < varInAxis)
         {
-            int64_t varOffset = varIndex * sliceSize + sliceIndex;
+            int64_t varOffset = varIndex + sliceIndex;
             int64_t updateOffset = (indiceBlockOffSet + rowIndex) * sliceSize + sliceIndex;
             varAddr[varOffset] = updateAddr[updateOffset];
         }
@@ -173,7 +173,7 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::Com
     LocalTensor<INDICES_T> varIndexLocal;
     LocalTensor<INDICES_T> indiceLocal = indicesQueue_.AllocTensor<INDICES_T>();
 
-    if (tiling_.rankSize >= INDICE_RANK_TWO || !tiling_.IsContiguous_) {
+    if (tiling_.rankSize >= INDICE_RANK_TWO || !tiling_.IsContiguous) {
         ComputeSortDimensionOther(indiceLocal);
         varIndexLocal = this->outOfstBuf_.template Get<INDICES_T>();
     } else {
@@ -211,7 +211,7 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::Sor
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t uniqueIdNum = this->uniqueIdNum_;
     TYPE_T indiceBlockOffSets = this->indiceBlockOffSet;
-    int64_t varInAxis = tiling_.varInAxis;
+    int64_t varInAxis = tiling_.outputStorageShapeSize;
     TYPE_T magic = 0;
     TYPE_T shift = 0;
 
@@ -232,7 +232,7 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::NoS
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t currUbTilingSize = this->currUbTilingSize;
     TYPE_T indiceBlockOffSets = this->indiceBlockOffSet;
-    int64_t varInAxis = tiling_.varStorageInAxis;
+    int64_t varInAxis = tiling_.outputStorageShapeSize;
     TYPE_T magic = 0;
     TYPE_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, sliceSize);

@@ -78,7 +78,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
 
         int64_t globalValRowIdx = this->varIdxGm(this->indiceOffSet); 
         // 越界校验
-        if (globalValRowIdx < 0 || globalValRowIdx > this->tiling_.varStorageInAxis) {
+        if (globalValRowIdx < 0 || globalValRowIdx > this->tiling_.outputStorageShapeSize) {
             continue; 
         }
 
@@ -90,7 +90,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
         for (TYPE_T j = 0; j < this->updateLoopSize; j++) {
             LocalTensor<PARAMS_T> updateLocal = this->inQueX.template AllocTensor<PARAMS_T>();
             this->updateOffSet = this->indiceOffSet * this->tiling_.sliceSize + j * this->tiling_.afterAxisFactor;
-            uint64_t varGmOffSet = globalValRowIdx * this->tiling_.afterAxis + j * this->tiling_.afterAxisFactor;
+            uint64_t varGmOffSet = globalValRowIdx + j * this->tiling_.afterAxisFactor;
             if (j == this->updateLoopSize-1) {
                 this->updateCount =  this->tiling_.updateTailNum;
             } else {

@@ -122,7 +122,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::CopyOutOneLine(int64_t col
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
-    int64_t rowOfset = outOfstLocal(0) * tilingData_.afterAxis;
+    int64_t rowOfset = outOfstLocal(0);
     int64_t outOfset = rowOfset + colIdx * tilingData_.afterAxisFactor;
     this->template CopyOut<T>(yGm_[outOfset], dataLocal[0], colLen);
     this->dataQueue_.FreeTensor(dataLocal);
@@ -140,7 +140,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::ProcessMaskOneLine()
         SetFlag<HardEvent::V_S>(eventIdVToS);
         WaitFlag<HardEvent::V_S>(eventIdVToS);
         int64_t outOfstVal = outOfstLocal(0);
- 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.varStorageInAxis) {
+ 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
  	        continue;
  	    }
         if (maskLocal(outOfstVal) != 0) {
@@ -173,12 +173,11 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::CopyOutMultiLine(int64_t r
     for (int64_t i = 0; i < rowLen; i++) {
         int64_t srcOffset = i * colLenAlignSize;
         int64_t outOfstVal = outOfstLocal(i);
- 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.varStorageInAxis) {
+ 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
  	        continue;
  	    }
-        int64_t dstOffset = outOfstVal * tilingData_.afterAxis;
         if (maskLocal(outOfstVal) == 0) {
-            this->template CopyOut<T>(yGm_[dstOffset], dataLocal[srcOffset], tilingData_.afterAxis);
+            this->template CopyOut<T>(yGm_[outOfstVal], dataLocal[srcOffset], tilingData_.afterAxis);
             maskLocal(outOfstVal) = 1;
         }
     }

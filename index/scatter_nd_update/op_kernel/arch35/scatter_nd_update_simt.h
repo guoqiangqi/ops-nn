@@ -33,8 +33,7 @@ template <typename INDICES_T, typename PARAMS_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCompute(
     __ubuf__ INDICES_T* idxLocalAddr, __ubuf__ PARAMS_T* xLocalAddr, __gm__ PARAMS_T* outputGmAddr,
     const __ubuf__ TYPE_T* strideListAddr, const __ubuf__ TYPE_T* outputShapeAddr, uint32_t currUbTilingSize,
-    TYPE_T xOffSet, TYPE_T sliceSize, uint32_t rankSize, TYPE_T indiceOffSet,
-    int64_t varInAxis, TYPE_T magic, TYPE_T shift)
+    TYPE_T xOffSet, TYPE_T sliceSize, uint32_t rankSize, TYPE_T indiceOffSet, TYPE_T magic, TYPE_T shift)
 {
     for (uint32_t index = Simt::GetThreadIdx(); index < currUbTilingSize; index += Simt::GetThreadNum()) {
         TYPE_T globalIdx = xOffSet + index;
@@ -169,7 +168,6 @@ __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Compute
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t rankSize = tiling_.rankSize;
     TYPE_T indiceOffSet = this->indiceOffSet;
-    int64_t varInAxis = tiling_.varStorageInAxis;
 
     LocalTensor<TYPE_T> strideList = strideListBuf.Get<TYPE_T>();
     LocalTensor<TYPE_T> outputShape = outputShapeBuf.Get<TYPE_T>();
@@ -186,7 +184,7 @@ __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Compute
     AscendC::Simt::VF_CALL<SimtCompute<INDICES_T, PARAMS_T, TYPE_T>>(
         Simt::Dim3(THREAD_NUM), (__ubuf__ INDICES_T*)idxLocal.GetPhyAddr(), (__ubuf__ PARAMS_T*)xLocal.GetPhyAddr(),
         (__gm__ PARAMS_T*)(outputGm.GetPhyAddr()), (__ubuf__ TYPE_T*)strideList.GetPhyAddr(),
-        (__ubuf__ TYPE_T*)outputShape.GetPhyAddr(), currUbTilingSize, xOffSet, sliceSize, rankSize, indiceOffSet, varInAxis, magic,
+        (__ubuf__ TYPE_T*)outputShape.GetPhyAddr(), currUbTilingSize, xOffSet, sliceSize, rankSize, indiceOffSet, magic,
         shift);
     SimdFree(idxLocal, xLocal);
 }
