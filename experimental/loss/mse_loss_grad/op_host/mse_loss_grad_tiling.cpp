@@ -132,6 +132,7 @@ static ge::graphStatus MseLossGradTilingFunc(gert::TilingContext* context)
 
 static ge::graphStatus TilingParseForMseLossGrad([[maybe_unused]] gert::TilingParseContext* context)
 {   
+    return ge::GRAPH_SUCCESS;
 }
 
 // tiling注册入口.
