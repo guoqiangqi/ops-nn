@@ -252,9 +252,9 @@ static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, b
   return k == 1 || !sorted;
 }
 
-static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, aclOpExecutor *executor)
+static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, auto uniqueExecutor)
 {
-    auto viewCopyValuesResult = l0op::ViewCopy(self, values, executor);
+    auto viewCopyValuesResult = l0op::ViewCopy(self, values, uniqueExecutor.get());
     CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputShape = self->GetViewShape();
     int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
@@ -281,45 +281,45 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
      */
     if (inputSize <= INT32_MAX) {
         auto end = executor->AllocScalar(inputSize);
-        auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
-        auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, executor);
-        auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, executor);
-        indiceRet = l0op::Mod(arangeCasted, kCasted, executor);
+        auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
+        auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, uniqueExecutor.get());
+        auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, uniqueExecutor.get());
+        indiceRet = l0op::Mod(arangeCasted, kCasted, uniqueExecutor.get());
     } else if (k <= INT32_MAX) {
         int64_t int32MaxBatchNum = INT32_MAX / k;
         auto end = executor->AllocScalar(int32MaxBatchNum * k);
         int64_t int32Num = batchNum / int32MaxBatchNum;
-        auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
-        auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, executor);
-        auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, executor);
-        auto singleIndiceRet = l0op::Mod(arangeCasted, kCasted, executor);
+        auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
+        auto arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, uniqueExecutor.get());
+        auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, uniqueExecutor.get());
+        auto singleIndiceRet = l0op::Mod(arangeCasted, kCasted, uniqueExecutor.get());
         op::FVector<const aclTensor*> tensorFVector;
         for (int16_t i = 0; i < int32Num; i++) {
             tensorFVector.emplace_back(singleIndiceRet);
         }
         int64_t remainIn32Num = batchNum % int32MaxBatchNum;
         if (remainIn32Num != 0) {
-            end = executor->AllocScalar(remainIn32Num * k);
-            arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
-            arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, executor);
-            singleIndiceRet = l0op::Mod(arangeCasted, kCasted, executor);
+            end = uniqueExecutor.get()->AllocScalar(remainIn32Num * k);
+            arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
+            arangeCasted = l0op::Cast(arangeIndiceRet, op::DataType::DT_INT32, uniqueExecutor.get());
+            singleIndiceRet = l0op::Mod(arangeCasted, kCasted, uniqueExecutor.get());
             tensorFVector.emplace_back(singleIndiceRet);
         }
-        auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
-        indiceRet = l0op::ConcatD(tensorList, 0, executor);
+        auto tensorList = uniqueExecutor.get()->AllocTensorList(tensorFVector.data(), tensorFVector.size());
+        indiceRet = l0op::ConcatD(tensorList, 0, uniqueExecutor.get());
     } else {
-        auto end = executor->AllocScalar(inputSize);
-        auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
+        auto end = uniqueExecutor.get()->AllocScalar(inputSize);
+        auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, uniqueExecutor.get());
         op::FVector<const aclTensor*> tensorFVector;
         for (int16_t i = 0; i < batchNum; i++) {
           tensorFVector.emplace_back(arangeIndiceRet);
         }
-        auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
-        indiceRet = l0op::ConcatD(tensorList, 0, executor);
+        auto tensorList = uniqueExecutor.get()->AllocTensorList(tensorFVector.data(), tensorFVector.size());
+        indiceRet = l0op::ConcatD(tensorList, 0, uniqueExecutor.get());
     }
 
-    auto indicesRetCast = l0op::Cast(indiceRet, op::DataType::DT_INT64, executor);
-    auto viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, executor);
+    auto indicesRetCast = l0op::Cast(indiceRet, op::DataType::DT_INT64, uniqueExecutor.get());
+    auto viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, uniqueExecutor.get());
     CHECK_RET(viewCopyIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -436,7 +436,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   auto indicesDType = indicesOut->GetDataType();
   bool isHasCasted = false;
   if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
-    TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor.get());
+    TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor);
     // 获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
