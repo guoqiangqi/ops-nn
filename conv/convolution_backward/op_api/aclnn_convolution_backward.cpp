@@ -2089,8 +2089,8 @@ bool IsTransTo1x1Dw(const ConvolutionBackwardInputTensor &inputTensor,
   }
   // output_padding=0
   if (params.outputPadding != nullptr) {
-    if ((*params.outputPadding)[NCDHW_D_INDEX] != 0 || (*params.outputPadding)[NCDHW_H_INDEX] != 0 ||
-        (*params.outputPadding)[NCDHW_W_INDEX] != 0) {
+    if ((*params.outputPadding)[CONV3D_ATTR_D_IDX] != 0 || (*params.outputPadding)[CONV3D_ATTR_H_IDX] != 0 ||
+        (*params.outputPadding)[CONV3D_ATTR_W_IDX] != 0) {
       return false;
     }
   }
