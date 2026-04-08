@@ -19,7 +19,7 @@
  *
  * 算子功能：y = x * clamp(x + 3, 0, 6) / 6
  * 支持数据类型：fp16, fp32, bf16
- * 目标芯片：Ascend910B (arch35)
+ * 目标芯片：Ascend950 (arch35)
  */
 #include "register/op_def_registry.h"
 

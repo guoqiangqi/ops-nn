@@ -15,7 +15,7 @@
 
 /**
  * \file hard_swish_arch35.cpp
- * \brief HardSwish 算子 kernel 入口（arch35 - Ascend910B）
+ * \brief HardSwish 算子 kernel 入口（arch35 - Ascend950）
  *
  * 模板分发：
  *   schMode=0 (FP32): HardSwish<float>

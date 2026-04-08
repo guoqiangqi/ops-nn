@@ -15,7 +15,7 @@
 
 /**
  * \file hard_swish_tiling.cpp
- * \brief HardSwish Tiling 实现 (arch35 - Ascend910B)
+ * \brief HardSwish Tiling 实现 (arch35 - Ascend950)
  *
  * 负责：
  *   1. 获取平台信息（UB 大小、AI Core 数量）
@@ -153,6 +153,12 @@ static ge::graphStatus HardSwishTilingFunc(gert::TilingContext* context)
         tilingKey = GET_TPL_TILING_KEY(HARDSWISH_TPL_SCH_MODE_BF16);
     } else {
         OP_LOGE(context, "HardSwish: unsupported dtype");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (tiling->ubFactor <= 0) {
+        OP_LOGE(context, "HardSwish: ubFactor is %ld after FloorAlign, ubSize=%lu dtype=%d",
+                tiling->ubFactor, ubSize, static_cast<int>(dataType));
         return ge::GRAPH_FAILED;
     }
 

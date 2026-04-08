@@ -15,7 +15,7 @@
 
 /**
  * \file hard_swish.h
- * \brief HardSwish 算子 kernel 类定义（arch35 - Ascend910B）
+ * \brief HardSwish 算子 kernel 类定义（arch35 - Ascend950）
  *
  * 计算公式：y = x * clamp(x + 3, 0, 6) / 6
  *
