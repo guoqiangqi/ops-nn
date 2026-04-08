@@ -15,6 +15,8 @@
 #include "opdev/make_op_executor.h"
 
 namespace l0op {
+const aclTensor* TopKTensorMove(const aclTensor* x, const aclTensor* y, aclOpExecutor* executor); 
+
 std::tuple<aclTensor*, aclTensor*> Topk(
     const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted, op::DataType indicesDType,
     aclOpExecutor* executor);
