@@ -301,7 +301,7 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
         auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, executor);
         auto singleIndiceRet = l0op::Mod(arangeCasted, kCasted, executor);
         op::FVector<const aclTensor*> tensorFVector;
-        for (int16_t i = 0; i < int32Num; i++) {
+        for (int64_t i = 0; i < int32Num; i++) {
             tensorFVector.emplace_back(singleIndiceRet);
         }
         int64_t remainIn32Num = batchNum % int32MaxBatchNum;
@@ -318,7 +318,7 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
         auto end = executor->AllocScalar(inputSize);
         auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
         op::FVector<const aclTensor*> tensorFVector;
-        for (int16_t i = 0; i < batchNum; i++) {
+        for (int64_t i = 0; i < batchNum; i++) {
           tensorFVector.emplace_back(arangeIndiceRet);
         }
         auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
