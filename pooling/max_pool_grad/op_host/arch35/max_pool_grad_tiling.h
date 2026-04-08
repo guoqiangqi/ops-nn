@@ -19,7 +19,6 @@
 #include "../../../pool_grad_common/op_kernel/arch35/pool_grad_struct_common.h"
 #include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
 #include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
-#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_nchw_tiling_common.h"
 #include "../../../pool_grad_common/op_host/arch35/util.h"
 #include "platform/platform_info.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
@@ -42,7 +41,7 @@ public:
     const std::string nodeName = "MaxPoolGrad";
     MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ =
         context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData>();
-    PoolGradInputInfoCommon inputData;
+    MaxPoolGradWithArgmaxInputInfoCommon inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
 
@@ -59,81 +58,6 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
 };
 
-// Small kernel uses different buffer calculation (includes inputBufferSize)
-class MaxPoolGradNCHWSmallKernelTilingCommon : public MaxPoolGradNCHWTilingCommon {
-public:
-    MaxPoolGradNCHWSmallKernelTilingCommon(PoolGradInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
-    {}
-
-protected:
-    void DoBufferCalculate() override;
-};
-
-// Big kernel uses different buffer calculation (no inputBuffer, argmax*2)
-class MaxPoolGradNCHWBigKernelTilingCommon : public MaxPoolGradNCHWTilingCommon {
-public:
-    MaxPoolGradNCHWBigKernelTilingCommon(PoolGradInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
-    {}
-
-protected:
-    void DoBufferCalculate() override;
-};
-
-class MaxPoolGradNCHWSmallKernelTiling : public MaxPoolGradTilingBase {
-public:
-    explicit MaxPoolGradNCHWSmallKernelTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
-    {}
-
-    ~MaxPoolGradNCHWSmallKernelTiling() override
-    {}
-
-private:
-    MaxPoolGradNCHWSmallKernelTilingCommon commonTiling{&inputData};
-    MaxPoolGradWithArgmaxHardwareInfo hwInfo;
-    uint64_t GetTilingKey() const override;
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus PostTiling() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus GetPlatformInfo() override;
-};
-
-static constexpr int64_t ARGMAX_BUFFER_LIMIT = 8 * 1024; // 8KB限制
-
-// BigKernel专用tiling数据（包含核级变量）
-struct MaxPoolGradNCHWBigKernelTilingData {
-    // 公共tiling数据（UB级）
-    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData common;
-
-    // 核级变量（新增）
-    int64_t ncPerCore = 0; // 每个核处理的nc总数
-    int64_t ncPerUb = 0;   // 每次搬入UB的nc数
-    int64_t ncOuter = 0;   // nc分几次搬入
-};
-
-class MaxPoolGradNCHWBigKernelTiling : public MaxPoolGradTilingBase {
-public:
-    explicit MaxPoolGradNCHWBigKernelTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
-    {}
-    ~MaxPoolGradNCHWBigKernelTiling() override
-    {}
-
-private:
-    MaxPoolGradNCHWBigKernelTilingCommon commonTiling{&inputData};
-    MaxPoolGradWithArgmaxHardwareInfo hwInfo_;
-    MaxPoolGradNCHWBigKernelTilingData bigKernelTilingData_;
-
-    int64_t BinarySearchBestSplit(int64_t dim, bool isH, int64_t availableUb, MaxPoolGradNCHWSplitInfo& splitData);
-
-    uint64_t GetTilingKey() const override;
-    bool IsCapable() override;
-    ge::graphStatus GetPlatformInfo() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus PostTiling() override;
-    ge::graphStatus GetWorkspaceSize() override;
-};
 } // namespace optiling
 
 #endif

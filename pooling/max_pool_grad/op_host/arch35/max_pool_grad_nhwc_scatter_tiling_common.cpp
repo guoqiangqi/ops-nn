@@ -13,7 +13,7 @@
  * \brief
  */
 
- #include "platform/platform_info.h"
+#include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
 #include "max_pool_grad_nhwc_scatter_tiling_common.h"
 #include "../../op_kernel/arch35/max_pool_grad_struct.h"

@@ -18,6 +18,8 @@
 #include "../../../pool_grad_common/op_host/arch35/util.h"
 
 namespace optiling {
+using namespace PoolGradNameSpace;
+
 static constexpr int64_t KSIZE_THRESHOLD = 4096;
 
 bool MaxPoolGradNHWCSmallKernelTiling::IsCapable()
