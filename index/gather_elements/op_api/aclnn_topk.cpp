@@ -34,6 +34,9 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/small_vector.h"
 #include "opdev/platform.h"
+#include "opdev/make_op_executor.h"
+#include "opdev/framework_op.h"
+#include "opdev/aicpu/aicpu_task.h"
 
 #include <cstdint>
 #include <cmath>
