@@ -183,6 +183,7 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckAttrVal()
                             i, padsVector[i]),
                     return ge::GRAPH_FAILED);
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MaxPool3DGradTilingBase::CheckAttrShape()
@@ -262,17 +263,25 @@ ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
     int32_t stridesDimNum = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetSize();
     auto kSizeVector = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetData();
     auto stridesVector = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetData();
-    inputData.dKernel = kSizeVector[D_ATTR_INDEX];
-    inputData.hKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[H_ATTR_INDEX];
-    inputData.wKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[W_ATTR_INDEX];
+    size_t dAttrIdx = D_ATTR_INDEX;
+    size_t hAttrIdx = H_ATTR_INDEX;
+    size_t wAttrIdx = W_ATTR_INDEX;
+    if (inputData.inputFormat = ge::Format::FORMAT_NDHWC) {
+        dAttrIdx = D_ATTR_INDEX - 1;
+        hAttrIdx = H_ATTR_INDEX - 1;
+        wAttrIdx = W_ATTR_INDEX - 1;
+    }
+    inputData.dKernel = kSizeVector[dAttrIdx];
+    inputData.hKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[hAttrIdx];
+    inputData.wKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[wAttrIdx];
     if (stridesDimNum == 0) {
         inputData.dStride = inputData.dKernel;
         inputData.hStride = inputData.hKernel;
         inputData.wStride = inputData.wKernel;
     } else {
-        inputData.dStride = stridesVector[D_ATTR_INDEX];
-        inputData.hStride = (stridesDimNum == 1) ? inputData.dStride : stridesVector[H_ATTR_INDEX];
-        inputData.wStride = (stridesDimNum == 1) ? inputData.dStride : stridesVector[W_ATTR_INDEX];
+        inputData.dStride = stridesVector[dAttrIdx];
+        inputData.hStride = (stridesDimNum == 1) ? inputData.dStride : stridesVector[hAttrIdx];
+        inputData.wStride = (stridesDimNum == 1) ? inputData.dStride : stridesVector[wAttrIdx];
     }
 
     const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);

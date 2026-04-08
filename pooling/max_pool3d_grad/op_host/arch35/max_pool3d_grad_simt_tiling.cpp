@@ -221,12 +221,11 @@ uint64_t MaxPool3DGradSimtTiling::GetTilingKey() const
                            inputData.inputShape[H_DIM_] * inputData.inputShape[W_DIM_];
     uint32_t idxDtype = outDataCountGrad <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = (inputData.data_format == "ncdhw") ? 0 : 1;
-    uint32_t isSimt = 1;
     uint32_t isCheckRange = 0;
     int64_t outDataCountPos = inputData.inputShape[N_DIM_] * inputData.inputShape[C_DIM_] * inputData.gradShape[D_DIM_] *
                            inputData.gradShape[H_DIM_] * inputData.gradShape[W_DIM_];
     uint32_t useINT64Index = outDataCountPos <= MAX_INT32 ? 0 : 1;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, useINT64Index);
+    return GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, idxDtype, isChannelLast, isCheckRange, useINT64Index, 0, 0);
 }
 
 ge::graphStatus MaxPool3DGradSimtTiling::GetWorkspaceSize()
