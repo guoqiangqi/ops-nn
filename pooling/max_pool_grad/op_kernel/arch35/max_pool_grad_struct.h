@@ -21,15 +21,4 @@
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNCHWTilingCommonData;
 
-// BigKernel专用tiling数据（包含核级变量）
-struct MaxPoolGradNCHWBigKernelTilingData {
-    // 公共tiling数据（UB级）
-    MaxPoolGradWithArgmaxNCHWTilingCommonData common;
-
-    // 核级变量
-    int64_t ncPerCore; // 每个核处理的nc总数
-    int64_t ncPerUb;   // 每次搬入UB的nc数
-    int64_t ncOuter;   // nc分几次搬入
-};
-
 #endif // MAX_POOL_GRAD_STRUCT_H
