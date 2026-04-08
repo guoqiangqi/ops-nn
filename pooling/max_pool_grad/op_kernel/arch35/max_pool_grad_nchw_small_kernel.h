@@ -29,8 +29,8 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-class PoolGradNCHWSmallKernel
-    : public MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE> {
+class PoolGradNCHWSmallKernel : public MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<
+                                    TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE> {
     using Base =
         MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>;
 
@@ -40,7 +40,6 @@ public:
     {}
 
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
-    __aicore__ inline void Compute();
     __aicore__ inline void Process();
     __aicore__ inline void ForwardScalarCompute();
     __aicore__ inline void ConvertIndexWithoutPadAlign(
@@ -67,7 +66,9 @@ public:
         uint32_t dstBatchStride, uint32_t dstRowStride, uint32_t dstRowOffset, uint32_t dstColOffset);
     __aicore__ inline void DupAndCopyToCalcBuffer(
         __local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr);
-    __aicore__ inline void CopyIn();
+    __aicore__ inline void ForwardCopyIn();
+    __aicore__ inline void Forward();
+    __aicore__ inline void Backward();
 
     TPipe& pipe_;
     const MaxPoolGradNCHWTilingCommonData& tilingData_;
@@ -134,27 +135,19 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::Compute()
+__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::Forward()
 {
     LocalTensor<TYPE_ORIG_X> inputLocal = inputQue_.DeQue<TYPE_ORIG_X>();
-    LocalTensor<TYPE_ORIG_X> caclBuffLocal;
-    __local_mem__ TYPE_ORIG_X* inputBuffAddr;
     __local_mem__ TYPE_ORIG_X* inputQueAddr = (__local_mem__ TYPE_ORIG_X*)inputLocal.GetPhyAddr();
     __local_mem__ TYPE_ORIG_X* computeAddr = inputQueAddr;
     if (IS_PAD) {
-        caclBuffLocal = inputCalcBuff_.Get<TYPE_ORIG_X>();
-        inputBuffAddr = (__local_mem__ TYPE_ORIG_X*)caclBuffLocal.GetPhyAddr();
+        LocalTensor<TYPE_ORIG_X> caclBuffLocal = inputCalcBuff_.Get<TYPE_ORIG_X>();
+        __local_mem__ TYPE_ORIG_X* inputBuffAddr = (__local_mem__ TYPE_ORIG_X*)caclBuffLocal.GetPhyAddr();
         DupAndCopyToCalcBuffer(inputBuffAddr, inputQueAddr);
         computeAddr = inputBuffAddr;
     }
-    uint32_t calCount = Base::outputBufferSize_ / sizeof(computeType);
-    LocalTensor<computeType> yLocal = Base::outputQue_.AllocTensor<computeType>();
-    Duplicate(yLocal, computeType(0), calCount);
-    LocalTensor<TYPE_ORIG_X> gradLocal = Base::gradQue_.DeQue<TYPE_ORIG_X>();
     LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuff_.Get<TYPE_ARGMAX>();
     Duplicate(argmaxLocal, TYPE_ARGMAX(0), Base::argmaxBufferSize_ / sizeof(TYPE_ARGMAX));
-    __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
-    __local_mem__ TYPE_ORIG_X* gradAddr = (__local_mem__ TYPE_ORIG_X*)gradLocal.GetPhyAddr();
     __local_mem__ TYPE_ARGMAX* argmaxAddr = (__local_mem__ TYPE_ARGMAX*)argmaxLocal.GetPhyAddr();
 
     if (Base::wOutputActual_ * RATIO > Base::vlT2_) {
@@ -165,9 +158,23 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         MultiNcGather(computeAddr, argmaxAddr);
     }
 
+    inputQue_.FreeTensor(inputLocal);
+}
+
+template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::Backward()
+{
+    uint32_t calCount = Base::outputBufferSize_ / sizeof(computeType);
+    LocalTensor<computeType> yLocal = Base::outputQue_.AllocTensor<computeType>();
+    Duplicate(yLocal, computeType(0), calCount);
+    LocalTensor<TYPE_ORIG_X> gradLocal = Base::gradQue_.DeQue<TYPE_ORIG_X>();
+    LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuff_.Get<TYPE_ARGMAX>();
+    __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
+    __local_mem__ TYPE_ORIG_X* gradAddr = (__local_mem__ TYPE_ORIG_X*)gradLocal.GetPhyAddr();
+    __local_mem__ TYPE_ARGMAX* argmaxAddr = (__local_mem__ TYPE_ARGMAX*)argmaxLocal.GetPhyAddr();
+
     Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
-    inputQue_.FreeTensor(inputLocal);
     if constexpr (std::negation<std::is_same<TYPE_ORIG_X, float>>::value) {
         Cast(yLocal.ReinterpretCast<TYPE_ORIG_X>(), yLocal, RoundMode::CAST_RINT, calCount);
     }
@@ -228,55 +235,41 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::CopyIn()
+__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ForwardCopyIn()
 {
-    LocalTensor<TYPE_ORIG_X> gradLocal = Base::gradQue_.AllocTensor<TYPE_ORIG_X>();
     LocalTensor<TYPE_ORIG_X> xLocal = inputQue_.AllocTensor<TYPE_ORIG_X>();
     int64_t xGmOffset = highInputOffset_ + forwardhInputOffset_ + forwardwInputOffset_;
-    int64_t argmaxGmOffset = Base::highAxisArgmaxOffset_ + Base::hAxisArgmaxOffset_ + Base::wAxisArgmaxOffset_;
 
-    DataCopyPadExtParams<TYPE_ORIG_X> paramsT1 = {false, 0, 0, 0};
-    LoopModeParams loopModeParamsT1;
-    loopModeParamsT1.loop1Size = Base::highAxisActual_;
-    loopModeParamsT1.loop1SrcStride = Base::argmaxPlaneSize_ * sizeof(TYPE_ORIG_X);
-    loopModeParamsT1.loop1DstStride = Base::hArgmaxActual_ * Base::wArgmaxAligned_ * sizeof(TYPE_ORIG_X);
-    SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
-    DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(Base::hArgmaxActual_), static_cast<uint32_t>(Base::wArgmaxActual_ * sizeof(TYPE_ORIG_X)),
-        static_cast<uint32_t>((Base::wArgmax_ - Base::wArgmaxActual_) * sizeof(TYPE_ORIG_X)), 0, 0};
-    DataCopyPad(gradLocal, Base::gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
-
-    LoopModeParams loopModeParamsT2;
+    LoopModeParams loopModeParams;
     if (IS_PAD) {
         int64_t wInputActualAlignedNoPad =
             CeilDivision(wInputActualNoPad_, BLOCK_SIZE / sizeof(TYPE_ORIG_X)) * (BLOCK_SIZE / sizeof(TYPE_ORIG_X));
-        loopModeParamsT2.loop1Size = Base::highAxisActual_;
-        loopModeParamsT2.loop1SrcStride = Base::hOutput_ * Base::wOutput_ * sizeof(TYPE_ORIG_X);
-        loopModeParamsT2.loop1DstStride = hInputActualNoPad_ * wInputActualAlignedNoPad * sizeof(TYPE_ORIG_X);
+        loopModeParams.loop1Size = Base::highAxisActual_;
+        loopModeParams.loop1SrcStride = Base::hOutput_ * Base::wOutput_ * sizeof(TYPE_ORIG_X);
+        loopModeParams.loop1DstStride = hInputActualNoPad_ * wInputActualAlignedNoPad * sizeof(TYPE_ORIG_X);
     } else {
-        loopModeParamsT2.loop1Size = Base::highAxisActual_;
-        loopModeParamsT2.loop1SrcStride = Base::hOutput_ * Base::wOutput_ * sizeof(TYPE_ORIG_X);
-        loopModeParamsT2.loop1DstStride = hInputActualPad_ * wInputActualAlignedPad_ * sizeof(TYPE_ORIG_X);
+        loopModeParams.loop1Size = Base::highAxisActual_;
+        loopModeParams.loop1SrcStride = Base::hOutput_ * Base::wOutput_ * sizeof(TYPE_ORIG_X);
+        loopModeParams.loop1DstStride = hInputActualPad_ * wInputActualAlignedPad_ * sizeof(TYPE_ORIG_X);
     }
-    SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
-    DataCopyPadExtParams<TYPE_ORIG_X> paramsT2 = {false, 0, 0, 0};
-    DataCopyExtParams copyOutParamT2;
+    SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
+    DataCopyPadExtParams<TYPE_ORIG_X> padParams = {false, 0, 0, 0};
+    DataCopyExtParams copyParams;
     if (IS_PAD) {
-        copyOutParamT2.blockCount = static_cast<uint16_t>(hInputActualNoPad_);
-        copyOutParamT2.blockLen = static_cast<uint32_t>(wInputActualNoPad_ * sizeof(TYPE_ORIG_X));
-        copyOutParamT2.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualNoPad_) * sizeof(TYPE_ORIG_X));
-        copyOutParamT2.dstStride = 0;
-        copyOutParamT2.rsv = 0;
+        copyParams.blockCount = static_cast<uint16_t>(hInputActualNoPad_);
+        copyParams.blockLen = static_cast<uint32_t>(wInputActualNoPad_ * sizeof(TYPE_ORIG_X));
+        copyParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualNoPad_) * sizeof(TYPE_ORIG_X));
+        copyParams.dstStride = 0;
+        copyParams.rsv = 0;
     } else {
-        copyOutParamT2.blockCount = static_cast<uint16_t>(hInputActualPad_);
-        copyOutParamT2.blockLen = static_cast<uint32_t>(wInputActualPad_ * sizeof(TYPE_ORIG_X));
-        copyOutParamT2.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualPad_) * sizeof(TYPE_ORIG_X));
-        copyOutParamT2.dstStride = 0;
-        copyOutParamT2.rsv = 0;
+        copyParams.blockCount = static_cast<uint16_t>(hInputActualPad_);
+        copyParams.blockLen = static_cast<uint32_t>(wInputActualPad_ * sizeof(TYPE_ORIG_X));
+        copyParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualPad_) * sizeof(TYPE_ORIG_X));
+        copyParams.dstStride = 0;
+        copyParams.rsv = 0;
     }
-    DataCopyPad(xLocal, xGm_[xGmOffset], copyOutParamT2, paramsT2);
+    DataCopyPad(xLocal, xGm_[xGmOffset], copyParams, padParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    Base::gradQue_.EnQue(gradLocal);
     inputQue_.EnQue(xLocal);
 }
 
@@ -294,14 +287,17 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
             continue;
         }
         ForwardScalarCompute();
-        CopyIn();
-        Compute();
+        ForwardCopyIn();
+        Forward();
+        Base::CopyInGrad();
+        Backward();
         Base::CopyOut();
     }
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlign(
+__aicore__ inline void
+PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlign(
     MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
     TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg, int32_t ncInputOffset)
 {
@@ -346,7 +342,8 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlignNc(
+__aicore__ inline void
+PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlignNc(
     MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t hInputActualPad, TYPE_ARGMAX left,
     TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg,
     int32_t ncInputOffset, int32_t ncOutputCount, int32_t inputNcSize)

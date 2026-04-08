@@ -43,31 +43,15 @@ public:
     {}
 
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR grad, GM_ADDR y, TPipe& pipeIn, const MaxPoolGradNCHWBigKernelTilingData& tilingData)
+        GM_ADDR x, GM_ADDR grad, GM_ADDR y, TPipe& pipeIn, const MaxPoolGradNCHWTilingCommonData& tilingData)
     {
-        // 解析UB级变量（公共部分）
-        Base::ParseTilingData(tilingData.common);
-
-        // 解析核级变量（BigKernel专用）
-        ncPerCore_ = tilingData.ncPerCore;
-        ncPerUb_ = tilingData.ncPerUb;
-        ncOuter_ = tilingData.ncOuter;
-
+        Base::ParseTilingData(tilingData);
         Base::blockIdx_ = GetBlockIdx();
         if (Base::blockIdx_ >= Base::usedCoreNum_) {
             return;
         }
-
-        // 计算beginIdx和endIdx（类似maxpoolwithargmaxv3）
-        if (Base::blockIdx_ < Base::tailCoreProcessNum_) {
-            beginIdx_ = Base::blockIdx_ * (Base::normalCoreProcessNum_ + 1);
-            endIdx_ = beginIdx_ + Base::normalCoreProcessNum_ + 1;
-        } else {
-            beginIdx_ = Base::blockIdx_ * Base::normalCoreProcessNum_ + Base::tailCoreProcessNum_;
-            endIdx_ = beginIdx_ + Base::normalCoreProcessNum_;
-        }
-
-        Base::curCoreProcessNum_ = endIdx_ - beginIdx_;
+        Base::curCoreProcessNum_ =
+            (Base::blockIdx_ + 1 == Base::usedCoreNum_) ? Base::tailCoreProcessNum_ : Base::normalCoreProcessNum_;
 
         xGm_.SetGlobalBuffer((__gm__ T1*)x);
         Base::gradGm_.SetGlobalBuffer((__gm__ T1*)grad);
@@ -79,7 +63,6 @@ public:
         pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, maxCount_ * sizeof(T1));
         pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
         pipeIn.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
-        pipeIn.InitBuffer(curArgmaxBuf_, Base::argmaxBufferSize_);
         pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
         pipeIn.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, Base::gradBufferSize_);
         pipeIn.InitBuffer(Base::helpBuf_, HELP_BUFFER);
@@ -91,17 +74,13 @@ public:
             return;
         }
 
-        // 阶段1：正向计算所有argmax
-        ForwardCompute();
-
-        // 阶段2：反向计算所有梯度
         for (int64_t loopNum = 0; loopNum < Base::curCoreProcessNum_; loopNum++) {
             Base::ScalarCompute(loopNum);
             if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
                 Base::ProcessNoArgmaxBlock();
                 continue;
             }
-            CopyArgmax();
+            ForwardComputeTile();
             Base::CopyInGrad();
             BackwardScatter();
             Base::CopyOut();
@@ -111,76 +90,32 @@ public:
 private:
     TQue<QuePosition::VECIN, BK_BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> maxValBuf_;
-    TBuf<TPosition::VECCALC> curArgmaxBuf_; // 当前迭代的argmax
     GlobalTensor<T1> xGm_;
     int64_t inHW_ = 1;
     int64_t maxCount_ = 1;
-    int64_t beginIdx_ = 0;
-    int64_t endIdx_ = 0;
 
-    // 核级变量
-    int64_t ncPerCore_ = 0; // 每个核处理的nc总数
-    int64_t ncPerUb_ = 0;   // 每次搬入UB的nc数
-    int64_t ncOuter_ = 0;   // nc分几次搬入
-
-    __aicore__ inline void CopyArgmax()
-    {
-        LocalTensor<T2> srcArgmax = Base::argmaxBuf_.Get<T2>();
-        LocalTensor<T2> dstArgmax = curArgmaxBuf_.Get<T2>();
-
-        __local_mem__ T2* srcAddr = (__local_mem__ T2*)srcArgmax.GetPhyAddr();
-        __local_mem__ T2* dstAddr = (__local_mem__ T2*)dstArgmax.GetPhyAddr();
-
-        // 源起始偏移（从全量argmax buffer中定位）
-        int64_t srcBaseOffset =
-            Base::highAxisIndex_ * Base::highAxisInner_ * Base::hArgmaxActual_ * Base::wArgmaxAligned_;
-
-        int64_t dstOffset = 0;
-
-        // 按nc面和h行拷贝，实现离散到连续的搬运
-        for (int64_t ncIdx = 0; ncIdx < Base::highAxisActual_; ncIdx++) {
-            for (int64_t hIdx = 0; hIdx < Base::hArgmaxActual_; hIdx++) {
-                // 计算源地址（非连续）
-                int64_t srcRowOffset =
-                    srcBaseOffset + ncIdx * Base::hArgmax_ * Base::wArgmax_ + hIdx * Base::wArgmax_;
-
-                // 向量化拷贝一行
-                MicroAPI::DataCopy(dstAddr + dstOffset, srcAddr + srcRowOffset, Base::wArgmaxActual_);
-
-                dstOffset += Base::wArgmaxAligned_;
-            }
-        }
-    }
-
-    __aicore__ inline void ForwardCompute()
+    __aicore__ inline void ForwardComputeTile()
     {
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.Get<T2>();
+        Duplicate(argmaxLocal, T2(0), Base::argmaxBufferSize_ / sizeof(T2));
         __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
-        int64_t outHW = Base::hArgmax_ * Base::wArgmax_;
-        int64_t totalElements = Base::curCoreProcessNum_ * outHW;
+        int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
 
-        // 清空argmax buffer
-        Duplicate(argmaxLocal, T2(0), totalElements);
+        for (int64_t highIdx = 0; highIdx < Base::highAxisActual_; highIdx++) {
+            for (int64_t hIdx = 0; hIdx < Base::hArgmaxActual_; hIdx++) {
+                for (int64_t wIdx = 0; wIdx < Base::wArgmaxActual_; wIdx++) {
+                    int64_t curkH, curkW, curInOffset, curOriginIndex;
+                    CalcKernelSize(highIdx, hIdx, wIdx, curkH, curkW, curInOffset, curOriginIndex);
 
-        for (int64_t i = 0; i < totalElements; i++) {
-            // 从一维索引计算多维索引
-            int64_t ncIdx = i / outHW;
-            int64_t rem = i % outHW;
-            int64_t hIdx = rem / Base::wArgmax_;
-            int64_t wIdx = rem % Base::wArgmax_;
+                    int64_t bufferOffset = highIdx * tileHW + hIdx * Base::wArgmaxAligned_ + wIdx;
 
-            // 计算当前元素的kernel参数
-            int64_t curkH, curkW, curInOffset, curOriginIndex;
-            CalcKernelSizeFromIndex(ncIdx, hIdx, wIdx, curkH, curkW, curInOffset, curOriginIndex);
-
-            // buffer偏移
-            int64_t bufferOffset = i;
-
-            if (curkH * curkW <= maxCount_) {
-                NoSplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
-            } else {
-                SplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
+                    if (curkH * curkW <= maxCount_) {
+                        NoSplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
+                    } else {
+                        SplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
+                    }
+                }
             }
         }
     }
@@ -191,7 +126,7 @@ private:
         LocalTensor<computeType> yLocal = Base::outputQue_.AllocTensor<computeType>();
         Duplicate(yLocal, computeType(0), calCount);
         LocalTensor<T1> gradLocal = Base::gradQue_.DeQue<T1>();
-        LocalTensor<T2> argmaxLocal = curArgmaxBuf_.Get<T2>();
+        LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.Get<T2>();
         __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
         __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
         __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
@@ -203,36 +138,6 @@ private:
         }
         Base::outputQue_.EnQue(yLocal);
         Base::gradQue_.FreeTensor(gradLocal);
-    }
-
-    __aicore__ inline void CalcKernelSizeFromIndex(
-        int64_t ncIdx, int64_t hIdx, int64_t wIdx, int64_t& curkH, int64_t& curkW, int64_t& curInOffset,
-        int64_t& curOriginIndex)
-    {
-        // ncIdx是相对于当前核的偏移，需要加上核的起始位置
-        int64_t globalNcIdx = beginIdx_ + ncIdx;
-        int64_t ho = hIdx;
-        int64_t wo = wIdx;
-
-        int64_t curOriginH = ho * Base::strideH_ - Base::padH_;
-        int64_t curOriginW = wo * Base::strideW_ - Base::padW_;
-        curkH = Base::kernelH_;
-        curkW = Base::kernelW_;
-
-        if (curOriginH < 0) {
-            curkH = curkH + curOriginH;
-            curOriginH = 0;
-        }
-        curkH = (curOriginH + curkH > Base::hOutput_) ? (Base::hOutput_ - curOriginH) : curkH;
-
-        if (curOriginW < 0) {
-            curkW = curkW + curOriginW;
-            curOriginW = 0;
-        }
-        curkW = (curOriginW + curkW > Base::wOutput_) ? (Base::wOutput_ - curOriginW) : curkW;
-
-        curOriginIndex = curOriginH * Base::wOutput_ + curOriginW;
-        curInOffset = globalNcIdx * inHW_ + curOriginIndex;
     }
 
     __aicore__ inline void CalcKernelSize(
