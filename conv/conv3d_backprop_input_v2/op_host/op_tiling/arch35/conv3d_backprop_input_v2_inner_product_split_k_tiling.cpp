@@ -237,6 +237,39 @@ uint64_t Conv3DDXV2InnerProductSplitKTiling::GetTilingKey() const
     return tilingKey;
 }
 
+ge::graphStatus Conv3DDXV2InnerProductSplitKTiling::GetWorkspaceSize()
+{
+    ge::graphStatus ret = Conv3DDXV2InnerProductTiling::GetWorkspaceSize();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+
+    if (!tilingRunInfo_.enableSplitK) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    auto yDtype = context_->GetOutputDesc(Y_INDEX)->GetDataType();
+    bool supportFp32Accum = (runInfo_.yFormat == ge::FORMAT_NCDHW) &&
+        (yDtype == ge::DT_FLOAT16 || yDtype == ge::DT_BF16);
+    if (!supportFp32Accum) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+
+    uint64_t singleCoreUsrSpaceSize =
+        Ops::Base::CeilAlign(tilingData_.conv3DDxTiling.singleCoreM,
+            static_cast<uint64_t>(tilingData_.conv3DDxTiling.baseM)) *
+        Ops::Base::CeilAlign(tilingData_.conv3DDxTiling.singleCoreCin,
+            static_cast<uint64_t>(tilingData_.conv3DDxTiling.baseN)) *
+        tilingData_.conv3DDxTiling.singleCoreDin * sizeof(float);
+    uint64_t usrSpaceSizeForSplitCout = tilingData_.params.coreNum * singleCoreUsrSpaceSize;
+    workspaces[0] += usrSpaceSizeForSplitCout;
+    OP_LOGD(opName_, "Enable split Cout fp32 accumulation, usrSpaceSize = %lu", usrSpaceSizeForSplitCout);
+    return ge::GRAPH_SUCCESS;
+}
+
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2InnerProductSplitKTiling, 96);
 
 } // namespace Conv

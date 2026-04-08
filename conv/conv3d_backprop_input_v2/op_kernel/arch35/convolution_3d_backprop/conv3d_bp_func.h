@@ -157,6 +157,18 @@ static __aicore__ inline void InitParamsForSplitDkSplit(Intf *self)
 }
 
 template <class Intf>
+static __aicore__ inline bool IsLastFp32AccumIter(Intf *self)
+{
+    if (self->ctx.enableSplitDk_) {
+        return self->ctx.isLastDk_;
+    }
+    if (self->ctx.enableSplitK_) {
+        return (self->ctx.curCoutStartIdx_ + self->ctx.kSegment_ >= self->ctx.tiling_->coutG);
+    }
+    return false;
+}
+
+template <class Intf>
 __aicore__ inline void InitFullLoadFlag(Intf *self)
 {
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
@@ -322,6 +334,13 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.kSegmentTail_ = self->ctx.tiling_->kSegmentTail;
     self->ctx.kValueSegment_ = self->ctx.tiling_->kValueSegment;
     self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
+    if constexpr ((std::is_same<typename Intf::DstT, bfloat16_t>::value ||
+        std::is_same<typename Intf::DstT, half>::value) &&
+        Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+        self->ctx.enableFp32Accum_ = self->ctx.enableSplitDk_ || self->ctx.enableSplitK_;
+    } else {
+        self->ctx.enableFp32Accum_ = self->ctx.enableSplitDk_;
+    }
 
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         InitParamsForKernelSplitHW<Intf>(self);
@@ -1018,6 +1037,8 @@ struct IterateAll {
             // 除首次搬运剩余计算均在GM上累加
             enAtomic = (kIdx == 0) ? 0 : 1;
             // 计算剩余的kSegmnetTail
+            self->ctx.curCoutStartIdx_ = kIdx;
+            enAtomic = (kIdx == 0) ? 0 : 1;
             bool isTailSegment = (kIdx + self->ctx.kSegment_ > self->ctx.tiling_->coutG);
             if (isTailSegment) {
                 self->ctx.singleShapeCout_ = self->ctx.kSegmentTail_;
@@ -1089,10 +1110,10 @@ struct VecPreProcess {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
-        if (unlikely(self->ctx.enableSplitDk_)) {
+        if (unlikely(self->ctx.enableFp32Accum_)) {
             if ASCEND_IS_AIC_SCALAR {
                 // 反向event(实际只需要保证vector核内的时序,不加反向event时cube到vector之间的event有可能会下超过16次,导致报错)
-                if (self->ctx.isLastDk_) {
+                if (IsLastFp32AccumIter(self)) {
                     CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
                 }
             }
@@ -1109,9 +1130,9 @@ struct VecPostProcess {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             Rearrange2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
         }
-        if (unlikely(self->ctx.enableSplitDk_)) {
+        if (unlikely(self->ctx.enableFp32Accum_)) {
             if ASCEND_IS_AIC_SCALAR {
-                if (self->ctx.isLastDk_) {
+                if (IsLastFp32AccumIter(self)) {
                     CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
                 }
             }
@@ -1119,7 +1140,7 @@ struct VecPostProcess {
                 if (GetSubBlockIdx() != 0) {
                     return;
                 }
-                if (self->ctx.isLastDk_) {
+                if (IsLastFp32AccumIter(self)) {
                     CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
                     CastToDstType<Intf>(self, output, enAtomic, enSequentialWrite);
                     CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);

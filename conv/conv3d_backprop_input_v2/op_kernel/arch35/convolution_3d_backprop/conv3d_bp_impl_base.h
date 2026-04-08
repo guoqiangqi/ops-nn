@@ -154,6 +154,7 @@ public:
         DEFINE_STUCT_FIELD(bool, isFreeA1_);
         DEFINE_STUCT_FIELD(bool, isFreeB1_);
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
+        DEFINE_STUCT_FIELD(bool, enableFp32Accum_);
         DEFINE_STUCT_FIELD(bool, isLastDk_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
         DEFINE_STUCT_FIELD(bool, enableFullLoad_);

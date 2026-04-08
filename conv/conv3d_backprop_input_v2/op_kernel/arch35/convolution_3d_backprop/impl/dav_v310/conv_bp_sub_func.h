@@ -376,7 +376,7 @@ template <class Intf>
 static __aicore__ inline uint64_t ComputeDstOffset(Intf *self, FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams)
 {
     uint64_t dstOffset = 0;
-    if (self->ctx.enableSplitDk_) {
+    if (self->ctx.enableFp32Accum_) {
         // workspace格式: D singleCoreCin/baseN singleCoreM/baseM baseN baseM
         fixPipeParams.dstStride = self->ctx.baseUseM_;
         uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
@@ -421,12 +421,12 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
 #endif
     uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
-        fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322BF16;
+        fixPipeParams.quantPre = self->ctx.enableFp32Accum_ ? QuantMode_t::NoQuant : QuantMode_t::F322BF16;
     } else if constexpr((std::is_same<typename Intf::DstT, half>::value) &&
         (std::is_same<typename Intf::L0cT, int32_t>::value)) {
         SetQuantInt32ToHalf(self, fixPipeParams);
     } else if constexpr(std::is_same<typename Intf::DstT, half>::value) {
-        fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322F16;
+        fixPipeParams.quantPre = self->ctx.enableFp32Accum_ ? QuantMode_t::NoQuant : QuantMode_t::F322F16;
     } else if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::QF322HIF8_PRE; // Half to Away Round
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
@@ -436,7 +436,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
         fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     }
-    if (self->ctx.enableSplitDk_) {
+    if (self->ctx.enableFp32Accum_) {
         Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset], useC1Buf, fixPipeParams);
     } else if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -719,10 +719,12 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
             SetAtomicAdd<typename Intf::DstT>();
         }
     } else if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value || std::is_same<typename Intf::DstT, half>::value) {
-        if (self->ctx.enableSplitDk_) {
+        if (self->ctx.enableFp32Accum_) {
             // 满足此条件时当前Din不是第一次计算，开启累加
-            enAtomic = (self->ctx.curDkIdx_ > 0) &&
-                (self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - self->ctx.tiling_->dout + 1 != self->ctx.curDkIdx_);
+            if (self->ctx.enableSplitDk_) {
+                enAtomic = (self->ctx.curDkIdx_ > 0) &&
+                    (self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - self->ctx.tiling_->dout + 1 != self->ctx.curDkIdx_);
+            }
             if (enAtomic == 1) {
                 SetAtomicAdd<float>();
             }

@@ -1462,7 +1462,7 @@ __aicore__ inline void CrossCoreSetHeadForMix(Intf *self)
     if ASCEND_IS_AIV_SCALAR {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
-        } else if (self->ctx.enableSplitDk_) {
+        } else if (self->ctx.enableFp32Accum_) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
         }
     }
@@ -1482,7 +1482,7 @@ __aicore__ inline void CrossCoreWaitTailForMix(Intf *self)
     if ASCEND_IS_AIC_SCALAR {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
-        } else if (self->ctx.enableSplitDk_) {
+        } else if (self->ctx.enableFp32Accum_) {
             CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
         }
     }

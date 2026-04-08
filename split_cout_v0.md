@@ -129,3 +129,55 @@
 - 段循环不会再把尾段状态泄漏到后续流程。
 
 下一步如果要真正把“精度优化”做完整，建议尽快推进 `fp32 workspace accumulation` 方案。
+
+## Scheme A Review 2026-04-09
+
+### Conclusion
+
+Scheme A is reasonable, but it should not be enabled unconditionally for every output type.
+
+Phase 1 is safe and worthwhile only when all of the following are true:
+
+- output format is `NCDHW`
+- output dtype is `float16` or `bfloat16`
+- split Cout is enabled
+
+Reason:
+
+- the codebase already has a mature `fp32 workspace -> cast -> final output` path for `splitDk`
+- `l0cOutGm_` is already bound as a float workspace in the arch35 kernel wrapper
+- the existing `CastToDstType` path naturally fits `f16/bf16`
+
+### Required adjustments
+
+To make scheme A workable for split Cout, these pieces must switch together:
+
+1. writeback target:
+   split Cout should write intermediate results to `l0cOutGm_` instead of writing directly to final output
+2. accumulation mode:
+   later Cout segments should use `float atomic add` on workspace
+3. finalization point:
+   only the last Cout segment should trigger `CastToDstType`
+4. synchronization:
+   the same cross-core sync path used by `splitDk` should also cover split Cout
+5. workspace size:
+   host tiling must request extra user workspace for the fp32 accumulation buffer
+
+### Implemented plan
+
+The current implementation applies scheme A in a conservative phase-1 form:
+
+- introduce a unified kernel-side flag `enableFp32Accum_`
+- enable it for `splitDk`, and for `splitCout` only in `NCDHW + f16/bf16`
+- reuse the existing `fp32 workspace` writeback path in `LoadL0c2GmForNz2Dn`
+- reuse the existing `CastToDstType` final writeback path
+- detect the last accumulation iteration with:
+  - `isLastDk_` for split Dk
+  - `curCoutStartIdx_ + kSegment_ >= coutG` for split Cout
+- add workspace size request in split-K tiling for the supported phase-1 cases
+
+### Remaining optimization suggestions
+
+- add a workspace size upper bound and fallback strategy for oversized split-Cout cases
+- generalize scheme A to more output layouts only after a layout-correct cast/writeback path exists
+- extract `enableFp32Accum_` and `IsLastFp32AccumIter()` into a small shared helper to keep split Dk and split Cout logic aligned

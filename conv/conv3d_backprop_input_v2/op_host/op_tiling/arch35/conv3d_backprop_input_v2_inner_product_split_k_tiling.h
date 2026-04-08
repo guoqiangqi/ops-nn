@@ -49,6 +49,7 @@ protected:
     // GetTilingKey: 计算TilingKey
     // 新增splitKCoutMode_参数用于区分分段/不分段策略
     uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
 
 private:
     // CalcKSegment: 计算K轴分段参数
