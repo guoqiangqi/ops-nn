@@ -17,7 +17,7 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL3D_GRAD_TILING_H_
 
 #include "../../../pool_grad_common/op_host/arch35/pool3d_grad_ncdhw_small_kernel_tiling.h"
-#include "../../../pool_grad_common/op_kernel/arch35/pool3d_grad_struct_common.h"
+#include "../../op_kernel/arch35/max_pool3d_grad_struct.h"
 #include "../../../pool_grad_common/op_host/arch35/util.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"

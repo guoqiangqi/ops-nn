@@ -18,7 +18,7 @@
 
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../..//op_kernel/arch35/pool3d_grad_struct_common.h"
+#include "../../../max_pool3d_grad/op_kernel/arch35/max_pool3d_grad_struct.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
@@ -76,6 +76,63 @@ struct Pool3DGradNCDHWBaseInfo {
     int64_t proDataNumInOneBeatT2{0};
     int64_t isPad{0};
     int64_t isOverlap{0};
+};
+
+struct Pool3DGradNDHWCBaseInfo {
+    int64_t vRegSize{0};
+    int64_t ubBlockSize{0};
+    int64_t inputBytes{0};
+    int64_t indexBytes{0};
+    int64_t availableUb{0};
+    int64_t totalCoreNum{0};
+    int64_t coreUsedForBestPerformance{0};
+    int64_t dProBatchSize{0};
+    int64_t hProBatchSize{0};
+    int64_t wProBatchSize{0};
+    int64_t minCSplitNum{0};
+    int64_t maxDataNumInOneBlock{0};
+    int64_t proDataNumInOneBeatT2{0};
+    int64_t isPad{0};
+    int64_t isOverlap{0};
+};
+
+struct Pool3DGradNDHWCSplitInfo {
+    // DoUBTiling
+    int64_t isCheckRange{0};
+    int64_t isSpiltN{0};
+
+    int64_t nOutputInner{0};
+    int64_t nOutputTail{0};
+    int64_t nOutputOuter{0};
+
+    int64_t dOutputInner{0};
+    int64_t dOutputTail{0};
+    int64_t dOutputOuter{0};
+
+    int64_t hOutputInner{0};
+    int64_t hOutputTail{0};
+    int64_t hOutputOuter{0};
+
+    int64_t wOutputInner{0};
+    int64_t wOutputTail{0};
+    int64_t wOutputOuter{0};
+
+    int64_t cOutputInner{0};
+    int64_t cOutputTail{0};
+    int64_t cOutputOuter{0};
+
+    // DoBlockTiling
+    int64_t normalCoreProcessNum{0};
+    int64_t tailCoreProcessNum{0};
+    int64_t usedCoreNum{0};
+    int64_t totalBaseBlockNum{0};
+
+    // DoBufferCalculate
+    int64_t inputBufferSize{0};
+    int64_t outputBufferSize{0};
+    int64_t gradBufferSize{0};
+    int64_t argmaxBufferSize{0};
+    int64_t totalBufferSize{0};
 };
 
 struct Pool3DGradNCDHWSplitInfo {
