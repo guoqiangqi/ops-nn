@@ -40,8 +40,11 @@ public:
 
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
     __aicore__ inline void Process();
-    __aicore__ inline void Compute();
-    __aicore__ inline void CopyIn();
+    __aicore__ inline void Forward();
+    __aicore__ inline void Backward();
+
+    __aicore__ inline void ForwardCopyIn();
+    __aicore__ inline void BackwardCopyIn();
     __aicore__ inline void ForwardComputeBigC(__local_mem__ T1* xAddr, __local_mem__ T2* argmaxAddr);
 
     TPipe& pipe_;
@@ -86,19 +89,16 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Init(
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::CopyIn()
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::ForwardCopyIn()
 {
-    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-    LocalTensor<T1> gradLocal = BkBase::gradQue_.AllocTensor<T1>();
-
-    int64_t cOutputActual = BkBase::cOutputActual_;
-    int64_t nOutputActual = BkBase::nOutputActual_;
-    int64_t cOutput = BkBase::cOutput_;
-
     hInputActual_ = BkBase::hInputActual_;
     wInputActual_ = BkBase::wInputActual_;
     cOutputActualAlign_ = BkBase::cOutputActualAlign_;
 
+    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
+    int64_t cOutputActual = BkBase::cOutputActual_;
+    int64_t nOutputActual = BkBase::nOutputActual_;
+    int64_t cOutput = BkBase::cOutput_;
     int64_t xGmOffset = BkBase::nInputOffset_ + BkBase::hInputOffset_ + BkBase::wInputOffset_ + BkBase::cInputOffset_;
 
     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
@@ -118,9 +118,19 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::CopyIn()
     DataCopyPad(xLocal, xGm_[xGmOffset], copyExtParamsIn, paramsT1);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
+    inputQue_.EnQue(xLocal);
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::BackwardCopyIn()
+{
+    LocalTensor<T1> gradLocal = BkBase::gradQue_.AllocTensor<T1>();
+    int64_t cOutputActual = BkBase::cOutputActual_;
+    int64_t nOutputActual = BkBase::nOutputActual_;
+    int64_t cOutput = BkBase::cOutput_;
+    int64_t argmaxPlaneSize = BkBase::hArgmax_ * BkBase::wArgmax_;
     int64_t gradGmOffset = BkBase::nOutputArgmaxOffset_ + BkBase::hAxisArgmaxOffset_ + BkBase::wAxisArgmaxOffset_ +
                            BkBase::cAxisArgmaxOffset_;
-    int64_t argmaxPlaneSize = BkBase::hArgmax_ * BkBase::wArgmax_;
 
     DataCopyPadExtParams<T1> paramsGrad = {false, 0, 0, 0};
     LoopModeParams loopParamsGrad;
@@ -139,7 +149,6 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::CopyIn()
     DataCopyPad(gradLocal, BkBase::gradGm_[gradGmOffset], copyExtParamsGrad, paramsGrad);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
-    inputQue_.EnQue(xLocal);
     BkBase::gradQue_.EnQue(gradLocal);
 }
 
@@ -238,18 +247,32 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::ForwardComputeBig
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Compute()
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Forward()
 {
+    ForwardCopyIn();
+
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
-    LocalTensor<T1> gradLocal = BkBase::gradQue_.DeQue<T1>();
     LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.Get<T2>();
 
     __local_mem__ T1* xAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
-    __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
     Duplicate(argmaxLocal, T2(0), BkBase::argmaxBufferSize_ / sizeof(T2));
     ForwardComputeBigC(xAddr, argmaxAddr);
+
+    inputQue_.FreeTensor(xLocal);
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Backward()
+{
+    BackwardCopyIn();
+
+    LocalTensor<T1> gradLocal = BkBase::gradQue_.DeQue<T1>();
+    LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.Get<T2>();
+
+    __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
+    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
     uint32_t calCount = BkBase::outputBufferSize_ / sizeof(computeType);
     LocalTensor<computeType> yLocal = BkBase::outputQue_.AllocTensor<computeType>();
@@ -263,7 +286,6 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Compute()
     }
     BkBase::outputQue_.EnQue(yLocal);
     BkBase::gradQue_.FreeTensor(gradLocal);
-    inputQue_.FreeTensor(xLocal);
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
@@ -281,8 +303,13 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Process()
             BkBase::ProcessNoArgmaxBlock();
             continue;
         }
-        CopyIn();
-        Compute();
+
+        hInputActual_ = BkBase::hInputActual_;
+        wInputActual_ = BkBase::wInputActual_;
+        cOutputActualAlign_ = BkBase::cOutputActualAlign_;
+
+        Forward();
+        Backward();
         BkBase::CopyOut();
     }
 }
