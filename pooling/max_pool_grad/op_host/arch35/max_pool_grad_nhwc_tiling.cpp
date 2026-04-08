@@ -40,7 +40,8 @@ uint64_t MaxPoolGradNHWCTiling::GetTilingKey() const
     uint32_t isSimt = 0;
     uint32_t isCheckRange = nhwcCommonTiling.GetSplitData().isCheckRange;
     uint32_t isBiggerThanInt32 = IsGreaterThanInt32MaxNHWC(inputData) ? 1 : 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, isBiggerThanInt32);
+    uint32_t isBigKernel = inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD ? 1 : 0;
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, isBiggerThanInt32, isBigKernel);
 }
 
 ge::graphStatus MaxPoolGradNHWCTiling::DoOpTiling()

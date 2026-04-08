@@ -69,7 +69,7 @@ uint64_t MaxPoolGradTiling::GetTilingKey() const
     uint32_t isBiggerThanInt32 = outDataCount > static_cast<int64_t>(MAX_INT32) ? 1 : 0;
     uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ? 1 : 0;
     uint32_t isSimt = 1;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isBiggerThanInt32, 0);
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isBiggerThanInt32, 0, 0);
 }
 
 ge::graphStatus MaxPoolGradTiling::PostTiling()
