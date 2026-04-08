@@ -389,7 +389,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
             for (uint16_t hIdx = 0; hIdx < hArgmaxActual; hIdx++) {
                 for (uint16_t wIdx = 0; wIdx < wArgmaxActual; wIdx++) {
                     uint32_t argmaxOffset = (hIdx * wArgmaxActual + wIdx) * cOutputAligned + nArgmaxOffset;
-                    DoSingleCNhwc<T1, T2, T3, IS_CHECK_RANGE, 0>(
+                    DoSingleCNhwc<T1, T2, T3, IS_CHECK_RANGE, 1>(
                         yAddr, gradAddr, argmaxAddr, argmaxOffset, static_cast<uint32_t>(cOutputActual), curHIndex,
                         curWIndex, static_cast<int32_t>(wOutputActual), cOutputAligned, 0,
                         static_cast<int32_t>(nOffset), cOutputActual, cOutput, zeroConstReg, wMaxReg, hMaxReg,
@@ -450,7 +450,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T2 offset = (wBatchIdx + hIdx * wArgmaxActual) * cOutputAligned + nArgmaxOffset;
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 0>(
+                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 1>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskFull, curHIndex, curWIndex,
                         static_cast<int32_t>(wOutputActual), static_cast<int32_t>(hOutputActual), cOutputAligned, 0,
                         static_cast<int32_t>(nOffset), cOutputActual, wOutputConstReg);
@@ -459,7 +459,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                     T2 offset = (wBatchIdx + wFullBatchCount * wProBatchSize + hIdx * wArgmaxActual) * cOutputAligned +
                                 nArgmaxOffset;
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 0>(
+                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 1>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskOne, curHIndex, curWIndex,
                         static_cast<int32_t>(wOutputActual), static_cast<int32_t>(hOutputActual), cOutputAligned, 0,
                         static_cast<int32_t>(nOffset), cOutputActual, wOutputConstReg);
@@ -551,7 +551,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                                         cOutputAligned +
                                     nArgmaxOffset;
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                        DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 0>(
+                        DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 1>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask0, curHIndex, curWIndex,
                             static_cast<int32_t>(wOutputActual), static_cast<int32_t>(hOutputActual), cOutputAligned, 0,
                             static_cast<int32_t>(nOffset), cOutputActual, wOutputConstReg);
@@ -562,7 +562,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                                         cOutputAligned +
                                     nArgmaxOffset;
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                        DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 0>(
+                        DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 1>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask1, curHIndex, curWIndex,
                             static_cast<int32_t>(wOutputActual), static_cast<int32_t>(hOutputActual), cOutputAligned, 0,
                             static_cast<int32_t>(nOffset), cOutputActual, wOutputConstReg);
@@ -577,7 +577,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                                     cOutputAligned +
                                 nArgmaxOffset;
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 0>(
+                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 1>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2, curHIndex, curWIndex,
                         static_cast<int32_t>(wOutputActual), static_cast<int32_t>(hOutputActual), cOutputAligned, 0,
                         static_cast<int32_t>(nOffset), cOutputActual, wOutputConstReg);
@@ -588,7 +588,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                                     cOutputAligned +
                                 nArgmaxOffset;
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 0>(
+                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 1>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask3, curHIndex, curWIndex,
                         static_cast<int32_t>(wOutputActual), static_cast<int32_t>(hOutputActual), cOutputAligned, 0,
                         static_cast<int32_t>(nOffset), cOutputActual, wOutputConstReg);
@@ -603,7 +603,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                             cOutputAligned +
                         nArgmaxOffset;
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 0>(
+                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 1>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask4, curHIndex, curWIndex,
                         static_cast<int32_t>(wOutputActual), static_cast<int32_t>(hOutputActual), cOutputAligned, 0,
                         static_cast<int32_t>(nOffset), cOutputActual, wOutputConstReg);
@@ -615,7 +615,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                                     cOutputAligned +
                                 nArgmaxOffset;
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 0>(
+                    DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, 1>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask5, curHIndex, curWIndex,
                         static_cast<int32_t>(wOutputActual), static_cast<int32_t>(hOutputActual), cOutputAligned, 0,
                         static_cast<int32_t>(nOffset), cOutputActual, wOutputConstReg);
