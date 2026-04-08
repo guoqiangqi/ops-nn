@@ -44,15 +44,15 @@ constexpr int64_t KEY_FP16 = 101;
 constexpr int64_t KEY_BF16 = 102;
 constexpr int64_t KEY_FP32 = 103;
 
-ge::graphStatus ApplyAdamV2Tiling::CheckIsScalar(int32_t inputIdx)
+bool ApplyAdamV2Tiling::CheckIsScalar(int32_t inputIdx)
 {
     auto inputShape = tilingContext_->GetInputShape(inputIdx);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputShape);
     auto storageShape = inputShape->GetStorageShape();
     if (storageShape.IsScalar() || storageShape.GetShapeSize() == 1) {
-        return ge::GRAPH_SUCCESS;
+        return true;
     }
-    return ge::GRAPH_FAILED;
+    return false;
 }
 
 ge::graphStatus ApplyAdamV2Tiling::CheckShape()
