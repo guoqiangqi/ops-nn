@@ -153,7 +153,7 @@ public:
             // --- 第三、四步：N轴分块，重新搬入 x，计算 norm + MX quant 输出 ---
             for (int64_t nIdx = 0; nIdx < tilingData_->nUbLoops; ++nIdx) {
                 bool isLastN = nIdx == tilingData_->nUbLoops - 1;
-                int64_t curN = isLastN ? tilingData_->foldTail : tilingData_->baseN;
+                int64_t curN = isLastN ? tilingData_->baseNTail : tilingData_->baseN;
                 int64_t nOffset = nIdx * tilingData_->baseN;
 
                 // 分块拷贝 gamma / beta

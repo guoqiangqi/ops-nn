@@ -137,6 +137,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
 
     // ---------- R 轴切分 ----------
     int64_t nUbLoops = Ops::Base::CeilDiv(numN_, baseN_);
+    int64_t baseNTail = numN_ - (nUbLoops - 1) * baseN_;
 
     // UB 内二分折叠点（小于 baseN 的最大 2 次幂）
     // constexpr int64_t ULONG_BIT_LEN = 64;
@@ -165,6 +166,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     tilingData_.set_numN(numN_);
     tilingData_.set_baseM(baseM_);
     tilingData_.set_baseN(baseN_);
+    tilingData_.set_baseNTail(baseNTail);
     tilingData_.set_nUbLoops(nUbLoops);
     tilingData_.set_binAddQuotient(binAddQuotient);
     tilingData_.set_powerSplit(powerSplit);

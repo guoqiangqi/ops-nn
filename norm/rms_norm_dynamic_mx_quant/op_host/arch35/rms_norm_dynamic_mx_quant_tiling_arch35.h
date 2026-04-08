@@ -122,6 +122,7 @@ TILING_DATA_FIELD_DEF(int64_t, numM);
 TILING_DATA_FIELD_DEF(int64_t, numN);
 TILING_DATA_FIELD_DEF(int64_t, baseM);
 TILING_DATA_FIELD_DEF(int64_t, baseN);
+TILING_DATA_FIELD_DEF(int64_t, baseNTail);
 TILING_DATA_FIELD_DEF(int64_t, nUbLoops);
 TILING_DATA_FIELD_DEF(int64_t, binAddQuotient);
 TILING_DATA_FIELD_DEF(int64_t, powerSplit);
