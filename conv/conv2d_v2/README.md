@@ -85,7 +85,7 @@
 <td>输出</td>
 <td>公式中的输出张量 y。</td>
 <td>FLOAT16、FLOAT、BFLOAT16、HIFLOAT8</td>
-<td>NCDHW、NDHWC</td>
+<td>NCHW、NHWC</td>
 </tr>
 <tr>
 <td>strides</td>
@@ -207,7 +207,6 @@
 - 如果任何参数超出上述范围，算子的正确性无法保证。
 
 - 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击 [Link](https://www.hiascend.com/support) 获取技术支持。
-
 
 ## 调用说明
 
