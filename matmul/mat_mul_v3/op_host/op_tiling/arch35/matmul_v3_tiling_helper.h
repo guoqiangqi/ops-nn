@@ -40,6 +40,11 @@ public:
         MatMulV3RunInfo& runInfo);
     static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
     static bool IsSelfNonContiguous(const gert::TilingContext *context);
+    static void GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                  MatMulV3RunInfo& runInfo);
+    static double GetHbmBandWidth();
+    static double GetL2BandWidth();
+    static double GetCoreFreq();
 };
 }
 }
