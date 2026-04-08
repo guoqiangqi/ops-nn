@@ -134,11 +134,11 @@ ge::graphStatus MaxPoolGradTilingBase::CheckAttrVal()
     
     if (data_formatStr == "NHWC") {
         OP_CHECK_IF((kSizeVector[0] != 1 || kSizeVector[C_DIM_OFFSET] != 1),
-                OP_LOGE(context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[%u] is %ld-%ld, should equle to 1.",
+                OP_LOGE(context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[%lu] is %ld-%ld, should equle to 1.",
                        C_DIM_OFFSET, kSizeVector[0], kSizeVector[C_DIM_OFFSET]),
                 return ge::GRAPH_FAILED);
         OP_CHECK_IF((stridesVector[0] != 1 || stridesVector[C_DIM_OFFSET] != 1),
-                OP_LOGE(context_->GetNodeName(), "Attr value invalid, strides[0]-strides[%u] is %ld-%ld, should equle to 1.",
+                OP_LOGE(context_->GetNodeName(), "Attr value invalid, strides[0]-strides[%lu] is %ld-%ld, should equle to 1.",
                         C_DIM_OFFSET, stridesVector[0], stridesVector[C_DIM_OFFSET]),
                 return ge::GRAPH_FAILED);
     } else {
@@ -281,8 +281,6 @@ ge::graphStatus MaxPoolGradTilingBase::CheckInputValid()
 {
     const uint64_t kh = inputData.hKernel;
     const uint64_t kw = inputData.wKernel;
-    const uint64_t sh = inputData.hStride;
-    const uint64_t sw = inputData.wStride;
     const uint64_t pHTop = inputData.hPad;
     const uint64_t pWTop = inputData.wPad;
     const uint64_t dilationH = inputData.hDilation;
@@ -323,7 +321,6 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
     if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         // Skip the current template
         return ge::GRAPH_PARAM_INVALID;

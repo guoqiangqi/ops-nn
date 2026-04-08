@@ -16,20 +16,31 @@
 #ifndef MAX_POOL_GRAD_STRUCT_H
 #define MAX_POOL_GRAD_STRUCT_H
 
-#include "../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include <cstdint>
+#include "kernel_tiling/kernel_tiling.h"
+#include "ascendc/host_api/tiling/template_argument.h"
 
-using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
-using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNCHWTilingCommonData;
+namespace PoolGradNameSpace {
+#define TPL_INT32 1
+#define TPL_INT64 2
 
-// BigKernel专用tiling数据（包含核级变量）
-struct MaxPoolGradNCHWBigKernelTilingData {
-    // 公共tiling数据（UB级）
-    MaxPoolGradWithArgmaxNCHWTilingCommonData common;
+ASCENDC_TPL_ARGS_DECL(
+    MaxPoolGrad, ASCENDC_TPL_DTYPE_DECL(INDEX_DTYPE, TPL_INT32, TPL_INT64), ASCENDC_TPL_BOOL_DECL(IS_SIMT, 0, 1),
+    ASCENDC_TPL_BOOL_DECL(IS_CHANNEL_LAST, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_BIGGER_THAN_INT32, 0, 1),
+    ASCENDC_TPL_BOOL_DECL(IS_BIG_KERNEL, 0, 1));
 
-    // 核级变量
-    int64_t ncPerCore; // 每个核处理的nc总数
-    int64_t ncPerUb;   // 每次搬入UB的nc数
-    int64_t ncOuter;   // nc分几次搬入
-};
+ASCENDC_TPL_SEL(
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY), ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32),
+        ASCENDC_TPL_BOOL_SEL(IS_SIMT, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1),
+        ASCENDC_TPL_BOOL_SEL(IS_BIGGER_THAN_INT32, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_BIG_KERNEL, 0, 1)),
+        ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolGradWithArgmaxSimtTilingCommonData),
 
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY), ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT64),
+        ASCENDC_TPL_BOOL_SEL(IS_SIMT, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1),
+        ASCENDC_TPL_BOOL_SEL(IS_BIGGER_THAN_INT32, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_BIG_KERNEL, 0, 1)),
+        ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolGradWithArgmaxSimtTilingCommonData));
+
+} // namespace PoolGradNameSpace
 #endif // MAX_POOL_GRAD_STRUCT_H

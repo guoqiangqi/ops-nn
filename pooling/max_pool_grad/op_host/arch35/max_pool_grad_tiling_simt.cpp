@@ -18,7 +18,6 @@
 #include "max_pool_grad_tiling_simt.h"
 #include "op_host/tiling_util.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "../../pool_grad_common/op_kernel/arch35/pool_grad_struct_common.h"
 
 using namespace ge;
 using namespace PoolGradNameSpace;
@@ -63,13 +62,15 @@ ge::graphStatus MaxPoolGradTiling::DoLibApiTiling()
 
 uint64_t MaxPoolGradTiling::GetTilingKey() const
 {
-    int64_t planeSize = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ? inputData.cX * inputData.hX * inputData.wX : inputData.hX * inputData.wX;
+    int64_t planeSize = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ?
+                            inputData.cX * inputData.hX * inputData.wX :
+                            inputData.hX * inputData.wX;
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
     uint32_t idxDtype = planeSize <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isBiggerThanInt32 = outDataCount > static_cast<int64_t>(MAX_INT32) ? 1 : 0;
     uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ? 1 : 0;
     uint32_t isSimt = 1;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isBiggerThanInt32, 0);
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isBiggerThanInt32, 0, 0);
 }
 
 ge::graphStatus MaxPoolGradTiling::PostTiling()
@@ -88,7 +89,7 @@ ge::graphStatus MaxPoolGradTiling::GetWorkspaceSize()
     auto outX = context_->GetOutputShape(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outX);
     auto outShape = Ops::Base::EnsureNotScalar(outX->GetStorageShape());
-    auto outShapeSize = outShape.GetShapeSize();
+    outShapeSize = outShape.GetShapeSize();
     auto sys_workspace = WS_SYS_SIZE;
     size_t argmaxSize = outShapeSize * 8;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);

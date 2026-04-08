@@ -15,19 +15,20 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "max_pool_grad_struct.h"
 #include "../inc/platform.h"
-#include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_base_common.h"
+#include "../pool_grad_common/arch35/max_pool_grad_with_argmax_base_common.h"
 #include "max_pool_grad_nhwc_backward_base.h"
-#include "../../max_pool_with_argmax_v3/op_kernel/arch35/max_pool_with_argmax_v3_base.h"
+#include "../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
 
 namespace MaxPoolGradNHWCBigCKernelNameSpace {
 using namespace AscendC;
-using Base = MaxPoolGradNHWCBackwardBaseNameSpace::MaxPoolGradNHWCBackwardBase;
 using NHWCTilingData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData;
 using MaxPoolGradNHWCBackwardBaseNameSpace::HELP_BUFFER;
 
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int64_t DIGIT_1 = 1;
 constexpr int64_t DIGIT_2 = 2;
+constexpr int64_t RATIO = 2;
+constexpr int64_t BIG_KERNEL_THRESHOLD = 512;
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
 class PoolGradNHWCBigCKernel : public MaxPoolGradNHWCBackwardBaseNameSpace::MaxPoolGradNHWCBackwardBase<T1, T2, T2, 0> {
@@ -40,22 +41,34 @@ public:
 
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
     __aicore__ inline void Process();
-    __aicore__ inline void Forward();
+    __aicore__ inline void SmallKernelForward();
+    __aicore__ inline void BigKernelForward();
     __aicore__ inline void Backward();
 
-    __aicore__ inline void ForwardCopyIn();
+    __aicore__ inline void ForwardCopyInSmall();
     __aicore__ inline void BackwardCopyIn();
     __aicore__ inline void ForwardComputeBigC(__local_mem__ T1* xAddr, __local_mem__ T2* argmaxAddr);
+    __aicore__ inline void ForwardCopyInBigKernel(
+        int64_t nIndex, int64_t hOrigin, int64_t wOrigin, int64_t curkH, int64_t curkW, int64_t cOffset,
+        uint32_t cCopyLen);
+    __aicore__ inline void BigKernelProcessChunkBigC(
+        int64_t nIndex, int64_t chunkHOrigin, int64_t chunkWOrigin, int64_t chunkH, int64_t chunkW, int64_t cOffset,
+        uint32_t cLoopCount, __local_mem__ T1* mergeMaxAddr, __local_mem__ T2* mergeArgmaxAddr);
+    __aicore__ inline void ForwardComputeBigKernelBigC();
 
     TPipe& pipe_;
     const NHWCTilingData& tilingData_;
     TQue<QuePosition::VECIN, BK_BUFFER_NUM> inputQue_;
+    TBuf<TPosition::VECCALC> mergeBuf_;
 
     GlobalTensor<T1> xGm_;
 
     int64_t hInputActual_ = 0;
     int64_t wInputActual_ = 0;
     int64_t cOutputActualAlign_ = 0;
+    int64_t inputBufferSize_ = 0;
+    int64_t mergeMaxBytes_ = 0;
+    int64_t mergeArgmaxBytes_ = 0;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -80,8 +93,16 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Init(
         (BkBase::cOutputInner_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
     int64_t hInputInner = (BkBase::hOutputInner_ - 1) * BkBase::strideH_ + BkBase::kernelH_;
     int64_t wInputInner = (BkBase::wOutputInner_ - 1) * BkBase::strideW_ + BkBase::kernelW_;
-    int64_t inputBufferSize = BkBase::nOutputInner_ * hInputInner * wInputInner * cOutputInnerAligned * sizeof(T1);
-    pipe_.InitBuffer(inputQue_, BK_BUFFER_NUM, inputBufferSize);
+    int64_t smallKernelBufSize = BkBase::nOutputInner_ * hInputInner * wInputInner * cOutputInnerAligned * sizeof(T1);
+    int64_t bigKernelBufSize = BkBase::kernelH_ * BkBase::kernelW_ * vlT2_ * sizeof(T1);
+    inputBufferSize_ = (bigKernelBufSize > smallKernelBufSize) ? bigKernelBufSize : smallKernelBufSize;
+
+    constexpr int64_t VREG_BYTES = platform::GetVRegSize();
+    mergeMaxBytes_ = VREG_BYTES;
+    mergeArgmaxBytes_ = VREG_BYTES;
+
+    pipe_.InitBuffer(inputQue_, BK_BUFFER_NUM, inputBufferSize_);
+    pipe_.InitBuffer(mergeBuf_, mergeMaxBytes_ + mergeArgmaxBytes_);
     pipe_.InitBuffer(BkBase::outputQue_, BK_BUFFER_NUM, BkBase::outputBufferSize_);
     pipe_.InitBuffer(BkBase::gradQue_, BK_BUFFER_NUM, BkBase::gradBufferSize_);
     pipe_.InitBuffer(BkBase::argmaxBuf_, BkBase::argmaxBufferSize_);
@@ -89,7 +110,7 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Init(
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::ForwardCopyIn()
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::ForwardCopyInSmall()
 {
     hInputActual_ = BkBase::hInputActual_;
     wInputActual_ = BkBase::wInputActual_;
@@ -124,7 +145,7 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::ForwardCopyIn()
 template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::BackwardCopyIn()
 {
-    LocalTensor<T1> gradLocal = BkBase::gradQue_.AllocTensor<T1>();
+    LocalTensor<T1> gradLocal = BkBase::gradQue_.template AllocTensor<T1>();
     int64_t cOutputActual = BkBase::cOutputActual_;
     int64_t nOutputActual = BkBase::nOutputActual_;
     int64_t cOutput = BkBase::cOutput_;
@@ -247,12 +268,273 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::ForwardComputeBig
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Forward()
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::ForwardCopyInBigKernel(
+    int64_t nIndex, int64_t hOrigin, int64_t wOrigin, int64_t curkH, int64_t curkW, int64_t cOffset, uint32_t cCopyLen)
 {
-    ForwardCopyIn();
+    int64_t cOutput = BkBase::cOutput_;
+    int64_t cAlign = BkBase::cOutputActualAlign_;
+    int32_t wInput = static_cast<int32_t>(BkBase::wOutput_);
+    int64_t hInput = BkBase::hOutput_;
+
+    int64_t absN = BkBase::nAxisIndex_ * BkBase::nOutputInner_ + nIndex;
+    int64_t gmOffset = absN * hInput * wInput * cOutput + hOrigin * wInput * cOutput + wOrigin * cOutput +
+                       BkBase::cInputOffset_ + cOffset;
+
+    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
+    DataCopyPadExtParams<T1> padParams = {false, 0, 0, 0};
+    LoopModeParams loopParams;
+    loopParams.loop1Size = curkH;
+    loopParams.loop1SrcStride = wInput * cOutput * sizeof(T1);
+    loopParams.loop1DstStride = curkW * cAlign * sizeof(T1);
+    SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
+    DataCopyExtParams extParams;
+    extParams.blockCount = static_cast<uint16_t>(curkW);
+    extParams.blockLen = static_cast<uint32_t>(cCopyLen * sizeof(T1));
+    extParams.srcStride = static_cast<uint32_t>((cOutput - cCopyLen) * sizeof(T1));
+    extParams.dstStride = 0;
+    DataCopyPad(xLocal, xGm_[gmOffset], extParams, padParams);
+    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
+    inputQue_.EnQue(xLocal);
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::BigKernelProcessChunkBigC(
+    int64_t nIndex, int64_t chunkHOrigin, int64_t chunkWOrigin, int64_t chunkH, int64_t chunkW, int64_t cOffset,
+    uint32_t cLoopCount, __local_mem__ T1* mergeMaxAddr, __local_mem__ T2* mergeArgmaxAddr)
+{
+    ForwardCopyInBigKernel(nIndex, chunkHOrigin, chunkWOrigin, chunkH, chunkW, cOffset, cLoopCount);
+
+    LocalTensor<T1> xIn = inputQue_.DeQue<T1>();
+    __local_mem__ T1* xAddr = (__local_mem__ T1*)xIn.GetPhyAddr();
+
+    int64_t cAlign = BkBase::cOutputActualAlign_;
+    int32_t wInput = static_cast<int32_t>(BkBase::wOutput_);
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<T1> maxVal;
+        MicroAPI::RegTensor<T1> curVal;
+        MicroAPI::RegTensor<T2> argmaxUpdate;
+        MicroAPI::RegTensor<T2> argmaxRes;
+        MicroAPI::MaskReg gtMask;
+        MicroAPI::MaskReg neMask;
+
+        uint32_t countT1 = cLoopCount;
+        uint32_t countT2 = cLoopCount;
+        MicroAPI::MaskReg computeT1 = MicroAPI::UpdateMask<T1>(countT1);
+        MicroAPI::MaskReg computeT2 = MicroAPI::UpdateMask<T2>(countT2);
+
+        MicroAPI::DataCopy(maxVal, mergeMaxAddr);
+        MicroAPI::DataCopy(argmaxRes, mergeArgmaxAddr);
+
+        for (uint16_t kh = 0; kh < static_cast<uint16_t>(chunkH); ++kh) {
+            for (uint16_t kw = 0; kw < static_cast<uint16_t>(chunkW); ++kw) {
+                int64_t ubOffset = (kh * chunkW + kw) * cAlign;
+                MicroAPI::DataCopy(curVal, xAddr + ubOffset);
+
+                MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, curVal, maxVal, computeT1);
+                MicroAPI::Compare<T1, CMPMODE::NE>(neMask, curVal, curVal, computeT1);
+                MicroAPI::MaskOr(gtMask, gtMask, neMask, computeT1);
+
+                MicroAPI::Duplicate(argmaxUpdate, static_cast<T2>((chunkHOrigin + kh) * wInput + chunkWOrigin + kw));
+
+                if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
+                    MicroAPI::Select(argmaxRes, argmaxUpdate, argmaxRes, gtMask);
+                } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
+                    MicroAPI::MaskReg gtMaskT2;
+                    MicroAPI::MaskUnPack(gtMaskT2, gtMask);
+                    MicroAPI::Select(argmaxRes, argmaxUpdate, argmaxRes, gtMaskT2);
+                } else {
+                    MicroAPI::MaskReg gtMaskT2;
+                    MicroAPI::MaskReg gtMaskT4;
+                    MicroAPI::MaskUnPack(gtMaskT2, gtMask);
+                    MicroAPI::MaskUnPack(gtMaskT4, gtMaskT2);
+                    MicroAPI::Select(argmaxRes, argmaxUpdate, argmaxRes, gtMaskT4);
+                }
+
+                MicroAPI::Max(maxVal, maxVal, curVal, computeT1);
+            }
+        }
+
+        MicroAPI::DataCopy(mergeMaxAddr, maxVal, computeT1);
+        MicroAPI::DataCopy(mergeArgmaxAddr, argmaxRes, computeT2);
+    }
+
+    inputQue_.FreeTensor(xIn);
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::ForwardComputeBigKernelBigC()
+{
+    int64_t kH = BkBase::kernelH_;
+    int64_t kW = BkBase::kernelW_;
+    int64_t hStride = BkBase::strideH_;
+    int64_t wStride = BkBase::strideW_;
+    int32_t wInput = static_cast<int32_t>(BkBase::wOutput_);
+    int64_t hInput = BkBase::hOutput_;
+    uint16_t hArgmaxActual = static_cast<uint16_t>(BkBase::hArgmaxActual_);
+    uint16_t wArgmaxActual = static_cast<uint16_t>(BkBase::wArgmaxActual_);
+    uint16_t nOutputActual = static_cast<uint16_t>(BkBase::nOutputActual_);
+    int64_t cOutputActual = BkBase::cOutputActual_;
+    int64_t cAlign = BkBase::cOutputActualAlign_;
+    int64_t padH = BkBase::padH_;
+    int64_t padW = BkBase::padW_;
+
+    int64_t cLoop = (cOutputActual + vlT2_ - 1) / vlT2_;
+    int64_t cOutputTail = (cOutputActual % vlT2_) == 0 ? vlT2_ : (cOutputActual % vlT2_);
+
+    int64_t inUbElements = inputBufferSize_ / sizeof(T1);
+    int64_t maxChunkHW = inUbElements / cAlign;
+
+    LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.template Get<T2>();
+    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+
+    LocalTensor<uint8_t> mergeRaw = mergeBuf_.template Get<uint8_t>();
+    __local_mem__ uint8_t* mergeBase = (__local_mem__ uint8_t*)mergeRaw.GetPhyAddr();
+    __local_mem__ T1* mergeMaxAddr = (__local_mem__ T1*)mergeBase;
+    __local_mem__ T2* mergeArgmaxAddr = (__local_mem__ T2*)(mergeBase + mergeMaxBytes_);
+
+    for (uint16_t nIndex = 0; nIndex < nOutputActual; ++nIndex) {
+        for (uint16_t cIndex = 0; cIndex < static_cast<uint16_t>(cLoop); ++cIndex) {
+            uint32_t cLoopCount = cIndex == (cLoop - 1) ? static_cast<uint32_t>(cOutputTail) : vlT2_;
+            int64_t cOffset = cIndex * vlT2_;
+
+            for (uint16_t hIndex = 0; hIndex < hArgmaxActual; ++hIndex) {
+                for (uint16_t wIndex = 0; wIndex < wArgmaxActual; ++wIndex) {
+                    int64_t hOutGlobal = BkBase::hArgmaxActualStart_ + hIndex;
+                    int64_t wOutGlobal = BkBase::wArgmaxActualStart_ + wIndex;
+
+                    int64_t hOrigin = hOutGlobal * hStride - padH;
+                    int64_t wOrigin = wOutGlobal * wStride - padW;
+
+                    int64_t curkH = kH;
+                    int64_t curkW = kW;
+                    if (hOrigin < 0) {
+                        curkH += hOrigin;
+                        hOrigin = 0;
+                    }
+                    if (hOrigin + curkH > hInput) {
+                        curkH = hInput - hOrigin;
+                    }
+                    if (wOrigin < 0) {
+                        curkW += wOrigin;
+                        wOrigin = 0;
+                    }
+                    if (wOrigin + curkW > BkBase::wOutput_) {
+                        curkW = BkBase::wOutput_ - wOrigin;
+                    }
+
+                    __VEC_SCOPE__
+                    {
+                        MicroAPI::RegTensor<T1> initMax;
+                        MicroAPI::RegTensor<T2> initArgmax;
+                        MicroAPI::MaskReg computeT1 = MicroAPI::UpdateMask<T1>(cLoopCount);
+                        MicroAPI::MaskReg computeT2 = MicroAPI::UpdateMask<T2>(cLoopCount);
+
+                        DuplicateNegInfReg<T1>(initMax);
+                        MicroAPI::Duplicate(initArgmax, static_cast<T2>(0));
+                        MicroAPI::DataCopy(mergeMaxAddr, initMax, computeT1);
+                        MicroAPI::DataCopy(mergeArgmaxAddr, initArgmax, computeT2);
+                    }
+
+                    if (curkH <= 0 || curkW <= 0) {
+                        __VEC_SCOPE__
+                        {
+                            MicroAPI::RegTensor<T2> zeroArgmax;
+                            MicroAPI::MaskReg computeT2 = MicroAPI::UpdateMask<T2>(cLoopCount);
+                            MicroAPI::Duplicate(zeroArgmax, static_cast<T2>(0));
+                            int64_t argmaxOffset =
+                                static_cast<int64_t>(nIndex) * hArgmaxActual * wArgmaxActual * cAlign +
+                                static_cast<int64_t>(hIndex) * wArgmaxActual * cAlign +
+                                static_cast<int64_t>(wIndex) * cAlign + cOffset;
+                            MicroAPI::DataCopy(argmaxAddr + argmaxOffset, zeroArgmax, computeT2);
+                        }
+                        continue;
+                    }
+
+                    int64_t neededHW = curkH * curkW;
+                    if (neededHW <= maxChunkHW) {
+                        BigKernelProcessChunkBigC(
+                            nIndex, hOrigin, wOrigin, curkH, curkW, cOffset, cLoopCount, mergeMaxAddr, mergeArgmaxAddr);
+                    } else if (curkW <= maxChunkHW) {
+                        int64_t hFactor = maxChunkHW / curkW;
+                        int64_t hLoops = (curkH + hFactor - 1) / hFactor;
+                        int64_t hTail = curkH - (hLoops - 1) * hFactor;
+                        for (int64_t hLoop = 0; hLoop < hLoops; ++hLoop) {
+                            int64_t curhFactor = (hLoop == hLoops - 1) ? hTail : hFactor;
+                            BigKernelProcessChunkBigC(
+                                nIndex, hOrigin + hLoop * hFactor, wOrigin, curhFactor, curkW, cOffset, cLoopCount,
+                                mergeMaxAddr, mergeArgmaxAddr);
+                        }
+                    } else {
+                        int64_t wFactor = maxChunkHW;
+                        int64_t wLoops = (curkW + wFactor - 1) / wFactor;
+                        int64_t wTail = curkW - (wLoops - 1) * wFactor;
+                        for (int64_t hLoop = 0; hLoop < curkH; ++hLoop) {
+                            for (int64_t wLoop = 0; wLoop < wLoops; ++wLoop) {
+                                int64_t curwFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
+                                BigKernelProcessChunkBigC(
+                                    nIndex, hOrigin + hLoop, wOrigin + wLoop * wFactor, 1, curwFactor, cOffset,
+                                    cLoopCount, mergeMaxAddr, mergeArgmaxAddr);
+                            }
+                        }
+                    }
+
+                    __VEC_SCOPE__
+                    {
+                        MicroAPI::RegTensor<T2> argmaxRes;
+                        MicroAPI::MaskReg computeT2 = MicroAPI::UpdateMask<T2>(cLoopCount);
+
+                        MicroAPI::DataCopy(argmaxRes, mergeArgmaxAddr);
+
+                        if constexpr (IS_PAD == 1) {
+                            MicroAPI::RegTensor<T2> padHReg;
+                            MicroAPI::Duplicate(padHReg, static_cast<T2>(padH));
+                            MicroAPI::RegTensor<T2> wInputReg;
+                            MicroAPI::Duplicate(wInputReg, static_cast<T2>(wInput));
+                            MicroAPI::RegTensor<T2> tmp;
+
+                            MicroAPI::Div(tmp, argmaxRes, wInputReg, computeT2);
+                            MicroAPI::RegTensor<T2> argmaxH;
+                            MicroAPI::Duplicate(argmaxH, static_cast<T2>(0));
+                            MicroAPI::Sub(argmaxH, tmp, padHReg, computeT2);
+
+                            MicroAPI::RegTensor<T2> argmaxW;
+                            MicroAPI::Muls(argmaxW, argmaxH, wInput, computeT2);
+                            MicroAPI::Sub(argmaxW, argmaxRes, argmaxW, computeT2);
+                            MicroAPI::Sub(argmaxW, argmaxW, padHReg, computeT2);
+
+                            MicroAPI::RegTensor<T2> zeroReg;
+                            MicroAPI::Duplicate(zeroReg, static_cast<T2>(0));
+                            MicroAPI::MaskReg hMask;
+                            MicroAPI::Compare<T2, CMPMODE::GE>(hMask, argmaxH, zeroReg, computeT2);
+                            MicroAPI::Select(argmaxH, argmaxH, zeroReg, hMask);
+                            MicroAPI::MaskReg wMask;
+                            MicroAPI::Compare<T2, CMPMODE::GE>(wMask, argmaxW, zeroReg, computeT2);
+                            MicroAPI::Select(argmaxW, argmaxW, zeroReg, wMask);
+
+                            MicroAPI::Muls(argmaxRes, argmaxH, wInput, computeT2);
+                            MicroAPI::Add(argmaxRes, argmaxRes, argmaxW, computeT2);
+                        }
+
+                        int64_t argmaxOffset = static_cast<int64_t>(nIndex) * hArgmaxActual * wArgmaxActual * cAlign +
+                                               static_cast<int64_t>(hIndex) * wArgmaxActual * cAlign +
+                                               static_cast<int64_t>(wIndex) * cAlign + cOffset;
+                        MicroAPI::DataCopy(argmaxAddr + argmaxOffset, argmaxRes, computeT2);
+                    }
+                }
+            }
+        }
+    }
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::SmallKernelForward()
+{
+    ForwardCopyInSmall();
 
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
-    LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.Get<T2>();
+    LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.template Get<T2>();
 
     __local_mem__ T1* xAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
@@ -264,18 +546,26 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Forward()
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::BigKernelForward()
+{
+    LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.template Get<T2>();
+    Duplicate(argmaxLocal, T2(0), BkBase::argmaxBufferSize_ / sizeof(T2));
+    ForwardComputeBigKernelBigC();
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Backward()
 {
     BackwardCopyIn();
 
-    LocalTensor<T1> gradLocal = BkBase::gradQue_.DeQue<T1>();
-    LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.Get<T2>();
+    LocalTensor<T1> gradLocal = BkBase::gradQue_.template DeQue<T1>();
+    LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.template Get<T2>();
 
     __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
     uint32_t calCount = BkBase::outputBufferSize_ / sizeof(computeType);
-    LocalTensor<computeType> yLocal = BkBase::outputQue_.AllocTensor<computeType>();
+    LocalTensor<computeType> yLocal = BkBase::outputQue_.template AllocTensor<computeType>();
     Duplicate(yLocal, computeType(0), calCount);
     __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
 
@@ -308,11 +598,17 @@ __aicore__ inline void PoolGradNHWCBigCKernel<T1, T2, IS_PAD>::Process()
         wInputActual_ = BkBase::wInputActual_;
         cOutputActualAlign_ = BkBase::cOutputActualAlign_;
 
-        Forward();
+        int64_t kernelSize = BkBase::kernelH_ * BkBase::kernelW_ * BkBase::cOutputActual_;
+        if (kernelSize > BIG_KERNEL_THRESHOLD) {
+            BigKernelForward();
+        } else {
+            SmallKernelForward();
+        }
+
         Backward();
         BkBase::CopyOut();
     }
-}
+};
 
 } // namespace MaxPoolGradNHWCBigCKernelNameSpace
 #endif // MAX_POOL_GRAD_NHWC_BIG_C_KERNEL_H_

@@ -400,7 +400,7 @@ void MaxPoolGradNCHWTilingCommon::SetTilingData(gert::TilingContext* context_, u
     tilingData->tilingKey = key;
 }
 
-MaxPoolGradNCHWSplitInfo MaxPoolGradNCHWTilingCommon::GetSplitData()
+MaxPoolGradNCHWSplitInfo MaxPoolGradNCHWTilingCommon::GetSplitData() const
 {
     return splitData;
 }
