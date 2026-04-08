@@ -65,7 +65,7 @@ public:
         DataCopyParams dataCopyParams(1, 1, 0, 0);
         if (unlikely(clearBlkNum == 0)) {
             ClearLocalTensor(tmpBuf, ONE_BLK_ITEM_NUM);
-            // 只支持32B对齐搬出，这里尽量避免越界，往前凑。如果是小于32B的极小case，那只能越界了
+            // 尽量避免越界往前凑
             if (dstOffset > ONE_BLK_ITEM_NUM - realClearSize) {
                 dstOffset -= (ONE_BLK_ITEM_NUM - realClearSize);
                 DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
