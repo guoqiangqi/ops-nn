@@ -109,6 +109,12 @@ bash install_deps.sh
 pip3 install -r requirements.txt
 ```
 
+**注意**：如果需要使用Ascend C和PyTorch Extension能力开发自定义NPU算子，基础库依赖版本号需要额外满足以下要求。
+
+- python >= 3.8.0
+- gcc >= 9.4.0
+- PyTorch >= 2.6.0
+
 #### 软件安装
 
 - **场景1：体验master版本能力或基于master版本进行开发**
