@@ -188,6 +188,7 @@ __global__ __aicore__ void mat_mul_v3(
         );
     }
 #elif defined(FORMAT_X2) && FORMAT_X2 == FRACTAL_NZ && !ND_NZ_FP32
+    // ND_NZ_FP32场景支持走入多个模板
     if constexpr (LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K && 
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) { 
         MMV3_IMPL_CLASS( 
