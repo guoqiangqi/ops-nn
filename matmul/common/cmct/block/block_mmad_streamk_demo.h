@@ -157,7 +157,8 @@ public:
         // AscendC::LocalTensor<B_T> bl1Local;
         uint64_t l0cOffset = 0;
         auto layoutL0C = AscendC::Te::MakeL0CLayout(curML1, curNL1);
-        auto tensorL0C = AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
+        auto tensorL0C =
+            AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
         for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
             uint64_t curKL1 = (iter0 + 1 == curKL1Iter) ? (curSingleCoreK - iter0 * kL1_) : kL1_;
             // switch on pingpong, now only support double buffer in streamk
@@ -166,15 +167,17 @@ public:
             uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId;
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             auto copyGM2L1 = AscendC::Te::MakeCopy(AscendC::Te::CopyGM2L1());
-            uint64_t BiasBufId = abL1LoopCnt_ & 0x1;
+            uint64_t biasBufId = abL1LoopCnt_ & 0x1;
+            auto layoutBiasL1 = AscendC::Te::MakeNDLayout<Bias_T>(1UL, curNL1);
+            auto tensorBiasL1 = AscendC::Te::MakeTensor(
+                AscendC::Te::MakeL1memPtr<Bias_T>(nL1_ * l1BufId * sizeof(Bias_T)), layoutBiasL1);
             if (isBias_ && iter0 == 0 && kCntIndex == 0) {
-                auto layoutBiasL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<Bias_T>(nL1_ * l1BufId), layoutBiasL1);
                 AscendC::Te::Copy(copyGM2L1, tensorBiasL1, gmBias);
-                // CopyInC1(biasGlobal, BiasL1Local[nL1_ * l1BufId], curNL1);
             }
 
             auto layoutAL1 = MakeLayoutAL1{}(static_cast<int64_t>(curML1), static_cast<int64_t>(curKL1));
-            auto tensorAL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<A_T>(offsetAl1 * sizeof(A_T)), layoutAL1);
+            auto tensorAL1 =
+                AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<A_T>(offsetAl1 * sizeof(A_T)), layoutAL1);
             auto gmAL1 = gmA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curML1, curKL1));
             AscendC::Te::Copy(copyGM2L1, tensorAL1, gmAL1);
 
@@ -194,10 +197,10 @@ public:
             }
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId + L1_EVENT_ID_OFFSET);
             auto layoutBL1 = MakeLayoutBL1{}(static_cast<int64_t>(curKL1), static_cast<int64_t>(curNL1));
-            auto tensorBL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<B_T>(offsetBl1 * sizeof(B_T)), layoutBL1);
+            auto tensorBL1 =
+                AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<B_T>(offsetBl1 * sizeof(B_T)), layoutBL1);
             auto gmBL1 = gmB(AscendC::Te::MakeCoord(iter0 * kL1_, 0), AscendC::Te::MakeShape(curKL1, curNL1));
             AscendC::Te::Copy(copyGM2L1, tensorBL1, gmBL1);
-            // CopyInB1<LayoutB>(bGlobal[offsetB], bl1Local, curNL1, curKL1);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId + L1_EVENT_ID_OFFSET);
 
             uint64_t kL0Iter = (curKL1 + baseK_ - 1) / baseK_;
@@ -207,24 +210,28 @@ public:
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
                 auto layoutAL0 = AscendC::Te::MakeNzLayout<A_T>(curML1, curK0);
-                auto tensorAL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr<A_T>(l0Offset * sizeof(A_T)), layoutAL0);
+                auto tensorAL0 =
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr<A_T>(l0Offset * sizeof(A_T)), layoutAL0);
                 auto tensorBlockAL1 =
                     tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curML1, curK0));
                 AscendC::Te::Copy(CopyL12L0, tensorAL0, tensorBlockAL1);
-                // CopyInA2(l0aLocal_[l0Offset], l1Local_[offsetAl1], curML1, curKL1, curK0);
-                // offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
                 if (iter1 == 0) {
                     AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId + L1_EVENT_ID_OFFSET);
                 }
-
+                uint64_t btAlign = AscendC::BLOCK_CUBE / BIAS_C0;
+                auto layoutBiasL0 = AscendC::Te::MakeNDLayout<float>(1UL, nl1Align);
+                auto tensorBiasL0 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeBiasmemPtr<float>(nL1_ * biasBufId * sizeof(float)), layoutBiasL0);
                 // copy bias to biastable
-                // CopyInC2(
-                //     BiasL1Local[nL1_ * l1BufId], biasBt_[nL1_ * BiasBufId], nl1Align,
-                //     NeedBias(iter0, iter1, kCntIndex));
+                if (NeedBias(iter0, iter1, kCntIndex)) {
+                    auto copyL12BT = AscendC::Te::MakeCopy(AscendC::Te::CopyL12BT{});
+                    AscendC::Te::Copy(copyL12BT, tensorBiasL0, tensorBiasL1);
+                }
 
                 uint64_t offsetBl1 = BType::isTrans ? iter1 * baseK_ * nl1Align : iter1 * baseK_ * C0_SIZE;
                 auto layoutBL0 = AscendC::Te::MakeZnLayout<B_T>(curK0, curNL1);
-                auto tensorBL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr<B_T>(l0Offset * sizeof(B_T)), layoutBL0);
+                auto tensorBL0 =
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr<B_T>(l0Offset * sizeof(B_T)), layoutBL0);
                 auto tensorBlockBL1 =
                     tensorBL1(AscendC::Te::MakeCoord(iter1 * baseK_, 0), AscendC::Te::MakeShape(curK0, curNL1));
                 AscendC::Te::Copy(CopyL12L0, tensorBL0, tensorBlockBL1);
@@ -237,18 +244,17 @@ public:
                     (iter0 + 1 == curKL1Iter && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && (!isBias_ || (isBias_ && kCntIndex != 0)));
 
-                // if (NeedBias(iter0, iter1, kCntIndex)) {
-                //     mmadParams.cmatrixSource = true;
-                //     AscendC::MMad(
-                //         c1Local_, l0aLocal_[l0Offset], l0bLocal_[l0Offset], biasBt_[nL1_ * (abL1LoopCnt_ & 0x1)],
-                //         mmadParams);
-                // } else {
-                mmadParams.cmatrixSource = false;
-                AscendC::Te::Mad(
-                    AscendC::Te::MmadAtom<
-                        AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
-                    tensorL0C, tensorAL0, tensorBL0, mmadParams);
-                //}
+                if (NeedBias(iter0, iter1, kCntIndex)) {
+                    mmadParams.cmatrixSource = true;
+                    AscendC::Te::Mad(
+                        AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
+                        tensorL0C, tensorAL0, tensorBL0, tensorBiasL0, mmadParams);
+                } else {
+                    mmadParams.cmatrixSource = false;
+                    AscendC::Te::Mad(
+                        AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
+                        tensorL0C, tensorAL0, tensorBL0, mmadParams);
+                }
 
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
                 l0PingPong_++;
@@ -256,11 +262,11 @@ public:
             if (iter0 + 1 == curKL1Iter) {
                 auto CopyL0C2GM = AscendC::Te::MakeCopy(AscendC::Te::CopyL0C2GM{});
                 if (checkIsSkScene) {
-                    AscendC::Te::Copy(CopyL0C2GM, gmWorkspace, tensorL0C, AscendC::Te::FixpipeParams(FINAL_ACCUMULATION));
+                    AscendC::Te::Copy(
+                        CopyL0C2GM, gmWorkspace, tensorL0C, AscendC::Te::FixpipeParams(FINAL_ACCUMULATION));
                 } else {
                     AscendC::Te::Copy(CopyL0C2GM, gmC, tensorL0C, AscendC::Te::FixpipeParams(FINAL_ACCUMULATION));
                 }
-                // CopyOut(cGlobal, workspaceGlobal, c1Local_, curML1, curNL1, checkIsSkScene); // Copy out to GM
             }
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId + L1_EVENT_ID_OFFSET);

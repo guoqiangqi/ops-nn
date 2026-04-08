@@ -126,14 +126,19 @@ public:
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
+    using LayoutB = typename BlockMmadBuilder::LayoutB;
+    static constexpr CubeFormat FormatB = TagToFormat<LayoutB>::format;
 
     // ND layout
     // using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
     using MakeLayoutA =
         AscendC::Std::conditional_t<transA, AscendC::Te::DNLayoutFormat<AType>, AscendC::Te::NDLayoutFormat<AType>>;
-    using MakeLayoutB =
-        AscendC::Std::conditional_t<transB, AscendC::Te::DNLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>;
-
+    using MakeLayoutB = AscendC::Std::conditional_t<
+        transB,
+        AscendC::Std::conditional_t<
+            FormatB == CubeFormat::NZ, AscendC::Te::ZnLayoutFormat<BType>, AscendC::Te::DNLayoutFormat<BType>>,
+        AscendC::Std::conditional_t<
+            FormatB == CubeFormat::NZ, AscendC::Te::NzLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>>;
     __gm__ AType* aGmAddr_;
     __gm__ BType* bGmAddr_;
     __gm__ CType* cGmAddr_;
@@ -255,12 +260,12 @@ public:
                 auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, params.problemShape.n);
                 auto workspaceStrideColumn0 =
                     BlockMmadBuilder::BlockMatmulPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2 ?
-                        Cmct::Gemm::Align(Get<MNK_N>(tileL0), 32) :
-                        Get<MNK_N>(tileL0);
+                        Cmct::Gemm::Align(Get<MNK_N>(singleCoreShape), 32) :
+                        Get<MNK_N>(singleCoreShape);
                 auto layoutWorkspace = AscendC::Te::MakeLayout(
                     AscendC::Te::MakeShape(
-                        AscendC::Te::MakeShape(Std::Int<1>{}, Get<MNK_M>(tileL0)),
-                        AscendC::Te::MakeShape(Std::Int<1>{}, Get<MNK_N>(tileL0))),
+                        AscendC::Te::MakeShape(Std::Int<1>{}, Get<MNK_M>(singleCoreShape)),
+                        AscendC::Te::MakeShape(Std::Int<1>{}, Get<MNK_N>(singleCoreShape))),
                     AscendC::Te::MakeStride(
                         AscendC::Te::MakeStride(Std::Int<0>{}, workspaceStrideColumn0),
                         AscendC::Te::MakeStride(Std::Int<0>{}, Std::Int<1>{})));
