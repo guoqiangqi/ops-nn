@@ -36,6 +36,7 @@ constexpr uint64_t NUM_TWO = 2UL;
 constexpr uint64_t NUM_THREE = 3UL;
 constexpr uint64_t NUM_FOUR = 4UL;
 constexpr uint64_t NUM_FIVE = 5UL;
+constexpr uint64_t NUM_EIGHT = 8UL;
 constexpr uint64_t CACHELINE = 512UL;
 constexpr uint64_t BLOCK_BYTE_SIZE = 32UL;
 constexpr uint64_t BIAS_TABLE_NUM = 256UL;
@@ -167,6 +168,8 @@ struct MatMulV3RunInfo {
     uint64_t mergeBatchBL1 = 1UL; 
     uint64_t mergeBatchL0 = 1UL;
     bool needNdDma = false;
+    double cubeBoundParam = 0.0;
+    double cubeBoundEdge = 0.0;
     MatMulV3TailInfo tailInfo;
     BatchMatMulV3RunInfo bmmRunInfo;
     MatMulV3MixInfo mixInfo;
