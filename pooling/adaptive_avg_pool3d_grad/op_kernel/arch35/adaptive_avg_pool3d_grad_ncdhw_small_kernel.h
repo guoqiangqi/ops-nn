@@ -800,6 +800,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
         int64_t stD = 0;
         int64_t edD = 0;
         int64_t coverD = 0;
+        PipeBarrier<PIPE_ALL>();
         CalcOutputRangeFromInputIndex(
             dStLeftCornerIdx_ + sdLocal,
             dOutput_,
@@ -821,6 +822,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
             int64_t stH = 0;
             int64_t edH = 0;
             int64_t coverH = 0;
+            PipeBarrier<PIPE_ALL>();
             CalcOutputRangeFromInputIndex(
                 hStLeftCornerIdx_ + shLocal,
                 hOutput_,
@@ -843,6 +845,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
                 int64_t stW = 0;
                 int64_t edW = 0;
                 int64_t coverW = 0;
+                PipeBarrier<PIPE_ALL>();
                 CalcOutputRangeFromInputIndex(
                     wStLeftCornerIdx_ + swLocal,
                     wOutput_,
