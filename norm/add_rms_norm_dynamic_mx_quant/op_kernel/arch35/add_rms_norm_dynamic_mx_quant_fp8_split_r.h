@@ -1153,11 +1153,11 @@ private:
         uint32_t curScaleSize;
         if (tileIdx == nUbLoops_ - 1) {
             uint32_t curN = static_cast<uint32_t>(numCol_ - (nUbLoops_ - 1) * baseN_);
-            curScaleSize = CeilDiv(static_cast<uint64_t>(curN), mxBlockSize_) * sizeof(T_X);
+            curScaleSize = CeilAlign(CeilDiv(static_cast<uint64_t>(curN), mxBlockSize_), DIGIT_TWO);
         } else {
-            curScaleSize = CeilDiv(baseN_, mxBlockSize_) * sizeof(T_X);
+            curScaleSize = CeilDiv(baseN_, mxBlockSize_);
         }
-        uint64_t scaleGmOffset = rowIdx * mxScaleSize_ + tileIdx * CeilDiv(baseN_, mxBlockSize_) * sizeof(T_X);
+        uint64_t scaleGmOffset = rowIdx * mxScaleSize_ + tileIdx * CeilDiv(baseN_, mxBlockSize_);
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(1),
             static_cast<uint32_t>(curScaleSize),
