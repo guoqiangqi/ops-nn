@@ -355,43 +355,32 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
     LocalTensor<T> gradInputLocal = inputQue_.AllocTensor<T>();
     Duplicate(gradInputLocal, (T)0, inputQueBufferSize_ / sizeof(T));
 
-    const int64_t gradInputGmOffsetBase =
+    // 当前 tile 的起始偏移
+    const int64_t gradInputGmOffset =
         highAxisGradInputOffset_ + dAxisGradInputOffset_ +
         hAxisGradInputOffset_ + wAxisGradInputOffset_;
 
-    DataCopyExtParams paramsIn;
-    paramsIn.blockCount = 1;
-    paramsIn.blockLen = static_cast<uint32_t>(wGradInputActual_ * sizeof(T));
-    paramsIn.srcStride = 0;
-    paramsIn.dstStride = 0;
-    paramsIn.rsv = 0;
+    DataCopyExtParams paramsIn = {
+        static_cast<uint16_t>(hGradInputActual_),
+        static_cast<uint32_t>(wGradInputActual_ * sizeof(T)),
+        static_cast<uint32_t>((wGradInput_ - wGradInputActual_) * sizeof(T)),
+        static_cast<uint32_t>((wGradInputAligned_ - wGradInputActual_) * sizeof(T)),
+        static_cast<uint32_t>(0)
+    };
 
     DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
 
-    const int64_t ubHighStride = dGradInputActual_ * hGradInputActual_ * wGradInputAligned_;
-    const int64_t ubDStride = hGradInputActual_ * wGradInputAligned_;
-    const int64_t ubHStride = wGradInputAligned_;
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = dGradInputActual_;
+    loopModeParams.loop2Size = highAxisActual_;
+    loopModeParams.loop1SrcStride = hGradInput_ * wGradInput_ * sizeof(T);
+    loopModeParams.loop2SrcStride = dGradInput_ * hGradInput_ * wGradInput_ * sizeof(T);
+    loopModeParams.loop1DstStride = hGradInputActual_ * wGradInputAligned_ * sizeof(T);
+    loopModeParams.loop2DstStride = dGradInputActual_ * hGradInputActual_ * wGradInputAligned_ * sizeof(T);
 
-    const int64_t gmHighStride = gradInputPlaneSize_;
-    const int64_t gmDStride = hGradInput_ * wGradInput_;
-    const int64_t gmHStride = wGradInput_;
-
-    for (int64_t high = 0; high < highAxisActual_; ++high) {
-        const int64_t gmHighBase = gradInputGmOffsetBase + high * gmHighStride;
-        const int64_t ubHighBase = high * ubHighStride;
-
-        for (int64_t d = 0; d < dGradInputActual_; ++d) {
-            const int64_t gmDBase = gmHighBase + d * gmDStride;
-            const int64_t ubDBase = ubHighBase + d * ubDStride;
-
-            for (int64_t h = 0; h < hGradInputActual_; ++h) {
-                const int64_t gmOffset = gmDBase + h * gmHStride;
-                const int64_t ubOffset = ubDBase + h * ubHStride;
-
-                DataCopyPad(gradInputLocal[ubOffset], gradInputGm_[gmOffset], paramsIn, padParams);
-            }
-        }
-    }
+    SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
+    DataCopyPad(gradInputLocal, gradInputGm_[gradInputGmOffset], paramsIn, padParams);
+    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
     inputQue_.EnQue(gradInputLocal);
 }
@@ -908,44 +897,34 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
 {
     LocalTensor<T> yLocal = transQue_.DeQue<T>();
 
+    DataCopyExtParams valueParams;
+    valueParams.blockCount = static_cast<uint16_t>(hOutputActual_);
+    valueParams.blockLen = static_cast<uint32_t>(wOutputActual_ * sizeof(T));
+    valueParams.srcStride =
+    static_cast<uint32_t>((wOutputAligned_ - wOutputActual_) * sizeof(T));
+    valueParams.dstStride = static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T));
+    valueParams.rsv = 0;
+
     const int64_t highAxisOutputOffset = highAxisIndex_ * highAxisInner_ * outputPlaneSize_;
     const int64_t dAxisOutputOffset = dAxisIndex_ * dOutputInner_ * hOutput_ * wOutput_;
     const int64_t hAxisOutputOffset = hAxisIndex_ * hOutputInner_ * wOutput_;
     const int64_t wAxisOutputOffset = wAxisIndex_ * wOutputInner_;
-    const int64_t outputGmOffsetBase =
+    const int64_t outputGmOffset =
         highAxisOutputOffset + dAxisOutputOffset + hAxisOutputOffset + wAxisOutputOffset;
 
-    DataCopyExtParams valueParams;
-    valueParams.blockCount = 1;
-    valueParams.blockLen = static_cast<uint32_t>(wOutputActual_ * sizeof(T));
-    valueParams.srcStride = 0;
-    valueParams.dstStride = 0;
-    valueParams.rsv = 0;
+    const int64_t dhwInStride = outputRowNumAligned_;
 
-    const int64_t ubHighStride = outputRowNumAligned_;
-    const int64_t ubDStride = hOutputActual_ * wOutputAligned_;
-    const int64_t ubHStride = wOutputAligned_;
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = dOutputActual_;
+    loopModeParams.loop2Size = highAxisActual_;
+    loopModeParams.loop1SrcStride = hOutputActual_ * wOutputAligned_ * sizeof(T);
+    loopModeParams.loop2SrcStride = dhwInStride * sizeof(T);
+    loopModeParams.loop1DstStride = hOutput_ * wOutput_ * sizeof(T);
+    loopModeParams.loop2DstStride = outputPlaneSize_ * sizeof(T);
 
-    const int64_t gmHighStride = outputPlaneSize_;
-    const int64_t gmDStride = hOutput_ * wOutput_;
-    const int64_t gmHStride = wOutput_;
-
-    for (int64_t high = 0; high < highAxisActual_; ++high) {
-        const int64_t gmHighBase = outputGmOffsetBase + high * gmHighStride;
-        const int64_t ubHighBase = high * ubHighStride;
-
-        for (int64_t d = 0; d < dOutputActual_; ++d) {
-            const int64_t gmDBase = gmHighBase + d * gmDStride;
-            const int64_t ubDBase = ubHighBase + d * ubDStride;
-
-            for (int64_t h = 0; h < hOutputActual_; ++h) {
-                const int64_t gmOffset = gmDBase + h * gmHStride;
-                const int64_t ubOffset = ubDBase + h * ubHStride;
-
-                DataCopyPad(yGm_[gmOffset], yLocal[ubOffset], valueParams);
-            }
-        }
-    }
+    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+    DataCopyPad(yGm_[outputGmOffset], yLocal, valueParams);
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 
     transQue_.FreeTensor(yLocal);
 }
