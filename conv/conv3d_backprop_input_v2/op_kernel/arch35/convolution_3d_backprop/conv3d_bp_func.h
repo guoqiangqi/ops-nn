@@ -1005,19 +1005,26 @@ struct IterateAll {
             }
         }
         // 当前仅切分Cout故直接传入
+        uint32_t originSingleShapeCout = self->ctx.singleShapeCout_;
+        uint64_t originKIter = self->ctx.kIter_;
+        uint32_t originTailK = self->ctx.tailK_;
+        uint64_t originKIterStepKaTail = self->ctx.kIterStepKaTail;
+        uint64_t originKIterStepKbTail = self->ctx.kIterStepKbTail;
+        uint32_t originStepKaTail = self->ctx.stepKaTail;
+        uint32_t originStepKbTail = self->ctx.stepKbTail;
         for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
             // todo 当前仅切Cout故直接进行赋值
             self->ctx.curCoutStartIdx_ = kIdx;
             // 除首次搬运剩余计算均在GM上累加
             enAtomic = (kIdx == 0) ? 0 : 1;
             // 计算剩余的kSegmnetTail
-            if (kIdx + self->ctx.kSegment_ > self->ctx.tiling_->coutG) {
+            bool isTailSegment = (kIdx + self->ctx.kSegment_ > self->ctx.tiling_->coutG);
+            if (isTailSegment) {
                 self->ctx.singleShapeCout_ = self->ctx.kSegmentTail_;
                 uint64_t tmpSingleCoreK = 0;
                 uint32_t singleShapeCout1 = DivCeilC0<Intf>(self, self->ctx.singleShapeCout_);
                 tmpSingleCoreK = singleShapeCout1 * self->ctx.singleShapeHWk_ * self->ctx.tiling_->c0;
                 self->ctx.kIter_ = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
-                printf("lrh IterateAll self->ctx.kIter_=%d, tmpSingleCoreK=%d", self->ctx.kIter_, tmpSingleCoreK);
                 self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
                 self->ctx.kIterStepKaTail =
                     (DivCeil(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
@@ -1026,8 +1033,6 @@ struct IterateAll {
                 self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
                 self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
             }
-            printf("lrh self->ctx.curCoutStartIdx_=%d enAtomic=%d", self->ctx.curCoutStartIdx_, enAtomic);
-
             if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
                 while (self->template Iterate<sync>()) {
                     self->template VecPreProcess<sync>(output, enAtomic);
@@ -1038,8 +1043,18 @@ struct IterateAll {
                 self->template IterateAllForKernelSplit<sync>(output, enAtomic);
             }
 
+            if (isTailSegment) {
+                self->ctx.singleShapeCout_ = originSingleShapeCout;
+                self->ctx.kIter_ = originKIter;
+                self->ctx.tailK_ = originTailK;
+                self->ctx.kIterStepKaTail = originKIterStepKaTail;
+                self->ctx.kIterStepKbTail = originKIterStepKbTail;
+                self->ctx.stepKaTail = originStepKaTail;
+                self->ctx.stepKbTail = originStepKbTail;
+            }
             self->ctx.isFirstIter_ = true;
         }
+        self->ctx.curCoutStartIdx_ = 0;
 #if (__NPU_ARCH__ == 5102)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if ASCEND_IS_AIC_SCALAR {
