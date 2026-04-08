@@ -17,8 +17,6 @@
 #include "../../op_kernel/arch35/apply_adam_v2_dag.h"
 
 #include <iostream>
-#include <cmath>
-#include <cstring>
 
 using namespace ge;
 
