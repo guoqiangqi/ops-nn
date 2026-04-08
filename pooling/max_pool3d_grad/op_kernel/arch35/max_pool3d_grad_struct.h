@@ -22,9 +22,18 @@ namespace Pool3DGradNameSpace {
 #define TPL_INT32 1
 #define TPL_INT64 2
 
-ASCENDC_TPL_ARGS_DECL(MaxPool3DGrad,
+#define TPL_SIMT_KERNEL 0
+#define TPL_NCDHW_SMALL_KERNEL 1
+#define TPL_NDHWC_BIG_C 2
+#define TPL_NDHWC_SMALL_C_BIG_KERNEL 3
+#define TPL_NDHWC_SMALL_C_SMALL_KERNEL 4
+
+ASCENDC_TPL_ARGS_DECL(
+    MaxPool3DGrad,
+    ASCENDC_TPL_UINT_DECL(
+        TEMPLATE_MODE, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, TPL_SIMT_KERNEL, TPL_NCDHW_SMALL_KERNEL, TPL_NDHWC_BIG_C,
+        TPL_NDHWC_SMALL_C_BIG_KERNEL, TPL_NDHWC_SMALL_C_SMALL_KERNEL),
     ASCENDC_TPL_DTYPE_DECL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
-    ASCENDC_TPL_BOOL_DECL(IS_SIMT, 0, 1),
     ASCENDC_TPL_BOOL_DECL(IS_CHANNEL_LAST, 0, 1),
     ASCENDC_TPL_BOOL_DECL(IS_CHECK_RANGE, 0, 1),
     ASCENDC_TPL_BOOL_DECL(USE_INT64_INDEX, 0, 1)
@@ -33,22 +42,82 @@ ASCENDC_TPL_ARGS_DECL(MaxPool3DGrad,
 ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-        ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32),
-        ASCENDC_TPL_BOOL_SEL(IS_SIMT, 0, 1),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_SIMT_KERNEL),
+        ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
         ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1),
-        ASCENDC_TPL_BOOL_SEL(IS_CHECK_RANGE, 0, 1),
-        ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0, 1)
+        ASCENDC_TPL_BOOL_SEL(IS_CHECK_RANGE, 0),
+        ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0, 1),
+        ASCENDC_TPL_TILING_STRUCT_SEL(MaxPool3DGradSimtTilingData)
     ),
 
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-        ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT64),
-        ASCENDC_TPL_BOOL_SEL(IS_SIMT, 0, 1),
-        ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_NCDHW_SMALL_KERNEL),
+        ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
+        ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0),
         ASCENDC_TPL_BOOL_SEL(IS_CHECK_RANGE, 0, 1),
-        ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0, 1)
+        ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0),
+        ASCENDC_TPL_TILING_STRUCT_SEL(Pool3DGradNCDHWTilingData)
+    ),
+
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_NDHWC_SMALL_C_SMALL_KERNEL),
+        ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
+        ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 1),
+        ASCENDC_TPL_BOOL_SEL(IS_CHECK_RANGE, 0, 1),
+        ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0),
+        ASCENDC_TPL_TILING_STRUCT_SEL(Pool3DGradNDHWCTilingData)
     )
 );
+
+class Pool3DGradNDHWCTilingData {
+public:
+    int64_t dArgmax = 0;
+    int64_t hArgmax = 0;
+    int64_t wArgmax = 0;
+    int64_t dOutput = 0;
+    int64_t hOutput = 0;
+    int64_t wOutput = 0;
+    int64_t cOutput = 0;
+    int64_t dKernel = 0;
+    int64_t hKernel = 0;
+    int64_t wKernel = 0;
+    int64_t dStride = 0;
+    int64_t hStride = 0;
+    int64_t wStride = 0;
+    int64_t padD = 0;
+    int64_t padH = 0;
+    int64_t padW = 0;
+    int64_t dilationD = 0;
+    int64_t dilationH = 0;
+    int64_t dilationW = 0;
+    int64_t nOutputInner = 0;
+    int64_t nOutputTail = 0;
+    int64_t nOutputOuter = 0;
+    int64_t dOutputInner = 0;
+    int64_t dOutputTail = 0;
+    int64_t dOutputOuter = 0;
+    int64_t hOutputInner = 0;
+    int64_t hOutputTail = 0;
+    int64_t hOutputOuter = 0;
+    int64_t wOutputInner = 0;
+    int64_t wOutputTail = 0;
+    int64_t wOutputOuter = 0;
+    int64_t cOutputInner = 0;
+    int64_t cOutputTail = 0;
+    int64_t cOutputOuter = 0;
+    int64_t normalCoreProcessNum = 0;
+    int64_t tailCoreProcessNum = 0;
+    int64_t usedCoreNum = 0;
+    int64_t inputBufferSize = 0;
+    int64_t outputBufferSize = 0;
+    int64_t gradBufferSize = 0;
+    int64_t argmaxBufferSize = 0;
+    int64_t dProBatchSize = 0;
+    int64_t hProBatchSize = 0;
+    int64_t wProBatchSize = 0;
+};
 
 struct Pool3DGradNCDHWTilingData {
     int64_t dArgmax = 0;
