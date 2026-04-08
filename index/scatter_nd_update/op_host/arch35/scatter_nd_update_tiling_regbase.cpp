@@ -93,25 +93,25 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterNdUpdateTiling::ValidateVarInfo(const gert::Tensor* var, const gert::Shape& varOriginShape, int64_t& shapeRank)
+ge::graphStatus ScatterNdUpdateTiling::ValidateVarInfo(const gert::Tensor* var, const gert::Shape& varOriginShape)
 {
     // 获取并记录 var 的形状信息
-    shapeRank = varOriginShape.GetDimNum();
+    shapeRank_ = varOriginShape.GetDimNum();
     
     // 计算基于 origin shape 的 varShapeSize
-    for (int64_t i = 0; i < shapeRank; i++) {
+    for (int64_t i = 0; i < shapeRank_; i++) {
         outputShapeSize *= varOriginShape.GetDim(i);
     }
     OP_CHECK_IF((outputShapeSize <= 0),
-            OP_LOGE(opName, "output shape size is invalid(%ld)", outputShapeSize),
+            OP_LOGE(opName, "output shape size is invalid(%ld)", outputShapeSize), 
             return ge::GRAPH_FAILED);
     
     std::ostringstream originShapeStr;
-    for (int64_t i = 0; i < shapeRank; i++) {
+    for (int64_t i = 0; i < shapeRank_; i++) {
         originShapeStr << varOriginShape.GetDim(i);
-        if (i < shapeRank - 1) originShapeStr << ", ";
+        if (i < shapeRank_ - 1) originShapeStr << ", ";
     }
-    OP_LOGI(opName, "Input var origin shape: (%s), dims: %lld", originShapeStr.str().c_str(), shapeRank);
+    OP_LOGI(opName, "Input var origin shape: (%s), dims: %lld", originShapeStr.str().c_str(), shapeRank_);
     
     auto varDesc = context_->GetInputDesc(INPUT_IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, varDesc);
@@ -160,11 +160,10 @@ ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(const gert::Tenso
             return ge::GRAPH_FAILED);
 
         // 检查非索引轴是否连续：var 的 [rankSize_, shapeRank-1] 维度范围应连续
-        uint64_t varShapeRank = varOriginShape.GetDimNum();
         bool nonIndexAxesContiguous = true;
-        if (rankSize_ < static_cast<int64_t>(varShapeRank)) {
+        if (rankSize_ < static_cast<int64_t>(shapeRank_)) {
             int64_t expectedStride = 1;
-            for (int64_t dim = static_cast<int64_t>(varShapeRank) - 1; dim >= static_cast<int64_t>(rankSize_); --dim) {
+            for (int64_t dim = static_cast<int64_t>(shapeRank_) - 1; dim >= static_cast<int64_t>(rankSize_); --dim) {
                 int64_t dimSize = varOriginShape.GetDim(dim);
                 int64_t actualStride = varViewStride->GetStride(dim);
                 if (dimSize > 1 && actualStride != expectedStride) {
@@ -188,8 +187,6 @@ ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(const gert::Tenso
     int64_t storageShapeRank = varStorageShape.GetDimNum();
     if (storageShapeRank > 0) {
         outputStorageShapeSize_ = varStorageShape.GetDim(0);
-        OP_LOGI(opName, "var storage shape first dim: %lld, outputStorageShapeSize_: %lld", 
-                varStorageShape.GetDim(0), outputStorageShapeSize_);
     }
     
     return ge::GRAPH_SUCCESS;
@@ -223,17 +220,18 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateUpdatesInfo(const gert::Tensor* u
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(int64_t shapeRank, const gert::Shape& varOriginShape, 
+ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape& varOriginShape, 
                                                             gert::Shape& indiceShape, gert::Shape& updateShape)
 {
-    OP_CHECK_IF((shapeRank < rankSize_),
-            OP_LOGE(opName,"varShapeRank %lu less than rank %u, please check.", shapeRank, rankSize_), 
+    OP_CHECK_IF((shapeRank_ < rankSize_),
+            OP_LOGE(opName,"varShapeRank %lu less than rank %u, please check.", shapeRank_, rankSize_), 
             return ge::GRAPH_FAILED);
 
-    for (int64_t idx = 0; idx < shapeRank; idx++) {
+    for (int64_t idx = 0; idx < shapeRank_; idx++) {
       outPutShape[idx] = varOriginShape.GetDim(idx);
-      OP_LOGI(opName, "outPutShape[%d]: %llu (from origin shape)", idx, outPutShape[idx]);
     }
+
+    OP_LOGI(opName, "After outPutShape calculation, shapeRank_: %lld, outputShapeSize: %llu", shapeRank_, outputShapeSize);
 
     if (indiceShapeSize == 0UL || updateShapeSize == 0UL) {
         return ge::GRAPH_SUCCESS;
@@ -250,10 +248,10 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(int64_t shapeRank,
     varInAxis_ = outputShapeSize / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
-    // if (context_->GetDeterministic() == 1) {
+    if (context_->GetDeterministic() == 1) {
         isDeterminstic_ = 1;
         context_->SetScheduleMode(1);
-    // }
+    }
     if (isDeterminstic_ != 1 && afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_NONDETERMINSTIC) {
         isSimdNonDeterminstic_ = 1;
     }
@@ -272,10 +270,9 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     auto varShape = context_->GetInputShape(INPUT_IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, varShape);
     const auto& varOriginShape = EnsureNotScalar(varShape->GetOriginShape());
-    int64_t shapeRank = 0;
     
     // 验证和获取 var 的基本信息
-    ge::graphStatus status = ValidateVarInfo(var, varOriginShape, shapeRank);
+    ge::graphStatus status = ValidateVarInfo(var, varOriginShape);
     OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "ValidateVarInfo failed"), return status);
 
     const gert::Tensor* indices = context_->GetInputTensor(INPUT_IDX_INDICES);
@@ -305,7 +302,7 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
     OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "ValidateUpdatesInfo failed"), return status);
 
     // 计算派生参数
-    status = CalculateDerivedParams(shapeRank, varOriginShape, indiceShape, updateShape);
+    status = CalculateDerivedParams(varOriginShape, indiceShape, updateShape);
     OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "CalculateDerivedParams failed"), return status);
     
     return ge::GRAPH_SUCCESS;
@@ -460,7 +457,7 @@ uint32_t ScatterNdUpdateTiling::GetSortTmpSize(ge::DataType dataType, uint32_t l
     uint32_t maxValue = 0;
     uint32_t minValue = 0;
     AscendC::GetSortMaxMinTmpSize(srcShape, dataType, ge::DT_UINT32, false, config, maxValue, minValue);
-    OP_LOGI("RadixSortTilingForAscendC", "Need tmp buffer %u byte for ac sort api", maxValue);
+
     return maxValue;
 }
 

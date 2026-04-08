@@ -283,7 +283,7 @@ public:
         SetFlag<HardEvent::V_S>(eventIdVToS);
         WaitFlag<HardEvent::V_S>(eventIdVToS);
         for (int64_t i = 0; i < rowLen; i++) {
-            int64_t rowOfset = outOfstLocal(i) * afterAxis_;
+            int64_t rowOfset = outOfstLocal(i);
             int64_t outOfset = rowOfset + GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
             int64_t indicesValue = outOfstLocal(i);
  	        if (indicesValue >= 0 && indicesValue < varInAxis_) {
@@ -308,7 +308,7 @@ public:
         for (int64_t i = 0; i < rowLen; i++) {
             int32_t uniqueIdx = uniqueIdCountLocal(i);
             int64_t inOfset = updatesOriginIdexLocal(uniqueIdx) * colLenAlignSize;
-            int64_t outOfset = shiftSortLocal(uniqueIdx) * afterAxis_;
+            int64_t outOfset = shiftSortLocal(uniqueIdx);
             outOfset += GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
             int64_t indicesValue = shiftSortLocal(uniqueIdx);
  	        if (indicesValue >= 0 && indicesValue < varInAxis_) {
@@ -348,15 +348,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCalcMask(
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void ScatterNdUpdateSimtCalcMaskUnSort(
-    uint32_t indicesCount, int64_t varFirstDimSize, uint64_t indicesStartGmOffset, __gm__ TYPE_T* workspaceMaskAddr,
-    __gm__ TYPE_T* varIdxGmAddr, __local_mem__ INDICES_T* indicesLocalAddr)
+    uint32_t indicesCount, int64_t varFullDimSize, uint64_t indicesStartGmOffset, __gm__ TYPE_T* workspaceMaskAddr,
+    __gm__ TYPE_T* varIdxGmAddr, __local_mem__ INDICES_T* indicesLocalAddr, uint32_t sliceSize)
 {
     for (uint32_t i = Simt::GetThreadIdx(); i < indicesCount; i += Simt::GetThreadNum()) {
         INDICES_T indicesValue = indicesLocalAddr[i];
-        if (!(indicesValue >= 0 && indicesValue < varFirstDimSize)) {
+        if (!(indicesValue >= 0 && indicesValue < varFullDimSize)) {
             continue;
         }
-        Simt::AtomicMax(workspaceMaskAddr + indicesValue, static_cast<TYPE_T>(indicesStartGmOffset + i));
+        Simt::AtomicMax(workspaceMaskAddr + indicesValue / sliceSize, static_cast<TYPE_T>(indicesStartGmOffset + i));
         varIdxGmAddr[indicesStartGmOffset + i] = static_cast<TYPE_T>(indicesValue);
     }
 }
@@ -365,12 +365,13 @@ template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void ScatterNdUpdateSimtCalcMaskSort(
     uint32_t uniqueIdNum, int64_t varFirstDimSize, uint64_t indicesStartGmOffset, __gm__ TYPE_T* workspaceMaskAddr,
     __local_mem__ INDICES_T* indicesSortedPtr, __local_mem__ uint32_t* updatesOriginIdxAddr,
-    __local_mem__ int32_t* uniqueIdCountAddr)
+    __local_mem__ int32_t* uniqueIdCountAddr,uint32_t sliceSize)
 {
     for (uint32_t i = Simt::GetThreadIdx(); i < uniqueIdNum; i += Simt::GetThreadNum()) {
         int32_t repeatTimes = uniqueIdCountAddr[i + 1] - uniqueIdCountAddr[i];
         int32_t lastIndicesIdx = uniqueIdCountAddr[i] + repeatTimes - 1;
         INDICES_T indicesValue = indicesSortedPtr[lastIndicesIdx];
+        indicesValue /= sliceSize;
         if (!(indicesValue >= 0 && indicesValue < varFirstDimSize)) {
             continue;
         }
@@ -383,12 +384,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void ScatterNdUpdateSimtWriteVarIdx(
-    uint32_t indicesCount, int64_t varFirstDimSize, uint64_t indicesStartGmOffset, __gm__ TYPE_T* varIdxGmAddr,
+    uint32_t indicesCount, int64_t varFullDimSize, uint64_t indicesStartGmOffset, __gm__ TYPE_T* varIdxGmAddr,
     __local_mem__ INDICES_T* indicesLocalAddr)
 {
     for (uint32_t i = Simt::GetThreadIdx(); i < indicesCount; i += Simt::GetThreadNum()) {
         INDICES_T indicesValue = indicesLocalAddr[i];
-        if (indicesValue >= 0 && indicesValue < varFirstDimSize) {
+        if (indicesValue >= 0 && indicesValue < varFullDimSize) {
             varIdxGmAddr[indicesStartGmOffset + i] = static_cast<TYPE_T>(indicesValue);
         }
     }
@@ -540,6 +541,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     }
 
     int64_t varFirstDimSize = tiling_.varInAxis;
+    int64_t varFullDimSize = tiling_.outputStorageShapeSize;
     __gm__ TYPE_T* workspaceMaskAddr = (__gm__ TYPE_T*)(maskGm.GetPhyAddr());
     __gm__ TYPE_T* varIdxGmAddr = (__gm__ TYPE_T*)(varIdxGm.GetPhyAddr());
 
@@ -551,20 +553,15 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         uint64_t indicesStartGmOffset = blockIdx * tiling_.normCoreHandleIdx + idx * tiling_.indicesUbFactor;
 
         LocalTensor<INDICES_T> flatOfstLocal;
-        if (rankSize_ > 1 || tiling_.IsContiguous == 0) {
-            CopyInIndices(indicesStartGmOffset * rankSize_, indicesCount * rankSize_);
-            LocalTensor<INDICES_T> indicesLocal = indicesQue_.DeQue<INDICES_T>();
+        CopyInIndices(indicesStartGmOffset * rankSize_, indicesCount * rankSize_);
+        LocalTensor<INDICES_T> indicesLocal = indicesQue_.DeQue<INDICES_T>();
 
-            flatOfstLocal = this->outOfstBuf_.template Get<INDICES_T>();
-            event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-            SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-            WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-            this->ComputeOutOfset(indicesLocal, flatOfstLocal, indicesCount, rankSize_);
-            indicesQue_.FreeTensor(indicesLocal);
-        } else {
-            CopyInIndices(indicesStartGmOffset, indicesCount);
-            flatOfstLocal = indicesQue_.DeQue<INDICES_T>();
-        }
+        flatOfstLocal = this->outOfstBuf_.template Get<INDICES_T>();
+        event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+        this->ComputeOutOfset(indicesLocal, flatOfstLocal, indicesCount, rankSize_);
+        indicesQue_.FreeTensor(indicesLocal);
 
         LocalTensor<float> hashLocal = this->maxScoreBuf_.template Get<float>();
         float maxScore = 0.0f;
@@ -578,7 +575,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
 
         if (maxScore > SORT_HIST_THRESHOLD) {
             Simt::VF_CALL<ScatterNdUpdateSimtWriteVarIdx<PARAMS_T, INDICES_T, TYPE_T>>(
-                Simt::Dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFirstDimSize, indicesStartGmOffset, varIdxGmAddr,
+                Simt::Dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFullDimSize, indicesStartGmOffset, varIdxGmAddr,
                 flatOfstAddr);
 
             LocalTensor<INDICES_T> indicesSortedLocal = this->sortIndicesQue_.template Get<INDICES_T>();
@@ -594,15 +591,11 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
 
             Simt::VF_CALL<ScatterNdUpdateSimtCalcMaskSort<PARAMS_T, INDICES_T, TYPE_T>>(
                 Simt::Dim3(THREAD_NUM_DETERMINISTIC), uniqueIdNum, varFirstDimSize, indicesStartGmOffset,
-                workspaceMaskAddr, indicesSortedPtr, updatesOriginIdxAddr, uniqueIdCountAddr);
+                workspaceMaskAddr, indicesSortedPtr, updatesOriginIdxAddr, uniqueIdCountAddr, this->tiling_.sliceSize);
         } else {
             Simt::VF_CALL<ScatterNdUpdateSimtCalcMaskUnSort<PARAMS_T, INDICES_T, TYPE_T>>(
-                Simt::Dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFirstDimSize, indicesStartGmOffset,
-                workspaceMaskAddr, varIdxGmAddr, flatOfstAddr);
-        }
-
-        if (rankSize_ <= 1 && tiling_.IsContiguous == 1) {
-            indicesQue_.FreeTensor(flatOfstLocal);
+                Simt::Dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFullDimSize, indicesStartGmOffset,
+                workspaceMaskAddr, varIdxGmAddr, flatOfstAddr, this->tiling_.sliceSize);
         }
     }
 }

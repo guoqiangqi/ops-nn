@@ -49,12 +49,12 @@ protected:
                                  int64_t originalSize, int64_t postAxisSize, ge::DataType idType);
     ge::graphStatus CheckScatterNdUpdateTensorShape(const gert::Shape& indiceShape, const gert::Shape& updateShape, 
                                  const gert::Shape& outputShape);
-    ge::graphStatus ValidateVarInfo(const gert::Tensor* var, const gert::Shape& varOriginShape, int64_t& shapeRank, int64_t& varShapeSize);
+    ge::graphStatus ValidateVarInfo(const gert::Tensor* var, const gert::Shape& varOriginShape);
     ge::graphStatus ValidateIndicesInfo(const gert::Tensor* indices, gert::Shape& indiceShape, int64_t& indiceDims);
     ge::graphStatus HandleNonContiguousCase(const gert::Tensor* var, const gert::Shape& varOriginShape);
     ge::graphStatus HandleContiguousCase();
     ge::graphStatus ValidateUpdatesInfo(const gert::Tensor* updates, gert::Shape& updateShape);
-    ge::graphStatus CalculateDerivedParams(int64_t shapeRank, const gert::Shape& varOriginShape, gert::Shape& indiceShape, gert::Shape& updateShape, int64_t varShapeSize);
+    ge::graphStatus CalculateDerivedParams(const gert::Shape& varOriginShape, gert::Shape& indiceShape, gert::Shape& updateShape);
     void DoOpTilingSplitAfter();
     void DoOpTilingSimdSplitIndices();
     void DoOpTilingForSimdNonDetermin();

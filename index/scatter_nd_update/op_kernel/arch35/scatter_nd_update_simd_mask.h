@@ -143,7 +143,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::ProcessMaskOneLine()
  	    if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
  	        continue;
  	    }
-        if (maskLocal(outOfstVal) != 0) {
+        if (maskLocal(outOfstVal / tilingData_.sliceSize) != 0) {
             continue;
         }
 
@@ -153,7 +153,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::ProcessMaskOneLine()
             CopyUpdatesIn(rowIdx, colIdx, tilingData_.indicesFactor, colDataLen);
             CopyOutOneLine(colDataLen, colIdx);
         }
-        maskLocal(outOfstVal) = 1;
+        maskLocal(outOfstVal / tilingData_.sliceSize) = 1;
     }
 }
 
@@ -176,9 +176,9 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::CopyOutMultiLine(int64_t r
  	    if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
  	        continue;
  	    }
-        if (maskLocal(outOfstVal) == 0) {
+        if (maskLocal(outOfstVal / tilingData_.sliceSize) == 0) {
             this->template CopyOut<T>(yGm_[outOfstVal], dataLocal[srcOffset], tilingData_.afterAxis);
-            maskLocal(outOfstVal) = 1;
+            maskLocal(outOfstVal / tilingData_.sliceSize) = 1;
         }
     }
     this->dataQueue_.FreeTensor(dataLocal);

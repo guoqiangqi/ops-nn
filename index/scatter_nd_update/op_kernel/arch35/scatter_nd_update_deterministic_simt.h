@@ -26,7 +26,7 @@ template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtComputeData(
     __ubuf__ PARAMS_T* updateLocalAddr, __gm__ PARAMS_T* outputGmAddr, __gm__ TYPE_T* maskGmAddr,
     __gm__ TYPE_T* varIdxGmAddr, uint32_t afterAxisFactor, TYPE_T updateOffSet, TYPE_T sliceSize, uint32_t rankSize,
-    int64_t varInAxis, TYPE_T magic, TYPE_T shift)
+    int64_t varSize, TYPE_T magic, TYPE_T shift)
 {
     for (uint32_t i = Simt::GetThreadIdx(); i < afterAxisFactor; i += Simt::GetThreadNum()) {
         TYPE_T globalUpdateIdx = updateOffSet + i;
@@ -37,7 +37,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtComputeData(
         TYPE_T scatterAxisIdx = globalUpdateIdx - quotient * sliceSize;
         INDICES_T idx = varIdxGmAddr[currIndiceIdx];
        
-        if (idx >= 0 && idx < varInAxis && maskGmAddr[idx] == currIndiceIdx) {
+        if (idx >= 0 && idx < varSize && maskGmAddr[idx / sliceSize] == currIndiceIdx) {
             uint64_t dst = static_cast<uint64_t>(idx + scatterAxisIdx);
             outputGmAddr[dst] = updateLocalAddr[i];
         } 
@@ -79,7 +79,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
     uint32_t rankSize = this->tiling_.rankSize;
     TYPE_T updateOffSet = this->updateOffSet;
 
-    int64_t varInAxis = this->tiling_.outputStorageShapeSize;
+    int64_t varSize = this->tiling_.outputStorageShapeSize;
     uint32_t afterAxisFactor = this->tiling_.afterAxisFactor;
 
     TYPE_T magic = 0;
@@ -88,7 +88,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
     AscendC::Simt::VF_CALL<SimtComputeData<PARAMS_T, INDICES_T, TYPE_T>>(
         Simt::Dim3(THREAD_NUM), (__ubuf__ PARAMS_T*)updateLocal.GetPhyAddr(), (__gm__ PARAMS_T*)(this->outputGm.GetPhyAddr()),
         (__gm__ TYPE_T*)this->maskGm.GetPhyAddr(), (__gm__ TYPE_T*)this->varIdxGm.GetPhyAddr(), afterAxisFactor, updateOffSet,
-        sliceSize, rankSize, varInAxis, magic, shift);
+        sliceSize, rankSize, varSize, magic, shift);
     this->inQueX. template FreeTensor(updateLocal);
 }
 

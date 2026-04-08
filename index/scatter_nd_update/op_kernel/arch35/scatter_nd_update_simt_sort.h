@@ -26,7 +26,7 @@ template <typename INDICES_T, typename PARAMS_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SortSimtCompute(
     __gm__ PARAMS_T* updateAddr, __gm__ PARAMS_T* varAddr, const __ubuf__ INDICES_T* shiftSortLocalAddr,
     const __ubuf__ uint32_t* updatesOriginIdexLocalAddr, const __ubuf__ int32_t* uniqueIdCountLocalAddr,
-    TYPE_T sliceSize, uint32_t uniqueIdNum, TYPE_T indiceBlockOffSet, int64_t varInAxis, TYPE_T magic, TYPE_T shift)
+    TYPE_T sliceSize, uint32_t uniqueIdNum, TYPE_T indiceBlockOffSet, int64_t varSize, TYPE_T magic, TYPE_T shift)
 {
     for (TYPE_T index = Simt::GetThreadIdx(); index < uniqueIdNum * sliceSize; index += Simt::GetThreadNum()) {
         TYPE_T rowIndex = Simt::UintDiv(index, magic, shift);
@@ -36,7 +36,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SortSim
 
         INDICES_T varIndex = shiftSortLocalAddr[indiceIndex];
         
-        if (varIndex >= 0 && varIndex < varInAxis)
+        if (varIndex >= 0 && varIndex < varSize)
         {
             INDICES_T updateIndex = updatesOriginIdexLocalAddr[indiceIndex];
 
@@ -50,7 +50,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SortSim
 template <typename INDICES_T, typename PARAMS_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void NoSortSimtCompute(
     __gm__ PARAMS_T* updateAddr, __gm__ PARAMS_T* varAddr, const __ubuf__ INDICES_T* varIndexLocalAddr,
-    TYPE_T sliceSize, uint32_t currUbTilingSize, TYPE_T indiceBlockOffSet, int64_t varInAxis, TYPE_T magic,
+    TYPE_T sliceSize, uint32_t currUbTilingSize, TYPE_T indiceBlockOffSet, int64_t varSize, TYPE_T magic,
     TYPE_T shift)
 {
     for (TYPE_T index = Simt::GetThreadIdx(); index < currUbTilingSize * sliceSize; index += Simt::GetThreadNum()) {
@@ -59,7 +59,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void NoSortS
 
         INDICES_T varIndex = varIndexLocalAddr[rowIndex];
         
-        if (varIndex >= 0 && varIndex < varInAxis)
+        if (varIndex >= 0 && varIndex < varSize)
         {
             int64_t varOffset = varIndex + sliceIndex;
             int64_t updateOffset = (indiceBlockOffSet + rowIndex) * sliceSize + sliceIndex;
@@ -173,13 +173,8 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::Com
     LocalTensor<INDICES_T> varIndexLocal;
     LocalTensor<INDICES_T> indiceLocal = indicesQueue_.AllocTensor<INDICES_T>();
 
-    if (tiling_.rankSize >= INDICE_RANK_TWO || !tiling_.IsContiguous) {
-        ComputeSortDimensionOther(indiceLocal);
-        varIndexLocal = this->outOfstBuf_.template Get<INDICES_T>();
-    } else {
-        ComputeSortDimensionOne(indiceLocal);
-        varIndexLocal = indiceLocal;
-    }
+    ComputeSortDimensionOther(indiceLocal);
+    varIndexLocal = this->outOfstBuf_.template Get<INDICES_T>();
 
     // 判断是否动态排序
     LocalTensor<float> dstLocal = this->maxScoreBuf_.template Get<float>();
@@ -211,7 +206,7 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::Sor
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t uniqueIdNum = this->uniqueIdNum_;
     TYPE_T indiceBlockOffSets = this->indiceBlockOffSet;
-    int64_t varInAxis = tiling_.outputStorageShapeSize;
+    int64_t varSize = tiling_.outputStorageShapeSize;
     TYPE_T magic = 0;
     TYPE_T shift = 0;
 
@@ -219,7 +214,7 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::Sor
     AscendC::Simt::VF_CALL<SortSimtCompute<INDICES_T, PARAMS_T, TYPE_T>>(
         Simt::Dim3(THREAD_NUM), (__gm__ PARAMS_T*)(updateGm.GetPhyAddr()), (__gm__ PARAMS_T*)(varGm.GetPhyAddr()),
         (__ubuf__ INDICES_T*)shiftSortLocal.GetPhyAddr(), (__ubuf__ uint32_t*)updatesOriginIndexLocal.GetPhyAddr(),
-        (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr(), sliceSize, uniqueIdNum, indiceBlockOffSets, varInAxis, magic,
+        (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr(), sliceSize, uniqueIdNum, indiceBlockOffSets, varSize, magic,
         shift);
     this->indiceBlockOffSet = this->indiceBlockOffSet + currUbTilingSize;
     SimdFree(updatesOriginIndexLocal, uniqueIdCountLocal);
@@ -232,14 +227,14 @@ __aicore__ inline void ScatterNdUpdateSimtSort<PARAMS_T, INDICES_T, TYPE_T>::NoS
     TYPE_T sliceSize = tiling_.sliceSize;
     uint32_t currUbTilingSize = this->currUbTilingSize;
     TYPE_T indiceBlockOffSets = this->indiceBlockOffSet;
-    int64_t varInAxis = tiling_.outputStorageShapeSize;
+    int64_t varSize = tiling_.outputStorageShapeSize;
     TYPE_T magic = 0;
     TYPE_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, sliceSize);
     AscendC::Simt::VF_CALL<NoSortSimtCompute<INDICES_T, PARAMS_T, TYPE_T>>(
         Simt::Dim3(THREAD_NUM), (__gm__ PARAMS_T*)(updateGm.GetPhyAddr()), (__gm__ PARAMS_T*)(varGm.GetPhyAddr()),
         (__ubuf__ INDICES_T*)varIndexLocal.GetPhyAddr(), sliceSize, currUbTilingSize, indiceBlockOffSets,
-        varInAxis, magic, shift);
+        varSize, magic, shift);
     this->indiceBlockOffSet = this->indiceBlockOffSet + currUbTilingSize;
 }
 
