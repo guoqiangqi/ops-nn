@@ -41,7 +41,6 @@ private:
     gert::TilingContext* tilingContext_ = nullptr;
     ge::DataType varDtype_;
     std::string adamMode_;
-    int32_t adamModeInt_ = 0;
 };
 
 } // namespace optiling
