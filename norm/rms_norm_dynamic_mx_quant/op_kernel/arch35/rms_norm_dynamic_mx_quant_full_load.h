@@ -599,7 +599,6 @@ public:
 
         auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
         auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
-        auto scaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(scaleOutLocal.GetPhyAddr());
         auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
         auto padscaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(padScaleLocal.GetPhyAddr());
 
@@ -658,7 +657,6 @@ public:
 
         auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
         auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
-        auto scaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(scaleOutLocal.GetPhyAddr());
         auto padscaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(padScaleLocal.GetPhyAddr());
         auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
 
