@@ -531,7 +531,9 @@ ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T>::DeterministicSo
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T>::CalcMask()
 {
+    printf("ScatterNdUpdateDeterministicCommon: CalcMask started, blockIdx=%d, calcMaskUsedCoreNum=%d\n", blockIdx, tiling_.calcMaskUsedCoreNum);
     if (blockIdx >= tiling_.calcMaskUsedCoreNum) {
+        printf("ScatterNdUpdateDeterministicCommon: blockIdx=%d >= calcMaskUsedCoreNum=%d, returning\n", blockIdx, tiling_.calcMaskUsedCoreNum);
         return;
     }
 
@@ -539,28 +541,38 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     for (uint32_t i = 0; i < MAX_RANK_COUNT; i++) {
         strideLocal(i) = static_cast<INDICES_T>(tiling_.strideList[i]);
     }
+    printf("ScatterNdUpdateDeterministicCommon: Stride local buffer initialized\n");
 
     int64_t varFirstDimSize = tiling_.varInAxis;
     int64_t varFullDimSize = tiling_.outputStorageShapeSize;
     __gm__ TYPE_T* workspaceMaskAddr = (__gm__ TYPE_T*)(maskGm.GetPhyAddr());
     __gm__ TYPE_T* varIdxGmAddr = (__gm__ TYPE_T*)(varIdxGm.GetPhyAddr());
+    printf("ScatterNdUpdateDeterministicCommon: varFirstDimSize=%lld, varFullDimSize=%lld\n", varFirstDimSize, varFullDimSize);
 
     uint32_t indicesCount = tiling_.indicesUbFactor;
+    printf("ScatterNdUpdateDeterministicCommon: indicesBlockLoop_=%lld, indicesUbFactor=%d\n", indicesBlockLoop_, indicesCount);
     for (uint64_t idx = 0; idx < indicesBlockLoop_; idx++) {
         if (idx == indicesBlockLoop_ - 1) {
             indicesCount = indicesTailLoopSize_;
+            printf("ScatterNdUpdateDeterministicCommon: Tail loop, indicesCount=%d\n", indicesCount);
+        } else {
+            printf("ScatterNdUpdateDeterministicCommon: Normal loop %lld, indicesCount=%d\n", idx, indicesCount);
         }
         uint64_t indicesStartGmOffset = blockIdx * tiling_.normCoreHandleIdx + idx * tiling_.indicesUbFactor;
+        printf("ScatterNdUpdateDeterministicCommon: indicesStartGmOffset=%lld\n", indicesStartGmOffset);
 
         LocalTensor<INDICES_T> flatOfstLocal;
         CopyInIndices(indicesStartGmOffset * rankSize_, indicesCount * rankSize_);
+        printf("ScatterNdUpdateDeterministicCommon: CopyInIndices completed\n");
         LocalTensor<INDICES_T> indicesLocal = indicesQue_.DeQue<INDICES_T>();
+        printf("ScatterNdUpdateDeterministicCommon: DeQue indices completed\n");
 
         flatOfstLocal = this->outOfstBuf_.template Get<INDICES_T>();
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         this->ComputeOutOfset(indicesLocal, flatOfstLocal, indicesCount, rankSize_);
+        printf("ScatterNdUpdateDeterministicCommon: ComputeOutOfset completed\n");
         indicesQue_.FreeTensor(indicesLocal);
 
         LocalTensor<float> hashLocal = this->maxScoreBuf_.template Get<float>();
@@ -570,13 +582,16 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         } else {
             IndexStatisticInt64(flatOfstLocal, hashLocal, maxScore, indicesCount, tiling_.afterAxis);
         }
+        printf("ScatterNdUpdateDeterministicCommon: IndexStatistic completed, maxScore=%f\n", maxScore);
 
         __local_mem__ INDICES_T* flatOfstAddr = (__local_mem__ INDICES_T*)(flatOfstLocal.GetPhyAddr());
 
         if (maxScore > SORT_HIST_THRESHOLD) {
+            printf("ScatterNdUpdateDeterministicCommon: Using sort path, maxScore=%f > threshold\n", maxScore);
             Simt::VF_CALL<ScatterNdUpdateSimtWriteVarIdx<PARAMS_T, INDICES_T, TYPE_T>>(
                 Simt::Dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFullDimSize, indicesStartGmOffset, varIdxGmAddr,
                 flatOfstAddr);
+            printf("ScatterNdUpdateDeterministicCommon: ScatterNdUpdateSimtWriteVarIdx completed\n");
 
             LocalTensor<INDICES_T> indicesSortedLocal = this->sortIndicesQue_.template Get<INDICES_T>();
             LocalTensor<uint32_t> updatesOriginIdxLocal = deterUpdatesOriginIdxBuf_.template Get<uint32_t>();
@@ -588,16 +603,21 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
             __local_mem__ int32_t* uniqueIdCountAddr = (__local_mem__ int32_t*)(uniqueIdCountLocal.GetPhyAddr());
             uint32_t uniqueIdNum = this->DeterministicSortAndComputeUniqueIdx(
                 indicesCount, flatOfstLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
+            printf("ScatterNdUpdateDeterministicCommon: DeterministicSortAndComputeUniqueIdx completed, uniqueIdNum=%d\n", uniqueIdNum);
 
             Simt::VF_CALL<ScatterNdUpdateSimtCalcMaskSort<PARAMS_T, INDICES_T, TYPE_T>>(
                 Simt::Dim3(THREAD_NUM_DETERMINISTIC), uniqueIdNum, varFirstDimSize, indicesStartGmOffset,
                 workspaceMaskAddr, indicesSortedPtr, updatesOriginIdxAddr, uniqueIdCountAddr, this->tiling_.sliceSize);
+            printf("ScatterNdUpdateDeterministicCommon: ScatterNdUpdateSimtCalcMaskSort completed\n");
         } else {
+            printf("ScatterNdUpdateDeterministicCommon: Using unsort path, maxScore=%f <= threshold\n", maxScore);
             Simt::VF_CALL<ScatterNdUpdateSimtCalcMaskUnSort<PARAMS_T, INDICES_T, TYPE_T>>(
                 Simt::Dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFullDimSize, indicesStartGmOffset,
                 workspaceMaskAddr, varIdxGmAddr, flatOfstAddr, this->tiling_.sliceSize);
+            printf("ScatterNdUpdateDeterministicCommon: ScatterNdUpdateSimtCalcMaskUnSort completed\n");
         }
     }
+    printf("ScatterNdUpdateDeterministicCommon: CalcMask completed\n");
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
