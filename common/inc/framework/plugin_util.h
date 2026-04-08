@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file log.h
+ * \file plugin_util.h
  * \brief
  */
 

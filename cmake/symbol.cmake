@@ -435,7 +435,7 @@ function(gen_tf_plugin_symbol)
 
   target_link_libraries(
     ${TF_PLUGIN_NAME}
-    PRIVATE $<BUILD_INTERFACE:intf_pub_cxx14>
+    PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
             c_sec
             -Wl,--no-as-needed
             register
