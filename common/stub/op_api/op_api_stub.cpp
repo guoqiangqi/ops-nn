@@ -105,6 +105,10 @@ const aclTensor* TensorMove(const aclTensor* x, const aclTensor* /*y*/, aclOpExe
 {
     return x;
 }
+const aclTensor* TopKTensorMove(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
+{
+    return x;
+}
 const aclTensor* Threshold(
     const aclTensor* self, const aclScalar* threshold, const aclScalar* /*value*/, aclOpExecutor* /*executor*/)
 {
@@ -434,6 +438,9 @@ std::tuple<aclTensor*, aclTensor*> Topk(
         const_cast<aclTensor*>(self), // 移除 const，转为 aclTensor*
         const_cast<aclTensor*>(self));
 }
+
+
+
 const aclTensor* Abs(const aclTensor* self, aclOpExecutor* executor)
 {
     return self;
