@@ -10,7 +10,7 @@
 
 /*!
  * \file max_pool_grad_tiling_simt.h
- * \brief simt imply for max_pool_grad
+ * \brief
  */
 
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_SIMT_TILING_H
