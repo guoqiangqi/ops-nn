@@ -364,7 +364,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
         static_cast<uint16_t>(hGradInputActual_),
         static_cast<uint32_t>(wGradInputActual_ * sizeof(T)),
         static_cast<uint32_t>((wGradInput_ - wGradInputActual_) * sizeof(T)),
-        static_cast<uint32_t>((wGradInputAligned_ - wGradInputActual_) * sizeof(T)),
+        static_cast<uint32_t>(0),
         static_cast<uint32_t>(0)
     };
 
@@ -900,8 +900,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
     DataCopyExtParams valueParams;
     valueParams.blockCount = static_cast<uint16_t>(hOutputActual_);
     valueParams.blockLen = static_cast<uint32_t>(wOutputActual_ * sizeof(T));
-    valueParams.srcStride =
-    static_cast<uint32_t>((wOutputAligned_ - wOutputActual_) * sizeof(T));
+    valueParams.srcStride = 0;
     valueParams.dstStride = static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T));
     valueParams.rsv = 0;
 
