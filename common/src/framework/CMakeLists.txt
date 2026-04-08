@@ -9,3 +9,4 @@
 # ----------------------------------------------------------------------------
 
 add_onnx_plugin_sources()
+add_tf_plugin_sources(${CMAKE_CURRENT_SOURCE_DIR})

@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef MATH_COMMON_ONNX_COMMON_H
-#define MATH_COMMON_ONNX_COMMON_H
+#ifndef NN_COMMON_ONNX_COMMON_H
+#define NN_COMMON_ONNX_COMMON_H
 
 #include <string>
 #include <vector>
@@ -27,19 +27,9 @@
 #include "base/err_msg.h"
 #include "log/log.h"
 #include "onnx/proto/ge_onnx.pb.h"
+#include "plugin_util.h"
 
 namespace domi {
-template <typename T>
-inline std::string GetOpName(const T& op)
-{
-  ge::AscendString op_ascend_name;
-  ge::graphStatus ret = op.GetName(op_ascend_name);
-  if (ret != ge::GRAPH_SUCCESS) {
-    std::string op_name = "None";
-    return op_name;
-  }
-  return op_ascend_name.GetString();
-}
 
 template<typename T>
 inline ge::Tensor Vec2Tensor(vector<T>& vals, const vector<int64_t>& dims, ge::DataType dtype, ge::Format format = ge::FORMAT_ND) {
@@ -83,4 +73,4 @@ inline Status ChangeFormatFromOnnx(ge::Operator& op, const int idx, ge::Format f
 
 }  // namespace domi
 
-#endif  //  MATH_COMMON_ONNX_COMMON_H
+#endif  //  NN_COMMON_ONNX_COMMON_H
