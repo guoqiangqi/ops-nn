@@ -9,17 +9,18 @@
  */
 
 /*!
- * \file max_pool_grad_nhwc_small_kernel_tiling.cpp
- * \brief NHWC format MaxPoolGrad small kernel tiling
+ * \file max_pool_grad_nhwc_tiling.cpp
+ * \brief NHWC format MaxPoolGrad tiling
  */
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
 #include "max_pool_grad_tiling.h"
 
-namespace optiling {
-static constexpr int64_t KSIZE_THRESHOLD = 4096;
+using namespace PoolGradNameSpace;
 
-bool MaxPoolGradNHWCSmallKernelTiling::IsCapable()
+namespace optiling {
+
+bool MaxPoolGradNHWCTiling::IsCapable()
 {
     if (inputData.inputFormat != ge::Format::FORMAT_NHWC) {
         OP_LOGI("IsCapable", "inputFormat error, expected NHWC");
@@ -29,16 +30,11 @@ bool MaxPoolGradNHWCSmallKernelTiling::IsCapable()
         OP_LOGI("IsCapable", "hDilation:%ld, wDilation:%ld", inputData.hDilation, inputData.wDilation);
         return false;
     }
-    bool ksizeCheck = inputData.hKernel * inputData.wKernel < KSIZE_THRESHOLD;
-    OP_LOGI("IsCapable", "ksizeCheck:%d, hKernel:%ld, wKernel:%ld", ksizeCheck, inputData.hKernel, inputData.wKernel);
-    if (!ksizeCheck) {
-        return false;
-    }
     nhwcCommonTiling.InitializationVars(context_, &nhwcHwInfo);
     return nhwcCommonTiling.CheckUBSize();
 }
 
-uint64_t MaxPoolGradNHWCSmallKernelTiling::GetTilingKey() const
+uint64_t MaxPoolGradNHWCTiling::GetTilingKey() const
 {
     int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
     uint32_t idxDtype = planeSize <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
@@ -46,21 +42,21 @@ uint64_t MaxPoolGradNHWCSmallKernelTiling::GetTilingKey() const
     uint32_t isSimt = 0;
     uint32_t isCheckRange = nhwcCommonTiling.GetSplitData().isCheckRange;
     uint32_t isBiggerThanInt32 = IsGreaterThanInt32MaxNHWC(inputData) ? 1 : 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, isBiggerThanInt32);
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, isBiggerThanInt32, 0);
 }
 
-ge::graphStatus MaxPoolGradNHWCSmallKernelTiling::DoOpTiling()
+ge::graphStatus MaxPoolGradNHWCTiling::DoOpTiling()
 {
     nhwcCommonTiling.InitializationVars(context_, &nhwcHwInfo);
     return nhwcCommonTiling.DoOpTiling(context_, GetTilingKey());
 }
 
-ge::graphStatus MaxPoolGradNHWCSmallKernelTiling::PostTiling()
+ge::graphStatus MaxPoolGradNHWCTiling::PostTiling()
 {
     return nhwcCommonTiling.PostTiling(context_);
 }
 
-ge::graphStatus MaxPoolGradNHWCSmallKernelTiling::GetShapeAttrsInfo()
+ge::graphStatus MaxPoolGradNHWCTiling::GetShapeAttrsInfo()
 {
     auto ret = MaxPoolGradTilingBase::GetShapeAttrsInfo();
     if (ret != ge::GRAPH_SUCCESS) {
@@ -75,7 +71,7 @@ ge::graphStatus MaxPoolGradNHWCSmallKernelTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradNHWCSmallKernelTiling::GetPlatformInfo()
+ge::graphStatus MaxPoolGradNHWCTiling::GetPlatformInfo()
 {
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
@@ -100,18 +96,18 @@ ge::graphStatus MaxPoolGradNHWCSmallKernelTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradNHWCSmallKernelTiling::GetWorkspaceSize()
+ge::graphStatus MaxPoolGradNHWCTiling::GetWorkspaceSize()
 {
     size_t* workspaceSize = context_->GetWorkspaceSizes(1);
     workspaceSize[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradNHWCSmallKernelTiling::DoLibApiTiling()
+ge::graphStatus MaxPoolGradNHWCTiling::DoLibApiTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNHWCSmallKernelTiling, 11);
+REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNHWCTiling, 11);
 
 } // namespace optiling

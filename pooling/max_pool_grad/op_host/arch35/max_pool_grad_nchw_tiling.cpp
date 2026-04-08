@@ -9,12 +9,14 @@
  */
 
 /*!
- * \file max_pool_grad_small_kernel_tiling.cpp
- * \brief
+ * \file max_pool_grad_nchw_tiling.cpp
+ * \brief NCHW format MaxPoolGrad unified tiling
  */
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
 #include "max_pool_grad_tiling.h"
+
+using namespace PoolGradNameSpace;
 
 namespace optiling {
 static constexpr int64_t KSIZE_THRESHOLD = 4096;
@@ -25,8 +27,7 @@ static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t DOUBLE = 2;
 
-// Small kernel buffer calculation (includes inputBufferSize)
-void MaxPoolGradNCHWSmallKernelTilingCommon::DoBufferCalculate()
+void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 {
     int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
     int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
@@ -39,7 +40,6 @@ void MaxPoolGradNCHWSmallKernelTilingCommon::DoBufferCalculate()
     int64_t inputPlaneSizeHW = hInputInner * wInputInnerAligned;
     int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
-    // Small kernel uses different input buffer size calculation
     splitData.inputBufferSize =
         splitData.highAxisInner *
         (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
@@ -56,7 +56,7 @@ void MaxPoolGradNCHWSmallKernelTilingCommon::DoBufferCalculate()
     }
 }
 
-bool MaxPoolGradNCHWSmallKernelTiling::IsCapable()
+bool MaxPoolGradNCHWTiling::IsCapable()
 {
     if (inputData.inputFormat != ge::Format::FORMAT_NCHW) {
         OP_LOGI("IsCapable", "inputFormat error, expected NCHW");
@@ -66,17 +66,11 @@ bool MaxPoolGradNCHWSmallKernelTiling::IsCapable()
         OP_LOGI("IsCapable", "hDilation:%ld, wDilation:%ld", inputData.hDilation, inputData.wDilation);
         return false;
     }
-    // Check kernel size threshold
-    bool ksizeCheck = inputData.hKernel * inputData.wKernel < KSIZE_THRESHOLD;
-    OP_LOGI("IsCapable", "ksizeCheck:%d, hKernel:%ld, wKernel:%ld", ksizeCheck, inputData.hKernel, inputData.wKernel);
-    if (!ksizeCheck) {
-        return false;
-    }
     commonTiling.InitializationVars(context_, &hwInfo);
     return commonTiling.CheckUBSize();
 }
 
-uint64_t MaxPoolGradNCHWSmallKernelTiling::GetTilingKey() const
+uint64_t MaxPoolGradNCHWTiling::GetTilingKey() const
 {
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
@@ -84,29 +78,28 @@ uint64_t MaxPoolGradNCHWSmallKernelTiling::GetTilingKey() const
     uint32_t isSimt = 0;
     uint32_t isCheckRange = commonTiling.GetSplitData().isCheckRange;
     uint32_t useINT64Index = inputData.isInt32Meet;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, useINT64Index, 0);
+    uint32_t isBigKernel = inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD ? 1 : 0;
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, useINT64Index, isBigKernel);
 }
 
-ge::graphStatus MaxPoolGradNCHWSmallKernelTiling::DoOpTiling()
+ge::graphStatus MaxPoolGradNCHWTiling::DoOpTiling()
 {
     commonTiling.InitializationVars(context_, &hwInfo);
     return commonTiling.DoOpTiling(context_, GetTilingKey());
 }
 
-ge::graphStatus MaxPoolGradNCHWSmallKernelTiling::PostTiling()
+ge::graphStatus MaxPoolGradNCHWTiling::PostTiling()
 {
     return commonTiling.PostTiling(context_);
 }
 
-ge::graphStatus MaxPoolGradNCHWSmallKernelTiling::GetShapeAttrsInfo()
+ge::graphStatus MaxPoolGradNCHWTiling::GetShapeAttrsInfo()
 {
-    // Call parent class GetShapeAttrsInfo first
     auto ret = MaxPoolGradTilingBase::GetShapeAttrsInfo();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
 
-    // Additional checks for NCHW small kernel
     if (inputData.inputFormat != ge::Format::FORMAT_NCHW) {
         OP_LOGI("GetShapeAttrsInfo", "inputFormat error, expected NCHW");
         return ge::GRAPH_PARAM_INVALID;
@@ -115,7 +108,7 @@ ge::graphStatus MaxPoolGradNCHWSmallKernelTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradNCHWSmallKernelTiling::GetPlatformInfo()
+ge::graphStatus MaxPoolGradNCHWTiling::GetPlatformInfo()
 {
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
@@ -140,18 +133,18 @@ ge::graphStatus MaxPoolGradNCHWSmallKernelTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradNCHWSmallKernelTiling::GetWorkspaceSize()
+ge::graphStatus MaxPoolGradNCHWTiling::GetWorkspaceSize()
 {
     size_t* workspaceSize = context_->GetWorkspaceSizes(1);
     workspaceSize[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradNCHWSmallKernelTiling::DoLibApiTiling()
+ge::graphStatus MaxPoolGradNCHWTiling::DoLibApiTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWSmallKernelTiling, 0);
+REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWTiling, 0);
 
 } // namespace optiling
