@@ -105,9 +105,9 @@ private:
 
 private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
+    TQue<QuePosition::VECIN, 1> inputQue_;
+    TQue<QuePosition::VECOUT, 1> transQue_;
+    TQue<QuePosition::VECOUT, 1> transOutQue_;
 
     TBuf<QuePosition::VECCALC> computeSrcBuf_;
     TBuf<QuePosition::VECCALC> computeAccumBuf_;
@@ -274,9 +274,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
     pipe_ = pipeIn;
-    pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
-    pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
-    pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
+    pipe_.InitBuffer(inputQue_, 1, inputQueBufferSize_);
+    pipe_.InitBuffer(transQue_, 1, transQueBufferSize_);
+    pipe_.InitBuffer(transOutQue_, 1, transOutQueBufferSize_);
 
     if constexpr (!std::is_same_v<T, float>) {
         pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
