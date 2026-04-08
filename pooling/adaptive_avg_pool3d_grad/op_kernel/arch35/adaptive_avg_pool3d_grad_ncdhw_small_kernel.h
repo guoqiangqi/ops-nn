@@ -17,8 +17,8 @@
 #define ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_IMPL_H_
 
 #include "kernel_operator.h"
-#include "./inc/kernel_utils.h"
-#include "./inc/platform.h"
+#include "../inc/kernel_utils.h"
+#include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
 #include "adaptive_avg_pool3d_grad_ncdhw_big_kernel.h"
