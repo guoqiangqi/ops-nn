@@ -8,9 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/* !
+ * \file apply_adam_v2_dag.h
+ * \brief apply_adam_v2_dag head file
+ */
+
 #ifndef CANN_CUSTOM_OPS_APPLY_ADAM_V2_DAG_H
 #define CANN_CUSTOM_OPS_APPLY_ADAM_V2_DAG_H
-
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
