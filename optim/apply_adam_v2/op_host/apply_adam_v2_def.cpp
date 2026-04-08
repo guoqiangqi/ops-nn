@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file apply_adam_v2_def.cpp
+ * \brief apply_adam_v2_def source file
+ */
 #include "register/op_def_registry.h"
 
 namespace ops {

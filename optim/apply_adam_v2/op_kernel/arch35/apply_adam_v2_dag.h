@@ -21,6 +21,8 @@
 
 #ifdef __CCE_AICORE__
 #include "kernel_operator.h"
+#include "op_kernel/math_util.h"
+#include "op_kernel/platform_util.h"
 #endif
 
 namespace AscendC {

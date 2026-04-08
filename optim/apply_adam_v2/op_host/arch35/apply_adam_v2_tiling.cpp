@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file apply_adam_v2_tiling.cpp
+ * \brief
+ */
 #include "apply_adam_v2_tiling.h"
 #include <graph/utils/type_utils.h>
 #include "platform/platform_ascendc.h"
@@ -15,6 +19,7 @@
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 #include "../../op_kernel/arch35/apply_adam_v2_dag.h"
+#include "../../op_kernel/arch35/apply_adam_v2_tiling_struct.h"
 
 #include <iostream>
 #include <cmath>
