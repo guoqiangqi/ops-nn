@@ -438,9 +438,6 @@ std::tuple<aclTensor*, aclTensor*> Topk(
         const_cast<aclTensor*>(self), // 移除 const，转为 aclTensor*
         const_cast<aclTensor*>(self));
 }
-
-
-
 const aclTensor* Abs(const aclTensor* self, aclOpExecutor* executor)
 {
     return self;
