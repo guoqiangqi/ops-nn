@@ -1051,15 +1051,6 @@ struct GetTensorC {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
-// #if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-//         if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-//             if (self->ctx.isOutputPaddingD_ && self->ctx.tiling_->isBiasFullLoad) {
-//                 Convolution3DBackpropFunc::WriteBiasForOutputPaddingD<Intf>(self, output);
-//                 self->ctx.isOutputPaddingD_ = false;
-//                 return;
-//             }
-//         }
-// #endif
         LoadL0c2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
     }
 };
