@@ -29,7 +29,7 @@ using MicroAPI::RegTensor;
 
 constexpr static uint16_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
 
-template <typename U = float>
+template <typename T, typename U = float>
 struct CalcMtV2 : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
     __aicore__ inline CalcMtV2(Ops::Base::LocalTensor<U>& mT, Ops::Base::LocalTensor<U>& m,
                                 Ops::Base::LocalTensor<U>& gPrime, float& beta1, int32_t count)
@@ -69,7 +69,7 @@ struct CalcMtV2 : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
     }
 };
 
-template <typename U = float>
+template <typename T, typename U = float>
 struct CalcVtV2 : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
     __aicore__ inline CalcVtV2(Ops::Base::LocalTensor<U>& vT, Ops::Base::LocalTensor<U>& v,
                                Ops::Base::LocalTensor<U>& gPrime, float& beta2, int32_t count)
@@ -111,8 +111,8 @@ struct CalcVtV2 : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
     }
 };
 
-template <typename U = float>
-struct CalcVarTV2 : public Ops::Base::Vec::Elemwise6OP<U, U, U, U, float, float, float, float> {
+template <typename T, typename U = float>
+struct CalcVarTV2 : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float, float, float> {
     __aicore__ inline CalcVarTV2(Ops::Base::LocalTensor<U>& varT, Ops::Base::LocalTensor<U>& var,
                                  Ops::Base::LocalTensor<U>& mT, Ops::Base::LocalTensor<U>& vT,
                                  float& stepSizeFactor, float& epsilon, float& weightDecayTerm,

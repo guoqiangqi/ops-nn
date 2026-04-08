@@ -17,8 +17,6 @@
 #include "../../op_kernel/arch35/apply_adam_v2_dag.h"
 #include "../../op_kernel/arch35/apply_adam_v2_tiling_struct.h"
 
-#include <iostream>
-
 using namespace ge;
 
 namespace optiling {
