@@ -874,12 +874,15 @@ function(init_tf_plugin_modules)
   )
 endfunction()
 
-macro(add_tf_plugin_sources FRAMEWORK_DIR)
+function(add_tf_plugin_sources FRAMEWORK_DIR)
+  if(NOT BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG OR ENABLE_TEST)
+    return()
+  endif()
   file(GLOB TF_PLUGIN_SRCS ${FRAMEWORK_DIR}/*_tf_plugin.cpp ${FRAMEWORK_DIR}/tf_plugin/*.cpp)
   if(TF_PLUGIN_SRCS)
     target_sources(${TF_PLUGIN_NAME}_obj PRIVATE ${TF_PLUGIN_SRCS})
   endif()
-endmacro()
+endfunction()
 
 # 添加 cube_utils 插件源文件
 macro(add_cube_utils_plugin_sources)
