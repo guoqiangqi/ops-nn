@@ -5,11 +5,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class QuantMax : public OpDef {
-
 static const std::vector<ge::DataType> INPUT_X_DATA_TYPE = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                       ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                       ge::DT_BF16, ge::DT_BF16, ge::DT_BF16};
+                    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                    ge::DT_BF16, ge::DT_BF16, ge::DT_BF16};
 
 static const std::vector<ge::DataType> INPUT_SCALE_DATA_TYPE = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
                        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
@@ -22,7 +20,7 @@ static const std::vector<ge::DataType> OUTPUT_DATA_TYPE = {ge::DT_HIFLOAT8, ge::
 static const std::vector<ge::Format> FORMAT = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
-
+class QuantMax : public OpDef {
 public:
     explicit QuantMax(const char* name) : OpDef(name)
     {
