@@ -90,7 +90,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
         // norm 中间结果 buf（N 分块 baseN 个元素）
         int64_t normOutBufSize = Ops::Base::CeilAlign(bn * FP16_BYTES, ubBlockSize_);
         // mx quant scale buf（x 仅支持 bf16/fp16，均占 FP16_BYTES）
-        int64_t scaleBufSize = Ops::Base::CeilAlign(static_cast<int64_t>(bn * FP16_BYTES), ubBlockSize_);
+        int64_t scaleBufSize = Ops::Base::CeilAlign(static_cast<int64_t>(bn / mxBlockSize * FP16_BYTES), ubBlockSize_);
         int64_t maxExpBufSize = scaleBufSize;
         int64_t maxHalfScaleBufSize = scaleBufSize;
         int64_t scaleOutTmpBufSize = 0;
