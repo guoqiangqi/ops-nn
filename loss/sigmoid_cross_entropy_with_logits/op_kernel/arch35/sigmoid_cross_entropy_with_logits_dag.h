@@ -42,9 +42,8 @@ struct CalcSigmoidCrossEntropyWithLogits : public Vec::ElemwiseBinaryOP<T, T, T>
     __aicore__ inline CalcSigmoidCrossEntropyWithLogits(LocalTensor<T> &dst, LocalTensor<T> &src0, LocalTensor<T> &src1, uint32_t count) {
 #ifdef __CCE_AICORE__
         uint32_t dtypeSize = sizeof(T);
-        uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
-        uint16_t loopNum = CeilDivision(count, vl);
-        uint32_t vlSize = vl;
+        uint32_t vlSize = VECTOR_REG_WIDTH / dtypeSize;
+        uint16_t loopNum = CeilDivision(count, vlSize);
         __ubuf__ T* src0Addr = (__ubuf__ T*)src0.GetPhyAddr();
         __ubuf__ T* src1Addr = (__ubuf__ T*)src1.GetPhyAddr();
         __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
