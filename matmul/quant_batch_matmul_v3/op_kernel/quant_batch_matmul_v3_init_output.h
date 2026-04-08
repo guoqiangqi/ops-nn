@@ -64,12 +64,12 @@ public:
         DataCopyParams dataCopyParams(1, 1, 0, 0);
         if (unlikely(clearBlkNum == 0U)) {
             ClearLocalTensor(tmpBuf, ONE_BLK_ITEM_NUM);
-            // 只支持32B对齐搬出，这里尽量避免越界，往前凑。如果是小于32B的极小case，那只能越界了
+            // 尽量避免越界，往前凑
             if (dstOffset > ONE_BLK_ITEM_NUM - realClearSize) {
                 dstOffset -= (ONE_BLK_ITEM_NUM - realClearSize);
                 DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
             } else {
-                // 只有dstOffset为0时会走入此分支
+                // 极小case情况下 outputSize_ < 32B，按实际大小对GM初始化
                 InitTinyGlobalTensor(tmpBuf, static_cast<uint32_t>(outputSize_), dstOffset);
             }
         } else {
@@ -92,7 +92,7 @@ public:
             uint64_t tailClearSize = realClearSize - clearBlkNum * ONE_BLK_ITEM_NUM;
             if (tailClearSize > 0U) {
                 dataCopyParams.blockLen = 1;
-                // 同前，尽量避免越界，往前凑
+                // 尽量避免越界，往前凑
                 if (dstOffset > ONE_BLK_ITEM_NUM - tailClearSize) {
                     dstOffset -= (ONE_BLK_ITEM_NUM - tailClearSize);
                 }
