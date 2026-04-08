@@ -44,6 +44,6 @@ struct MaxPoolGradNHWCSmallKernelTilingData {
     int64_t inputBufferSize = 0;
 
     int64_t isPad = 0;
-}
+};
 
 #endif // MAX_POOL_GRAD_STRUCT_H
