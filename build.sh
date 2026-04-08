@@ -1588,6 +1588,13 @@ main() {
       package_static
     fi
     if [[ "$ENABLE_TORCH_EXTENSION" == "TRUE" ]]; then
+      if [[ -n $COMPUTE_UNIT ]]; then
+        PE_COMPILE_ARGS="--npu-arch=dav-${SOC_TO_ARCH[${COMPUTE_UNIT}]}"
+      else
+        COMPUTE_UNIT="ascend910b"
+        PE_COMPILE_ARGS="--npu-arch=dav-2201"
+      fi
+      export PE_COMPILE_ARGS=${PE_COMPILE_ARGS}
       bash "${BASE_PATH}/scripts/torch_extension/build_experimental.sh" --ops=$COMPILED_OPS -j$THREAD_NUM --soc=$COMPUTE_UNIT
     fi
   fi
