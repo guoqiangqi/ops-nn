@@ -61,6 +61,8 @@ constexpr CubeFormat format_y = CubeFormat::NZ;
 constexpr CubeFormat format_y = CubeFormat::ND;
 #endif
 
+#define ND_NZ_FP32 (defined(FORMAT_X1) && FORMAT_X1 == FORMAT_ND && defined(ORIG_DTYPE_X2) && ORIG_DTYPE_X2 == DT_FLOAT)
+
 #define MMV3_IMPL(templateFunc, cFormat, ...)                                                                                 \
     do {                                                                                                             \
         using cType = MatmulType<AscendC::TPosition::GM, cFormat, DTYPE_Y>;                                         \
@@ -185,7 +187,7 @@ __global__ __aicore__ void mat_mul_v3(
             MatmulBaseKernel, format_x1, MatmulBaseBlock, MM_CFG_VEC_ND2NZ
         );
     }
-#elif defined(FORMAT_X2) && FORMAT_X2 == FRACTAL_NZ && !(defined(FORMAT_X1) && FORMAT_X1 == FORMAT_ND && defined(ORIG_DTYPE_X2) && ORIG_DTYPE_X2 == DT_FLOAT)
+#elif defined(FORMAT_X2) && FORMAT_X2 == FRACTAL_NZ && !ND_NZ_FP32
     if constexpr (LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K && 
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) { 
         MMV3_IMPL_CLASS( 
