@@ -168,6 +168,8 @@ struct CalcVarTV2 : public Ops::Base::Vec::Elemwise6OP<U, U, U, U, float, float,
 } // namespace Vec
 } // namespace AscendC
 
+#endif // __CCE_AICORE__
+
 const int CAST_MODE_NONE = 0;
 const int CAST_MODE_RINT = 1;
 
