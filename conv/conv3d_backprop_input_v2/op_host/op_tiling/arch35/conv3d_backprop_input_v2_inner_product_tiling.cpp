@@ -47,7 +47,6 @@ constexpr uint64_t MAX_UINT16 = 65535;
 const int32_t FP32_FIXPIPE_BOUND_K_LIMIT = 528; // 理论值,输出fp32时,当 K >= 528 时才能不fixpipe bound
 const int32_t kInputSizeDim = 1;
 const int32_t kConv3DbpDim = 5;
-const int32_t kPadsDim = 6;
 const int32_t strideIndex = 0;
 const int32_t dilationIndex = 2;
 const int32_t groupIndex = 3;
@@ -341,7 +340,7 @@ void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3D
 {
     int64_t bpPadTail = runInfo_.dedx_d - (static_cast<int64_t>(runInfo_.dedy_d - 1) * runInfo_.stride_d + 1) +
                         (runInfo_.kernel_d - 1) * runInfo_.dilation_d - runInfo_.backprop_pad_h;
-    if (bpPadTail < PAD_DIM_LOW || bpPadTail > PAD_DIM_UP) {
+    if (bpPadTail < PAD_LOW || bpPadTail > PAD_UP) {
         dxt.backpropPadTail = runInfo_.backprop_pad_t;
     } else {
         dxt.backpropPadTail = static_cast<uint32_t>(bpPadTail);
@@ -351,7 +350,7 @@ void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3D
     dxt.backpropPadUp = runInfo_.backprop_pad_u;
     int64_t bpPadDown = runInfo_.dedx_h - (static_cast<int64_t>(runInfo_.dedy_h - 1) * runInfo_.stride_h + 1) +
                         (runInfo_.kernel_h - 1) * runInfo_.dilation_h - runInfo_.backprop_pad_u;
-    if (bpPadDown < PAD_DIM_LOW || bpPadDown > PAD_DIM_UP) {
+    if (bpPadDown < PAD_LOW || bpPadDown > PAD_UP) {
         dxt.backpropPadDown = runInfo_.backprop_pad_d;
     } else {
         dxt.backpropPadDown = static_cast<uint32_t>(bpPadDown);
@@ -361,7 +360,7 @@ void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3D
     dxt.backpropPadLeft = runInfo_.backprop_pad_l;
     int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
                          (runInfo_.kernel_w - 1) * runInfo_.dilation_w - runInfo_.backprop_pad_l;
-    if (bpPadRight < PAD_DIM_LOW || bpPadRight > PAD_DIM_UP) {
+    if (bpPadRight < PAD_LOW || bpPadRight > PAD_UP) {
         dxt.backpropPadRight = runInfo_.backprop_pad_r;
     } else {
         dxt.backpropPadRight = static_cast<uint32_t>(bpPadRight);
@@ -445,9 +444,7 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
     conv_bp_v2_kernel::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
     std::stringstream ss;
     // 删除shape stride dilation 相关打印 pads下移
-    ss << "batchDim: " << params.batchDim << " groupDim: " << params.groupDim
-       << " mDim: " << params.mDim << " kDim: " << params.kDim << " nDim: " << params.nDim
-       << " dDim: " << params.dDim << " coreNum: " << params.coreNum
+    ss << " coreNum: " << params.coreNum
        << " al0Pbuffer: " << static_cast<uint32_t>(tiling.al0Pbuffer)
        << " bl0Pbuffer: " << static_cast<uint32_t>(tiling.bl0Pbuffer)
        << " cl0Pbuffer: " << static_cast<uint32_t>(tiling.cl0Pbuffer)
@@ -524,9 +521,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
         runInfo_.dedy_w * runInfo_.stride_w * blockSize_;
     uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * tilingRunInfo_.lenHkWkC0 * minBaseN;
     if ((minA1Size + minB1Size) <= platformInfo_.l1_size &&
-        runInfo_.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP &&
-        runInfo_.backprop_pad_u <= PAD_DIM_UP && runInfo_.backprop_pad_d <= PAD_DIM_UP &&
-        runInfo_.dilation_h <= PAD_DIM_UP && runInfo_.dilation_w <= PAD_DIM_UP) {
+        runInfo_.backprop_pad_l <= PAD_UP && bpPadRight <= PAD_UP &&
+        runInfo_.backprop_pad_u <= PAD_UP && runInfo_.backprop_pad_d <= PAD_UP &&
+        runInfo_.dilation_h <= PAD_UP && runInfo_.dilation_w <= PAD_UP) {
         tilingRunInfo_.tilingHkWkMode = NO_TILING_HWK;
         return ge::GRAPH_SUCCESS;
     }
@@ -536,8 +533,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
     curHo = CalFmapH(minBaseM, true);
     minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
         runInfo_.dedy_w * runInfo_.stride_w * blockSize_;
-    if ((minA1Size + minB1Size) <= platformInfo_.l1_size && runInfo_.dilation_w <= PAD_DIM_UP &&
-        runInfo_.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP) {
+    if ((minA1Size + minB1Size) <= platformInfo_.l1_size && runInfo_.dilation_w <= PAD_UP &&
+        runInfo_.backprop_pad_l <= PAD_UP && bpPadRight <= PAD_UP) {
         tilingRunInfo_.tilingHkWkMode = TILING_HK;
         tilingRunInfo_.lenHkWkC0 = runInfo_.kernel_w * tilingRunInfo_.k0;
         // kernel_h是单独的循环，不算在L0的K值上
@@ -835,13 +832,6 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     dxt.singleCoreBatch = 1;
     dxt.singleCoreGroup = 1;
     dxt.singleCoreDin = coreParams.singleCoreDin;
-
-    tilingData_.params.batchDim = 1;
-    tilingData_.params.groupDim = 1;
-    tilingData_.params.mDim = 1;
-    tilingData_.params.kDim = 1;
-    tilingData_.params.nDim = 1;
-    tilingData_.params.dDim = 1;
 
     dxt.singleCoreM = coreParams.singleCoreM;
     dxt.singleCoreCout = coreParams.singleCoreCout;

@@ -34,8 +34,8 @@ constexpr uint8_t TILING_GROUP_MODE_ENLARGE = 1;
 
 constexpr int64_t WORKSIZE = static_cast<int64_t>(16 * 1024 * 1024);
 
-const int32_t PAD_DIM_LOW = 0;
-const int32_t PAD_DIM_UP = 255;
+const int32_t PAD_LOW = 0;
+const int32_t PAD_UP = 255;
 constexpr uint32_t DB_ON = 2;
 constexpr uint32_t DB_OFF = 1;
 constexpr int32_t BLOCK_CUBE = 16;
