@@ -13,6 +13,7 @@
 
 #include "register/tilingdata_base.h"
 #include "atvoss/elewise/elewise_tiling.h"
+#include "../../op_kernel/arch35/apply_adam_v2_tiling_struct.h"
 
 namespace optiling {
 struct ApplyAdamV2CompileInfo {
