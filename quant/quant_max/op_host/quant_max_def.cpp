@@ -46,7 +46,7 @@ public:
 
         this->Output("amax")
             .ParamType(REQUIRED)
-            .DataType(X_DATA_TYPE)
+            .DataType(INPUT_X_DATA_TYPE)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
