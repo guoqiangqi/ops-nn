@@ -126,32 +126,46 @@ SoftmaxCrossEntropyWithLogits 算子 TBE 实现中主要使用以下 API：
 ```python
 # TBE 实现的核心计算流程
 # Step 1: 计算 max 值
-data_max = reduce_max(input_features, axis=-1, keepdims=True)
-data_max_broadcast = broadcast(data_max, shape_broadcast)
+data_max = tbe.reduce_max(input_features, axis=-1, keepdims=True)
+data_max_broadcast = tbe.broadcast(data_max, shape_broadcast)
 
-# Step 2: 减去 max
-data_sub = input_features - data_max_broadcast
+# Step 2: 精度提升处理（float16 场景下若硬件支持则转为 float32 计算）
+has_improve_precision = False
+if dtype == "float16" and tbe_platform.api_check_support("te.lang.cce.vexp", "float32"):
+    input_labels = tbe.cast_to(input_labels, "float32")
+    input_features = tbe.cast_to(input_features, "float32")
+    data_max_broadcast = tbe.cast_to(data_max_broadcast, "float32")
+    has_improve_precision = True
 
-# Step 3: 计算 exp
-data_exp = exp(data_sub)
+# Step 3: 减去 max
+data_sub = tbe.vsub(input_features, data_max_broadcast)
 
-# Step 4: 计算 sum（softmax 分母）
-data_sum = reduce_sum(data_exp, axis=-1, keepdims=True)
-data_sum_broadcast = broadcast(data_sum, shape_broadcast)
+# Step 4: 计算 exp
+data_exp = tbe.vexp(data_sub)
 
-# Step 5: 计算 softmax
-softmax = data_exp / data_sum_broadcast
+# Step 5: 计算 sum（softmax 分母）
+data_sum = tbe.reduce_sum(data_exp, axis=-1, keepdims=True)
+data_sum_broadcast = tbe.broadcast(data_sum, shape_broadcast)
 
-# Step 6: 计算 log(sum) 和 log_softmax
-data_log_tmp = log(data_sum_broadcast)
-data_log = data_sub - data_log_tmp
+# Step 6: 计算 softmax
+data_div = tbe.vdiv(data_exp, data_sum_broadcast)
 
-# Step 7: 计算 cross entropy
-data_mul = data_log * input_labels
-loss = -sum(data_mul, axis=-1, keepdims=True)
+# Step 7: 计算 log(sum) 和 log_softmax
+data_log_tmp = tbe.vlog(data_sum_broadcast)
+data_log = tbe.vsub(data_sub, data_log_tmp)
 
-# Step 8: 计算 backprop
-backprop = softmax - input_labels
+# Step 8: 计算 cross entropy loss
+data_mul = tbe.vmul(data_log, input_labels)
+data_muls = tbe.vmuls(data_mul, -1)  # 等价于 -∑(y * log_softmax)
+loss = tbe.reduce_sum(data_muls, axis=-1, keepdims=True)
+
+# Step 9: 计算 backprop
+backprop = tbe.vsub(data_div, input_labels)
+
+# Step 10: 若启用了精度提升，将结果转回 float16
+if has_improve_precision:
+    loss = tbe.cast_to(loss, "float16")
+    backprop = tbe.cast_to(backprop, "float16")
 ```
 
 #### 1.3.4 算子语义约束
@@ -171,7 +185,7 @@ backprop = softmax - input_labels
 flowchart TD
     Start([开始]) --> Entry[softmax_cross_entropy_with_logits<br/>入口函数]
 
-    Entry --> InputCheck[输入检查与预处理]
+    Entry --> InputCheck[输入检查与预处理<br/>check_supported]
     InputCheck --> InputBroadcast{输入广播处理<br/>input_broadcast}
 
     InputBroadcast --> RankCheck{秩检查}
@@ -209,67 +223,64 @@ flowchart TD
     style HighPrecision fill:#FFD700
     style NormalPrecision fill:#E0E0E0
 ```
+
 #### 子图1: softmax_cross_entropy_with_logits_compute (float16/float32)
 
 ```mermaid
 flowchart TB
     subgraph INPUT1["输入"]
-        A1[input_features<br/>dtype: float16/float32]
-        A2[input_labels<br/>dtype: float16/float32]
+        A1[input_features]
+        A2[input_labels]
     end
 
     subgraph PRECISION["精度提升判断"]
         A1 --> B1{dtype==float16<br/>&<br/>vexp float32<br/>supported?}
         B1 -->|Yes| C3[has_improve_precision<br/>= True]
         B1 -->|No| C4[has_improve_precision<br/>= False]
-        C3 --> C1[cast input_labels to float32]
-        C3 --> C2[cast input_features to float32]
+        C3 --> C1["tbe.cast_to(float32)"]
         C1 --> D1
-        C2 --> D1
+        C4 --> D1
     end
 
     subgraph SOFTMAX["Softmax计算核心"]
-        D1[data_max<br/>= reduce_max<br/>axis=-1] 
-        D1 --> D2[data_max_broadcast<br/>= broadcast<br/>shape_broadcast]
+
+        D1["data_max<br/>tbe.reduce_max(input_features, axis=-1, keepdims=True)"] 
+        D1 --> D2[data_max_broadcast<br/>tbe.broadcast]
         
         D2 --> D3{data_max_broadcast<br/>needs float32?}
         D3 -->|Yes<br/>has_improve| D4[cast to float32]
         D3 -->|No| D5[keep original]
         
-        D4 --> E1[data_sub<br/>= vsub<br/>features - max]
+        D4 --> E1["计算x-max(x)<br/>data_sub = tbe.vsub(input_features, data_max_broadcast)"]
         D5 --> E1
         
-        E1 --> E2["data_exp<br/>= vexp<br/>exp(sub)"]
-        E2 --> E3[data_sum<br/>= reduce_sum<br/>axis=-1]
-        E3 --> E4[data_sum_broadcast<br/>= broadcast]
-        E4 --> E5[data_div<br/>= vdiv<br/>exp/sum]
+        E1 --> E2["data_exp = tbe.vexp(data_sub)"]
+        E2 --> E3["data_sum = tbe.reduce_sum(data_exp, axis=-1, keepdims=True)"]
+        E3 --> E4[data_sum_broadcast<br/>= tbe.broadcast]
+        E4 --> E5["data_div<br/> tbe.vdiv(data_exp, data_sum_broadcast)"]
     end
 
-    subgraph CROSS_ENTROPY["交叉熵计算"]
-        E5 --> F1["data_log_tmp<br/>= vlog<br/>log(sum)"]
-        F1 --> F2[data_log<br/>= vsub<br/>sub - log_tmp]
-        F2 --> F3[data_mul<br/>= vmul<br/>log * labels]
-        F3 --> F4[data_muls<br/>= vmuls<br/>mul * -1]
-        F4 --> F5[loss<br/>= reduce_sum<br/>axis=-1]
+    subgraph CROSS_ENTROPY["交叉熵损失计算"]
+        E5 --> F1["计算log(sum)<br/>data_log_tmp = tbe.vlog(data_sum_broadcast)"]
+        F1 --> F2["计算log(softmax)<br/>data_log = tbe.vsub(data_sub, data_log_tmp)"]
+        F2 --> F3["data_mul = tbe.vmul(data_log, input_labels)"]
+        F3 --> F4["计算 -∑(y * log_softmax)<br/>data_muls = tbe.vmuls(data_mul, Constant.SCALAR_MINUS_ONE)"]
+        F4 --> F5["计算 loss<br/>loss = tbe.reduce_sum(data_muls, axis=-1, keepdims=True)"]
     end
 
     subgraph BACKPROP["反向传播梯度"]
-        E5 --> G1[data_div]
-        A2 --> G2[input_labels1]
-        G1 --> G3[backprop<br/>= vsub<br/>softmax - labels]
+        E5 --> G3["backprop = tbe.vsub(data_div, input_labels1)"]
+        A2 --> G3
     end
 
     subgraph OUTPUT1["输出处理"]
         F5 --> H1{has_improve<br/>precision?}
         H1 -->|Yes| H2[cast loss to float16]
-        H1 -->|No| H3[keep loss]
-        G3 --> H4{has_improve<br/>precision?}
-        H4 -->|Yes| H5[cast backprop to float16]
-        H4 -->|No| H6[keep backprop]
+        H1 -->|No| H3[保持精度]
+        G3 --> H1{has_improve<br/>precision?}
+        
         H2 --> I1[return<br/>loss, backprop]
         H3 --> I1
-        H5 --> I1
-        H6 --> I1
     end
 ```
 
@@ -280,38 +291,39 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph INPUT2["输入"]
-        B1[input_features<br/>dtype: bfloat16<br/>4D NCHW]
-        B2[input_labels<br/>dtype: bfloat16<br/>4D NCHW]
+        B1[input_features<br/>dtype: bfloat16<br/>shape: 4D NCHW]
+        B2[input_labels<br/>dtype: bfloat16<br/>shape: 4D NCHW]
     end
 
     subgraph BROADCAST2["广播处理"]
-        B1 --> BC1{shape<br/>==?}
-        B2 --> BC1{shape<br/>==?}
-        BC1 -->|不相等| BC3[broadcast to<br/>common shape]
-        BC1 -->|相等| BC4[shape_broadcast<br/>= shape_features]
+        B1 --> BC1{shape_features == shape_labels ?}
+        B2 --> BC1
+        BC1 -->|不相等| BC3["input_features/input_labels = tbe.broadcast(..., shape_broadcast)"]
+        BC1 -->|相等| BC4[shape_broadcast = shape_features]
     end
 
-    subgraph REDUCE_AXIS1["沿axis=1归约"]
-        BC4 --> R1[data_max<br/>= reduce_max<br/>axis=1<br/>keepdims=True]
+    subgraph REDUCE_AXIS1["softmax计算"]
+        BC4 --> R1["data_max = tbe.reduce_max(input_features, axis=1, keepdims=True)"]
         BC3 --> R1
-        R1 --> R2[data_max_broadcast<br/>= broadcast<br/>shape_broadcast]
+        R1 --> R2["data_max_broadcast = tbe.broadcast(data_max, shape_broadcast)"]
+
+        R2 --> E1["计算x-max(x)<br/>data_sub = tbe.vsub(input_features, data_max_broadcast)"]
+        E1 --> E2["data_exp = tbe.vexp(data_sub)"]
+        E2 --> E3["data_sum = tbe.reduce_sum(data_exp, axis=1, keepdims=True)"]
+        E3 --> E4["data_sum_broadcast = tbe.broadcast(data_sum, shape_broadcast)"]
+        E4 --> E5["softmax = tbe.vdiv(data_exp, data_sum_broadcast)"]
     end
 
-    subgraph ELEMENTWISE["元素级运算"]
-        R2 --> E1[data_sub<br/>= vsub<br/>features - max]
-        E1 --> E2["data_exp<br/>= vexp<br/>exp(sub)"]
-        E2 --> E3[data_sum<br/>= reduce_sum<br/>axis=1<br/>keepdims=True]
-        E3 --> E4[data_sum_broadcast<br/>= broadcast]
-        E4 --> E5[data_div<br/>= vdiv<br/>exp/sum<br/>= softmax]
-        E5 --> E6["data_log_tmp<br/>= vlog<br/>log(sum)"]
-        E6 --> E7[data_log<br/>= vsub<br/>sub - log_tmp]
-        E7 --> E8[data_mul<br/>= vmul<br/>log_softmax * labels]
-        E8 --> E9[data_muls<br/>= vmuls<br/>mul * -1]
+    subgraph ELEMENTWISE["计算 -∑(y * log_softmax)"]
+        E5 --> E6["data_log_tmp = tbe.vlog(data_sum_broadcast)"]
+        E6 --> E7["data_log = tbe.vsub(data_sub, data_log_tmp)"]
+        E7 --> E8["data_mul = tbe.vmul(data_log, input_labels)"]
+        E8 --> E9["data_muls = tbe.vmuls(data_mul, -1)"]
     end
 
     subgraph FINAL["最终输出"]
-        E9 --> L1[loss<br/>= reduce_sum<br/>axis=1<br/>keepdims=True]
-        E5 --> BP1[backprop<br/>= vsub<br/>softmax - labels]
+        E9 --> L1["交叉熵损失<br/>loss = tbe.reduce_sum(data_muls, axis=1, keepdims=True)"]
+        E5 --> BP1["反向传播梯度<br/>backprop = tbe.vsub(softmax, input_labels)"]
         L1 --> OUT1[return<br/>loss, backprop]
         BP1 --> OUT1
     end
@@ -336,25 +348,6 @@ flowchart TB
 - 自动广播至兼容的 shape 进行计算
 - 支持 1D 与 2D、2D 与 2D 组合
 
-#### 1.4.3 各阶段核心逻辑
-
-**Shape 处理阶段**：负责处理输入 shape 的广播逻辑，将不同维度的输入广播至兼容的 shape，为后续计算做好准备。
-
-**CopyIn 阶段**：负责将全局内存 GM 中的输入张量（input_features、input_labels），按当前 Tile 的分块偏移，搬运到片上 UB 内存中，并压入流水队列，为 Compute 阶段提供数据。
-
-**Compute 阶段**：从输入队列取出数据，在 UB 内存中完成 softmax 和 cross entropy 的核心计算，包括：
-1. 沿通道维计算 max 值
-2. 减去 max 值（数值稳定性）
-3. 计算 exp
-4. 沿通道维计算 sum
-5. 计算 softmax
-6. 计算 log_softmax
-7. 计算 loss
-8. 计算 backprop
-
-完成后将结果压入输出队列，释放输入内存。
-
-**CopyOut 阶段**：从输出队列取出计算结果（loss 和 backprop），将数据从 UB 内存搬运回 GM 全局内存，释放输出内存，完成当前 Tile 的处理。
 
 ---
 
@@ -679,7 +672,7 @@ flowchart TD
 
 **上游开源仓地址**：https://gitcode.com/cann/ops-nn
 
-**个人开发仓地址（fork 自上游开源仓）**：https://gitcode.com/bitwize/ops-nn/experimental/activation/softmax_cross_entropy_with_logits
+**个人开发仓地址（fork 自上游开源仓）**：https://gitcode.com/bitwize/ops-nn/tree/feature/experimental/activation/softmax_cross_entropy_with_logits
 
 ---
 
@@ -692,4 +685,3 @@ flowchart TD
 - 全场景测试用例文档
 - 测试自验证报告（含测试执行日志、精度/性能验证截图）
 - 算子 README 使用文档
-
