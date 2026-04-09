@@ -86,10 +86,14 @@ private:
     int64_t blockIdx_ = 0;
     int64_t mGroupSizeInOneN_ = 0;
     int64_t roundMode_ = 0;
-    int64_t blockCountPerPage_ = 0;
+    int64_t blockCountPerBatch_ = 0;
+    int64_t nAlignBlockCount_ = 0;
+    int64_t mAlignBlockCount_ = 0;
+    int64_t postAxisSize_ = 0;
+    int64_t quantAxisSize_ = 0;
     uint32_t INV_DTYPE_MAX = 0;
     uint16_t DTYPE_Y_MAX_EXP = 0;
-    uint16_t SUB_NUM_FOR_SCALE = 0;
+    uint16_t subNumForScale_ = 0;
     uint16_t blockSize_ = 0;
     float dstTypeMax_ = 0;
     float invDstTypeMax_ = 0;
@@ -133,30 +137,22 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::InitParams()
     blockSize_ = static_cast<uint16_t>(tilingData_->blockSize);
 
     // 一次vf计算的行长度，如果是tail后续处理
-    ubRowLen_ = 128;
-    ubRowLenTail_ = tilingData_->postAxisSize % ubRowLen_ == 0 ? ubRowLen_ : tilingData_->postAxisSize % ubRowLen_;
+    ubRowLen_ = tilingData_->ubRowLen;
+    ubRowLenTail_ = tilingData_->ubRowLenTail;
 
     // 一次UB计算的行数，如果是tail后续处理
-    ubRowCount_ = tilingData_->groupPerUb * DIGIT_TWO * tilingData_->blockSize;
-    ubRowCountTail_ =
-        tilingData_->quantAxisSize % ubRowCount_ == 0 ? ubRowCount_ : tilingData_->quantAxisSize % ubRowCount_;
-    blockCountPerPage_ = tilingData_->nAlignBlockCount * Ops::Base::CeilDiv(tilingData_->quantAxisSize, ubRowCount_);
-    mGroupSizeInOneN_ = Ops::Base::CeilDiv(tilingData_->quantAxisSize, DIGIT_TWO * tilingData_->blockSize) *
-                        DIGIT_TWO; // 每页的scale行数
-
+    ubRowCount_ = tilingData_->ubRowCount;
+    ubRowCountTail_ = tilingData_->ubRowCountTail;
+    blockCountPerBatch_ = tilingData_->blockCountPerBatch;
+    mGroupSizeInOneN_ = tilingData_->scaleRowCountPerBatch; // 每页的scale行数
+    nAlignBlockCount_ = tilingData_->nAlignBlockCount;
+    mAlignBlockCount_ = tilingData_->mAlignBlockCount;
+    postAxisSize_ = tilingData_->postAxisSize;
+    quantAxisSize_ = tilingData_->quantAxisSize;
+    calcMode_ = tilingData_->calcMode;
     scaleAlg_ = tilingData_->scaleAlg;
     dstTypeMax_ = tilingData_->dstTypeMax;
     invDstTypeMax_ = tilingData_->invDstTypeMax;
-
-    if (scaleAlg_ == ModeZero || IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
-        calcMode_ = ModeZero;
-    } else if (scaleAlg_ == ModeOne) {
-        calcMode_ = ModeOne;
-    } else if (scaleAlg_ == ModeTwo && dstTypeMax_ != DIGIT_SIX_FLOAT && dstTypeMax_ != DIGIT_SEVEN_FLOAT && dstTypeMax_ != DIGIT_ZERO_FLOAT) {
-        calcMode_ = ModeTwo;
-    } else {
-        calcMode_ = ModeThree;
-    }
 
     if constexpr (IsSame<DTYPE_Y, fp8_e4m3fn_t>::value) {
         DTYPE_Y_MAX_EXP = FP8_E4M3_MAX_EXP;
@@ -169,13 +165,9 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::InitParams()
     }
 
     if (calcMode_ == ModeThree) {
-        if (dstTypeMax_ == DIGIT_SIX_FLOAT || dstTypeMax_ == DIGIT_ZERO_FLOAT) {
-            SUB_NUM_FOR_SCALE = 0x00c1;
-        } else {
-            SUB_NUM_FOR_SCALE = 0x00e1;
-        }
+        subNumForScale_ = static_cast<uint16_t>(tilingData_->subNumForScale);
     } else {
-        SUB_NUM_FOR_SCALE = DTYPE_Y_MAX_EXP;
+        subNumForScale_ = DTYPE_Y_MAX_EXP;
     }
 
     roundMode_ = tilingData_->roundMode;
@@ -184,29 +176,25 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::InitParams()
 template <typename xDtype, typename yDtype>
 __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::InitCalcParams(int64_t index)
 {
-    calcRow_ = ((blockOffset_ + index) % tilingData_->nAlignBlockCount == tilingData_->nAlignBlockCount - 1) ?
-                   ubRowLenTail_ :
-                   ubRowLen_; // 本次ub计算的列数
-    calcCol_ = ((blockOffset_ + index) / tilingData_->nAlignBlockCount % tilingData_->mAlignBlockCount) ==
-                       (tilingData_->mAlignBlockCount - 1) ?
+    calcRow_ = ((blockOffset_ + index) % nAlignBlockCount_ == nAlignBlockCount_ - 1) ? ubRowLenTail_ :
+                                                                                       ubRowLen_; // 本次ub计算的列数
+    calcCol_ = ((blockOffset_ + index) / nAlignBlockCount_ % mAlignBlockCount_) == (mAlignBlockCount_ - 1) ?
                    ubRowCountTail_ :
                    ubRowCount_; // 本次ub计算的行数
 
-    ubOffset_ = (blockOffset_ + index) / blockCountPerPage_ * tilingData_->quantAxisSize * tilingData_->postAxisSize +
-                (blockOffset_ + index) % blockCountPerPage_ / tilingData_->nAlignBlockCount * ubRowCount_ *
-                    tilingData_->postAxisSize +
-                (blockOffset_ + index) % blockCountPerPage_ % tilingData_->nAlignBlockCount * ubRowLen_;
-    scaleOffset_ = (blockOffset_ + index) / blockCountPerPage_ * mGroupSizeInOneN_ * tilingData_->postAxisSize +
-                   (blockOffset_ + index) % blockCountPerPage_ / tilingData_->nAlignBlockCount *
-                       tilingData_->groupPerUb * DIGIT_TWO * tilingData_->postAxisSize +
-                   (blockOffset_ + index) % blockCountPerPage_ % tilingData_->nAlignBlockCount * ubRowLen_ * DIGIT_TWO;
+    ubOffset_ = (blockOffset_ + index) / blockCountPerBatch_ * quantAxisSize_ * postAxisSize_ +
+                (blockOffset_ + index) % blockCountPerBatch_ / nAlignBlockCount_ * ubRowCount_ * postAxisSize_ +
+                (blockOffset_ + index) % blockCountPerBatch_ % nAlignBlockCount_ * ubRowLen_;
+    scaleOffset_ = (blockOffset_ + index) / blockCountPerBatch_ * mGroupSizeInOneN_ * postAxisSize_ +
+                   (blockOffset_ + index) % blockCountPerBatch_ / nAlignBlockCount_ * tilingData_->groupPerUb *
+                       DIGIT_TWO * postAxisSize_ +
+                   (blockOffset_ + index) % blockCountPerBatch_ % nAlignBlockCount_ * ubRowLen_ * DIGIT_TWO;
 
     calcBlockLoop_ = (calcCol_ + tilingData_->blockSize - 1) / tilingData_->blockSize;
     calcBlockTail_ = calcCol_ % tilingData_->blockSize;
 
     scaleNeedsPad_ = tilingData_->quantAxisIsOdd &&
-                     ((blockOffset_ + index) / tilingData_->nAlignBlockCount % tilingData_->mAlignBlockCount) ==
-                         (tilingData_->mAlignBlockCount - 1);
+                     ((blockOffset_ + index) / nAlignBlockCount_ % mAlignBlockCount_) == (mAlignBlockCount_ - 1);
 
     // Align for fp16, fp8, fp4
     dataLen16Align_ = (calcRow_ + 15) / 16 * 16;
@@ -239,7 +227,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::CopyIn(int64_t offs
     int64_t rightPadding = (dataLen * sizeof(xDtype) + 31) / 32 * 32 / sizeof(xDtype) - dataLen;
     DataCopyExtParams copyInParams = {
         static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(xDtype)),
-        static_cast<uint32_t>((tilingData_->postAxisSize - dataLen) * sizeof(xDtype)), static_cast<uint32_t>(0),
+        static_cast<uint32_t>((postAxisSize_ - dataLen) * sizeof(xDtype)), static_cast<uint32_t>(0),
         static_cast<uint32_t>(0)};
     DataCopyPadExtParams<xDtype> padParams{true, 0, static_cast<uint8_t>(rightPadding), 0};
 
@@ -343,13 +331,13 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::CopyOut(
         outBurst = blockCount;
         outBlockLen = dataLen / DIGIT_TWO * sizeof(uint8_t);
         srcStride = 0;
-        dstStride = (tilingData_->postAxisSize - dataLen) / DIGIT_TWO * sizeof(uint8_t);
+        dstStride = (postAxisSize_ - dataLen) / DIGIT_TWO * sizeof(uint8_t);
         YOffset = yOffset / DIGIT_TWO;
     } else {
         outBurst = blockCount;
         outBlockLen = dataLen * sizeof(uint8_t);
         srcStride = 0;
-        dstStride = (tilingData_->postAxisSize - dataLen) * sizeof(uint8_t);
+        dstStride = (postAxisSize_ - dataLen) * sizeof(uint8_t);
         YOffset = yOffset;
     }
     DataCopyExtParams yCopyOutParams = {
@@ -360,8 +348,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::CopyOut(
         static_cast<uint16_t>(
             (blockCount + DIGIT_TWO * tilingData_->blockSize - 1) / (DIGIT_TWO * tilingData_->blockSize)),
         static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
-        static_cast<uint32_t>(DIGIT_TWO * (tilingData_->postAxisSize - dataLen) * sizeof(uint8_t)),
-        static_cast<uint32_t>(0)};
+        static_cast<uint32_t>(DIGIT_TWO * (postAxisSize_ - dataLen) * sizeof(uint8_t)), static_cast<uint32_t>(0)};
 
     LocalTensor<uint8_t> yLocal = outQueue.template DeQue<uint8_t>();
     DataCopyPad(yGm_[YOffset], yLocal, yCopyOutParams);
@@ -575,7 +562,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::ComputeScaleOcp(
             AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
 
         AscendC::MicroAPI::Duplicate(maxEleRegTensor, MAX_EXP_FOR_BF16);
-        AscendC::MicroAPI::Duplicate(subNumForScale, SUB_NUM_FOR_SCALE);
+        AscendC::MicroAPI::Duplicate(subNumForScale, subNumForScale_);
         AscendC::MicroAPI::Duplicate(absForX, ABS_FOR_UINT16);
         AscendC::MicroAPI::Duplicate(maxEleRegTensorFP16, HALF_INF);
         AscendC::MicroAPI::Duplicate(dtypeYMaxExp, DTYPE_Y_MAX_EXP);

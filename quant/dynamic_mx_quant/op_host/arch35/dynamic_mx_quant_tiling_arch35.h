@@ -77,8 +77,16 @@ struct DynamicMxQuantTilingParam {
     int64_t totalBlockNum{0};
     int64_t blockNumPerTask{0};
     int64_t totalTaskNum{0};
-    int64_t rowPerHeadCore{0};
-    int64_t rowPerTailCore{0};
+    int64_t loopNumPerHeadCore{0};
+    int64_t loopNumPerTailCore{0};
+    int64_t calcMode{0};
+    int64_t ubRowLen{0};
+    int64_t ubRowLenTail{0};
+    int64_t ubRowCount{0};
+    int64_t ubRowCountTail{0};
+    uint32_t subNumForScale{0};
+    int64_t blockCountPerBatch{0};
+    int64_t scaleRowCountPerBatch{0};
     bool needPadPostAxis{false};
     bool isOptimize{false};
     // tail axis tiling data
@@ -124,6 +132,7 @@ private:
     //        IsCapable->DoOpTiling->DoLibApiTiling->
     //        GetWorkspaceSize->PostTiling->GetTilingKey
     ge::graphStatus SetTilingParam();
+    void SetCalcMode();
     void SetTilingData();
     void SetTilingKey();
     void PrintTilingData();
