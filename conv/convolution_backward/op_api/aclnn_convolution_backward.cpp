@@ -862,7 +862,6 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
               op::ToString(outputTensor.gradBias->GetDataType()).GetString()),
             return ACLNN_ERR_INNER_NULLPTR);
     }
-    CHECK_RET(BiasPreProcess(inputTensor, "bias", params, promoteDtype, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
     auto gradContiguous = l0op::Contiguous(inputTensor.gradOutput, executor);
     op::Format gradOutputFormat = inputTensor.gradOutput->GetStorageFormat();
@@ -902,7 +901,6 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     OP_CHECK(gradBiasResult != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with gradOutput failed."),
             return ACLNN_ERR_INNER_NULLPTR);
-    BiasReDtypeProcess(gradBiasResult, "gradBias", params, promoteDtype, executor);
     OP_LOGD("gradBiasResult: %s", gradBiasResult->ToString().GetString());
     CHECK_RET(
         OutputPostProcess(outputTensor.gradBias, gradBiasResult, "gradBias", params.groups, executor) == ACLNN_SUCCESS,
