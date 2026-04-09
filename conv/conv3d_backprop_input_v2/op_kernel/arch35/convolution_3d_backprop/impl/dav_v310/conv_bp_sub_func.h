@@ -32,7 +32,7 @@ template <class Intf>
 static __aicore__ inline void InitMmadParams(Intf *self)
 {
     self->ctx.mmad_.m = self->ctx.baseUseM_;
-    if (unlikely(self->ctx.curMIdx_ == self->ctx.mIter_ - 1)) {
+    if (self->ctx.curMIdx_ == self->ctx.mIter_ - 1) {
         // 4用来替换除法运算
         self->ctx.mmad_.m = ((self->ctx.baseUseM_ + BLOCK_CUBE - 1) >> 4) << 4;
     }
