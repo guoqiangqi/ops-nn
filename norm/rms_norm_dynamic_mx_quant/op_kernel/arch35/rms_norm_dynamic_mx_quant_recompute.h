@@ -778,7 +778,7 @@ private:
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> padScaleLocal = scaleOutLocal;
-        if (tilingData_->needPadScale) {
+        if (tilingData_->needPadScale && isLastN) {
             padScaleLocal = scaleOutTmpBuffer_.Get<uint16_t>();
         }
 
@@ -839,7 +839,7 @@ private:
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> padScaleLocal = scaleOutLocal;
-        if (tilingData_->needPadScale) {
+        if (tilingData_->needPadScale && isLastN) {
             padScaleLocal = scaleOutTmpBuffer_.Get<uint16_t>();
         }
 
