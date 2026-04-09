@@ -4924,8 +4924,6 @@ public:
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "convTranspose3d raise an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
-        // bias 已在 Conv3DTransposeV2 kernel 中通过 BT(C2) buffer 融合，置 nullptr 避免 ProcessBias 重复 Add
-        bias = nullptr;
         return ACLNN_SUCCESS;
     };
 
@@ -4934,20 +4932,6 @@ public:
         if (!IsSupportND()) {
             // output format transdata
             convOut = l0op::TransData(convOut, dstFormat, groups, executor);
-            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
-
-        if (bias) {
-            op::Shape biasShape = bias->GetViewShape();
-            int64_t biasLength = biasShape.GetDim(0);
-            if (dstFormat == op::Format::FORMAT_NDHWC) {
-                bias = l0op::Reshape(bias, {1, 1, 1, 1, biasLength}, executor);
-            } else {
-                bias = l0op::Reshape(bias, {1, biasLength, 1, 1, 1}, executor);
-            }
-            CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-            convOut = l0op::Add(convOut, bias, executor);
             CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
