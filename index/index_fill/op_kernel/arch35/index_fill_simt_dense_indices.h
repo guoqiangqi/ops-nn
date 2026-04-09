@@ -34,7 +34,7 @@ public:
 
 private:
     static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ INDEX_TYPE* indices, __gm__ int8_t* mask, COM_T indicesNum, uint64_t n);
-    static __simt_vf__ __aicore__ inline void IndexFillDenseIndicesSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q);
+    static __simt_vf__ __aicore__ inline void IndexFillDenseIndicesSimtCompute(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q);
 
     __aicore__ inline void BuildIndicesMask();
     __aicore__ inline void InitMask(uint64_t length);
