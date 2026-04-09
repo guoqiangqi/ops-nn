@@ -15,7 +15,7 @@
  */
 
 /*!
- * \file data_copy_safe.h
+ * \file kernel_safe_data_copy.h
  * \brief
  */
 #ifndef MATMUL_KERNEL_DATA_COPY_SAFE_H_
@@ -34,7 +34,7 @@ __aicore__ inline constexpr bool IsDataCopyPadSupport()
 }
 
 template<bool forAtomicAdd = false, typename T>
-__aicore__ inline void SafeDataCopy(const AscendC::GlobalTensor<T>& dstGlobal, const AscendC::LocalTensor<T>& srcLocal,
+__aicore__ inline void SafeDataCopy(AscendC::GlobalTensor<T>& dstGlobal, AscendC::LocalTensor<T>& srcLocal,
                                     const int64_t& calCount, bool recoverUbTailFormat = false) {
     constexpr int typeSize = sizeof(T);                                      // 元素字节数
     constexpr int numElemsPerBlock = AscendC::ONE_BLK_SIZE / typeSize;       // 32byte元素数
