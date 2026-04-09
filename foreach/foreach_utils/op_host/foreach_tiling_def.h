@@ -127,6 +127,9 @@ REGISTER_TILING_DATA_CLASS(ForeachSqrt_10004, ForeachSoloTilingDataRegbase)
 REGISTER_TILING_DATA_CLASS(ForeachSubScalar, ForeachCommonTilingData)
 REGISTER_TILING_DATA_CLASS(ForeachSubScalarList, ForeachCommonTilingData)
 REGISTER_TILING_DATA_CLASS(ForeachDivScalar, ForeachCommonTilingData)
+REGISTER_TILING_DATA_CLASS(ForeachDivScalar_10001, ForeachSoloTilingDataRegbase)
+REGISTER_TILING_DATA_CLASS(ForeachDivScalar_10002, ForeachSoloTilingDataRegbase)
+REGISTER_TILING_DATA_CLASS(ForeachDivScalar_10004, ForeachSoloTilingDataRegbase)
 
 #define MEMBASE_TILING(OP_TYPE, OP_CODE, INPUT_TYPE)                                              \
     class OP_TYPE##MembaseTiling : public ForeachBaseClass                                        \

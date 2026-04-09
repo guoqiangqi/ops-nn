@@ -1706,6 +1706,7 @@ MEMBASE_TILING(ForeachAddScalar, ZERO_OP_CODE, ForeachInputType::TYPE_SCALAR);
 MEMBASE_TILING(ForeachMulScalar, FOREACH_MUL_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALAR);
 MEMBASE_TILING(ForeachAddcmulScalar, FOREACH_POINTWISE_OP_CODE, ForeachInputType::TYPE_SCALAR);
 MEMBASE_TILING(ForeachLerpScalar, FOREACH_LERP_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALAR);
+MEMBASE_TILING(ForeachDivScalar, FOREACH_DIV_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALAR);
 MEMBASE_TILING(ForeachDivScalarList, FOREACH_DIV_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR);
 MEMBASE_TILING(ForeachMulScalarList, FOREACH_MUL_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR);
 MEMBASE_TILING(ForeachSqrt, ZERO_OP_CODE, ForeachInputType::TYPE_TENSORS);
@@ -1713,6 +1714,7 @@ REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalar, ForeachAddScalarMembaseTiling, 10
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalar, ForeachMulScalarMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddcmulScalar, ForeachAddcmulScalarMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachLerpScalar, ForeachLerpScalarMembaseTiling, 10000);
+REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalar, ForeachDivScalarMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalarList, ForeachDivScalarListMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalarList, ForeachMulScalarListMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachSqrt, ForeachSqrtMembaseTiling, 10000);
