@@ -24,10 +24,6 @@ namespace IndexFill {
 using namespace AscendC;
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillDenseIndicesSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q,
-     COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q);
-
-template <typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimtDenseIndicesImpl {
 public:
     __aicore__ inline IndexFillSimtDenseIndicesImpl(const IndexFillSimtTilingData* __restrict tilingData, TPipe *pipe): pipe_(pipe), tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
@@ -38,6 +34,8 @@ public:
 
 private:
     static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ INDEX_TYPE* indices, __gm__ int8_t* mask, COM_T indicesNum, uint64_t n);
+    static __simt_vf__ __aicore__ inline void IndexFillDenseIndicesSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q);
+
     __aicore__ inline void BuildIndicesMask();
     __aicore__ inline void InitMask(uint64_t length);
     __aicore__ inline void CopyTensor();
@@ -236,7 +234,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillDenseIndicesSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q,
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::IndexFillDenseIndicesSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q,
     COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q)
 {
     COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
