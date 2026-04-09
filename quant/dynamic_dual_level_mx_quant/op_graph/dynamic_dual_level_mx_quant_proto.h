@@ -35,6 +35,13 @@ namespace ge {
 * Defaults and only supports 512.
 * @li level1_block_size: An optional int, specifying the block size of mx quantization.
 * Defaults and only supports 32.
+* @li dst_type: An optional int. Declare the output y dtype. 
+* Support DT_FLOAT4_E2M1, DT_FLOAT4_E1M2. Defaults to DT_FLOAT4_E2M1.
+* @li scale_alg: An optional int. The algorithm for the scale in mx quantization. Default to 0.
+* Support MxFP4(OCP Microscaling Formats (Mx) Specification, count 0) or MxFP4(Dynamic Dtype Range , count 2).
+* @li dst_type_max: Takes effect when scale_alg = 2, An optional Float. Max_dtype takes the maximum value of the 
+quant_data_type, or the provided value. Defaults to 0.
+* support FP4_E2M1 mode with a valid range of [6.0, 12.0] or FP4_E1M2 mode with a valid range of [1.75, 3.5). 
 
 * @par Outputs:
 * @li y: Quantized output tensor. It has the same shape and rank as input x.
@@ -57,6 +64,9 @@ REG_OP(DynamicDualLevelMxQuant)
     .ATTR(round_mode, String, "rint")
     .ATTR(level0_block_size, Int, 512)
     .ATTR(level1_block_size, Int, 32)
+    .ATTR(dst_type, Int, 40)
+    .ATTR(scale_alg, Int, 0)
+    .ATTR(dst_type_max, Float, 0.0)
     .OP_END_FACTORY_REG(DynamicDualLevelMxQuant)
 } // namespace ge
 

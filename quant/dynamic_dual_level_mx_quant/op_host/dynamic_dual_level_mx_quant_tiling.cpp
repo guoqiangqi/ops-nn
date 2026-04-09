@@ -28,12 +28,19 @@ namespace optiling {
 constexpr int64_t INDEX_ATTR_ROUND_MODE = 0;
 constexpr int64_t INDEX_ATTR_LEVEL0_BLOCK_SIZE = 1;
 constexpr int64_t INDEX_ATTR_LEVEL1_BLOCK_SIZE = 2;
+constexpr int64_t INDEX_ATTR_DST_TYPE = 3;
+constexpr int64_t INDEX_ATTR_SCALE_ALG = 4;
+constexpr int64_t INDEX_ATTR_DST_TYPE_MAX = 5;
 constexpr int64_t N_BUFFER = 2;
+constexpr float DIGIT_ZERO_FLOAT = 0.0;
+constexpr int64_t DIGIT_ZERO = 0;
 constexpr int64_t DIGIT_ONE = 1;
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t DIGIT_32 = 32;
 constexpr int64_t DIGIT_64 = 64;
 constexpr int64_t DIGIT_128 = 128;
+constexpr int64_t DST_TYPE_FP4E2M1 = 40;
+constexpr int64_t DST_TYPE_FP4E1M2 = 41;
 constexpr int64_t BLOCK_SIZE = 512;
 constexpr int64_t DEFAULT_LEVEL0_BLOCK_SIZE = 512;
 constexpr int64_t DEFAULT_LEVEL1_BLOCK_SIZE = 32;
@@ -95,6 +102,50 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetAttr()
             context_->GetNodeName(), "The level1BlockSize[%ld] should be 32, please check.",
             tilingParams.level1BlockSize),
         return ge::GRAPH_FAILED);
+    // check dst_type
+    auto* attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_TYPE);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrDstType);
+    tilingParams.dstType = static_cast<int64_t>(*attrDstType);
+    OP_CHECK_IF(
+        tilingParams.dstType != DST_TYPE_FP4E2M1 && tilingParams.dstType != DST_TYPE_FP4E1M2,
+        OP_LOGE(
+            context_->GetNodeName(), "The dst_type:[%ld] should be 40(FLOAT4_E2M1) or 41(FLOAT4_E1M2), please check.",
+            tilingParams.dstType),
+        return ge::GRAPH_FAILED);
+    // check scale_alg
+    auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrScaleAlg);
+    tilingParams.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
+    OP_CHECK_IF(
+        tilingParams.scaleAlg != DIGIT_ZERO && tilingParams.scaleAlg != DIGIT_TWO,
+        OP_LOGE(
+            context_->GetNodeName(), "The scale_alg:[%ld] should be 0 or 2, please check.",
+            tilingParams.scaleAlg),
+        return ge::GRAPH_FAILED);
+    // check dst_type_max
+    auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_TYPE_MAX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrDstTypeMax);
+    tilingParams.dstTypeMax = static_cast<float>(*attrDstTypeMax);
+    OP_CHECK_IF((tilingParam.dstTypeMax != 0.0 && tilingParam.scaleAlg != DIGIT_TWO),
+        OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported when scale_alg is 2", tilingParam.dstTypeMax),
+        return ge::GRAPH_FAILED);
+    if (tilingParams.dstType == DST_TYPE_FP4E2M1) {
+        float fP4E2M1_MAX = 6.0;
+        float fp4E2M1UpperLimit = 12.0;
+        OP_CHECK_IF((tilingParam.dstTypeMax != DIGIT_ZERO_FLOAT && tilingParam.dstTypeMax < fP4E2M1_MAX || tilingParam.dstTypeMax > fp4E2M1UpperLimit),
+            OP_LOGE(context, "The dst_type_max[%f] should be one of [6,12] or equal 0 when dst_typs is 40(FLOAT4_E2M1), please check.", tilingParam.dstTypeMax),
+            return ge::GRAPH_FAILED);
+        tilingParams.dstTypeMax = tilingParams.dstTypeMax == 0 ? fP4E2M1_MAX : tilingParams.dstTypeMax;
+        tilingParams.invDstTypeMax = 1.0 / tilingParams.dstTypeMax;
+    } else {
+        float fP4E1M2_MAX = 1.75;
+        float fp4E1M2UpperLimit = 3.5;
+        OP_CHECK_IF((tilingParam.dstTypeMax != DIGIT_ZERO_FLOAT && tilingParam.dstTypeMax < fP4E1M2_MAX || tilingParam.dstTypeMax >= fp4E1M2UpperLimit),
+            OP_LOGE(context, "The dst_type_max[%f] should be one of [1.75,3.5) or equal 0 when dst_typs is 41(FLOAT4_E1M2), please check.", tilingParam.dstTypeMax),
+            return ge::GRAPH_FAILED);
+        tilingParams.dstTypeMax = tilingParams.dstTypeMax == 0 ? fP4E1M2_MAX : tilingParams.dstTypeMax;
+        tilingParams.invDstTypeMax = 1.0 / tilingParams.dstTypeMax;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -532,6 +583,10 @@ void DynamicDualLevelMxQuantTiling::SetTilingData()
     tilingData.set_tailAlignNum(tilingParams.tailAlignNum);
     tilingData.set_copyMethod(tilingParams.copyMethod);
     tilingData.set_needSmoothScale(tilingParams.needSmoothScale);
+    tilingData.set_dstType(tilingParam.dstType);
+    tilingData.set_scaleAlg(tilingParam.scaleAlg);
+    tilingData.set_dstTypeMax(tilingParam.dstTypeMax);
+    tilingData.set_invDstTypeMax(tilingParam.invDstTypeMax);
 }
 
 void DynamicDualLevelMxQuantTiling::PrintTilingData()
@@ -544,7 +599,8 @@ void DynamicDualLevelMxQuantTiling::PrintTilingData()
         "colTileNum: %ld, normalTileRowBlockNum: %ld, normalTileColBlockNum: %ld, "
         "tailTileRowBlockNum: %ld, tailTileColBlockNum: %ld, normalTileRowSize: %ld, "
         "tailTileRowSize: %ld, normalTileRowLoopNum: %ld, normalTileColLoopNum: %ld, tailTileRowLoopNum: %ld, "
-        "tailTileColLoopNum: %ld, ubFactor: %ld, tailAlignNum: %ld, copyMethod: %ld, needSmoothScale: %ld",
+        "tailTileColLoopNum: %ld, ubFactor: %ld, tailAlignNum: %ld, copyMethod: %ld, needSmoothScale: %ld, "
+        "dstType: %ld, scaleAlg: %ld, dstTypeMax: %f, invDstTypeMax: %f",
         tilingData.get_tilingKey(), tilingData.get_totalCoreNum(), tilingData.get_usedCoreNum(),
         tilingData.get_roundMode(), tilingData.get_level0BlockSize(), tilingData.get_level1BlockSize(),
         tilingData.get_rowSize(), tilingData.get_colSize(), tilingData.get_blockSizeRow(),
@@ -554,7 +610,8 @@ void DynamicDualLevelMxQuantTiling::PrintTilingData()
         tilingData.get_tailTileColBlockNum(), tilingData.get_normalTileRowSize(), tilingData.get_tailTileRowSize(),
         tilingData.get_normalTileRowLoopNum(), tilingData.get_normalTileColLoopNum(),
         tilingData.get_tailTileRowLoopNum(), tilingData.get_tailTileColLoopNum(), tilingData.get_ubFactor(),
-        tilingData.get_tailAlignNum(), tilingData.get_copyMethod(), tilingData.get_needSmoothScale());
+        tilingData.get_tailAlignNum(), tilingData.get_copyMethod(), tilingData.get_needSmoothScale(),
+        tilingData.get_dstType(), tilingData.get_scaleAlg(), tilingData.get_dstTypeMax(), tilingData.get_invDstTypeMax());
 }
 
 static ge::graphStatus TilingForDynamicDualLevelMxQuant(gert::TilingContext* context)

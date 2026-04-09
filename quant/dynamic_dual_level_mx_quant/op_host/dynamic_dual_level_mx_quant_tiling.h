@@ -51,6 +51,10 @@ TILING_DATA_FIELD_DEF(int64_t, ubFactor);              // ub内最多处理多�
 TILING_DATA_FIELD_DEF(int64_t, tailAlignNum);          // 尾核尾块补齐个数 0-整除，1-128，2-256，3-384，4-512
 TILING_DATA_FIELD_DEF(int64_t, copyMethod);            // 核内搬入模式 0-多行搬入，1-单行搬入
 TILING_DATA_FIELD_DEF(int64_t, needSmoothScale);       // 是否需要进行smooth scale
+TILING_DATA_FIELD_DEF(int64_t, dstType);       // 目标数据类型
+TILING_DATA_FIELD_DEF(int64_t, scaleAlg);       // 二级量化scale的计算方法
+TILING_DATA_FIELD_DEF(float, dstTypeMax);       // 目标数据类型最大值
+TILING_DATA_FIELD_DEF(float, invDstTypeMax);       // 目标数据类型最大值的倒数
 
 END_TILING_DATA_DEF;
 
@@ -92,6 +96,10 @@ struct DynamicDualLevelMxQuantTilingParam {
     int64_t copyMethod = 0;
     int64_t needSmoothScale = 0;
     int64_t workspaceSize = 0;
+    int64_t dstType = 0;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 0.0;
+    float invDstTypeMax = 0.0;
 };
 
 enum class RoundModeList
