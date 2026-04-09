@@ -200,7 +200,7 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf *self, const 
 template <class Intf>
 __aicore__ inline uint32_t CalcCurCinSizeB1(Intf *self, uint32_t curCinIdx)
 {
-    uint32_t curCinSize = self->ctx.curStepN_ * self->ctx.tiling_->baseN;
+    uint32_t curCinSize = self->ctx.tiling_->baseN;
     // consider tail
     uint32_t curCinRemain = self->ctx.singleShapeCin_ - curCinIdx;
     curCinSize = curCinSize < curCinRemain ? curCinSize : curCinRemain;
