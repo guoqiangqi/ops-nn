@@ -122,7 +122,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Buil
     uint64_t n = tilingData_->n;
     COM_T indicesNum = static_cast<COM_T>(tilingData_->indicesNum);
     AscendC::Simt::VF_CALL<IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::IndexFillSimtMaskFill>(
-        AscendC::Simt::Dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ INDEX_TYPE*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), indicesNum, n);
+        AscendC::Simt::Dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ INDEX_TYPE*)(indices_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), indicesNum, n);
 
 }
 

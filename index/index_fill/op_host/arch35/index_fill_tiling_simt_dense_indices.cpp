@@ -27,8 +27,8 @@ namespace optiling
 using namespace IndexFill;
 
 constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
-constexpr uint64_t SIMD_THRESHPLD = 128;
-constexpr uint64_t INDICES_DENSE_THRESHPLD = 8;
+constexpr uint64_t SIMD_THRESHOLD = 128;
+constexpr uint64_t INDICES_DENSE_THRESHOLD = 8;
 
 bool IndexFillSimtDenseIndicesTiling::IsCapable()
 {
@@ -36,7 +36,7 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
         return false;
     }
 
-    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD && inputData.indicesNum >= inputData.N * INDICES_DENSE_THRESHPLD) {
+    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHOLD && inputData.indicesNum >= inputData.N * INDICES_DENSE_THRESHOLD) {
         return true;
     }
     return false;
