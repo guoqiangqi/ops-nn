@@ -218,6 +218,7 @@ static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor
     auto alphaTensor = executor->ConvertToTensor(alpha, promoteType);
     CHECK_RET(alphaTensor != nullptr, nullptr);
     // 将输入vecResult的数据类型转换成隐式数据类型，根据具体算子语义按需调用
+    CHECK_RET(vecResult != nullptr, nullptr);
     auto vecResultCast = l0op::Cast(vecResult, promoteType, executor);
     CHECK_RET(vecResultCast != nullptr, nullptr);
     auto vecFinalResult = MulOrLogAndCalculation(vecResultCast, alphaTensor, promoteType, executor);
