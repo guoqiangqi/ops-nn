@@ -26,6 +26,7 @@ static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t DOUBLE = 2;
+static constexpr int64_t KERNEL_OFFSET = 1;
 
 void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 {
