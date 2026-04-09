@@ -650,7 +650,7 @@ private:
         uint32_t curBlockNumInColAxis;
         uint32_t curN;
         if (ubLoopIdx == nUbLoops_ - 1) {
-            curN = static_cast<uint32_t>(numCol_ - (nUbLoops_ - 1) * baseN_);
+            curN = static_cast<uint32_t>(numColAlign_ - (nUbLoops_ - 1) * baseN_);
             curBlockNumInColAxis = CeilDiv(static_cast<uint64_t>(curN), static_cast<uint64_t>(mxBlockSize_));
         } else {
             curN = static_cast<uint32_t>(baseN_);
