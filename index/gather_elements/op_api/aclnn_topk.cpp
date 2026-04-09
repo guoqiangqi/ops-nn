@@ -258,7 +258,6 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
     const aclTensor* viewCopyValuesResult = nullptr;
     if (op::IsContiguous(self) && op::IsContiguous(values) && 
       self->GetStorageShape() == values->GetStorageShape()) {
-      OP_LOGI("TopKCopy", "TensorMoveAiCore for value");
       viewCopyValuesResult = l0op::TensorMoveAiCore(self, values, executor);
     } else {
       viewCopyValuesResult = l0op::ViewCopy(self, values, executor);
@@ -330,7 +329,6 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
     const aclTensor* viewCopyIndicesResult = nullptr;
     if (op::IsContiguous(indicesRetCast) && op::IsContiguous(indices) && 
       indicesRetCast->GetStorageShape() == indices->GetStorageShape()) {
-      OP_LOGI("TopKCopy2", "TensorMoveAiCore for index");
       viewCopyIndicesResult = l0op::TensorMoveAiCore(indicesRetCast, indices, executor);
     } else {
       viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, executor);
