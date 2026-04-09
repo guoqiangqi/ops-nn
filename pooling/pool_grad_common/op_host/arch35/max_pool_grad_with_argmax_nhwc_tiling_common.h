@@ -87,7 +87,7 @@ public:
     MaxPoolGradWithArgmaxNHWCBaseInfo GetBaseData();
     bool CheckUBSize();
 
-private:
+protected:
     void DoUBTiling();
     bool TrySplitN();
     bool TrySplitAlignH();
