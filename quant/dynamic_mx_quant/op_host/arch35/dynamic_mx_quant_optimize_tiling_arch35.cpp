@@ -22,11 +22,19 @@ using namespace ge;
 using namespace AscendC;
 
 namespace optiling {
-constexpr int64_t DIGIT_ONE = 1;
-constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
+constexpr int64_t NUM_ZERO = 0;
+constexpr int64_t NUM_ONE = 1;
 constexpr int64_t NUM_TWO = 2;
+constexpr float NUM_SIX_FLOAT = 6.0;
+constexpr float NUM_SEVEN_FLOAT = 7.0;
+constexpr int64_t MODE_ZERO = 0;
+constexpr int64_t MODE_ONE = 1;
+constexpr int64_t MODE_TWO = 2;
+constexpr int64_t MODE_THREE = 3;
+constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
 constexpr int64_t N_ALIGN128 = 128;
 constexpr int64_t BLOCK_PER_GROUP = 2;
+constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 
 ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
 {
@@ -37,6 +45,7 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
         OP_LOGE(context_->GetNodeName(), "DynamicMxQuantOptimzieTiling SetTilingParam Failed"),
         return ge::GRAPH_FAILED);
 
+    SetCalcMode();
     SetTilingKey();
     SetTilingData();
     PrintTilingData();
@@ -107,23 +116,56 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
         // 尾轴是否需要补
         tilingParam_.needPadPostAxis = tilingParam_.postAxisSize % tilingParam_.nAlignNum != 0;
     } else { // 大尾轴
-        tilingParam_.nAlignBlockCount = Ops::Base::CeilDiv(tilingParam_.postAxisSize, N_ALIGN128);
-        tilingParam_.mAlignBlockCount =
-            Ops::Base::CeilDiv(tilingParam_.quantAxisSize, tilingParam_.groupPerUb * NUM_TWO * tilingParam_.blockSize);
-        tilingParam_.totalTaskNum =
-            tilingParam_.preAxisSize * tilingParam_.nAlignBlockCount * tilingParam_.mAlignBlockCount;
+        tilingParam_.ubRowLen = tilingParam_.vfLen / BYTES_OF_INPUT_TYPE;
+        tilingParam_.ubRowLenTail = tilingParam_.postAxisSize % tilingParam_.ubRowLen == 0 ?
+                                        tilingParam_.ubRowLen :
+                                        tilingParam_.postAxisSize % tilingParam_.ubRowLen;
+        tilingParam_.ubRowCount = tilingParam_.groupPerUb * NUM_TWO * tilingParam_.blockSize;
+        tilingParam_.ubRowCountTail = tilingParam_.quantAxisSize % tilingParam_.ubRowCount == 0 ?
+                                          tilingParam_.ubRowCount :
+                                          tilingParam_.quantAxisSize % tilingParam_.ubRowCount;
+        tilingParam_.nAlignBlockCount = Ops::Base::CeilDiv(tilingParam_.postAxisSize, tilingParam_.ubRowLen);
+        tilingParam_.mAlignBlockCount = Ops::Base::CeilDiv(tilingParam_.quantAxisSize, tilingParam_.ubRowCount);
+        tilingParam_.blockCountPerBatch = tilingParam_.nAlignBlockCount * tilingParam_.mAlignBlockCount;
+        tilingParam_.scaleRowCountPerBatch =
+            Ops::Base::CeilDiv(tilingParam_.quantAxisSize, NUM_TWO * tilingParam_.blockSize) * NUM_TWO;
+        tilingParam_.totalTaskNum = tilingParam_.preAxisSize * tilingParam_.blockCountPerBatch;
         tilingParam_.usedCoreNum = std::min(tilingParam_.totalCoreNum, tilingParam_.totalTaskNum);
-        tilingParam_.rowPerHeadCore = Ops::Base::CeilDiv(tilingParam_.totalTaskNum, tilingParam_.totalCoreNum);
-        tilingParam_.rowPerTailCore = tilingParam_.totalTaskNum / tilingParam_.totalCoreNum;
+        tilingParam_.loopNumPerHeadCore = Ops::Base::CeilDiv(tilingParam_.totalTaskNum, tilingParam_.totalCoreNum);
+        tilingParam_.loopNumPerTailCore = tilingParam_.totalTaskNum / tilingParam_.totalCoreNum;
     }
     // 量化轴是否需要补block用于交织
     tilingParam_.quantAxisIsOdd = Ops::Base::CeilDiv(tilingParam_.quantAxisSize, tilingParam_.blockSize) % NUM_TWO;
 }
 
+void DynamicMxQuantOptimzieTiling::SetCalcMode()
+{
+    if (tilingParam_.scaleAlg == NUM_ZERO) {
+        tilingParam_.calcMode = MODE_ZERO;
+    } else if (tilingParam_.scaleAlg == NUM_ONE) {
+        tilingParam_.calcMode = MODE_ONE;
+    } else if (tilingParam_.scaleAlg == NUM_TWO) {
+        if (tilingParam_.dstTypeMax == NUM_ZERO || tilingParam_.dstTypeMax == NUM_SIX_FLOAT ||
+            tilingParam_.dstTypeMax == NUM_SEVEN_FLOAT) {
+            tilingParam_.calcMode = MODE_TWO;
+        } else {
+            tilingParam_.calcMode = MODE_THREE;
+        }
+    }
+
+    if (tilingParam_.calcMode == MODE_THREE) {
+        if (tilingParam_.dstTypeMax == NUM_ZERO || tilingParam_.dstTypeMax == NUM_SIX_FLOAT) {
+            tilingParam_.subNumForScale = 0x000000c1;
+        } else {
+            tilingParam_.subNumForScale = 0x000000e1;
+        }
+    }
+}
+
 void DynamicMxQuantOptimzieTiling::SetTilingKey()
 {
     // 万位数为1、2，本别代表融合尾轴大于128和融合尾轴小于等于128
-    int64_t tenThousandDigit = tilingParam_.postAxisSize <= N_ALIGN128 ? DIGIT_ONE : NUM_TWO;
+    int64_t tenThousandDigit = tilingParam_.postAxisSize <= N_ALIGN128 ? NUM_ONE : NUM_TWO;
     tilingParam_.tilingKey = tenThousandDigit * DIGIT_TEN_THOUSAND;
 }
 
@@ -154,8 +196,16 @@ void DynamicMxQuantOptimzieTiling::SetTilingData()
     tilingData.totalBlockNum = tilingParam_.totalBlockNum;
     tilingData.blockNumPerTask = tilingParam_.blockNumPerTask;
     tilingData.totalTaskNum = tilingParam_.totalTaskNum;
-    tilingData.rowPerHeadCore = tilingParam_.rowPerHeadCore;
-    tilingData.rowPerTailCore = tilingParam_.rowPerTailCore;
+    tilingData.loopNumPerHeadCore = tilingParam_.loopNumPerHeadCore;
+    tilingData.loopNumPerTailCore = tilingParam_.loopNumPerTailCore;
+    tilingData.calcMode = tilingParam_.calcMode;
+    tilingData.ubRowLen = tilingParam_.ubRowLen;
+    tilingData.ubRowLenTail = tilingParam_.ubRowLenTail;
+    tilingData.ubRowCount = tilingParam_.ubRowCount;
+    tilingData.ubRowCountTail = tilingParam_.ubRowCountTail;
+    tilingData.subNumForScale = tilingParam_.subNumForScale;
+    tilingData.blockCountPerBatch = tilingParam_.blockCountPerBatch;
+    tilingData.scaleRowCountPerBatch = tilingParam_.scaleRowCountPerBatch;
     tilingData.needPadPostAxis = tilingParam_.needPadPostAxis ? 1 : 0;
     tilingData.dstTypeMax = tilingParam_.dstTypeMax;
     tilingData.invDstTypeMax = tilingParam_.invDstTypeMax;
