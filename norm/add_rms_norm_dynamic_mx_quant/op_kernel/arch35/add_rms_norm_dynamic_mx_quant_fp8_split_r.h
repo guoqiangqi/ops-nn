@@ -1152,8 +1152,8 @@ private:
         LocalTensor<uint8_t> mxScaleLocal = mxScaleQueue.DeQue<uint8_t>();
         uint32_t curScaleSize;
         if (tileIdx == nUbLoops_ - 1) {
-            uint32_t curN = static_cast<uint32_t>(numCol_ - (nUbLoops_ - 1) * baseN_);
-            curScaleSize = CeilAlign(CeilDiv(static_cast<uint64_t>(curN), mxBlockSize_), DIGIT_TWO);
+            uint32_t curN = static_cast<uint32_t>(numColAlign_ - (nUbLoops_ - 1) * baseN_);
+            curScaleSize = CeilDiv(static_cast<uint64_t>(curN), mxBlockSize_);
         } else {
             curScaleSize = CeilDiv(baseN_, mxBlockSize_);
         }
