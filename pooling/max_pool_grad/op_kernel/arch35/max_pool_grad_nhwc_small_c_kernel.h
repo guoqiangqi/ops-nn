@@ -15,10 +15,10 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "max_pool_grad_struct.h"
 #include "../inc/platform.h"
-#include "../../pool_grad_common/arch35/max_pool_grad_with_argmax_base_common.h"
-#include "../../pool_grad_common/arch35/max_pool_grad_with_argmax_nhwc_kernel_common.h"
+#include "../pool_grad_common/arch35/max_pool_grad_with_argmax_base_common.h"
+#include "../pool_grad_common/arch35/max_pool_grad_with_argmax_nhwc_kernel_common.h"
 #include "max_pool_grad_nhwc_backward_base.h"
-#include "../../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
+#include "../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
 
 namespace MaxPoolGradNHWCSmallCKernelNameSpace {
 using namespace AscendC;

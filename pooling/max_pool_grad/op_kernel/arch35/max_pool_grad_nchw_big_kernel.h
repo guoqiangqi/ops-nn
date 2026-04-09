@@ -16,7 +16,7 @@
 #include "max_pool_grad_struct.h"
 #include "../inc/platform.h"
 #include "max_pool_grad_backward_base.h"
-#include "../../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_big_kernel.h"
+#include "../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_big_kernel.h"
 
 namespace MaxPoolGradNCHWBigKernelNameSpace {
 using namespace AscendC;

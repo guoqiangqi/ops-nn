@@ -16,7 +16,7 @@
 #ifndef MAX_POOL_GRAD_STRUCT_H
 #define MAX_POOL_GRAD_STRUCT_H
 
-#include "../../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
 #include "ascendc/host_api/tiling/template_argument.h"
