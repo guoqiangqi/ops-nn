@@ -1962,7 +1962,6 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     runInfoV2.enlarge = otherParams.multiple_extend; // arch35
     runInfoV2.dedy_cout_g = otherParams.b_shape.batch / runInfoV2.groups * otherParams.multiple_extend; // arch35
     runInfoV2.dedx_cin_g = otherParams.b_shape.c * otherParams.multiple_extend; // arch35
-    runInfoV2.output_padding_d = otherParams.output_padding.output_padding_d;
     return true;
 }
 
