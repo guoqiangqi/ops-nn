@@ -585,6 +585,7 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
     l0Params.baseM = bestBaseM;
     l0Params.baseN = bestBaseN;
     l0Params.baseK = bestBaseK;
+    OP_LOGD(opName_, "[InitBaseMNK] l0Params baseM(%ld), baseN(%ld), baseK(%ld)", bestBaseM, bestBaseN, bestBaseK);
 
     AdjustBaseMNK(l0Params, tilingRunInfo_);
 }
@@ -669,7 +670,10 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     uint32_t baseK = l0Params.baseK;
     
     uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByteL0a_);
-    baseM = std::min(baseM, maxL0ABaseM); // L0A_SIZE的上界保护
+    baseM = std::min(baseM, maxL0ABaseM); // L0A_SIZE的上界保护   
+    OP_LOGD(opName_, "[AdjustBaseMNK] baseM(%ld)", baseM);
+    baseM = std::min(baseM, 512);
+    OP_LOGD(opName_, "[AdjustBaseMNK] set baseM(%ld) < 512", baseM);
     
     uint64_t alingedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
     
