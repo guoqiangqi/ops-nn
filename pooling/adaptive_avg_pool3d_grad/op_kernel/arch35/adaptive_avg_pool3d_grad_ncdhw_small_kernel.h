@@ -347,7 +347,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
     LocalTensor<T> gradInputLocal = inputQue_.AllocTensor<T>();
 
     Duplicate(gradInputLocal, (T)0, inputQueBufferSize_ / sizeof(T));
-    PipeBarrier<PIPE_ALL>();  // VEC清零完成，再发GM->UB搬运
+    PipeBarrier<PIPE_ALL>();
 
     const int64_t gradInputGmOffset =
         highAxisGradInputOffset_ + dAxisGradInputOffset_ +
@@ -373,7 +373,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
 
     SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
     DataCopyPad(gradInputLocal, gradInputGm_[gradInputGmOffset], paramsIn, padParams);
-    PipeBarrier<PIPE_ALL>();  // GM->UB搬运完成，再交给下一阶段
+    PipeBarrier<PIPE_ALL>();
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
     inputQue_.EnQue(gradInputLocal);
@@ -499,6 +499,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
             MicroAPI::MemType::VEC_STORE,
             MicroAPI::MemType::VEC_LOAD>();
     }
+    PipeBarrier<PIPE_ALL>();
 
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
@@ -506,6 +507,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
+    PipeBarrier<PIPE_ALL>();
     inputQue_.FreeTensor(srcLocal);
     transQue_.EnQue(dstLocal);
 }
@@ -680,6 +682,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
             MicroAPI::MemType::VEC_STORE,
             MicroAPI::MemType::VEC_LOAD>();
     }
+    PipeBarrier<PIPE_ALL>();
 
     for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
         int64_t stD = 0;
@@ -766,7 +769,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
         }
     }
 
-    PipeBarrier<PIPE_ALL>();  // 本阶段写完，再交给TransOut
+    PipeBarrier<PIPE_ALL>();
     transQue_.FreeTensor(srcLocal);
     transOutQue_.EnQue(dstLocal);
 }
@@ -787,6 +790,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
             MicroAPI::MemType::VEC_STORE,
             MicroAPI::MemType::VEC_LOAD>();
     }
+    PipeBarrier<PIPE_ALL>();
 
     Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
     __VEC_SCOPE__ {
@@ -794,6 +798,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
             MicroAPI::MemType::VEC_STORE,
             MicroAPI::MemType::VEC_LOAD>();
     }
+    PipeBarrier<PIPE_ALL>();
 
     for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
         int64_t stD = 0;
@@ -889,7 +894,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
             MicroAPI::MemType::VEC_LOAD>();
     }
 
-    PipeBarrier<PIPE_ALL>();  // Cast结果写完，再交给TransOut
+    PipeBarrier<PIPE_ALL>();
     transQue_.FreeTensor(srcLocalT);
     transOutQue_.EnQue(dstLocalT);
 }
@@ -909,6 +914,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
             MicroAPI::MemType::VEC_STORE,
             MicroAPI::MemType::VEC_LOAD>();
     }
+    PipeBarrier<PIPE_ALL>();
 
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
@@ -916,6 +922,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
+    PipeBarrier<PIPE_ALL>();
     transOutQue_.FreeTensor(srcLocal);
     transQue_.EnQue(dstLocal);
 }
@@ -951,7 +958,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
 
     SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad(yGm_[outputGmOffset], yLocal, valueParams);
-    PipeBarrier<PIPE_ALL>();  // UB->GM完成，再释放buffer
+    PipeBarrier<PIPE_ALL>();
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 
     transQue_.FreeTensor(yLocal);
