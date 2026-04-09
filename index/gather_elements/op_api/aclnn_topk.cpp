@@ -256,7 +256,8 @@ static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, b
 static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, aclOpExecutor *executor)
 {
     const aclTensor* viewCopyValuesResult = nullptr;
-    if (op::IsContiguous(self) && op::IsContiguous(values)) {
+    if (op::IsContiguous(self) && op::IsContiguous(values) && 
+      self->GetStorageShape() == values->GetStorageShape()) {
       OP_LOGI("TopKCopy", "TensorMoveAiCore for value");
       viewCopyValuesResult = l0op::TensorMoveAiCore(self, values, executor);
     } else {
@@ -327,7 +328,8 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
 
     auto indicesRetCast = l0op::Cast(indiceRet, op::DataType::DT_INT64, executor);
     const aclTensor* viewCopyIndicesResult = nullptr;
-    if (op::IsContiguous(indicesRetCast) && op::IsContiguous(indices)) {
+    if (op::IsContiguous(indicesRetCast) && op::IsContiguous(indices) && 
+      indicesRetCast->GetStorageShape() == indices->GetStorageShape()) {
       OP_LOGI("TopKCopy2", "TensorMoveAiCore for index");
       viewCopyIndicesResult = l0op::TensorMoveAiCore(indicesRetCast, indices, executor);
     } else {
