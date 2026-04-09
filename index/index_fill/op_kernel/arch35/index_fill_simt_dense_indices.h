@@ -229,7 +229,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
     GetUintDivMagicAndShift(magic_q, shift_q, q);
 
     // 执行index_fill核心逻辑
-    AscendC::Simt::VF_CALL<IndexFillDenseIndicesSimtCompute<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, y,
+    AscendC::Simt::VF_CALL<IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::IndexFillDenseIndicesSimtCompute>(AscendC::Simt::Dim3{THREAD_NUM}, y,
         (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, process_num, p, n, q, slice_size, shift, magic, shift_q, magic_q);
 }
 
