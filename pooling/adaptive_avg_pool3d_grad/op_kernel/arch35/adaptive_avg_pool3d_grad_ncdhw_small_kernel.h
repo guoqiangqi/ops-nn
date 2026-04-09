@@ -660,7 +660,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     LocalTensor<T> dstLocal = transOutQue_.AllocTensor<T>();
 
     Duplicate(dstLocal, (T)0, transOutQueBufferSize_ / sizeof(T));
-
+    PipeBarrier<PIPE_ALL>();  
     for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
         int64_t stD = 0;
         int64_t edD = 0;
@@ -762,14 +762,15 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
     const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisAligned_);
 
     Cast(srcLocal, srcLocalT, RoundMode::CAST_NONE, srcElemCount);
+    PipeBarrier<PIPE_ALL>();  
     __VEC_SCOPE__ {
         MicroAPI::LocalMemBar<
             MicroAPI::MemType::VEC_STORE,
             MicroAPI::MemType::VEC_LOAD>();
     }
-
+    
     Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
-
+    PipeBarrier<PIPE_ALL>();  
     for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
         int64_t stD = 0;
         int64_t edD = 0;
@@ -855,7 +856,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
             }
         }
     }
-
+    PipeBarrier<PIPE_ALL>();  
     LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
     Cast(dstLocalT, dstLocal, RoundMode::CAST_RINT, dstElemCount);
 
