@@ -12,11 +12,11 @@
  * \file index_fill_apt.cpp
  * \brief
  */
-#include "arch35/index_fill_simt.h"
-#include "arch35/index_fill_simt_dense_indices.h"
-#include "arch35/index_fill_simd.h"
 #include "arch35/index_fill_tiling_key.h"
 #include "arch35/index_fill_struct.h"
+#include "arch35/index_fill_simt.h"
+#include "arch35/index_fill_simd.h"
+#include "arch35/index_fill_simt_dense_indices.h"
 
 using namespace IndexFill;
 
