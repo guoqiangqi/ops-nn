@@ -19,6 +19,77 @@
 using namespace PoolGradNameSpace;
 
 namespace optiling {
+static constexpr int64_t FLOAT16_SIZE = 2;
+static constexpr int64_t FLOAT32_SIZE = 4;
+static constexpr int64_t INT32_SIZE = 4;
+static constexpr int64_t INT64_SIZE = 8;
+static constexpr int64_t UB_RESVERVED_SIZE = 2048;
+static constexpr int64_t EXTRA_BUFFER_SIZE = 256;
+static constexpr int64_t DOUBLE_BUFFER = 2;
+static constexpr int64_t DOUBLE = 2;
+static constexpr int64_t KERNEL_OFFSET = 1;
+
+
+void MaxPoolGradNHWCTilingHelper::DoBufferCalculate()
+{
+    // The calculation only involves inner.
+    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - KERNEL_OFFSET, inputData->hStride);
+    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - KERNEL_OFFSET, inputData->wStride);
+
+    int64_t inputPlaneSizeHW = hInputInner * wInputInner;
+    int64_t outputPlaneSizeHW = splitData.hOutputInner * splitData.wOutputInner;
+    int64_t cOutputAligned = Ops::Base::CeilAlign(splitData.cOutputInner, baseData.maxDataNumInOneBlock);
+    int64_t ncPlaneAlignedSize = cOutputAligned * splitData.nOutputInner;
+
+    splitData.inputBufferSize = ncPlaneAlignedSize *
+        (splitData.hOutputInner + (inputData->hKernel - KERNEL_OFFSET) * DOUBLE) *
+        (splitData.wOutputInner + (inputData->wKernel - KERNEL_OFFSET) * DOUBLE) * baseData.inputBytes;
+    splitData.gradBufferSize = ncPlaneAlignedSize * inputPlaneSizeHW * baseData.inputBytes + EXTRA_BUFFER_SIZE;
+    splitData.argmaxBufferSize = ncPlaneAlignedSize * inputPlaneSizeHW * baseData.indexBytes + EXTRA_BUFFER_SIZE;
+    splitData.outputBufferSize = ncPlaneAlignedSize * outputPlaneSizeHW * FLOAT32_SIZE;
+
+    int64_t tmpTotalBufferSize = splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
+    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
+    std::cout << "wsunmoon line54" << std::endl;
+    PrintSplitData();
+    OP_LOGD("MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxNHWCTilingCommon::DoBufferCalculate() %d %d %d %d", 
+        inputData->hKernel, inputData->hStride, inputData->wKernel, inputData->wStride);
+}
+
+void MaxPoolGradNHWCTilingHelper::PrintSplitData() const
+{
+    std::ostringstream info;
+    info << "splitData.isCheckRange: " << splitData.isCheckRange << std::endl;
+
+    info << "splitData.nOutputInner: " << splitData.nOutputInner << std::endl;
+    info << "splitData.nOutputTail: " << splitData.nOutputTail << std::endl;
+    info << "splitData.nOutputOuter: " << splitData.nOutputOuter << std::endl;
+
+    info << "splitData.hOutputInner: " << splitData.hOutputInner << std::endl;
+    info << "splitData.hOutputTail: " << splitData.hOutputTail << std::endl;
+    info << "splitData.hOutputOuter: " << splitData.hOutputOuter << std::endl;
+
+    info << "splitData.wOutputInner: " << splitData.wOutputInner << std::endl;
+    info << "splitData.wOutputTail: " << splitData.wOutputTail << std::endl;
+    info << "splitData.wOutputOuter: " << splitData.wOutputOuter << std::endl;
+
+    info << "splitData.cOutputInner: " << splitData.cOutputInner << std::endl;
+    info << "splitData.cOutputTail: " << splitData.cOutputTail << std::endl;
+    info << "splitData.cOutputOuter: " << splitData.cOutputOuter << std::endl;
+
+    info << "splitData.normalCoreProcessNum: " << splitData.normalCoreProcessNum << std::endl;
+    info << "splitData.tailCoreProcessNum: " << splitData.tailCoreProcessNum << std::endl;
+    info << "splitData.usedCoreNum: " << splitData.usedCoreNum << std::endl;
+    info << "splitData.totalBaseBlockNum: " << splitData.totalBaseBlockNum << std::endl;
+
+    info << "splitData.inputBufferSize: " << splitData.inputBufferSize << std::endl;
+    info << "splitData.outputBufferSize: " << splitData.outputBufferSize << std::endl;
+    info << "splitData.gradBufferSize: " << splitData.gradBufferSize << std::endl;
+    info << "splitData.argmaxBufferSize: " << splitData.argmaxBufferSize << std::endl;
+    info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
+
+    OP_LOGI("MaxPoolGradWithArgmaxNHWCCommon", "%s", info.str().c_str());
+}
 
 bool MaxPoolGradNHWCTiling::IsCapable()
 {

@@ -66,6 +66,7 @@ struct MaxPoolGradWithArgmaxNHWCSplitInfo {
     int64_t totalBaseBlockNum{0};
 
     // DoBufferCalculate
+    int64_t inputBufferSize{0};
     int64_t outputBufferSize{0};
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
@@ -97,11 +98,11 @@ private:
     bool IsMeetUBSize();
     void SearchBestTiling();
     void DynamicAdjustmentWH();
-    void SetTilingData(gert::TilingContext* context, uint64_t key);
+    virtual void SetTilingData(gert::TilingContext* context, uint64_t key);
     void PrintBaseData() const;
-    void PrintSplitData() const;
+    virtual void PrintSplitData() const;
     void DoBlockTiling();
-    void DoBufferCalculate();
+    virtual void DoBufferCalculate();
 
     MaxPoolGradWithArgmaxNHWCBaseInfo baseData;
     MaxPoolGradWithArgmaxNHWCSplitInfo splitData;
