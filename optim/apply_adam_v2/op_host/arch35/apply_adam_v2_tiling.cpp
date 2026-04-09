@@ -64,7 +64,7 @@ protected:
 private:
     ge::DataType varDtype_;
     gert::TilingContext* tilingContext_;
-    ge::DataType varDtype_;
+
     std::string adamMode_;
 };
 
