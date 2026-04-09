@@ -73,13 +73,13 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// Compute tileLength for FP32 path:
-//   5 main buffers (2 inQ + 2 outQ + 1 tmpBuf) * tileLength * 4
-//   + cmpMask: ceil(tileLength/8) aligned to 256B
-//   + 8KB reserved for Select mode2 internal temp
-//   total <= ubSize
 static uint32_t ComputeFp32TileLength(uint64_t ubSize)
 {
+    // Compute tileLength for FP32 path:
+    //   5 main buffers (2 inQ + 2 outQ + 1 tmpBuf) * tileLength * 4
+    //   + cmpMask: ceil(tileLength/8) aligned to 256B
+    //   + 8KB reserved for Select mode2 internal temp
+    //   total <= ubSize
     constexpr uint32_t TYPE_SIZE = 4;         // sizeof(float)
     constexpr uint32_t BUFFER_NUM = 5;        // 2(in) + 2(out) + 1(tmp)
     constexpr uint32_t CMP_ALIGN = 256;       // cmpMask 256B alignment
@@ -110,14 +110,14 @@ static uint32_t ComputeFp32TileLength(uint64_t ubSize)
     return maxTile;
 }
 
-// Compute tileLength for FP16/BF16 path:
-//   4 main buffers: 2*tileLength*2(inQ) + 2*tileLength*2(outQ) + tileLength*4(castBuf) + tileLength*4(tmpBuf)
-//   = 16 * tileLength
-//   + cmpMask: ceil(tileLength/8) aligned 256B
-//   + 8KB reserved for Select mode2 internal temp
-//   total <= ubSize
 static uint32_t ComputeFp16TileLength(uint64_t ubSize)
 {
+    // Compute tileLength for FP16/BF16 path:
+    //   4 main buffers: 2*tileLength*2(inQ) + 2*tileLength*2(outQ) + tileLength*4(castBuf) + tileLength*4(tmpBuf)
+    //   = 16 * tileLength
+    //   + cmpMask: ceil(tileLength/8) aligned 256B
+    //   + 8KB reserved for Select mode2 internal temp
+    //   total <= ubSize
     constexpr uint32_t BYTES_PER_ELEM = 16;   // 4*2(in) + 4*2(out) + 4(cast) + 4(tmp)
     constexpr uint32_t CMP_ALIGN = 256;
     constexpr uint32_t ELEM_ALIGN = 64;       // Compare 256B alignment (fp32 compute)
