@@ -15,10 +15,10 @@
 #ifndef FOREACH_ADD_SCALAR_LIST_REGBASE_H
 #define FOREACH_ADD_SCALAR_LIST_REGBASE_H
 
-#include "../../foreach_utils/arch35/foreach_regbase_unary_scalar_list.h"
-#include "../../inc/platform.h"
+#include "../foreach_utils/arch35/foreach_regbase_unary_scalar_list.h"
+#include "../inc/platform.h"
 #include "kernel_operator.h"
-#include "../../inc/load_store_utils.h"
+#include "../inc/load_store_utils.h"
 
 namespace ForeachAddScalarList {
 using namespace AscendC;
@@ -57,12 +57,11 @@ public:
         {
             MaskReg maskReg;
             RegTensor<float> inRegToFloat;
-            RegTensor<float> scaleValReg;
             RegTensor<float> outReg;
             for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                 maskReg = UpdateMask<float>(sreg);
                 ops::LoadOneTensorForDtypeT<T>(inUbAddr, inRegToFloat, maskReg, i * dataCountPerLoop);
-                Adds(outReg, inRegToFloat, scaleVal, maskReg);
+                Adds(outReg, inRegToFloat, scalarVal, maskReg);
                 ops::StoreOneTensorForDtypeT<T>(outUbAddr, outReg, maskReg, i * dataCountPerLoop);
             }
         }
