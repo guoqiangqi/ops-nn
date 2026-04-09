@@ -292,9 +292,10 @@ template <class Intf>
 static __aicore__ inline bool CalcCurDoutIdx(Intf *self, uint64_t curInnerKdIdx, int64_t &curDoutIdx)
 {
     // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
+    // 当存在Bias参与九三时首次Dk计算为有效D，需要累加bias，此时不需要跳过
     int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - curInnerKdIdx * self->ctx.tiling_->dilationD;
-    if (dTmp < 0 || (self->ctx.tiling_->strideD > 1 && (dTmp % self->ctx.tiling_->strideD > 0)) ||
-        dTmp >= self->ctx.tiling_->dout * self->ctx.tiling_->strideD) {
+    if ((dTmp < 0 || (self->ctx.tiling_->strideD > 1 && (dTmp % self->ctx.tiling_->strideD > 0)) ||
+        dTmp >= self->ctx.tiling_->dout * self->ctx.tiling_->strideD) && !self->ctx.isValidD_) {
         return false;
     }
 

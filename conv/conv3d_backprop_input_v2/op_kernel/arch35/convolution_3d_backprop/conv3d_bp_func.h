@@ -488,7 +488,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         }
 
         int64_t curDoutIdx = 0;
-        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx) && !self->ctx.isValidD_) {
+        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx)) {
             continue;
         }
         ComputeForKIter<Intf>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
@@ -612,7 +612,7 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
     // 但当前Di落在output_padding区域，在首次遇到时需写bias到输出，后续Dk迭代全部跳过
     // 2）dilation_d位置：仅需要首次计算时叠加bias
     self->ctx.isValidD_ = false;
-    if (!isKNeedCompute) {
+    if (!isKNeedCompute && Intf::Config::eType::format == Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.curDkIdx_ == 0) {
             self->ctx.isValidD_ = true;
             isKNeedCompute = true;
