@@ -1,1015 +1,658 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
- * \file adaptive_avg_pool3d_grad_ncdhw_small_kernel.h
- * \brief
+ * \file nll_loss_mix.h
+ * \brief nll_loss_mix
  */
 
-#ifndef ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_IMPL_H_
-#define ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_IMPL_H_
+#ifndef NLL_LOSS_SIMD_H
+#define NLL_LOSS_SIMD_H
 
+#include <cmath>
+#include <cstdint>
 #include "kernel_operator.h"
 #include "../../inc/platform.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "adaptive_avg_pool3d_grad_struct.h"
-#include "adaptive_avg_pool3d_grad_ncdhw_big_kernel.h"
 
-namespace AdaptiveAvgPool3dGradOp {
 using namespace AscendC;
-using namespace ops;
 
-constexpr uint64_t TRANS_ADDR_LEN = 16;
-constexpr uint64_t TRANS_LEN_B32 = 8;
+constexpr int32_t VL_SIZE = platform::GetVRegSize();
+constexpr uint32_t REDUCE_256 = 256;
+constexpr uint32_t MID_RES_128 = 128;
+constexpr uint32_t DOUBLE = 2;
+constexpr uint32_t ALIGN_32B = 8;
+constexpr uint32_t MIN_THREAD = 32;
+constexpr uint32_t MAX_UINT8 = 256;
+constexpr uint32_t THIRD = 3;
+constexpr uint32_t TWO_NUMBER = 2;
+constexpr uint32_t FOUR_NUMBER = 4;
 
-template <typename T, typename INDEX>
-class AdaptiveAvgPool3dGradNCDHWSmallKernel {
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtZeroPadTo256B(
+    const uint64_t start, const uint64_t padSize, __ubuf__ float* outBuffer)
+{
+    for (uint32_t ubIdx = Simt::GetThreadIdx(); ubIdx < padSize; ubIdx += Simt::GetThreadNum()) {
+        outBuffer[start + ubIdx] = static_cast<float>(0);
+    }
+}
+
+__simt_vf__ __aicore__ LAUNCH_BOUND(MIN_THREAD) inline void GetReduceValueGm(
+    int64_t blockId_, __ubuf__ float* srcBuffer, __gm__ volatile float* dstBuffer)
+{
+    if (Simt::GetThreadIdx() == 0) {
+        dstBuffer[blockId_] = srcBuffer[0];
+    }
+}
+
+__simt_vf__ __aicore__ LAUNCH_BOUND(MIN_THREAD) inline void GetReduceValue(
+    uint32_t level1Idx, __ubuf__ float* srcBuffer, __ubuf__ float* dstBuffer)
+{
+    if (Simt::GetThreadIdx() == 0) {
+        dstBuffer[level1Idx] = srcBuffer[0];
+    }
+}
+
+template <typename T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(MIN_THREAD) inline void GetRes(
+    uint32_t reduction_, __gm__ T* yGm_, __gm__ T* totalWeight_, __ubuf__ float* midOutResUB_,
+    __ubuf__ float* midWeightResUB_)
+{
+    if (Simt::GetThreadIdx() == 0) {
+        if (reduction_ == 1) {
+            yGm_[0] = static_cast<T>(midOutResUB_[0] / midWeightResUB_[0]);
+        } else {
+            yGm_[0] = static_cast<T>(midOutResUB_[0]);
+        }
+        totalWeight_[0] = static_cast<T>(midWeightResUB_[0]);
+    }
+}
+
+template <typename U, typename T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtMeanModeCompute2d(
+    const uint32_t maxSize, const uint64_t offset, int64_t ignoreIndex_, uint32_t xDimC_, uint32_t isWeightPresent_,
+    __ubuf__ float* outBuffer, __ubuf__ float* weightbBuffer, __gm__ U* targetGm_, __gm__ T* xGm_, __gm__ T* weightGm_)
+{
+    for (uint32_t ubIdx = Simt::GetThreadIdx(); ubIdx < maxSize; ubIdx += Simt::GetThreadNum()) {
+        uint64_t i = ubIdx + offset;
+        U targetIndex = targetGm_[i];
+        if (targetIndex == ignoreIndex_) {
+            outBuffer[ubIdx] = static_cast<float>(0);
+            weightbBuffer[ubIdx] = static_cast<float>(0);
+            continue;
+        }
+        TargetCheck(targetIndex, xDimC_);
+        float curWeight = isWeightPresent_ == 1 ? static_cast<float>(weightGm_[targetIndex]) : static_cast<float>(1);
+        weightbBuffer[ubIdx] = curWeight;
+        outBuffer[ubIdx] = -curWeight * static_cast<float>(xGm_[i * xDimC_ + targetIndex]);
+    }
+}
+
+template <typename U, typename T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtMeanModeCompute4d(
+    const uint32_t maxSize, const uint64_t offset, int64_t ignoreIndex_, uint32_t xDimC_, int64_t xDimN_,
+    int64_t xDimH_, int64_t xDimW_, uint32_t isWeightPresent_, __ubuf__ float* outBuffer, __ubuf__ float* weightbBuffer,
+    __gm__ U* targetGm_, __gm__ T* xGm_, __gm__ T* weightGm_, int64_t productOfCHW_, int64_t productOfHW_)
+{
+    for (uint32_t ubIdx = Simt::GetThreadIdx(); ubIdx < maxSize; ubIdx += Simt::GetThreadNum()) {
+        uint64_t i = ubIdx + offset;
+        U targetIndex = targetGm_[i];
+        auto n = i / productOfHW_;
+        auto rem = i % productOfHW_;
+        if (targetIndex == ignoreIndex_) {
+            outBuffer[ubIdx] = static_cast<float>(0);
+            weightbBuffer[ubIdx] = static_cast<float>(0);
+            continue;
+        }
+        TargetCheck(targetIndex, xDimC_);
+        float curWeight = isWeightPresent_ == 1 ? static_cast<float>(weightGm_[targetIndex]) : static_cast<float>(1);
+        weightbBuffer[ubIdx] = curWeight;
+        outBuffer[ubIdx] = -curWeight * static_cast<float>(xGm_[n * productOfCHW_ + targetIndex * productOfHW_ + rem]);
+    }
+}
+
+template <typename T, typename U>
+class KernelNLLLossSimd {
 public:
-    __aicore__ inline AdaptiveAvgPool3dGradNCDHWSmallKernel() {}
+    __aicore__ inline KernelNLLLossSimd()
+    {}
 
     __aicore__ inline void Init(
-        GM_ADDR gradInput,
-        GM_ADDR y,
-        TPipe& pipeIn,
-        const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData);
+        GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR totalWeight, GM_ADDR workSpace,
+        NLLLossACTilingData tilingData)
+    {
+        xGm_.SetGlobalBuffer((__gm__ T*)(x));
+        yGm_.SetGlobalBuffer((__gm__ T*)(y));
+        totalWeight_.SetGlobalBuffer((__gm__ T*)(totalWeight));
+        targetGm_.SetGlobalBuffer((__gm__ U*)(target));
+        isWeightPresent_ = tilingData.isWeightPresent;
+        if (isWeightPresent_ == 1) {
+            weightGm_.SetGlobalBuffer((__gm__ T*)(weight));
+        }
 
-    __aicore__ inline void ParseTilingData(
-        const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData);
+        xDims_ = tilingData.xDims;
+        ignoreIndex_ = tilingData.ignoreIndex;
+        reduction_ = tilingData.reduction;
+        xDimN_ = tilingData.xDimN;
+        xDimC_ = tilingData.xDimC;
+        xDimH_ = tilingData.xDimH;
+        xDimW_ = tilingData.xDimW;
+        coreNum_ = tilingData.coreNum;
+        mainReduceSize_ = tilingData.mainReduceSize;
+        usedLogicCore_ = tilingData.usedLogicCore;
+        loopInCore_ = tilingData.loopInCore;
+        fullIndex_ = tilingData.fullIndex;
+        tailSize_ = tilingData.tailSize;
+        padSize_ = tilingData.padSize;
+        loopNum1_ = tilingData.loopNum1;
+        tailNum1_ = tilingData.tailNum1;
+        tailMoveSize_ = tilingData.tailMoveSize;
+        tailMainReduceSize_ = tilingData.tailMainReduceSize;
+        tailRemainSize_ = tilingData.tailRemainSize;
+        loopNum3_ = tilingData.loopNum3;
+        tailNum3_ = tilingData.tailNum3;
+        vfFloatNum_ = VL_SIZE / sizeof(float);
+        reduceOnceSize_ = vfFloatNum_ * DOUBLE;
 
-    __aicore__ inline void Process();
-    __aicore__ inline void ProcessPerLoop();
-    __aicore__ inline void ScalarCompute(int64_t loopNum);
-    __aicore__ inline void CopyIn();
-    __aicore__ inline void TransInput(uint32_t rowNum, uint32_t colNum);
-    __aicore__ inline void Compute();
-    __aicore__ inline void ComputeWithFp32Acc();
-    __aicore__ inline void TransOut();
-    __aicore__ inline void CopyOut();
+        productOfCHW_ = xDimC_ * xDimH_ * xDimW_;
+        productOfHW_ = xDimH_ * xDimW_;
 
-    __aicore__ inline void TransposeB16(
-        LocalTensor<T> dst,
-        LocalTensor<T> src,
-        uint32_t rowNum,
-        uint32_t colNum);
+        blockId_ = GetBlockIdx();
+        blockNums_ = GetBlockNum();
 
-    template <typename I>
-    __aicore__ inline void TransposeB32(
-        LocalTensor<I> dst,
-        LocalTensor<I> src,
-        uint32_t rowNum,
-        uint32_t colNum);
+        pipe_.InitBuffer(level1Out_, REDUCE_256 * sizeof(float));
+        pipe_.InitBuffer(level2Out_, REDUCE_256 * sizeof(float));
+        pipe_.InitBuffer(level3Out_, REDUCE_256 * sizeof(float));
+        level1OutUB_ = level1Out_.Get<float>();
+        level2OutUB_ = level2Out_.Get<float>();
+        level3OutUB_ = level3Out_.Get<float>();
 
-private:
-    __aicore__ inline void CalcOutputRangeFromInputIndex(
-        int64_t inputIdxGlobal,
-        int64_t outputSize,
-        int64_t inputSize,
-        int64_t axisTileIndex,
-        int64_t axisInner,
-        int64_t axisOutputActual,
-        int64_t& stLocal,
-        int64_t& edLocal,
-        int64_t& coverCount) const;
+        pipe_.InitBuffer(out_, mainReduceSize_ * DOUBLE * sizeof(float));
+        outUB_ = out_.Get<float>();
 
-    __aicore__ inline void AccumulateOutputRowsForInputPointReg(
-        LocalTensor<T> srcLocal,
-        LocalTensor<T> dstLocal,
-        int64_t inBase,
-        T scale,
-        int64_t stD,
-        int64_t edD,
-        int64_t stH,
-        int64_t edH,
-        int64_t stW,
-        int64_t edW);
+        pipe_.InitBuffer(midOutRes_, MID_RES_128 * sizeof(float));
+        midOutResUB_ = midOutRes_.Get<float>();
 
-    __aicore__ inline void AccumulateOutputRowsForInputPointRegFp32(
-        LocalTensor<COMPUTE_TYPE> srcLocal,
-        LocalTensor<COMPUTE_TYPE> dstLocal,
-        int64_t inBase,
-        COMPUTE_TYPE scale,
-        int64_t stD,
-        int64_t edD,
-        int64_t stH,
-        int64_t edH,
-        int64_t stW,
-        int64_t edW);
+        pipe_.InitBuffer(level1Weight_, REDUCE_256 * sizeof(float));
+        pipe_.InitBuffer(level2Weight_, REDUCE_256 * sizeof(float));
+        pipe_.InitBuffer(level3Weight_, REDUCE_256 * sizeof(float));
+        level1WeightUB_ = level1Weight_.Get<float>();
+        level2WeightUB_ = level2Weight_.Get<float>();
+        level3WeightUB_ = level3Weight_.Get<float>();
+
+        pipe_.InitBuffer(weight_, mainReduceSize_ * DOUBLE * sizeof(float));
+        weightUB_ = weight_.Get<float>();
+
+        pipe_.InitBuffer(midWeightRes_, MID_RES_128 * sizeof(float));
+        midWeightResUB_ = midWeightRes_.Get<float>();
+
+        workspaceOutGm_.SetGlobalBuffer((__gm__ float*)(workSpace), coreNum_);
+        workspaceWeightGm_.SetGlobalBuffer((__gm__ float*)workSpace + coreNum_, coreNum_);
+    }
+
+    __aicore__ inline void ReduceSumInCore(
+        const LocalTensor<float>& reduceBuf, const LocalTensor<float>& midRes, uint32_t mainReduceLength,
+        uint32_t tailReduceLength)
+    {
+        __local_mem__ float* mainAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr();
+        __local_mem__ float* tailAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr(mainReduceLength);
+        __local_mem__ float* remainAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr(tailReduceLength);
+        __local_mem__ float* midResAddr = (__ubuf__ float*)midRes.GetPhyAddr();
+
+        uint32_t tailLoop = tailReduceLength / reduceOnceSize_;
+        uint32_t mainLoop = (mainReduceLength - tailReduceLength) / reduceOnceSize_;
+        uint32_t restLoop = (tailLoop + mainLoop) / reduceOnceSize_;
+        uint32_t lengthBeforeLastReduce = restLoop == 0 ? tailLoop + mainLoop : restLoop;
+
+        __VEC_SCOPE__
+        {
+            AscendC::MicroAPI::RegTensor<float> main1, main2, tail1, tail2, res;
+            AscendC::MicroAPI::MaskReg pregMain =
+                AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::MaskReg pregLoop;
+
+            for (uint16_t i = 0; i < static_cast<uint16_t>(tailLoop); ++i) {
+                pregLoop = AscendC::MicroAPI::UpdateMask<float>(tailReduceLength);
+                DataCopy(main1, mainAddr + i * DOUBLE * vfFloatNum_);
+                DataCopy(main2, mainAddr + (i * DOUBLE + 1) * vfFloatNum_);
+                DataCopy(tail1, tailAddr + i * DOUBLE * vfFloatNum_);
+                DataCopy(tail2, tailAddr + (i * DOUBLE + 1) * vfFloatNum_);
+
+                Add(main1, main1, tail1, pregLoop);
+                Add(main2, main2, tail2, pregLoop);
+                Add(main1, main1, main2, pregLoop);
+                ReduceSum(res, main1, pregLoop);
+                DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + i, res, pregMain);
+            }
+            AscendC::MicroAPI::LocalMemBar<
+                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            for (uint16_t i = 0; i < static_cast<uint16_t>(mainLoop); ++i) {
+                uint32_t sreg0 = mainReduceLength - tailReduceLength;
+                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                DataCopy(main1, remainAddr + i * DOUBLE * vfFloatNum_);
+                DataCopy(main2, remainAddr + (i * DOUBLE + 1) * vfFloatNum_);
+                Add(main1, main1, main2, pregLoop);
+                ReduceSum(res, main1, pregLoop);
+                DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    midResAddr + tailLoop + i, res, pregMain);
+            }
+            AscendC::MicroAPI::LocalMemBar<
+                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            for (uint16_t i = 0; i < static_cast<uint16_t>(restLoop); ++i) {
+                uint32_t sreg0 = tailLoop + mainLoop;
+                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                DataCopy(main1, midResAddr + i * DOUBLE * vfFloatNum_);
+                DataCopy(main2, midResAddr + (i * DOUBLE + 1) * vfFloatNum_);
+                Add(main1, main1, main2, pregLoop);
+                ReduceSum(res, main1, pregLoop);
+                DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + i, res, pregMain);
+            }
+            AscendC::MicroAPI::LocalMemBar<
+                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            {
+                pregLoop = AscendC::MicroAPI::UpdateMask<float>(lengthBeforeLastReduce);
+                DataCopy(main1, midResAddr);
+                ReduceSum(res, main1, pregLoop);
+                DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(mainAddr, res, pregMain);
+            }
+            AscendC::MicroAPI::LocalMemBar<
+                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+        }
+    }
+
+    __aicore__ inline void ReduceSum256(
+        const LocalTensor<float>& reduceBuf, const LocalTensor<float>& nextLevelReduceBuf, uint32_t idx)
+    {
+        __local_mem__ float* mainAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr();
+        __local_mem__ float* outAddr = (__ubuf__ float*)nextLevelReduceBuf.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            AscendC::MicroAPI::RegTensor<float> main1, main2, main3, main4, res;
+            uint32_t sreg0 = vfFloatNum_;
+            AscendC::MicroAPI::MaskReg pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+            AscendC::MicroAPI::MaskReg pregMain =
+                AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            DataCopy(main1, mainAddr);
+            DataCopy(main2, mainAddr + vfFloatNum_);
+            DataCopy(main3, mainAddr + DOUBLE * vfFloatNum_);
+            DataCopy(main4, mainAddr + THIRD * vfFloatNum_);
+
+            Add(main1, main1, main2, pregLoop);
+            Add(main3, main3, main4, pregLoop);
+            Add(main1, main1, main3, pregLoop);
+            ReduceSum(res, main1, pregLoop);
+            DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(outAddr + idx, res, pregMain);
+            AscendC::MicroAPI::LocalMemBar<
+                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+        }
+    }
+
+    __aicore__ inline void FinalCoreRes2Worksapce(
+        const LocalTensor<float>& outBuffer, const GlobalTensor<float>& workspace)
+    {
+        ReduceSum256(outBuffer, outBuffer, 0);
+        PipeBarrier<PIPE_ALL>();
+
+        AscendC::Simt::VF_CALL<GetReduceValueGm>(
+            AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, blockId_, (__ubuf__ float*)outBuffer.GetPhyAddr(),
+            (__gm__ volatile float*)workspace.GetPhyAddr());
+    }
+
+    __aicore__ inline void MeanModeSubProcess(uint32_t& level1Idx, uint32_t& level2Idx, uint32_t& level3Idx)
+    {
+        AscendC::Simt::VF_CALL<GetReduceValue>(
+            AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, level1Idx, (__ubuf__ float*)outUB_.GetPhyAddr(),
+            (__ubuf__ float*)level1OutUB_.GetPhyAddr());
+        AscendC::Simt::VF_CALL<GetReduceValue>(
+            AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, level1Idx, (__ubuf__ float*)weightUB_.GetPhyAddr(),
+            (__ubuf__ float*)level1WeightUB_.GetPhyAddr());
+        ++level1Idx;
+        PipeBarrier<PIPE_ALL>();
+        if (level1Idx == MAX_UINT8) {
+            ReduceSum256(level1OutUB_, level2OutUB_, level2Idx);
+            ReduceSum256(level1WeightUB_, level2WeightUB_, level2Idx);
+            PipeBarrier<PIPE_ALL>();
+            Duplicate(level1OutUB_, (float)0, REDUCE_256);
+            Duplicate(level1WeightUB_, (float)0, REDUCE_256);
+            PipeBarrier<PIPE_ALL>();
+            ++level2Idx;
+            level1Idx = 0;
+        }
+        if (level2Idx == MAX_UINT8) {
+            ReduceSum256(level2OutUB_, level3OutUB_, level3Idx);
+            ReduceSum256(level2WeightUB_, level3WeightUB_, level3Idx);
+            PipeBarrier<PIPE_ALL>();
+            Duplicate(level2OutUB_, (float)0, REDUCE_256);
+            Duplicate(level2WeightUB_, (float)0, REDUCE_256);
+            PipeBarrier<PIPE_ALL>();
+            ++level3Idx;
+            level2Idx = 0;
+        }
+    }
+
+    __aicore__ inline void SumModeSubProcess(uint32_t& level1Idx, uint32_t& level2Idx, uint32_t& level3Idx)
+    {
+        AscendC::Simt::VF_CALL<GetReduceValue>(
+            AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, level1Idx, (__ubuf__ float*)outUB_.GetPhyAddr(),
+            (__ubuf__ float*)level1OutUB_.GetPhyAddr());
+        ++level1Idx;
+        PipeBarrier<PIPE_ALL>();
+        if (level1Idx == MAX_UINT8) {
+            ReduceSum256(level1OutUB_, level2OutUB_, level2Idx);
+            PipeBarrier<PIPE_ALL>();
+            Duplicate(level1OutUB_, (float)0, REDUCE_256);
+            PipeBarrier<PIPE_ALL>();
+            ++level2Idx;
+            level1Idx = 0;
+        }
+        if (level2Idx == MAX_UINT8) {
+            ReduceSum256(level2OutUB_, level3OutUB_, level3Idx);
+            PipeBarrier<PIPE_ALL>();
+            Duplicate(level2OutUB_, (float)0, REDUCE_256);
+            PipeBarrier<PIPE_ALL>();
+            ++level3Idx;
+            level2Idx = 0;
+        }
+    }
+
+    __aicore__ inline void MeanModeProcess2d()
+    {
+        uint32_t level1Idx = 0;
+        uint32_t level2Idx = 0;
+        uint32_t level3Idx = 0;
+        uint32_t simtMoveSize = mainReduceSize_;
+        Duplicate(level1OutUB_, (float)0, REDUCE_256);
+        Duplicate(level1WeightUB_, (float)0, REDUCE_256);
+        Duplicate(level2OutUB_, (float)0, REDUCE_256);
+        Duplicate(level2WeightUB_, (float)0, REDUCE_256);
+        Duplicate(level3OutUB_, (float)0, REDUCE_256);
+        Duplicate(level3WeightUB_, (float)0, REDUCE_256);
+        if (blockId_ == coreNum_ - 1) {
+            uint64_t offset = (usedLogicCore_ - loopInCore_ - 1) * mainReduceSize_;
+            for (uint64_t i = 0; i < loopNum1_; ++i) {
+                if (i == loopNum1_ - tailNum1_) {
+                    simtMoveSize += mainReduceSize_;
+                }
+                uint32_t mainReduceLen = simtMoveSize;
+                uint32_t tailLen = 0;
+                if (i == loopNum1_ - 1) {
+                    simtMoveSize = tailMoveSize_;
+                    mainReduceLen = tailMainReduceSize_;
+                    tailLen = tailRemainSize_;
+                    if (tailSize_ % MID_RES_128 != 0) {
+                        AscendC::Simt::VF_CALL<SimtZeroPadTo256B>(
+                            AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
+                            (__ubuf__ float*)outUB_.GetPhyAddr());
+                        AscendC::Simt::VF_CALL<SimtZeroPadTo256B>(
+                            AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
+                            (__ubuf__ float*)weightUB_.GetPhyAddr());
+                    }
+                }
+
+                AscendC::Simt::VF_CALL<SimtMeanModeCompute2d<U, T>>(
+                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
+                    isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(), (__ubuf__ float*)weightUB_.GetPhyAddr(),
+                    (__gm__ U*)targetGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr());
+
+                offset += simtMoveSize;
+                PipeBarrier<PIPE_ALL>();
+                ReduceSumInCore(outUB_, midOutResUB_, mainReduceLen, tailLen);
+                ReduceSumInCore(weightUB_, midWeightResUB_, mainReduceLen, tailLen);
+                PipeBarrier<PIPE_ALL>();
+                MeanModeSubProcess(level1Idx, level2Idx, level3Idx);
+            }
+        } else if (blockId_ < fullIndex_ - 1) {
+            uint64_t offset = blockId_ * (loopInCore_ + 1) * mainReduceSize_;
+            for (uint64_t i = 0; i < loopNum1_; ++i) {
+                if (i == loopNum1_ - tailNum1_) {
+                    simtMoveSize += mainReduceSize_;
+                }
+
+                AscendC::Simt::VF_CALL<SimtMeanModeCompute2d<U, T>>(
+                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
+                    isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(), (__ubuf__ float*)weightUB_.GetPhyAddr(),
+                    (__gm__ U*)targetGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr());
+
+                offset += simtMoveSize;
+                PipeBarrier<PIPE_ALL>();
+                ReduceSumInCore(outUB_, midOutResUB_, simtMoveSize, 0);
+                ReduceSumInCore(weightUB_, midWeightResUB_, simtMoveSize, 0);
+                PipeBarrier<PIPE_ALL>();
+                MeanModeSubProcess(level1Idx, level2Idx, level3Idx);
+            }
+        } else {
+            uint64_t offset =
+                ((blockId_ + 1 - fullIndex_) * loopInCore_ + (fullIndex_ - 1) * (loopInCore_ + 1)) * mainReduceSize_;
+            for (uint64_t i = 0; i < loopNum3_; ++i) {
+                if (i == loopNum3_ - tailNum3_) {
+                    simtMoveSize += mainReduceSize_;
+                }
+
+                AscendC::Simt::VF_CALL<SimtMeanModeCompute2d<U, T>>(
+                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
+                    isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(), (__ubuf__ float*)weightUB_.GetPhyAddr(),
+                    (__gm__ U*)targetGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr());
+
+                offset += simtMoveSize;
+                PipeBarrier<PIPE_ALL>();
+                ReduceSumInCore(outUB_, midOutResUB_, simtMoveSize, 0);
+                ReduceSumInCore(weightUB_, midWeightResUB_, simtMoveSize, 0);
+                PipeBarrier<PIPE_ALL>();
+                MeanModeSubProcess(level1Idx, level2Idx, level3Idx);
+            }
+        }
+        if (level3Idx != 0) {
+            FinalCoreRes2Worksapce(level3OutUB_, workspaceOutGm_);
+            FinalCoreRes2Worksapce(level3WeightUB_, workspaceWeightGm_);
+        } else if (level2Idx != 0) {
+            FinalCoreRes2Worksapce(level2OutUB_, workspaceOutGm_);
+            FinalCoreRes2Worksapce(level2WeightUB_, workspaceWeightGm_);
+        } else {
+            FinalCoreRes2Worksapce(level1OutUB_, workspaceOutGm_);
+            FinalCoreRes2Worksapce(level1WeightUB_, workspaceWeightGm_);
+        }
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+    }
+
+    __aicore__ inline void MeanModeProcess4d()
+    {
+        uint32_t level1Idx = 0;
+        uint32_t level2Idx = 0;
+        uint32_t level3Idx = 0;
+        uint32_t simtMoveSize = mainReduceSize_;
+        Duplicate(level1OutUB_, (float)0, REDUCE_256);
+        Duplicate(level1WeightUB_, (float)0, REDUCE_256);
+        Duplicate(level2OutUB_, (float)0, REDUCE_256);
+        Duplicate(level2WeightUB_, (float)0, REDUCE_256);
+        Duplicate(level3OutUB_, (float)0, REDUCE_256);
+        Duplicate(level3WeightUB_, (float)0, REDUCE_256);
+        if (blockId_ == coreNum_ - 1) {
+            uint64_t offset = (usedLogicCore_ - loopInCore_ - 1) * mainReduceSize_;
+            for (uint64_t i = 0; i < loopNum1_; ++i) {
+                if (i == loopNum1_ - tailNum1_) {
+                    simtMoveSize += mainReduceSize_;
+                }
+                uint32_t mainReduceLen = simtMoveSize;
+                uint32_t tailLen = 0;
+                if (i == loopNum1_ - 1) {
+                    simtMoveSize = tailMoveSize_;
+                    mainReduceLen = tailMainReduceSize_;
+                    tailLen = tailRemainSize_;
+                    if (tailSize_ % MID_RES_128 != 0) {
+                        AscendC::Simt::VF_CALL<SimtZeroPadTo256B>(
+                            AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
+                            (__ubuf__ float*)outUB_.GetPhyAddr());
+                        AscendC::Simt::VF_CALL<SimtZeroPadTo256B>(
+                            AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
+                            (__ubuf__ float*)weightUB_.GetPhyAddr());
+                    }
+                }
+
+                AscendC::Simt::VF_CALL<SimtMeanModeCompute4d<U, T>>(
+                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
+                    xDimN_, xDimH_, xDimW_, isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(),
+                    (__ubuf__ float*)weightUB_.GetPhyAddr(), (__gm__ U*)targetGm_.GetPhyAddr(),
+                    (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr(), productOfCHW_, productOfHW_);
+
+                offset += simtMoveSize;
+                PipeBarrier<PIPE_ALL>();
+                ReduceSumInCore(outUB_, midOutResUB_, mainReduceLen, tailLen);
+                ReduceSumInCore(weightUB_, midWeightResUB_, mainReduceLen, tailLen);
+                PipeBarrier<PIPE_ALL>();
+                MeanModeSubProcess(level1Idx, level2Idx, level3Idx);
+            }
+        } else if (blockId_ < fullIndex_ - 1) {
+            uint64_t offset = blockId_ * (loopInCore_ + 1) * mainReduceSize_;
+            for (uint64_t i = 0; i < loopNum1_; ++i) {
+                if (i == loopNum1_ - tailNum1_) {
+                    simtMoveSize += mainReduceSize_;
+                }
+
+                AscendC::Simt::VF_CALL<SimtMeanModeCompute4d<U, T>>(
+                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
+                    xDimN_, xDimH_, xDimW_, isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(),
+                    (__ubuf__ float*)weightUB_.GetPhyAddr(), (__gm__ U*)targetGm_.GetPhyAddr(),
+                    (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr(), productOfCHW_, productOfHW_);
+
+                offset += simtMoveSize;
+                PipeBarrier<PIPE_ALL>();
+                ReduceSumInCore(outUB_, midOutResUB_, simtMoveSize, 0);
+                ReduceSumInCore(weightUB_, midWeightResUB_, simtMoveSize, 0);
+                PipeBarrier<PIPE_ALL>();
+                MeanModeSubProcess(level1Idx, level2Idx, level3Idx);
+            }
+        } else {
+            uint64_t offset =
+                ((blockId_ + 1 - fullIndex_) * loopInCore_ + (fullIndex_ - 1) * (loopInCore_ + 1)) * mainReduceSize_;
+            for (uint64_t i = 0; i < loopNum3_; ++i) {
+                if (i == loopNum3_ - tailNum3_) {
+                    simtMoveSize += mainReduceSize_;
+                }
+
+                AscendC::Simt::VF_CALL<SimtMeanModeCompute4d<U, T>>(
+                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
+                    xDimN_, xDimH_, xDimW_, isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(),
+                    (__ubuf__ float*)weightUB_.GetPhyAddr(), (__gm__ U*)targetGm_.GetPhyAddr(),
+                    (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr(), productOfCHW_, productOfHW_);
+
+                offset += simtMoveSize;
+                PipeBarrier<PIPE_ALL>();
+                ReduceSumInCore(outUB_, midOutResUB_, simtMoveSize, 0);
+                ReduceSumInCore(weightUB_, midWeightResUB_, simtMoveSize, 0);
+                PipeBarrier<PIPE_ALL>();
+                MeanModeSubProcess(level1Idx, level2Idx, level3Idx);
+            }
+        }
+        if (level3Idx != 0) {
+            FinalCoreRes2Worksapce(level3OutUB_, workspaceOutGm_);
+            FinalCoreRes2Worksapce(level3WeightUB_, workspaceWeightGm_);
+        } else if (level2Idx != 0) {
+            FinalCoreRes2Worksapce(level2OutUB_, workspaceOutGm_);
+            FinalCoreRes2Worksapce(level2WeightUB_, workspaceWeightGm_);
+        } else {
+            FinalCoreRes2Worksapce(level1OutUB_, workspaceOutGm_);
+            FinalCoreRes2Worksapce(level1WeightUB_, workspaceWeightGm_);
+        }
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+    }
+
+    __aicore__ inline void ReduceSumAmongCores(
+        const LocalTensor<float>& outBuffer, const LocalTensor<float>& tmpBuffer, const GlobalTensor<float>& workspace)
+    {
+        DataCopyExtParams extParams{static_cast<uint16_t>(1), static_cast<uint32_t>(coreNum_ * sizeof(float)), 0, 0, 0};
+        DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
+        DataCopyPad(tmpBuffer, workspace, extParams, padParams);
+        event_t eventMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventMTE2ToV);
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2ToV);
+        uint32_t srcShape[2] = {static_cast<uint32_t>(1), static_cast<uint32_t>(coreNum_)};
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(outBuffer, tmpBuffer, srcShape, false);
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (xDims_ == 1 || xDims_ == TWO_NUMBER) {
+            MeanModeProcess2d();
+        } else if (xDims_ == FOUR_NUMBER) {
+            MeanModeProcess4d();
+        }
+        if (blockId_ == 0) {
+            ReduceSumAmongCores(midOutResUB_, level2OutUB_, workspaceOutGm_);
+            ReduceSumAmongCores(midWeightResUB_, level3OutUB_, workspaceWeightGm_);
+            PipeBarrier<PIPE_ALL>();
+            AscendC::Simt::VF_CALL<GetRes<T>>(
+                AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, reduction_, (__gm__ T*)yGm_.GetPhyAddr(),
+                (__gm__ T*)totalWeight_.GetPhyAddr(), (__ubuf__ float*)midOutResUB_.GetPhyAddr(),
+                (__ubuf__ float*)midWeightResUB_.GetPhyAddr());
+        }
+    }
 
 private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
+    TBuf<TPosition::VECCALC> out_;
+    LocalTensor<float> outUB_;
+    TBuf<TPosition::VECCALC> weight_;
+    LocalTensor<float> weightUB_;
 
-    TBuf<QuePosition::VECCALC> computeSrcBuf_;
-    TBuf<QuePosition::VECCALC> computeAccumBuf_;
+    TBuf<TPosition::VECCALC> level1Out_;
+    LocalTensor<float> level1OutUB_;
+    TBuf<TPosition::VECCALC> level2Out_;
+    LocalTensor<float> level2OutUB_;
+    TBuf<TPosition::VECCALC> level3Out_;
+    LocalTensor<float> level3OutUB_;
 
-    GlobalTensor<T> gradInputGm_;
-    GlobalTensor<T> yGm_;
+    TBuf<TPosition::VECCALC> level1Weight_;
+    LocalTensor<float> level1WeightUB_;
+    TBuf<TPosition::VECCALC> level2Weight_;
+    LocalTensor<float> level2WeightUB_;
+    TBuf<TPosition::VECCALC> level3Weight_;
+    LocalTensor<float> level3WeightUB_;
 
-    uint32_t blockIdx_ = 0;
-    int64_t curLoopNum_ = 0;
+    TBuf<TPosition::VECCALC> midOutRes_;
+    LocalTensor<float> midOutResUB_;
 
-    int64_t dOutput_ = 1;
-    int64_t hOutput_ = 1;
-    int64_t wOutput_ = 1;
+    TBuf<TPosition::VECCALC> midWeightRes_;
+    LocalTensor<float> midWeightResUB_;
 
-    int64_t dGradInput_ = 1;
-    int64_t hGradInput_ = 1;
-    int64_t wGradInput_ = 1;
+    AscendC::GlobalTensor<T> xGm_, weightGm_, yGm_, totalWeight_;
+    AscendC::GlobalTensor<U> targetGm_;
+    AscendC::GlobalTensor<float> workspaceOutGm_, workspaceWeightGm_;
 
-    int64_t highAxisInner_ = 1;
-    int64_t highAxisTail_ = 1;
-    int64_t highAxisOuter_ = 1;
-    int64_t highAxisActual_ = 1;
+    int64_t ignoreIndex_{0};
+    uint32_t reduction_{0};
+    uint32_t xDimN_{0};
+    uint32_t xDimC_{1};
+    int64_t xDimH_{1};
+    int64_t xDimW_{1};
+    uint32_t coreNum_{0};
+    uint32_t isWeightPresent_{0};
+    int64_t blockId_{0};
+    int64_t blockNums_{0};
+    int64_t xDims_{0};
 
-    int64_t dOutputInner_ = 1;
-    int64_t dOutputTail_ = 1;
-    int64_t dOutputOuter_ = 1;
-    int64_t dOutputActual_ = 1;
-
-    int64_t hOutputInner_ = 1;
-    int64_t hOutputTail_ = 1;
-    int64_t hOutputOuter_ = 1;
-    int64_t hOutputActual_ = 1;
-
-    int64_t wOutputInner_ = 1;
-    int64_t wOutputTail_ = 1;
-    int64_t wOutputOuter_ = 1;
-    int64_t wOutputActual_ = 1;
-
-    int64_t normalCoreProcessNum_ = 1;
-    int64_t tailCoreProcessNum_ = 1;
-    int64_t curCoreProcessNum_ = 1;
-    int64_t usedCoreNum_ = 1;
-
-    int64_t inputQueBufferSize_ = 1;
-    int64_t transQueBufferSize_ = 1;
-    int64_t transOutQueBufferSize_ = 1;
-
-    int64_t computeSrcBufferSize_ = 0;
-    int64_t computeAccumBufferSize_ = 0;
-
-    int64_t highAxisIndex_ = 0;
-    int64_t hAxisIndex_ = 0;
-    int64_t wAxisIndex_ = 0;
-    int64_t dAxisIndex_ = 0;
-
-    int64_t hGradInputActual_ = 0;
-    int64_t dGradInputActual_ = 0;
-    int64_t wGradInputActual_ = 0;
-
-    int64_t gradInputPlaneSize_ = 0;
-    int64_t outputPlaneSize_ = 0;
-
-    int64_t highAxisGradInputOffset_ = 0;
-    int64_t hAxisGradInputOffset_ = 0;
-    int64_t dAxisGradInputOffset_ = 0;
-    int64_t wAxisGradInputOffset_ = 0;
-
-    int64_t dStLeftCornerIdx_ = 0;
-    int64_t hStLeftCornerIdx_ = 0;
-    int64_t wStLeftCornerIdx_ = 0;
-    int64_t dEndRightCornerIdx_ = 0;
-    int64_t hEndRightCornerIdx_ = 0;
-    int64_t wEndRightCornerIdx_ = 0;
-
-    int64_t highAxisAligned_ = 1;
-    int64_t wGradInputAligned_ = 1;
-    int64_t inputColNum_ = 1;
-    int64_t wOutputAligned_ = 1;
-    int64_t outputRowNum_ = 1;
-    int64_t outputRowNumAligned_ = 1;
-
-    uint32_t vfLen_ = 1;
-    uint32_t ubBlockSize_ = 1;
-    uint32_t ubAlignNum_ = 1;
-
-    constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
-    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T);
-    constexpr static int64_t COMPUTE_VF_LEN = platform::GetVRegSize() / sizeof(COMPUTE_TYPE);
+    uint64_t mainReduceSize_{1};
+    uint32_t usedLogicCore_{1};
+    uint32_t loopInCore_{1};
+    int32_t fullIndex_{0};
+    uint32_t tailSize_{0};
+    uint64_t padSize_{0};
+    uint32_t loopNum1_{1};
+    uint32_t tailNum1_{0};
+    uint32_t tailMoveSize_{1};
+    uint32_t tailMainReduceSize_{1};
+    uint32_t tailRemainSize_{1};
+    uint32_t loopNum3_{1};
+    uint32_t tailNum3_{0};
+    uint32_t reduceOnceSize_{1};
+    uint32_t vfFloatNum_{1};
+    int64_t productOfCHW_{0};
+    int64_t productOfHW_{0};
 };
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTilingData(
-    const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData)
-{
-    dGradInput_ = tilingData.dInput;
-    hGradInput_ = tilingData.hInput;
-    wGradInput_ = tilingData.wInput;
-
-    dOutput_ = tilingData.dOutput;
-    hOutput_ = tilingData.hOutput;
-    wOutput_ = tilingData.wOutput;
-
-    highAxisInner_ = tilingData.highAxisInner;
-    highAxisTail_ = tilingData.highAxisTail;
-    highAxisOuter_ = tilingData.highAxisOuter;
-
-    dOutputInner_ = tilingData.dOutputInner;
-    dOutputTail_ = tilingData.dOutputTail;
-    dOutputOuter_ = tilingData.dOutputOuter;
-
-    hOutputInner_ = tilingData.hOutputInner;
-    hOutputTail_ = tilingData.hOutputTail;
-    hOutputOuter_ = tilingData.hOutputOuter;
-
-    wOutputInner_ = tilingData.wOutputInner;
-    wOutputTail_ = tilingData.wOutputTail;
-    wOutputOuter_ = tilingData.wOutputOuter;
-
-    normalCoreProcessNum_ = tilingData.normalCoreProcessNum;
-    tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
-    usedCoreNum_ = tilingData.usedCoreNum;
-
-    inputQueBufferSize_ = tilingData.inputQueBufferSize;
-    transQueBufferSize_ = tilingData.transQueBufferSize;
-    transOutQueBufferSize_ = tilingData.transOutQueBufferSize;
-
-    if constexpr (std::is_same_v<T, float>) {
-        computeSrcBufferSize_ = 0;
-        computeAccumBufferSize_ = 0;
-    } else {
-        computeSrcBufferSize_ =
-            (transQueBufferSize_ / static_cast<int64_t>(sizeof(T))) *
-            static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-        computeAccumBufferSize_ =
-            (transOutQueBufferSize_ / static_cast<int64_t>(sizeof(T))) *
-            static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-    }
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
-    GM_ADDR gradInput,
-    GM_ADDR y,
-    TPipe& pipeIn,
-    const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData)
-{
-    ParseTilingData(tilingData);
-
-    blockIdx_ = GetBlockIdx();
-    gradInputPlaneSize_ = dGradInput_ * hGradInput_ * wGradInput_;
-    outputPlaneSize_ = dOutput_ * hOutput_ * wOutput_;
-    vfLen_ = platform::GetVRegSize() / sizeof(T);
-    ubBlockSize_ = platform::GetUbBlockSize();
-    ubAlignNum_ = ubBlockSize_ / sizeof(T);
-
-    if (blockIdx_ >= usedCoreNum_) {
-        return;
-    }
-
-    curCoreProcessNum_ =
-        (blockIdx_ + 1 == usedCoreNum_) ? tailCoreProcessNum_ : normalCoreProcessNum_;
-
-    gradInputGm_.SetGlobalBuffer((__gm__ T*)gradInput);
-    yGm_.SetGlobalBuffer((__gm__ T*)y);
-
-    pipe_ = pipeIn;
-    pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
-    pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
-    pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
-
-    if constexpr (!std::is_same_v<T, float>) {
-        pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
-        pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
-    }
-
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCompute(int64_t loopNum)
-{
-    curLoopNum_ = loopNum;
-    int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
-
-    highAxisIndex_ = baseBlockIdx / (dOutputOuter_ * hOutputOuter_ * wOutputOuter_);
-    highAxisActual_ = (highAxisIndex_ == (highAxisOuter_ - 1)) ? highAxisTail_ : highAxisInner_;
-
-    int64_t tempTail = baseBlockIdx % (dOutputOuter_ * hOutputOuter_ * wOutputOuter_);
-    dAxisIndex_ = tempTail / (hOutputOuter_ * wOutputOuter_);
-    dOutputActual_ = (dAxisIndex_ == (dOutputOuter_ - 1)) ? dOutputTail_ : dOutputInner_;
-
-    int64_t tempTail2 = tempTail % (hOutputOuter_ * wOutputOuter_);
-    hAxisIndex_ = tempTail2 / wOutputOuter_;
-    hOutputActual_ = (hAxisIndex_ == (hOutputOuter_ - 1)) ? hOutputTail_ : hOutputInner_;
-
-    wAxisIndex_ = tempTail2 % wOutputOuter_;
-    wOutputActual_ = (wAxisIndex_ == (wOutputOuter_ - 1)) ? wOutputTail_ : wOutputInner_;
-
-    dStLeftCornerIdx_ =
-        GetStartFromOutputInputSize(dAxisIndex_ * dOutputInner_, dGradInput_, dOutput_);
-    hStLeftCornerIdx_ =
-        GetStartFromOutputInputSize(hAxisIndex_ * hOutputInner_, hGradInput_, hOutput_);
-    wStLeftCornerIdx_ =
-        GetStartFromOutputInputSize(wAxisIndex_ * wOutputInner_, wGradInput_, wOutput_);
-
-    dEndRightCornerIdx_ =
-        GetEndFromOutputInputSize(
-            dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1, dGradInput_, dOutput_);
-    hEndRightCornerIdx_ =
-        GetEndFromOutputInputSize(
-            hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, hGradInput_, hOutput_);
-    wEndRightCornerIdx_ =
-        GetEndFromOutputInputSize(
-            wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, wGradInput_, wOutput_);
-
-    dGradInputActual_ = dEndRightCornerIdx_ - dStLeftCornerIdx_;
-    hGradInputActual_ = hEndRightCornerIdx_ - hStLeftCornerIdx_;
-    wGradInputActual_ = wEndRightCornerIdx_ - wStLeftCornerIdx_;
-
-    highAxisAligned_ = highAxisInner_;
-    wGradInputAligned_ = CeilAlign(wGradInputActual_, static_cast<int64_t>(MAX_DATA_NUM_IN_ONE_BLOCK));
-
-    inputColNum_ = dGradInputActual_ * hGradInputActual_ * wGradInputAligned_;
-
-    wOutputAligned_ = CeilAlign(wOutputActual_, static_cast<int64_t>(MAX_DATA_NUM_IN_ONE_BLOCK));
-
-    outputRowNum_ = dOutputActual_ * hOutputActual_ * wOutputAligned_;
-    outputRowNumAligned_ = CeilAlign(outputRowNum_, static_cast<int64_t>(TRANS_ADDR_LEN));
-
-    highAxisGradInputOffset_ = highAxisIndex_ * highAxisInner_ * gradInputPlaneSize_;
-    dAxisGradInputOffset_ = dStLeftCornerIdx_ * hGradInput_ * wGradInput_;
-    hAxisGradInputOffset_ = hStLeftCornerIdx_ * wGradInput_;
-    wAxisGradInputOffset_ = wStLeftCornerIdx_;
-
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
-{
-    LocalTensor<T> gradInputLocal = inputQue_.AllocTensor<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    Duplicate(gradInputLocal, (T)0, inputQueBufferSize_ / sizeof(T));
-    PipeBarrier<PIPE_ALL>();
-
-    const int64_t gradInputGmOffset =
-        highAxisGradInputOffset_ + dAxisGradInputOffset_ +
-        hAxisGradInputOffset_ + wAxisGradInputOffset_;
-
-    DataCopyExtParams paramsIn = {
-        static_cast<uint16_t>(hGradInputActual_),
-        static_cast<uint32_t>(wGradInputActual_ * sizeof(T)),
-        static_cast<uint32_t>((wGradInput_ - wGradInputActual_) * sizeof(T)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)
-    };
-
-    DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-
-    LoopModeParams loopModeParams;
-    loopModeParams.loop1Size = dGradInputActual_;
-    loopModeParams.loop2Size = highAxisActual_;
-    loopModeParams.loop1SrcStride = hGradInput_ * wGradInput_ * sizeof(T);
-    loopModeParams.loop2SrcStride = dGradInput_ * hGradInput_ * wGradInput_ * sizeof(T);
-    loopModeParams.loop1DstStride = hGradInputActual_ * wGradInputAligned_ * sizeof(T);
-    loopModeParams.loop2DstStride = dGradInputActual_ * hGradInputActual_ * wGradInputAligned_ * sizeof(T);
-
-    SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
-    PipeBarrier<PIPE_ALL>();
-    DataCopyPad(gradInputLocal, gradInputGm_[gradInputGmOffset], paramsIn, padParams);
-    PipeBarrier<PIPE_ALL>();
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    PipeBarrier<PIPE_ALL>();
-
-    inputQue_.EnQue(gradInputLocal);
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB16(
-    LocalTensor<T> dst,
-    LocalTensor<T> src,
-    uint32_t rowNum,
-    uint32_t colNum)
-{
-    uint64_t dstList[TRANS_ADDR_LEN];
-    uint64_t srcList[TRANS_ADDR_LEN];
-    TransDataTo5HDParams transDataParams;
-    transDataParams.dstHighHalf = false;
-    transDataParams.srcHighHalf = false;
-
-    const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T);
-    if (colNum == transPoseAlign) {
-        transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
-        transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(T) / BLOCK_SIZE;
-        transDataParams.srcRepStride = TRANS_ADDR_LEN;
-
-        for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
-            srcList[i] = static_cast<uint64_t>(src[i * transPoseAlign].GetPhyAddr());
-            dstList[i] = static_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
-        }
-
-        if (transDataParams.repeatTimes == 1) {
-            transDataParams.srcRepStride = 0;
-            transDataParams.dstRepStride = 0;
-        }
-
-        TransDataTo5HD<T>(dstList, srcList, transDataParams);
-        PipeBarrier<PIPE_ALL>();
-    } else {
-        transDataParams.repeatTimes = colNum / transPoseAlign;
-        transDataParams.dstRepStride = rowNum;
-        transDataParams.srcRepStride = 1;
-
-        for (int32_t rowLoopIdx = 0; rowLoopIdx < static_cast<int32_t>(rowNum / TRANS_ADDR_LEN); rowLoopIdx++) {
-            for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
-                srcList[i] = static_cast<uint64_t>(
-                    src[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
-                dstList[i] = static_cast<uint64_t>(
-                    dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
-            }
-            TransDataTo5HD<T>(dstList, srcList, transDataParams);
-            PipeBarrier<PIPE_ALL>();
-        }
-    }
-}
-
-template <typename T, typename INDEX>
-template <typename I>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB32(
-    LocalTensor<I> dst,
-    LocalTensor<I> src,
-    uint32_t rowNum,
-    uint32_t colNum)
-{
-    uint64_t dstList[TRANS_ADDR_LEN];
-    uint64_t srcList[TRANS_ADDR_LEN];
-    TransDataTo5HDParams transDataParams;
-    transDataParams.dstHighHalf = false;
-    transDataParams.srcHighHalf = false;
-
-    const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(I);
-    if (colNum == transPoseAlign) {
-        transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
-        transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(I) / BLOCK_SIZE;
-        transDataParams.srcRepStride = TRANS_ADDR_LEN;
-
-        for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
-            srcList[i] = static_cast<uint64_t>(src[i * transPoseAlign].GetPhyAddr());
-        }
-        for (int32_t i = 0; i < TRANS_LEN_B32; i++) {
-            dstList[i * 2] = static_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
-            dstList[i * 2 + 1] = static_cast<uint64_t>(dst[i * rowNum + transPoseAlign].GetPhyAddr());
-        }
-
-        if (transDataParams.repeatTimes == 1) {
-            transDataParams.srcRepStride = 0;
-            transDataParams.dstRepStride = 0;
-        }
-
-        TransDataTo5HD<I>(dstList, srcList, transDataParams);
-        PipeBarrier<PIPE_ALL>();
-    } else {
-        transDataParams.repeatTimes = colNum / transPoseAlign;
-        transDataParams.dstRepStride = rowNum;
-        transDataParams.srcRepStride = 1;
-
-        for (int32_t rowLoopIdx = 0; rowLoopIdx < static_cast<int32_t>(rowNum / TRANS_ADDR_LEN); rowLoopIdx++) {
-            for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
-                srcList[i] = static_cast<uint64_t>(
-                    src[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
-            }
-            for (int32_t i = 0; i < TRANS_LEN_B32; i++) {
-                dstList[i * 2] = static_cast<uint64_t>(
-                    dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
-                dstList[i * 2 + 1] = static_cast<uint64_t>(
-                    dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum + transPoseAlign].GetPhyAddr());
-            }
-            TransDataTo5HD<I>(dstList, srcList, transDataParams);
-            PipeBarrier<PIPE_ALL>();
-        }
-    }
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInput(
-    uint32_t rowNum,
-    uint32_t colNum)
-{
-    LocalTensor<T> srcLocal = inputQue_.DeQue<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    Duplicate(dstLocal, (T)0, transQueBufferSize_ / sizeof(T));
-    PipeBarrier<PIPE_ALL>();
-
-    if constexpr (IsSameType<T, float>::value) {
-        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
-    } else {
-        this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
-    }
-
-    PipeBarrier<PIPE_ALL>();
-    inputQue_.FreeTensor(srcLocal);
-    PipeBarrier<PIPE_ALL>();
-    transQue_.EnQue(dstLocal);
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CalcOutputRangeFromInputIndex(
-    int64_t inputIdxGlobal,
-    int64_t outputSize,
-    int64_t inputSize,
-    int64_t axisTileIndex,
-    int64_t axisInner,
-    int64_t axisOutputActual,
-    int64_t& stLocal,
-    int64_t& edLocal,
-    int64_t& coverCount) const
-{
-    const int64_t stGlobal = GetStartFromOutputInputSize(inputIdxGlobal, outputSize, inputSize);
-    const int64_t edGlobal = GetEndFromOutputInputSize(inputIdxGlobal, outputSize, inputSize);
-
-    const int64_t tileStart = axisTileIndex * axisInner;
-    const int64_t tileEnd = tileStart + axisOutputActual;
-
-    const int64_t stClamped = stGlobal > tileStart ? stGlobal : tileStart;
-    const int64_t edClamped = edGlobal < tileEnd ? edGlobal : tileEnd;
-
-    stLocal = stClamped - tileStart;
-    edLocal = edClamped - tileStart;
-    coverCount = edGlobal - stGlobal;
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::AccumulateOutputRowsForInputPointReg(
-    LocalTensor<T> srcLocal,
-    LocalTensor<T> dstLocal,
-    int64_t inBase,
-    T scale,
-    int64_t stD,
-    int64_t edD,
-    int64_t stH,
-    int64_t edH,
-    int64_t stW,
-    int64_t edW)
-{
-    const uint16_t dLoopCount = static_cast<uint16_t>(edD - stD);
-    const uint16_t hLoopCount = static_cast<uint16_t>(edH - stH);
-    const uint16_t wLoopCount = static_cast<uint16_t>(edW - stW);
-    const int64_t dRowBase0 = stD * hOutputActual_ * wOutputAligned_;
-
-    uint32_t processed = 0;
-    while (processed < static_cast<uint32_t>(highAxisActual_)) {
-        uint32_t remain = static_cast<uint32_t>(highAxisActual_) - processed;
-        uint32_t curCount = remain > vfLen_ ? vfLen_ : remain;
-
-        __local_mem__ T* srcAddr = (__local_mem__ T*)srcLocal[inBase + processed].GetPhyAddr();
-
-        __VEC_SCOPE__ {
-            MicroAPI::RegTensor<T> srcReg;
-            MicroAPI::RegTensor<T> scaledReg;
-            MicroAPI::RegTensor<T> dstReg;
-            MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<uint32_t>(curCount);
-
-            MicroAPI::DataCopy(srcReg, srcAddr);
-            MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
-
-            for (uint16_t od = 0; od < dLoopCount; ++od) {
-                const int64_t dRowBase =
-                    dRowBase0 + static_cast<int64_t>(od) * hOutputActual_ * wOutputAligned_;
-                for (uint16_t oh = 0; oh < hLoopCount; ++oh) {
-                    const int64_t hRowBase =
-                        dRowBase + static_cast<int64_t>(stH + oh) * wOutputAligned_;
-                    for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
-                        const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
-                        const int64_t outBase = outRow * highAxisAligned_;
-
-                        __local_mem__ T* dstAddr =
-                            (__local_mem__ T*)dstLocal[outBase + processed].GetPhyAddr();
-                        MicroAPI::DataCopy(dstReg, dstAddr);
-                        MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
-                        MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
-                    }
-                }
-            }
-
-            MicroAPI::LocalMemBar<
-                MicroAPI::MemType::VEC_STORE,
-                MicroAPI::MemType::VEC_LOAD>();
-        }
-
-        PipeBarrier<PIPE_ALL>();
-        processed += curCount;
-    }
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::AccumulateOutputRowsForInputPointRegFp32(
-    LocalTensor<COMPUTE_TYPE> srcLocal,
-    LocalTensor<COMPUTE_TYPE> dstLocal,
-    int64_t inBase,
-    COMPUTE_TYPE scale,
-    int64_t stD,
-    int64_t edD,
-    int64_t stH,
-    int64_t edH,
-    int64_t stW,
-    int64_t edW)
-{
-    const uint16_t dLoopCount = static_cast<uint16_t>(edD - stD);
-    const uint16_t hLoopCount = static_cast<uint16_t>(edH - stH);
-    const uint16_t wLoopCount = static_cast<uint16_t>(edW - stW);
-    const int64_t dRowBase0 = stD * hOutputActual_ * wOutputAligned_;
-
-    uint32_t processed = 0;
-    while (processed < static_cast<uint32_t>(highAxisActual_)) {
-        uint32_t remain = static_cast<uint32_t>(highAxisActual_) - processed;
-        uint32_t curCount =
-            remain > static_cast<uint32_t>(COMPUTE_VF_LEN) ?
-            static_cast<uint32_t>(COMPUTE_VF_LEN) : remain;
-
-        __local_mem__ COMPUTE_TYPE* srcAddr =
-            (__local_mem__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
-
-        __VEC_SCOPE__ {
-            MicroAPI::RegTensor<COMPUTE_TYPE> srcReg;
-            MicroAPI::RegTensor<COMPUTE_TYPE> scaledReg;
-            MicroAPI::RegTensor<COMPUTE_TYPE> dstReg;
-            MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<uint32_t>(curCount);
-
-            MicroAPI::DataCopy(srcReg, srcAddr);
-            MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
-
-            for (uint16_t od = 0; od < dLoopCount; ++od) {
-                const int64_t dRowBase =
-                    dRowBase0 + static_cast<int64_t>(od) * hOutputActual_ * wOutputAligned_;
-                for (uint16_t oh = 0; oh < hLoopCount; ++oh) {
-                    const int64_t hRowBase =
-                        dRowBase + static_cast<int64_t>(stH + oh) * wOutputAligned_;
-                    for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
-                        const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
-                        const int64_t outBase = outRow * highAxisAligned_;
-                        __local_mem__ COMPUTE_TYPE* dstAddr =
-                            (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
-                        MicroAPI::DataCopy(dstReg, dstAddr);
-                        MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
-                        MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
-                    }
-                }
-            }
-
-            MicroAPI::LocalMemBar<
-                MicroAPI::MemType::VEC_STORE,
-                MicroAPI::MemType::VEC_LOAD>();
-        }
-
-        PipeBarrier<PIPE_ALL>();
-        processed += curCount;
-    }
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute()
-{
-    LocalTensor<T> srcLocal = transQue_.DeQue<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    LocalTensor<T> dstLocal = transOutQue_.AllocTensor<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    Duplicate(dstLocal, (T)0, transOutQueBufferSize_ / sizeof(T));
-    PipeBarrier<PIPE_ALL>();
-
-    for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
-        int64_t stD = 0;
-        int64_t edD = 0;
-        int64_t coverD = 0;
-        CalcOutputRangeFromInputIndex(
-            dStLeftCornerIdx_ + sdLocal,
-            dOutput_,
-            dGradInput_,
-            dAxisIndex_,
-            dOutputInner_,
-            dOutputActual_,
-            stD,
-            edD,
-            coverD);
-
-        if (edD <= stD || coverD <= 0) {
-            continue;
-        }
-
-        const int64_t dBase = sdLocal * hGradInputActual_ * wGradInputAligned_;
-
-        for (int64_t shLocal = 0; shLocal < hGradInputActual_; ++shLocal) {
-            int64_t stH = 0;
-            int64_t edH = 0;
-            int64_t coverH = 0;
-            CalcOutputRangeFromInputIndex(
-                hStLeftCornerIdx_ + shLocal,
-                hOutput_,
-                hGradInput_,
-                hAxisIndex_,
-                hOutputInner_,
-                hOutputActual_,
-                stH,
-                edH,
-                coverH);
-
-            if (edH <= stH || coverH <= 0) {
-                continue;
-            }
-
-            const int64_t hBase = dBase + shLocal * wGradInputAligned_;
-            const int64_t dhKernel = coverD * coverH;
-
-            for (int64_t swLocal = 0; swLocal < wGradInputActual_; ++swLocal) {
-                int64_t stW = 0;
-                int64_t edW = 0;
-                int64_t coverW = 0;
-                CalcOutputRangeFromInputIndex(
-                    wStLeftCornerIdx_ + swLocal,
-                    wOutput_,
-                    wGradInput_,
-                    wAxisIndex_,
-                    wOutputInner_,
-                    wOutputActual_,
-                    stW,
-                    edW,
-                    coverW);
-
-                if (edW <= stW || coverW <= 0) {
-                    continue;
-                }
-
-                const int64_t kernelSize = dhKernel * coverW;
-                if (kernelSize <= 0) {
-                    continue;
-                }
-
-                const int64_t inBase = (hBase + swLocal) * highAxisAligned_;
-                const T scale = static_cast<T>(1.0f / static_cast<float>(kernelSize));
-                AccumulateOutputRowsForInputPointReg(
-                    srcLocal,
-                    dstLocal,
-                    inBase,
-                    scale,
-                    stD,
-                    edD,
-                    stH,
-                    edH,
-                    stW,
-                    edW);
-            }
-        }
-    }
-
-    PipeBarrier<PIPE_ALL>();
-    transQue_.FreeTensor(srcLocal);
-    PipeBarrier<PIPE_ALL>();
-    transOutQue_.EnQue(dstLocal);
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeWithFp32Acc()
-{
-    LocalTensor<T> srcLocalT = transQue_.DeQue<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    LocalTensor<COMPUTE_TYPE> srcLocal = computeSrcBuf_.Get<COMPUTE_TYPE>();
-    LocalTensor<COMPUTE_TYPE> dstLocal = computeAccumBuf_.Get<COMPUTE_TYPE>();
-    PipeBarrier<PIPE_ALL>();
-
-    const uint32_t srcElemCount = static_cast<uint32_t>(highAxisAligned_ * inputColNum_);
-    const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisAligned_);
-
-    Cast(srcLocal, srcLocalT, RoundMode::CAST_NONE, srcElemCount);
-    PipeBarrier<PIPE_ALL>();
-
-    Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
-    PipeBarrier<PIPE_ALL>();
-
-    for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
-        int64_t stD = 0;
-        int64_t edD = 0;
-        int64_t coverD = 0;
-        CalcOutputRangeFromInputIndex(
-            dStLeftCornerIdx_ + sdLocal,
-            dOutput_,
-            dGradInput_,
-            dAxisIndex_,
-            dOutputInner_,
-            dOutputActual_,
-            stD,
-            edD,
-            coverD);
-
-        if (edD <= stD || coverD <= 0) {
-            continue;
-        }
-
-        const int64_t dBase = sdLocal * hGradInputActual_ * wGradInputAligned_;
-
-        for (int64_t shLocal = 0; shLocal < hGradInputActual_; ++shLocal) {
-            int64_t stH = 0;
-            int64_t edH = 0;
-            int64_t coverH = 0;
-            CalcOutputRangeFromInputIndex(
-                hStLeftCornerIdx_ + shLocal,
-                hOutput_,
-                hGradInput_,
-                hAxisIndex_,
-                hOutputInner_,
-                hOutputActual_,
-                stH,
-                edH,
-                coverH);
-
-            if (edH <= stH || coverH <= 0) {
-                continue;
-            }
-
-            const int64_t hBase = dBase + shLocal * wGradInputAligned_;
-            const int64_t dhKernel = coverD * coverH;
-
-            for (int64_t swLocal = 0; swLocal < wGradInputActual_; ++swLocal) {
-                int64_t stW = 0;
-                int64_t edW = 0;
-                int64_t coverW = 0;
-                CalcOutputRangeFromInputIndex(
-                    wStLeftCornerIdx_ + swLocal,
-                    wOutput_,
-                    wGradInput_,
-                    wAxisIndex_,
-                    wOutputInner_,
-                    wOutputActual_,
-                    stW,
-                    edW,
-                    coverW);
-
-                if (edW <= stW || coverW <= 0) {
-                    continue;
-                }
-
-                const int64_t kernelSize = dhKernel * coverW;
-                if (kernelSize <= 0) {
-                    continue;
-                }
-
-                const int64_t inBase = (hBase + swLocal) * highAxisAligned_;
-                const COMPUTE_TYPE scale =
-                    static_cast<COMPUTE_TYPE>(1.0f / static_cast<float>(kernelSize));
-                AccumulateOutputRowsForInputPointRegFp32(
-                    srcLocal,
-                    dstLocal,
-                    inBase,
-                    scale,
-                    stD,
-                    edD,
-                    stH,
-                    edH,
-                    stW,
-                    edW);
-            }
-        }
-    }
-
-    PipeBarrier<PIPE_ALL>();
-
-    LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    Cast(dstLocalT, dstLocal, RoundMode::CAST_RINT, dstElemCount);
-    PipeBarrier<PIPE_ALL>();
-
-    transQue_.FreeTensor(srcLocalT);
-    PipeBarrier<PIPE_ALL>();
-
-    transOutQue_.EnQue(dstLocalT);
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut()
-{
-    const uint32_t rowNum = static_cast<uint32_t>(outputRowNumAligned_);
-    const uint32_t colNum = static_cast<uint32_t>(highAxisAligned_);
-
-    LocalTensor<T> srcLocal = transOutQue_.DeQue<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    Duplicate(dstLocal, (T)0, transQueBufferSize_ / sizeof(T));
-    PipeBarrier<PIPE_ALL>();
-
-    if constexpr (IsSameType<T, float>::value) {
-        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
-    } else {
-        this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
-    }
-
-    PipeBarrier<PIPE_ALL>();
-
-    transOutQue_.FreeTensor(srcLocal);
-    PipeBarrier<PIPE_ALL>();
-
-    transQue_.EnQue(dstLocal);
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut()
-{
-    LocalTensor<T> yLocal = transQue_.DeQue<T>();
-    PipeBarrier<PIPE_ALL>();
-
-    DataCopyExtParams valueParams;
-    valueParams.blockCount = static_cast<uint16_t>(hOutputActual_);
-    valueParams.blockLen = static_cast<uint32_t>(wOutputActual_ * sizeof(T));
-    valueParams.srcStride = 0;
-    valueParams.dstStride = static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T));
-    valueParams.rsv = 0;
-
-    const int64_t highAxisOutputOffset = highAxisIndex_ * highAxisInner_ * outputPlaneSize_;
-    const int64_t dAxisOutputOffset = dAxisIndex_ * dOutputInner_ * hOutput_ * wOutput_;
-    const int64_t hAxisOutputOffset = hAxisIndex_ * hOutputInner_ * wOutput_;
-    const int64_t wAxisOutputOffset = wAxisIndex_ * wOutputInner_;
-    const int64_t outputGmOffset =
-        highAxisOutputOffset + dAxisOutputOffset + hAxisOutputOffset + wAxisOutputOffset;
-
-    const int64_t dhwInStride = outputRowNumAligned_;
-
-    LoopModeParams loopModeParams;
-    loopModeParams.loop1Size = dOutputActual_;
-    loopModeParams.loop2Size = highAxisActual_;
-    loopModeParams.loop1SrcStride = hOutputActual_ * wOutputAligned_ * sizeof(T);
-    loopModeParams.loop2SrcStride = dhwInStride * sizeof(T);
-    loopModeParams.loop1DstStride = hOutput_ * wOutput_ * sizeof(T);
-    loopModeParams.loop2DstStride = outputPlaneSize_ * sizeof(T);
-
-    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-    PipeBarrier<PIPE_ALL>();
-    DataCopyPad(yGm_[outputGmOffset], yLocal, valueParams);
-    PipeBarrier<PIPE_ALL>();
-    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-    PipeBarrier<PIPE_ALL>();
-
-    transQue_.FreeTensor(yLocal);
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ProcessPerLoop()
-{
-    PipeBarrier<PIPE_ALL>();
-    CopyIn();
-    PipeBarrier<PIPE_ALL>();
-
-    TransInput(static_cast<uint32_t>(highAxisAligned_), static_cast<uint32_t>(inputColNum_));
-    PipeBarrier<PIPE_ALL>();
-
-    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
-        ComputeWithFp32Acc();
-    } else {
-        Compute();
-    }
-    PipeBarrier<PIPE_ALL>();
-
-    TransOut();
-    PipeBarrier<PIPE_ALL>();
-
-    CopyOut();
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Process()
-{
-    if (blockIdx_ >= usedCoreNum_) {
-        return;
-    }
-
-    PipeBarrier<PIPE_ALL>();
-
-    for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; ++loopNum) {
-        PipeBarrier<PIPE_ALL>();
-        ScalarCompute(loopNum);
-        PipeBarrier<PIPE_ALL>();
-        ProcessPerLoop();
-        PipeBarrier<PIPE_ALL>();
-    }
-
-    PipeBarrier<PIPE_ALL>();
-}
-
-}  // namespace AdaptiveAvgPool3dGradOp
-
-#endif  // ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_IMPL_H_
+#endif
