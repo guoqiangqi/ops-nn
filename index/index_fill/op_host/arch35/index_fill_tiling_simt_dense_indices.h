@@ -16,7 +16,7 @@
 #ifndef INDEX_FILL_TILING_SIMT_DENSE_INDICES_H_
 #define INDEX_FILL_TILING_SIMT_DENSE_INDICES_H_
 
-#include "index_fill_tiling_common.h"
+#include "index_fill_tiling_simt.h"
 
 namespace optiling
 {
