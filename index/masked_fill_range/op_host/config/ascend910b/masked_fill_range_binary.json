@@ -1,0 +1,70 @@
+{
+  "op_type": "MaskedFillRange",
+  "op_list": [
+    {
+      "bin_filename": "MaskedFillRange_0001",
+      "inputs": [
+        {"name": "x", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "start", "index": 1, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "end", "index": 2, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "value", "index": 3, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "attrs": [{"name": "axis", "dtype": "int", "value": null}]
+    },
+    {
+      "bin_filename": "MaskedFillRange_0002",
+      "inputs": [
+        {"name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "start", "index": 1, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "end", "index": 2, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "value", "index": 3, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "attrs": [{"name": "axis", "dtype": "int", "value": null}]
+    },
+    {
+      "bin_filename": "MaskedFillRange_0003",
+      "inputs": [
+        {"name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "start", "index": 1, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "end", "index": 2, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "value", "index": 3, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "attrs": [{"name": "axis", "dtype": "int", "value": null}]
+    },
+    {
+      "bin_filename": "MaskedFillRange_0004",
+      "inputs": [
+        {"name": "x", "index": 0, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "start", "index": 1, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "end", "index": 2, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "value", "index": 3, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "attrs": [{"name": "axis", "dtype": "int", "value": null}]
+    },
+    {
+      "bin_filename": "MaskedFillRange_0005",
+      "inputs": [
+        {"name": "x", "index": 0, "dtype": "int8", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "start", "index": 1, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "end", "index": 2, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2]},
+        {"name": "value", "index": 3, "dtype": "int8", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "outputs": [
+        {"name": "y", "index": 0, "dtype": "int8", "format": "ND", "paramType": "required", "shape": [-2]}
+      ],
+      "attrs": [{"name": "axis", "dtype": "int", "value": null}]
+    }
+  ]
+}
