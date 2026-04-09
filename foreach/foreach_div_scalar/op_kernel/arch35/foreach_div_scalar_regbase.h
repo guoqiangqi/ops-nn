@@ -49,8 +49,8 @@ public:
         uint32_t sreg = (uint32_t)dataCount;
         float scalarValue = 0.0f;
         float invScalarVal = 0.0f;
-        LocalTensor<float> fLocal = scalarLocal.ReinterpretCast<float>();
-        scalarValue = fLocal.GetValue(0);
+        LocalTensor<float> floatLocal = scalarLocal.ReinterpretCast<float>();
+        scalarValue = floatLocal.GetValue(0);
         invScalarVal = 1.0f / scalarValue;
         invScalarVal = invScalarVal * (2 - scalarValue * invScalarVal);
 
