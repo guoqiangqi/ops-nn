@@ -413,7 +413,7 @@ __aicore__ inline void LoadToA1(Intf *self, uint32_t kIdx, uint32_t curDoutIdx, 
         return;
     }
     LocalTensor<typename Intf::SrcAT> useA1Buf = self->ctx.inQueL1A_.template AllocTensor<typename Intf::SrcAT>();
-    if (self->ctx.isValidD_){
+    if (self->ctx.needBiasOnlyCompute_){
         InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf);
         self->ctx.inQueL1A_.EnQue(useA1Buf);
         return;

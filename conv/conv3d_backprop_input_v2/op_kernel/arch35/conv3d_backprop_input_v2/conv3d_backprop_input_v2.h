@@ -425,9 +425,13 @@ protected:
         }
 
         int32_t hiRemain = static_cast<int32_t>(tiling_->backpropPadDown - (tiling_->dilationH * (tiling_->hk - 1)));
-        if (mTail > 0 && mTail >= hiRemain * tiling_->wi) {
-            int32_t hiLen = hiRemain * tiling_->wi;
-            mTail = (mTail > hiLen) ? mTail - hiLen : 0;
+        // When bias exists, pure output-padding tail rows still need to be assigned to a core
+        // so the kernel can reuse the normal bias injection path to write them back.
+        if constexpr (biasFormat == FORMAT_MAX) {
+            if (mTail > 0 && mTail >= hiRemain * tiling_->wi) {
+                int32_t hiLen = hiRemain * tiling_->wi;
+                mTail = (mTail > hiLen) ? mTail - hiLen : 0;
+            }
         }
     }
 

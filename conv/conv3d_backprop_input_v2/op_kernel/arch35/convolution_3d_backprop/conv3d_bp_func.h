@@ -277,7 +277,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.isFreeB1_ = false;
     self->ctx.isLastDk_ = true;
     self->ctx.needComputeFlag_ = true;
-    self->ctx.isValidD_ = false;
+    self->ctx.needBiasOnlyCompute_ = false;
 }
 
 template <class Intf>
@@ -482,7 +482,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         }
 
         int64_t curDoutIdx = 0;
-        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx) && !self->ctx.isValidD_) {
+        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx) && !self->ctx.needBiasOnlyCompute_) {
             continue;
         }
         ComputeForKIter<Intf>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
@@ -602,13 +602,12 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
         break;
     }
 
-    // 1）output_padding_d位置：所有Dk均无效，
-    // 但当前Di落在output_padding区域，在首次遇到时需写bias到输出，后续Dk迭代全部跳过
-    // 2）dilation_d位置：仅需要首次计算时叠加bias
-    self->ctx.isValidD_ = false;
+    // 当前块没有真实卷积贡献时，仍需执行一次零输入 mmad，将 bias 注入 L0C。
+    self->ctx.needBiasOnlyCompute_ = false;
+    self->ctx.needBiasOnlyCompute_ = false;
     if (!isKNeedCompute) {
         if (self->ctx.curDkIdx_ == 0) {
-            self->ctx.isValidD_ = true;
+            self->ctx.needBiasOnlyCompute_ = true;
             isKNeedCompute = true;
         }
     }
@@ -616,6 +615,10 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
     self->ctx.needComputeFlag_ = isKNeedCompute;
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         UpdateHkComputeStatus<Intf>(self);
+        if (!self->ctx.needComputeFlag_ && self->ctx.curDkIdx_ == 0) {
+            self->ctx.needBiasOnlyCompute_ = true;
+            self->ctx.needComputeFlag_ = true;
+        }
     }
 }
 

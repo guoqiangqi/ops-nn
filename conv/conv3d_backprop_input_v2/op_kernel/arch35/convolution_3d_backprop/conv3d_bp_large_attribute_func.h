@@ -49,9 +49,30 @@ static __aicore__ inline bool ComputeForWkLoop(Intf *self, uint32_t kwDilation,
 }
 
 template <class Intf>
+static __aicore__ inline void ComputeBiasOnlyForTilingHkWk(Intf *self, LocalTensor<typename Intf::SrcAT> &l0a,
+    LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
+{
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        self->ctx.groupIterIdx_ = 0;
+    }
+
+    self->ctx.curHkIdx_ = 0;
+    self->ctx.curWkIdx_ = 0;
+    self->ctx.curWoLeftIdx_ = 0;
+    self->ctx.curWoRightIdx_ = 0;
+    self->ctx.realWoSize_ = self->ctx.tiling_->wo;
+    ComputeForKIter<Intf>(self, l0a, l0b, l0c, self->ctx.curDkIdx_, 0, true, l0PingPongFlag);
+}
+
+template <class Intf>
 static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typename Intf::SrcAT> &l0a,
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
 {
+    if (unlikely(self->ctx.needBiasOnlyCompute_)) {
+        ComputeBiasOnlyForTilingHkWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
+        return;
+    }
+
     bool isFirstDHWk = true;
     int32_t curHoIdx = self->ctx.curHoIdx_;
     uint32_t khDilation = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
