@@ -1326,11 +1326,7 @@ static ge::graphStatus Tiling4ForeachDivListTiling(gert::TilingContext* context)
 
 static ge::graphStatus Tiling4ForeachDivScalarTiling(gert::TilingContext* context)
 {
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_DIV_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigScalarKernelTiling();
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus Tiling4ForeachDivScalarListTiling(gert::TilingContext* context)
@@ -1795,7 +1791,7 @@ IMPL_OP_OPTILING(ForeachDivList)
 
 IMPL_OP_OPTILING(ForeachDivScalar)
     .Tiling(Tiling4ForeachDivScalarTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachDivScalarList)
     .Tiling(Tiling4ForeachDivScalarListTiling)
