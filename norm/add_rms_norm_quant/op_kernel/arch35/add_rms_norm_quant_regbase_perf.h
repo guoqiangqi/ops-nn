@@ -15,7 +15,6 @@
 #ifndef ADD_RMS_NORM_QUANT_REGBASE_PERF_H_
 #define ADD_RMS_NORM_QUANT_REGBASE_PERF_H_
 
-#include "kernel_utils.h"
 #include "../inc/platform.h"
 #include "add_rms_norm_quant_regbase_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
