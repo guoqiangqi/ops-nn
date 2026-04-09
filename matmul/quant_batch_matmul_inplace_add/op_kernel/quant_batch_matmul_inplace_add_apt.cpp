@@ -25,6 +25,16 @@
 using namespace AscendC;
 using namespace matmul;
 
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2)
+#define QBMMIA_IS_MX \
+    ((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2) && \
+     (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2))
+#define QBMMIA_IS_HIF8 (ORIG_DTYPE_X1 == DT_HIFLOAT8 && ORIG_DTYPE_X2 == DT_HIFLOAT8)
+#else
+#define QBMMIA_IS_MX false
+#define QBMMIA_IS_HIF8 false
+#endif
+
 #define QBMMIA_MX_DISPATCH(aLayout, bLayout, fullLoadMode)                                                           \
     QbmmiaMxBasicApiKernel<                                                                                          \
         DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, Cmct::Gemm::layout::RowMajorAlign, fullLoadMode>(            \
@@ -56,13 +66,23 @@ __global__ __aicore__ void quant_batch_matmul_inplace_add(
     TPipe tPipe;
     REGISTER_TILING_DEFAULT(QMMIA::QuantBatchMatmulInplaceAddTilingData);
     GET_TILING_DATA(tilingData, tiling);
+#if QBMMIA_IS_MX
     if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
         QBMMIA_LAYOUT_DISPATCH(QBMMIA_MX_DISPATCH, 0);
     } else if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
         QBMMIA_LAYOUT_DISPATCH(QBMMIA_MX_DISPATCH, 1);
-    } else if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_WITH_MMAPI) {
-        QBMMIA_LAYOUT_DISPATCH(QBMMIA_CUBE_DISPATCH, 0);
-    } else if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_CUSTOM_GMTOAL1_WITH_MMAPI) {
-        QBMMIA_LAYOUT_DISPATCH(QBMMIA_CUBE_DISPATCH, Cmct::Gemm::A_FULL_LOAD_MODE);
     }
+#endif
+#if QBMMIA_IS_HIF8
+    if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_WITH_MMAPI) {
+        if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+            QBMMIA_CUBE_DISPATCH(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, 0);
+        }
+    } else if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_CUSTOM_GMTOAL1_WITH_MMAPI) {
+        if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+            QBMMIA_CUBE_DISPATCH(
+                Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::A_FULL_LOAD_MODE);
+        }
+    }
+#endif
 }
