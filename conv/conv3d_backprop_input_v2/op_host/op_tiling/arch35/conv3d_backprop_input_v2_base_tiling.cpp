@@ -1043,7 +1043,6 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.dilationH = runInfo_.dilation_h;
     dxt.dilationW = runInfo_.dilation_w;
     dxt.dilationD = runInfo_.dilation_d;
-    dxt.outputPaddingD = static_cast<uint32_t>(runInfo_.output_padding_d);
     dxt.hf32Flag = runInfo_.hf32_flag;
     dxt.initOutputFlag = runInfo_.initOutputFlag;
     dxt.isBiasFullLoad = isBiasFullLoad_;

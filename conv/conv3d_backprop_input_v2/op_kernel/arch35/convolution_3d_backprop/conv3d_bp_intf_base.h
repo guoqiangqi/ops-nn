@@ -79,7 +79,6 @@ public:
         }
     }
 
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
     __aicore__ inline void SetBias(const GlobalTensor<BiasT> &bias)
     {
         using Local = typename Ext::SetBias;
@@ -87,7 +86,6 @@ public:
             Local::call(this, bias);
         }
     }
-#endif
 
     __aicore__ inline void SetScale(const GlobalTensor<ScaleT> &scale)
     {

@@ -23,9 +23,7 @@
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
 DECLARE_CHECK_IMPL(SetWeight);
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
 DECLARE_CHECK_IMPL(SetBias);
-#endif
 DECLARE_CHECK_IMPL(SetScale);
 DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
@@ -391,7 +389,6 @@ __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize,
     }
 }
 
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
 template <class Intf>
 __aicore__ inline void InitBiasTque(Intf *self)
 {
@@ -404,7 +401,6 @@ __aicore__ inline void InitBiasTque(Intf *self)
         self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
     }
 }
-#endif
 
 template <class Intf>
 __aicore__ inline void InitScaleTque(Intf *self)
@@ -452,9 +448,7 @@ __aicore__ inline void InitTque(Intf *self)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitBiasTque(self);
-#endif
         InitScaleTque(self);
     }
 
@@ -740,7 +734,6 @@ struct SetOutBackprop {
     }
 };
 
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
 template <class Intf>
 struct SetBias {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -749,7 +742,6 @@ struct SetBias {
         self->ctx.biasGlobal_ = bias;
     }
 };
-#endif
 
 template <class Intf>
 struct SetScale {
@@ -1000,11 +992,9 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
-#endif
         if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                 Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
@@ -1021,14 +1011,14 @@ struct IterateAll {
         } else {
             self->template IterateAllForKernelSplit<sync>(output, enAtomic);
         }
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if ASCEND_IS_AIC_SCALAR {
                 self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
                 self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
             }
         }
-#endif
+
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             if ASCEND_IS_AIC_SCALAR {
@@ -1109,12 +1099,12 @@ struct End {
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPong_.FreeAllEvent();
         }
-#if (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+
         if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             self->ctx.biasL1Que_.FreeAllEvent();
             self->ctx.biasBTQue_.FreeAllEvent();
         }
-#endif
+
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             self->ctx.scaleL1Que_.FreeAllEvent();
