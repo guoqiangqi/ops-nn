@@ -16,7 +16,7 @@
 #include "../inc/platform.h"
 #include "max_pool_grad_struct.h"
 #include "max_pool_grad_nchw_backward_base.h"
-#include "../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
+#include "../../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
 #include "../pool_3d_common/arch35/pool_big_kernel_utils.h"
 
 namespace MaxPoolGradNCHWSmallKernelNameSpace {
@@ -302,8 +302,13 @@ PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertIn
     MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
     TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg, int32_t ncInputOffset)
 {
-    if (IS_PAD) { ConvertIndexWithoutPadAlignCommon<TYPE_ARGMAX, 1>(
-        srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset); } else { ConvertIndexWithoutPadAlignCommon<TYPE_ARGMAX, 0>(srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset); }
+    if (IS_PAD) {
+        ConvertIndexWithoutPadAlignCommon<TYPE_ARGMAX, 1>(
+            srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset);
+    } else {
+        ConvertIndexWithoutPadAlignCommon<TYPE_ARGMAX, 0>(
+            srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset);
+    }
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -361,8 +366,13 @@ PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertIn
     TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg,
     int32_t ncInputOffset, int32_t ncOutputCount, int32_t inputNcSize)
 {
-    if (IS_PAD) { ConvertIndexWithoutPadAlignNcCommon<TYPE_ARGMAX, 1>(
-        srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, ncOutputCount, inputNcSize); } else { ConvertIndexWithoutPadAlignNcCommon<TYPE_ARGMAX, 0>(srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, ncOutputCount, inputNcSize); }
+    if (IS_PAD) {
+        ConvertIndexWithoutPadAlignNcCommon<TYPE_ARGMAX, 1>(
+            srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, ncOutputCount, inputNcSize);
+    } else {
+        ConvertIndexWithoutPadAlignNcCommon<TYPE_ARGMAX, 0>(
+            srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, ncOutputCount, inputNcSize);
+    }
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -564,8 +574,8 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
                 computeAddr, hOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg, hKernel,
                 wKernel, repeatsElem, maxIndexReg, hDilation, wDilation);
             ConvertIndexWithoutPadAlignNc(
-                maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), hInputActualPad, left, wInput, hIndexBase, hInput,
-                maxIndexConvertReg, ncInputOffset, num2D, rate3D);
+                maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), hInputActualPad, left, wInput, hIndexBase,
+                hInput, maxIndexConvertReg, ncInputOffset, num2D, rate3D);
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         }
@@ -575,8 +585,8 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
             computeAddr, hOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg, hKernel,
             wKernel, tailRepeatsElem, maxIndexReg, hDilation, wDilation);
         ConvertIndexWithoutPadAlignNc(
-            maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), hInputActualPad, left, wInput, hIndexBase, hInput,
-            maxIndexConvertReg, ncInputOffsetTail, num2D, rate3D);
+            maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), hInputActualPad, left, wInput, hIndexBase,
+            hInput, maxIndexConvertReg, ncInputOffsetTail, num2D, rate3D);
         MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
         MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
     }
