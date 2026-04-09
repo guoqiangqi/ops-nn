@@ -18,120 +18,22 @@
 
 #include <array>
 #include <cstdint>
-#include "log/log.h"
-#include "error_util.h"
-#include "register/op_def_registry.h"
-#include "register/tilingdata_base.h"
-#include "register/op_impl_registry.h"
-#include "op_host/tiling_base.h"
-#include "op_host/tiling_templates_registry.h"
-#include "op_host/tiling_util.h"
-#include "tiling/tiling_api.h"
-#include "util/math_util.h"
-#include "platform/platform_infos_def.h"
-#include "platform/platform_info_def.h"
 #include "platform/platform_info.h"
-#include "tiling/platform/platform_ascendc.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
+#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
 #include "../../op_kernel/arch35/max_pool_grad_struct.h"
 
 namespace optiling {
-using Ops::NN::Optiling::TilingBaseClass;
 using namespace MaxPoolGradNHWCNameSpace;
 
-static const gert::Shape g_vec_1_shape = {1};
-static constexpr int64_t MAX_INT32 = 2147483647;
-static constexpr int64_t DIGIT_TWO = 2;
-static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 static constexpr int64_t KERNEL_OFFSET = 1;
 static constexpr int64_t MAX_THREAD_NUM = 256;
 
-static inline bool IsInvalidPaddingModeWithCalculated(std::string padMode) {
-    const std::set<std::string> supportedPadModeList = {"SAME", "VALID", "CALCULATED"};
-    return supportedPadModeList.count(padMode) == 0;
-}
-
-struct MaxPoolGradInputInfo {
-    int64_t hPad{0};
-    int64_t wPad{0};
-    int64_t hStride{1};
-    int64_t wStride{1};
-    int64_t hKernel{1};
-    int64_t wKernel{1};
-    int64_t hDilation{1};
-    int64_t wDilation{1};
-    int64_t nX{1};
-    int64_t cX{1};
-    int64_t hX{1};
-    int64_t wX{1};
-    int64_t nGrad{1};
-    int64_t cGrad{1};
-    int64_t hGrad{1};
-    int64_t wGrad{1};
-    bool ceilMode{false};
-    int64_t gradShapeSize{0};
-    ge::DataType inputDtype{ge::DataType::DT_FLOAT};
-    ge::DataType indexDtype{ge::DataType::DT_INT32};
-    int64_t isInt32Meet{1};
-    ge::Format inputFormat{ge::Format::FORMAT_NHWC};
-};
-
-struct MaxPoolGradHardwareInfo {
-    int64_t coreNum{0};
-    int64_t ubSize{0};
-};
-
-struct MaxPoolGradCompileInfo {
-    uint64_t coreNum;
-    uint64_t ubSize;
-};
-
-class MaxPoolGradTilingCommon : public TilingBaseClass {
+class MaxPoolGradTilingCommon : public MaxPoolGradWithArgmaxTilingCommon {
 public:
-    explicit MaxPoolGradTilingCommon(gert::TilingContext* context) : TilingBaseClass(context) {}
+    explicit MaxPoolGradTilingCommon(gert::TilingContext* context) : MaxPoolGradWithArgmaxTilingCommon(context) {}
     ~MaxPoolGradTilingCommon() override {}
-
-protected:
-    ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus GetPlatformInfo() override;
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus PostTiling() override;
-    uint64_t GetTilingKey() const override;
-    void PrintInputData() const;
-
-public:
-    MaxPoolGradInputInfo inputData;
-    MaxPoolGradHardwareInfo hardwareData;
 };
-
-static inline bool CheckGradShape(const MaxPoolGradInputInfo& inputData, const std::string padModeStr) {
-    int64_t tmpHGrad, tmpWGrad;
-    if (padModeStr == "VALID") {
-        tmpHGrad = (inputData.hX - inputData.hKernel + inputData.hStride) / inputData.hStride;
-        tmpWGrad = (inputData.wX - inputData.wKernel + inputData.wStride) / inputData.wStride;
-    } else if (padModeStr == "SAME") {
-        tmpHGrad = (inputData.hX + inputData.hStride - 1) / inputData.hStride;
-        tmpWGrad = (inputData.wX + inputData.wStride - 1) / inputData.wStride;
-    }
-    if (tmpHGrad != inputData.hGrad || tmpWGrad != inputData.wGrad ||
-        inputData.nX != inputData.nGrad || inputData.cX != inputData.cGrad) {
-        std::string s = "MaxPoolGrad";
-        OP_LOGE(s, "grad shape expected n:[%ld], c:[%ld], h:[%ld], w:[%ld], but got n:[%ld], c:[%ld], h:[%ld], w:[%ld]",
-                inputData.nX, inputData.cX, tmpHGrad, tmpWGrad,
-                inputData.nGrad, inputData.cGrad, inputData.hGrad, inputData.wGrad);
-        return false;
-    }
-    return true;
-}
-
-static inline bool IsGreaterThanInt32MaxNHWC(const MaxPoolGradInputInfo& inputData) {
-    int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
-    return planeSize > static_cast<int64_t>(INT32_MAX);
-}
 
 class MaxPoolGradTilingBase : public MaxPoolGradTilingCommon {
 public:
@@ -140,7 +42,6 @@ public:
 
     const std::string nodeName = "MaxPoolGrad";
     MaxPoolGradSimtTilingData* tilingData_ = context_->GetTilingData<MaxPoolGradSimtTilingData>();
-    MaxPoolGradInputInfo inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
 
@@ -156,30 +57,6 @@ public:
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus GetPlatformInfo() override;
-};
-
-struct MaxPoolGradNHWCScatterInputInfo {
-    int64_t hPad{0};
-    int64_t wPad{0};
-    int64_t hStride{1};
-    int64_t wStride{1};
-    int64_t hKernel{1};
-    int64_t wKernel{1};
-    int64_t hDilation{1};
-    int64_t wDilation{1};
-    int64_t nX{1};
-    int64_t cX{1};
-    int64_t hX{1};
-    int64_t wX{1};
-    int64_t nGrad{1};
-    int64_t cGrad{1};
-    int64_t hGrad{1};
-    int64_t wGrad{1};
-    bool ceilMode{false};
-    int64_t gradShapeSize{0};
-    ge::DataType inputDtype{ge::DataType::DT_FLOAT};
-    ge::Format inputFormat{ge::Format::FORMAT_NHWC};
-    int64_t isInt32Meet{1};
 };
 
 struct MaxPoolGradNHWCScatterBaseInfo {
@@ -227,7 +104,7 @@ struct MaxPoolGradNHWCScatterSplitInfo {
 
 class MaxPoolGradNHWCScatterCommonTiling {
 public:
-    explicit MaxPoolGradNHWCScatterCommonTiling(MaxPoolGradNHWCScatterInputInfo* input) : inputData(input) {}
+    explicit MaxPoolGradNHWCScatterCommonTiling(MaxPoolGradWithArgmaxInputInfoCommon* input) : inputData(input) {}
 
     void InitializationVars(gert::TilingContext* context, int64_t ubSize, int64_t coreNum);
     ge::graphStatus DoOpTiling(gert::TilingContext* context);
@@ -254,19 +131,18 @@ private:
 
     MaxPoolGradNHWCScatterBaseInfo baseData;
     MaxPoolGradNHWCScatterSplitInfo splitData;
-    MaxPoolGradNHWCScatterInputInfo* inputData;
+    MaxPoolGradWithArgmaxInputInfoCommon* inputData;
 };
 
 class MaxPoolGradNHWCSmallKernelTiling : public MaxPoolGradTilingBase {
 public:
     explicit MaxPoolGradNHWCSmallKernelTiling(gert::TilingContext* context)
         : MaxPoolGradTilingBase(context),
-          base(new MaxPoolGradNHWCScatterCommonTiling(&scatterInputData_))
+          base(new MaxPoolGradNHWCScatterCommonTiling(&inputData))
     {}
     ~MaxPoolGradNHWCSmallKernelTiling() override { delete base; }
 
 private:
-    MaxPoolGradNHWCScatterInputInfo scatterInputData_;
     MaxPoolGradNHWCScatterCommonTiling* base;
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;

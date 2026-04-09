@@ -29,7 +29,7 @@ static ge::graphStatus TilingPrepare4MaxPoolGrad(gert::TilingParseContext* conte
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
 
-    auto compileInfoPtr = context->GetCompiledInfo<MaxPoolGradCompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<MaxPoolGradWithArgmaxCompileInfo>();
     OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -39,5 +39,5 @@ static ge::graphStatus TilingPrepare4MaxPoolGrad(gert::TilingParseContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(MaxPoolGrad).Tiling(Tiling4MaxPoolGrad).TilingParse<MaxPoolGradCompileInfo>(TilingPrepare4MaxPoolGrad);
+IMPL_OP_OPTILING(MaxPoolGrad).Tiling(Tiling4MaxPoolGrad).TilingParse<MaxPoolGradWithArgmaxCompileInfo>(TilingPrepare4MaxPoolGrad);
 } // namespace optiling

@@ -379,33 +379,9 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradTilingCommon::GetPlatformInfo()
-{
-    auto platformPtr = context_->GetPlatformInfo();
-    if (platformPtr == nullptr) {
-        auto compileInfoPtr =
-            static_cast<const MaxPoolGradCompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
-                    return ge::GRAPH_FAILED);
-        hardwareData.coreNum = static_cast<int64_t>(compileInfoPtr->coreNum);
-        hardwareData.ubSize = static_cast<int64_t>(compileInfoPtr->ubSize);
-    } else {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        hardwareData.coreNum = ascendcPlatform.GetCoreNumAiv();
-
-        uint64_t ubSizePlatform;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-        hardwareData.ubSize = static_cast<int64_t>(ubSizePlatform);
-    }
-
-    OP_CHECK_IF(hardwareData.coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"),
-                return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus MaxPoolGradTilingBase::GetPlatformInfo()
 {
-    auto ret = MaxPoolGradTilingCommon::GetPlatformInfo();
+    auto ret = MaxPoolGradWithArgmaxTilingCommon::GetPlatformInfo();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
@@ -413,5 +389,4 @@ ge::graphStatus MaxPoolGradTilingBase::GetPlatformInfo()
     ubSize_ = hardwareData.ubSize;
     return ge::GRAPH_SUCCESS;
 }
-
 } // namespace optiling

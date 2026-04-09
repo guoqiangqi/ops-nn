@@ -24,29 +24,6 @@ static constexpr int64_t KSIZE_THRESHOLD = 4096;
 
 bool MaxPoolGradNHWCSmallKernelTiling::IsCapable()
 {
-    // Populate scatterInputData_ from base class inputData
-    scatterInputData_.nX = inputData.nX;
-    scatterInputData_.cX = inputData.cX;
-    scatterInputData_.hX = inputData.hX;
-    scatterInputData_.wX = inputData.wX;
-    scatterInputData_.nGrad = inputData.nGrad;
-    scatterInputData_.cGrad = inputData.cGrad;
-    scatterInputData_.hGrad = inputData.hGrad;
-    scatterInputData_.wGrad = inputData.wGrad;
-    scatterInputData_.hKernel = inputData.hKernel;
-    scatterInputData_.wKernel = inputData.wKernel;
-    scatterInputData_.hStride = inputData.hStride;
-    scatterInputData_.wStride = inputData.wStride;
-    scatterInputData_.hPad = inputData.hPad;
-    scatterInputData_.wPad = inputData.wPad;
-    scatterInputData_.hDilation = inputData.hDilation;
-    scatterInputData_.wDilation = inputData.wDilation;
-    scatterInputData_.ceilMode = inputData.ceilMode;
-    scatterInputData_.gradShapeSize = inputData.gradShapeSize;
-    scatterInputData_.inputDtype = inputData.inputDtype;
-    scatterInputData_.inputFormat = inputData.inputFormat;
-    scatterInputData_.isInt32Meet = inputData.isInt32Meet;
-
     base->InitializationVars(context_, ubSize_, coreNum_);
 
     if (inputData.inputFormat != ge::Format::FORMAT_NHWC) {
