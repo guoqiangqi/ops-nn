@@ -2437,7 +2437,7 @@ static void UpdateInputDtype(
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
         bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
         if (transposed) {
-            if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93)) {
+            if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
                 upperDtype = GetUpperFloatDataType(opInfo.outputDtype, bias->GetDataType());
             } else if (isDAV3510) {
                 // Ascend950 force convert bias to float
