@@ -58,7 +58,7 @@ extern "C" __global__ __aicore__ void ascend_quant_v2(
             op.Init(x, y, &tilingData);
             op.Process();
         }
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     } else if constexpr (std::is_same<DTYPE_X, bfloat16_t>::value) {
         if (TILING_KEY_IS(KEY_PER_CHANNEL)) {
             AscendQuantV2::AscendQuantV2PerChannnelBF16<DTYPE_X> op;
@@ -71,7 +71,7 @@ extern "C" __global__ __aicore__ void ascend_quant_v2(
         }
 #endif
     }
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     if (TILING_KEY_IS(KEY_PER_HEAD)) {
         AscendQuantV2::AscendQuantV2PerHead<DTYPE_X> op;
         op.Init(x, scale, offset, y, &tilingData);
