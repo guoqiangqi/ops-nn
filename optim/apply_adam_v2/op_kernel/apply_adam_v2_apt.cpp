@@ -37,29 +37,50 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
     TPipe pipe;
 
     if (TILING_KEY_IS(101UL)) {
-        ElementwiseSch<0UL, ApplyAdamV2Dag<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, 0>(tilingData.globalGradNormReciprocal);
-        sch.template SetVar<float, 1>(tilingData.weightDecayTerm);
-        sch.template SetVar<float, 2>(tilingData.stepSizeFactor);
-        sch.template SetVar<float, 3>(tilingData.lrOrOne);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, var_out, m, v);
-        sch.Process();
+        if (tilingData.adamMode == 0) {
+            ElementwiseSch<0UL, ApplyAdamV2DagAdam<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+            sch.template SetVar<float, 0>(tilingData.globalGradNormReciprocal);
+            sch.template SetVar<float, 1>(tilingData.weightDecayTerm);
+            sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm,
+                     global_grad_norm, weight_decay, step_size, var_out, m, v);
+            sch.Process();
+        } else {
+            ElementwiseSch<0UL, ApplyAdamV2DagMbart<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+            sch.template SetVar<float, 1>(tilingData.weightDecayTerm);
+            sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm,
+                     global_grad_norm, weight_decay, step_size, var_out, m, v);
+            sch.Process();
+        }
     } else if (TILING_KEY_IS(102UL)) {
-        ElementwiseSch<0UL, ApplyAdamV2Dag<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, 0>(tilingData.globalGradNormReciprocal);
-        sch.template SetVar<float, 1>(tilingData.weightDecayTerm);
-        sch.template SetVar<float, 2>(tilingData.stepSizeFactor);
-        sch.template SetVar<float, 3>(tilingData.lrOrOne);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, var_out, m, v);
-        sch.Process();
+        if (tilingData.adamMode == 0) {
+            ElementwiseSch<0UL, ApplyAdamV2DagAdam<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+            sch.template SetVar<float, 0>(tilingData.globalGradNormReciprocal);
+            sch.template SetVar<float, 1>(tilingData.weightDecayTerm);
+            sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm,
+                     global_grad_norm, weight_decay, step_size, var_out, m, v);
+            sch.Process();
+        } else {
+            ElementwiseSch<0UL, ApplyAdamV2DagMbart<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+            sch.template SetVar<float, 1>(tilingData.weightDecayTerm);
+            sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm,
+                     global_grad_norm, weight_decay, step_size, var_out, m, v);
+            sch.Process();
+        }
     } else if (TILING_KEY_IS(103UL)) {
-        ElementwiseSch<0UL, ApplyAdamV2Dag<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, 0>(tilingData.globalGradNormReciprocal);
-        sch.template SetVar<float, 1>(tilingData.weightDecayTerm);
-        sch.template SetVar<float, 2>(tilingData.stepSizeFactor);
-        sch.template SetVar<float, 3>(tilingData.lrOrOne);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, var_out, m, v);
-        sch.Process();
+        if (tilingData.adamMode == 0) {
+            ElementwiseSch<0UL, ApplyAdamV2DagAdam<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+            sch.template SetVar<float, 0>(tilingData.globalGradNormReciprocal);
+            sch.template SetVar<float, 1>(tilingData.weightDecayTerm);
+            sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm,
+                     global_grad_norm, weight_decay, step_size, var_out, m, v);
+            sch.Process();
+        } else {
+            ElementwiseSch<0UL, ApplyAdamV2DagMbart<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+            sch.template SetVar<float, 1>(tilingData.weightDecayTerm);
+            sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm,
+                     global_grad_norm, weight_decay, step_size, var_out, m, v);
+            sch.Process();
+        }
     }
 
     return;

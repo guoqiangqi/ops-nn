@@ -19,8 +19,7 @@ struct ApplyAdamV2TilingData {
     EleBaseTilingData baseTiling;
     float globalGradNormReciprocal;
     float weightDecayTerm;
-    float stepSizeFactor;
-    float lrOrOne;
+    int32_t adamMode;
 };
 
 #endif // APPLY_ADAM_V2_TILING_STRUCT_H

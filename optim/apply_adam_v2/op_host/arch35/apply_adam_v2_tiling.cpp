@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file apply_adam_V2_tiling.cpp
+ * \file apply_adam_v2_tiling.cpp
  * \brief
  */
 #include "apply_adam_v2_tiling.h"
@@ -64,11 +64,8 @@ protected:
 private:
     ge::DataType varDtype_;
     gert::TilingContext* tilingContext_;
-
     std::string adamMode_;
 };
-
-
 
 bool ApplyAdamV2Tiling::CheckIsScalar(int32_t inputIdx)
 {
@@ -194,47 +191,27 @@ ge::graphStatus ApplyAdamV2Tiling::PrecomputeScalars()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, weightDecay);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, lr);
 
-    float stepSize = 0.0f;
-    const gert::Tensor* stepSizeTensor = tilingContext_->GetOptionalInputTensor(STEP_SIZE_INDEX);
-    if (stepSizeTensor != nullptr) {
-        const float* stepSizeData = stepSizeTensor->GetData<float>();
-        if (stepSizeData != nullptr) {
-            stepSize = *stepSizeData;
-        }
-    }
-
-    if (adamMode_ == "adam") {
-        if (*maxGradNorm > 0.0f && *globalGradNorm > 1.0f) {
-            tiling_->globalGradNormReciprocal = 1.0f / (*globalGradNorm);
-        } else {
-            tiling_->globalGradNormReciprocal = 1.0f;
-        }
-
-        if (*weightDecay > 0.0f) {
-            tiling_->weightDecayTerm = *weightDecay;
-        } else {
-            tiling_->weightDecayTerm = 0.0f;
-        }
-
-        tiling_->stepSizeFactor = 1.0f;
-        tiling_->lrOrOne = *lr;
+    if (adamMode_ == "adam" && *maxGradNorm > 0.0f && *globalGradNorm > 1.0f) {
+        tiling_->globalGradNormReciprocal = 1.0f / (*globalGradNorm);
     } else {
         tiling_->globalGradNormReciprocal = 1.0f;
-
-        if (*weightDecay > 0.0f) {
-            tiling_->weightDecayTerm = (*weightDecay) * (*lr);
-        } else {
-            tiling_->weightDecayTerm = 0.0f;
-        }
-
-        tiling_->stepSizeFactor = stepSize;
-        tiling_->lrOrOne = 1.0f;
     }
 
+    if (*weightDecay > 0.0f) {
+        if (adamMode_ == "mbart_adam") {
+            tiling_->weightDecayTerm = (*weightDecay) * (*lr);
+        } else {
+            tiling_->weightDecayTerm = *weightDecay;
+        }
+    } else {
+        tiling_->weightDecayTerm = 0.0f;
+    }
+
+    tiling_->adamMode = (adamMode_ == "adam") ? 0 : 1;
+
     OP_LOGD(tilingContext_->GetNodeName(),
-            "Precompute: globalGradNormReciprocal=%.6f, weightDecayTerm=%.6f, stepSizeFactor=%.6f, lrOrOne=%.6f",
-            tiling_->globalGradNormReciprocal, tiling_->weightDecayTerm,
-            tiling_->stepSizeFactor, tiling_->lrOrOne);
+            "Precompute: globalGradNormReciprocal=%.6f, weightDecayTerm=%.6f, adamMode=%d",
+            tiling_->globalGradNormReciprocal, tiling_->weightDecayTerm, tiling_->adamMode);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -242,18 +219,40 @@ ge::graphStatus ApplyAdamV2Tiling::PrecomputeScalars()
 ge::graphStatus ApplyAdamV2Tiling::CalculateTiling()
 {
     ElewiseBaseTiling eleBaseTiling(tilingContext_);
-    ge::graphStatus ret = ge::GRAPH_FAILED;
 
-    if (varDtype_ == ge::DT_FLOAT16 || varDtype_ == ge::DT_BF16) {
-        ret = eleBaseTiling.DoTiling<ApplyAdamV2Dag<half>::OpDag>(tiling_->baseTiling);
-    } else if (varDtype_ == ge::DT_FLOAT) {
-        ret = eleBaseTiling.DoTiling<ApplyAdamV2Dag<float>::OpDag>(tiling_->baseTiling);
+    if (adamMode_ == "adam") {
+        if (varDtype_ == ge::DT_FLOAT16 || varDtype_ == ge::DT_BF16) {
+            OP_CHECK_IF(
+                eleBaseTiling.DoTiling<ApplyAdamV2DagAdam<half>::OpDag>(tiling_->baseTiling) != ge::GRAPH_SUCCESS,
+                OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for adam fp16/bf16"),
+                return ge::GRAPH_FAILED);
+        } else if (varDtype_ == ge::DT_FLOAT) {
+            OP_CHECK_IF(
+                eleBaseTiling.DoTiling<ApplyAdamV2DagAdam<float>::OpDag>(tiling_->baseTiling) != ge::GRAPH_SUCCESS,
+                OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for adam fp32"),
+                return ge::GRAPH_FAILED);
+        } else {
+            OP_LOGE(tilingContext_->GetNodeName(), "Unsupported dtype for adam mode.");
+            return ge::GRAPH_FAILED;
+        }
     } else {
-        OP_LOGE(tilingContext_->GetNodeName(), "Unsupported dtype.");
-        return ge::GRAPH_FAILED;
+        if (varDtype_ == ge::DT_FLOAT16 || varDtype_ == ge::DT_BF16) {
+            OP_CHECK_IF(
+                eleBaseTiling.DoTiling<ApplyAdamV2DagMbart<half>::OpDag>(tiling_->baseTiling) != ge::GRAPH_SUCCESS,
+                OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for mbart fp16/bf16"),
+                return ge::GRAPH_FAILED);
+        } else if (varDtype_ == ge::DT_FLOAT) {
+            OP_CHECK_IF(
+                eleBaseTiling.DoTiling<ApplyAdamV2DagMbart<float>::OpDag>(tiling_->baseTiling) != ge::GRAPH_SUCCESS,
+                OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for mbart fp32"),
+                return ge::GRAPH_FAILED);
+        } else {
+            OP_LOGE(tilingContext_->GetNodeName(), "Unsupported dtype for mbart_adam mode.");
+            return ge::GRAPH_FAILED;
+        }
     }
 
-    return ret;
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ApplyAdamV2Tiling::SetTilingData()

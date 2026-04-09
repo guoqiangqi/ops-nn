@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -48,7 +48,7 @@ struct CalcMtV2 : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
         __ubuf__ U* gPrimeAddr = (__ubuf__ U*)gPrime.GetPhyAddr();
         __ubuf__ U* mTAddr = (__ubuf__ U*)mT.GetPhyAddr();
 
-        __VEC_SCOPE__ 
+        __VEC_SCOPE__
         {
             MicroAPI::MaskReg pregUp;
             MicroAPI::RegTensor<U> regM;
@@ -80,7 +80,7 @@ struct CalcMtV2 : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
 template <typename T, typename U = float>
 struct CalcVtV2 : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
     __aicore__ inline CalcVtV2(Ops::Base::LocalTensor<U>& vT, Ops::Base::LocalTensor<U>& v,
-                               Ops::Base::LocalTensor<U>& gPrime, float& beta2, int32_t count)
+                                Ops::Base::LocalTensor<U>& gPrime, float& beta2, int32_t count)
     {
 #ifdef __CCE_AICORE__
         uint32_t oneRepeat = VECTOR_LENGTH / sizeof(U);
@@ -91,7 +91,7 @@ struct CalcVtV2 : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
         __ubuf__ U* gPrimeAddr = (__ubuf__ U*)gPrime.GetPhyAddr();
         __ubuf__ U* vTAddr = (__ubuf__ U*)vT.GetPhyAddr();
 
-        __VEC_SCOPE__ 
+        __VEC_SCOPE__
         {
             MicroAPI::MaskReg pregUp;
             MicroAPI::RegTensor<U> regV;
@@ -123,11 +123,10 @@ struct CalcVtV2 : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, float> {
 };
 
 template <typename T, typename U = float>
-struct CalcVarTV2 : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float, float, float> {
-    __aicore__ inline CalcVarTV2(Ops::Base::LocalTensor<U>& varT, Ops::Base::LocalTensor<U>& var,
-                                 Ops::Base::LocalTensor<U>& mT, Ops::Base::LocalTensor<U>& vT,
-                                 float& stepSizeFactor, float& epsilon, float& weightDecayTerm,
-                                 float& lrOrOne, int32_t count)
+struct CalcVarTAdamV2 : public Ops::Base::Vec::Elemwise6OP<U, U, U, U, float, float, float> {
+    __aicore__ inline CalcVarTAdamV2(Ops::Base::LocalTensor<U>& varT, Ops::Base::LocalTensor<U>& var,
+                                      Ops::Base::LocalTensor<U>& mT, Ops::Base::LocalTensor<U>& vT,
+                                      float& lr, float& epsilon, float& weightDecayTerm, int32_t count)
     {
 #ifdef __CCE_AICORE__
         uint32_t oneRepeat = VECTOR_LENGTH / sizeof(U);
@@ -139,7 +138,7 @@ struct CalcVarTV2 : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float,
         __ubuf__ U* mTAddr = (__ubuf__ U*)mT.GetPhyAddr();
         __ubuf__ U* vTAddr = (__ubuf__ U*)vT.GetPhyAddr();
 
-        __VEC_SCOPE__ 
+        __VEC_SCOPE__
         {
             MicroAPI::MaskReg pregUp;
             MicroAPI::RegTensor<U> regVar;
@@ -147,7 +146,6 @@ struct CalcVarTV2 : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float,
             MicroAPI::RegTensor<U> regVt;
             MicroAPI::RegTensor<U> regSqrtVt;
             MicroAPI::RegTensor<U> regDenom;
-            MicroAPI::RegTensor<U> regRatio;
             MicroAPI::RegTensor<U> regUpdate;
             MicroAPI::RegTensor<U> regWdVar;
             MicroAPI::RegTensor<U> regUpdateWd;
@@ -163,16 +161,71 @@ struct CalcVarTV2 : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, float, float,
 
                 MicroAPI::Sqrt(regSqrtVt, regVt, pregUp);
                 MicroAPI::Adds(regDenom, regSqrtVt, epsilon, pregUp);
-                MicroAPI::Div(regRatio, regMt, regDenom, pregUp);
-                MicroAPI::Muls(regUpdate, regRatio, stepSizeFactor, pregUp);
+                MicroAPI::Div(regUpdate, regMt, regDenom, pregUp);
 
                 MicroAPI::Muls(regWdVar, regVar, weightDecayTerm, pregUp);
                 MicroAPI::Add(regUpdateWd, regUpdate, regWdVar, pregUp);
 
-                MicroAPI::Muls(regLrUpdate, regUpdateWd, lrOrOne, pregUp);
+                MicroAPI::Muls(regLrUpdate, regUpdateWd, lr, pregUp);
                 MicroAPI::Sub(regVarT, regVar, regLrUpdate, pregUp);
 
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(varTAddr, regVarT, (int32_t)oneRepeat, pregUp);
+                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    varTAddr, regVarT, (int32_t)oneRepeat, pregUp);
+            }
+        }
+#endif
+    }
+};
+
+template <typename T, typename U = float>
+struct CalcVarTMbartV2 : public Ops::Base::Vec::Elemwise6OP<U, U, U, U, float, float, float> {
+    __aicore__ inline CalcVarTMbartV2(Ops::Base::LocalTensor<U>& varT, Ops::Base::LocalTensor<U>& var,
+                                       Ops::Base::LocalTensor<U>& mT, Ops::Base::LocalTensor<U>& vT,
+                                       float& stepSize, float& epsilon, float& weightDecayTerm, int32_t count)
+    {
+#ifdef __CCE_AICORE__
+        uint32_t oneRepeat = VECTOR_LENGTH / sizeof(U);
+        uint32_t totalLen = count;
+        uint32_t repeatTimes = Ops::Base::CeilDiv<uint32_t>(totalLen, oneRepeat);
+
+        __ubuf__ U* varAddr = (__ubuf__ U*)var.GetPhyAddr();
+        __ubuf__ U* varTAddr = (__ubuf__ U*)varT.GetPhyAddr();
+        __ubuf__ U* mTAddr = (__ubuf__ U*)mT.GetPhyAddr();
+        __ubuf__ U* vTAddr = (__ubuf__ U*)vT.GetPhyAddr();
+
+        __VEC_SCOPE__
+        {
+            MicroAPI::MaskReg pregUp;
+            MicroAPI::RegTensor<U> regVar;
+            MicroAPI::RegTensor<U> regMt;
+            MicroAPI::RegTensor<U> regVt;
+            MicroAPI::RegTensor<U> regSqrtVt;
+            MicroAPI::RegTensor<U> regDenom;
+            MicroAPI::RegTensor<U> regRatio;
+            MicroAPI::RegTensor<U> regUpdate;
+            MicroAPI::RegTensor<U> regWdVar;
+            MicroAPI::RegTensor<U> regUpdateWd;
+            MicroAPI::RegTensor<U> regVarT;
+
+            for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
+                pregUp = MicroAPI::UpdateMask<U>(totalLen);
+
+                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regVar, varAddr, (int32_t)oneRepeat);
+                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regMt, mTAddr, (int32_t)oneRepeat);
+                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regVt, vTAddr, (int32_t)oneRepeat);
+
+                MicroAPI::Sqrt(regSqrtVt, regVt, pregUp);
+                MicroAPI::Adds(regDenom, regSqrtVt, epsilon, pregUp);
+                MicroAPI::Div(regRatio, regMt, regDenom, pregUp);
+                MicroAPI::Muls(regUpdate, regRatio, stepSize, pregUp);
+
+                MicroAPI::Muls(regWdVar, regVar, weightDecayTerm, pregUp);
+                MicroAPI::Add(regUpdateWd, regUpdate, regWdVar, pregUp);
+
+                MicroAPI::Sub(regVarT, regVar, regUpdateWd, pregUp);
+
+                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    varTAddr, regVarT, (int32_t)oneRepeat, pregUp);
             }
         }
 #endif
@@ -186,45 +239,81 @@ const int CAST_MODE_NONE = 0;
 const int CAST_MODE_RINT = 1;
 
 template <typename T, typename U = float>
-struct ApplyAdamV2Dag {
-    // copy in
+struct ApplyAdamV2DagAdam {
     using OpCopyInVarOri = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In0<T>>;
     using OpCopyInMOri = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In1<T>>;
     using OpCopyInVOri = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In2<T>>;
     using OpCopyInGradOri = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In7<T>>;
 
-    // cast
     using OpCopyInVar = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_NONE>, OpCopyInVarOri>;
     using OpCopyInM = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_NONE>, OpCopyInMOri>;
     using OpCopyInV = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_NONE>, OpCopyInVOri>;
     using OpCopyInGrad = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_NONE>, OpCopyInGradOri>;
 
     using OpGradScaled = Ops::Base::Bind<Ops::Base::Vec::Muls<U>, OpCopyInGrad,
-                                           Ops::Base::Placeholder::Var<U, 0>>;
+                                          Ops::Base::Placeholder::Var<U, 0>>;
 
-    using OpMt = Ops::Base::Bind<AscendC::Vec::CalcMtV2<T, U>, OpCopyInM, OpGradScaled,
-                                  Ops::Base::Placeholder::In4<float, Ops::Base::Placeholder::ScalarAttr<true>>>;
+    using OpMt = Ops::Base::Bind<
+        AscendC::Vec::CalcMtV2<T, U>, OpCopyInM, OpGradScaled,
+        Ops::Base::Placeholder::In4<float, Ops::Base::Placeholder::ScalarAttr<true>>>;
 
-    using OpVt = Ops::Base::Bind<AscendC::Vec::CalcVtV2<T, U>, OpCopyInV, OpGradScaled,
-                                  Ops::Base::Placeholder::In5<float, Ops::Base::Placeholder::ScalarAttr<true>>>;
+    using OpVt = Ops::Base::Bind<
+        AscendC::Vec::CalcVtV2<T, U>, OpCopyInV, OpGradScaled,
+        Ops::Base::Placeholder::In5<float, Ops::Base::Placeholder::ScalarAttr<true>>>;
 
-    using OpVarT = Ops::Base::Bind<AscendC::Vec::CalcVarTV2<T, U>, OpCopyInVar, OpMt, OpVt,
-                                    Ops::Base::Placeholder::Var<U, 2>,
-                                    Ops::Base::Placeholder::In6<float, Ops::Base::Placeholder::ScalarAttr<true>>,
-                                    Ops::Base::Placeholder::Var<U, 1>,
-                                    Ops::Base::Placeholder::Var<U, 3>>;
-    
-    // cast back
+    using OpVarT = Ops::Base::Bind<
+        AscendC::Vec::CalcVarTAdamV2<T, U>, OpCopyInVar, OpMt, OpVt,
+        Ops::Base::Placeholder::In3<float, Ops::Base::Placeholder::ScalarAttr<true>>,
+        Ops::Base::Placeholder::In6<float, Ops::Base::Placeholder::ScalarAttr<true>>,
+        Ops::Base::Placeholder::Var<U, 1>>;
+
     using OpVarTCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, CAST_MODE_RINT>, OpVarT>;
     using OpMtCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, CAST_MODE_RINT>, OpMt>;
     using OpVtCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, CAST_MODE_RINT>, OpVt>;
-    
-    // copy out
+
     using OpCopyOutVarT = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out0<T>, OpVarTCast>;
     using OpCopyOutMt = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out1<T>, OpMtCast>;
     using OpCopyOutVt = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out2<T>, OpVtCast>;
-    
-    // sch
+
+    using Outputs = Ops::Base::Elems<OpCopyOutVarT, OpCopyOutMt, OpCopyOutVt>;
+    using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
+    using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
+};
+
+template <typename T, typename U = float>
+struct ApplyAdamV2DagMbart {
+    using OpCopyInVarOri = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In0<T>>;
+    using OpCopyInMOri = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In1<T>>;
+    using OpCopyInVOri = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In2<T>>;
+    using OpCopyInGradOri = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In7<T>>;
+
+    using OpCopyInVar = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_NONE>, OpCopyInVarOri>;
+    using OpCopyInM = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_NONE>, OpCopyInMOri>;
+    using OpCopyInV = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_NONE>, OpCopyInVOri>;
+    using OpCopyInGrad = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_NONE>, OpCopyInGradOri>;
+
+    using OpMt = Ops::Base::Bind<
+        AscendC::Vec::CalcMtV2<T, U>, OpCopyInM, OpCopyInGrad,
+        Ops::Base::Placeholder::In4<float, Ops::Base::Placeholder::ScalarAttr<true>>>;
+
+    using OpVt = Ops::Base::Bind<
+        AscendC::Vec::CalcVtV2<T, U>, OpCopyInV, OpCopyInGrad,
+        Ops::Base::Placeholder::In5<float, Ops::Base::Placeholder::ScalarAttr<true>>>;
+
+    using OpVarT = Ops::Base::Bind<
+        AscendC::Vec::CalcVarTMbartV2<T, U>, OpCopyInVar, OpMt, OpVt,
+        Ops::Base::Placeholder::In11<float, Ops::Base::Placeholder::ScalarAttr<true>>,
+        Ops::Base::Placeholder::In6<float, Ops::Base::Placeholder::ScalarAttr<true>>,
+        Ops::Base::Placeholder::Var<U, 1>>;
+
+    using OpVarTCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, CAST_MODE_RINT>, OpVarT>;
+    using OpMtCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, CAST_MODE_RINT>, OpMt>;
+    using OpVtCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, CAST_MODE_RINT>, OpVt>;
+
+    using OpCopyOutVarT = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out0<T>, OpVarTCast>;
+    using OpCopyOutMt = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out1<T>, OpMtCast>;
+    using OpCopyOutVt = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out2<T>, OpVtCast>;
+
     using Outputs = Ops::Base::Elems<OpCopyOutVarT, OpCopyOutMt, OpCopyOutVt>;
     using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
     using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
