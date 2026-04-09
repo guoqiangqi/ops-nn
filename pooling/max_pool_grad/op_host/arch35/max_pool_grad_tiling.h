@@ -155,6 +155,7 @@ public:
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetPlatformInfo() override;
 };
 
 struct MaxPoolGradNHWCScatterInputInfo {
