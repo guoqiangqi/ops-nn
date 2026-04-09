@@ -75,12 +75,11 @@ protected:
     bool CheckShape(const std::vector<gert::Shape *>& mandtoryShape, const gert::StorageShape* biasShape,
                     const gert::StorageShape* pertokenShape,
                     const std::vector<int64_t> &dimValueOfMKN) const override;
-    void CalL1Tiling();
+    void CalcBlockWindowInfo();
+    virtual void CalL1Tiling();
     bool CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const;
     virtual bool AnalyseSlidingWinInfo();
     void AdjustBasicBlock();
-    void AdjustPertileBasicBlock(uint64_t coreNumMN);
-    void AdjustPerblockBasicBlock();
     void AdjustBasicBlock4MmadS8S4(uint64_t oriBlock);
     bool CalculateOptimalSplit(uint64_t &baseM, uint64_t &baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum,
                                uint64_t baseKAlignNum);
