@@ -96,6 +96,11 @@ static inline bool CheckRange(T val, T lower, T upper)
 }
 
 namespace {
+static bool IsArchAfter35(const gert::TilingContext* context)
+{
+    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
+}
+
 bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
@@ -463,11 +468,6 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
         wo_expect != runInfoV2.wo, OP_LOGE(op_name,
             "out_backprop's W = %d is not equal with inferred W = %ld", runInfoV2.wo, wo_expect), return false);
     return true;
-}
-
-static bool IsArchAfter35(const gert::TilingContext* context)
-{
-    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
 }
 
 bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
