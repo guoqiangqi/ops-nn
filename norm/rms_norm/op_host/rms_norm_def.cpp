@@ -44,6 +44,7 @@ public:
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
 
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend950");
         this->AICore().AddConfig("ascend910_93");
 
         OpAICoreConfig config_regbase;
@@ -73,7 +74,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "rms_norm_apt");
-        this->AICore().AddConfig("ascend950", config_regbase);
+        // this->AICore().AddConfig("ascend950", config_regbase);
         this->AICore().AddConfig("mc62cm12a", config_regbase);
  
         OpAICoreConfig config_without_bf16;

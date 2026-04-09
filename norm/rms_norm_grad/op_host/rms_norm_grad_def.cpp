@@ -56,6 +56,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend950");
         this->AICore().AddConfig("ascend910_93");
 
         OpAICoreConfig config_without_bf16;
@@ -140,7 +141,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "rms_norm_grad_apt");
-        this->AICore().AddConfig("ascend950", config950);
+        // this->AICore().AddConfig("ascend950", config950);
     }
 };
 
