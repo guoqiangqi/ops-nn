@@ -53,7 +53,7 @@ class SwiGluGradBF16 {
     GlobalTensor<outType> mGm;
     GlobalTensor<outType> nGm;
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     RoundMode downcastRoundMode_ = RoundMode::CAST_RINT;
 #else
     RoundMode downcastRoundMode_ = RoundMode::CAST_NONE;
