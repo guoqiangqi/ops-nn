@@ -15,10 +15,10 @@
 #ifndef FOREACH_ADD_SCALAR_LIST_REGBASE_H
 #define FOREACH_ADD_SCALAR_LIST_REGBASE_H
 
-#include "../foreach_utils/arch35/foreach_regbase_unary_scalar_list.h"
-#include "../inc/platform.h"
+#include "../../foreach_utils/arch35/foreach_regbase_unary_scalar_list.h"
+#include "../../inc/platform.h"
 #include "kernel_operator.h"
-#include "../inc/load_store_utils.h"
+#include "../../inc/load_store_utils.h"
 
 namespace ForeachAddScalarList {
 using namespace AscendC;
@@ -28,9 +28,9 @@ using AscendC::MicroAPI::UpdateMask;
 constexpr int32_t VL_SIZE = platform::GetVRegSize();
 template <typename T, typename ScalarT, typename Tiling>
 class ForeachAddScalarListRegbase
-    : public ForeachRegbaseUnaryScalarList<T, Tiling, ForeachAddScalarListRegbase<T, Tiling>> {
+    : public ForeachRegbaseUnaryScalarList<T, Tiling, ForeachAddScalarListRegbase<T, ScalarT, Tiling>> {
 public:
-    using Base = ForeachRegbaseUnaryScalarList<T, Tiling, ForeachAddScalarListRegbase<T, Tiling>>;
+    using Base = ForeachRegbaseUnaryScalarList<T, Tiling, ForeachAddScalarListRegbase<T, ScalarT, Tiling>>;
     using Base::Process;
     __aicore__ inline ForeachAddScalarListRegbase() : Base(*this){};
     __aicore__ inline void Init(
