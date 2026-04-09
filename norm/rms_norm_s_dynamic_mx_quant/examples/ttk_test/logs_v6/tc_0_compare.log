@@ -1,0 +1,12 @@
+2026-04-09 07:14:03,841 [COMPARE] [585610 RmsNormSDmq_bf16_bf16_e4m3_ocp OnComparison] [__init__.py:77]: 
+Comparing DYN_OFF with numpy
+Comparing STC_OFF with numpy
+Comparing DYN_OFF with STC_OFF
+Comparing CST_OFF with numpy
+Comparing CST_OFF with STC_OFF
+Comparing RmsNormSDynamicMxQuant_bf16_bf16_e4m3_high_performance with numpy
+Output 0 Precision is 100.0%
+Output 0 Compare Difference length 0
+Output 1 Precision is 100%
+Comparing RmsNormSDynamicMxQuant_bf16_bf16_e4m3_high_performance with DYN_OFF
+ 

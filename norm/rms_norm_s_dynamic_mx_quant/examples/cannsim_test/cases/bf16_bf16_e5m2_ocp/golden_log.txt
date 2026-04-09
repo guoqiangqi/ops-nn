@@ -1,0 +1,42 @@
+/opt/buildtools/Python-3.11.4/lib/python3.11/site-packages/torch_npu/utils/_path_manager.py:66: UserWarning: Permission mismatch: The owner of /opt/buildtools/Python-3.11.4/lib/python3.11/site-packages/torch_npu/lib/libop_plugin_atb.so does not match.
+  warnings.warn(f"Permission mismatch: The owner of {path} does not match.")
+Reading test metadata from /mnt/workspace/w00947675/ops-nn_410/norm/rms_norm_s_dynamic_mx_quant/examples/cannsim_test/cases/bf16_bf16_e5m2_ocp/test_meta.txt
+  AlignedStrides: num_col_align=128, y_ub_stride=256, scale_ub_stride=32
+Parameters: x_shape=(1, 2, 64), quant_cols=128, dst_type=35 (FP8_E5M2), input_dtype=bf16, scale_alg=0
+Loading fp32 source data from binary files...
+
+Golden computation completed.
+  y shape:     (1, 128) (FP8_E5M2)
+  y_scale shape: (1, 4) (fp8_e8m0)
+  Golden outputs saved to /mnt/workspace/w00947675/ops-nn_410/norm/rms_norm_s_dynamic_mx_quant/examples/cannsim_test/cases/bf16_bf16_e5m2_ocp/golden/
+
+============================================================
+Comparing device outputs with golden reference
+============================================================
+
+=== y (quantised) (fp8_e5m2) comparison ===
+  Shape:              (1, 128)
+  Exact bit match:    127/128 (99.2%)
+  Max absolute error: 2.048000e+03
+  Max relative error: 2.500000e-01
+  Cosine similarity:  0.9999316493
+  Max quant error vs fp32 ref: 4.095755e+04
+
+=== y_scale (fp8_e8m0 scale) comparison ===
+  Shape:              (1, 4)
+  Exact bit match:    4/4 (100.0%)
+  Max bit difference: 0 ULP
+  Golden scales:      [6.10351562e-05 6.10351562e-05 6.10351562e-05 6.10351562e-05]
+  Actual scales:      [6.10351562e-05 6.10351562e-05 6.10351562e-05 6.10351562e-05]
+  NOTE: kernel writes scale with stride=4, not 32
+
+============================================================
+PRECISION SUMMARY
+============================================================
+  Test case:   bf16 -> FP8_E5M2
+  y:       cos_sim=0.9999316493  max_abs=2.048000e+03  PASS=True (threshold>0.99)
+  y_scale: exact_or_1ulp=PASS
+
+  OVERALL: PASS
+
+  Report saved to /mnt/workspace/w00947675/ops-nn_410/norm/rms_norm_s_dynamic_mx_quant/examples/cannsim_test/cases/bf16_bf16_e5m2_ocp/precision_result.json

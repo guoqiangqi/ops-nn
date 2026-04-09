@@ -1,0 +1,22 @@
+{
+  "test_case": "bf16_FP8_E4M3FN",
+  "input_dtype": "bf16",
+  "dst_type": 36,
+  "dst_type_name": "FP8_E4M3FN",
+  "x_shape": [
+    1,
+    2,
+    64
+  ],
+  "quant_cols": 128,
+  "y": {
+    "cos_sim": 0.999846462288067,
+    "max_abs_err": 16.0,
+    "max_rel_err": 0.125,
+    "pass": true
+  },
+  "y_scale": {
+    "pass": true
+  },
+  "overall": "PASS"
+}
