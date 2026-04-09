@@ -16,7 +16,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/max_pool_grad_struct.h"
-#include "arch35/max_pool_grad_simt_kernel.h"
+#include "arch35/max_pool_grad_simt.h"
 #include "arch35/max_pool_grad_nhwc_bigc_kernel.h"
 
 #ifndef TPL_INT32
