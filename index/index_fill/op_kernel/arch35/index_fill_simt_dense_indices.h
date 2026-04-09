@@ -230,11 +230,11 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
 
     // 执行index_fill核心逻辑
     AscendC::Simt::VF_CALL<IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::IndexFillDenseIndicesSimtCompute>(AscendC::Simt::Dim3{THREAD_NUM}, y,
-        (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, process_num, p, n, q, slice_size, shift, magic, shift_q, magic_q);
+        (__gm__ int8_t*)maskGm_.GetPhyAddr(), fillValue, process_num, p, n, q, slice_size, shift, magic, shift_q, magic_q);
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::IndexFillDenseIndicesSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q,
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::IndexFillDenseIndicesSimtCompute(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T p, COM_T n, COM_T q,
     COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q)
 {
     COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
@@ -244,7 +244,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtDenseIn
         COM_T sliceId = Simt::UintDiv(i, magic, shift);
         COM_T innerId = i - (sliceId * slice_size);
         uint64_t nIdx = static_cast<uint64_t>(sliceId);
-        if (maskGm_.GetValue(nIdx) == 0) {
+        if (mask[nIdx] == 0) {
             continue;
         }
         COM_T pIdx = Simt::UintDiv(innerId, magic_q, shift_q);
