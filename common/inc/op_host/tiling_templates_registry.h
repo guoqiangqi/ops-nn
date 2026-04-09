@@ -128,6 +128,44 @@ public:
         return ge::GRAPH_FAILED;
     }
 
+    ge::graphStatus DoTilingImpl(gert::TilingContext* context, const std::vector<int32_t>& priorities)
+    {
+        int32_t arch = static_cast<int32_t> NpuArch::DAV_3510;
+        const char* opType = context->GetNodeType();
+        if (opType == nullptr) {
+            opType = "Unknown op";
+        }
+        auto platformInfoPtr = context->GetPlatformInfo();
+        if (platformInfoPtr == nullptr) {
+            OP_LOGE(opType, "Do op tiling failed, cannot get platformInfo.");
+            return ge::GRAPH_FAILED;
+        } else {
+            auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+            arch = static_cast<int32_t>(ascendcPlatform.GetCurNpuArch());
+            OP_LOGD(context, "NpuArch is %d", arch);
+        }
+        auto tilingTemplateRegistryMap = GetTilingTemplates(opType, arch);
+        for (auto priorityId : priorities) {
+            auto tilingCaseIter = tilingTemplateRegistryMap.find(priorityId);
+            if (tilingCaseIter != tilingTemplateRegistryMap.end()) {
+                auto templateFunc = tilingCaseIter->second(context);
+                if (templateFunc != nullptr) {
+                    ge::graphStatus status = templateFunc->DoTiling();
+                    if (status == ge::GRAPH_SUCCESS) {
+                        OP_LOGD(context, "Do general op tiling success priority=%d", priorityId);
+                        return status;
+                    }
+                    if (status != ge::GRAPH_PARAM_INVALID) {
+                        OP_LOGD(context, "Do op tiling failed");
+                        return status;
+                    }
+                    OP_LOGD(context, "Ignore general op tiling priority=%d", priorityId);
+                }
+            }
+        }
+        return ge::GRAPH_FAILED;
+    }
+
     const std::map<int32_t, TilingClassCase>& GetTilingTemplates(const std::string& opType, int32_t arch)
     {
         auto archIter = registryMap_.find(arch);

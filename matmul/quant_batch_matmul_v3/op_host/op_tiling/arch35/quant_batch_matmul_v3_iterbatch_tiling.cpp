@@ -20,8 +20,10 @@
 #include "error_util.h"
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "log/log.h"
+#include "op_host/tiling_templates_registry.h"
 #include "quant_batch_matmul_v3_checker.h"
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
+#include "quant_batch_matmul_v3_tiling_strategy.h"
 using namespace QuantBatchMatmulV3Arch35TilingKey;
 
 
@@ -36,6 +38,7 @@ constexpr uint32_t BASIC_BLOCK_SIZE_1024 = 1024;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
+constexpr std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)}
 }  // namespace
 
 namespace optiling {
@@ -339,4 +342,7 @@ ge::graphStatus QuantBatchMatmulV3IterbatchTiling::PostTiling()
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
+
+REGISTER_TILING_TEMPLATE_WITH_ARCH(
+    QuantBatchMatmulV3, QuantBatchMatmulV3IterbatchTiling, supportedNpuArch, strategy::ITER_BATCH);
 } // namespace optiling
