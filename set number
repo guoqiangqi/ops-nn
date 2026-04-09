@@ -1,0 +1,75 @@
+[1mdiff --git a/build.sh b/build.sh[m
+[1mindex 98fd7af36..a163a0055 100644[m
+[1m--- a/build.sh[m
+[1m+++ b/build.sh[m
+[36m@@ -869,7 +869,8 @@[m [mcheckopts() {[m
+     esac[m
+   done[m
+ [m
+[31m-  if [[ "$OP_KERNEL_AICPU_UT" != "TRUE" && "$ENABLE_TEST" == "TRUE" && "$OP_HOST" == "FALSE" && "$OP_GRAPH" == "FALSE" && "$OP_API" == "FALSE" && "$OP_KERNEL" == "FALSE" ]]; then[m
+[32m+[m[32m  if [[ "$OP_KERNEL_AICPU_UT" != "TRUE" && "$OP_KERNEL_AICPU" != "TRUE" && "$ENABLE_TEST" == "TRUE" &&[m
+[32m+[m[32m        "$OP_HOST" == "FALSE" && "$OP_GRAPH" == "FALSE" && "$OP_API" == "FALSE" && "$OP_KERNEL" == "FALSE" ]]; then[m
+     OP_HOST=TRUE[m
+     OP_GRAPH=TRUE[m
+     OP_API=TRUE[m
+[1mdiff --git a/cmake/modules/FindOPBASE.cmake b/cmake/modules/FindOPBASE.cmake[m
+[1mindex 3a901a73d..03339afa9 100644[m
+[1m--- a/cmake/modules/FindOPBASE.cmake[m
+[1m+++ b/cmake/modules/FindOPBASE.cmake[m
+[36m@@ -18,8 +18,14 @@[m [minclude(FindPackageHandleStandardArgs)[m
+ set(OPBASE_HEAD_SEARCH_PATHS[m
+   ${OPBASE_SOURCE_PATH}/pkg_inc[m
+   ${TOP_DIR}/ops-base/pkg_inc             # compile with ci[m
+[32m+[m[32m  ${PROJECT_SOURCE_DIR}/../ops-base/pkg_inc[m
+[32m+[m[32m  ${PROJECT_SOURCE_DIR}/../ops-base/opbase/pkg_inc[m
+[32m+[m[32m  ${PROJECT_SOURCE_DIR}/../../ops-base/pkg_inc[m
+[32m+[m[32m  ${PROJECT_SOURCE_DIR}/../../ops-base/opbase/pkg_inc[m
+ )[m
+ [m
+[32m+[m[32mlist(REMOVE_DUPLICATES OPBASE_HEAD_SEARCH_PATHS)[m
+[32m+[m
+ find_path(OPBASE_INC_DIR[m
+   NAMES op_common/op_host/util/opbase_export.h[m
+   PATHS ${OPBASE_HEAD_SEARCH_PATHS}[m
+[36m@@ -42,4 +48,4 @@[m [mif(OPBASE_FOUND)[m
+     ${OPBASE_INC_DIR}/op_common[m
+     ${OPBASE_INC_DIR}/op_common/op_host[m
+   )[m
+[31m-endif()[m
+\ No newline at end of file[m
+[32m+[m[32mendif()[m
+[1mdiff --git a/cmake/third_party/opbase.cmake b/cmake/third_party/opbase.cmake[m
+[1mindex 9368c0c4f..cf38abde4 100644[m
+[1m--- a/cmake/third_party/opbase.cmake[m
+[1m+++ b/cmake/third_party/opbase.cmake[m
+[36m@@ -7,15 +7,21 @@[m
+ # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.[m
+ # See LICENSE in the root of the software repository for the full text of the License.[m
+ # ----------------------------------------------------------------------------[m
+[31m-set(OPBASE_TAG_ID c8d83f3e57a63a7375e89a2d6937452c0ae2e522)[m
+[31m-[m
+[31m-if(EXISTS "${PROJECT_SOURCE_DIR}/../../ops-base")[m
+[31m-  get_filename_component(OPBASE_SOURCE_PATH[m
+[31m-                         ${PROJECT_SOURCE_DIR}/../../ops-base REALPATH)[m
+[31m-  message(STATUS "Find opbase source dir: ${OPBASE_SOURCE_PATH}")[m
+[31m-elseif(EXISTS "${CANN_3RD_LIB_PATH}/opbase")[m
+[31m-  get_filename_component(OPBASE_SOURCE_PATH[m
+[31m-                         ${CANN_3RD_LIB_PATH}/opbase REALPATH)[m
+[32m+[m[32mset(OPBASE_TAG_ID c8d83f3e57a63a7375e89a2d6937452c0ae2e522)[m
+[32m+[m
+[32m+[m[32mif(EXISTS "${PROJECT_SOURCE_DIR}/../../ops-base")[m
+[32m+[m[32m  get_filename_component(OPBASE_SOURCE_PARENT_PATH[m
+[32m+[m[32m                         ${PROJECT_SOURCE_DIR}/../../ops-base REALPATH)[m
+[32m+[m[32m  if(EXISTS "${OPBASE_SOURCE_PARENT_PATH}/opbase/CMakeLists.txt")[m
+[32m+[m[32m    get_filename_component(OPBASE_SOURCE_PATH[m
+[32m+[m[32m                           ${OPBASE_SOURCE_PARENT_PATH}/opbase REALPATH)[m
+[32m+[m[32m  else()[m
+[32m+[m[32m    set(OPBASE_SOURCE_PATH ${OPBASE_SOURCE_PARENT_PATH})[m
+[32m+[m[32m  endif()[m
+[32m+[m[32m  message(STATUS "Find opbase source dir: ${OPBASE_SOURCE_PATH}")[m
+[32m+[m[32melseif(EXISTS "${CANN_3RD_LIB_PATH}/opbase")[m
+[32m+[m[32m  get_filename_component(OPBASE_SOURCE_PATH[m
+[32m+[m[32m                         ${CANN_3RD_LIB_PATH}/opbase REALPATH)[m
+   message(STATUS "Find opbase source dir: ${OPBASE_SOURCE_PATH}")[m
+   execute_process([m
+     COMMAND git checkout ${OPBASE_TAG_ID}[m
