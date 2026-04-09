@@ -2436,9 +2436,14 @@ static void UpdateInputDtype(
     if (bias != nullptr) {
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
         bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
-        if (transposed && (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-                           isDAV3510)) {
-            upperDtype = GetUpperFloatDataType(opInfo.outputDtype, bias->GetDataType());
+        if (transposed) {
+            if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93)) {
+                upperDtype = GetUpperFloatDataType(opInfo.outputDtype, bias->GetDataType());
+            } else if (isDAV3510) {
+                // Ascend950 force convert bias to float
+                // L0C [conv3dBpInput(xDtype) + bias(float)] --> CAST [out(xDtype)]
+                upperDtype = op::DataType::DT_FLOAT;
+            }
         }
         opInfo.biasDtype = upperDtype;
         // 因为bias二进制不支持为BF16，所以得转成FP32
