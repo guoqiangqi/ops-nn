@@ -20,7 +20,7 @@
 #include "conv_bp_util.h"
 #include "kernel_operator.h"
 #include "../conv3d_backprop_filter_v2_tiling_data.h"
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
 #include "conv_bp_sub_func.h"
 #endif
 

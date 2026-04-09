@@ -26,7 +26,7 @@ extern "C" __global__ __aicore__ void advance_step(
 
     GM_ADDR userWs = nullptr;
 
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     if (TILING_KEY_IS(1)) {
         KernelAdvanceStep<int64_t> op;
         op.Init(

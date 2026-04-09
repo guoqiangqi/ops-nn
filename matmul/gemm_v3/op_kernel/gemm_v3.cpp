@@ -35,7 +35,7 @@
 
 #undef DTYPE_X1
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
 #include "../mat_mul_v3/mat_mul_multi_core_splitk_kernel.h"
 #include "gemm_v3_tiling_data.h"
 #include "gemm_v3_base_kernel.h"

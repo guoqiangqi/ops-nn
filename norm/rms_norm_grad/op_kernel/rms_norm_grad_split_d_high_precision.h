@@ -267,7 +267,7 @@ public:
     __aicore__ inline void CopyRstdIn(uint32_t iOuter, uint32_t calcRow)
     {
         LocalTensor<float> rstdLocal = inQueRstd_.AllocTensor<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParamsRstd{1, (uint32_t)(calcRow * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{true, 0, 0, 0};
         DataCopyPad(rstdLocal, rstdGm_[iOuter * rowFactor_], dataCopyParamsRstd, padParams);
@@ -281,7 +281,7 @@ public:
     __aicore__ inline void CopyGammaIn(uint32_t dIdx, uint32_t calcLen)
     {
         LocalTensor<T_GAMMA> gammaLocal = inQueGamma_.AllocTensor<T_GAMMA>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T_GAMMA)), 0, 0, 0};
         DataCopyPadExtParams<T_GAMMA> padParams{false, 0, 0, 0};
         if constexpr (!is_same<T_GAMMA, float>::value) {
@@ -305,7 +305,7 @@ public:
     {
         LocalTensor<float> dgamma_out = outQueDgamma_.DeQue<float>();
         SetAtomicAdd<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(float)), 0, 0, 0};
         DataCopyPad(outGm[dIdx * ubFactor_], dgamma_out, dataCopyParams);
 #else
@@ -349,7 +349,7 @@ public:
         LocalTensor<T_DY> xLocal = inQueX_.AllocTensor<T_DY>();
         LocalTensor<T_DY> dyLocal = inQueDY_.AllocTensor<T_DY>();
         uint32_t gmOffset = nIdx * colVal_ + dIdx * ubFactor_;
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T_DY)), 0, 0, 0};
         DataCopyPadExtParams<T_DY> padParams{true, 0, 0, 0};
         if constexpr (!is_same<T_DY, float>::value) {
@@ -427,7 +427,7 @@ public:
             Cast(dxLocalB16, dxLocal, RoundMode::CAST_NONE, calcLen);
             PipeBarrier<PIPE_V>();
         }
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         else if constexpr (is_same<T_DY, bfloat16_t>::value) {
             LocalTensor<T_DY> dxLocalB16 = dxLocal.ReinterpretCast<T_DY>();
             Cast(dxLocalB16, dxLocal, RoundMode::CAST_RINT, calcLen);
@@ -443,7 +443,7 @@ public:
     {
         LocalTensor<T_DY> dx = outQueDX_.DeQue<T_DY>();
         uint32_t gmOffset = nIdx * colVal_ + dIdx * ubFactor_;
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T_DY)), 0, 0, 0};
         DataCopyPad(dxGm_[gmOffset], dx, dataCopyParams);
 #else
@@ -478,7 +478,7 @@ public:
         DataCopyPadExtParams<float> padParams{true, 0, 0, 0};
         for (uint32_t blockidx = 0; blockidx < blockDim_; blockidx++) {
             LocalTensor<float> dgammaPart = inQueGamma_.AllocTensor<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
             DataCopyPad(dgammaPart, workspaceGm_[blockidx * colVal_ + j * ubFactor_], dataCopyParams, padParams);
 #else
             DataCopy(dgammaPart, workspaceGm_[blockidx * colVal_ + j * ubFactor_], calcCol_align);
@@ -491,7 +491,7 @@ public:
         }
         outQueDgamma_.EnQue(dgamma);
         LocalTensor<float> dgammaOut = outQueDgamma_.DeQue<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParamsOut{1, (uint32_t)(calcCol * sizeof(float)), 0, 0, 0};
         DataCopyPad(dgammaGm_[j * ubFactor_], dgammaOut, dataCopyParamsOut);
 #else
