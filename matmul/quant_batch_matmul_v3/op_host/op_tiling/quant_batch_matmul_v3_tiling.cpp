@@ -18,14 +18,12 @@
 #include <map>
 #include <numeric>
 
+#include "arch35/quant_batch_matmul_v3_tiling_strategy.h"
 #include "op_host/tiling_templates_registry.h"
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "arch35/adaptive_sliding_window_tiling.h"
-#include "arch35/adaptive_sliding_window_basic_api_tiling.h"
-#include "arch35/quant_batch_matmul_v3_iterbatch_tiling.h"
 #include "arch20/pp_matmul_int8_tiling.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
@@ -37,6 +35,7 @@
 using AscendC::BLOCK_CUBE;    // uint32_t 16
 using AscendC::ONE_BLK_SIZE;  // uint32_t 32
 using Ops::NN::Optiling::TilingRegistry;
+using Ops::NN::Optiling::TilingRegistryNew;
 using Ops::NN::CheckSupportConditionQbmm;
 using Ops::NN::GenTiling;
 using Ops::NN::TilingPrepareForOpCache;
@@ -1509,25 +1508,18 @@ bool QuantBatchMatmulV3Tiling::NeedAtomiClean() const {
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", PpMatmulInt8Tiling, 1);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3Tiling, 2);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3IterbatchTiling, 3);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowBasicAPITiling, 4);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 5);
 
-static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context)
+static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
-     if (compileInfoPtr->supportMmadS8S4) {
-        vector<int32_t> registerList = {3, 5};
-        OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");
-        return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
-    } else if (compileInfoPtr->supportL12BtBf16) {
-        std::vector<int32_t> registerList = {4, 5};
-        OP_LOGD("NO_OP_NAME", "Adaptive sliding window tiling process.");
-        return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
+    if (PlatformUtil::IsAdvancedArch(compileInfoPtr->npuArch)) {
+        OP_LOGD("NO_OP_NAME", "Advanced arch.");
+        std::vector<int32_t> priorities = strategy::GetQuantBatchMatmulV3Priorities(compileInfoPtr->npuArch);
+        return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities);
     } else if (IsSocVersionArch20Pertoken(context)) {
         return QuantBatchMatmulPertokenArch20(context).DoTiling();
-    } else {  
+    } else {
         std::vector<int32_t> registerList = {0, 1, 2};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     }
@@ -1548,6 +1540,7 @@ static ge::graphStatus TilingParseForQuantBatchMatmulV3(gert::TilingParseContext
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
+    compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
 
     std::string platformRes;
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_fix_pipe_l0c2out", platformRes);
