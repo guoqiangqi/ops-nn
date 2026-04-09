@@ -13,6 +13,7 @@
  * \brief
  */
 
+
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
 
@@ -30,7 +31,6 @@ namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 
-static constexpr int64_t KERNEL_OFFSET = 1;
 
 class MaxPoolGradTilingBase : public MaxPoolGradWithArgmaxTilingCommon {
 public:
@@ -68,6 +68,16 @@ protected:
     void DoBufferCalculate() override;
 };
 
+class MaxPoolGradNHWCTilingHelper : public MaxPoolGradWithArgmaxNHWCTilingCommon {
+public:
+    MaxPoolGradNHWCTilingHelper(PoolGradInputInfoCommon* input) : MaxPoolGradWithArgmaxNHWCTilingCommon(input)
+    {}
+
+protected:
+    void DoBufferCalculate() override;
+    void PrintSplitData() const override;
+};
+
 class MaxPoolGradNCHWTiling : public MaxPoolGradTilingBase {
 public:
     explicit MaxPoolGradNCHWTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
@@ -98,7 +108,7 @@ public:
     {}
 
 private:
-    MaxPoolGradWithArgmaxNHWCTilingCommon nhwcCommonTiling{&inputData};
+    MaxPoolGradNHWCTilingHelper nhwcCommonTiling{&inputData};
     MaxPoolGradWithArgmaxHardwareInfo nhwcHwInfo;
 
     uint64_t GetTilingKey() const override;
