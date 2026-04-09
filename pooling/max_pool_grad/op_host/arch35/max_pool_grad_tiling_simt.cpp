@@ -9,19 +9,18 @@
  */
 
 /*!
- * \file max_pool_grad_tiling_simt.cpp.cpp
+ * \file max_pool_grad_tiling_simt.cpp
  * \brief
  */
 #include <cctype>
 #include <algorithm>
 #include "error_util.h"
-#include "max_pool_grad_tiling_simt.h"
+#include "max_pool_grad_tiling.h"
 #include "op_host/tiling_util.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "../../pool_grad_common/op_kernel/arch35/pool_grad_struct_common.h"
 
 using namespace ge;
-using namespace PoolGradNameSpace;
+using namespace MaxPoolGradNHWCNameSpace;
 namespace optiling {
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 
@@ -63,7 +62,9 @@ ge::graphStatus MaxPoolGradTiling::DoLibApiTiling()
 
 uint64_t MaxPoolGradTiling::GetTilingKey() const
 {
-    int64_t planeSize = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ? inputData.cX * inputData.hX * inputData.wX : inputData.hX * inputData.wX;
+    int64_t planeSize = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ?
+                            inputData.cX * inputData.hX * inputData.wX :
+                            inputData.hX * inputData.wX;
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
     uint32_t idxDtype = planeSize <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isBiggerThanInt32 = outDataCount > static_cast<int64_t>(MAX_INT32) ? 1 : 0;

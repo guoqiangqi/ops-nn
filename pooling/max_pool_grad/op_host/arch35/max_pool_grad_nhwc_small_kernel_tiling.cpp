@@ -12,13 +12,13 @@
  * \file max_pool_grad_nhwc_small_kernel_tiling.cpp
  * \brief
  */
+
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
-#include "max_pool_grad_nhwc_small_kernel_tiling.h"
-#include "../../../pool_grad_common/op_host/arch35/util.h"
+#include "max_pool_grad_tiling.h"
 
 namespace optiling {
-using namespace PoolGradNameSpace;
+using namespace MaxPoolGradNHWCNameSpace;
 
 static constexpr int64_t KSIZE_THRESHOLD = 4096;
 
@@ -54,13 +54,11 @@ bool MaxPoolGradNHWCSmallKernelTiling::IsCapable()
         return false;
     }
     if (inputData.hDilation != 1 || inputData.wDilation != 1) {
-        OP_LOGI("IsCapable", "hDilation:%ld, wDilation:%ld",
-                inputData.hDilation, inputData.wDilation);
+        OP_LOGI("IsCapable", "hDilation:%ld, wDilation:%ld", inputData.hDilation, inputData.wDilation);
         return false;
     }
     bool ksizeCheck = true;
-    if (base->GetBaseData().hProBatchSize == 1 &&
-        base->GetBaseData().wProBatchSize == 1) {
+    if (base->GetBaseData().hProBatchSize == 1 && base->GetBaseData().wProBatchSize == 1) {
         ksizeCheck = inputData.hKernel * inputData.wKernel < KSIZE_THRESHOLD;
     }
     // Minimum UB check: highAxisInner=1, hOutputInner=1, wOutputInner=min(wX, proDataNumInOneBeatT2)
@@ -68,8 +66,9 @@ bool MaxPoolGradNHWCSmallKernelTiling::IsCapable()
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
-    OP_LOGI("IsCapable", "ksizeCheck:%d, totalBufferSize:%ld, availableUb:%ld",
-            ksizeCheck, base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
+    OP_LOGI(
+        "IsCapable", "ksizeCheck:%d, totalBufferSize:%ld, availableUb:%ld", ksizeCheck,
+        base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
     return ksizeCheck && base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 

@@ -13,7 +13,7 @@
  * \brief
  */
 
- #ifndef MAX_POOL_GRAD_NHWC_SMALL_KERNEL_GATHER_H
+#ifndef MAX_POOL_GRAD_NHWC_SMALL_KERNEL_GATHER_H
 #define MAX_POOL_GRAD_NHWC_SMALL_KERNEL_GATHER_H
 
 namespace MaxPoolGradNHWCSmallKernelNameSpace {
@@ -41,7 +41,8 @@ __aicore__ inline void CalGatherIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate
 }
 
 template <typename T>
-__aicore__ inline void CalGatherIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
+__aicore__ inline void CalGatherIndex3D(
+    MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segScalarReg;
@@ -75,13 +76,13 @@ __aicore__ inline void SetNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
     constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
     using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
 
-    if constexpr(std::is_same<T, float>::value) {
+    if constexpr (std::is_same<T, float>::value) {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
-    } else if constexpr(std::is_same<T, half>::value) {
+    } else if constexpr (std::is_same<T, half>::value) {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
     } else {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
     }
 }
-}
-#endif  // MAX_POOL_GRAD_NHWC_SMALL_KERNEL_GATHER_H
+} // namespace MaxPoolGradNHWCSmallKernelNameSpace
+#endif // MAX_POOL_GRAD_NHWC_SMALL_KERNEL_GATHER_H
