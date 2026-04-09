@@ -33,14 +33,14 @@ using Ops::NN::Optiling::TilingRegistry;
 namespace optiling{
 
 QuantBatchMatmulInplaceAddTiling::QuantBatchMatmulInplaceAddTiling(gert::TilingContext* context)
-    : AdaptiveSlidingWindowBasicAPITiling(context), tilingData_(tilingDataSelf_)
+    : AdaptiveSlidingWindowMXBasicAPITiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
 }
 
 QuantBatchMatmulInplaceAddTiling::QuantBatchMatmulInplaceAddTiling(
     gert::TilingContext* context, QMMIA::QuantBatchMatmulInplaceAddTilingData* out)
-    : AdaptiveSlidingWindowBasicAPITiling(context, nullptr), tilingData_(*out)
+    : AdaptiveSlidingWindowMXBasicAPITiling(context, nullptr), tilingData_(*out)
 {
     Reset();
     InitCompileInfo();
