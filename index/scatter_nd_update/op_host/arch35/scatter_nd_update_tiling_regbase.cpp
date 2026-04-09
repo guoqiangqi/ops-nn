@@ -150,36 +150,35 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(const gert::Tensor* i
 ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(const gert::Tensor* var, const gert::Shape& varOriginShape)
 {
     auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
-    if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
-        constexpr uint16_t MAX_INDICES_RANK_FOR_VIEW = 4;
-        OP_CHECK_IF(
-            (static_cast<uint16_t>(rankSize_) > MAX_INDICES_RANK_FOR_VIEW),
-            OP_LOGE(opName, "viewstride exists but rankSize_ %u exceeds max limit %u, "
-                    "non-contiguous scenario only supports rankSize <= 4.",
-                    rankSize_, MAX_INDICES_RANK_FOR_VIEW),
-            return ge::GRAPH_FAILED);
+    constexpr uint16_t MAX_INDICES_RANK_FOR_VIEW = 4;
+    OP_CHECK_IF(
+        (static_cast<uint16_t>(rankSize_) > MAX_INDICES_RANK_FOR_VIEW),
+        OP_LOGE(opName, "viewstride exists but rankSize_ %u exceeds max limit %u, "
+                "non-contiguous scenario only supports rankSize <= 4.",
+                rankSize_, MAX_INDICES_RANK_FOR_VIEW),
+        return ge::GRAPH_FAILED);
 
-        // 检查非索引轴是否连续：var 的 [rankSize_, shapeRank-1] 维度范围应连续
-        bool nonIndexAxesContiguous = true;
-        if (rankSize_ < static_cast<int64_t>(shapeRank_)) {
-            int64_t expectedStride = 1;
-            for (int64_t dim = static_cast<int64_t>(shapeRank_) - 1; dim >= static_cast<int64_t>(rankSize_); --dim) {
-                int64_t dimSize = varOriginShape.GetDim(dim);
-                int64_t actualStride = varViewStride->GetStride(dim);
-                if (dimSize > 1 && actualStride != expectedStride) {
-                    nonIndexAxesContiguous = false;
-                    break;
-                }
-                expectedStride *= dimSize;
+    // 检查非索引轴是否连续：var 的 [rankSize_, shapeRank-1] 维度范围应连续
+    bool nonIndexAxesContiguous = true;
+    if (rankSize_ < static_cast<int64_t>(shapeRank_)) {
+        int64_t expectedStride = 1;
+        for (int64_t dim = static_cast<int64_t>(shapeRank_) - 1; dim >= static_cast<int64_t>(rankSize_); --dim) {
+            int64_t dimSize = varOriginShape.GetDim(dim);
+            int64_t actualStride = varViewStride->GetStride(dim);
+            if (dimSize > 1 && actualStride != expectedStride) {
+                nonIndexAxesContiguous = false;
+                break;
             }
+            expectedStride *= dimSize;
         }
-
-        OP_CHECK_IF(
-            (!nonIndexAxesContiguous),
-            OP_LOGE(opName, "viewstride exists but non-index axes are not contiguous. "
-                    "Non-contiguous scenario requires non-index axes to be contiguous."),
-            return ge::GRAPH_FAILED);
     }
+
+    OP_CHECK_IF(
+        (!nonIndexAxesContiguous),
+        OP_LOGE(opName, "viewstride exists but non-index axes are not contiguous. "
+                "Non-contiguous scenario requires non-index axes to be contiguous."),
+        return ge::GRAPH_FAILED);
+
     IsContiguous_ = 0; // 非连续内存
     
     // 获取 var 的 storage shape，将第一维赋值给 outputStorageShapeSize_
@@ -248,10 +247,10 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     varInAxis_ = outputShapeSize / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
-    // if (context_->GetDeterministic() == 1) {
+    if (context_->GetDeterministic() == 1) {
         isDeterminstic_ = 1;
         context_->SetScheduleMode(1);
-    // }
+    }
     if (isDeterminstic_ != 1 && afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_NONDETERMINSTIC) {
         isSimdNonDeterminstic_ = 1;
     }
@@ -286,8 +285,14 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
 
     // 处理内存连续性
     if (context_->InputIsView(INPUT_IDX_VAR)) {
-        status = HandleNonContiguousCase(var, varOriginShape);
-        OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "HandleNonContiguousCase failed"), return status);
+        auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
+        if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
+            status = HandleNonContiguousCase(var, varOriginShape);
+            OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "HandleNonContiguousCase failed"), return status);
+        } else {
+            status = HandleContiguousCase();
+            OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "HandleContiguousCase failed"), return status);
+        }
     } else {
         status = HandleContiguousCase();
         OP_TILING_CHECK(status != ge::GRAPH_SUCCESS, OP_LOGE(opName, "HandleContiguousCase failed"), return status);

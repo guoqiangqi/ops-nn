@@ -55,6 +55,7 @@ template <typename T, typename U>
 __aicore__ inline void ScatterNdUpdateSimd<T, U>::Init(
     GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace)
 {
+    printf("ScatterNdUpdateSimd: Init started, blockIdx=%d\n", GetBlockIdx());
     varGm_.SetGlobalBuffer((__gm__ T *)(var));
     indicesGm_.SetGlobalBuffer((__gm__ U *)(indices));
     updatesGm_.SetGlobalBuffer((__gm__ T *)(updates));
@@ -66,16 +67,21 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::Init(
     this->indexRankSize_ = tilingData_.indexRankSize;
     this->eachCoreAfterAxisCount_ = tilingData_.eachCoreAfterAxisCount;
     this->varInAxis_ = tilingData_.outputStorageShapeSize;
+    printf("ScatterNdUpdateSimd: Init parameters - indicesFactor=%d, afterAxis=%d, afterAxisFactor=%d, indexRankSize=%d, eachCoreAfterAxisCount=%d, varInAxis=%d\n", 
+           tilingData_.indicesFactor, tilingData_.afterAxis, tilingData_.afterAxisFactor, tilingData_.indexRankSize, tilingData_.eachCoreAfterAxisCount, tilingData_.outputStorageShapeSize);
     this->InitBaseBuffer(pipe_, tilingData_.indicesFactor, indices, updates, y);
 
     curCoreIndexCount_ = (GetBlockIdx() != (tilingData_.usedCoreNumBefore - 1) ? tilingData_.eachCoreIndexCount :
                                                                                  tilingData_.tailCoreIndexCount);
+    printf("ScatterNdUpdateSimd: Init completed, curCoreIndexCount=%d, usedCoreNumBefore=%d\n", curCoreIndexCount_, tilingData_.usedCoreNumBefore);
 }
 
 template <typename T, typename U>
 __aicore__ inline void ScatterNdUpdateSimd<T, U>::ProcessSplitAfter()
 {
+    printf("ScatterNdUpdateSimd: ProcessSplitAfter started, blockIdx=%d, usedCoreNumBefore=%d\n", GetBlockIdx(), tilingData_.usedCoreNumBefore);
     if (GetBlockIdx() >= tilingData_.usedCoreNumBefore) {
+        printf("ScatterNdUpdateSimd: blockIdx=%d >= usedCoreNumBefore=%d, returning\n", GetBlockIdx(), tilingData_.usedCoreNumBefore);
         return;
     }
      
@@ -87,15 +93,22 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::ProcessSplitAfter()
     int64_t rowMainDataLen = tilingData_.indicesFactor;
     int64_t rowTailDataLen = tilingData_.indiceTailNum;
     int64_t rowLoopNum = tilingData_.indicesLoopSize;
+    printf("ScatterNdUpdateSimd: ProcessSplitAfter parameters - colLoopNum=%d, colMainDataLen=%d, colTailDataLen=%d, rowMainDataLen=%d, rowTailDataLen=%d, rowLoopNum=%d\n", 
+           colLoopNum, colMainDataLen, colTailDataLen, rowMainDataLen, rowTailDataLen, rowLoopNum);
 
     for (int64_t rowIdx = 0; rowIdx < rowLoopNum; rowIdx++) {
         int64_t rowDataLen = (rowIdx == rowLoopNum - 1) ? rowTailDataLen : rowMainDataLen;
+        printf("ScatterNdUpdateSimd: Processing row %d, rowDataLen=%d\n", rowIdx, rowDataLen);
         this->CopyIndiceInSplitAfter(rowIdx, rowDataLen);
+        printf("ScatterNdUpdateSimd: CopyIndiceInSplitAfter completed, maxScore=%f\n", this->maxScore_);
         if (this->maxScore_ > SORT_HIST_THRESHOLD) {
+            printf("ScatterNdUpdateSimd: Using sort path, maxScore=%f > threshold=%f\n", this->maxScore_, SORT_HIST_THRESHOLD);
             LocalTensor<U> outOfstLocal = this->outOfstBuf_.template Get<U>();
             this->SortAndComputeUniqueIdx(outOfstLocal, rowDataLen);
+            printf("ScatterNdUpdateSimd: SortAndComputeUniqueIdx completed, uniqueIdNum=%d\n", this->uniqueIdNum_);
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
+                printf("ScatterNdUpdateSimd: Processing column %d, colDataLen=%d\n", colIdx, colDataLen);
                 this->CopyUpdatesInSplitAfter(rowIdx, colIdx, rowDataLen, colDataLen);
                 this->CopyOutSplitAfterWithSort(this->uniqueIdNum_, colDataLen, colIdx);
             }
@@ -104,13 +117,16 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::ProcessSplitAfter()
             this->uniqueIdCountQue_.FreeTensor(uniqueIdCountLocal);
             this->updatesOriginIdexQue_.FreeTensor(updatesOriginIdexLocal);
         } else {
+            printf("ScatterNdUpdateSimd: Using unsort path, maxScore=%f <= threshold=%f\n", this->maxScore_, SORT_HIST_THRESHOLD);
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
+                printf("ScatterNdUpdateSimd: Processing column %d, colDataLen=%d\n", colIdx, colDataLen);
                 this->CopyUpdatesInSplitAfter(rowIdx, colIdx, rowDataLen, colDataLen);
                 this->CopyOutSplitAfter(rowDataLen, colDataLen, colIdx);
             }
         }
     }
+    printf("ScatterNdUpdateSimd: ProcessSplitAfter completed\n");
 }
 
 template <typename T, typename U>
@@ -208,7 +224,9 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::CopyOutSplitIndicesWithSort(
 template <typename T, typename U>
 __aicore__ inline void ScatterNdUpdateSimd<T, U>::ProcessSplitIndices()
 {
+    printf("ScatterNdUpdateSimd: ProcessSplitIndices started, blockIdx=%d, usedCoreNumBefore=%d\n", GetBlockIdx(), tilingData_.usedCoreNumBefore);
     if (GetBlockIdx() >= tilingData_.usedCoreNumBefore) {
+        printf("ScatterNdUpdateSimd: blockIdx=%d >= usedCoreNumBefore=%d, returning\n", GetBlockIdx(), tilingData_.usedCoreNumBefore);
         return;
     }
     int64_t rowLoopNum = Ops::Base::CeilDiv(curCoreIndexCount_, tilingData_.indicesFactor);
@@ -218,41 +236,55 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::ProcessSplitIndices()
     int64_t colLoopNum = tilingData_.updateLoopSize;
     int64_t colMainDataLen = tilingData_.afterAxisFactor;
     int64_t colTailDataLen = tilingData_.updateTailNum;
+    printf("ScatterNdUpdateSimd: ProcessSplitIndices parameters - rowLoopNum=%d, rowMainDataLen=%d, rowTailDataLen=%d, colLoopNum=%d, colMainDataLen=%d, colTailDataLen=%d\n", 
+           rowLoopNum, rowMainDataLen, rowTailDataLen, colLoopNum, colMainDataLen, colTailDataLen);
 
     for (int64_t rowIdx = 0; rowIdx < rowLoopNum; rowIdx++) {
         int64_t rowDataLen = (rowIdx == rowLoopNum - 1) ? rowTailDataLen : rowMainDataLen;
+        printf("ScatterNdUpdateSimd: Processing row %d, rowDataLen=%d\n", rowIdx, rowDataLen);
         CopyIndiceInSplitIndices(rowIdx, rowDataLen);
+        printf("ScatterNdUpdateSimd: CopyIndiceInSplitIndices completed, maxScore=%f\n", this->maxScore_);
         if (this->maxScore_ > SORT_HIST_THRESHOLD) {
+            printf("ScatterNdUpdateSimd: Using sort path, maxScore=%f > threshold=%f\n", this->maxScore_, SORT_HIST_THRESHOLD);
             LocalTensor<U> outOfstLocal = this->outOfstBuf_.template Get<U>();
             this->SortAndComputeUniqueIdx(outOfstLocal, rowDataLen);
+            printf("ScatterNdUpdateSimd: SortAndComputeUniqueIdx completed, uniqueIdNum=%d\n", this->uniqueIdNum_);
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
+                printf("ScatterNdUpdateSimd: Processing column %d, colDataLen=%d\n", colIdx, colDataLen);
                 CopyUpdatesInSplitIndices(rowIdx, colIdx, rowDataLen, colDataLen);
                 CopyOutSplitIndicesWithSort(this->uniqueIdNum_, colDataLen, colIdx);
             }
         } else {
+            printf("ScatterNdUpdateSimd: Using unsort path, maxScore=%f <= threshold=%f\n", this->maxScore_, SORT_HIST_THRESHOLD);
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
+                printf("ScatterNdUpdateSimd: Processing column %d, colDataLen=%d\n", colIdx, colDataLen);
                 CopyUpdatesInSplitIndices(rowIdx, colIdx, rowDataLen, colDataLen);
                 CopyOutSplitIndices(rowDataLen, colDataLen, colIdx);
             }
         }
     }
+    printf("ScatterNdUpdateSimd: ProcessSplitIndices completed\n");
 }
 
 template <typename T, typename U>
 __aicore__ inline void ScatterNdUpdateSimd<T, U>::Process()
 {
+    printf("ScatterNdUpdateSimd: Process started, blockIdx=%d, isSplitAfterAxis=%d\n", GetBlockIdx(), tilingData_.isSplitAfterAxis);
     LocalTensor<U> strideLocal = this->strideBuf_.template Get<U>();
     for (int32_t i = 0; i < MAX_RANK_COUNT; i++) {
         strideLocal(i) = tilingData_.strideList[i];
     }
 
     if (tilingData_.isSplitAfterAxis == 1) {
+        printf("ScatterNdUpdateSimd: Calling ProcessSplitAfter\n");
         ProcessSplitAfter();
     } else {
+        printf("ScatterNdUpdateSimd: Calling ProcessSplitIndices\n");
         ProcessSplitIndices();
     }
+    printf("ScatterNdUpdateSimd: Process completed\n");
 }
 }  // namespace ScatterNdUpdate
 #endif  // SCATTER_ND_ADD_SIMD_H
