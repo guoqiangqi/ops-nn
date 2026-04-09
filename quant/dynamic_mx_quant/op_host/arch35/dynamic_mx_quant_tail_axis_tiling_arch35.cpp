@@ -34,8 +34,6 @@ constexpr int64_t BYTES_OF_MAX_VALUE_TYPE = 2;
 constexpr int64_t BYTES_OF_SCALE_TYPE = 1;
 constexpr int64_t BYTES_OF_INVERSE_SCALE_TYPE = 2;
 constexpr int64_t DB_BUFFER = 2;
-const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
-
 ge::graphStatus DynamicMxQuantTailAxisTiling::TailAxisSetTilingData(gert::TilingContext* context, DynamicMxQuantTailAxisTilingData& tilingData)
 {
     uint64_t tilingDataSize = sizeof(tilingData);
@@ -151,17 +149,11 @@ void DynamicMxQuantTailAxisTiling::AutoTiling(DynamicMxQuantTilingParam& tilingP
     tilingParam.colTileNum = static_cast<uint16_t>(allTiling[0][1]);
 }
 
-void DynamicMxQuantTailAxisTiling::CalcTilingKeyForTail(DynamicMxQuantTilingParam& tilingParam, const ge::DataType& yDtype)
+void DynamicMxQuantTailAxisTiling::CalcTilingKeyForTail(DynamicMxQuantTilingParam& tilingParam)
 {
-    int64_t tenDigit = 0;
-    int64_t digit = 0;
-    if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype) != 0) {
-        tenDigit = DIGIT_ONE;       // 量化输出FP4 十位为1
-    } else {
-        tenDigit = DIGIT_TWO;       // 量化输出FP8 十位为2
-    }
-    digit = tilingParam.scaleAlg;   // 个位为SCALE_ALG
-    tilingParam.tilingKey = tenDigit * DIGIT_TEN + digit * DIGIT_ONE;
+    // blockSize == 32 的尾轴专用模板只区分 scaleAlg。
+    // 10/11/12 分别对应 scaleAlg 0/1/2，dtype 由 kernel binary 的模板参数决定。
+    tilingParam.tilingKey = DIGIT_TEN + tilingParam.scaleAlg;
 }
 
 void DynamicMxQuantTailAxisTiling::CalcAxisSize(DynamicMxQuantTilingParam& tilingParam, const gert::Shape& xShape)
@@ -182,10 +174,6 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling() {
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
     CalcAxisSize(tilingParam, xShape);
-
-    auto outputYPtr = context->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
-    auto yDtype = outputYPtr->GetDataType();
 
     AutoTiling(tilingParam);
     tilingParam.rowNormalBlockNum = Ops::Base::CeilDiv(tilingParam.rowBlockLoopNum, tilingParam.rowTileNum);
@@ -211,7 +199,7 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling() {
     }
     tilingParam.maxUbBlockNum *= DIGIT_EIGHT;       // 转换成UB可以放下的block（1×32）数量
 
-    CalcTilingKeyForTail(tilingParam, yDtype);
+    CalcTilingKeyForTail(tilingParam);
     DynamicMxQuantTailAxisTilingData tilingData;
     SetTilingDataForTailAxis(tilingData, tilingParam);
     OP_CHECK_IF(
