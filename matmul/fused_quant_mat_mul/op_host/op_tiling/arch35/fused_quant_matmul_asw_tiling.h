@@ -17,16 +17,16 @@
 
 
 #include "../fused_quant_matmul_common.h"
-#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_tiling.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_cube_tiling.h"
 #include "../../../op_kernel/arch35/fused_quant_mat_mul_tilingkey.h"
 
 namespace optiling {
 
 using FusedQuantMatMulCompileInfo = QuantBatchMatmulV3CompileInfo;
 
-class FusedQuantMatMulASWTiling : public AdaptiveSlidingWindowTiling {
+class FusedQuantMatMulASWTiling : public AdaptiveSlidingWindowCubeTiling {
 public:
-    explicit FusedQuantMatMulASWTiling(gert::TilingContext *context) : AdaptiveSlidingWindowTiling(context) {}
+    explicit FusedQuantMatMulASWTiling(gert::TilingContext *context) : AdaptiveSlidingWindowCubeTiling(context) {}
     ~FusedQuantMatMulASWTiling() override = default;
 
     uint64_t GetTilingKey() const override;
