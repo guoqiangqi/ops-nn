@@ -23,11 +23,11 @@
 #include "../quant_batch_matmul_inplace_add_host_utils.h"
 #include "../../op_kernel/arch35/quant_batch_matmul_inplace_add_tiling_data.h"
 #include "../../op_kernel/arch35/quant_batch_matmul_inplace_add_tiling_key.h"
-#include "../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_basic_api_tiling.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 
 namespace optiling {
 
-class QuantBatchMatmulInplaceAddTiling : public AdaptiveSlidingWindowBasicAPITiling {
+class QuantBatchMatmulInplaceAddTiling : public AdaptiveSlidingWindowMXBasicAPITiling {
 public:
     explicit QuantBatchMatmulInplaceAddTiling(gert::TilingContext* context);
     QuantBatchMatmulInplaceAddTiling(gert::TilingContext* context, QMMIA::QuantBatchMatmulInplaceAddTilingData* out);
