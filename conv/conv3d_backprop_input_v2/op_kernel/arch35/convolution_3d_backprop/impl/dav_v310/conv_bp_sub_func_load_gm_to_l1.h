@@ -367,7 +367,7 @@ template <class Intf, class src1_T>
 __aicore__ inline void LoadGmDataToB1(Intf *self, uint32_t kIdx, uint32_t curDkIdx)
 {
     LocalTensor<typename Intf::SrcBT> useB1Buf = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
-    if (self->ctx.isOutputPaddingD_){
+    if (self->ctx.isValidD_){
         printf("lrh init b1 zero");
         InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
         self->ctx.inQueL1B_.EnQue(useB1Buf);

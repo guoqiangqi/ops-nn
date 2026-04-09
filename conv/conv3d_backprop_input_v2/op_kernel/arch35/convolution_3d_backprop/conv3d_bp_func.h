@@ -279,7 +279,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.isFreeB1_ = false;
     self->ctx.isLastDk_ = true;
     self->ctx.needComputeFlag_ = true;
-    self->ctx.isOutputPaddingD_ = false;
+    self->ctx.isValidD_ = false;
 }
 
 template <class Intf>
@@ -488,7 +488,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         }
 
         int64_t curDoutIdx = 0;
-        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx) && !self->ctx.isOutputPaddingD_) {
+        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx) && !self->ctx.isValidD_) {
             continue;
         }
         ComputeForKIter<Intf>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
@@ -608,14 +608,14 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
         break;
     }
 
-    // output_padding_d 位置：所有 Dk 均无效，但当前 Di 落在 output_padding 区域
-    // 只有在首次遇到时需写 bias 到输出，后续 Dk 迭代全部跳过
-    self->ctx.isOutputPaddingD_ = false;
-    if (!isKNeedCompute && self->ctx.tiling_->outputPaddingD > 0 &&
-        self->ctx.curDinIdx_ >= self->ctx.tiling_->di - self->ctx.tiling_->outputPaddingD) {
+    // 1）output_padding_d位置：所有Dk均无效，
+    // 但当前Di落在output_padding区域，在首次遇到时需写bias到输出，后续Dk迭代全部跳过
+    // 2）dilation_d位置：仅需要首次计算时叠加bias
+    self->ctx.isValidD_ = false;
+    if (!isKNeedCompute) {
         if (self->ctx.curDkIdx_ == 0) {
-            self->ctx.isOutputPaddingD_ = true;
-            isKNeedCompute = true; // 保留 needComputeFlag_=true，让 Compute() 继续执行
+            self->ctx.isValidD_ = true;
+            isKNeedCompute = true;
         }
     }
 
