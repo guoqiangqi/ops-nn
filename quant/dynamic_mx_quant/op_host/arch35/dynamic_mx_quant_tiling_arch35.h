@@ -145,7 +145,7 @@ public:
 
 private:
     ge::graphStatus SetTilingParams();
-    void CalcTilingKeyForTail(DynamicMxQuantTilingParam& tilingParam, const ge::DataType& outputType);
+    void CalcTilingKeyForTail(DynamicMxQuantTilingParam& tilingParam);
     void CalcAxisSize(DynamicMxQuantTilingParam& tilingParam, const gert::Shape& xShape);
     void AutoTiling(DynamicMxQuantTilingParam& tilingParam);
     std::set<int64_t> FindSplitCombo(int64_t usedCoreNum);
