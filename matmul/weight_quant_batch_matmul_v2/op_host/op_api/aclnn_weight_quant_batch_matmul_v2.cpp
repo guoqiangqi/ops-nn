@@ -1138,10 +1138,10 @@ static aclnnStatus AntiQuantScaleAndOffsetContiguousCheck(const aclTensor* antiq
                                                           bool transposeWeight) {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         if (antiquantScale->GetViewShape().GetDimNum() == ANTIQUANT_DIM_MAX_VALUE &&
-            antiquantScale->GetViewShape().GetDim(0) != 1 && antiquantScale->GetViewShape().GetDim(1) != 1) {
+            !(antiquantScale->GetViewShape().GetDim(0) == 1 && antiquantScale->GetViewShape().GetDim(1) == 1)) {
             OP_CHECK(
-                (transposeWeight && !IsContiguous(antiquantScale)) ||
-                    (!transposeWeight && IsContiguous(antiquantScale)),
+                (transposeWeight && IsTransLastTwoDims(antiquantScale)) ||
+                    (!transposeWeight && !IsTransLastTwoDims(antiquantScale)),
                 OP_LOGE(
                     ACLNN_ERR_PARAM_INVALID,
                     "when weight is contiguous or transpose last two dims, antiquantScale tensor should be "
@@ -1151,11 +1151,11 @@ static aclnnStatus AntiQuantScaleAndOffsetContiguousCheck(const aclTensor* antiq
 
         if (antiquantOffsetOptional != nullptr &&
             antiquantOffsetOptional->GetViewShape().GetDimNum() == ANTIQUANT_DIM_MAX_VALUE &&
-            antiquantOffsetOptional->GetViewShape().GetDim(0) != 1 &&
-            antiquantOffsetOptional->GetViewShape().GetDim(1) != 1) {
+            !(antiquantOffsetOptional->GetViewShape().GetDim(0) == 1 &&
+            antiquantOffsetOptional->GetViewShape().GetDim(1) == 1)) {
             OP_CHECK(
-                (transposeWeight && !IsContiguous(antiquantOffsetOptional)) ||
-                    (!transposeWeight && IsContiguous(antiquantOffsetOptional)),
+                (transposeWeight && IsTransLastTwoDims(antiquantOffsetOptional)) ||
+                    (!transposeWeight && !IsTransLastTwoDims(antiquantOffsetOptional)),
                 OP_LOGE(
                     ACLNN_ERR_PARAM_INVALID,
                     "when weight is contiguous or transpose last two dims, antiquantOffsetOptional tensor should "
