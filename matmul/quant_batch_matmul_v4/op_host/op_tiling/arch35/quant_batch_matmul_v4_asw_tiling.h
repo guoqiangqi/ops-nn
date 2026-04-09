@@ -14,7 +14,7 @@
  */
 #ifndef QUANT_BATCH_MATMUL_V4_ASW_TILING_H
 #define QUANT_BATCH_MATMUL_V4_ASW_TILING_H
-#include "../../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_tiling.h"
+#include "../../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_cube_tiling.h"
 #include "../quant_batch_matmul_v4_compile_info.h"
 
 
@@ -22,9 +22,9 @@ namespace optiling {
 
 constexpr uint64_t STEP_K_VALUE_4 = 4;
 
-class AdaptiveSlidingWindowTilingV4 : public AdaptiveSlidingWindowTiling {
+class AdaptiveSlidingWindowTilingV4 : public AdaptiveSlidingWindowCubeTiling {
 public:
-    explicit AdaptiveSlidingWindowTilingV4(gert::TilingContext *context) : AdaptiveSlidingWindowTiling(context) {}
+    explicit AdaptiveSlidingWindowTilingV4(gert::TilingContext *context) : AdaptiveSlidingWindowCubeTiling(context) {}
     ~AdaptiveSlidingWindowTilingV4() override = default;
     uint64_t GetTilingKey() const override;
 
