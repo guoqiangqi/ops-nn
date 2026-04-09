@@ -275,9 +275,12 @@ public:
 
     __aicore__ inline void CopyOutSplitAfter(int64_t rowLen, int64_t colLen, int64_t colIdx)
     {
+        printf("ScatterNdUpdateBase: CopyOutSplitAfter started, rowLen=%d, colLen=%d, colIdx=%d\n", rowLen, colLen, colIdx);
         LocalTensor<T> dataLocal = dataQueue_.DeQue<T>();
         LocalTensor<U> outOfstLocal = outOfstBuf_.Get<U>();
         int64_t colLenAlignSize = Ops::Base::CeilAlign(colLen * sizeof(T), UB_AGLIN_VALUE) / sizeof(T);
+        printf("ScatterNdUpdateBase: CopyOutSplitAfter parameters - colLenAlignSize=%d, eachCoreAfterAxisCount=%d, afterAxisFactor=%d, varInAxis=%d\n", 
+               colLenAlignSize, eachCoreAfterAxisCount_, afterAxisFactor_, varInAxis_);
 
         event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIdVToS);
@@ -286,21 +289,26 @@ public:
             int64_t rowOfset = outOfstLocal(i);
             int64_t outOfset = rowOfset + GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
             int64_t indicesValue = outOfstLocal(i);
+            printf("ScatterNdUpdateBase: CopyOutSplitAfter - i=%d, rowOfset=%d, outOfset=%d, indicesValue=%d, varInAxis=%d\n", i, rowOfset, outOfset, indicesValue, varInAxis_);
  	        if (indicesValue >= 0 && indicesValue < varInAxis_) {
  	            CopyOut<T>(yGm_[outOfset], dataLocal[i * colLenAlignSize], colLen);
  	        }
         }
         dataQueue_.FreeTensor(dataLocal);
+        printf("ScatterNdUpdateBase: CopyOutSplitAfter completed\n");
     }
 
     __aicore__ inline void CopyOutSplitAfterWithSort(int64_t rowLen, int64_t colLen, int64_t colIdx)
     {
+        printf("ScatterNdUpdateBase: CopyOutSplitAfterWithSort started, rowLen=%d, colLen=%d, colIdx=%d\n", rowLen, colLen, colIdx);
         LocalTensor<T> dataLocal = dataQueue_.DeQue<T>();
         LocalTensor<U> sortIndicesLocal = sortIndicesQue_.Get<U>();
         LocalTensor<U> shiftSortLocal = sortIndicesLocal[shiftOffset_];
         LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.DeQue<uint32_t>();
         LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.DeQue<int32_t>();
         int64_t colLenAlignSize = Ops::Base::CeilAlign(colLen * sizeof(T), UB_AGLIN_VALUE) / sizeof(T);
+        printf("ScatterNdUpdateBase: CopyOutSplitAfterWithSort parameters - colLenAlignSize=%d, eachCoreAfterAxisCount=%d, afterAxisFactor=%d, varInAxis=%d\n", 
+               colLenAlignSize, eachCoreAfterAxisCount_, afterAxisFactor_, varInAxis_);
 
         event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIdVToS);
@@ -311,6 +319,7 @@ public:
             int64_t outOfset = shiftSortLocal(uniqueIdx);
             outOfset += GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
             int64_t indicesValue = shiftSortLocal(uniqueIdx);
+            printf("ScatterNdUpdateBase: CopyOutSplitAfterWithSort - i=%d, uniqueIdx=%d, inOfset=%d, outOfset=%d, indicesValue=%d, varInAxis=%d\n", i, uniqueIdx, inOfset, outOfset, indicesValue, varInAxis_);
  	        if (indicesValue >= 0 && indicesValue < varInAxis_) {
  	            CopyOut<T>(yGm_[outOfset], dataLocal[inOfset], colLen);
  	        }
@@ -319,6 +328,7 @@ public:
         uniqueIdCountQue_.EnQue(uniqueIdCountLocal);
         updatesOriginIdexQue_.EnQue(updatesOriginIdexLocal);
         dataQueue_.FreeTensor(dataLocal);
+        printf("ScatterNdUpdateBase: CopyOutSplitAfterWithSort completed\n");
     }
 };
 
