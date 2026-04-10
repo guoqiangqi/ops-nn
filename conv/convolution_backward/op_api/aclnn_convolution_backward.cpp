@@ -2483,6 +2483,14 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
     return true;
   }
   if (curArch == NpuArch::DAV_2201) {
+    int64_t deterministicValue = 0;
+    aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    if (aclRet != ACL_SUCCESS) {
+      deterministicValue = 0;
+    }
+    if (deterministicValue) {
+      return true;
+    }
     // 满足白名单时2D->3D
     l0op::ConvBackpropParams conv2DBackpropParams = {inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
       params.stride, params.padding, params.dilation, params.groups};
