@@ -18,7 +18,7 @@
 #include "quant_batch_matmul_v3_base.h"
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
-#include "cmct/kernel/kernel_safe_data_copy.h"
+#include "../inc/kernel_safe_data_copy.h"
 
 #if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 #define SYNC_AIC_FLAG 1

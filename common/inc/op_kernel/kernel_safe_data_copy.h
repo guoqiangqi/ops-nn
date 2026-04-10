@@ -1,25 +1,19 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
  * \file kernel_safe_data_copy.h
  * \brief safe function for datacopy (local memory -> global memory)
  */
-#ifndef MATMUL_KERNEL_DATA_COPY_SAFE_H_
-#define MATMUL_KERNEL_DATA_COPY_SAFE_H_
+#ifndef OPS_BUILT_IN_DATA_COPY_SAFE_H_
+#define OPS_BUILT_IN_DATA_COPY_SAFE_H_
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -87,4 +81,4 @@ __aicore__ inline void SafeDataCopy(AscendC::GlobalTensor<T>& dstGlobal, const A
     }
 }
 
-#endif// MATMUL_KERNEL_DATA_COPY_SAFE_H_
+#endif// OPS_BUILT_IN_DATA_COPY_SAFE_H_

@@ -17,7 +17,7 @@
 
 #include "quant_matmul_reduce_sum_utils.h"
 #include "quant_matmul_reduce_sum_tiling_data.h"
-#include "cmct/kernel/kernel_safe_data_copy.h"
+#include "../inc/kernel_safe_data_copy.h"
 
 using namespace QUANT_MATMUL_REDUCE_SUM;
 
