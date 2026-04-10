@@ -28,6 +28,7 @@ using namespace op;
 
 namespace l0op {
 OP_TYPE_REGISTER(MaskedScatter);
+OP_TYPE_REGISTER(MaskedScatterV2);
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
     op::DataType::DT_INT32, op::DataType::DT_INT16,   op::DataType::DT_INT64, op::DataType::DT_BF16};
@@ -50,7 +51,7 @@ static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* mask)
                            AICORE_DTYPE_SUPPORT_LIST;
     bool result = CheckType(self->GetDataType(), supportList);
     result = result && (mask->GetDataType() == op::DataType::DT_BOOL);
-    result = result && CheckShapeLimit(self, mask);
+    // result = result && CheckShapeLimit(self, mask);
     return result;
 }
 
@@ -60,6 +61,7 @@ static const aclTensor* MaskedScatterAiCore(
 {
     L0_DFX(MaskedScatterAiCore, self, mask, source, output);
 
+    std::cout << "MaskedScatterV1" << std::endl;
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MaskedScatter, OP_INPUT(self, mask, source), OP_OUTPUT(output));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
@@ -88,11 +90,12 @@ const aclTensor* MaskedScatter(
 {
     L0_DFX(MaskedScatter, self, mask, source);
     auto maskedScatterOut = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
-    if (IsAiCoreSupport(self, mask)) {
-        return MaskedScatterAiCore(self, mask, source, maskedScatterOut, executor);
-    } else {
-        return MaskedScatterAiCpu(self, mask, source, maskedScatterOut, executor);
-    }
+    // if (IsAiCoreSupport(self, mask)) {
+    //     return MaskedScatterAiCore(self, mask, source, maskedScatterOut, executor);
+    // } else {
+    //     return MaskedScatterAiCpu(self, mask, source, maskedScatterOut, executor);
+    // }
+    return MaskedScatterAiCore(self, mask, source, maskedScatterOut, executor);
 }
 
 } // namespace l0op

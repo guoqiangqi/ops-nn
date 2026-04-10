@@ -65,6 +65,7 @@ class MaskedScatter : public OpDef {
         .PrecisionReduceFlag(true)
         .ExtendCfgInfo("opFile.value", "masked_scatter_apt");
     this->AICore().AddConfig("ascend950", aicore_config);
+    this->AICore().AddConfig("ascend910b", aicore_config);
   }
 };
 
