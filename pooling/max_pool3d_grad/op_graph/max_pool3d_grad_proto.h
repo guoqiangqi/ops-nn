@@ -27,11 +27,11 @@ namespace ge {
 * @par Inputs:
 * Three inputs, including:
 * @li orig_x: An 5D Tensor. Supported type:float16, bfloat16, float32
-* Must set the format, supported format list ["NCDHW", "NDHWC"].
+* Must set the format, supported format list ["NCDHW, NDHWC"].
 * @li orig_y: An 5D Tensor. Supported type:float16, bfloat16, float32
-* Must set the format, supported format list ["NCDHW", "NDHWC"].
+* Must set the format, supported format list ["NCDHW, NDHWC"].
 * @li grads: An 5D Tensor. Supported type:float16, bfloat16, float32
-* Must set the format, supported format list ["NCDHW", "NDHWC"]. \n
+* Must set the format, supported format list ["NCDHW, NDHWC"]. \n
 
 * @par Attributes:
 * @li ksize: A list that has length 5. The ksize of the H and W dimensions should be greater than 0.
@@ -51,7 +51,8 @@ namespace ge {
 * @li pads: A list of 6 ints. Supports only padding along the D,
 * H and W dimensions in sequence of head, tail, top, bottom, left and right.
 * to use.
-* @li data_format: An optional string, supported values: ["NCDHW", "NDHWC"],With the default format "NCDHW". \n
+* @li data_format: An optional string, supported values: ["NCDHW", "NDHWC"],With the default format "NDHWC,
+* default value: ["NCDHW"]. \n
 
 * @par Outputs:
 * y: A Tensor. Has the same dtype, shape and format as input "orig_x".
@@ -71,4 +72,4 @@ REG_OP(MaxPool3DGrad)
     .ATTR(data_format, String, "NDHWC")
     .OP_END_FACTORY_REG(MaxPool3DGrad)
 }  // namespace ge
-#endif  // OPS_BUILT_IN_OP_PROTO_INC_MAX_POOL3D_GRAD_PROTO_H_
+#endif  // OPS_BUILT_IN_OP_PROTO_INC_NN_POOLING_OPS_H
