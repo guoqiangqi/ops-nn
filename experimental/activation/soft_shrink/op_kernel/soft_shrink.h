@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -44,12 +44,12 @@ private:
     AscendC::TBuf<AscendC::TPosition::VECCALC> maskQueue;
     AscendC::GlobalTensor<TYPE_X> xGm;
     AscendC::GlobalTensor<TYPE_X> yGm;
-    uint64_t coreDataNum;
-    uint64_t tileNum;
-    uint64_t tileDataNum;
-    uint64_t tailDataNum;
-    uint64_t processDataNum;
-    float lambd;
+    uint64_t coreDataNum = 0;
+    uint64_t tileNum = 0;
+    uint64_t tileDataNum = 0;
+    uint64_t tailDataNum = 0;
+    uint64_t processDataNum = 0;
+    float lambd = 0.5f;
 };
 template <typename TYPE_X>
 __aicore__ inline void KernelSoftShrink<TYPE_X>::Init(GM_ADDR x, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,

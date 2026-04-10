@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -103,7 +103,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* lambd, co
   return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ExecSoftShrinkGetWorkspaceSize(const aclTensor* self, const aclScalar* lambd, aclTensor* out,
+static aclnnStatus ExecSoftshrinkGetWorkspaceSize(const aclTensor* self, const aclScalar* lambd, aclTensor* out,
                                                   uint64_t* workspaceSize, aclOpExecutor** executor) {
   // 创建OpExecutor
   auto uniqueExecutor = CREATE_EXECUTOR();
@@ -124,7 +124,7 @@ static aclnnStatus ExecSoftShrinkGetWorkspaceSize(const aclTensor* self, const a
   CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 执行L0算子
-  auto softShrinkOutRet = l0op::Softhrink(selfContiguous, lambd->ToFloat(), uniqueExecutor.get());
+  auto softShrinkOutRet = l0op::SoftShrink(selfContiguous, lambd->ToFloat(), uniqueExecutor.get());
   CHECK_RET(softShrinkOutRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   auto castOut = l0op::Cast(softShrinkOutRet, out->GetDataType(), uniqueExecutor.get());
@@ -141,17 +141,17 @@ static aclnnStatus ExecSoftShrinkGetWorkspaceSize(const aclTensor* self, const a
   return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnSoftShrinkGetWorkspaceSize(const aclTensor* self, const aclScalar* lambd, aclTensor* out,
+aclnnStatus aclnnSoftshrinkGetWorkspaceSize(const aclTensor* self, const aclScalar* lambd, aclTensor* out,
                                             uint64_t* workspaceSize, aclOpExecutor** executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-  L2_DFX_PHASE_1(aclnnSoftShrink, DFX_IN(self, lambd), DFX_OUT(out));
-  return ExecSoftShrinkGetWorkspaceSize(self, lambd, out, workspaceSize, executor);
+  L2_DFX_PHASE_1(aclnnSoftshrink, DFX_IN(self, lambd), DFX_OUT(out));
+  return ExecSoftshrinkGetWorkspaceSize(self, lambd, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnSoftShrink(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream) {
+aclnnStatus aclnnSoftshrink(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream) {
   // 固定写法，调用框架能力，完成计算
-  L2_DFX_PHASE_2(aclnnSoftShrink);
+  L2_DFX_PHASE_2(aclnnSoftshrink);
   return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
