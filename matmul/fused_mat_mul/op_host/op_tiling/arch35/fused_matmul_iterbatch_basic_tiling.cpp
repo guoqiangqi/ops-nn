@@ -21,7 +21,10 @@
 namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_3510, ITER_BATCH_BASICAPI);
+MM_REGISTER_TILING_TEMPLATE(
+    FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_3510, ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(
+    FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_RESV, ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
 
 bool FusedMatMulIterBatchApiTiling::IsCapable()
 {
@@ -66,10 +69,15 @@ uint64_t FusedMatMulIterBatchApiTiling::GetTilingKey() const
 ge::graphStatus FusedMatMulIterBatchApiTiling::DoOpTiling() {
     BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling();
     // calculate iterBatchX3 for rest ub
-    uint64_t restUB = compileInfo_.ubSize - runInfo_.iterBatchL0 * runInfo_.baseM * runInfo_.baseN;
-    uint64_t singleBatchSize = args_.mValue * runInfo_.baseN;
-    uint64_t iterBatchX3 = std::min(runInfo_.iterBatchL0, restUB / NUM_TWO / singleBatchSize);
-    runInfo_.needNdDma = (iterBatchX3 > 1) && (args_.batchX3 == 1);
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (opType == "add" || opType == "mul") {
+        uint64_t restUB = compileInfo_.ubSize - runInfo_.iterBatchL0 * runInfo_.baseM * runInfo_.baseN;
+        uint64_t singleBatchSize = args_.mValue * runInfo_.baseN;
+        uint64_t iterBatchX3 = std::min(runInfo_.iterBatchL0, restUB / NUM_TWO / singleBatchSize);
+        runInfo_.needNdDma = (iterBatchX3 > 1) && (args_.batchX3 == 1);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
