@@ -376,7 +376,7 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::
                         convOps->fixpipeParams.reluWeight0.SetGlobalBuffer(
                             reinterpret_cast<__gm__ typename CONV::RELU_WEIGHT_T*>(extendParams->reluWeight0));
                     } else if (convTilingData->convApiTiling.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
-                        // copy relu_weight form om to gm
+                        // copy relu_weight from om to gm
                         convOps->fixpipeParams.reluWeight0.SetGlobalBuffer(
                             reinterpret_cast<__gm__ typename CONV::RELU_WEIGHT_T*>(extendParams->reluWeight0 +
                             reluWeightStartAddr * sizeof(typename CONV::RELU_WEIGHT_T)));

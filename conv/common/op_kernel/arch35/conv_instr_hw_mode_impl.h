@@ -372,6 +372,11 @@ public:
             offsetCout = self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
                          self_->ctx.nL0Iter * self_->ctx.convTilingData->convApiTiling.nL0;
         }
+        if constexpr (Intf::groupOptPreloadFlag) {
+            offsetCout += self_->ctx.groupOptIter * self_->ctx.convTilingData->convApiTiling.orgCo /
+                          self_->ctx.convTilingData->convApiTiling.groups *
+                          self_->ctx.convTilingData->convApiTiling.enlarge; 
+        }
         if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
             offset += offsetCout * self_->ctx.orgDo * valueHoWo_ + self_->ctx.dOutIter * valueHoWo_ +
                 offsetH * self_->ctx.convTilingData->convApiTiling.orgWo + offsetW;

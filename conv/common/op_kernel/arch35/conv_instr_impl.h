@@ -89,10 +89,16 @@ public:
             return;
         }
         uint32_t offset = 0;
-        if constexpr (!Intf::isKL1NL0FullLoad) {
-            if (self_->ctx.convTilingData->convApiTiling.biasFullLoadFlag) {
-                offset = self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
-                        self_->ctx.nL0Iter * self_->ctx.convTilingData->convApiTiling.nL0;
+        
+        if (self_->ctx.convTilingData->convApiTiling.biasFullLoadFlag) {
+            if constexpr (!Intf::isKL1NL0FullLoad) {
+                offset += self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
+                          self_->ctx.nL0Iter * self_->ctx.convTilingData->convApiTiling.nL0;
+            }
+            if constexpr (Intf::groupOptPreloadFlag) {
+                offset += self_->ctx.groupOptIter * self_->ctx.convTilingData->convApiTiling.orgCo /
+                          self_->ctx.convTilingData->convApiTiling.groups *
+                          self_->ctx.convTilingData->convApiTiling.enlarge;
             }
         }
 

@@ -170,7 +170,7 @@ typedef struct {
     uint64_t kernelW_highest_bit : 1; // bit 44
     uint64_t kernelH_highest_bit : 1; // bit 45
     uint64_t reserve1       : 2;        // bits 46-47
-    uint64_t channelSize    : 16;      // bits 48-64
+    uint64_t channelSize    : 16;      // bits 48-63
 } BitFieldData;
 #pragma pack(pop)
  

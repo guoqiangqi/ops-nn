@@ -118,8 +118,13 @@ public:
         } else if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::MULTI_BATCH)) {
             uint32_t srcOffset = 0;
             uint32_t dstOffset = 0;
-            uint32_t srcBatchStride = ((kIter / self_->ctx.multiKAL1) != self_->ctx.maxKAL1Iter ?
-                self_->ctx.convTilingData->convApiTiling.cinAInCore : alignCinATailInCore_) * realHixWi;
+            uint32_t srcBatchStride = 0;
+            if constexpr (Intf::c04Flag) {
+                srcBatchStride = AlignB(C04_CIN_SIZE * self_->ctx.convTilingData->convApiTiling.orgHixWi, Intf::k0);
+            } else {
+                srcBatchStride = ((kIter / self_->ctx.multiKAL1) != self_->ctx.maxKAL1Iter ?
+                    self_->ctx.convTilingData->convApiTiling.cinAInCore : alignCinATailInCore_) * realHixWi;
+            }
             uint32_t dstBatchStride = currentML0Align_ * self_->ctx.convTilingData->convApiTiling.kL0;
             for (uint16_t batchIter = 0; batchIter < self_->ctx.innerBatch; batchIter++) {
                 LoadData<TPosition::A2, TPosition::A1, typename Intf::FmapT>(al0[dstOffset],
@@ -440,9 +445,13 @@ private:
         }
 
         uint64_t offsetCout = 0;
+        if constexpr (Intf::groupOptPreloadFlag) {
+            offsetCout += self_->ctx.groupOptIter * self_->ctx.convTilingData->convApiTiling.orgCo / self_->ctx.convTilingData->convApiTiling.groups *
+                          self_->ctx.convTilingData->convApiTiling.enlarge;
+        }
         if constexpr (!Intf::isKL1NL0FullLoad) {
-            offsetCout = self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
-                         self_->ctx.nL0Iter * self_->ctx.convTilingData->convApiTiling.nL0;
+            offsetCout += self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
+                          self_->ctx.nL0Iter * self_->ctx.convTilingData->convApiTiling.nL0;
         }
         uint64_t offsetMAL1 = self_->ctx.mAL1Iter * self_->ctx.mAL1 +
                               self_->ctx.mL0Iter * self_->ctx.mL0;
@@ -452,11 +461,7 @@ private:
         } else if constexpr (Intf::formatOutput == ConvFormat::NDHWC) {
             offset += self_->ctx.dOutIter * valueHoWo_ * self_->ctx.convTilingData->convApiTiling.orgCo + offsetMAL1 * self_->ctx.convTilingData->convApiTiling.orgCo + offsetCout;
         } else if constexpr (Intf::formatOutput == ConvFormat::NCHW) {
-            if constexpr (Intf::isKL1NL0FullLoad) {
-                offset += offsetMAL1;
-            } else {
-                offset += offsetCout * valueHoWo_ + offsetMAL1;
-            }
+            offset += offsetCout * valueHoWo_ + offsetMAL1;
         } else {
             offset += offsetMAL1 * self_->ctx.convTilingData->convApiTiling.orgCo + offsetCout;
         }
