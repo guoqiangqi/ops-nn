@@ -91,18 +91,6 @@ constexpr uint64_t SINGLE_CORE_M_24 = 256UL;
 constexpr uint64_t SHAPE_LIMIT = 65535;
 constexpr uint64_t MIN_BASE_M_VALUE = 16;
 
-constexpr uint64_t MAT_MUL_V3_ISNZ_IGNORE = 0;
-constexpr uint64_t MAT_MUL_V3_ISNZ_NONE = 1;
-constexpr uint64_t MAT_MUL_V3_ISNZ_BOTH = 2;
-constexpr uint64_t MAT_MUL_V3_ISNZ_ONLY_A = 3;
-constexpr uint64_t MAT_MUL_V3_ISNZ_ONLY_B = 4;
-
-constexpr uint64_t MAT_MUL_V3_ND2NZ_IGNORE = 0;
-constexpr uint64_t MAT_MUL_V3_ND2NZ_NONE = 1;
-constexpr uint64_t MAT_MUL_V3_ND2NZ_BOTH = 2;
-constexpr uint64_t MAT_MUL_V3_ND2NZ_ONLY_A = 3;
-constexpr uint64_t MAT_MUL_V3_ND2NZ_ONLY_B = 4;
-
 static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
 static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
 static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
