@@ -52,7 +52,6 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling,
 
 //supportMmadS8S4平台
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, DAV_RESV, ITER_BATCH_BASICAPI);
-MM_REGISTER_TILING_TEMPLATE(FusedMatMul, BatchMatMulV3IterBatchBasicApiTiling, DAV_RESV, ITER_BATCH_BASICAPI_FOR_FMM);
 
 MatMulV3L0C2Out BatchMatMulV3IterBatchBasicApiTiling::GetL0C2OutFlag() const
 {
@@ -76,14 +75,6 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsContiguousStride(StrideIndexPairs& 
 
 uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
 {
-    if (tilingKeyObj != nullptr) {
-        tilingKeyObj->SetTrans(args_.isATrans, args_.isBTrans);
-        tilingKeyObj->SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL);
-        tilingKeyObj->SetL0C2Out(l0C2Out_);
-        tilingKeyObj->SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL);
-        return tilingKeyObj->GetTilingKey();
-    }
-
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL)
