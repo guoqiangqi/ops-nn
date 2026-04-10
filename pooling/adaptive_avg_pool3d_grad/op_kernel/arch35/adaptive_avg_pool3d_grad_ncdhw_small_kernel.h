@@ -502,8 +502,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
 
 #if AAP3D_SMALL_KERNEL_DEBUG
-    Duplicate(dstLocal, static_cast<T>(-2048.0f), transQueBufferSize_ / sizeof(T));
-    PipeBarrier<PIPE_ALL>();
+    if constexpr (std::is_same_v<T, float>) {
+        Duplicate(dstLocal, static_cast<T>(-2048.0f), transQueBufferSize_ / sizeof(T));
+        PipeBarrier<PIPE_ALL>();
+    }
 #endif
 
     if constexpr (IsSameType<T, float>::value) {
@@ -517,39 +519,58 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
 #if AAP3D_SMALL_KERNEL_DEBUG
     if ((blockIdx_ < static_cast<uint32_t>(AAP3D_DEBUG_BLOCK_LIMIT)) &&
         (curLoopNum_ < static_cast<int64_t>(AAP3D_DEBUG_LOOP_LIMIT))) {
-        __local_mem__ T* dstPtr = (__local_mem__ T*)dstLocal.GetPhyAddr();
-        int64_t badCount = 0;
-        int64_t firstBadRow = -1;
-        int64_t firstBadLane = -1;
-        for (int64_t row = 0; row < inputColNum_; ++row) {
-            const int64_t rowBase = row * highAxisAligned_;
-            for (int64_t lane = 0; lane < highAxisActual_; ++lane) {
-                if (static_cast<float>(dstPtr[rowBase + lane]) == -2048.0f) {
-                    ++badCount;
-                    if (firstBadRow < 0) {
-                        firstBadRow = row;
-                        firstBadLane = lane;
+        const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T);
+
+        if constexpr (std::is_same_v<T, float>) {
+            __local_mem__ T* dstPtr = (__local_mem__ T*)dstLocal.GetPhyAddr();
+            int64_t badCount = 0;
+            int64_t firstBadRow = -1;
+            int64_t firstBadLane = -1;
+
+            for (int64_t row = 0; row < inputColNum_; ++row) {
+                const int64_t rowBase = row * highAxisAligned_;
+                for (int64_t lane = 0; lane < highAxisActual_; ++lane) {
+                    if (dstPtr[rowBase + lane] == static_cast<T>(-2048.0f)) {
+                        ++badCount;
+                        if (firstBadRow < 0) {
+                            firstBadRow = row;
+                            firstBadLane = lane;
+                        }
                     }
                 }
             }
+
+            PRINTF(
+                "[DBG][TI] block=%u loop=%lld rowNum=%u colNum=%u transAlign=%u "
+                "rowMod16=%u colModAlign=%u consumedRows=%lld consumedLanes=%lld "
+                "badCount=%lld firstBadRow=%lld firstBadLane=%lld\n",
+                blockIdx_,
+                static_cast<long long>(curLoopNum_),
+                rowNum,
+                colNum,
+                transPoseAlign,
+                static_cast<unsigned>(rowNum % TRANS_ADDR_LEN),
+                static_cast<unsigned>(colNum % transPoseAlign),
+                static_cast<long long>(inputColNum_),
+                static_cast<long long>(highAxisActual_),
+                static_cast<long long>(badCount),
+                static_cast<long long>(firstBadRow),
+                static_cast<long long>(firstBadLane));
+        } else {
+            PRINTF(
+                "[DBG][TI] block=%u loop=%lld rowNum=%u colNum=%u transAlign=%u "
+                "rowMod16=%u colModAlign=%u consumedRows=%lld consumedLanes=%lld "
+                "badCount=SKIP_NON_FP32 firstBadRow=-1 firstBadLane=-1\n",
+                blockIdx_,
+                static_cast<long long>(curLoopNum_),
+                rowNum,
+                colNum,
+                transPoseAlign,
+                static_cast<unsigned>(rowNum % TRANS_ADDR_LEN),
+                static_cast<unsigned>(colNum % transPoseAlign),
+                static_cast<long long>(inputColNum_),
+                static_cast<long long>(highAxisActual_));
         }
-        const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T);
-        PRINTF(
-            "[DBG][TI] block=%u loop=%lld rowNum=%u colNum=%u transAlign=%u "
-            "rowMod16=%u colModAlign=%u consumedRows=%lld consumedLanes=%lld "
-            "badCount=%lld firstBadRow=%lld firstBadLane=%lld\n",
-            blockIdx_,
-            static_cast<long long>(curLoopNum_),
-            rowNum,
-            colNum,
-            transPoseAlign,
-            static_cast<unsigned>(rowNum % TRANS_ADDR_LEN),
-            static_cast<unsigned>(colNum % transPoseAlign),
-            static_cast<long long>(inputColNum_),
-            static_cast<long long>(highAxisActual_),
-            static_cast<long long>(badCount),
-            static_cast<long long>(firstBadRow),
-            static_cast<long long>(firstBadLane));
     }
 #endif
 
@@ -954,8 +975,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
     LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
 
 #if AAP3D_SMALL_KERNEL_DEBUG
-    Duplicate(dstLocal, static_cast<T>(-2048.0f), transQueBufferSize_ / sizeof(T));
-    PipeBarrier<PIPE_ALL>();
+    if constexpr (std::is_same_v<T, float>) {
+        Duplicate(dstLocal, static_cast<T>(-2048.0f), transQueBufferSize_ / sizeof(T));
+        PipeBarrier<PIPE_ALL>();
+    }
 #endif
 
     if constexpr (IsSameType<T, float>::value) {
@@ -969,53 +992,74 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
 #if AAP3D_SMALL_KERNEL_DEBUG
     if ((blockIdx_ < static_cast<uint32_t>(AAP3D_DEBUG_BLOCK_LIMIT)) &&
         (curLoopNum_ < static_cast<int64_t>(AAP3D_DEBUG_LOOP_LIMIT))) {
-        __local_mem__ T* dstPtr = (__local_mem__ T*)dstLocal.GetPhyAddr();
-        int64_t badCount = 0;
-        int64_t firstBadHigh = -1;
-        int64_t firstBadD = -1;
-        int64_t firstBadH = -1;
-        int64_t firstBadW = -1;
-        for (int64_t high = 0; high < highAxisActual_; ++high) {
-            const int64_t highBase = high * outputRowNumAligned_;
-            for (int64_t od = 0; od < dOutputActual_; ++od) {
-                const int64_t dBase = highBase + od * hOutputActual_ * wOutputAligned_;
-                for (int64_t oh = 0; oh < hOutputActual_; ++oh) {
-                    const int64_t hBase = dBase + oh * wOutputAligned_;
-                    for (int64_t ow = 0; ow < wOutputActual_; ++ow) {
-                        if (static_cast<float>(dstPtr[hBase + ow]) == -2048.0f) {
-                            ++badCount;
-                            if (firstBadHigh < 0) {
-                                firstBadHigh = high;
-                                firstBadD = od;
-                                firstBadH = oh;
-                                firstBadW = ow;
+        const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T);
+
+        if constexpr (std::is_same_v<T, float>) {
+            __local_mem__ T* dstPtr = (__local_mem__ T*)dstLocal.GetPhyAddr();
+            int64_t badCount = 0;
+            int64_t firstBadHigh = -1;
+            int64_t firstBadD = -1;
+            int64_t firstBadH = -1;
+            int64_t firstBadW = -1;
+
+            for (int64_t high = 0; high < highAxisActual_; ++high) {
+                const int64_t highBase = high * outputRowNumAligned_;
+                for (int64_t od = 0; od < dOutputActual_; ++od) {
+                    const int64_t dBase = highBase + od * hOutputActual_ * wOutputAligned_;
+                    for (int64_t oh = 0; oh < hOutputActual_; ++oh) {
+                        const int64_t hBase = dBase + oh * wOutputAligned_;
+                        for (int64_t ow = 0; ow < wOutputActual_; ++ow) {
+                            if (dstPtr[hBase + ow] == static_cast<T>(-2048.0f)) {
+                                ++badCount;
+                                if (firstBadHigh < 0) {
+                                    firstBadHigh = high;
+                                    firstBadD = od;
+                                    firstBadH = oh;
+                                    firstBadW = ow;
+                                }
                             }
                         }
                     }
                 }
             }
+
+            PRINTF(
+                "[DBG][TO] block=%u loop=%lld rowNum=%u colNum=%u transAlign=%u "
+                "rowMod16=%u colModAlign=%u consumedHigh=%lld consumedD=%lld consumedH=%lld consumedW=%lld "
+                "badCount=%lld firstBadHigh=%lld firstBadD=%lld firstBadH=%lld firstBadW=%lld\n",
+                blockIdx_,
+                static_cast<long long>(curLoopNum_),
+                rowNum,
+                colNum,
+                transPoseAlign,
+                static_cast<unsigned>(rowNum % TRANS_ADDR_LEN),
+                static_cast<unsigned>(colNum % transPoseAlign),
+                static_cast<long long>(highAxisActual_),
+                static_cast<long long>(dOutputActual_),
+                static_cast<long long>(hOutputActual_),
+                static_cast<long long>(wOutputActual_),
+                static_cast<long long>(badCount),
+                static_cast<long long>(firstBadHigh),
+                static_cast<long long>(firstBadD),
+                static_cast<long long>(firstBadH),
+                static_cast<long long>(firstBadW));
+        } else {
+            PRINTF(
+                "[DBG][TO] block=%u loop=%lld rowNum=%u colNum=%u transAlign=%u "
+                "rowMod16=%u colModAlign=%u consumedHigh=%lld consumedD=%lld consumedH=%lld consumedW=%lld "
+                "badCount=SKIP_NON_FP32 firstBadHigh=-1 firstBadD=-1 firstBadH=-1 firstBadW=-1\n",
+                blockIdx_,
+                static_cast<long long>(curLoopNum_),
+                rowNum,
+                colNum,
+                transPoseAlign,
+                static_cast<unsigned>(rowNum % TRANS_ADDR_LEN),
+                static_cast<unsigned>(colNum % transPoseAlign),
+                static_cast<long long>(highAxisActual_),
+                static_cast<long long>(dOutputActual_),
+                static_cast<long long>(hOutputActual_),
+                static_cast<long long>(wOutputActual_));
         }
-        const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T);
-        PRINTF(
-            "[DBG][TO] block=%u loop=%lld rowNum=%u colNum=%u transAlign=%u "
-            "rowMod16=%u colModAlign=%u consumedHigh=%lld consumedD=%lld consumedH=%lld consumedW=%lld "
-            "badCount=%lld firstBadHigh=%lld firstBadD=%lld firstBadH=%lld firstBadW=%lld\n",
-            blockIdx_,
-            static_cast<long long>(curLoopNum_),
-            rowNum,
-            colNum,
-            transPoseAlign,
-            static_cast<unsigned>(rowNum % TRANS_ADDR_LEN),
-            static_cast<unsigned>(colNum % transPoseAlign),
-            static_cast<long long>(highAxisActual_),
-            static_cast<long long>(dOutputActual_),
-            static_cast<long long>(hOutputActual_),
-            static_cast<long long>(wOutputActual_),
-            static_cast<long long>(badCount),
-            static_cast<long long>(firstBadHigh),
-            static_cast<long long>(firstBadD),
-            static_cast<long long>(firstBadH),
-            static_cast<long long>(firstBadW));
     }
 #endif
 
