@@ -297,9 +297,9 @@ static aclnnStatus CheckParams(const aclTensor *x, const aclTensor *kroneckerP1,
 }
 }; // namespace
 
-aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *kroneckerP1,
-    const aclTensor *kroneckerP2, double clipRatio, aclTensor *out, aclTensor *quantScale, uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+aclnnStatus aclnnFlatQuantGetWorkspaceSize(
+    const aclTensor* x, const aclTensor* kroneckerP1, const aclTensor* kroneckerP2, double clipRatio,
+    double dstTypeMax, aclTensor* out, aclTensor* quantScale, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnFlatQuant, DFX_IN(x, kroneckerP1, kroneckerP2), DFX_OUT(out, quantScale));
     // 固定写法，创建OpExecutor
@@ -310,6 +310,12 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *
     auto ret = CheckParams(x, kroneckerP1, kroneckerP2, out, quantScale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     CHECK_RET(CheckRatioValid(clipRatio), ACLNN_ERR_PARAM_INVALID);
+
+    // Check dstTypeMax parameter
+    if ((dstTypeMax != 0.0f) && (dstTypeMax < 6.0f || dstTypeMax > 12.0f)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0 or in range [6, 12], but got %f", dstTypeMax);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // x如果非连续，需要转连续
     auto selfContiguous = l0op::Contiguous(x, uniqueExecutor.get());
@@ -323,8 +329,8 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *
 
     auto outputDtype = out->GetDataType();
     std::tuple<aclTensor*, aclTensor*> result = l0op::FlatQuant(
-        selfContiguous, p1Contiguous, p2Contiguous, static_cast<float>(clipRatio), outputDtype, out, quantScale,
-        uniqueExecutor.get());
+        selfContiguous, p1Contiguous, p2Contiguous, static_cast<float>(clipRatio), outputDtype, dstTypeMax, out,
+        quantScale, uniqueExecutor.get());
 
     const aclTensor *resultTensor = std::get<0>(result);
     const aclTensor *quantScaleTensor = std::get<1>(result);
