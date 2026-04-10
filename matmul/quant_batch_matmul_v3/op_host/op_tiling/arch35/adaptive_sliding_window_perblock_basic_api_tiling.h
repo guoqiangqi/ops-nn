@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file adaptive_sliding_window_basic_api_tiling.h
+ * \file adaptive_sliding_window_perblock_basic_api_tiling.h
  * \brief
  */
-#ifndef ADAPTIVE_SLIDING_WINDOW_BASIC_API_TILING_H
-#define ADAPTIVE_SLIDING_WINDOW_BASIC_API_TILING_H
+#ifndef ADAPTIVE_SLIDING_WINDOW_PERBLOCK_BASIC_API_TILING_H
+#define ADAPTIVE_SLIDING_WINDOW_PERBLOCK_BASIC_API_TILING_H
 #include "util/math_util.h"
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "adaptive_sliding_window_tiling.h"
@@ -22,22 +22,17 @@
 
 namespace optiling {
 
-class AdaptiveSlidingWindowBasicAPITiling : public AdaptiveSlidingWindowTiling {
+class AdaptiveSlidingWindowPerblockBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
-    explicit AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext *context,
-                                        DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
-    ~AdaptiveSlidingWindowBasicAPITiling() override = default;
+    explicit AdaptiveSlidingWindowPerblockBasicAPITiling(gert::TilingContext *context);
+    AdaptiveSlidingWindowPerblockBasicAPITiling(gert::TilingContext *context,
+                                                DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
+    ~AdaptiveSlidingWindowPerblockBasicAPITiling() override = default;
 
-    // 2、获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
-    // 3、计算数据切分TilingData
     ge::graphStatus DoOpTiling() override;
-    // 4、计算高阶API的TilingData，mc2使用的直接接口
     ge::graphStatus DoLibApiTiling() override;
-    // 5、计算TilingKey
     uint64_t GetTilingKey() const override;
-    // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
 private:
@@ -47,14 +42,17 @@ protected:
     bool IsCapable() override;
     uint64_t GetBatchCoreCnt() const override;
     bool AnalyseSlidingWinInfo() override;
+    bool CalcBasicBlock() override;
+    void CalcTailBasicBlock() override;
     void IsAFullLoad() override;
+    void CalL1Tiling() override;
     void SetTilingData() override;
+    void CalL1TilingDepthNotfullload(uint64_t leftL1Size);
+    void CalStepKs();
     void CalculateNBufferNum4Perblock();
-    void CalculateNBufferNum4Cube();
-    void CalculateNBufferNum4MX();
-    
+
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData &tilingData_;
 };
 }
-#endif  // ADAPTIVE_SLIDING_WINDOW_BASIC_API_TILING_H
+#endif  // ADAPTIVE_SLIDING_WINDOW_PERBLOCK_BASIC_API_TILING_H
