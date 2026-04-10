@@ -266,6 +266,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     TPipe& pipeIn,
     const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData)
 {
+    AscendC::printf("进入到init函数中");
     ParseTilingData(tilingData);
 
     blockIdx_ = GetBlockIdx();
