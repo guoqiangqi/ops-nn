@@ -60,15 +60,11 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetMaxBaseN(uint64_t initialN)
         }
         uint64_t xOutBuf = candidateN * xDtypeSize_ * DOUBLE_BUFFER;
         uint64_t mxScaleBuf = Ops::Base::CeilAlign(
-            Ops::Base::CeilAlign(
-                Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32)),
-                static_cast<uint64_t>(NUM_TWO)) * xDtypeSize_,
-            ubBlockSize_) * DOUBLE_BUFFER;
+            Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32)) * sizeof(uint8_t), ubBlockSize_);
 
         uint64_t xFp32Buf = Ops::Base::CeilAlign(candidateN * FP32_SIZE, ubBlockSize_);
         uint64_t maxExpBuf = Ops::Base::CeilAlign(
-            Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32)) * xDtypeSize_,
-            ubBlockSize_);
+            Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32)) * sizeof(uint16_t), ubBlockSize_);
         uint64_t halfScaleBuf = maxExpBuf;
 
         uint64_t totalNDependent = xInputBuf + gammaBetaBuf + yBuf + xOutBuf + mxScaleBuf +
@@ -103,8 +99,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantSplitRTiling::DoOpTiling()
     mLastCore_ = numRow_ - (usedCoreNum_ - 1) * mPerCore_;
     blockFactor_ = mPerCore_;
 
-    // Maximize baseN within UB constraints
+    // Maximize baseN within UB constraints , baseN_ is a multiple of 64
     baseN_ = GetMaxBaseN(baseN_);
+    baseNBlockSize_ = baseN_ / MX_BLOCK_SIZE_32;
 
     // R-axis split
     nUbLoops_ = Ops::Base::CeilDiv(numCol_, baseN_);
@@ -139,6 +136,7 @@ void AddRmsNormDynamicMxQuantSplitRTiling::SetTilingData()
     // SplitR specific fields
     tilingData.baseN = baseN_;
     tilingData.baseM = baseM_;
+    tilingData.baseNBlockSize_ = baseNBlockSize_;
     tilingData.nUbLoops = nUbLoops_;
     tilingData.binAddQuotient = binAddQuotient_;
     tilingData.powerSplit = powerSplit_;
@@ -150,8 +148,8 @@ void AddRmsNormDynamicMxQuantSplitRTiling::SetTilingData()
     tilingData.roundMode = roundMode_;
     tilingData.mxBlockSize = mxBlockSize_;
     tilingData.scaleAlg = scaleAlg_;
-    tilingData.blockNumInColAxis = blockNumInColAxis_;
-    tilingData.dstStrideUbBlocks = dstStrideUbBlocks_;
+    // tilingData.blockNumInColAxis = blockNumInColAxis_;
+    // tilingData.dstStrideUbBlocks = dstStrideUbBlocks_;
     tilingData.mxScaleSize = mxScaleSize_;
     // Flags
     tilingData.betaFlag = betaFlag_;
