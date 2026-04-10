@@ -161,6 +161,52 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeDim()
     return true;
 }
 
+bool AddRmsNormQuantRegbaseTiling::CheckMainInputShapes(
+    const gert::StorageShape* x1Shape, const gert::StorageShape* x2Shape,
+    const gert::StorageShape* y1Shape, const gert::StorageShape* y2Shape,
+    const gert::StorageShape* xShape)
+{
+    if (!NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2")) {
+        return false;
+    }
+    if (!NormCheck::CheckShapeSame(x1Shape, y1Shape, nodeName, "x1", "y1")) {
+        return false;
+    }
+    if (tilingParams.hasScales2 && !NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
+        return false;
+    }
+    if (!NormCheck::CheckShapeSame(x1Shape, xShape, nodeName, "x1", "x")) {
+        return false;
+    }
+    return true;
+}
+
+bool AddRmsNormQuantRegbaseTiling::CheckQuantParamShapes(
+    const gert::StorageShape* gammaShape, const gert::StorageShape* scales1Shape,
+    const gert::StorageShape* scales2Shape, const gert::StorageShape* zeroPoints1Shape,
+    const gert::StorageShape* zeroPoints2Shape)
+{
+    if (!NormCheck::CheckShapeLastDim(gammaShape, scales1Shape, nodeName, "gamma", "scales1")) {
+        return false;
+    }
+    if (!NormCheck::CheckShapeNumel(gammaShape, scales1Shape, nodeName, "gamma", "scales1")) {
+        return false;
+    }
+    if (tilingParams.hasScales2 &&
+        !NormCheck::CheckShapeSame(scales1Shape, scales2Shape, nodeName, "scales1", "scales2")) {
+        return false;
+    }
+    if (tilingParams.hasZeroPoints1 &&
+        !NormCheck::CheckShapeSame(scales1Shape, zeroPoints1Shape, nodeName, "scales1", "zeroPoints1")) {
+        return false;
+    }
+    if (tilingParams.hasZeroPoints2 &&
+        !NormCheck::CheckShapeSame(scales1Shape, zeroPoints2Shape, nodeName, "scales1", "zeroPoints2")) {
+        return false;
+    }
+    return true;
+}
+
 bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling CheckInputShapeValue.");
@@ -176,52 +222,18 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
     const gert::StorageShape* y2Shape = context_->GetOutputShape(Y2_INDEX);
     const gert::StorageShape* xShape = context_->GetOutputShape(X_INDEX);
 
-    // Check x1&x2&y1&y2&x's shape should be equal
-    if (!NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2")) {
+    if (!CheckMainInputShapes(x1Shape, x2Shape, y1Shape, y2Shape, xShape)) {
         return false;
-    };
-    if (!NormCheck::CheckShapeSame(x1Shape, y1Shape, nodeName, "x1", "y1")) {
+    }
+    if (!CheckQuantParamShapes(gammaShape, scales1Shape, scales2Shape, zeroPoints1Shape, zeroPoints2Shape)) {
         return false;
-    };
-    if (tilingParams.hasScales2 && !NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
-        return false;
-    };
-    if (!NormCheck::CheckShapeSame(x1Shape, xShape, nodeName, "x1", "x")) {
-        return false;
-    };
-
-    // Check gamma&scales&zeropoints's shape should be equal
-    if (!NormCheck::CheckShapeLastDim(gammaShape, scales1Shape, nodeName, "gamma", "scales1")) {
-        return false;
-    };
-
-    // Check gamma&scales&zeropoints's shape Numel should be equal
-    if (!NormCheck::CheckShapeNumel(gammaShape, scales1Shape, nodeName, "gamma", "scales1")) {
-        return false;
-    };
-
-    if (tilingParams.hasScales2 &&
-        !NormCheck::CheckShapeSame(scales1Shape, scales2Shape, nodeName, "scales1", "scales2")) {
-        return false;
-    };
-    if (tilingParams.hasZeroPoints1 &&
-        !NormCheck::CheckShapeSame(scales1Shape, zeroPoints1Shape, nodeName, "scales1", "zeroPoints1")) {
-        return false;
-    };
-    if (tilingParams.hasZeroPoints2 &&
-        !NormCheck::CheckShapeSame(scales1Shape, zeroPoints2Shape, nodeName, "scales1", "zeroPoints2")) {
-        return false;
-    };
-    // Check gamma&beta's shape should be equal
+    }
     if (tilingParams.hasBeta && !NormCheck::CheckShapeSame(gammaShape, betaShape, nodeName, "gamma", "beta")) {
         return false;
-    };
-
-    // Check gamma should be last few dim of x
+    }
     if (!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma")) {
         return false;
-    };
-
+    }
     return true;
 }
 
