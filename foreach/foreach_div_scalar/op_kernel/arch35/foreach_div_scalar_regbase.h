@@ -49,7 +49,7 @@ public:
         uint32_t sreg = (uint32_t)dataCount;
         float scalarValue = 0.0f;
         float invScalarVal = 0.0f;
-        scalarValue = float(scalarLocal.GetValue(0));
+        // scalarValue = float(scalarLocal.GetValue(0));
         invScalarVal = 1.0f / scalarValue;
         invScalarVal = invScalarVal * (2 - scalarValue * invScalarVal);
 
