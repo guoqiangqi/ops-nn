@@ -26,19 +26,23 @@
 namespace optiling {
 namespace fused_matmul {
 namespace strategy {
-// strategy序号取[0,1000),这样可以保证不会和batch_matmul_v3_advanced::strategy::***_FOR_FMM冲突
-constexpr int32_t ITER_BATCH_BASICAPI = 0;
-constexpr int32_t BASIC_STREAM_K = 1;
-constexpr int32_t BASIC_ASWT = 2;
+// ***_INHERITED_FROM_***来标识该strategy继承于MMV3或BMMV3
+constexpr int32_t ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3 = 0;
+constexpr int32_t BASIC_STREAM_K_INHERITED_FROM_MMV3 = 1;
+constexpr int32_t BASIC_ASWT_INHERITED_FROM_MMV3 = 2;
+constexpr int32_t AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3 = 3;
+constexpr int32_t BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3 = 4;
+constexpr int32_t ASWT_BASIC_INHERITED_FROM_BMMV3 = 5;
+constexpr int32_t BASE_INHERITED_FROM_BMMV3 = 6;
 
 const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = {
-    {NpuArch::DAV_3510, {strategy::ITER_BATCH_BASICAPI, strategy::BASIC_STREAM_K, strategy::BASIC_ASWT}},
+    {NpuArch::DAV_3510,
+     {strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3, strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3,
+      strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
     {NpuArch::DAV_RESV,
-     {batch_matmul_v3_advanced::strategy::ITER_BATCH_BASICAPI_FOR_FMM,
-      batch_matmul_v3_advanced::strategy::AL1_FULL_LOAD_BASIC_FOR_FMM,
-      batch_matmul_v3_advanced::strategy::BL1_FULL_LOAD_BASIC_FOR_FMM,
-      batch_matmul_v3_advanced::strategy::ASW_BASIC_FOR_FMM,
-      batch_matmul_v3_advanced::strategy::BASE_FOR_FMM}}, // supportMmadS8S4平台
+     {strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3, strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
+      strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BASIC_ASWT_INHERITED_FROM_MMV3,
+      strategy::ASWT_BASIC_INHERITED_FROM_BMMV3, strategy::BASE_INHERITED_FROM_BMMV3}}, // supportMmadS8S4平台
 };
 
 inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)
