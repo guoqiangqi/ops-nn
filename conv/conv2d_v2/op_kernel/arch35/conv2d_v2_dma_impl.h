@@ -30,31 +30,31 @@ public:
     __aicore__ inline DmaProcessTools() {}
     __aicore__ inline bool DmaUpdateAL1(Intf *self, const uint64_t& kIter)
     {
-    if (self->ctx.loadUB2L1Iter >= self->ctx.aL1LoadTimes) {
-        return false;
-    }
- 
-    if (!((kIter == self->ctx.ddr2l0LoopK - 1) || ((kIter + 1) % self->ctx.multiKAL1 == 0))) {
-        return false;
-    }
- 
-    // In !kAL1fullload scene, aL1 update in kReduce.
-    if (!self->ctx.kAL1fullload) {
-        return true;
-    }
- 
-    // In kAL1fullload scene, aL1 update when woL1 update.
-    bool updateAL1Flag = false;
-    if constexpr (Intf::iterateMFirstFlag) {
-        updateAL1Flag = self->ctx.woL0Iter == self->ctx.maxWoL0Iter &&
-                        self->ctx.hoL0Iter == self->ctx.maxHoL0Iter &&
-                        self->ctx.nL0Iter == self->ctx.maxNL0Iter;
-    } else {
-        updateAL1Flag = self->ctx.nL0Iter == self->ctx.maxNL0Iter &&
-                        self->ctx.woL0Iter == self->ctx.maxWoL0Iter &&
-                        self->ctx.hoL0Iter == self->ctx.maxHoL0Iter &&
-                        self->ctx.nBL1Iter == self->ctx.maxNBL1Iter;
-    }
+        if (self->ctx.loadUB2L1Iter >= self->ctx.aL1LoadTimes) {
+            return false;
+        }
+    
+        if (!((kIter == self->ctx.ddr2l0LoopK - 1) || ((kIter + 1) % self->ctx.multiKAL1 == 0))) {
+            return false;
+        }
+    
+        // In !kAL1fullload scene, aL1 update in kReduce.
+        if (!self->ctx.kAL1fullload) {
+            return true;
+        }
+    
+        // In kAL1fullload scene, aL1 update when woL1 update.
+        bool updateAL1Flag = false;
+        if constexpr (Intf::iterateMFirstFlag) {
+            updateAL1Flag = self->ctx.woL0Iter == self->ctx.maxWoL0Iter &&
+                            self->ctx.hoL0Iter == self->ctx.maxHoL0Iter &&
+                            self->ctx.nL0Iter == self->ctx.maxNL0Iter;
+        } else {
+            updateAL1Flag = self->ctx.nL0Iter == self->ctx.maxNL0Iter &&
+                            self->ctx.woL0Iter == self->ctx.maxWoL0Iter &&
+                            self->ctx.hoL0Iter == self->ctx.maxHoL0Iter &&
+                            self->ctx.nBL1Iter == self->ctx.maxNBL1Iter;
+        }
 
         return updateAL1Flag;
     }

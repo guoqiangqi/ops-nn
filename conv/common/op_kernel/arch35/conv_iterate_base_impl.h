@@ -296,7 +296,9 @@ const uint64_t &KStartPosition, const uint64_t &kStep, const MmadParams &mmadPar
             self->ctx.loadBL0Ins.LoadBL0(KStartPosition, kStep, bl0);
         }
 
-        if constexpr (Intf::groupOptNDFlag) {
+        if constexpr (Intf::groupOptPreloadFlag) {
+            OptGroupPreloadSyncSet<Intf>(self);
+        } else if constexpr (Intf::groupOptNDFlag) {
             OptGroupSyncSet<Intf>(self, kIter);
         } else if constexpr (Intf::c04NDFlag) {
             self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
@@ -338,7 +340,9 @@ const uint64_t &posK, const uint64_t &KStartPosition, const uint64_t &kStep, con
             self->ctx.loadBL0Ins.LoadBL0(KStartPosition, kStep, bl0);
         }
 
-        if constexpr (Intf::groupOptNDFlag) {
+        if constexpr (Intf::groupOptPreloadFlag) {
+            OptGroupPreloadSyncSet<Intf>(self);
+        } else if constexpr (Intf::groupOptNDFlag) {
             OptGroupSyncSet<Intf>(self, kIter);
         } else if constexpr (Intf::c04NDFlag) {
             self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
@@ -370,7 +374,10 @@ const uint64_t &currentKL0, const uint64_t &posK, const uint64_t &KStartPosition
             self->ctx.wholeBl0Tensor[(bl0PingPongFlag) * L0B_HALF_SIZE / Intf::sizeOfWeight];
         self->ctx.loadBL0Ins.LoadBL0(KStartPosition, kStep, bl0);
     }
-    if constexpr (Intf::groupOptNDFlag) {
+
+    if constexpr (Intf::groupOptPreloadFlag) {
+        OptGroupPreloadSyncSet<Intf>(self);
+    } else if constexpr (Intf::groupOptNDFlag) {
         OptGroupSyncSet<Intf>(self, kIter);
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
@@ -417,7 +424,9 @@ const uint64_t &currentKL0, const uint64_t &posK, const uint64_t &KStartPosition
         self->ctx.loadBL0Ins.LoadBL0(KStartPosition, kStep, bl0);
     }
 
-    if constexpr (Intf::groupOptNDFlag) {
+    if constexpr (Intf::groupOptPreloadFlag) {
+        OptGroupPreloadSyncSet<Intf>(self);
+    } else if constexpr (Intf::groupOptNDFlag) {
         OptGroupSyncSet<Intf>(self, kIter);
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
@@ -498,7 +507,9 @@ template <class Intf>
 __aicore__ inline void FreeL1Tensor(Intf *self)
 {
     if constexpr (!Intf::preFusionFlag) {
-        if constexpr (Intf::isMPreLoad) {
+        if constexpr (Intf::groupOptPreloadFlag) {
+            self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+        } else if constexpr (Intf::isMPreLoad) {
             if ((self->ctx.mL0Iter + 1) % CeilDiv(self->ctx.convTilingData->convApiTiling.hoL1,
                 self->ctx.convTilingData->convApiTiling.hoL0) == 0) {
                 self->ctx.queueAL1.FreeTensor(self->ctx.al1);
