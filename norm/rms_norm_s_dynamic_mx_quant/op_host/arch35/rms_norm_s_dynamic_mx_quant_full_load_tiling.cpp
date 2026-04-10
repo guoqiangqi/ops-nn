@@ -134,6 +134,20 @@ ge::graphStatus RmsNormSDmqFullLoadTiling::SetTilingParams()
         scaleAlg_ = *scaleAlgPtr;
     }
 
+    // round_mode: attr index 2, string → int64_t mapping
+    // MODE_ROUND=0, MODE_FLOOR=1, MODE_RINT=4 (matching reference dynamic_mx_quant)
+    const char* roundModePtr = attrs->GetAttrPointer<char>(2);
+    if (roundModePtr != nullptr) {
+        std::string roundModeStr = roundModePtr;
+        if (roundModeStr == "rint") {
+            roundMode_ = 4;
+        } else if (roundModeStr == "round") {
+            roundMode_ = 0;
+        } else if (roundModeStr == "floor") {
+            roundMode_ = 1;
+        }
+    }
+
     dstType_ = DST_TYPE_FP8_E4M3FN;
     const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(3);
     if (dstTypePtr != nullptr) {
@@ -142,6 +156,53 @@ ge::graphStatus RmsNormSDmqFullLoadTiling::SetTilingParams()
 
     avgFactor_ = (headDim_ > 0) ? (1.0f / static_cast<float>(headDim_)) : 0.0f;
     colFoldFactor_ = ComputeColFoldFactor(headDimAligned_);
+
+    // UB capacity check: must match kernel Init buffer allocation
+    constexpr uint64_t BLOCK_SIZE_BYTES = 32;
+    constexpr uint64_t DB_NUM = 2;
+    constexpr uint64_t MX_BLK = 32;
+    uint64_t quantRowAligned = nMxBlock_ * MX_BLK;  // quant phase needs nMxBlock*32 elements
+
+    uint64_t xBufElems = (headDim_ == headDimAligned_) ? quantRowLen_ : (headNum_ * headDimAligned_);
+    if (xBufElems < quantRowAligned) xBufElems = quantRowAligned;
+    uint64_t xBufSize = CeilAlignU64(xBufElems * xElemSize, BLOCK_SIZE_BYTES);
+
+    uint64_t normedBufElems = (headNum_ > 0) ? ((headNum_ - 1) * headDim_ + headDimAligned_) : headDimAligned_;
+    if (normedBufElems < quantRowAligned) normedBufElems = quantRowAligned;
+    uint64_t normedBufSize = CeilAlignU64(normedBufElems * 4, BLOCK_SIZE_BYTES);  // fp32
+
+    uint64_t xFp32BufSize = CeilAlignU64(headDimAligned_ * 4, BLOCK_SIZE_BYTES);
+    uint64_t gammaBufSize = CeilAlignU64(headDimAligned_ * xElemSize, BLOCK_SIZE_BYTES);
+    uint64_t yBufSize = CeilAlignU64(quantRowAligned > quantRowLen_ ? quantRowAligned : quantRowLen_, BLOCK_SIZE_BYTES);
+    uint64_t scaleBufSize = CeilAlignU64(nMxBlock_ * 2, BLOCK_SIZE_BYTES);  // uint16_t per scale
+    uint64_t workBufSize = 256 * 2 * 4;  // ONCE_VEC_SIZE * UNROLL_2 * sizeof(float)
+    uint64_t maxExpBufSize = CeilAlignU64(nMxBlock_ * 2, BLOCK_SIZE_BYTES);
+    uint64_t invScaleBufSize = maxExpBufSize;
+
+    uint64_t totalUbSize = DB_NUM * xBufSize      // inQueueX (double buffer)
+                         + gammaBufSize            // inQueueGamma
+                         + DB_NUM * yBufSize       // outQueueY (double buffer)
+                         + DB_NUM * scaleBufSize   // outQueueScale (double buffer)
+                         + normedBufSize           // normedFp32Buf
+                         + xFp32BufSize            // xFp32Buf
+                         + workBufSize             // workLocalBuf
+                         + maxExpBufSize            // maxExpBuf
+                         + invScaleBufSize;         // invScaleBuf
+
+    // Optional smooth_scale buffer
+    bool hasSmoothScale = (context_->GetInputShape(2) != nullptr);
+    if (hasSmoothScale) {
+        totalUbSize += CeilAlignU64(quantRowLen_ * xElemSize, BLOCK_SIZE_BYTES);
+    }
+
+    uint64_t ubSize = 0;
+    if (compileInfo != nullptr) {
+        ubSize = compileInfo->ubSize;
+    }
+    if (ubSize > 0 && totalUbSize > ubSize) {
+        printf("[TILING][ERROR] UB overflow: need %lu bytes, available %lu bytes\n", totalUbSize, ubSize);
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -160,6 +221,7 @@ void RmsNormSDmqFullLoadTiling::SetTilingData()
     tilingData_.set_avgFactor(avgFactor_);
     tilingData_.set_colFoldFactor(colFoldFactor_);
     tilingData_.set_scaleAlg(scaleAlg_);
+    tilingData_.set_roundMode(roundMode_);
 }
 
 void RmsNormSDmqFullLoadTiling::SetTilingKey()
@@ -170,9 +232,9 @@ void RmsNormSDmqFullLoadTiling::SetTilingKey()
 void RmsNormSDmqFullLoadTiling::PrintTilingData()
 {
     printf("[TILING] batch=%lu headNum=%lu headDim=%lu quantRowLen=%lu nMxBlock=%lu "
-           "blockFactor=%u usedCoreNum=%u epsilon=%f avgFactor=%f dstType=%ld scaleAlg=%ld\n",
+           "blockFactor=%u usedCoreNum=%u epsilon=%f avgFactor=%f dstType=%ld scaleAlg=%ld roundMode=%ld\n",
            batchSize_, headNum_, headDim_, quantRowLen_, nMxBlock_,
-           blockFactor_, usedCoreNum_, epsilon_, avgFactor_, dstType_, scaleAlg_);
+           blockFactor_, usedCoreNum_, epsilon_, avgFactor_, dstType_, scaleAlg_, roundMode_);
 }
 
 }  // namespace optiling

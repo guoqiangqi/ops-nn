@@ -487,3 +487,37 @@ ESL_TOP: parallel threads joined
 +-----------------------------------------------------------------------------------------------------+
 | 0   Ascend910D1   MODEL ???C ERR       | 600948 16_bf16_e5m2_ocp OnBinProfiling       RUNNING  87s  |
 +-----------------------------------------------------------------------------------------------------+ 
+ESL_TOP: system destructed
+ICache parsing costs 0.00061798095703125
+Reading /mnt/workspace/w00947675/opstest/ttk/model_results/RmsNormSDmq_bf16_bf16_e5m2_ocp/binary/log_ca/core0.cubecore0.instr_log.dump
+Reading /mnt/workspace/w00947675/opstest/ttk/model_results/RmsNormSDmq_bf16_bf16_e5m2_ocp/binary/log_ca/core0.cubecore0.instr_popped_log.dump
+No instruction log is found, skipping.
+Instruction parsing costs 0.001628875732421875
+ICache parsing costs 0.0005645751953125
+Reading /mnt/workspace/w00947675/opstest/ttk/model_results/RmsNormSDmq_bf16_bf16_e5m2_ocp/binary/log_ca/core0.veccore0.instr_log.dump
+Reading /mnt/workspace/w00947675/opstest/ttk/model_results/RmsNormSDmq_bf16_bf16_e5m2_ocp/binary/log_ca/core0.veccore0.instr_popped_log.dump
+Instruction parsing costs 0.11340641975402832
+2026-04-09 07:27:29,899 [INFO] [600948 RmsNormSDmq_bf16_bf16_e5m2_ocp InvokeProcedurePlugin] [registry.py:53]: Going to invoke [npu_op_post_profiling] plugin [toml] ... 
+2026-04-09 07:27:29,900 [INFO] [600948 RmsNormSDmq_bf16_bf16_e5m2_ocp OnReturning] [profiling.py:212]: 
+########################
+Performance result:                Comparison result:                 Relative result:                  Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_REL: DYN_OFF                  DYN_MEM: UNKNOWN                 
+STC_PERF: STC_OFF                  STC_GOLD: STC_OFF                                                    STC_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_REL: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: (0, 0)                   BIN_GOLD: 100.0%,100%              BIN_REL: DYN_OFF                  BIN_MEM: OK,OK,OK                
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-04-09 07:27:29,900 [INFO] [600948 RmsNormSDmq_bf16_bf16_e5m2_ocp OnReturning] [profiling.py:250]: 
++--------------------------------------------------------------------------------------------------+
+| AIC_PMU  | TOTAL    | VECTOR   | CUBE     | SCALAR   | MTE1     | MTE2     | MTE3     | FIXPIPE  |
++--------------------------------------------------------------------------------------------------+
+| dynamic  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  |
++--------------------------------------------------------------------------------------------------+
+| static   | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  |
++--------------------------------------------------------------------------------------------------+
+| const    | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  |
++--------------------------------------------------------------------------------------------------+
+| binary   | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  |
++--------------------------------------------------------------------------------------------------+ 
+2026-04-09 07:27:29,902 [INFO] [600720 MP MT] [instance_base.py:127]: ttk MODE.ASCEND_ESLMODEL Profiling complete 

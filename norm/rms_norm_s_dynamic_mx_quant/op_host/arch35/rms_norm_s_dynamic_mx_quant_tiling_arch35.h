@@ -34,6 +34,7 @@ BEGIN_TILING_DATA_DEF(RmsNormSDmqFullLoadTilingData)
     TILING_DATA_FIELD_DEF(float, avgFactor);
     TILING_DATA_FIELD_DEF(uint64_t, colFoldFactor);
     TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
+    TILING_DATA_FIELD_DEF(int64_t, roundMode);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RmsNormSDynamicMxQuant, RmsNormSDmqFullLoadTilingData)
@@ -74,6 +75,7 @@ private:
     uint64_t colFoldFactor_{0};
     int64_t dstType_{0};
     int64_t scaleAlg_{0};
+    int64_t roundMode_{4};  // default MODE_RINT=4, matches reference dynamic_mx_quant
     uint32_t coreNum_{32};
 };
 

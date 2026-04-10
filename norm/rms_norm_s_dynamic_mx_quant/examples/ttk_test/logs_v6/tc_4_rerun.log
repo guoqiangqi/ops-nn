@@ -1,0 +1,47 @@
+2026-04-09 07:44:52,043 [INFO] [621645 MainProcess MainThread] [io.py:153]: -s optional is disabled. 
+2026-04-09 07:44:52,043 [INFO] [621645 MainProcess MainThread] [run_ttk.py:46]: 
+............................................................................................
+===WARNING===: TTK is an internal R&D tool that involves confidential information.
+               It is NOT for commercial use. Please DO NOT share it with Huawei external customers.
+               Any distributors SHALL BE responsible for information security caused by sharing.
+
+Welcome to use TTK v2.7.3
+
+FAQ: 
+............................................................................................ 
+2026-04-09 07:44:52,044 [INFO] [621645 MP MT] [run_ttk.py:52]: Command: bash run.sh /mnt/workspace/w00947675/ops-nn_410/norm/rms_norm_s_dynamic_mx_quant/examples/ttk_test/rms_norm_s_dynamic_mx_quant.csv -c=false -d=false -b=release -s=false --warmup=false --1982model --ti=4 
+2026-04-09 07:44:52,045 [INFO] [621645 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-04-09 07:44:52,045 [INFO] [621645 MP MT] [instance_base.py:101]: Mode: ASCEND_ESLMODEL 
+2026-04-09 07:44:52,050 [INFO] [621645 MP MT] [instance_refactor.py:233]: Simulator lib path: /mnt/workspace/w00947675/Ascend/cann-9.0.0/aarch64-linux/simulator/Ascend950PR_9599/camodel 
+2026-04-09 07:44:52,050 [INFO] [621645 MP MT] [instance_base.py:106]: Device Count: 1 
+2026-04-09 07:44:54,834 [INFO] [621645 MP MT] [instance_base.py:108]: Device Platform: Ascend910D1 
+2026-04-09 07:44:54,835 [INFO] [621645 MP MT] [instance_base.py:237]: Preparing testcases ... 
+2026-04-09 07:44:54,835 [INFO] [621645 MP MT] [instance_base.py:239]: Reading testcase file /mnt/workspace/w00947675/ops-nn_410/norm/rms_norm_s_dynamic_mx_quant/examples/ttk_test/rms_norm_s_dynamic_mx_quant.csv ... 
+2026-04-09 07:44:54,835 [INFO] [621645 MP MT] [instance_base.py:255]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-04-09 07:44:54,835 [INFO] [621645 MP MT] [instance_base.py:418]: Reading normal csv testcases... 
+2026-04-09 07:44:54,870 [INFO] [621645 MP MT] [instance_base.py:243]: Checking testcase name... 
+2026-04-09 07:44:54,870 [INFO] [621645 MP MT] [instance_base.py:246]: Case number: 1 
+2026-04-09 07:44:54,871 [INFO] [621645 MP MT] [common_download.py:36]: Downloading libregistry_accessor_aarch64.so ... 
+2026-04-09 07:45:02,323 [WARNING] [621645 MP MT] [object.py:135]: Download libregistry_accessor.so from TTK server failed. 
+2026-04-09 07:45:02,324 [INFO] [621645 MP MT] [object.py:192]: Launching knowledge base Server process 
+2026-04-09 07:45:02,397 [INFO] [621645 MP MT] [object.py:197]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-04-09 07:45:03,398 [INFO] [621645 MP MT] [object.py:197]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-04-09 07:45:04,398 [INFO] [621645 MP MT] [object.py:197]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-04-09 07:45:05,399 [INFO] [621645 MP MT] [object.py:203]: Knowledge base Server Pid: 621736 
+2026-04-09 07:45:05,399 [INFO] [621645 MP MT] [instance_base.py:272]: Initialize output csv file... 
+2026-04-09 07:45:05,400 [INFO] [621645 MP MT] [instance_base.py:280]: Output csv file is not specified. It will be set as /mnt/workspace/w00947675/ops-nn_410/norm/rms_norm_s_dynamic_mx_quant/examples/ttk_test/rms_norm_s_dynamic_mx_quant_result.csv 
+2026-04-09 07:45:05,775 [INFO] [621645 MP MT] [instance_base.py:146]: Process per device: 1 
+2026-04-09 07:45:05,775 [INFO] [621645 MP MT] [instance_base.py:152]: Preparing Task Executors... 
+2026-04-09 07:45:06,122 [INFO] [621645 MP MT] [process_group.py:65]: Sending COMPILE task Bin of testcase RmsNormSDmq_fp16_fp32_e4m3_ocp to process pid 621760 
+2026-04-09 07:45:06,126 [INFO] [621645 MP MT] [instance_base.py:217]: 
++----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 14s Rev: 74854d5                   |
++----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 621760 D0P0             UNKNOWN              IDLE     0s  |
++----------------------------------------------------------------------------------------------------+ 
+2026-04-09 07:45:06,255 [INFO] [621736 KnowledgeBaseServer MainThread] [knowledge_base.py:31]: KnowledgeBaseInterface init success. 
+2026-04-09 07:45:08,940 [INFO] [621760 RmsNormSDmq_fp16_fp32_e4m3_ocp OnBinCompilation] [binary_kernel_match.py:478]: simplified_key is RmsNormSDynamicMxQuant/d=0,p=0/1,2/0,2/36,2/37,2 Explain:RmsNormSDynamicMxQuant/determination=0,impl_mode=/float16,ND/float32,ND/float8_e4m3fn,ND/float8_e8m0,ND 
+[INFO] RUNTIME(621760,python3):2026-04-09-07:45:09.005.091 [task_fail_callback_data_manager.cc:88] 621760 TaskFailCallBackManager: Constructor.
+2026-04-09 07:45:10,182 [INFO] [621645 MP MT] [process_group.py:65]: Sending PROFILE task  of testcase RmsNormSDmq_fp16_fp32_e4m3_ocp to process pid 621760 
+2026-04-09 07:45:10,199 [WARNING] [621760 RmsNormSDmq_fp16_fp32_e4m3_ocp OnGenInput] [registry.py:69]: golden function of attention_update has already been registered! 
+2026-04-09 07:45:10,201 [WARNING] [621760 RmsNormSDmq_fp16_fp32_e4m3_ocp OnGenInput] [registry.py:69]: golden function of conv2d has already been registered! 

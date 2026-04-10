@@ -33,6 +33,7 @@ constexpr uint32_t VL_FP32 = Ops::Base::GetVRegSize() / sizeof(float);
 constexpr uint32_t MX_BLOCK_SIZE = 32;
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t OUT_ALL = 256;
+constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 
 // CastTraits for b16<->fp32 conversion
 static constexpr CastTrait castTraitB162B32 = {
@@ -141,6 +142,7 @@ private:
     float avgFactor;
     uint64_t colFoldFactor;
     int64_t scaleAlg;  // 0=OCP, 1=CuBLAS
+    int64_t roundMode; // 0=round, 1=floor, 4=rint (from tiling, reserved for future use)
 
     // Derived
     uint32_t rowWork;
@@ -176,6 +178,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
     avgFactor = tiling->avgFactor;
     colFoldFactor = tiling->colFoldFactor;
     scaleAlg = tiling->scaleAlg;
+    roundMode = tiling->roundMode;
     hasSmoothScale = (smooth_scale != nullptr) ? 1 : 0;
 
     vlForHalfNumber = Ops::Base::GetVRegSize() / sizeof(DX);
@@ -209,9 +212,10 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
     mxScaleGm.SetGlobalBuffer((__gm__ uint8_t*)mxscale + scaleOffset, rowWork * nMxBlock);
 
     // Buffer sizes
-    quantRowFp32Aligned = (quantRowLen + 7) / 8 * 8;
+    quantRowFp32Aligned = nMxBlock * MX_BLOCK_SIZE;  // align to MX_BLOCK_SIZE for quant phase
 
     uint64_t xBufElems = (headDim == headDimAligned) ? quantRowLen : (headNum * headDimAligned);
+    if (xBufElems < quantRowFp32Aligned) xBufElems = quantRowFp32Aligned;  // must hold nMxBlock*32 for quant pad
     uint64_t xBufSize = xBufElems * sizeof(DX);
     xBufSize = (xBufSize + BLOCK_SIZE_BYTES - 1) / BLOCK_SIZE_BYTES * BLOCK_SIZE_BYTES;
 
@@ -226,10 +230,10 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
     uint64_t gammaBufSize = headDimAligned * sizeof(DG);
     gammaBufSize = (gammaBufSize + BLOCK_SIZE_BYTES - 1) / BLOCK_SIZE_BYTES * BLOCK_SIZE_BYTES;
 
-    uint64_t yBufSize = yBytesPerRow;
+    uint64_t yBufSize = (quantRowFp32Aligned > yBytesPerRow) ? quantRowFp32Aligned : yBytesPerRow;
     yBufSize = (yBufSize + BLOCK_SIZE_BYTES - 1) / BLOCK_SIZE_BYTES * BLOCK_SIZE_BYTES;
 
-    uint64_t scaleBufSize = nMxBlock;
+    uint64_t scaleBufSize = nMxBlock * sizeof(uint16_t);
     scaleBufSize = (scaleBufSize + BLOCK_SIZE_BYTES - 1) / BLOCK_SIZE_BYTES * BLOCK_SIZE_BYTES;
 
     uint64_t workBufSize = ONCE_VEC_SIZE * UNROLL_2 * sizeof(float);
@@ -319,10 +323,9 @@ template <typename DX, typename DG, typename DY>
 __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::CopyOutMxScale(uint64_t batchOffset)
 {
     LocalTensor<uint8_t> scaleLocal = outQueueScale.DeQue<uint8_t>();
-    uint32_t alignedBytes = static_cast<uint32_t>((nMxBlock + BLOCK_SIZE_BYTES - 1) /
-                                                    BLOCK_SIZE_BYTES * BLOCK_SIZE_BYTES);
-    DataCopyExtParams extParams{1, alignedBytes, 0, 0, 0};
-    DataCopyPad(mxScaleGm[batchOffset], scaleLocal, extParams);
+    uint32_t scaleBytes = static_cast<uint32_t>(nMxBlock);
+    DataCopyExtParams extParams{1, scaleBytes, 0, 0, 0};
+    DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm[batchOffset], scaleLocal, extParams);
     outQueueScale.FreeTensor(scaleLocal);
 }
 
@@ -370,14 +373,17 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
             __local_mem__ float* fp32A1 = xFp32Addr;
             __local_mem__ float* fp32A2 = xFp32Addr + halfDim;
 
-            // VEC_SCOPE A: Load x, cast to fp32, compute x^2 * avgFactor
+            // VEC_SCOPE AB: Load x, cast to fp32, compute x^2, reduce, rstd
             __VEC_SCOPE__
             {
                 RegTensor<DX> xB16Reg1, xB16Reg2;
                 RegTensor<float> xFp32Reg1, xFp32Reg2;
                 RegTensor<float> sqReg1, sqReg2;
+                RegTensor<float> rstdReg, oneReg, sqrtReg, sumReg;
                 MaskReg maskReg;
+                MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
+                // Step A: cast b16→fp32, save xFp32, compute x^2 (no avgFactor yet)
                 uint32_t sreg = halfDim;
                 for (uint16_t i = 0; i < repeatTimesHalf; i++) {
                     maskReg = UpdateMask<float>(sreg);
@@ -389,22 +395,12 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                     DataCopy(fp32A2 + i * VL_FP32, xFp32Reg2, maskReg);
                     Mul(sqReg1, xFp32Reg1, xFp32Reg1, maskReg);
                     Mul(sqReg2, xFp32Reg2, xFp32Reg2, maskReg);
-                    Muls(sqReg1, sqReg1, avgFactor, maskReg);
-                    Muls(sqReg2, sqReg2, avgFactor, maskReg);
                     DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
                     DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, sqReg2, maskReg);
                 }
-            }
 
-            // VEC_SCOPE B: Binary-Add fold + ReduceSum + rstd → workAddr
-            __VEC_SCOPE__
-            {
-                RegTensor<float> sqReg1, sqReg2;
-                RegTensor<float> rstdReg, oneReg, sqrtReg, sumReg;
-                MaskReg maskReg;
-                MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-                uint32_t sreg = halfDim;
+                // Step B: fold two halves
+                sreg = halfDim;
                 for (uint16_t i = 0; i < repeatTimesHalf; i++) {
                     maskReg = UpdateMask<float>(sreg);
                     DataCopy(sqReg1, normedAddr + normedSubRowOffset + i * VL_FP32);
@@ -413,6 +409,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                     DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
                 }
 
+                // Binary fold until fits in one VL
                 uint32_t foldLen = halfDim;
                 while (foldLen > VL_FP32) {
                     uint32_t newLen = foldLen / 2;
@@ -428,6 +425,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                     foldLen = newLen;
                 }
 
+                // Final ReduceSum → multiply avgFactor → rstd
                 {
                     uint32_t finalSreg = foldLen;
                     maskReg = UpdateMask<float>(finalSreg);
@@ -435,6 +433,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                     ReduceSum(sumReg, sqReg1, maskReg);
                 }
 
+                Muls(sumReg, sumReg, avgFactor, pregOne);
                 Adds(sumReg, sumReg, epsilon, pregOne);
                 Sqrt(sqrtReg, sumReg, pregOne);
                 Duplicate(oneReg, 1.0f, pregOne);
@@ -507,7 +506,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                 }
             }
 
-            // VEC_SCOPE C3: Truncate fp32 → DX precision (Cast roundtrip)
+            // VEC_SCOPE C3: Truncate fp32 → DX precision (Cast roundtrip for fp8 quant alignment)
             __VEC_SCOPE__
             {
                 RegTensor<float> normReg1, normReg2;
@@ -527,6 +526,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                     DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, normReg2, maskReg);
                 }
             }
+
         } else {
             // DX == float path
             __local_mem__ float* fp32A1 = xFp32Addr;
@@ -535,13 +535,16 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
             __local_mem__ float* srcA1F = (__local_mem__ float*)xAddr + xSubRowOffset;
             __local_mem__ float* srcA2F = (__local_mem__ float*)xAddr + xSubRowOffset + halfDim;
 
-            // VEC_SCOPE A: Load x, compute x^2 * avgFactor
+            // VEC_SCOPE AB: Load x, compute x^2, reduce, rstd
             __VEC_SCOPE__
             {
                 RegTensor<float> xReg1, xReg2;
                 RegTensor<float> sqReg1, sqReg2;
+                RegTensor<float> rstdReg, oneReg, sqrtReg, sumReg;
                 MaskReg maskReg;
+                MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
+                // Step A: save xFp32, compute x^2 (no avgFactor yet)
                 uint32_t sreg = halfDim;
                 for (uint16_t i = 0; i < repeatTimesHalf; i++) {
                     maskReg = UpdateMask<float>(sreg);
@@ -551,22 +554,12 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                     DataCopy(fp32A2 + i * VL_FP32, xReg2, maskReg);
                     Mul(sqReg1, xReg1, xReg1, maskReg);
                     Mul(sqReg2, xReg2, xReg2, maskReg);
-                    Muls(sqReg1, sqReg1, avgFactor, maskReg);
-                    Muls(sqReg2, sqReg2, avgFactor, maskReg);
                     DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
                     DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, sqReg2, maskReg);
                 }
-            }
 
-            // VEC_SCOPE B: Binary-Add fold + ReduceSum + rstd → workAddr
-            __VEC_SCOPE__
-            {
-                RegTensor<float> sqReg1, sqReg2;
-                RegTensor<float> rstdReg, oneReg, sqrtReg, sumReg;
-                MaskReg maskReg;
-                MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-                uint32_t sreg = halfDim;
+                // Step B: fold two halves
+                sreg = halfDim;
                 for (uint16_t i = 0; i < repeatTimesHalf; i++) {
                     maskReg = UpdateMask<float>(sreg);
                     DataCopy(sqReg1, normedAddr + normedSubRowOffset + i * VL_FP32);
@@ -575,6 +568,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                     DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
                 }
 
+                // Binary fold until fits in one VL
                 uint32_t foldLen = halfDim;
                 while (foldLen > VL_FP32) {
                     uint32_t newLen = foldLen / 2;
@@ -590,6 +584,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                     foldLen = newLen;
                 }
 
+                // Final ReduceSum → multiply avgFactor → rstd
                 {
                     uint32_t finalSreg = foldLen;
                     maskReg = UpdateMask<float>(finalSreg);
@@ -597,6 +592,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
                     ReduceSum(sumReg, sqReg1, maskReg);
                 }
 
+                Muls(sumReg, sumReg, avgFactor, pregOne);
                 Adds(sumReg, sumReg, epsilon, pregOne);
                 Sqrt(sqrtReg, sumReg, pregOne);
                 Duplicate(oneReg, 1.0f, pregOne);
