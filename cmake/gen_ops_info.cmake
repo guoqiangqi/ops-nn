@@ -566,7 +566,17 @@ function(gen_ops_info_and_python)
     )
   endif()
 
-  set(ascendc_impl_gen_depends ascendc_kernel_src_copy common_copy)
+  string(JOIN "/" simplified_key_str ${simplified_key_list})
+  string(JOIN "/" impl_mode_str ${impl_mode_list})
+  string(JOIN "/" auto_sync_str ${auto_sync_list})
+  string(JOIN "/" options_str ${option_list})
+
+  add_custom_target(gen_kernel_options
+    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/gen_ops_compile_ini.py ${CMAKE_BINARY_DIR}/tbe/config
+            ${simplified_key_str} ${impl_mode_str} ${auto_sync_str} ${options_str}
+  )
+
+  set(ascendc_impl_gen_depends ascendc_kernel_src_copy common_copy gen_kernel_options)
   foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json, operator infos
     if(ENABLE_CUSTOM)
