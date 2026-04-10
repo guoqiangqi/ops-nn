@@ -587,10 +587,11 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 {
     if (!self->ctx.needComputeFlag_) {
         // 其他方向要跳过计算，K可以不判断了
-        if (self->ctx.curDkIdx_ == 0) {
+        if (self->ctx.curDkIdx_ == 0 && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             self->ctx.needBiasOnlyCompute_ = true;
             self->ctx.needComputeFlag_ = true;
         }
+        return;
     }
 
     bool isKNeedCompute = false;
