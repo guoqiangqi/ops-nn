@@ -90,7 +90,7 @@
         {
           "name": "index",
           "index": 0,
-          "dtype": "int64",
+          "dtype": "int32",
           "format": "ND",
           "paramType": "required",
           "shape": [
