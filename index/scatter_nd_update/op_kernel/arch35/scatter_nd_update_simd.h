@@ -132,22 +132,31 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::ProcessSplitAfter()
 template <typename T, typename U>
 __aicore__ inline void ScatterNdUpdateSimd<T, U>::CopyIndiceInSplitIndices(int64_t rowIdx, int64_t rowLen)
 {
+    printf("ScatterNdUpdateSimd: CopyIndiceInSplitIndices started, rowIdx=%d, rowLen=%d\n", rowIdx, rowLen);
     LocalTensor<U> indicesLocal = this->indicesBuf_.template Get<U>();
     LocalTensor<U> outOfstLocal = this->outOfstBuf_.template Get<U>();
     LocalTensor<float> dstLocal = this->maxScoreBuf_.template Get<float>();
 
     int64_t rankSize = tilingData_.indexRankSize;
     int64_t indicesOfset = GetBlockIdx() * tilingData_.eachCoreIndexCount + rowIdx * tilingData_.indicesFactor;
+    printf("ScatterNdUpdateSimd: CopyIndiceInSplitIndices parameters - rankSize=%d, indicesOfset=%d, eachCoreIndexCount=%d, indicesFactor=%d\n", 
+           rankSize, indicesOfset, tilingData_.eachCoreIndexCount, tilingData_.indicesFactor);
     this->template CopyIn<U>(indicesLocal, indicesGm_[indicesOfset * rankSize], rowLen * rankSize);
+    printf("ScatterNdUpdateSimd: CopyIn completed\n");
     event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
     WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+    printf("ScatterNdUpdateSimd: Event MTE2_V completed\n");
     this->ComputeOutOfset(indicesLocal, outOfstLocal, rowLen, rankSize);
+    printf("ScatterNdUpdateSimd: ComputeOutOfset completed\n");
     if constexpr (IsSameType<U, int32_t>::value) {
         IndexStatisticInt32(outOfstLocal, dstLocal, this->maxScore_, rowLen, tilingData_.afterAxis);
+        printf("ScatterNdUpdateSimd: IndexStatisticInt32 completed, maxScore=%f\n", this->maxScore_);
     } else {
         IndexStatisticInt64(outOfstLocal, dstLocal, this->maxScore_, rowLen, tilingData_.afterAxis);
+        printf("ScatterNdUpdateSimd: IndexStatisticInt64 completed, maxScore=%f\n", this->maxScore_);
     }
+    printf("ScatterNdUpdateSimd: CopyIndiceInSplitIndices completed\n");
 }
 
 template <typename T, typename U>

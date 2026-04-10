@@ -32,6 +32,7 @@ public:
     uint64_t outputStorageShapeSize;
     /* for determinstic */
     int64_t varInAxis;
+    int64_t varStorageInAxis;
     int64_t indexRankSize;
     int64_t afterAxis;
 

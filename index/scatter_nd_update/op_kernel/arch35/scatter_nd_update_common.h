@@ -130,6 +130,11 @@ public:
         const LocalTensor<U> indicesLocal, const LocalTensor<U> outOfstLocal, int32_t indicesLen, int32_t rankSize)
     {
         LocalTensor<U> strideLocal = strideBuf_.Get<U>();
+        // 第0核打印stridelist前四个值
+        if (GetBlockIdx() == 0) {
+            printf("ScatterNdUpdateBase: ComputeOutOfset - strideList[0]=%d, strideList[1]=%d, strideList[2]=%d, strideList[3]=%d\n", 
+                   strideLocal(0), strideLocal(1), strideLocal(2), strideLocal(3));
+        }
 
         __local_mem__ U* indicesLocalPtr = ((__local_mem__ U*)indicesLocal.GetPhyAddr());
         __local_mem__ U* outOfstLocalPtr = ((__local_mem__ U*)outOfstLocal.GetPhyAddr());
@@ -139,6 +144,7 @@ public:
         uint32_t indicesLenTimes = Ops::Base::CeilDiv(dataLen, vfLen);
         uint16_t loopCnt = static_cast<uint16_t>(indicesLenTimes);
         uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
+        printf("ScatterNdUpdateBase: ComputeOutOfset - dataLen=%d, vfLen=%d, indicesLenTimes=%d, loopCnt=%d, rankSizeLoops=%d\n", dataLen, vfLen, indicesLenTimes, loopCnt, rankSizeLoops);
 
         __VEC_SCOPE__
         {
@@ -220,12 +226,15 @@ public:
 
     __aicore__ void SortAndComputeUniqueIdx(LocalTensor<U> outOfstLocal, int64_t rowLen)
     {
+        printf("ScatterNdUpdateBase: SortAndComputeUniqueIdx started, rowLen=%d\n", rowLen);
         LocalTensor<U> sortIndicesLocal = sortIndicesQue_.Get<U>();
         LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.AllocTensor<int32_t>();
         LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.AllocTensor<uint32_t>();
         LocalTensor<U> shiftSortLocal = sortIndicesLocal[shiftOffset_];
+        printf("ScatterNdUpdateBase: SortAndComputeUniqueIdx - shiftOffset=%d\n", shiftOffset_);
         AscendC::Sort<U, true, sortConfig>(
             shiftSortLocal, updatesOriginIdexLocal, outOfstLocal, static_cast<uint32_t>(rowLen));
+        printf("ScatterNdUpdateBase: Sort completed\n");
         Duplicate(sortIndicesLocal, (U)-1, shiftOffset_);
         shiftSortLocal(rowLen) = -1;
 
@@ -233,9 +242,11 @@ public:
         SetFlag<HardEvent::S_V>(eventIdSToV);
         WaitFlag<HardEvent::S_V>(eventIdSToV);
         uniqueIdNum_ = ComputeUniqueIdNum(sortIndicesLocal, uniqueIdCountLocal, rowLen);
+        printf("ScatterNdUpdateBase: ComputeUniqueIdNum completed, uniqueIdNum=%d\n", uniqueIdNum_);
 
         uniqueIdCountQue_.EnQue(uniqueIdCountLocal);
         updatesOriginIdexQue_.EnQue(updatesOriginIdexLocal);
+        printf("ScatterNdUpdateBase: SortAndComputeUniqueIdx completed\n");
     }
 
     __aicore__ inline void CopyIndiceInSplitAfter(int64_t rowIdx, int64_t rowLen)
