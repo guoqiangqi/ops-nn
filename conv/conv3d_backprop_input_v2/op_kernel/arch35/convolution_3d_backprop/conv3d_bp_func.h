@@ -585,12 +585,7 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
 template <class Intf>
 static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 {
-    if (!self->ctx.needComputeFlag_) {
-        // 其他方向要跳过计算，K可以不判断了
-        if (self->ctx.curDkIdx_ == 0 && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            self->ctx.needBiasOnlyCompute_ = true;
-            self->ctx.needComputeFlag_ = true;
-        }
+    if (!self->ctx.needComputeFlag_ && Intf::Config::eType::format == Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         return;
     }
 
@@ -697,7 +692,6 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf *self)
     self->ctx.baseUseN_ =
         (self->ctx.curNL0Idx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
     self->ctx.needComputeFlag_ = true;
-    UpdateCurHoSize<Intf>(self);
     UpdateKComputeStatus<Intf>(self);
     UpdateFullLoadL1Status<Intf>(self);
 }
