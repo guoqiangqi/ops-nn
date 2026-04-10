@@ -32,7 +32,7 @@
   W_{in} = (W_{out} - 1) * {stride[2]} + kernel\_size[2] - 2 * padding[2]
   $$
 
-  若ceilMode为true，且满足
+  若ceil_mode为true，且满足
 
   $$
   (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
@@ -61,10 +61,10 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(
 
 ```Cpp
 aclnnStatus aclnnAvgPool3dBackward(
-  void               *workspace,
-  uint64_t           workspaceSize,
-  aclOpExecutor      *executor,
-  const aclrtStream  stream)
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
 ```
 
 ## aclnnAvgPool3dBackwardGetWorkspaceSize
@@ -301,7 +301,6 @@ aclnnStatus aclnnAvgPool3dBackward(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
-#include <cstdio>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

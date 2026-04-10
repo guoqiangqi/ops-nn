@@ -100,7 +100,10 @@
     </tr>
   </tbody></table>
 
+<<<<<<< HEAD
  - Kirin X90/Kirin 9030 处理器系列产品: 不支持BFLOAT16。
+=======
+>>>>>>> 6a267341f (fix compile bug)
 
 ## 约束说明
 

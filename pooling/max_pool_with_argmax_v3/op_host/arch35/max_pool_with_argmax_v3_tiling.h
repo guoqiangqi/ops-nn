@@ -29,8 +29,9 @@
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "op_common/op_host/util/platform_util.h"
 
-namespace optiling {
 using namespace std;
+
+namespace optiling {
 const int HW_DIMS = 2;
 const int HW_PAD_DIMS = 5;
 const int MAX_CORE_NUM = 64;
