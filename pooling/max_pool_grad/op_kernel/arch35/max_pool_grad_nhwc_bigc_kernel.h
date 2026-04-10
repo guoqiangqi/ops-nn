@@ -328,8 +328,9 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyIn()
         static_cast<uint16_t>(wArgmaxActual_),
         static_cast<uint32_t>(cAct * sizeof(T1)),
         static_cast<uint32_t>((cOutput_ - cAct) * sizeof(T1)),
-        static_cast<uint32_t>((cAl - cAct) * sizeof(T1)), 0};
+        0, 0};
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], cp1, paramsT1);
+    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
     // === Copy input (orig_x): only current C chunk per spatial position ===
     // LoopMode: loop1=N batches, loop2=H rows; DataCopyPad: W positions * C chunk
@@ -358,13 +359,13 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyIn()
             static_cast<uint16_t>(wInputActualNoPad_),
             static_cast<uint32_t>(cAct * sizeof(T1)),
             static_cast<uint32_t>((cOutput_ - cAct) * sizeof(T1)),
-            static_cast<uint32_t>((cAl - cAct) * sizeof(T1)), 0};
+            0, 0};
     } else {
         cp2 = {
             static_cast<uint16_t>(wInputActualPad_),
             static_cast<uint32_t>(cAct * sizeof(T1)),
             static_cast<uint32_t>((cOutput_ - cAct) * sizeof(T1)),
-            static_cast<uint32_t>((cAl - cAct) * sizeof(T1)), 0};
+            0, 0};
     }
     DataCopyPad(xLocal, xGm_[xGmOffset], cp2, paramsT2);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
@@ -399,7 +400,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyOut()
     DataCopyExtParams cp = {
         static_cast<uint16_t>(wOutputActual_),
         static_cast<uint32_t>(cAct * sizeof(T1)),
-        static_cast<uint32_t>((cAl - cAct) * sizeof(T1)),
+        0,
         static_cast<uint32_t>((cOutput_ - cAct) * sizeof(T1)), 0};
     DataCopyPad(yGm_[outputGmOffset], yLocal, cp);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
