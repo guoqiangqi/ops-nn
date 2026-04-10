@@ -82,6 +82,7 @@
     {"name":"SmoothL1LossV2", "compute_units": ["ascend950"], "auto_sync" : false,"impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"SmoothL1LossGradV2", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"DynamicRNNV2", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false, "compile_options": {"ascend950": ["-DENABLE_CV_COMM_VIA_SSBUF=true"]}},
+    {"name":"Softplus", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]}, "impl_mode" : ""},
     {"name":"MseLoss", "compute_units": ["ascend950"], "auto_sync" : false,"impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ReflectionPad3dGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"GridSample", "compute_units": ["ascend310p", "ascend310b", "ascend910b", "ascend910_93"], "auto_sync" : true, "compile_options": {"ascend310p":["-mllvm -cce-aicore-jump-expand=true"]}},
