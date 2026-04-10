@@ -32,7 +32,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "util/const_util.h"
-#include "../op_kernel/arch35/unsorted_segment_struct.h"
+#include "index/unsorted_segment_common/op_kernel/arch35/unsorted_segment_struct.h"
 
 namespace optiling {
 
