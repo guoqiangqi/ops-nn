@@ -99,6 +99,7 @@ int main()
     aclTensor* out = nullptr;
     aclTensor* quantScale = nullptr;
     double clipRatio = 1.0;
+    double dstTypeMax = 0.0;
     std::vector<aclFloat16> xHostData(16 * 16 * 16, aclFloatToFloat16(1));
     std::vector<aclFloat16> kroneckerP1HostData(16 * 16, aclFloatToFloat16(1));
     std::vector<aclFloat16> kroneckerP2HostData(16 * 16, aclFloatToFloat16(1));
@@ -129,7 +130,7 @@ int main()
     aclOpExecutor* executor;
     // 调用aclnnFlatQuant第一段接口
     ret = aclnnFlatQuantGetWorkspaceSize(
-        x, kroneckerP1, kroneckerP2, clipRatio, out, quantScale, &workspaceSize, &executor);
+        x, kroneckerP1, kroneckerP2, clipRatio, dstTypeMax, out, quantScale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFlatQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;

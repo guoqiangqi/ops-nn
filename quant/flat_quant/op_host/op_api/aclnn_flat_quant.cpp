@@ -41,6 +41,8 @@ static constexpr int32_t MAX_K_SIZE = 262144;
 static constexpr int32_t MAX_MN_SIZE = 256;
 static constexpr double ZERO = 0.0;
 static constexpr double ONE = 1.0;
+static constexpr double SIX = 6.0;
+static constexpr double TWELVE = 12.0;
 
 static const std::initializer_list<op::DataType> EMPTY_LIST = {};
 
@@ -286,6 +288,14 @@ static bool CheckRatioValid(double clipRatio) {
     return true;
 }
 
+static bool CheckMaxValid(double dstTypeMax) {
+    OP_CHECK(
+        dstTypeMax == ZERO || (dstTypeMax >= SIX && dstTypeMax <= TWELVE),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0 or in range [6, 12], dstTypeMax [%f].", dstTypeMax),
+        return false);
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor *x, const aclTensor *kroneckerP1, const aclTensor *kroneckerP2,
     const aclTensor *out, const aclTensor *quantScale)
 {
@@ -297,9 +307,9 @@ static aclnnStatus CheckParams(const aclTensor *x, const aclTensor *kroneckerP1,
 }
 }; // namespace
 
-aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *kroneckerP1,
-    const aclTensor *kroneckerP2, double clipRatio, aclTensor *out, aclTensor *quantScale, uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+aclnnStatus aclnnFlatQuantGetWorkspaceSize(
+    const aclTensor* x, const aclTensor* kroneckerP1, const aclTensor* kroneckerP2, double clipRatio,
+    double dstTypeMax, aclTensor* out, aclTensor* quantScale, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnFlatQuant, DFX_IN(x, kroneckerP1, kroneckerP2), DFX_OUT(out, quantScale));
     // 固定写法，创建OpExecutor
@@ -310,6 +320,7 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *
     auto ret = CheckParams(x, kroneckerP1, kroneckerP2, out, quantScale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     CHECK_RET(CheckRatioValid(clipRatio), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckMaxValid(dstTypeMax), ACLNN_ERR_PARAM_INVALID);
 
     // x如果非连续，需要转连续
     auto selfContiguous = l0op::Contiguous(x, uniqueExecutor.get());
@@ -323,8 +334,8 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *
 
     auto outputDtype = out->GetDataType();
     std::tuple<aclTensor*, aclTensor*> result = l0op::FlatQuant(
-        selfContiguous, p1Contiguous, p2Contiguous, static_cast<float>(clipRatio), outputDtype, out, quantScale,
-        uniqueExecutor.get());
+        selfContiguous, p1Contiguous, p2Contiguous, static_cast<float>(clipRatio), outputDtype, dstTypeMax, out,
+        quantScale, uniqueExecutor.get());
 
     const aclTensor *resultTensor = std::get<0>(result);
     const aclTensor *quantScaleTensor = std::get<1>(result);
