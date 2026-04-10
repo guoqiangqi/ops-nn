@@ -127,7 +127,6 @@ ge::graphStatus AddRmsNormDynamicMxQuantSplitRTiling::DoOpTiling()
 void AddRmsNormDynamicMxQuantSplitRTiling::SetTilingData()
 {
     // AddRmsNorm fields
-    tilingData.numRow = numRow_;
     tilingData.numCol = numCol_;
     tilingData.numColAlign = numColAlign_;
     tilingData.blockFactor = blockFactor_;
@@ -135,7 +134,7 @@ void AddRmsNormDynamicMxQuantSplitRTiling::SetTilingData()
     // SplitR specific fields
     tilingData.baseN = baseN_;
     tilingData.baseM = baseM_;
-    tilingData.baseNBlockSize_ = baseNBlockSize_;
+    tilingData.baseNBlockSize = baseNBlockSize_;
     tilingData.nUbLoops = nUbLoops_;
     tilingData.binAddQuotient = binAddQuotient_;
     tilingData.powerSplit = powerSplit_;
@@ -159,19 +158,18 @@ void AddRmsNormDynamicMxQuantSplitRTiling::PrintTilingData()
 {
     OP_LOGI(
         context_->GetNodeName(),
-        "TilingData numRow: %lu, numCol: %lu, numColAlign: %lu, "
+        "TilingData numCol: %lu, numColAlign: %lu, "
         "blockFactor: %lu, mLastCore: %lu, baseN: %lu, baseM: %lu, "
         "nUbLoops: %lu, binAddQuotient: %lu, powerSplit: %lu, "
         "mainFoldCount: %lu, foldTail: %lu, epsilon: %f, avgFactor: %f.",
-        tilingData.numRow, tilingData.numCol, tilingData.numColAlign, tilingData.blockFactor, tilingData.mLastCore,
+        tilingData.numCol, tilingData.numColAlign, tilingData.blockFactor, tilingData.mLastCore,
         tilingData.baseN, tilingData.baseM, tilingData.nUbLoops, tilingData.binAddQuotient, tilingData.powerSplit,
         tilingData.mainFoldCount, tilingData.foldTail, tilingData.epsilon, tilingData.avgFactor);
     OP_LOGI(
         context_->GetNodeName(),
         "TilingData roundMode: %lu, mxBlockSize: %lu, scaleAlg: %ld, "
-        "blockNumInColAxis: %lu, mxScaleSize: %lu, "
-        "betaFlag: %u, rstdFlag: %u.",
-        tilingData.roundMode, tilingData.mxBlockSize, tilingData.scaleAlg, tilingData.blockNumInColAxis,
+        "mxScaleSize: %lu, betaFlag: %u, rstdFlag: %u.",
+        tilingData.roundMode, tilingData.mxBlockSize, tilingData.scaleAlg,
         tilingData.mxScaleSize, tilingData.betaFlag, tilingData.rstdFlag);
 }
 

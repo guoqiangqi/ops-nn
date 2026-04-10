@@ -923,16 +923,14 @@ private:
                 AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, fp8NanRegTensor, cmpResult);
                 AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
                 AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(expOut, extractExp);
-                AscendC::MicroAPI::StoreAlign<
-                    uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                    AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr + i * ThirtyTwo, expOut, maskHalf);
+                AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
+                    mxScaleLocalAddr + i * ThirtyTwo, expOut, maskHalf);
                 AscendC::MicroAPI::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
                 AscendC::MicroAPI::Sub(halfScale, scaleBias, extractExp, preMaskScale);
                 AscendC::MicroAPI::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
                 AscendC::MicroAPI::Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
                 AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(recExpOut, halfScale);
-                AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    halfScaleLocalAddr + i * vfLen32, recExpOut, maskHalf);
+                AscendC::MicroAPI::StoreAlign<uint16_t>(halfScaleLocalAddr + i * vfLen32, recExpOut, maskHalf);
             }
         }
     }
