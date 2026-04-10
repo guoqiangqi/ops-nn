@@ -85,16 +85,16 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         <th>描述</th>
         <th>使用说明</th>
         <th>数据类型</th>
-        <th><a href="../../../docs/zh/context/数据格式.md" target="_blank">数据格式</a></th>
+        <th>数据格式</th>
         <th style="white-space: nowrap">维度(shape)</th>
-        <th><a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a></th>
+        <th>非连续的Tensor</th>
       </tr>
     </thread>
     <tbody>
       <tr>
         <td>x</td>
         <td>输入</td>
-        <td>矩阵乘的左输入矩阵，公式中的输入<code>x</code>，device侧的aclTensor。</td>
+        <td>矩阵乘的左输入矩阵，公式中的输入<code>x</code>。</td>
         <td>不支持转置。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>weight</td>
         <td>输入</td>
-        <td>矩阵乘的右输入矩阵，公式中的输入<code>weight</code>，device侧的aclTensor。</td>
+        <td>矩阵乘的右输入矩阵，公式中的输入<code>weight</code>。</td>
         <td>支持转置、非转置。</td>
         <td>INT4、FLOAT4_E2M1、INT32、FLOAT、INT8</td>
         <td>FRACTAL_NZ</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>antiquantOffsetOptional</td>
         <td>可选输入</td>
-        <td>实现输入反量化计算的offset参数，公式中的<code>antiquantOffset</code>，device侧的aclTensor。</td>
+        <td>实现输入反量化计算的offset参数，公式中的<code>antiquantOffset</code>。</td>
         <td>连续性要求与weight一致。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
@@ -154,7 +154,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>biasOptional</td>
         <td>可选输入</td>
-        <td>偏置输入，公式中的<code>bias</code>，device侧的aclTensor。</td>
+        <td>偏置输入，公式中的<code>bias</code>。</td>
         <td>当不需要时传入空指针。</td>
         <td>FLOAT16、BFLOAT16、、FLOAT</td>
         <td>ND</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>y</td>
         <td>输出</td>
-        <td>计算输出，公式中的<code>y</code>，device侧的aclTensor。</td>
+        <td>计算输出，公式中的<code>y</code>。</td>
         <td>-</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
@@ -678,7 +678,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
   #include "acl/acl.h"
   #include "aclnnop/aclnn_weight_quant_batch_matmul_nz.h"
   #include "aclnnop/aclnn_trans_matmul_weight.h"
-
+  
   #define CHECK_FREE_RET(cond, return_expr) \
       do {                                  \
           if (!(cond)) {                    \
@@ -686,19 +686,19 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
               return_expr;                  \
           }                                 \
       } while (0)
-
+  
   #define CHECK_RET(cond, return_expr) \
       do {                             \
           if (!(cond)) {               \
               return_expr;             \
           }                            \
       } while (0)
-
+  
   #define LOG_PRINT(message, ...)         \
       do {                                \
           printf(message, ##__VA_ARGS__); \
       } while (0)
-
+  
   int64_t GetShapeSize(const std::vector<int64_t>& shape)
   {
       int64_t shapeSize = 1;
@@ -707,7 +707,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       }
       return shapeSize;
   }
-
+  
   int Init(int32_t deviceId, aclrtStream* stream)
   {
       // 固定写法，资源初始化
@@ -719,7 +719,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
       return 0;
   }
-
+  
   template <typename T>
   int CreateAclTensor(
       const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
@@ -732,20 +732,20 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
       ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-
+  
       // 计算连续tensor的strides
       std::vector<int64_t> strides(shape.size(), 1);
       for (int64_t i = shape.size() - 2; i >= 0; i--) {
           strides[i] = shape[i + 1] * strides[i + 1];
       }
-
+  
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(
           shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
           *deviceAddr);
       return 0;
   }
-
+  
   template <typename T>
   int CreateAclTensorWeightNz(
       const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
@@ -755,27 +755,27 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       const aclIntArray* mat2Size = aclCreateIntArray(shape.data(), shape.size());
       auto ret = aclnnCalculateMatmulWeightSizeV2(mat2Size, dataType, &size);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCalculateMamtulWeightSizeV2 failed. ERROR: %d\n", ret); return ret);
-
+  
       // 调用aclrtMalloc申请device侧内存
       ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
       // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
       ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-
+  
       // 计算连续tensor的strides
       std::vector<int64_t> strides(shape.size(), 1);
       for (int64_t i = shape.size() - 2; i >= 0; i--) {
           strides[i] = shape[i + 1] * strides[i + 1];
       }
-
+  
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(
           shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
           *deviceAddr);
       return 0;
   }
-
+  
   // 将FP16的uint16_t表示转换为float表示
   float Fp16ToFloat(uint16_t h)
   {
@@ -799,19 +799,19 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       float result = (1.0f + f / 1024.0f) * pow(2, e - 15);
       return s ? -result : result;
   }
-
+  
   void Finalize(int32_t deviceId, aclrtStream stream)
   {
       aclrtDestroyStream(stream);
       aclrtResetDevice(deviceId);
       aclFinalize();
   }
-
+  
   int AclnnWeightQuantBatchMatmulNzA16W8Test(int32_t deviceId, aclrtStream& stream)
   {
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
+  
       // 2. 构造输入与输出，需要根据API的接口自定义构造
       int64_t m = 2;
       int64_t k = 16;
@@ -831,15 +831,15 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       std::vector<uint16_t> xHostData(m * k, 0b0011110000000000); // 0b0011110000000000 为 fp16 的 1.0
       std::vector<int8_t> weightHostData(k * n, 1);
       std::vector<float> yHostData(m * n, 0);
-
+  
       std::vector<uint16_t> antiquantScaleHostData(n, 0b0011110000000000); // 0b0011110000000000 为 fp16 的 1.0
-
+  
       // 创建x aclTensor
       ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-
+  
       // 创建weight aclTensor
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
@@ -863,7 +863,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       ret = aclnnTransMatmulWeight(workspaceTransMatmulAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeight failed. ERROR: %d\n", ret);
                 return ret);
-
+  
       // 创建antiquantScale aclTensor
       ret = CreateAclTensor(
           antiquantScaleHostData, antiquantScaleShape, &antiquantScaleDeviceAddr, aclDataType::ACL_FLOAT16,
@@ -877,7 +877,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yTensorPtr(y, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> yDeviceAddrPtr(yDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-
+  
       // 3. 调用CANN算子库API，需要修改为具体的Api名称
       // 调用aclnnWeightQuantBatchMatmulNz第一段接口
       ret = aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(
@@ -895,11 +895,11 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       // 调用aclnnWeightQuantBatchMatmulNz第二段接口
       ret = aclnnWeightQuantBatchMatmulNz(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnWeightQuantBatchMatmulNz failed. ERROR: %d\n", ret); return ret);
-
+  
       // 4. （固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-
+  
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(yShape);
       std::vector<uint16_t> resultData(size, 0);
@@ -912,7 +912,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       }
       return ACL_SUCCESS;
   }
-
+  
   int main()
   {
       // 1. （固定写法）device/stream初始化，参考acl API手册
@@ -922,7 +922,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       auto ret = AclnnWeightQuantBatchMatmulNzA16W8Test(deviceId, stream);
       CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnWeightQuantBatchMatmulV2Test failed. ERROR: %d\n", ret);
                      return ret);
-
+  
       Finalize(deviceId, stream);
       return 0;
   }
