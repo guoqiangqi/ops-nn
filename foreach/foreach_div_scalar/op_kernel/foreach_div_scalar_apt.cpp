@@ -16,13 +16,13 @@
 
 using namespace ForeachDivScalar;
 
-template <typename T>
+template <typename T, typename ScalarT>
 __aicore__ inline void ForeachDivScalarImpl(
     GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling, TPipe* tPipe)
 {
     GET_TILING_DATA_WITH_STRUCT(ForeachSoloTilingDataRegbase, tiling_data_in, tiling);
     const ForeachSoloTilingDataRegbase* __restrict tilingData = &tiling_data_in;
-    ForeachDivScalarRegbase<T, ForeachSoloTilingDataRegbase> op;
+    ForeachDivScalarRegbase<T, ScalarT, ForeachSoloTilingDataRegbase> op;
     op.Init(tensor1, tensor2, outputs, workspace, tilingData, tPipe);
     op.Process();
 }
@@ -32,11 +32,11 @@ extern "C" __global__ __aicore__ void foreach_div_scalar(
 {
     TPipe pipeOp;
     if (TILING_KEY_IS(FOREACH_TILING_KEY_HALF)) {
-        ForeachDivScalarImpl<half>(tensor1, tensor2, outputs, workspace, tiling, &pipeOp);
+        ForeachDivScalarImpl<half, DTYPE_SCALAR>(tensor1, tensor2, outputs, workspace, tiling, &pipeOp);
     } else if (TILING_KEY_IS(FOREACH_TILING_KEY_FLOAT)) {
-        ForeachDivScalarImpl<float>(tensor1, tensor2, outputs, workspace, tiling, &pipeOp);
+        ForeachDivScalarImpl<float, DTYPE_SCALAR>(tensor1, tensor2, outputs, workspace, tiling, &pipeOp);
     } else if (TILING_KEY_IS(FOREACH_TILING_KEY_BF16)) {
-        ForeachDivScalarImpl<bfloat16_t>(tensor1, tensor2, outputs, workspace, tiling, &pipeOp);
+        ForeachDivScalarImpl<bfloat16_t, DTYPE_SCALAR>(tensor1, tensor2, outputs, workspace, tiling, &pipeOp);
     }
     pipeOp.Destroy();
 }

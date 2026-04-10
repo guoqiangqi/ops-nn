@@ -24,11 +24,11 @@
 namespace ForeachDivScalar {
 using namespace AscendC;
 constexpr int32_t VL_SIZE = platform::GetVRegSize();
-template <typename T, typename Tiling>
-class ForeachDivScalarRegbase : public ForeachRegbaseBinary<T, Tiling, ForeachDivScalarRegbase<T, Tiling>>
+template <typename T, typename ScalarT, typename Tiling>
+class ForeachDivScalarRegbase : public ForeachRegbaseBinary<T, Tiling, ForeachDivScalarRegbase<T, ScalarT, Tiling>>
 {
 public:
-    using Base = ForeachRegbaseBinary<T, Tiling, ForeachDivScalarRegbase<T, Tiling>>;
+    using Base = ForeachRegbaseBinary<T, Tiling, ForeachDivScalarRegbase<T, ScalarT, Tiling>>;
     using Base::Process;
     __aicore__ inline ForeachDivScalarRegbase() : Base(*this){};
     __aicore__ inline void Init(
@@ -36,6 +36,7 @@ public:
         TPipe* tPipe)
     {
         Base::Init(tensor1, tensor2, outputs, workspace, tilingData, tPipe);
+        inScalarGM_.SetGlobalBuffer((__gm__ ScalarT*)tensor2);
     }
 
     __aicore__ inline void Compute(
@@ -49,7 +50,7 @@ public:
         uint32_t sreg = (uint32_t)dataCount;
         float scalarValue = 0.0f;
         float invScalarVal = 0.0f;
-        // scalarValue = float(scalarLocal.GetValue(0));
+        scalarValue = float(inScalarGM_.GetValue(0));
         invScalarVal = 1.0f / scalarValue;
         invScalarVal = invScalarVal * (2 - scalarValue * invScalarVal);
 
@@ -67,6 +68,8 @@ public:
         }
     }
 };
+private:
+    GlobalTensor<ScalarT> inScalarGM_;
 } // namespace ForeachDivScalar
 
 #endif // FOREACH_DIV_SCALAR_REGBASE_H

@@ -32,7 +32,7 @@ extern "C" __global__ __aicore__ void foreach_add_scalar(
 {
     TPipe pipeOp;
     if (TILING_KEY_IS(FOREACH_TILING_KEY_HALF)) {
-        ForeachAddScalarImpl<half, DTYPE_SCALAR>(inputs, scalar, outputs, workspace, tiling, &pipeOp);
+        ForeachAddScalarImpl<half, c>(inputs, scalar, outputs, workspace, tiling, &pipeOp);
     } else if (TILING_KEY_IS(FOREACH_TILING_KEY_FLOAT)) {
         ForeachAddScalarImpl<float, float>(inputs, scalar, outputs, workspace, tiling, &pipeOp);
     } else if (TILING_KEY_IS(FOREACH_TILING_KEY_INT)) {
