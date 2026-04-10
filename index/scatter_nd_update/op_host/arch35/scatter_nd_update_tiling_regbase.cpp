@@ -245,12 +245,13 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     indicesAxis_ = static_cast<int64_t>(indiceShapeSize / rankSize_);
     afterAxis_ = static_cast<int64_t>(updateShapeSize) / indicesAxis_;
     varInAxis_ = outputShapeSize / afterAxis_;
+    varStorageInAxis_ = outputStorageShapeSize_ / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
-    if (context_->GetDeterministic() == 1) {
+    // if (context_->GetDeterministic() == 1) {
         isDeterminstic_ = 1;
         context_->SetScheduleMode(1);
-    }
+    // }
     if (isDeterminstic_ != 1 && afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_NONDETERMINSTIC) {
         isSimdNonDeterminstic_ = 1;
     }
@@ -889,9 +890,9 @@ ge::graphStatus ScatterNdUpdateTiling::GetWorkspaceSize()
     workspaceSize = RESERVED_WORKSPACE_SIZE;
     if (isDeterminstic_ == 1) {
         if (indiceShapeSize < UINT32_MAX && updateShapeSize < UINT32_MAX && outputShapeSize < UINT32_MAX) {
-            workspaceSize = workspaceSize + (varInAxis_ + indicesAxis_ + 1) * sizeof(int32_t);
+            workspaceSize = workspaceSize + (varStorageInAxis_ + indicesAxis_ + 1) * sizeof(int32_t);
         } else {
-            workspaceSize = workspaceSize + (varInAxis_ + indicesAxis_ + 1) * sizeof(int64_t);
+            workspaceSize = workspaceSize + (varStorageInAxis_ + indicesAxis_ + 1) * sizeof(int64_t);
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -965,6 +966,7 @@ void ScatterNdUpdateTiling::SetTilingData()
     }
     tilingData->outputStorageShapeSize = outputStorageShapeSize_;
     tilingData->varInAxis = varInAxis_;
+    tilingData->varStorageInAxis = varStorageInAxis_;
     tilingData->indexRankSize = rankSize_;
     tilingData->afterAxis = afterAxis_;
     tilingData->usedCoreNumBefore = usedCoreNumBefore_;
@@ -1022,6 +1024,7 @@ void ScatterNdUpdateTiling::DumpTilingInfo()
     info << "usedCoreNumBefore: " << usedCoreNumBefore_ << std::endl;
     info << "afterAxisFactor: " << afterAxisFactor_ << std::endl;
     info << "varInAxis: " << varInAxis_ << std::endl;
+    info << "varStorageInAxis: " << varStorageInAxis_ << std::endl;
     info << "afterAxis: " << afterAxis_ << std::endl;
     info << "updateLoopSize: " << updateLoopSize_ << std::endl;
     info << "updateTailNum: " << updateTailNum_ << std::endl;
