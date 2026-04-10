@@ -67,8 +67,8 @@ protected:
     ge::graphStatus CheckDimsAligned310P();
     ge::graphStatus InitTilingData();
     void SetRunInfo();
-    SetIsNzFlag(bool isNzA, bool isNzB);
-    SetNd2NzFlag(bool nd2nzA, bool nd2nzB);
+    void SetIsNzFlag(bool isNzA, bool isNzB);
+    void SetNd2NzFlag(bool nd2nzA, bool nd2nzB);
     void SetNd2NzInfo();
     void SetParamsV310();
     bool GetTilingFromRepo();
