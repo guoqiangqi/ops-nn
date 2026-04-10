@@ -37,7 +37,7 @@ struct RoundModeMapper {
 };
 } // namespace
 
-template <uint64_t roundMode>
+template <uint64_t roundMode, uint64_t dstType>
 __global__ __aicore__ void dynamic_dual_level_mx_quant(
     GM_ADDR x, GM_ADDR smooth_scale, GM_ADDR y, GM_ADDR level0_scale, GM_ADDR level1_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -51,12 +51,12 @@ __global__ __aicore__ void dynamic_dual_level_mx_quant(
     TPipe pipe;
     if (tilingData.needSmoothScale == 0) {
         constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
-        DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, false> op(&tilingData, &pipe);
+        DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, false, dstType> op(&tilingData, &pipe);
         op.Init(x, smooth_scale, y, level0_scale, level1_scale);
         op.Process();
     } else {
         constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
-        DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, true> op(&tilingData, &pipe);
+        DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, true, dstType> op(&tilingData, &pipe);
         op.Init(x, smooth_scale, y, level0_scale, level1_scale);
         op.Process();
     }

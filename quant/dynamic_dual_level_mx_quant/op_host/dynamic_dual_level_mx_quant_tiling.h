@@ -140,6 +140,7 @@ private:
 
 private:
     uint64_t roundMode_ = 0;
+    uint64_t dstType_ = 0;
     gert::TilingContext* context_ = nullptr;
     DynamicDualLevelMxQuantTilingData tilingData;
     DynamicDualLevelMxQuantTilingParam tilingParams;

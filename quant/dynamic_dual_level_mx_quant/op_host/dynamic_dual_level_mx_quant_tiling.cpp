@@ -126,22 +126,22 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetAttr()
     auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_TYPE_MAX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrDstTypeMax);
     tilingParams.dstTypeMax = static_cast<float>(*attrDstTypeMax);
-    OP_CHECK_IF((tilingParam.dstTypeMax != 0.0 && tilingParam.scaleAlg != DIGIT_TWO),
-        OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported when scale_alg is 2", tilingParam.dstTypeMax),
+    OP_CHECK_IF((tilingParams.dstTypeMax != 0.0 && tilingParams.scaleAlg != DIGIT_TWO),
+        OP_LOGE(context_->GetNodeName(), "invalid dst_type_max: %f. dst_type_max only supported when scale_alg is 2", tilingParams.dstTypeMax),
         return ge::GRAPH_FAILED);
     if (tilingParams.dstType == DST_TYPE_FP4E2M1) {
         float fP4E2M1_MAX = 6.0;
         float fp4E2M1UpperLimit = 12.0;
-        OP_CHECK_IF((tilingParam.dstTypeMax != DIGIT_ZERO_FLOAT && tilingParam.dstTypeMax < fP4E2M1_MAX || tilingParam.dstTypeMax > fp4E2M1UpperLimit),
-            OP_LOGE(context, "The dst_type_max[%f] should be one of [6,12] or equal 0 when dst_typs is 40(FLOAT4_E2M1), please check.", tilingParam.dstTypeMax),
+        OP_CHECK_IF((tilingParams.dstTypeMax != DIGIT_ZERO_FLOAT && tilingParams.dstTypeMax < fP4E2M1_MAX || tilingParams.dstTypeMax > fp4E2M1UpperLimit),
+            OP_LOGE(context_->GetNodeName(), "The dst_type_max[%f] should be one of [6,12] or equal 0 when dst_typs is 40(FLOAT4_E2M1), please check.", tilingParams.dstTypeMax),
             return ge::GRAPH_FAILED);
         tilingParams.dstTypeMax = tilingParams.dstTypeMax == 0 ? fP4E2M1_MAX : tilingParams.dstTypeMax;
         tilingParams.invDstTypeMax = 1.0 / tilingParams.dstTypeMax;
     } else {
         float fP4E1M2_MAX = 1.75;
         float fp4E1M2UpperLimit = 3.5;
-        OP_CHECK_IF((tilingParam.dstTypeMax != DIGIT_ZERO_FLOAT && tilingParam.dstTypeMax < fP4E1M2_MAX || tilingParam.dstTypeMax >= fp4E1M2UpperLimit),
-            OP_LOGE(context, "The dst_type_max[%f] should be one of [1.75,3.5) or equal 0 when dst_typs is 41(FLOAT4_E1M2), please check.", tilingParam.dstTypeMax),
+        OP_CHECK_IF((tilingParams.dstTypeMax != DIGIT_ZERO_FLOAT && tilingParams.dstTypeMax < fP4E1M2_MAX || tilingParams.dstTypeMax >= fp4E1M2UpperLimit),
+            OP_LOGE(context_->GetNodeName(), "The dst_type_max[%f] should be one of [1.75,3.5) or equal 0 when dst_typs is 41(FLOAT4_E1M2), please check.", tilingParams.dstTypeMax),
             return ge::GRAPH_FAILED);
         tilingParams.dstTypeMax = tilingParams.dstTypeMax == 0 ? fP4E1M2_MAX : tilingParams.dstTypeMax;
         tilingParams.invDstTypeMax = 1.0 / tilingParams.dstTypeMax;
@@ -548,8 +548,14 @@ void DynamicDualLevelMxQuantTiling::SetTilingKey()
         roundMode_ = TPL_RINT;
     }
 
-    int64_t tilingKey = GET_TPL_TILING_KEY(roundMode_);
-    OP_LOGD(context_->GetNodeName(), "roundMode is %ld", roundMode_);
+    if (tilingParams.dstType == DST_TYPE_FP4E2M1) {
+        dstType_ = TPL_DST_TYPE_FP4E2M1;
+    } else if (tilingParams.dstType == DST_TYPE_FP4E1M2) {
+        dstType_ = TPL_DST_TYPE_FP4E1M2;
+    }
+
+    int64_t tilingKey = GET_TPL_TILING_KEY(roundMode_, dstType_);
+    OP_LOGD(context_->GetNodeName(), "roundMode is %ld, dstType is %ld", roundMode_, dstType_);
     context_->SetTilingKey(tilingKey);
 }
 
@@ -583,10 +589,10 @@ void DynamicDualLevelMxQuantTiling::SetTilingData()
     tilingData.set_tailAlignNum(tilingParams.tailAlignNum);
     tilingData.set_copyMethod(tilingParams.copyMethod);
     tilingData.set_needSmoothScale(tilingParams.needSmoothScale);
-    tilingData.set_dstType(tilingParam.dstType);
-    tilingData.set_scaleAlg(tilingParam.scaleAlg);
-    tilingData.set_dstTypeMax(tilingParam.dstTypeMax);
-    tilingData.set_invDstTypeMax(tilingParam.invDstTypeMax);
+    tilingData.set_dstType(tilingParams.dstType);
+    tilingData.set_scaleAlg(tilingParams.scaleAlg);
+    tilingData.set_dstTypeMax(tilingParams.dstTypeMax);
+    tilingData.set_invDstTypeMax(tilingParams.invDstTypeMax);
 }
 
 void DynamicDualLevelMxQuantTiling::PrintTilingData()
