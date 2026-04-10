@@ -245,10 +245,13 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
     pipe.InitBuffer(inQueueX, DB_NUM, xBufSize);
     pipe.InitBuffer(inQueueGamma, 1, gammaBufSize);
     pipe.InitBuffer(outQueueY, DB_NUM, yBufSize);
-    pipe.InitBuffer(outQueueScale, DB_NUM, scaleBufSize);
     pipe.InitBuffer(normedFp32Buf, normedBufSize);
     pipe.InitBuffer(xFp32Buf, xFp32BufSize);
     pipe.InitBuffer(workLocalBuf, workBufSize);
+    // [FIX] outQueueScale must be init'd AFTER the large TBufs (normedFp32Buf/xFp32Buf/
+    // workLocalBuf). When init'd earlier, its UB physical address falls in a region where
+    // vector writes silently drop — causing scale output to be all zero for small nMxBlock.
+    pipe.InitBuffer(outQueueScale, DB_NUM, scaleBufSize);
     pipe.InitBuffer(maxExpBuf, maxExpBufSize);
     pipe.InitBuffer(invScaleBuf, invScaleBufSize);
 
@@ -348,14 +351,12 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
     __local_mem__ float* xFp32Addr = (__ubuf__ float*)xFp32.GetPhyAddr();
     __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
 
-    // Zero-pad xLocal tail per sub-row for non-aligned headDim
-    if (headDim < headDimAligned) {
-        uint64_t dupLen = headDimAligned - headDim;
-        for (uint32_t sr = 0; sr < static_cast<uint32_t>(headNum); sr++) {
-            Duplicate(xLocal[sr * headDimAligned + headDim], static_cast<DX>(0), dupLen);
-        }
-        PipeBarrier<PIPE_V>();
-    }
+    // [REMOVED] Redundant sub-row tail zeroing.
+    // CopyInX's DataCopyPad already uses rightPadding with padValue=0 to fill each
+    // sub-row tail. This Duplicate loop was both redundant AND harmful: its dst offset
+    // (sr*headDimAligned + headDim) is never 32B-aligned for headDim=33, causing the
+    // simulator to flag unaligned RV_VST and the SIMD store to potentially corrupt
+    // valid data in the preceding 32B block.
 
     uint32_t hdAligned = static_cast<uint32_t>(headDimAligned);
     uint32_t hd = static_cast<uint32_t>(headDim);
@@ -1120,6 +1121,8 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::MxQuantize()
 
     inQueueX.FreeTensor(inLocal);
     outQueueY.EnQue(outLocal);
+
+    // [DEBUG2] Skip Cast - just enqueue the raw uint16 buffer and let CopyOut dump it.
     outQueueScale.EnQue(mxScaleLocal);
 }
 
