@@ -5,7 +5,6 @@
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -339,6 +338,30 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCo
     dAxisGradInputOffset_ = dStLeftCornerIdx_ * hGradInput_ * wGradInput_;
     hAxisGradInputOffset_ = hStLeftCornerIdx_ * wGradInput_;
     wAxisGradInputOffset_ = wStLeftCornerIdx_;
+
+    printf(
+        "[AA3DDBG][SCALAR] block=%u loop=%lld idx=(%lld,%lld,%lld,%lld) act=(%lld,%lld,%lld,%lld) "
+        "dse=(%lld,%lld) hse=(%lld,%lld) wse=(%lld,%lld) align=(high=%lld,wIn=%lld,wOut=%lld,outRow=%lld)\n",
+        blockIdx_,
+        (long long)curLoopNum_,
+        (long long)highAxisIndex_,
+        (long long)dAxisIndex_,
+        (long long)hAxisIndex_,
+        (long long)wAxisIndex_,
+        (long long)highAxisActual_,
+        (long long)dOutputActual_,
+        (long long)hOutputActual_,
+        (long long)wOutputActual_,
+        (long long)dStLeftCornerIdx_,
+        (long long)dEndRightCornerIdx_,
+        (long long)hStLeftCornerIdx_,
+        (long long)hEndRightCornerIdx_,
+        (long long)wStLeftCornerIdx_,
+        (long long)wEndRightCornerIdx_,
+        (long long)highAxisAligned_,
+        (long long)wGradInputAligned_,
+        (long long)wOutputAligned_,
+        (long long)outputRowNumAligned_);
 }
 
 template <typename T, typename INDEX>
@@ -369,7 +392,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
 
     SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
     DataCopyPad(gradInputLocal, gradInputGm_[gradInputGmOffset], paramsIn, padParams);
-    PipeBarrier<PIPE_ALL>();  // GM->UB搬运完成，再交给下一阶段
+    PipeBarrier<PIPE_ALL>();
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
     inputQue_.EnQue(gradInputLocal);
@@ -485,7 +508,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     LocalTensor<T> srcLocal = inputQue_.DeQue<T>();
     LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
 
-    PipeBarrier<PIPE_ALL>();  // 确保CopyIn写入inputQue_的srcLocal已完全可见
+    PipeBarrier<PIPE_ALL>();
 
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
@@ -493,7 +516,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
-    PipeBarrier<PIPE_ALL>();  // transpose整体完成后，再释放src并交给下一阶段
+    PipeBarrier<PIPE_ALL>();
 
     inputQue_.FreeTensor(srcLocal);
     transQue_.EnQue(dstLocal);
@@ -657,10 +680,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     LocalTensor<T> srcLocal = transQue_.DeQue<T>();
     LocalTensor<T> dstLocal = transOutQue_.AllocTensor<T>();
 
-    PipeBarrier<PIPE_ALL>();  // 确保TransInput写入transQue_的srcLocal已完全可见
+    PipeBarrier<PIPE_ALL>();
 
     Duplicate(dstLocal, (T)0, transOutQueBufferSize_ / sizeof(T));
-    PipeBarrier<PIPE_ALL>();  // 确保dstLocal清零完成，再开始第一次读改写
+    PipeBarrier<PIPE_ALL>();
 
     for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
         int64_t stD = 0;
@@ -747,7 +770,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
         }
     }
 
-    PipeBarrier<PIPE_ALL>();  // 本阶段写完，再交给TransOut
+    PipeBarrier<PIPE_ALL>();
     transQue_.FreeTensor(srcLocal);
     transOutQue_.EnQue(dstLocal);
 }
@@ -762,7 +785,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
     const uint32_t srcElemCount = static_cast<uint32_t>(highAxisAligned_ * inputColNum_);
     const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisAligned_);
 
-    PipeBarrier<PIPE_ALL>();  // 确保TransInput写入transQue_的srcLocalT已完全可见
+    PipeBarrier<PIPE_ALL>();
 
     Cast(srcLocal, srcLocalT, RoundMode::CAST_NONE, srcElemCount);
     __VEC_SCOPE__ {
@@ -772,7 +795,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
     }
 
     Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
-    PipeBarrier<PIPE_ALL>();  // 确保fp32累加buffer清零完成，再开始第一次读改写
+    PipeBarrier<PIPE_ALL>();
 
     for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
         int64_t stD = 0;
@@ -863,7 +886,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
     LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
     Cast(dstLocalT, dstLocal, RoundMode::CAST_RINT, dstElemCount);
 
-    PipeBarrier<PIPE_ALL>();  // Cast结果写完，再交给TransOut
+    PipeBarrier<PIPE_ALL>();
     transQue_.FreeTensor(srcLocalT);
     transOutQue_.EnQue(dstLocalT);
 }
@@ -877,7 +900,16 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
     LocalTensor<T> srcLocal = transOutQue_.DeQue<T>();
     LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
 
-    PipeBarrier<PIPE_ALL>();  // 确保Compute/ComputeWithFp32Acc写入srcLocal已完全可见
+    PipeBarrier<PIPE_ALL>();
+
+    printf(
+        "[AA3DDBG][TRANSOUT] block=%u loop=%lld rowNum=%u colNum=%u outRow=%lld high=%lld\n",
+        blockIdx_,
+        (long long)curLoopNum_,
+        rowNum,
+        colNum,
+        (long long)outputRowNumAligned_,
+        (long long)highAxisAligned_);
 
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
@@ -885,7 +917,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
-    PipeBarrier<PIPE_ALL>();  // transpose完成后，再释放src并交给CopyOut
+    PipeBarrier<PIPE_ALL>();
 
     transOutQue_.FreeTensor(srcLocal);
     transQue_.EnQue(dstLocal);
@@ -896,7 +928,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
 {
     LocalTensor<T> yLocal = transQue_.DeQue<T>();
 
-    PipeBarrier<PIPE_ALL>();  // 确保TransOut写入transQue_的yLocal已完全可见
+    PipeBarrier<PIPE_ALL>();
 
     DataCopyExtParams valueParams;
     valueParams.blockCount = static_cast<uint16_t>(hOutputActual_);
@@ -922,9 +954,30 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
     loopModeParams.loop1DstStride = hOutput_ * wOutput_ * sizeof(T);
     loopModeParams.loop2DstStride = outputPlaneSize_ * sizeof(T);
 
+    printf(
+        "[AA3DDBG][COPYOUT] block=%u loop=%lld idx=(%lld,%lld,%lld,%lld) "
+        "gmOffset=%lld value=(cnt=%u,len=%u,dstStride=%u) "
+        "loop=(l1=%lld,l2=%lld,s1=%lld,s2=%lld,d1=%lld,d2=%lld)\n",
+        blockIdx_,
+        (long long)curLoopNum_,
+        (long long)highAxisIndex_,
+        (long long)dAxisIndex_,
+        (long long)hAxisIndex_,
+        (long long)wAxisIndex_,
+        (long long)outputGmOffset,
+        (unsigned int)valueParams.blockCount,
+        (unsigned int)valueParams.blockLen,
+        (unsigned int)valueParams.dstStride,
+        (long long)loopModeParams.loop1Size,
+        (long long)loopModeParams.loop2Size,
+        (long long)loopModeParams.loop1SrcStride,
+        (long long)loopModeParams.loop2SrcStride,
+        (long long)loopModeParams.loop1DstStride,
+        (long long)loopModeParams.loop2DstStride);
+
     SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad(yGm_[outputGmOffset], yLocal, valueParams);
-    PipeBarrier<PIPE_ALL>();  // UB->GM完成，再释放buffer
+    PipeBarrier<PIPE_ALL>();
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 
     transQue_.FreeTensor(yLocal);
@@ -933,6 +986,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ProcessPerLoop()
 {
+    AscendC::printf("添加打印");
     CopyIn();
     TransInput(static_cast<uint32_t>(highAxisAligned_), static_cast<uint32_t>(inputColNum_));
 
