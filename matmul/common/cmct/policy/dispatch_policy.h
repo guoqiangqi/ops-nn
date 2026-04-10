@@ -181,11 +181,13 @@ struct BatchMatmulToMul {
 /**
  * @struct MatmulIterBatch
  * @brief Matrix multiplication iteration batch processing structure, no quant, no bias, implemented base on layout
- * @param [in] ENABLE_SYNC: judge if enabling synchronization between AIV and AIC
+ * @param [in] EnableSync: judge if enabling synchronization between AIV and AIC
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
- * @param [in] ENABLE_RELU: execute relu after mmad , default is false
+ * @param [in] FUSED_OPTYPE_: execute OP_TYPE_ADD, OP_TYPE_MUL, OP_TYPE_RELU after mmad , default is OP_TYPE_EMPTY
  */
-template <MatMulL0C2Out EnableSync = MatMulL0C2Out::ON_THE_FLY, class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FUSED_OPTYPE_ = 0>
+template <
+    MatMulL0C2Out EnableSync = MatMulL0C2Out::ON_THE_FLY, class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>,
+    uint64_t FUSED_OPTYPE_ = 0>
 struct MatmulIterBatch {
     using ScheduleType = KernelIterBatch;
     using SingleShape = SingleCoreShape;

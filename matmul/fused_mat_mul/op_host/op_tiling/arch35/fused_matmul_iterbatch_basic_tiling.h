@@ -33,6 +33,7 @@ protected:
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus DoOpTiling() override;
+    bool SetNeedNdDma();
 };
 } // namespace fused_matmul
 } // namespace optiling

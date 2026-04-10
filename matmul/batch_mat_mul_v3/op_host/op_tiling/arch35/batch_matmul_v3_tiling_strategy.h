@@ -36,14 +36,6 @@ constexpr int32_t BL1_FULL_LOAD_BASIC = 6;
 constexpr int32_t ASW_BASIC = 7;
 constexpr int32_t BASE = 999;
 
-// FusedMatmul会直接复用BMMV3的strategy，为避免strategy序号冲突，BMM strategy 偏移1000,取值范围[1000, 2000)
-constexpr int32_t FUSED_MAT_MUL_BUILT_IN_BMM_SHIFT = 1000;
-constexpr int32_t ITER_BATCH_BASICAPI_FOR_FMM = ITER_BATCH_BASICAPI + FUSED_MAT_MUL_BUILT_IN_BMM_SHIFT;
-constexpr int32_t AL1_FULL_LOAD_BASIC_FOR_FMM = AL1_FULL_LOAD_BASIC + FUSED_MAT_MUL_BUILT_IN_BMM_SHIFT;
-constexpr int32_t BL1_FULL_LOAD_BASIC_FOR_FMM = BL1_FULL_LOAD_BASIC + FUSED_MAT_MUL_BUILT_IN_BMM_SHIFT;
-constexpr int32_t ASW_BASIC_FOR_FMM = ASW_BASIC + FUSED_MAT_MUL_BUILT_IN_BMM_SHIFT;
-constexpr int32_t BASE_FOR_FMM = BASE + FUSED_MAT_MUL_BUILT_IN_BMM_SHIFT;
-
 const static std::map<NpuArch, std::vector<int32_t>> BatchMatMulV3PrioritiesMap = {
     {NpuArch::DAV_3510,
      {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::MERGE_BATCH_BASICAPI,
