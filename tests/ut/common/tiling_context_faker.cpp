@@ -271,6 +271,7 @@ TilingContextFaker& TilingContextFaker::ConstInput(
         // 暂时没有tensor list和const input共存场景
         Tensor* tensor = (Tensor*)constPair.second.get();
         inputTensors_[constPair.first].SetData(TensorData(tensor->GetAddr()));
+        inputTensors_[constPair.first].SetSize(tensor->GetSize());
     }
 
     return *this;

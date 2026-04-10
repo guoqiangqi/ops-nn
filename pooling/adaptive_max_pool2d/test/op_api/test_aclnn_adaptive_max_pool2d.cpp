@@ -470,3 +470,67 @@ TEST_F(l2_adaptive_max_pool2d_test, ascend910B2_self_float16_ncl_maxpool3dwithar
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
+
+TEST_F(l2_adaptive_max_pool2d_test, ascend910B2_self_bfloat16)
+{
+    auto selfDesc = TensorDesc({1, 1, 5, 5}, ACL_BF16, ACL_FORMAT_NCHW);
+    vector<int64_t> outputSize = {2, 2};
+    auto outputSizeArray = IntArrayDesc(outputSize);
+
+    auto valDesc = TensorDesc({1, 1, 2, 2}, ACL_BF16, ACL_FORMAT_NCHW);
+    auto indDesc = TensorDesc({1, 1, 2, 2}, ACL_INT64, ACL_FORMAT_NCHW);
+
+    auto ut = OP_API_UT(aclnnAdaptiveMaxPool2d, INPUT(selfDesc, outputSizeArray), OUTPUT(valDesc, indDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+TEST_F(l2_adaptive_max_pool2d_test, ascend910B2_self_bfloat16_nhwc)
+{
+    auto selfDesc = TensorDesc({1, 5, 5, 1}, ACL_BF16, ACL_FORMAT_NHWC);
+    vector<int64_t> outputSize = {2, 2};
+    auto outputSizeArray = IntArrayDesc(outputSize);
+
+    auto valDesc = TensorDesc({1, 2, 2, 1}, ACL_BF16, ACL_FORMAT_NHWC);
+    auto indDesc = TensorDesc({1, 2, 2, 1}, ACL_INT64, ACL_FORMAT_NHWC);
+
+    auto ut = OP_API_UT(aclnnAdaptiveMaxPool2d, INPUT(selfDesc, outputSizeArray), OUTPUT(valDesc, indDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+TEST_F(l2_adaptive_max_pool2d_test, ascend910B2_self_float16_large_input)
+{
+    auto selfDesc = TensorDesc({2, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    vector<int64_t> outputSize = {16, 16};
+    auto outputSizeArray = IntArrayDesc(outputSize);
+
+    auto valDesc = TensorDesc({2, 64, 16, 16}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto indDesc = TensorDesc({2, 64, 16, 16}, ACL_INT64, ACL_FORMAT_NCHW);
+
+    auto ut = OP_API_UT(aclnnAdaptiveMaxPool2d, INPUT(selfDesc, outputSizeArray), OUTPUT(valDesc, indDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+TEST_F(l2_adaptive_max_pool2d_test, ascend910B2_self_float32_output_size_1x1)
+{
+    auto selfDesc = TensorDesc({1, 3, 8, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    vector<int64_t> outputSize = {1, 1};
+    auto outputSizeArray = IntArrayDesc(outputSize);
+
+    auto valDesc = TensorDesc({1, 3, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto indDesc = TensorDesc({1, 3, 1, 1}, ACL_INT64, ACL_FORMAT_NCHW);
+
+    auto ut = OP_API_UT(aclnnAdaptiveMaxPool2d, INPUT(selfDesc, outputSizeArray), OUTPUT(valDesc, indDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
