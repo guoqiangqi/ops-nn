@@ -26,7 +26,6 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTilin
 
 //supportMmadS8S4平台
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTiling, DAV_RESV, BL1_FULL_LOAD_BASIC);
-MM_REGISTER_TILING_TEMPLATE(FusedMatMul, BatchMatMulV3AswBL1FullLoadBasicTiling, DAV_RESV, BL1_FULL_LOAD_BASIC_FOR_FMM);
 
 bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
 {
