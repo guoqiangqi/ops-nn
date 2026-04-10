@@ -136,6 +136,90 @@ __aicore__ inline void CopyOutY(
     outQueueY.FreeTensor(yLocal);
 }
 
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
+__aicore__ inline void SetQuantGlobalBuffers(
+    GlobalTensor<T_X>& x1Gm, GlobalTensor<T_X>& x2Gm, GlobalTensor<T_X>& gammaGm, GlobalTensor<T_X>& betaGm,
+    GlobalTensor<T_SCALES>& scales1Gm, GlobalTensor<T_SCALES>& scales2Gm,
+    GlobalTensor<T_ZEROPOINTS>& zeroPoints1Gm, GlobalTensor<T_ZEROPOINTS>& zeroPoints2Gm,
+    GlobalTensor<T_Y>& y1Gm, GlobalTensor<T_Y>& y2Gm, GlobalTensor<T_X>& xGm,
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2,
+    GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
+    uint64_t blockIdx, uint64_t mPerCore, uint64_t mCore, uint64_t numN)
+{
+    constexpr bool HAS_BETA = (((TILING_KEY % 1000)/100) == 1);
+    constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
+    constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
+    constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
+    constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
+
+    uint64_t gmOffset = blockIdx * mPerCore * numN;
+    uint64_t gmLen = mCore * numN;
+    x1Gm.SetGlobalBuffer((__gm__ T_X*)x1 + gmOffset, gmLen);
+    x2Gm.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
+    gammaGm.SetGlobalBuffer((__gm__ T_X*)gamma, numN);
+    if constexpr (HAS_BETA) {
+        betaGm.SetGlobalBuffer((__gm__ T_X*)beta, numN);
+    }
+    scales1Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN);
+    y1Gm.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
+    y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
+    xGm.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
+    if constexpr (HAS_SCALE2) {
+        scales2Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales2, numN);
+    }
+    if constexpr (HAS_ZEROPOINTS1) {
+        zeroPoints1Gm.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints1, numN);
+    }
+    if constexpr (HAS_ZEROPOINTS2) {
+        zeroPoints2Gm.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints2, numN);
+    }
+}
+
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
+__aicore__ inline void InitQuantPipeBuffers(
+    TPipe* pipe, TQue<QuePosition::VECIN, 1>& inQueueX1, TQue<QuePosition::VECIN, 1>& inQueueX2,
+    TQue<QuePosition::VECOUT, 1>& outQueueX, TQue<QuePosition::VECIN, 1>& inQueueGamma,
+    TQue<QuePosition::VECIN, 1>& inQueueBeta, TQue<QuePosition::VECIN, 1>& inQueueScales1,
+    TQue<QuePosition::VECIN, 1>& inQueueScales2, TQue<QuePosition::VECIN, 1>& inQueueZeroPoints1,
+    TQue<QuePosition::VECIN, 1>& inQueueZeroPoints2, TQue<QuePosition::VECOUT, 1>& outQueueY1,
+    TQue<QuePosition::VECOUT, 1>& outQueueY2, TBuf<TPosition::VECCALC>& rstdBuf,
+    TBuf<TPosition::VECCALC>& reduceBuf, uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign,
+    uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign)
+{
+    constexpr bool HAS_BETA = (((TILING_KEY % 1000)/100) == 1);
+    constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
+    constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
+    constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
+    constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
+    constexpr bool HAS_Y2 = (HAS_SCALE2 || HAS_ZEROPOINTS2);
+
+    uint64_t ubFactorQuant = CeilAlign(baseN, BLOCK_SIZE / sizeof(T_SCALES));
+    uint64_t ubFactorRstd = B32_BLOCK_NUM;
+    pipe->InitBuffer(inQueueX1, 1, baseNReduceAlign * sizeof(T_X));
+    pipe->InitBuffer(inQueueX2, 1, baseNReduceAlign * sizeof(T_X));
+    pipe->InitBuffer(outQueueX, 1, baseNReduceAlign * sizeof(T_X));
+    pipe->InitBuffer(inQueueGamma, 1, baseNDtypeAlign * sizeof(T_X));
+    if constexpr (HAS_BETA) {
+        pipe->InitBuffer(inQueueBeta, 1, baseNDtypeAlign * sizeof(T_X));
+    }
+    pipe->InitBuffer(inQueueScales1, 1, ubFactorQuant * sizeof(T_SCALES));
+    pipe->InitBuffer(outQueueY1, 1, baseNB8Align * sizeof(T_Y));
+    if constexpr (HAS_SCALE2) {
+        pipe->InitBuffer(inQueueScales2, 1, ubFactorQuant * sizeof(T_SCALES));
+    }
+    if constexpr (HAS_ZEROPOINTS1) {
+        pipe->InitBuffer(inQueueZeroPoints1, 1, ubFactorQuant * sizeof(T_ZEROPOINTS));
+    }
+    if constexpr (HAS_ZEROPOINTS2) {
+        pipe->InitBuffer(inQueueZeroPoints2, 1, ubFactorQuant * sizeof(T_ZEROPOINTS));
+    }
+    if constexpr (HAS_Y2) {
+        pipe->InitBuffer(outQueueY2, 1, baseNB8Align * sizeof(T_Y));
+    }
+    pipe->InitBuffer(rstdBuf, ubFactorRstd * sizeof(float));
+    pipe->InitBuffer(reduceBuf, reduceBufAlign * sizeof(float));
+}
+
 /**
  * @brief y = round2Int8(x * rstd * gamma * scales + zeropoints)
  *        Use muti cast(float32->int32->float32->half->int8) to round
