@@ -3305,7 +3305,7 @@
     <td>基础循环神经网络 (Recurrent Neural Network) 算子，用于处理序列数据。它通过隐藏状态传递时序信息，适合处理具有时间/顺序依赖性的数据， 仅支持单层RNN。</td>
   </tr>
   <tr>
-    <td>unsorted_segment_sum</td>
+    <td>index</td>
     <td><a href="../../index/unsorted_segment_sum/README.md">unsorted_segment_sum</a></td>
     <td>✓</td>
     <td>✓</td>
