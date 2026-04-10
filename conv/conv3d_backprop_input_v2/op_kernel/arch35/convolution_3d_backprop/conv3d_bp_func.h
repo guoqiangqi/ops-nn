@@ -604,7 +604,6 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 
     // 当前块没有真实卷积贡献时，仍需执行一次零输入 mmad，将 bias 注入 L0C。
     self->ctx.needBiasOnlyCompute_ = false;
-    self->ctx.needBiasOnlyCompute_ = false;
     if (!isKNeedCompute) {
         if (self->ctx.curDkIdx_ == 0) {
             self->ctx.needBiasOnlyCompute_ = true;
