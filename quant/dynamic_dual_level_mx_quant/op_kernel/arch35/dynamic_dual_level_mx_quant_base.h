@@ -23,6 +23,7 @@
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 #include "dynamic_dual_level_mx_quant_struct.h"
+#include "dynamic_dual_level_mx_quant_tilingdata.h"
 
 namespace DynamicDualLevelMxQuant {
 using namespace AscendC;
