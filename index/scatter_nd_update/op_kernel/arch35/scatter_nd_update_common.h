@@ -553,7 +553,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     }
     printf("ScatterNdUpdateDeterministicCommon: Stride local buffer initialized\n");
 
-    int64_t varFirstDimSize = tiling_.varInAxis;
+    int64_t varFirstDimSize = tiling_.varStorageInAxis;
     int64_t varFullDimSize = tiling_.outputStorageShapeSize;
     __gm__ TYPE_T* workspaceMaskAddr = (__gm__ TYPE_T*)(maskGm.GetPhyAddr());
     __gm__ TYPE_T* varIdxGmAddr = (__gm__ TYPE_T*)(varIdxGm.GetPhyAddr());
