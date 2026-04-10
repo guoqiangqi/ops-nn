@@ -35,7 +35,7 @@
 using AscendC::BLOCK_CUBE;    // uint32_t 16
 using AscendC::ONE_BLK_SIZE;  // uint32_t 32
 using Ops::NN::Optiling::TilingRegistry;
-using Ops::NN::Optiling::TilingRegistryNew;
+using Ops::NN::Optiling::TilingRegistryArch;
 using Ops::NN::CheckSupportConditionQbmm;
 using Ops::NN::GenTiling;
 using Ops::NN::TilingPrepareForOpCache;

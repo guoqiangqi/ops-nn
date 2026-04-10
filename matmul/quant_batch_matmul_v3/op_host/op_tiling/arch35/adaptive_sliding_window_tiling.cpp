@@ -128,7 +128,7 @@ bool AdaptiveSlidingWindowTiling::CheckDtype() const
         qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker(context_, inputParams_);
     }
     OP_TILING_CHECK(
-        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "failed to instantiate qmmV3Checker"),
+        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"),
         return false);
     bool res = qmmV3Checker->CheckDtype();
     delete qmmV3Checker;
@@ -140,14 +140,14 @@ bool AdaptiveSlidingWindowTiling::CheckShape(
     const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const
 {
-    QuantBatchMatmulV3CheckerBase *qmmV3Checker = nullptr;
+    QuantBatchMatmulV3CheckerBase* qmmV3Checker = nullptr;
     if (compileInfo_.supportMmadS8S4) {
-         qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
+        qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
     } else {
-         qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker(context_, inputParams_);
+        qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker(context_, inputParams_);
     }
     OP_TILING_CHECK(qmmV3Checker == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "failed to instantiate qmmV3Checker"), return false);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"), return false);
     bool res = qmmV3Checker->CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
     delete qmmV3Checker;
     OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape fail"), return false);
@@ -159,7 +159,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo fail");
     if (aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || aicoreParams_.l0cSize == 0UL) {
         OP_LOGE(
-            inputParams_.opName, "coreNum/L1Size/L0cSize should not be 0. coreNum: %lu, L1Size: %lu, L0cSize: %lu",
+            inputParams_.opName, "CoreNum/L1Size/L0cSize should not be 0. CoreNum: %lu, L1Size: %lu, L0cSize: %lu",
             aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize);
         return ge::GRAPH_FAILED;
     }
@@ -306,12 +306,8 @@ ge::graphStatus AdaptiveSlidingWindowTiling::CalcUbTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
+void AdaptiveSlidingWindowTiling::CalcBlockWindowInfo()
 {
-    if (!CalcBasicBlock()) {
-        OP_LOGE(inputParams_.opName, "inappropriate basicBlock");
-        return false;
-    }
     adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
     adaptiveWin_.totalBlockCnt = GetBatchCoreCnt() * adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
@@ -319,6 +315,15 @@ bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
     adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
     adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
     adaptiveWin_.tailWinBlockCnt = adaptiveWin_.totalBlockCnt % aicoreParams_.aicNum;
+}
+
+bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
+{
+    if (!CalcBasicBlock()) {
+        OP_LOGE(inputParams_.opName, "inappropriate basicBlock");
+        return false;
+    }
+    CalcBlockWindowInfo();
 
     LoadBalanceDataReset();
     if (!OptimizeEdgeBasicBlock()) {
@@ -426,81 +431,18 @@ bool AdaptiveSlidingWindowTiling::CalcBasicBlock()
     if (isSmallBlock) {
         if (compileInfo_.supportMmadS8S4) {
             AdjustBasicBlock4MmadS8S4(oriBlock);
-        } else if (inputParams_.isPerBlock) {
-            AdjustPerblockBasicBlock();
         } else {
             AdjustBasicBlock();
         }
-        OP_TILING_CHECK(
-            adaptiveWin_.baseM == 0UL || adaptiveWin_.baseN == 0UL || adaptiveWin_.baseK == 0UL,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName,
-                "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu,",
-                adaptiveWin_.baseM, adaptiveWin_.baseN, adaptiveWin_.baseK),
-            return false);
     }
+    OP_TILING_CHECK(
+        adaptiveWin_.baseM == 0UL || adaptiveWin_.baseN == 0UL || adaptiveWin_.baseK == 0UL,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName,
+            "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu,",
+            adaptiveWin_.baseM, adaptiveWin_.baseN, adaptiveWin_.baseK),
+        return false);
     return true;
-}
-
-void AdaptiveSlidingWindowTiling::AdjustPertileBasicBlock(uint64_t coreNumMN)
-{
-    uint64_t baseMAlignNum =
-        inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
-    uint64_t baseNAlignNum =
-        !inputParams_.transB ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype) : CUBE_BLOCK;
-    uint64_t adjustBaseM = adaptiveWin_.baseM;
-    uint64_t adjustBaseN = adaptiveWin_.baseN;
-    uint64_t adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);
-    uint64_t adjustNCore = MathUtil::CeilDivision(inputParams_.nSize, adjustBaseN);
-
-    adjustMCore = coreNumMN / adjustNCore;
-    adjustBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, adjustMCore), baseMAlignNum);
-    adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);
-
-    while (adjustBaseN / NUM_HALF >= baseNAlignNum &&
-           adjustMCore * MathUtil::CeilDivision(inputParams_.nSize, adjustBaseN / NUM_HALF) <= coreNumMN) {
-        adjustBaseN = adjustBaseN / NUM_HALF;
-        adjustNCore = MathUtil::CeilDivision(inputParams_.nSize, adjustBaseN);
-    }
-
-    while (adjustBaseN > adjustBaseM * BASEM_BASEN_RATIO && adjustBaseN / NUM_HALF >= baseNAlignNum) {
-        uint64_t tempBaseN = adjustBaseN / NUM_HALF;
-        uint64_t tempNCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
-        uint64_t tempMCore = coreNumMN / tempNCore;
-        uint64_t tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, tempMCore), baseMAlignNum);
-        tempMCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
-        uint64_t tempUsedCoreNum = tempMCore * tempNCore;
-
-        if (tempUsedCoreNum > coreNumMN) {
-            break;
-        }
-        adjustBaseM = tempBaseM;
-        adjustBaseN = tempBaseN;
-        adjustMCore = tempMCore;
-        adjustNCore = tempNCore;
-    }
-
-    adaptiveWin_.baseM = adjustBaseM;
-    adaptiveWin_.baseN = adjustBaseN;
-}
-
-void AdaptiveSlidingWindowTiling::AdjustPerblockBasicBlock()
-{
-    uint64_t coreNumMN = aicoreParams_.aicNum / GetBatchCoreCnt();
-    if (inputParams_.groupSizeM == 1UL) {
-        AdjustPertileBasicBlock(coreNumMN);
-    } else {
-        if (adaptiveWin_.baseM == PER_BLOCK_BASE_SIZE_256 &&
-            ops::CeilDiv(inputParams_.mSize, PER_BLOCK_SIZE) * ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN) <=
-                coreNumMN) {
-            adaptiveWin_.baseM = PER_BLOCK_SIZE;
-        } else if (
-            adaptiveWin_.baseN == PER_BLOCK_BASE_SIZE_256 &&
-            ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM) * ops::CeilDiv(inputParams_.nSize, PER_BLOCK_SIZE) <=
-                coreNumMN) {
-            adaptiveWin_.baseN = PER_BLOCK_SIZE;
-        }
-    }
 }
 
 void AdaptiveSlidingWindowTiling::AdjustBasicBlock()
@@ -643,7 +585,7 @@ bool AdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL
 void AdaptiveSlidingWindowTiling::CalL1Tiling()
 {
     basicTiling_.usedCoreNum = CalUsedCoreNum();
-    OP_LOGD(inputParams_.opName, "coreNum: %u", basicTiling_.usedCoreNum);
+    OP_LOGD(inputParams_.opName, "CoreNum: %u", basicTiling_.usedCoreNum);
     basicTiling_.baseM = adaptiveWin_.baseM;
     basicTiling_.baseN = adaptiveWin_.baseN;
     basicTiling_.baseK = adaptiveWin_.baseK;
