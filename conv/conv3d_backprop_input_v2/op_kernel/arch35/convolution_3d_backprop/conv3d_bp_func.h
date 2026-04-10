@@ -587,7 +587,10 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 {
     if (!self->ctx.needComputeFlag_) {
         // 其他方向要跳过计算，K可以不判断了
-        return;
+        if (self->ctx.curDkIdx_ == 0) {
+            self->ctx.needBiasOnlyCompute_ = true;
+            self->ctx.needComputeFlag_ = true;
+        }
     }
 
     bool isKNeedCompute = false;
