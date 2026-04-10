@@ -45,6 +45,8 @@ constexpr int32_t L1_SIZE = 512 * 1024;
 
 constexpr float ZERO_FLOAT = 0.0f;
 constexpr float ONE_FLOAT = 1.0f;
+constexpr float SIX_FLOAT = 6.0f;
+constexpr float TWELVE_FLOAT = 12.0f;
 
 constexpr uint8_t MM_BASE_MODE = 1;
 constexpr uint8_t MM_DOUBLE_MODE = 2;
@@ -62,6 +64,7 @@ public:
 private:
     bool CheckShapes() const;
     bool CheckClipRatio() const;
+    bool CheckDstTypeMax() const;
     void GetKernelMode(int64_t aivNum);
     ge::graphStatus GetTCubeTiling();
 
@@ -79,6 +82,7 @@ private:
     uint8_t mmMode = MM_BASE_MODE;
 
     const float *clipRatio = nullptr;
+    const float *dstTypeMax = nullptr;
     FlatQuantTilingData tilingData;
 };
 
@@ -108,13 +112,27 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     p1Shape = tilingContext->GetInputShape(INDEX_ONE)->GetOriginShape();
     p2Shape = tilingContext->GetInputShape(INDEX_TWO)->GetOriginShape();
     clipRatio = attrs->GetAttrPointer<float>(0);
+    dstTypeMax = attrs->GetAttrPointer<float>(INDEX_TWO);
     if (!CheckShapes() || !CheckClipRatio()) {
+        return ge::GRAPH_FAILED;
+    }
+    // 仅当dstTypeMax不为空时才检查和设置
+    if (dstTypeMax != nullptr && CheckDstTypeMax()) {
         return ge::GRAPH_FAILED;
     }
     tilingData.set_K(xShape.GetDim(INDEX_ZERO));
     tilingData.set_M(xShape.GetDim(INDEX_ONE));
     tilingData.set_N(xShape.GetDim(INDEX_TWO));
     tilingData.set_clipRatio(*clipRatio);
+    // 仅当dstTypeMax不为空时才设置相关字段，否则传默认值0
+    if (dstTypeMax != nullptr) {
+        tilingData.set_dstTypeMax(*dstTypeMax);
+        tilingData.set_invDstTypeMax(*dstTypeMax != ZERO_FLOAT ? ONE_FLOAT / *dstTypeMax : ZERO_FLOAT);
+    } else {
+        tilingData.set_dstTypeMax(ZERO_FLOAT);
+        tilingData.set_invDstTypeMax(ZERO_FLOAT);
+    }
+
     auto compileInfo = tilingContext->GetCompileInfo<FlatQuantCompileInfo>();
     
     int64_t aivNum = FACTOR_TWO * compileInfo->coreNum;
@@ -230,6 +248,21 @@ bool FlatQuantTiling::CheckShapes() const
 bool FlatQuantTiling::CheckClipRatio() const
 {
     return clipRatio != nullptr && *clipRatio > ZERO_FLOAT && *clipRatio <= ONE_FLOAT;
+}
+
+bool FlatQuantTiling::CheckDstTypeMax() const
+{
+    auto outDtype = tilingContext->GetOutputDesc(0)->GetDataType();
+    if (outDtype == ge::DT_FLOAT4_E2M1) {
+        float localDstTypeMax = *dstTypeMax;
+        if ((localDstTypeMax != ZERO_FLOAT) && (localDstTypeMax < SIX_FLOAT || localDstTypeMax > TWELVE_FLOAT)) {
+            OP_LOGE(
+                tilingContext->GetNodeName(), "The dst_type_max[%f] must be 0 or in range [6, 12], please check.",
+                localDstTypeMax);
+            return false;
+        }
+    }
+    return true;
 }
 
 template <typename T1, typename T2>

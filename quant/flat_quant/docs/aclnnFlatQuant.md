@@ -47,38 +47,69 @@
     out = x'' / quantScale
     $$
 
-  pergroup量化方式
+  pergroup量化方式：
+  - 当dstTypeMax = 0.0时：
+    1.矩阵乘后x''的shape为[K,M,N],在计算pergroup量化方式其中的mx_quantize时，需reshape为[K,M*N],记为x2
 
-  1.矩阵乘后x''的shape为[K,M,N],在计算pergroup量化方式其中的mx_quantize时，需reshape为[K,M*N],记为x2
+    2.在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
 
-  2.在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
+    $$
+    emax = max(e0,e1....e31)
+    $$
 
-  $$
-  emax = max(e0,e1....e31)
-  $$
+    3.计算出reduceMaxValue和sharedExp
 
-  3.计算出reduceMaxValue和sharedExp
+    $$
+    reduceMaxValue = log2(reduceMax(x2),groupSize=32)
+    $$
 
-  $$
-  reduceMaxValue = log2(reduceMax(x2),groupSize=32)
-  $$
+    $$
+    sharedExp[K,M*N/32] = reduceMaxValue -emax
+    $$
 
-  $$
-  sharedExp[K,M*N/32] = reduceMaxValue -emax
-  $$
+    4.计算quantScale
 
-  4.计算quantScale
+    $$
+    quantScale[K,M*N/32] = 2 ^ {sharedExp[K,M*N/32]}
+    $$
 
-  $$
-  quantScale[K,M*N/32] = 2 ^ {sharedExp[K,M*N/32]}
-  $$
+    5.每groupsize共享一个quantScale，计算out
 
-  5.每groupsize共享一个quantScale，计算out
-
-  $$
-  out = x2 / quantScale
-  $$
+    $$
+    out = x2 / quantScale
+    $$
   
+  - 当dstTypeMax = 6.0/7.0时：
+    - 将输入x在axis维度上按k = blocksize个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize：
+    $$
+    shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
+    $$
+    $$
+    P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
+    $$
+    - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+  - 当dstTypeMax != 0.0/6.0/7.0时：
+    - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
+    - 找到该块中数值的最大绝对值:
+    $$
+    Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
+    $$
+    - 将FP32映射到目标数据类型FP8可表示的范围内，其中当dst_max_value=0时，$Amax(DType)$是目标精度能表示的最大值；当dst_max_value!=0时，$Amax(DType)$是dst_max_value传入值。
+    $$
+    S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+    $$
+    - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$。
+    - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$。
+    - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+      $$
+      E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b, & \text{否则} \end{cases}
+      $$
+    - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
+    - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
+    - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
+    - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnFlatQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFlatQuant`接口执行计算。
@@ -89,6 +120,7 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(
   const aclTensor *kroneckerP1,
   const aclTensor *kroneckerP2,
   double           clipRatio,
+  double           dstTypeMax,
   aclTensor       *out,
   aclTensor       *quantScale,
   uint64_t        *workspaceSize,
@@ -165,6 +197,16 @@ aclnnStatus aclnnFlatQuant(
       <td><ul><li>输入数据范围为(0, 1]。</li></ul></td>
       <td>-</td>
       <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dstTypeMax（double）</td>
+      <td>输入</td>
+      <td>表示maxType的取值，对应公式中的Amax(DType)。</td>
+      <td><ul><li>支持取值0.0，6.0-12.0，取值为0.0代表不使用该参数；取值为6.0-12.0代表目标数据类型的最大值。仅支持在FP4E2M1数据类型时设置该值。</li></ul></td>
+      <td>DOUBLE</td>
+      <td>ND</td>
       <td>-</td>
       <td>-</td>
     </tr>
@@ -416,6 +458,7 @@ int main()
     aclTensor* out = nullptr;
     aclTensor* quantScale = nullptr;
     double clipRatio = 1.0;
+    double dstTypeMax = 0.0;
     std::vector<aclFloat16> xHostData(16 * 16 * 16, aclFloatToFloat16(1));
     std::vector<aclFloat16> kroneckerP1HostData(16 * 16, aclFloatToFloat16(1));
     std::vector<aclFloat16> kroneckerP2HostData(16 * 16, aclFloatToFloat16(1));
@@ -446,7 +489,7 @@ int main()
     aclOpExecutor* executor;
     // 调用aclnnFlatQuant第一段接口
     ret = aclnnFlatQuantGetWorkspaceSize(
-        x, kroneckerP1, kroneckerP2, clipRatio, out, quantScale, &workspaceSize, &executor);
+        x, kroneckerP1, kroneckerP2, clipRatio, dstTypeMax, out, quantScale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFlatQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
