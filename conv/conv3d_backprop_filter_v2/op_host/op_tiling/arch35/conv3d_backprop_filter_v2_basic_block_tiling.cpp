@@ -1301,8 +1301,7 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
     conv_bp_v2_kernel::TConv3DDwTiling& tiling = tilingData_.dwTiling;
     std::stringstream ss;
     // 删除shape stride dilation 相关打印 pads下移
-    ss << "batch: " << tiling.batch << " cin: " << tiling.cin << " cout: " << tiling.cout
-        << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G
+    ss  << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G
         << " group: " << tiling.group << " realGroup: " << tiling.realGroup
         << " channelSize: " << tiling.channelSize << " al0Pbuffer: " << tiling.al0Pbuffer
         << " bl0Pbuffer: " << tiling.bl0Pbuffer << " cl0Pbuffer: " << tiling.cl0Pbuffer
