@@ -252,7 +252,7 @@ public:
     __aicore__ inline bool C04UB2L1Iter(Intf *self)
     {
         if constexpr (Intf::bL1DBFlag) {
-            if (self->ctx.convTilingData->convApiTiling.nBL1 <= BLOCK_L0_N && self->ctx.vecId == 1) {
+            if (unlikely(self->ctx.isFirstIterate && self->ctx.vecId == 0)) {
                 return true;
             }
         } else {

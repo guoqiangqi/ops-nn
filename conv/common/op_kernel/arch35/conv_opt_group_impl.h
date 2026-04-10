@@ -124,9 +124,9 @@ __aicore__ inline void OptGroupSyncSet(Intf *self, const uint64_t &kIter)
 }
 
 template <class Intf>
-__aicore__ inline void OptGroupPreloadSyncSet(Intf *self)
+__aicore__ inline void OptGroupPreloadSyncSet(Intf *self, const uint64_t &kIter)
 {
-    if (!OptGroupUpdateBL1<Intf>(self)) {
+    if (!OptGroupUpdateBL1<Intf>(self, kIter)) {
         return;
     }
 

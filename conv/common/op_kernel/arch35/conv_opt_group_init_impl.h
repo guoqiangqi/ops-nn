@@ -311,7 +311,7 @@ __aicore__ inline void OptGroupVecInit(Intf *self)
     self->ctx.coOptAlign = self->ctx.co1Opt * BLOCK_L0_N;
 
     if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-        self->ctx.singleCoreM = self->ctx.singleCoreHo;
+        self->ctx.singleCoreM = self->ctx.convTilingData->convApiTiling.singleCoreHo;
         self->ctx.mAL1 = self->ctx.convTilingData->convApiTiling.hoL1;
         self->ctx.mL0 = self->ctx.convTilingData->convApiTiling.hoL0;
     } else {

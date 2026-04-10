@@ -174,32 +174,32 @@ struct Init {
 
     static __aicore__ inline void InitBaseValue(Intf *self)
     {
-        self->ctx.dilatedKernelH = 1 + (self->ctx.convTilingData->convApiTiling .kernelH - 1) * self->ctx.convTilingData->convApiTiling .dilationH;
-        self->ctx.dilatedKernelW = 1 + (self->ctx.convTilingData->convApiTiling .kernelW - 1) * self->ctx.convTilingData->convApiTiling .dilationW;
+        self->ctx.dilatedKernelH = 1 + (self->ctx.convTilingData->convApiTiling.kernelH - 1) * self->ctx.convTilingData->convApiTiling.dilationH;
+        self->ctx.dilatedKernelW = 1 + (self->ctx.convTilingData->convApiTiling.kernelW - 1) * self->ctx.convTilingData->convApiTiling.dilationW;
         self->ctx.singleCoreCi = self->ctx.convTilingData->convApiTiling.singleCoreCi; // Cin Size in Single Core
         uint64_t alignCinKhKw =
-            AlignB(self->ctx.singleCoreCi, Intf::k0) * self->ctx.convTilingData->convApiTiling .kernelHxkernelW;
-        self->ctx.kAL1fullload = alignCinKhKw == self->ctx.convTilingData->convApiTiling .kAL1;
-        self->ctx.kBL1fullload = alignCinKhKw == self->ctx.convTilingData->convApiTiling .kBL1;
-        self->ctx.singleCoreCo = self->ctx.convTilingData->convApiTiling .singleCoreCo; // Cout Size in Single Core
-        self->ctx.fmapOneBatchSize = self->ctx.convTilingData->convApiTiling .orgCi * self->ctx.convTilingData->convApiTiling .orgHi *
-                                     self->ctx.convTilingData->convApiTiling .orgWi;
-        self->ctx.outputOneBatchSize = self->ctx.convTilingData->convApiTiling .orgCo * self->ctx.convTilingData->convApiTiling .orgHo *
-                                       self->ctx.convTilingData->convApiTiling .orgWo;
+            AlignB(self->ctx.singleCoreCi, Intf::k0) * self->ctx.convTilingData->convApiTiling.kernelHxkernelW;
+        self->ctx.kAL1fullload = alignCinKhKw == self->ctx.convTilingData->convApiTiling.kAL1;
+        self->ctx.kBL1fullload = alignCinKhKw == self->ctx.convTilingData->convApiTiling.kBL1;
+        self->ctx.singleCoreCo = self->ctx.convTilingData->convApiTiling.singleCoreCo; // Cout Size in Single Core
+        self->ctx.fmapOneBatchSize = self->ctx.convTilingData->convApiTiling.orgCi * self->ctx.convTilingData->convApiTiling.orgHi *
+                                     self->ctx.convTilingData->convApiTiling.orgWi;
+        self->ctx.outputOneBatchSize = self->ctx.convTilingData->convApiTiling.orgCo * self->ctx.convTilingData->convApiTiling.orgHo *
+                                       self->ctx.convTilingData->convApiTiling.orgWo;
     }
 
     static __aicore__ inline void InitValueMMode(Intf *self)
     {
-        self->ctx.mAL1 = self->ctx.convTilingData->convApiTiling .hoL1;
-        self->ctx.mL0 = self->ctx.convTilingData->convApiTiling .hoL0;
-        self->ctx.singleCoreM = self->ctx.convTilingData->convApiTiling .singleCoreHo;
+        self->ctx.mAL1 = self->ctx.convTilingData->convApiTiling.hoL1;
+        self->ctx.mL0 = self->ctx.convTilingData->convApiTiling.hoL0;
+        self->ctx.singleCoreM = self->ctx.convTilingData->convApiTiling.singleCoreHo;
         InitMDirectionValue<Intf>(self);
     }
 
     static __aicore__ inline void InitValueHWMode(Intf *self)
     {
-        self->ctx.singleCoreHo = self->ctx.convTilingData->convApiTiling .singleCoreHo; // Ho Size in Single Core
-        self->ctx.singleCoreWo = self->ctx.convTilingData->convApiTiling .singleCoreWo; // Wo Size in Single Core
+        self->ctx.singleCoreHo = self->ctx.convTilingData->convApiTiling.singleCoreHo; // Ho Size in Single Core
+        self->ctx.singleCoreWo = self->ctx.convTilingData->convApiTiling.singleCoreWo; // Wo Size in Single Core
         InitHoDirectionValue<Intf>(self);
         InitWoDirectionValue<Intf>(self);
     }
