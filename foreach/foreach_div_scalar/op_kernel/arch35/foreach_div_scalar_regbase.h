@@ -16,7 +16,7 @@
 #ifndef FOREACH_DIV_SCALAR_REGBASE_H
 #define FOREACH_DIV_SCALAR_REGBASE_H
 
-#include "../foreach_utils/arch35/foreach_regbase_binary.h"
+#include "../foreach_utils/arch35/foreach_regbase_unary.h"
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/load_store_utils.h"
@@ -25,24 +25,23 @@ namespace ForeachDivScalar {
 using namespace AscendC;
 constexpr int32_t VL_SIZE = platform::GetVRegSize();
 template <typename T, typename ScalarT, typename Tiling>
-class ForeachDivScalarRegbase : public ForeachRegbaseBinary<T, Tiling, ForeachDivScalarRegbase<T, ScalarT, Tiling>>
+class ForeachDivScalarRegbase : public ForeachRegbaseUnary<T, Tiling, ForeachDivScalarRegbase<T, ScalarT, Tiling>>
 {
 public:
-    using Base = ForeachRegbaseBinary<T, Tiling, ForeachDivScalarRegbase<T, ScalarT, Tiling>>;
+    using Base = ForeachRegbaseUnary<T, Tiling, ForeachDivScalarRegbase<T, ScalarT, Tiling>>;
     using Base::Process;
     __aicore__ inline ForeachDivScalarRegbase() : Base(*this){};
     __aicore__ inline void Init(
         GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR outputs, GM_ADDR workspace, const Tiling* tilingData,
         TPipe* tPipe)
     {
-        Base::Init(tensor1, tensor2, outputs, workspace, tilingData, tPipe);
+        Base::Init(tensor1, outputs, workspace, tilingData, tPipe);
         inScalarGM_.SetGlobalBuffer((__gm__ ScalarT*)tensor2);
     }
 
-    __aicore__ inline void Compute(
-        LocalTensor<T> tensorOneLocal, LocalTensor<T> scalarLocal, LocalTensor<T> outLocal, int64_t dataCount)
+    __aicore__ inline void Compute(LocalTensor<T> inLocal, LocalTensor<T> outLocal, int64_t dataCount)
     {
-        __local_mem__ T* tensorOneUbAddr = (__ubuf__ T*)tensorOneLocal.GetPhyAddr();
+        __local_mem__ T* tensorOneUbAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
         __local_mem__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
 
         uint32_t dataCountPerLoop = VL_SIZE / sizeof(float);
