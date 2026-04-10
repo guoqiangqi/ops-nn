@@ -58,7 +58,7 @@ quant_data_type, or the provided value. Defaults to 0.
 REG_OP(DynamicDualLevelMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(smooth_scale, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT4_E2M1}))
+    .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))
     .OUTPUT(level0_scale, TensorType({DT_FLOAT}))
     .OUTPUT(level1_scale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(round_mode, String, "rint")
