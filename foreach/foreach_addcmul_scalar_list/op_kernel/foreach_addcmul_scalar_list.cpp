@@ -96,7 +96,7 @@ extern "C" __global__ __aicore__ void foreach_addcmul_scalar_list(
 
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
-
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(1)) {
         ForeachOneScalarListQuaternaryImplictOutput<half, AddcMulScalarListAdapter<half>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
