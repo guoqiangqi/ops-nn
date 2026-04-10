@@ -608,17 +608,15 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 
     // 当前块没有真实卷积贡献时，仍需执行一次零输入 mmad，将 bias 注入 L0C。
     self->ctx.needBiasOnlyCompute_ = false;
-    if (!isKNeedCompute) {
-        if (self->ctx.curDkIdx_ == 0) {
-            self->ctx.needBiasOnlyCompute_ = true;
-            isKNeedCompute = true;
-        }
+    if (!isKNeedCompute && self->ctx.curDkIdx_ == 0 && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        self->ctx.needBiasOnlyCompute_ = true;
+        isKNeedCompute = true;
     }
 
     self->ctx.needComputeFlag_ = isKNeedCompute;
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         UpdateHkComputeStatus<Intf>(self);
-        if (!self->ctx.needComputeFlag_ && self->ctx.curDkIdx_ == 0) {
+        if (!self->ctx.needComputeFlag_ && self->ctx.curDkIdx_ == 0 && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             self->ctx.needBiasOnlyCompute_ = true;
             self->ctx.needComputeFlag_ = true;
         }
