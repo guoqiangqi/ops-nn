@@ -93,20 +93,134 @@ aclnnStatus aclnnDynamicBlockMxQuant(
 
 ## aclnnDynamicBlockMxQuantGetWorkspaceSize
 
-- **参数说明：**
+ - **参数说明**
 
-  | 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度（shape）| 非连续Tensor |  
-  | ----- | ----- |----- |----- |----- |----- |----- |----- |
-  | x (aclTensor\*) | 输入 | 表示输入x，对应公式中$V_i$。 | 当dstType为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。不支持空Tensor。 | FLOAT16、BFLOAT16 | ND | 2-3 | √ |
-  | roundModeOptional (char\*)  | 输入 | 表示数据转换的模式，对应公式中的round_mode。 | 当dstType为40/41，对应输出yOut的数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；<br> 当dstType为35/36，对应输出yOut数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN时，仅支持{"rint"}；<br> 传入空指针时，采用"rint"模式。 | STRING | - | - | - |
-  | dstType (int64_t) | 输入 | 表示指定数据转换后yOut的类型。 | 输入范围为{35, 36, 40, 41}，分别对应输出yOut的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2} | INT64 | - | - | - |
-  | scaleAlg (int64_t) | 输入 | 表示scale1Out和scale2Out的计算方法。 | 当前支持取值0和2，分别代表OCP Microscaling Formats (Mx) Specification实现和Dynamic Dtype Range实现。 | INT64 | - | - | - |
-  | dstTypeMax (double) | 输入 | 表示目标数据类型的最大值。| 在scaleAlg=2，dstType为FLOAT4_E2M1时生效，需要按照传入的数值计算scale。<br>当前仅支持dstTypeMax取值为0.0/6.0/7.0。 | DOUBLE | - | - | - |
-  | yOut (aclTensor\*) | 输出 | 表示输入x量化后的对应结果，对应公式中的$P_i$。 | shape和输入x一致。 | FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2 | ND | 2-3 | √ |
-  | scale1Out (aclTensor*) | 输出 | 表示-1轴每个分组对应的量化尺度，对应公式中的scale1。 | shape为x的-1轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。 | FLOAT8_E8M0 | ND | 3-4 | √ |
-  | scale2Out (aclTensor*) | 输出 | 表示-2轴每个分组对应的量化尺度，对应公式中的scale2。 | shape为x的-2轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0； <br>  scale2Out输出需要对每两行数据进行交织处理。 | FLOAT8_E8M0 | ND | 3-4 | √ |
-  | workspaceSize (uint64_t\*)  | 输出 | 返回需要在Device侧申请的workspace大小。 | - | - | - | - | - |
-  | executor (aclOpExecutor\*\*)  | 输出 | 返回op执行器，包含了算子计算流程。 | - | - | - | - | - |
+   <table style="table-layout: fixed; width: 1550px">
+     <colgroup>
+       <col style="width: 170px">
+       <col style="width: 120px">
+       <col style="width: 300px">
+       <col style="width: 330px">
+       <col style="width: 212px">
+       <col style="width: 100px">
+       <col style="width: 190px">
+       <col style="width: 145px">
+     </colgroup>
+     <thead>
+       <tr>
+       <th>参数名</th>
+       <th>输入/输出</th>
+       <th>描述</th>
+       <th>使用说明</th>
+       <th>数据类型</th>
+       <th>数据格式</th>
+       <th>维度(shape)</th>
+       <th>非连续tensor</th>
+       </tr>
+     </thead>
+     <tbody>
+       <tr>
+         <td>x</td>
+         <td>输入</td>
+         <td>表示输入x，对应公式中$V_i$。</td>
+         <td>当dstType为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。不支持空Tensor。</td>
+         <td>FLOAT16、BFLOAT16</td>
+         <td>ND</td>
+         <td>2-3</td>
+         <td>√</td>
+       </tr>
+       <tr>
+         <td>roundModeOptional</td>
+         <td>输入</td>
+         <td>表示数据转换的模式，对应公式中的round_mode。</td>
+         <td>当dstType为40/41，对应输出yOut的数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；<br> 当dstType为35/36，对应输出yOut数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN时，仅支持{"rint"}；<br> 传入空指针时，采用"rint"模式。</td>
+         <td>STRING</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+       </tr>
+       <tr>
+         <td>dstType</td>
+         <td>输入</td>
+         <td>表示指定数据转换后yOut的类型。</td>
+         <td>输入范围为{35, 36, 40, 41}，分别对应输出yOut的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}</td>
+         <td>INT64</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+       </tr>
+       <tr>
+         <td>scaleAlg</td>
+         <td>输入</td>
+         <td>表示scale1Out和scale2Out的计算方法。</td>
+         <td>当前支持取值0和2，分别代表OCP Microscaling Formats (Mx) Specification实现和Dynamic Dtype Range实现。</td>
+         <td>INT64</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+       </tr>
+       <tr>
+         <td>dstTypeMax</td>
+         <td>输入</td>
+         <td>表示目标数据类型的最大值。</td>
+         <td>在scaleAlg=2，dstType为FLOAT4_E2M1时生效，需要按照传入的数值计算scale。<br>当前仅支持dstTypeMax取值为0.0/6.0/7.0。</td>
+         <td>DOUBLE</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+       </tr>
+       <tr>
+         <td>yOut</td>
+         <td>输出</td>
+         <td>表示输入x量化后的对应结果，对应公式中的$P_i$。</td>
+         <td>shape和输入x一致。</td>
+         <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+         <td>ND</td>
+         <td>2-3</td>
+         <td>√</td>
+       </tr>
+       <tr>
+         <td>scale1Out</td>
+         <td>输出</td>
+         <td>表示-1轴每个分组对应的量化尺度，对应公式中的scale1。</td>
+         <td>shape为x的-1轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。</td>
+         <td>FLOAT8_E8M0</td>
+         <td>ND</td>
+         <td>3-4</td>
+         <td>√</td>
+       </tr>
+       <tr>
+         <td>scale2Out</td>
+         <td>输出</td>
+         <td>表示-2轴每个分组对应的量化尺度，对应公式中的scale2。</td>
+         <td>shape为x的-2轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0； <br>  scale2Out输出需要对每两行数据进行交织处理。</td>
+         <td>FLOAT8_E8M0</td>
+         <td>ND</td>
+         <td>3-4</td>
+         <td>√</td>
+       </tr>
+       <tr>
+         <td>workspaceSize</td>
+         <td>输出</td>
+         <td>返回需要在Device侧申请的workspace大小。</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+       </tr>
+       <tr>
+         <td>executor</td>
+         <td>输出</td>
+         <td>返回op执行器，包含了算子计算流程。</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+         <td>-</td>
+       </tr>
+     </tbody>
+   </table>
 
 - **返回值：**
 
