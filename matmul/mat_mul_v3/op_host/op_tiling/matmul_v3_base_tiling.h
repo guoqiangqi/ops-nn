@@ -167,6 +167,8 @@ protected:
     uint32_t l2CacheFlag_{0};
     bool compileInfoInit_{false};
     TilingCalcSelect tilingSelect_ = TilingCalcSelect::ALL;
+    uint32_t isnzFlag_{0};
+    uint64_t nd2nzFlag_{0};
 };
 }
 }
