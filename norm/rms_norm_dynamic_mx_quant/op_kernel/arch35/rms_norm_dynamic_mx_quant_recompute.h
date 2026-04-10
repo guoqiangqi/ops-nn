@@ -97,8 +97,8 @@ public:
         pipe_->InitBuffer(normOutBuffer_, normOutBufSize);
 
         // 量化 scale 相关 buffer
-        int64_t scaleBufSize = ops::CeilAlign(
-            static_cast<int64_t>(tilingData_->baseN / tilingData_->mxBlockSize * sizeof(T_X)), UB_BLOCK_SIZE);
+        int64_t scaleBufSize =
+            ops::CeilAlign(static_cast<int64_t>(tilingData_->baseN / tilingData_->mxBlockSize), VL_B16) * sizeof(T_X);
         pipe_->InitBuffer(scaleOutQueue_, DOUBLE_BUFFER, scaleBufSize);
         pipe_->InitBuffer(maxExpBuffer_, scaleBufSize);
         pipe_->InitBuffer(maxhalfScaleBuffer_, scaleBufSize); // overflow todo 
