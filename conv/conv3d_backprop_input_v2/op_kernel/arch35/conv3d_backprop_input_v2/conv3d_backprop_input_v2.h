@@ -367,10 +367,11 @@ protected:
         offsetC_ += groupStrideC_ * groupIdx;
     }
 
-    __aicore__ inline void CalcBiasOffset()
+    __aicore__ inline void CalcBiasOffset(uint32_t groupIdx)
     {
         if constexpr (biasFormat != FORMAT_MAX) {
-            offsetBias_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin;
+            // bias需要叠加额外的group偏移
+            offsetBias_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
         }
     }
 
@@ -386,7 +387,7 @@ protected:
         CalcBlockOffsetB();
         CalcBlockOffsetC(batchIdx);
         CalcGroupBlockOffset(groupIdx);
-        CalcBiasOffset();
+        CalcBiasOffset(groupIdx);
         CalcScaleOffset();
     }
 
@@ -425,13 +426,9 @@ protected:
         }
 
         int32_t hiRemain = static_cast<int32_t>(tiling_->backpropPadDown - (tiling_->dilationH * (tiling_->hk - 1)));
-        // When bias exists, pure output-padding tail rows still need to be assigned to a core
-        // so the kernel can reuse the normal bias injection path to write them back.
-        if constexpr (biasFormat == FORMAT_MAX) {
-            if (mTail > 0 && mTail >= hiRemain * tiling_->wi) {
-                int32_t hiLen = hiRemain * tiling_->wi;
-                mTail = (mTail > hiLen) ? mTail - hiLen : 0;
-            }
+        if (mTail > 0 && mTail >= hiRemain * tiling_->wi) {
+            int32_t hiLen = hiRemain * tiling_->wi;
+            mTail = (mTail > hiLen) ? mTail - hiLen : 0;
         }
     }
 
