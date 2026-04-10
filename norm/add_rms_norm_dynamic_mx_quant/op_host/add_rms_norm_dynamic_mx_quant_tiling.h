@@ -236,7 +236,6 @@ private:
     uint64_t powerSplit_{0};
     uint64_t mainFoldCount_{0};
     uint64_t foldTail_{0};
-    uint64_t dstStrideUbBlocks_{0};
     uint64_t baseNBlockSize_{64};
     AddRmsNormDynamicMxQuantSplitRTilingData tilingData;
 };
