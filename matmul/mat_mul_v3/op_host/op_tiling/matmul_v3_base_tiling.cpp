@@ -936,8 +936,8 @@ void MatmulV3BaseTiling::SetRunInfo()
     tilingData_.matmulRunInfo.isNzB = static_cast<uint32_t>(args_.isNzB);
     tilingData_.matmulRunInfo.isHf32 = static_cast<uint32_t>(args_.isHf32);
 
-    SetIsNzFlag(isNzA, isNzB);
-    SetNd2NzFlag(nd2nzA, nd2nzB);
+    SetIsNzFlag(tilingData_.matmulRunInfo.isNzA, tilingData_.matmulRunInfo.isNzB);
+    SetNd2NzFlag(tilingData_.matmulRunInfo.nd2nzA, tilingData_.matmulRunInfo.nd2nzB);
 }
 
 void MatmulV3BaseTiling::SetIsNzFlag(bool isNzA, bool isNzB)
