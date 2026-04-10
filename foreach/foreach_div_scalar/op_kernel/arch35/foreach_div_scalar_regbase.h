@@ -67,9 +67,10 @@ public:
             }
         }
     }
-};
+
 private:
     GlobalTensor<ScalarT> inScalarGM_;
+};
 } // namespace ForeachDivScalar
 
 #endif // FOREACH_DIV_SCALAR_REGBASE_H
