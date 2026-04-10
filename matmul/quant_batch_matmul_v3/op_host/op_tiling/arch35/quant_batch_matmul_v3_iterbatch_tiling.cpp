@@ -38,7 +38,7 @@ constexpr uint32_t BASIC_BLOCK_SIZE_1024 = 1024;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
-constexpr std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)}
+constexpr std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)};
 }  // namespace
 
 namespace optiling {

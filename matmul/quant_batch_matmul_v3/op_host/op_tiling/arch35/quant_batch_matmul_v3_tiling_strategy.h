@@ -15,9 +15,9 @@
 #ifndef __OP_HOST_QUANT_BATCH_MATMUL_V3_STRATEGY_H__
 #define __OP_HOST_QUANT_BATCH_MATMUL_V3_STRATEGY_H__
 
+#include <cstdint>
 #include <map>
 #include <vector>
-#include <cstdint>
 
 #include "tiling/platform/platform_ascend.h"
 
@@ -28,11 +28,12 @@ constexpr int32_t ITER_BATCH = 2L;
 constexpr int32_t PERBLOCK_BASIC_API_ASW = 3L;
 constexpr int32_t CUBE_BASIC_API_ASW = 4L;
 constexpr int32_t MIX_ASW = 5L;
+constexpr int32_t CUBE_ASW = 6L;
 
 static const std::map<NpuArch, std::vector<int32_t>> QuantBatchMatmulV3PrioritiesMap = {
     {NpuArch::DAV_3510,
      {strategy::MX_BASIC_API_ASW, strategy::PERBLOCK_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW, strategy::MIX_ASW}},
-    {NpuArch::DAV_RESV, {strategy::ITER_BATCH, strategy::CUBE_BASIC_API_ASW}},
+    {NpuArch::DAV_RESV, {strategy::ITER_BATCH, strategy::CUBE_ASW}},
 };
 
 inline std::vector<int32_t> GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
@@ -42,7 +43,7 @@ inline std::vector<int32_t> GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
         priorities = QuantBatchMatmulV3PrioritiesMap.at(npuArch);
     }
     return priorities;
-};
+}
 } // namespace strategy
 } // namespace optiling
 
