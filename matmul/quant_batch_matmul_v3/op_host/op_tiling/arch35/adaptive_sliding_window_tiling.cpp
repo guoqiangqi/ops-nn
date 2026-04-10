@@ -128,7 +128,7 @@ bool AdaptiveSlidingWindowTiling::CheckDtype() const
         qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker(context_, inputParams_);
     }
     OP_TILING_CHECK(
-        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "failed to instantiate qmmV3Checker"),
+        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"),
         return false);
     bool res = qmmV3Checker->CheckDtype();
     delete qmmV3Checker;
@@ -140,14 +140,14 @@ bool AdaptiveSlidingWindowTiling::CheckShape(
     const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const
 {
-    QuantBatchMatmulV3CheckerBase *qmmV3Checker = nullptr;
+    QuantBatchMatmulV3CheckerBase* qmmV3Checker = nullptr;
     if (compileInfo_.supportMmadS8S4) {
-         qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
+        qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
     } else {
-         qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker(context_, inputParams_);
+        qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker(context_, inputParams_);
     }
     OP_TILING_CHECK(qmmV3Checker == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "failed to instantiate qmmV3Checker"), return false);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"), return false);
     bool res = qmmV3Checker->CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
     delete qmmV3Checker;
     OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape fail"), return false);
@@ -159,7 +159,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo fail");
     if (aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || aicoreParams_.l0cSize == 0UL) {
         OP_LOGE(
-            inputParams_.opName, "coreNum/L1Size/L0cSize should not be 0. coreNum: %lu, L1Size: %lu, L0cSize: %lu",
+            inputParams_.opName, "CoreNum/L1Size/L0cSize should not be 0. CoreNum: %lu, L1Size: %lu, L0cSize: %lu",
             aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize);
         return ge::GRAPH_FAILED;
     }
@@ -431,14 +431,14 @@ bool AdaptiveSlidingWindowTiling::CalcBasicBlock()
         } else {
             AdjustBasicBlock();
         }
-        OP_TILING_CHECK(
-            adaptiveWin_.baseM == 0UL || adaptiveWin_.baseN == 0UL || adaptiveWin_.baseK == 0UL,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName,
-                "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu,",
-                adaptiveWin_.baseM, adaptiveWin_.baseN, adaptiveWin_.baseK),
-            return false);
     }
+    OP_TILING_CHECK(
+        adaptiveWin_.baseM == 0UL || adaptiveWin_.baseN == 0UL || adaptiveWin_.baseK == 0UL,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName,
+            "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu,",
+            adaptiveWin_.baseM, adaptiveWin_.baseN, adaptiveWin_.baseK),
+        return false);
     return true;
 }
 
@@ -643,7 +643,7 @@ bool AdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL
 void AdaptiveSlidingWindowTiling::CalL1Tiling()
 {
     basicTiling_.usedCoreNum = CalUsedCoreNum();
-    OP_LOGD(inputParams_.opName, "coreNum: %u", basicTiling_.usedCoreNum);
+    OP_LOGD(inputParams_.opName, "CoreNum: %u", basicTiling_.usedCoreNum);
     basicTiling_.baseM = adaptiveWin_.baseM;
     basicTiling_.baseN = adaptiveWin_.baseN;
     basicTiling_.baseK = adaptiveWin_.baseK;

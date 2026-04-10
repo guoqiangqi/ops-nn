@@ -130,7 +130,7 @@ public:
 
     ge::graphStatus DoTilingImpl(gert::TilingContext* context, const std::vector<int32_t>& priorities)
     {
-        int32_t arch = static_cast<int32_t> NpuArch::DAV_3510;
+        int32_t arch = static_cast<int32_t>(NpuArch::DAV_3510);
         const char* opType = context->GetNodeType();
         if (opType == nullptr) {
             opType = "Unknown op";
