@@ -32,6 +32,7 @@ extern "C" {
  * @param [in] kroneckerP2: Device侧的aclTensor，shape为[N, N]，N与x中N维一致。
  * 支持非连续的Tensor，数据格式支持ND，数据类型与入参`x`的数据类型一致，数据类型支持FLOAT16、BFLOAT16。
  * @param [in] clipRatio: Host侧的double型参数，用于控制量化的裁剪比例，输入数据范围为(0, 1]，默认值为1。
+ * @param [in] dst_type_max: Host侧的double型参数，用于控制目标数据类型的最大值，输入值只能是0或6-12之间的数。
  * @param [out] out: Device侧的aclTensor，支持非连续的Tensor，数据格式支持ND，数据类型支持INT4，INT32。
  * 类型为INT32时，shape的最后一维是入参`x`最后一维的1/8，其余维度和x一致；类型为INT4时，shape与入参`x`一致。
  * @param [out] quantScale: Device侧的aclTensor，shape为[K]，K与x中K维一致。
@@ -40,10 +41,9 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* kroneckerP1,
-                                                     const aclTensor* kroneckerP2, double clipRatio, aclTensor* out,
-                                                     aclTensor* quantScale, uint64_t* workspaceSize,
-                                                     aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnFlatQuantGetWorkspaceSize(
+    const aclTensor* x, const aclTensor* kroneckerP1, const aclTensor* kroneckerP2, double clipRatio,
+    double dst_type_max, aclTensor* out, aclTensor* quantScale, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnFlatQuant的第二段接口，用于执行计算。
