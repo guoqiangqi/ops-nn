@@ -213,7 +213,7 @@ __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Compute
     uint32_t rankSize = tiling_.rankSize;
     TYPE_T indiceOffSet = this->indiceOffSet;
     int64_t varInAxis = tiling_.varInAxis;
-    TYPE_T sliceStride = sliceSize * tiling_.strideList[0];
+    TYPE_T sliceStride = tiling_.strideList[0];
 
     TYPE_T magic = 0;
     TYPE_T shift = 0;

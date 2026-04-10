@@ -63,7 +63,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::Init(
                                                                                : tilingData_.tailCoreIndexCount);
 
     pipe_.InitBuffer(maskBuf_,
-        Ops::Base::CeilAlign(tilingData_.varInAxis * sizeof(int8_t), static_cast<uint64_t>(Ops::Base::GetUbBlockSize())));
+        Ops::Base::CeilAlign(tilingData_.varStorageInAxis * sizeof(int8_t), static_cast<uint64_t>(Ops::Base::GetUbBlockSize())));
     pipe_.InitBuffer(this->outOfstBuf_, tilingData_.indicesFactor * sizeof(U));
     pipe_.InitBuffer(this->indicesBuf_, tilingData_.indicesFactor * tilingData_.indexRankSize * sizeof(U));
     pipe_.InitBuffer(this->strideBuf_, MAX_RANK_COUNT * sizeof(U));
@@ -71,7 +71,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::Init(
         this->dataQueue_, DOUBLE_BUFFER, tilingData_.indicesFactor * tilingData_.afterAxisFactor * sizeof(T));
 
     LocalTensor<int8_t> maskLocal = maskBuf_.Get<int8_t>();
-    Duplicate(maskLocal, static_cast<int8_t>(0), tilingData_.varInAxis);
+    Duplicate(maskLocal, static_cast<int8_t>(0), tilingData_.varStorageInAxis);
 
     LocalTensor<U> strideLocal = this->strideBuf_.template Get<U>();
     for (int32_t i = 0; i < MAX_RANK_COUNT; i++) {
