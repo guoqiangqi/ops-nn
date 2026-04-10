@@ -16,65 +16,50 @@
 
 namespace ge {
 /**
- *@brief Updates "var" according to the AdamV2 algorithm with gradient clipping and weight decay.
- *@code{.c}
- *  // Gradient clipping (adam mode only)
- *  if (max_grad_norm > 0 && global_grad_norm > 1):
- *      g' = grad / global_grad_norm
- *  else:
- *      g' = grad
- *
- *  // First and second moment updates
- *  m_t = beta1 * m + (1 - beta1) * g'
- *  v_t = beta2 * v + (1 - beta2) * g' * g'
- *
- *  // Variable update (adam mode)
- *  if (weight_decay > 0):
- *      var = var - lr * (m_t / (sqrt(v_t) + epsilon) + weight_decay * var)
- *  else:
- *      var = var - lr * m_t / (sqrt(v_t) + epsilon)
- *
- *  // Variable update (mbart_adam mode)
- *  // No gradient clipping: g' = grad
- *  // Uses step_size instead of lr, weight_decay is scaled by lr
- *  if (weight_decay > 0):
- *      var = var - (m_t / (sqrt(v_t) + epsilon)) * step_size - weight_decay * lr * var
- *  else:
- *      var = var - (m_t / (sqrt(v_t) + epsilon)) * step_size
- *@endcode
- *
- *@attention Constraints:
- *  *The input tensors (var, m, v, grad) must have the same shape.*
- *  *Scalar inputs (lr, beta1, beta2, epsilon, max_grad_norm, global_grad_norm, weight_decay) must be (1,) or scalar.*
- *  *Tensor inputs support FLOAT16, BFLOAT16, FLOAT32.*
- *  *Scalar inputs must be FLOAT32.*
+ *@brief Updates "var" according to the Adam V2 algorithm.
+ *  default/adam_null/adam_optional:
+ *      if max_grad_norm > 0 and global_grad_norm > 1:
+ *          combined_grad = grad / global_grad_norm
+ *      else:
+ *          combined_grad = grad
+ *      m = m * beta1 + combined_grad * (1 - beta1)
+ *      v = v * beta2 + combined_grad * combined_grad * (1 - beta2)
+ *      update = m / (sqrt(v) + epsilon)
+ *      if weight_decay > 0:
+ *          update += weight_decay * var
+ *      update_with_lr = lr * update
+ *      var -= update_with_lr
+ *  mbart_adam:
+ *      m = m * beta1 + grad * (1 - beta1)
+ *      v = v * beta2 + grad * grad * (1 - beta2)
+ *      update = m / (sqrt(v) + epsilon)
+ *      update_with_st = update * step_size
+ *      if weight_decay > 0:
+ *          update_with_st += weight_decay * lr * var
+ *      var -= update_with_st
  *
  *@par Inputs:
- *@li var: A mutable Tensor. Must be of dtype float16, bfloat16 or float32.
- *    Should be from a Variable().
- *@li m: A mutable Tensor of the same type and shape as "var".
- *    Should be from a Variable().
- *@li v: A mutable Tensor of the same type and shape as "var".
- *    Should be from a Variable().
- *@li lr: A scalar of dtype DT_FLOAT32. Specifying the learning rate.
- *@li beta1: A scalar of dtype DT_FLOAT32. Specifying beta1 (e.g. 0.9).
- *@li beta2: A scalar of dtype DT_FLOAT32. Specifying beta2 (e.g. 0.999).
- *@li epsilon: A scalar of dtype DT_FLOAT32. Specifying epsilon (e.g. 1e-8).
- *@li grad: A Tensor of the same type and shape as "var", for the gradient.
- *@li max_grad_norm: A scalar of dtype DT_FLOAT32. Gradient clipping threshold.
- *@li global_grad_norm: A scalar of dtype DT_FLOAT32. Global gradient norm.
- *@li weight_decay: A scalar of dtype DT_FLOAT32. Weight decay coefficient.
- *@li step_size: An optional scalar of dtype DT_FLOAT32. Step size for mbart_adam mode.
+ *@li var: A mutable Tensor. Support bfloat16/float16/float32.
+ *@li m: A mutable Tensor. Same type and shape as "var".
+ *@li v: A mutable Tensor. Same type and shape as "var".
+ *@li lr: A scalar Tensor of type DT_FLOAT32.
+ *@li beta1: A scalar Tensor of type DT_FLOAT32.
+ *@li beta2: A scalar Tensor of type DT_FLOAT32.
+ *@li epsilon: A scalar Tensor of type DT_FLOAT32.
+ *@li grad: A Tensor of the same type and shape as "var".
+ *@li max_grad_norm: A scalar Tensor of type DT_FLOAT32.
+ *@li global_grad_norm: A scalar Tensor of type DT_FLOAT32.
+ *@li weight_decay: A scalar Tensor of type DT_FLOAT32.
+ *@li step_size: An optional scalar Tensor of type DT_FLOAT32 (for mbart_adam).
  *
  *@par Attributes:
- *@li adam_mode: An optional string. Defaults to "adam".
- *    If "mbart_adam", uses step_size instead of lr for the update and applies weight_decay as weight_decay*lr*var.
+ *@li adam_mode: An optional string. Defaults to "adam_null".
+ *     Supported values: "adam_null", "adam_optional", "mbart_adam".
  *
  *@par Outputs:
- *@li var: A mutable tensor. Has the same shape and type as input "var".
- *
- *@par Third-party framework compatibility
- *Compatible with the BERT/MBART ApplyAdamV2 operator.
+ *@li var: A mutable tensor. Same type and shape as input "var".
+ *@li m: A mutable tensor. Same type and shape as input "m".
+ *@li v: A mutable tensor. Same type and shape as input "v".
  */
 REG_OP(ApplyAdamV2)
     .INPUT(var, TensorType::NumberType())
@@ -90,7 +75,9 @@ REG_OP(ApplyAdamV2)
     .INPUT(weight_decay, TensorType::NumberType())
     .OPTIONAL_INPUT(step_size, TensorType::NumberType())
     .OUTPUT(var, TensorType::NumberType())
-    .ATTR(adam_mode, String, "adam")
+    .OUTPUT(m, TensorType::NumberType())
+    .OUTPUT(v, TensorType::NumberType())
+    .ATTR(adam_mode, String, "adam_null")
     .OP_END_FACTORY_REG(ApplyAdamV2)
 } // namespace ge
 

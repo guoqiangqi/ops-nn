@@ -15,7 +15,6 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "op_host/infershape_elewise_util.h"
-
 using namespace ge;
 using namespace gert;
 using namespace std;

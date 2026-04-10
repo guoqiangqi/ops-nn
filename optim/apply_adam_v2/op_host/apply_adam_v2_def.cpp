@@ -15,7 +15,6 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-
 static const std::vector<ge::DataType> dataType = {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT};
 
 static const std::vector<ge::DataType> scalarDataType = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
@@ -106,16 +105,28 @@ public:
             .Format(dataFormat)
             .UnknownShapeFormat(dataFormat)
             .AutoContiguous();
+        this->Output("m")
+            .ParamType(REQUIRED)
+            .DataType(dataType)
+            .Format(dataFormat)
+            .UnknownShapeFormat(dataFormat)
+            .AutoContiguous();
+        this->Output("v")
+            .ParamType(REQUIRED)
+            .DataType(dataType)
+            .Format(dataFormat)
+            .UnknownShapeFormat(dataFormat)
+            .AutoContiguous();
 
-        this->Attr("adam_mode").AttrType(OPTIONAL).String("adam");
+        this->Attr("adam_mode").AttrType(OPTIONAL).String("adam_null");
 
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicore_config;
+        aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "apply_adam_v2_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
 

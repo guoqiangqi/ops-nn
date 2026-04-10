@@ -8,9 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <gtest/gtest.h>
+#include <gtest/gtest.h> // NOLINT
 #include <iostream>
-#include "infershape_test_util.h"
+#include "infershape_test_util.h" // NOLINT
 #include "ut_op_common.h"
 #include "../../../op_graph/apply_adam_v2_proto.h"
 
@@ -46,13 +46,12 @@ TEST_F(ApplyAdamV2, ApplyAdamV2_infershape_case_0)
     gert::StorageShape stepSizeShape = {{1}, {1}};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(12, 1)
+                      .NodeIoNum(12, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes(
-                          {&varShape, &mShape, &vShape, &lrShape, &beta1Shape, &beta2Shape,
-                           &epsilonShape, &gradShape, &maxGradNormShape, &globalGradNormShape,
-                           &weightDecayShape, &stepSizeShape})
-                      .OutputShapes({&varShape})
+                          {&varShape, &mShape, &vShape, &lrShape, &beta1Shape, &beta2Shape, &epsilonShape,
+                           &gradShape, &maxGradNormShape, &globalGradNormShape, &weightDecayShape, &stepSizeShape})
+                      .OutputShapes({&varShape, &mShape, &vShape})
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -77,13 +76,12 @@ TEST_F(ApplyAdamV2, ApplyAdamV2_infershape_case_1)
     gert::StorageShape stepSizeShape = {{1}, {1}};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(12, 1)
+                      .NodeIoNum(12, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes(
-                          {&varShape, &mShape, &vShape, &lrShape, &beta1Shape, &beta2Shape,
-                           &epsilonShape, &gradShape, &maxGradNormShape, &globalGradNormShape,
-                           &weightDecayShape, &stepSizeShape})
-                      .OutputShapes({&varShape})
+                          {&varShape, &mShape, &vShape, &lrShape, &beta1Shape, &beta2Shape, &epsilonShape,
+                           &gradShape, &maxGradNormShape, &globalGradNormShape, &weightDecayShape, &stepSizeShape})
+                      .OutputShapes({&varShape, &mShape, &vShape})
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

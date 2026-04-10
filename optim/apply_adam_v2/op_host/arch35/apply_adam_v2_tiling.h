@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file apply_adam_V2_tiling.h
- * \brief apply_adam_V2_tiling head file
+ * \file apply_adam_v2_tiling.h
+ * \brief apply_adam_v2_tiling head file
  */
 #ifndef RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_TILING_H_
 #define RUNTIME_V2_OP_IMPL_APPLY_ADAM_V2_TILING_H_
