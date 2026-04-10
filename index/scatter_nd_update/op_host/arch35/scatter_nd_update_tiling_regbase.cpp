@@ -248,10 +248,10 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     varStorageInAxis_ = outputStorageShapeSize_ / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
-    // if (context_->GetDeterministic() == 1) {
+    if (context_->GetDeterministic() == 1) {
         isDeterminstic_ = 1;
         context_->SetScheduleMode(1);
-    // }
+    }
     if (isDeterminstic_ != 1 && afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_NONDETERMINSTIC) {
         isSimdNonDeterminstic_ = 1;
     }
