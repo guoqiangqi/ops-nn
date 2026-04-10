@@ -15,8 +15,8 @@
  */
 
 /*!
- * \file data_copy_safe.h
- * \brief
+ * \file kernel_safe_data_copy.h
+ * \brief safe function for datacopy (local memory -> global memory)
  */
 #ifndef MATMUL_KERNEL_DATA_COPY_SAFE_H_
 #define MATMUL_KERNEL_DATA_COPY_SAFE_H_
