@@ -55,7 +55,7 @@ constexpr int32_t NEG_ONE = -1;
 constexpr int32_t NEG_ZERO = 0x80000000;
 constexpr int16_t SHR_NUM_FOR_FP32 = 23;
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 class DynamicDualLevelMxQuantBase {
 public:
     __aicore__ inline DynamicDualLevelMxQuantBase(const DynamicDualLevelMxQuantTilingData* tilingData, TPipe* pipe)
@@ -146,12 +146,14 @@ private:
     int64_t xTmpBufferSize_ = 0;
     int64_t level1ScaleReciprocalBufferSize_ = 0;
 
+    float invDstTypeMax_ = 0.0f;
+
     static constexpr int64_t vlForHalfNumber_ = platform::GetVRegSize() / sizeof(uint16_t);
     static constexpr int64_t vlForFloatNumber_ = platform::GetVRegSize() / sizeof(uint32_t);
     static constexpr int64_t UBBlockSize_ = platform::GetUbBlockSize();
 };
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::Init(
     GM_ADDR x, GM_ADDR smooth_scale, GM_ADDR y, GM_ADDR level0Scale, GM_ADDR level1Scale)
 {
@@ -188,7 +190,7 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
     pipe_->InitBuffer(level1ScaleReciprocalBuf, level1ScaleReciprocalBufferSize_);
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::InitParams()
 {
     blockIdx_ = GetBlockIdx();
@@ -227,9 +229,12 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
         curColBlockNum_ = tilingData_->normalTileColBlockNum;
         curColLoopNum_ = tilingData_->normalTileColLoopNum;
     }
+
+    // 获取invDstTypeMax用于scaleAlg=2时的计算
+    invDstTypeMax_ = tilingData_->invDstTypeMax;
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::Process()
 {
     if (blockIdx_ >= tilingData_->usedCoreNum) {
@@ -338,7 +343,7 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
     }
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::ProcessOneLoop(
     int64_t xGmAddr, int64_t smoothScaleGmAddr, int64_t level0ScaleGmAddr, int64_t level1ScaleGmAddr, int64_t dataLen, int64_t inBurst)
 {
@@ -350,7 +355,7 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
     CopyOut(xGmAddr, level0ScaleGmAddr, level1ScaleGmAddr, dataLen, inBurst);
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::CopyIn(
     int64_t xGmAddr, int64_t dataLen, int64_t inBurst)
 {
@@ -376,7 +381,7 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
     inQueue.EnQue(xLocal);
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::CopySmoothScale(
         int64_t smoothScaleGmAddr, int64_t dataLen)
 {
@@ -402,7 +407,7 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
     smoothScaleQueue.EnQue(smoothScaleLocal);
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::ComputeAll(int64_t dataLen, int64_t inBurst)
 {
     LocalTensor<xDtype> x = inQueue.DeQue<xDtype>();
@@ -463,7 +468,7 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
     }
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::ComputeSmoothScaleLevel0Quant(
     int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* smoothScaleUbAddr, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ float* level0ScaleUbAddr)
 {
@@ -559,7 +564,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         level0ScaleUbAddr, ureg, static_cast<int32_t>(0));
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::CalcXTmp(
     __ubuf__ xDtype* xTmpUbAddr, MicroAPI::RegTensor<float> level0ScaleReg, MicroAPI::RegTensor<xDtype> xReg,
     MicroAPI::RegTensor<float>& xZeroFP32, MicroAPI::RegTensor<float>& xOneFP32)
@@ -596,7 +601,7 @@ __simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needS
     MicroAPI::DataCopy(xTmpUbAddr, xZero, maskAll16);
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::ComputeLevel1Scale(
     int64_t loopNum, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ uint8_t* level1ScaleUbAddr,
     __ubuf__ uint16_t* level1ScaleReciprocalUbAddr)
@@ -714,7 +719,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
     }
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::ComputeY(
     int64_t loopNum, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ uint8_t* yAddr,
     __ubuf__ uint16_t* level1ScaleReciprocalUbAddr)
@@ -836,7 +841,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
     }
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::ComputeFP4FromHalf(
     MicroAPI::RegTensor<float>& Reg)
 {
@@ -879,7 +884,7 @@ __simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needS
         (MicroAPI::RegTensor<int32_t>&)Reg, negZero, (MicroAPI::RegTensor<int32_t>&)Reg, zeroMask);
 }
 
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType>
+template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::CopyOut(
     int64_t yGmAddr, int64_t level0ScaleGmAddr, int64_t level1ScaleGmAddr, int64_t dataLen, int64_t outBurst)
 {

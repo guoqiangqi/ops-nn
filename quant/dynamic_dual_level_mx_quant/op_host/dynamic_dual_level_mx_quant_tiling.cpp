@@ -556,8 +556,13 @@ void DynamicDualLevelMxQuantTiling::SetTilingKey()
         dstType_ = TPL_DST_TYPE_FP4E1M2;
     }
 
-    int64_t tilingKey = GET_TPL_TILING_KEY(roundMode_, dstType_);
-    OP_LOGD(context_->GetNodeName(), "roundMode is %ld, dstType is %ld", roundMode_, dstType_);
+    uint64_t scaleAlg_ = TPL_SCALE_ALG_0;
+    if (tilingParams.scaleAlg == DIGIT_TWO) {
+        scaleAlg_ = TPL_SCALE_ALG_2;
+    }
+
+    int64_t tilingKey = GET_TPL_TILING_KEY(roundMode_, dstType_, scaleAlg_);
+    OP_LOGD(context_->GetNodeName(), "roundMode is %ld, dstType is %ld, scaleAlg is %ld", roundMode_, dstType_, scaleAlg_);
     context_->SetTilingKey(tilingKey);
 }
 
