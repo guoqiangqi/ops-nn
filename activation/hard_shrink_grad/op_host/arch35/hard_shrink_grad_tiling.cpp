@@ -153,8 +153,8 @@ static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
     tiling->blockFactor = CeilDiv(totalIdx, coreNum);
     int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
 
-    // lambd 预处理：取绝对值
-    tiling->lambd = std::fabs(lambd);
+    // lambd 预处理：非负数处理，lambd < 0 时取 0
+    tiling->lambd = (lambd < 0.0f) ? 0.0f : lambd;
 
     // UB 切分
     // 根据 dtype 确定类型大小和计算对齐

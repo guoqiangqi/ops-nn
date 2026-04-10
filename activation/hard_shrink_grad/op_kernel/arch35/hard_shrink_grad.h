@@ -21,7 +21,7 @@
  *   - T: data type (half / float / bfloat16_t)
  *   - BUFFER_MODE: buffer mode (0=single, 1=double)
  *
- * Computation: dx = (|x| > lambd) ? dy : 0
+ * Computation: dx = (|x| <= lambd) ? 0 : dy
  *
  * Strategy (aligned with probe-validated patterns):
  *   - fp16: Abs/Compares/Select directly on half (probe_fp16_sb validated)
@@ -164,7 +164,6 @@ __aicore__ inline void HardShrinkGrad<T, BUFFER_MODE>::Compute(int64_t currentNu
 
     if constexpr (CAST_TO_FP32) {
         // bf16 path: Cast to fp32, compute in fp32, Cast back to bf16
-        // Validated by probe_bf16_db (bit-exact, max_diff=0)
         LocalTensor<float> selfFloatLocal = selfFloatBuf_.Get<float>();
         LocalTensor<float> gradFloatLocal = gradFloatBuf_.Get<float>();
 
@@ -175,31 +174,32 @@ __aicore__ inline void HardShrinkGrad<T, BUFFER_MODE>::Compute(int64_t currentNu
         // Step 2: Abs in-place on selfFloat
         Abs(selfFloatLocal, selfFloatLocal, computeNum);
 
-        // Step 3: Compares |x| > lambd -> bitmask
-        Compares(maskLocal, selfFloatLocal, lambd_, CMPMODE::GT, computeNum);
+        // Step 3: Compares |x| <= lambd -> bitmask (mask=1 means dead zone)
+        Compares(maskLocal, selfFloatLocal, lambd_, CMPMODE::LE, computeNum);
 
-        // Step 4: Select - mask=1 picks gradFloat, mask=0 picks 0.0f
-        // Reuse gradFloatLocal for output (grad no longer needed after Select)
-        Select(gradFloatLocal, maskLocal, gradFloatLocal, 0.0f,
-               SELMODE::VSEL_TENSOR_SCALAR_MODE, computeNum);
+        // Step 4: Select - mask=1 (dead zone) picks 0, mask=0 picks gradFloat
+        // Fill selfFloatLocal with 0 (reuse as zero tensor, no longer needed)
+        Duplicate(selfFloatLocal, 0.0f, computeNum);
+        Select(gradFloatLocal, maskLocal, selfFloatLocal, gradFloatLocal,
+               SELMODE::VSEL_TENSOR_TENSOR_MODE, computeNum);
 
         // Step 5: Cast float -> bf16
         Cast(outLocal, gradFloatLocal, RoundMode::CAST_RINT, computeNum);
     } else {
         // fp16/fp32 direct path: Abs/Compares/Select on native type
-        // Validated by probe_fp16_sb (fp16, bit-exact) and probe_fp32_db (fp32, bit-exact)
 
         // Step 1: Abs in-place on selfLocal
         Abs(selfLocal, selfLocal, computeNum);
 
-        // Step 2: Compares |x| > lambd -> bitmask
+        // Step 2: Compares |x| <= lambd -> bitmask (mask=1 means dead zone)
         ComputeT lambdScalar = static_cast<ComputeT>(lambd_);
-        Compares(maskLocal, selfLocal, lambdScalar, CMPMODE::GT, computeNum);
+        Compares(maskLocal, selfLocal, lambdScalar, CMPMODE::LE, computeNum);
 
-        // Step 3: Select - mask=1 picks grad, mask=0 picks 0
-        ComputeT zero = static_cast<ComputeT>(0.0f);
-        Select(outLocal, maskLocal, gradLocal, zero,
-               SELMODE::VSEL_TENSOR_SCALAR_MODE, computeNum);
+        // Step 3: Select - mask=1 (dead zone) picks 0, mask=0 picks grad
+        // Fill selfLocal with 0 (reuse as zero tensor, no longer needed after Abs)
+        Duplicate(selfLocal, static_cast<ComputeT>(0.0f), computeNum);
+        Select(outLocal, maskLocal, selfLocal, gradLocal,
+               SELMODE::VSEL_TENSOR_TENSOR_MODE, computeNum);
     }
 
     outputQueue_.template EnQue<T>(outLocal);
