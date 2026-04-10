@@ -39,9 +39,12 @@ constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;
 constexpr uint16_t MAX_EXP_FOR_FP8 = 0x00ff;
 constexpr uint16_t BF16_EXP_BIAS = 0x7f00;
 constexpr int16_t SHR_NUM_FOR_BF16 = 7;
+constexpr int16_t SHR_NUM_FOR_FP32 = 23;
+constexpr uint32_t NUMBER_ZERO = 0x00000000;
+constexpr uint32_t NUMBER_TWO_FIVE_FOUR = 0x000000fe;
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
 constexpr uint16_t SPECIAL_EXP_THRESHOLD = 0x0040;
 constexpr uint16_t FP4_E2M1_MAX_EXP = 0x0100;
 } // namespace FlatQuantNS
 
-#endif // TENSOR_UTILS_H
+#endif // TENSOR_UTILS_V2_H
