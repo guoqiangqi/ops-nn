@@ -47,7 +47,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
 {
     auto size = GetShapeSize(shape);
-    std::vector<DataType> resultData(size, 0);
+    std::vector<float> resultData(size, 0);
     auto ret = aclrtMemcpy(
         resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr, size * sizeof(resultData[0]),
         ACL_MEMCPY_DEVICE_TO_HOST);
@@ -109,14 +109,14 @@ int main()
     aclTensor* selfX = nullptr;
     void* selfXDeviceAddr = nullptr;
     std::vector<int64_t> selfXShape = {128, 8, 8, 8};
-    std::vector<DataType> selfXHostData(2048, -2.0f);
+    std::vector<float> selfXHostData(2048, -2.0f);
     ret = CreateAclTensor(selfXHostData, selfXShape, &selfXDeviceAddr, aclDataType::ACL_FLOAT, &selfX);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     aclTensor* out = nullptr;
     void* outDeviceAddr = nullptr;
     std::vector<int64_t> outShape = {128, 8, 8, 8};
-    std::vector<DataType> outHostData(2048, 0);
+    std::vector<float> outHostData(2048, 0);
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
