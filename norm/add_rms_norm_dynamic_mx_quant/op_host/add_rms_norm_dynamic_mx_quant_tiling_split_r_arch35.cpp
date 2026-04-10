@@ -67,8 +67,8 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetMaxBaseN(uint64_t initialN)
             Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32)) * sizeof(uint16_t), ubBlockSize_);
         uint64_t halfScaleBuf = maxExpBuf;
 
-        uint64_t totalNDependent = xInputBuf + gammaBetaBuf + yBuf + xOutBuf + mxScaleBuf +
-                                   xFp32Buf + maxExpBuf + halfScaleBuf;
+        uint64_t totalNDependent =
+            xInputBuf + gammaBetaBuf + yBuf + xOutBuf + mxScaleBuf + xFp32Buf + maxExpBuf + halfScaleBuf;
 
         if (totalNDependent > maxUbSize_ - RETAINED_SIZE_256 - (rstdBufSize + cacheBufSize + binaryAddBufSize)) {
             break;
@@ -110,15 +110,14 @@ ge::graphStatus AddRmsNormDynamicMxQuantSplitRTiling::DoOpTiling()
     binAddQuotient_ = (binAddQuotient_ == baseN_) ? binAddQuotient_ / NUM_TWO : binAddQuotient_;
     powerSplit_ = GetPowerSplit(baseN_);
     mainFoldCount_ = powerSplit_ * baseN_ > numCol_ ? 0 : (numCol_ - powerSplit_ * baseN_) / baseN_;
-    
-    foldTail_ = numCol_ % baseN_;
-    dstStrideUbBlocks_ = (numColAlign_ - numCol_) * xDtypeSize_ / ubBlockSize_;
 
-    OP_LOGI(context_->GetNodeName(),
-            "SplitR: baseN=%lu, baseM=%lu, nUbLoops=%lu, powerSplit=%lu, "
-            "mainFoldCount=%lu, foldTail=%lu, dstStrideUbBlocks=%lu, blockFactor=%lu.",
-            baseN_, baseM_, nUbLoops_, powerSplit_,
-            mainFoldCount_, foldTail_, dstStrideUbBlocks_, blockFactor_);
+    foldTail_ = numCol_ % baseN_;
+
+    OP_LOGI(
+        context_->GetNodeName(),
+        "SplitR: baseN=%lu, baseM=%lu, nUbLoops=%lu, powerSplit=%lu, "
+        "mainFoldCount=%lu, foldTail=%lu, blockFactor=%lu.",
+        baseN_, baseM_, nUbLoops_, powerSplit_, mainFoldCount_, foldTail_, blockFactor_);
 
     SetTilingData();
     PrintTilingData();
@@ -158,24 +157,22 @@ void AddRmsNormDynamicMxQuantSplitRTiling::SetTilingData()
 
 void AddRmsNormDynamicMxQuantSplitRTiling::PrintTilingData()
 {
-    OP_LOGI(context_->GetNodeName(),
-            "TilingData numRow: %lu, numCol: %lu, numColAlign: %lu, "
-            "blockFactor: %lu, mLastCore: %lu, baseN: %lu, baseM: %lu, "
-            "nUbLoops: %lu, binAddQuotient: %lu, powerSplit: %lu, "
-            "mainFoldCount: %lu, foldTail: %lu, epsilon: %f, avgFactor: %f.",
-            tilingData.numRow, tilingData.numCol, tilingData.numColAlign,
-            tilingData.blockFactor, tilingData.mLastCore, tilingData.baseN, tilingData.baseM,
-            tilingData.nUbLoops, tilingData.binAddQuotient, tilingData.powerSplit,
-            tilingData.mainFoldCount, tilingData.foldTail,
-            tilingData.epsilon, tilingData.avgFactor);
-    OP_LOGI(context_->GetNodeName(),
-            "TilingData roundMode: %lu, mxBlockSize: %lu, scaleAlg: %ld, "
-            "blockNumInColAxis: %lu, dstStrideUbBlocks: %lu, mxScaleSize: %lu, "
-            "betaFlag: %u, rstdFlag: %u.",
-            tilingData.roundMode, tilingData.mxBlockSize,
-            tilingData.scaleAlg, tilingData.blockNumInColAxis,
-            tilingData.dstStrideUbBlocks, tilingData.mxScaleSize,
-            tilingData.betaFlag, tilingData.rstdFlag);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "TilingData numRow: %lu, numCol: %lu, numColAlign: %lu, "
+        "blockFactor: %lu, mLastCore: %lu, baseN: %lu, baseM: %lu, "
+        "nUbLoops: %lu, binAddQuotient: %lu, powerSplit: %lu, "
+        "mainFoldCount: %lu, foldTail: %lu, epsilon: %f, avgFactor: %f.",
+        tilingData.numRow, tilingData.numCol, tilingData.numColAlign, tilingData.blockFactor, tilingData.mLastCore,
+        tilingData.baseN, tilingData.baseM, tilingData.nUbLoops, tilingData.binAddQuotient, tilingData.powerSplit,
+        tilingData.mainFoldCount, tilingData.foldTail, tilingData.epsilon, tilingData.avgFactor);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "TilingData roundMode: %lu, mxBlockSize: %lu, scaleAlg: %ld, "
+        "blockNumInColAxis: %lu, mxScaleSize: %lu, "
+        "betaFlag: %u, rstdFlag: %u.",
+        tilingData.roundMode, tilingData.mxBlockSize, tilingData.scaleAlg, tilingData.blockNumInColAxis,
+        tilingData.mxScaleSize, tilingData.betaFlag, tilingData.rstdFlag);
 }
 
 ge::graphStatus AddRmsNormDynamicMxQuantSplitRTiling::DoLibApiTiling()

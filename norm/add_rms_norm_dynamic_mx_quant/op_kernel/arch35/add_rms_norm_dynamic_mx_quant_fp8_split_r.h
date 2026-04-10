@@ -890,7 +890,7 @@ private:
             uint32_t SixtyFour = 64;
             uint32_t ThirtyTwo = 32;
             preMaskScale = AscendC::MicroAPI::CreateMask<uint32_t>();
-            maskHalf = AscendC::MicroAPI : UpdateMask<uint16_t>(SixtyFour);
+            maskHalf = AscendC::MicroAPI::UpdateMask<uint16_t>(SixtyFour);
             static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Float = {
                 AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
                 AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
