@@ -316,7 +316,6 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
                 runInfo.baseN = curBaseN;
                 runInfo.cubeBoundparam = curCubeBoundParam;
                 balanceRate = curBalanceRate;
-                break;
             }
         }
     }
