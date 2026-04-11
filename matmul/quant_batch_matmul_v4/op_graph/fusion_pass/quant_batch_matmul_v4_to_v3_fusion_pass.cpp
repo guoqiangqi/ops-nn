@@ -1,231 +1,226 @@
 /**
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
-* This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-* CANN Open Software License Agreement Version 2.0 (the "License").
-* Please refer to the License for details. You may not use this file except in compliance with the License.
-* THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-* INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-* See LICENSE in the root of the software repository for the full text of the License.
-*/
-#include "common/inc/error_util.h"
-#include "quant_batch_matmul_v4_to_v3_fusion_pass.h"
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #include "es_nn_ops.h"
 #include "platform/platform_info.h"
 #include "ge/ge_utils.h"
+
+#include "common/inc/error_util.h"
+#include "quant_batch_matmul_v4_to_v3_fusion_pass.h"
 
 using namespace ge;
 using namespace fe;
 using namespace fusion;
 
 namespace ops {
-namespace {
-const std::string kPassName = "QuantBatchMatmulV4ToV3FusionPass";
-const int64_t kCaptureQmmV4Node = 0;
 
-// V3 to V4 input index mapping
-const std::map<size_t, int64_t> kV3ToV4IndexMap {
-    {0, 0},  // V3[0] x1      -> V4[0] x1
-    {1, 1},  // V3[1] x2      -> V4[1] x2
-    {2, 4},  // V3[2] scale    -> V4[4] x2_scale
-    {3, 7},  // V3[3] offset   -> V4[7] y_offset
-    {4, 2},  // V3[4] bias     -> V4[2] bias
-    {5, 3}   // V3[5] per_token_scale -> V4[3] x1_scale
-};
-
-static void GetInputsInfo(
-    const std::vector<SubgraphInput>& subgraph_inputs,
-    std::vector<Shape>& input_shapes,
-    std::vector<DataType>& input_dtypes,
-    std::vector<Format>& input_formats)
-{
-    for (const auto& subgraph_input : subgraph_inputs) {
-        auto match_node = subgraph_input.GetAllInputs().at(0);
-        TensorDesc tensor_desc;
-        match_node.node.GetInputDesc(match_node.index, tensor_desc);
-        input_shapes.emplace_back(tensor_desc.GetShape());
-        input_dtypes.emplace_back(tensor_desc.GetDataType());
-        input_formats.emplace_back(tensor_desc.GetFormat());
-    }
-}
-
-static Status InferShape(
-    const GraphUniqPtr& replace_graph,
-    const std::vector<SubgraphInput>& subgraph_inputs)
-{
-    OPS_LOG_D(kPassName.c_str(), "Begin infershape for replacements.");
-    std::vector<Shape> input_shapes;
-    for (const auto& subgraph_input : subgraph_inputs) {
-        auto match_node = subgraph_input.GetAllInputs().at(0);
-        TensorDesc tensor_desc;
-        match_node.node.GetInputDesc(match_node.index, tensor_desc);
-        input_shapes.emplace_back(tensor_desc.GetShape());
-    }
-    return GeUtils::InferShape(*replace_graph, input_shapes);
-}
-
-} // namespace
+const std::string kFusionPassName = "QuantBatchMatmulV4ToV3FusionPass";
+const int64_t kCaptureTensorIdx = 0l;
 
 std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
 {
-    std::vector<PatternUniqPtr> patterns;
-    
-    auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4ToV3Pattern");
-    auto x1 = graph_builder.CreateInput(0, "x1");
-    auto x2 = graph_builder.CreateInput(1, "x2");
-    auto bias = graph_builder.CreateInput(2, "bias");
-    auto x1_scale = graph_builder.CreateInput(3, "x1_scale");
-    auto x2_scale = graph_builder.CreateInput(4, "x2_scale");
-    auto y_scale = graph_builder.CreateInput(5, "y_scale");
-    auto x1_offset = graph_builder.CreateInput(6, "x1_offset");
-    auto x2_offset = graph_builder.CreateInput(7, "x2_offset");
-    auto y_offset = graph_builder.CreateInput(8, "y_offset");
-    auto x2_table = graph_builder.CreateInput(9, "x2_table");
-    
-    auto qmm_v4 = es::QuantBatchMatmulV4(x1, x2, bias, x1_scale, x2_scale, y_scale,
-                                       x1_offset, x2_offset, y_offset, x2_table,
-                                       DT_FLOAT16);
-    
-    auto graph = graph_builder.BuildAndReset({qmm_v4});
+    OPS_LOG_D(kFusionPassName.c_str(), "Enter Patterns for QuantBatchMatmulV4ToV3FusionPass");
+    std::vector<PatternUniqPtr> patternGraphs;
+    auto graphBuilder = es::EsGraphBuilder(kFusionPassName.c_str());
+
+    auto x1 = graphBuilder.CreateInput(0);
+    auto x2 = graphBuilder.CreateInput(1);
+    auto x1Scale = graphBuilder.CreateInput(2);
+    auto x2Scale = graphBuilder.CreateInput(3);
+    auto x1Offset = graphBuilder.CreateInput(4);
+    auto x2Offset = graphBuilder.CreateInput(5);
+    auto yOffset = graphBuilder.CreateInput(6);
+    auto x2Table = graphBuilder.CreateInput(7);
+
+    auto dtypeValue = static_cast<int64_t>(0);
+    auto quantBmmV4 = es::QuantBatchMatmulV4(x1, x2, nullptr, x1Scale, x2Scale, nullptr, x1Offset, x2Offset, yOffset, x2Table, dtypeValue);
+    std::vector<ge::es::EsTensorHolder> outputs = {quantBmmV4};
+    auto graph = graphBuilder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*qmm_v4.GetProducer(), 0});
-    patterns.emplace_back(std::move(pattern));
-    
-    return patterns;
+    pattern->CaptureTensor({*quantBmmV4.GetProducer(), 0});
+
+    patternGraphs.emplace_back(std::move(pattern));
+    return patternGraphs;
 }
 
 bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
-    OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for QuantBatchMatmulV4ToV3FusionPass");
-    
-    NodeIo qmm_v4_node;
+    OPS_LOG_D(kFusionPassName.c_str(), "Enter MeetRequirements for QuantBatchMatmulV4ToV3FusionPass");
+
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
     OP_LOGE_IF(
-        match_result->GetCapturedTensor(kCaptureQmmV4Node, qmm_v4_node) != SUCCESS, 
-        false, kPassName.c_str(), "Get QuantBatchMatmulV4 node failed.");
-    
-    // Get input and output tensor descriptions
-    TensorDesc x1_desc;
-    TensorDesc x2_desc;
-    TensorDesc x1_scale_desc;
-    TensorDesc x2_scale_desc;
-    TensorDesc output_desc;
-    
-    qmm_v4_node.node.GetInputDesc(0, x1_desc);   // x1
-    qmm_v4_node.node.GetInputDesc(1, x2_desc);   // x2
-    qmm_v4_node.node.GetInputDesc(3, x1_scale_desc); // x1_scale
-    qmm_v4_node.node.GetInputDesc(4, x2_scale_desc); // x2_scale
-    qmm_v4_node.node.GetOutputDesc(0, output_desc); // y
-    
-    // Check if V4 is supported (no need for fusion if already supported)
-    bool is_v4_supported = (x1_desc.GetDataType() == ge::DT_FLOAT8_E4M3FN) &&
-                          (x2_desc.GetDataType() == ge::DT_FLOAT4_E2M1 || x2_desc.GetDataType() == ge::DT_FLOAT) &&
-                          (output_desc.GetDataType() == ge::DT_BF16 || output_desc.GetDataType() == ge::DT_FLOAT16);
-    
-    if (is_v4_supported) {
-        OPS_LOG_D(kPassName.c_str(), "V4 is supported, no need for fusion");
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
+        false, kFusionPassName.c_str(), "Get platform_info failed.");
+    const std::string soc = platformInfo.str_info.short_soc_version;
+    bool isPlatform910_93 = (soc == "Ascend910_93");
+    bool isPlatform950 = (soc == "Ascend950");
+    OPS_LOG_D(kFusionPassName.c_str(), "Platform short soc: %s", soc.c_str());
+    if (!(isPlatform910_93 || isPlatform950)) {
+        OPS_LOG_D(kFusionPassName.c_str(), "Only support Ascend910_93 and Ascend950");
         return false;
     }
-    
-    // Check G-B quantization case (no need for fusion)
-    if (x1_scale_desc.GetDataType() != ge::DT_UNDEFINED && x2_scale_desc.GetDataType() != ge::DT_UNDEFINED) {
-        bool is_a8w8_gb_dtype = (x1_desc.GetDataType() == ge::DT_INT8 && 
-                                  x2_desc.GetDataType() == ge::DT_INT8 &&
-                                  x1_scale_desc.GetDataType() == ge::DT_FLOAT && 
-                                  x2_scale_desc.GetDataType() == ge::DT_FLOAT &&
-                                  output_desc.GetDataType() == ge::DT_BF16);
-        
-        if (is_a8w8_gb_dtype) {
-            auto x1_shape = x1_desc.GetOriginShape();
-            auto x2_shape = x2_desc.GetOriginShape();
-            auto x1_scale_shape = x1_scale_desc.GetOriginShape();
-            auto x2_scale_shape = x2_scale_desc.GetOriginShape();
-            
-            // For G-B quantization, check if scale dimensions match input dimensions
-            // Using GetDimNum() to compare dimension counts
-            bool is_a8w8_gb_dim = (x1_shape.GetDimNum() == x1_scale_shape.GetDimNum()) &&
-                                  (x2_shape.GetDimNum() == x2_scale_shape.GetDimNum());
-            
-            if (is_a8w8_gb_dim) {
-                OPS_LOG_D(kPassName.c_str(), "G-B quantization detected, no need for fusion");
-                return false;
-            }
+
+    NodeIo input;
+    OP_LOGE_IF(
+        match_result->GetCapturedTensor(kCaptureTensorIdx, input) != SUCCESS, false, kFusionPassName,
+        "Failed to GetCaptrue tensor");
+
+    auto inputNode = input.node;
+    AscendString nodeName;
+    inputNode.GetName(nodeName);
+
+    TensorDesc x1Desc;
+    inputNode.GetInputDesc(0, x1Desc);
+    TensorDesc x2Desc;
+    inputNode.GetInputDesc(1, x2Desc);
+    TensorDesc scaleDesc;
+    if (inputNode.GetInputsSize() > 2) {
+        inputNode.GetInputDesc(2, scaleDesc);
+    }
+    TensorDesc offsetDesc;
+    if (inputNode.GetInputsSize() > 3) {
+        inputNode.GetInputDesc(3, offsetDesc);
+    }
+    TensorDesc outputDesc;
+    inputNode.GetOutputDesc(0, outputDesc);
+
+    DataType x1Dtype = x1Desc.GetDataType();
+    DataType x2Dtype = x2Desc.GetDataType();
+    DataType outputDtype = outputDesc.GetDataType();
+
+    OPS_LOG_D(kFusionPassName.c_str(), "x1 dtype: %d, x2 dtype: %d, output dtype: %d",
+             x1Dtype, x2Dtype, outputDtype);
+
+    bool isV4Supported = (x1Dtype == DT_FLOAT8_E4M3FN) &&
+                       ((x2Dtype == DT_FLOAT4_E2M1) || (x2Dtype == DT_FLOAT)) &&
+                       ((outputDtype == DT_BF16) || (outputDtype == DT_FLOAT16));
+
+    if (isV4Supported) {
+        OPS_LOG_D(kFusionPassName.c_str(),
+                 "When x1's type is FLOAT8_E4M3FN, x2's type is FLOAT4_E2M1 or FLOAT, y's type is BF16 or FLOAT16, "
+                 "there is no need for graph fusion");
+        return false;
+    }
+
+    if (scaleDesc.GetDataType() != DT_UNDEFINED && offsetDesc.GetDataType() != DT_UNDEFINED) {
+        bool isA8W8GBDtype = (x1Dtype == DT_INT8 && x2Dtype == DT_INT8 &&
+                              scaleDesc.GetDataType() == DT_FLOAT && offsetDesc.GetDataType() == DT_FLOAT &&
+                              outputDtype == DT_BF16);
+        auto x1Shape = x1Desc.GetOriginShape();
+        auto x2Shape = x2Desc.GetOriginShape();
+        auto scaleShape = scaleDesc.GetOriginShape();
+        auto offsetShape = offsetDesc.GetOriginShape();
+        bool isA8W8GBDim = (x1Shape.GetDimNum() == scaleShape.GetDimNum()) &&
+                            (x2Shape.GetDimNum() == offsetShape.GetDimNum());
+        if (isA8W8GBDtype && isA8W8GBDim) {
+            OPS_LOG_D(kFusionPassName.c_str(), "In G-B quantification, there is no need for graph fusion");
+            return false;
         }
     }
-    
+
     return true;
 }
 
 GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
 {
-    OPS_LOG_D(kPassName.c_str(), "Enter Replacement for QuantBatchMatmulV4ToV3FusionPass");
-    
-    // Get subgraph inputs
-    std::vector<SubgraphInput> subgraph_inputs;
-    match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
-    
-    // Get input info
-    std::vector<Shape> input_shapes;
-    std::vector<DataType> input_dtypes;
-    std::vector<Format> input_formats;
-    GetInputsInfo(subgraph_inputs, input_shapes, input_dtypes, input_formats);
-    
-    // Get V4 node to copy attributes
-    NodeIo qmm_v4_node;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kCaptureQQmmV4Node, qmm_v4_node) != SUCCESS, 
-        nullptr, kPassName.c_str(), "Get QuantBatchMatmulV4 node failed.");
-    
-    // Get attributes from V4 node
-    int64_t dtype = DT_FLOAT16;
-    int64_t compute_type = -1;
-    bool transpose_x1 = false;
-    bool transpose_x2 = false;
-    int64_t group_size = -1;
-    
-    qmm_v4_node.node.GetAttr("dtype", dtype);
-    qmm_v4_node.node.GetAttr("compute_type", compute_type);
-    qmm_v4_node.node.GetAttr("transpose_x1", transpose_x1);
-    qmm_v4_node.node.GetAttr("transpose_x2", transpose_x2);
-    qmm_v4_node.node.GetAttr("group_size", group_size);
-    
-    // Build replacement graph
-    auto replace_graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4ToV3Replacement");
-    
-    // Map V4 inputs to V3 inputs
-    // V3[0] x1      <- V4[0] x1
-    // V3[1] x2      <- V4[1] x2
-    // V3[2] scale    <- V4[4] x2_scale
-    // V3[3] offset   <- V4[7] y_offset
-    // V3[4] bias     <- V4[2] bias
-    // V3[5] per_token_scale <- V4[3] x1_scale
-    
-    auto r_x1 = replace_graph_builder.CreateInput(
-        0, "x1", input_dtypes[0], input_formats[0], input_shapes[0].GetDims());
-    auto r_x2 = replace_graph_builder.CreateInput(
-        1, "x2", input_dtypes[1], input_formats[1], input_shapes[1].GetDims());
-    auto r_scale = replace_graph_builder.CreateInput(
-        2, "scale", input_dtypes[4], input_formats[4], input_shapes[4].GetDims());
-    auto r_offset = replace_graph_builder.CreateInput(
-        3, "offset", input_dtypes[7], input_formats[7], input_shapes[7].GetDims());
-    auto r_bias = replace_graph_builder.CreateInput(
-        4, "bias", input_dtypes[2], input_formats[2], input_shapes[2].GetDims());
-    auto r_pertoken_scale = replace_graph_builder.CreateInput(
-        5, "pertoken_scale", input_dtypes[3], input_formats[3], input_shapes[3].GetDims());
-    
-    // Create QuantBatchMatmulV3 node
-    auto qmm_v3 = es::QuantBatchMatmulV3(r_x1, r_x2, r_scale, r_offset, r_bias, r_pertoken_scale, 
-                                         dtype, transpose_x1, transpose_x2, group_size);
-    
-    // Build replacement graph
-    GraphUniqPtr replace_graph = replace_graph_builder.BuildAndReset({qmm_v3});
-    
-    // Infer shape
-    if (InferShape(replace_graph, subgraph_inputs) != SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
+    OPS_LOG_D(kFusionPassName.c_str(), "Enter Replacement for QuantBatchMatmulV4ToV3FusionPass");
+    std::vector<SubgraphInput> subgraphInputs;
+    match_result->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
+
+    std::vector<Shape> inputShapes;
+    std::vector<DataType> inputDtypes;
+    std::vector<Format> inputFormats;
+    GetInputsInfo(subgraphInputs, inputShapes, inputDtypes, inputFormats);
+
+    if (inputShapes.size() < 2) {
+        OPS_LOG_E(kFusionPassName.c_str(), "Input size is insufficient.");
         return nullptr;
     }
-    
-    return replace_graph;
+
+    auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
+
+    auto x1 = replaceGraphBuilder.CreateInput(0, "x1", inputDtypes[0], inputFormats[0], inputShapes[0].GetDims());
+    auto x2 = replaceGraphBuilder.CreateInput(1, "x2", inputDtypes[1], inputFormats[1], inputShapes[1].GetDims());
+    auto scale = replaceGraphBuilder.CreateInput(2, "scale", DT_FLOAT, FORMAT_ND, std::vector<int64_t>{-1});
+    auto offset = replaceGraphBuilder.CreateInput(3, "offset", DT_FLOAT, FORMAT_ND, std::vector<int64_t>{-1});
+    auto bias = replaceGraphBuilder.CreateInput(4, "bias", DT_FLOAT, FORMAT_ND, std::vector<int64_t>{-1});
+
+    TensorDesc x1OutputDesc;
+    x1.GetProducer()->GetOutputDesc(0, x1OutputDesc);
+    x1.GetProducer()->UpdateOutputDesc(0, x1OutputDesc);
+
+    TensorDesc x2OutputDesc;
+    x2.GetProducer()->GetOutputDesc(0, x2OutputDesc);
+    x2.GetProducer()->UpdateOutputDesc(0, x2OutputDesc);
+
+    auto dtypeValue = static_cast<int64_t>(0);
+    auto pertokenScale = scale;
+
+    auto quantBmmV3Output = es::QuantBatchMatmulV3(x1, x2, scale, offset, bias, pertokenScale, dtypeValue);
+
+    std::vector<ge::es::EsTensorHolder> outputs;
+    outputs.push_back(quantBmmV3Output);
+    GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset(outputs);
+
+    if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
+        OPS_LOG_E(kFusionPassName.c_str(), "Infershape for replacement failed.");
+        return nullptr;
+    }
+
+    auto v3Node = *quantBmmV3Output.GetProducer();
+    TensorDesc v3InputDesc;
+    v3Node.GetInputDesc(0, v3InputDesc);
+    v3InputDesc.SetDataType(inputDtypes[0]);
+    v3InputDesc.SetFormat(inputFormats[0]);
+    v3Node.UpdateInputDesc(0, v3InputDesc);
+
+    v3Node.GetInputDesc(1, v3InputDesc);
+    v3InputDesc.SetDataType(inputDtypes[1]);
+    v3InputDesc.SetFormat(inputFormats[1]);
+    v3Node.UpdateInputDesc(1, v3InputDesc);
+
+    OPS_LOG_D(kFusionPassName.c_str(), "Replacement completed.");
+    return replaceGraph;
 }
 
-REG_FUSION_PASS(QuantBatchMatmulV4ToV3FusionPass).Stage(CustomPassStage::kAfterInferShape);
+static Status GetInputsInfo(
+    const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
+    std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
+{
+    for (const auto& subgraphInput : subgraphInputs) {
+        auto matchNode = subgraphInput.GetAllInputs().at(0);
+        TensorDesc tensorDesc;
+        AscendString nodeType;
+        matchNode.node.GetType(nodeType);
+        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
+        inputShapes.emplace_back(tensorDesc.GetShape());
+        inputDtypes.emplace_back(tensorDesc.GetDataType());
+        inputFormats.emplace_back(tensorDesc.GetFormat());
+    }
+    return SUCCESS;
+}
+
+static Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
+{
+    OPS_LOG_D(kFusionPassName.c_str(), "Begin infershape for replacements.");
+    std::vector<Shape> inputShapes;
+    for (const auto& subgraphInput : subgraphInputs) {
+        auto matchNode = subgraphInput.GetAllInputs().at(0);
+        TensorDesc tensorDesc;
+        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
+        inputShapes.emplace_back(tensorDesc.GetShape());
+    }
+    return GeUtils::InferShape(*replaceGraph, inputShapes);
+}
+
+REG_FUSION_PASS(QuantBatchMatmulV4ToV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
+
 } // namespace ops
