@@ -73,6 +73,8 @@ constexpr float FLOAT_SEVEN = 7.0f;
 constexpr float FLOAT_ZERO = 0.0f;
 constexpr float FLOAT_ONE_POINT_SEVEN_FIVE = 1.75f;
 constexpr float FLOAT_ONE_POINT_EIGHT_SEVEN_FIVE = 1.875f;
+constexpr float FOUR = 4.0f;
+constexpr float ONE_FOURTH = 0.25f;
 constexpr uint16_t elementAfterReduce_ = 8;       // ReduceMax后元素数量
 constexpr uint16_t vfLen16 = 128;                 // 16位向量长度
 constexpr uint16_t vfLen32 = 64;                  // 32位向量长度
@@ -1181,7 +1183,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
 }
 
 template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale, int64_t dstType, uint64_t scaleAlg>
-__simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType>::ComputeFP4FromHalf(
+__simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale, dstType, scaleAlg>::ComputeFP4FromHalf(
     MicroAPI::RegTensor<float>& Reg)
 {
     MicroAPI::MaskReg pregAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
@@ -1197,25 +1199,30 @@ __simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needS
     MicroAPI::Duplicate(negZero, NEG_ZERO);
 
     MicroAPI::Compare<int32_t, CMPMODE::EQ>(negInfMask, (MicroAPI::RegTensor<int32_t>&)Reg, negZero, pregAll32);
+    if constexpr (dstType == TPL_DST_TYPE_FP4E1M2) {
+        MicroAPI::Muls(Reg, Reg, FOUR, pregAll32);
+        MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
+        MicroAPI::Truncate<float, roundMode>(Reg, Reg, pregAll32);
+        MicroAPI::Muls(Reg, Reg, ONE_FOURTH, pregAll32);
+    } else {
+        // fp4x2_e2m1
+        MicroAPI::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
+        MicroAPI::And(exp0FP32, (MicroAPI::RegTensor<int32_t>&)Reg, maxExpFP32, pregAll32);
+        MicroAPI::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
+        MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
+        MicroAPI::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
+        MicroAPI::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
+        MicroAPI::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
+        MicroAPI::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
+        MicroAPI::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
 
-    // fp4x2_e2m1
-    MicroAPI::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-    MicroAPI::And(exp0FP32, (MicroAPI::RegTensor<int32_t>&)Reg, maxExpFP32, pregAll32);
-    MicroAPI::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-    MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
-    MicroAPI::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
-    MicroAPI::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
-    MicroAPI::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
-    MicroAPI::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
-    MicroAPI::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
-
-    MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float>&)exp1FP32, pregAll32);
-    MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
-    MicroAPI::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-    MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
-    MicroAPI::Truncate<float, roundMode>(Reg, Reg, pregAll32);
-    MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float>&)exp0FP32, pregAll32);
-
+        MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float>&)exp1FP32, pregAll32);
+        MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
+        MicroAPI::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
+        MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
+        MicroAPI::Truncate<float, roundMode>(Reg, Reg, pregAll32);
+        MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float>&)exp0FP32, pregAll32);
+    }
     MicroAPI::CompareScalar<float, CMPMODE::EQ>(zeroMask, Reg, 0, pregAll32);
     MicroAPI::MaskAnd(zeroMask, specialMask, zeroMask, pregAll32);
     MicroAPI::MaskOr(zeroMask, negInfMask, zeroMask, pregAll32);
