@@ -1,0 +1,6 @@
+Case: /home/chendunyang/rdmq_run/cases_csv/fp16_fp16_e5m2_ocp
+  x=(1,2,32) fp16, gamma=fp16, dst=35, alg=0, smooth=0
+  GetWorkspaceSize... OK (ws=256)
+  Execute... OK
+  y: 64/64 nonzero, mxscale: 2/2 nonzero
+  Saved: output_y.bin (64 B), output_mxscale.bin (2 B)

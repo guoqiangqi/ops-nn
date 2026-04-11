@@ -1,0 +1,6 @@
+Case: /home/chendunyang/rdmq_run/cases_csv/fp16_fp16_e4m3_smooth_ocp_unalign
+  x=(1,3,33) fp16, gamma=fp16, dst=36, alg=0, smooth=1
+  GetWorkspaceSize... OK (ws=512)
+  Execute... OK
+  y: 99/99 nonzero, mxscale: 4/4 nonzero
+  Saved: output_y.bin (99 B), output_mxscale.bin (4 B)

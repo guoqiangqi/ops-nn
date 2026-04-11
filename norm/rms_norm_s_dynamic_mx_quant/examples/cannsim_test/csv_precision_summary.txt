@@ -1,0 +1,6 @@
+CASE                                   Y_COS      MX_COS     Y_MAXERR   RESULT  
+----------------------------------------------------------------------------
+bf16_bf16_e4m3_cublas                  -          -          -          ERROR   
+bf16_bf16_e4m3_cublas_unalign          -          -          -          ERROR   
+bf16_bf16_e4m3_ocp                     -          -          -          ERROR   
+bf16_bf16_e4m3_smooth_ocp              -          -          -          ERROR   

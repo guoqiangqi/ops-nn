@@ -1,0 +1,9 @@
+=========== case 13 start 09:15:12 ===========
+case 13 rc=0 | STATUS: FAIL                       PRECISION_STATUS: PASS | BIN_PERF: (0, 0)                   BIN_GOLD: 100.0%,100%              BIN_REL: DYN_OFF                  BIN_MEM: OK,OK,OK                
+=========== case 14 start 09:17:16 ===========
+case 14 rc=0 | STATUS: FAIL                       PRECISION_STATUS: PASS | BIN_PERF: (0, 0)                   BIN_GOLD: 100.0%,100%              BIN_REL: DYN_OFF                  BIN_MEM: OK,OK,OK                
+=========== case 15 start 09:19:17 ===========
+case 15 rc=0 | STATUS: FAIL                       PRECISION_STATUS: PASS | BIN_PERF: (0, 0)                   BIN_GOLD: 100.0%,100%              BIN_REL: DYN_OFF                  BIN_MEM: OK,OK,OK                
+=========== case 16 start 09:21:28 ===========
+case 16 rc=0 | STATUS: FAIL                       PRECISION_STATUS: PASS | BIN_PERF: (0, 0)                   BIN_GOLD: 100.0%,100%              BIN_REL: DYN_OFF                  BIN_MEM: OK,OK,OK                
+=========== all done 09:23:33 ===========

@@ -11,9 +11,12 @@
 #ifndef OP_IMPL_RMS_NORM_S_DYNAMIC_MX_QUANT_TILING_ARCH35_H_
 #define OP_IMPL_RMS_NORM_S_DYNAMIC_MX_QUANT_TILING_ARCH35_H_
 
+#include <string>
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_def_registry.h"
+#include "op_host/tiling_base.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 
@@ -30,53 +33,104 @@ BEGIN_TILING_DATA_DEF(RmsNormSDmqFullLoadTilingData)
     TILING_DATA_FIELD_DEF(uint32_t, blockFactor);
     TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
     // Norm
-    TILING_DATA_FIELD_DEF(float, epsilon);
-    TILING_DATA_FIELD_DEF(float, avgFactor);
-    TILING_DATA_FIELD_DEF(uint64_t, colFoldFactor);
-    TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
-    TILING_DATA_FIELD_DEF(int64_t, roundMode);
+    TILING_DATA_FIELD_DEF(float,    epsilon);
+    TILING_DATA_FIELD_DEF(float,    avgFactor);
+    TILING_DATA_FIELD_DEF(int64_t,  scaleAlg);
+    TILING_DATA_FIELD_DEF(int64_t,  roundMode);
+    TILING_DATA_FIELD_DEF(uint32_t, rowFactor);  // UB 一次处理的行数（多行批处理）
+    // 新增：二分累加折叠点 与 xTmpBuf per sub-row 间距
+    TILING_DATA_FIELD_DEF(uint64_t, colFlodFactor);
+    TILING_DATA_FIELD_DEF(uint64_t, firstVcaddNumCeilAlign);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RmsNormSDynamicMxQuant, RmsNormSDmqFullLoadTilingData)
 
 // ===================== CompileInfo =====================
 struct RmsNormSDynamicMxQuantCompileInfo {
-    uint32_t coreNum = 0;
-    uint64_t ubSize = 0;
+    int64_t totalCoreNum = 0;
+    uint64_t maxUbSize = 0;
+};
+
+// ===================== Tiling Params (internal) =====================
+struct RmsNormSDmqRegbaseTilingParams {
+    // Platform
+    uint64_t maxUbSize{0};
+    int64_t totalCoreNum{0};
+    int64_t vecLength{64};         // VL_FP32 = 64 for arch35
+    int64_t ubBlockSize{32};
+
+    // Input shape
+    int64_t batchSize{1};
+    int64_t headNum{0};
+    int64_t headDim{0};
+    int64_t quantRowLen{0};
+    int64_t headDimAligned{0};
+    int64_t nMxBlock{0};
+
+    // Dtype
+    int64_t xDtypeSize{0};
+    int64_t gammaDtypeSize{0};
+    int64_t xElemSize{0};
+    bool hasSmoothScale{false};
+
+    // Computed
+    int64_t colFlodFactor{0};
+    int64_t firstVcaddNumCeilAlign{0};
+    int64_t blockFactor{0};
+    int64_t usedCoreNum{0};
+    int64_t rowFactor{1};
+    int64_t rowFactorMin{1};
+    int64_t rowFactorMaxByUb{1};
+
+    // Attrs
+    float epsilon{1e-6f};
+    float avgFactor{0.0f};
+    int64_t scaleAlg{0};
+    int64_t roundMode{4};
+    int64_t dstType{0};
+    bool needGetCompileInfo{false};
+};
+
+// ===================== Tiling Class: Base =====================
+class RmsNormSDmqRegbaseTilingBase : virtual public Ops::NN::Optiling::TilingBaseClass {
+public:
+    explicit RmsNormSDmqRegbaseTilingBase(gert::TilingContext* ctx)
+        : Ops::NN::Optiling::TilingBaseClass(ctx) {}
+    ~RmsNormSDmqRegbaseTilingBase() override = default;
+    void Reset(gert::TilingContext* ctx) override { TilingBaseClass::Reset(ctx); }
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus DoLibApiTiling() override { return ge::GRAPH_SUCCESS; }
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus SetInputParams();
+    bool CheckInputDtype();
+    bool CheckInputShape();
+
+    RmsNormSDmqRegbaseTilingParams tilingParams;
+    const std::string nodeName = "RmsNormSDynamicMxQuant";
 };
 
 // ===================== Tiling Class: FullLoad =====================
-class RmsNormSDmqFullLoadTiling {
+class RmsNormSDmqRegbaseTilingFullLoad : public RmsNormSDmqRegbaseTilingBase {
 public:
-    explicit RmsNormSDmqFullLoadTiling(gert::TilingContext* context) : context_(context) {}
-    ~RmsNormSDmqFullLoadTiling() = default;
-    ge::graphStatus DoTiling();
-
-private:
-    ge::graphStatus SetTilingParams();
+    explicit RmsNormSDmqRegbaseTilingFullLoad(gert::TilingContext* ctx)
+        : Ops::NN::Optiling::TilingBaseClass(ctx),
+          RmsNormSDmqRegbaseTilingBase(ctx) {}
+    ~RmsNormSDmqRegbaseTilingFullLoad() override = default;
+    void Reset(gert::TilingContext* ctx) override { RmsNormSDmqRegbaseTilingBase::Reset(ctx); }
     void SetTilingData();
-    void SetTilingKey();
     void PrintTilingData();
 
-    gert::TilingContext* context_ = nullptr;
-    RmsNormSDmqFullLoadTilingData tilingData_;
+protected:
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override { return 100; }
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
 
-    // Parsed params
-    uint64_t batchSize_{0};
-    uint64_t headNum_{0};
-    uint64_t headDim_{0};
-    uint64_t headDimAligned_{0};
-    uint64_t quantRowLen_{0};
-    uint64_t nMxBlock_{0};
-    uint32_t blockFactor_{0};
-    uint32_t usedCoreNum_{0};
-    float epsilon_{1e-6f};
-    float avgFactor_{0.0f};
-    uint64_t colFoldFactor_{0};
-    int64_t dstType_{0};
-    int64_t scaleAlg_{0};
-    int64_t roundMode_{4};  // default MODE_RINT=4, matches reference dynamic_mx_quant
-    uint32_t coreNum_{32};
+private:
+    RmsNormSDmqFullLoadTilingData tilingData;
 };
 
 }  // namespace optiling
