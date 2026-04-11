@@ -13,6 +13,7 @@
  * \brief
  */
 #include "group_norm_silu_tiling.h"
+#include <graph/utils/type_utils.h>
 namespace optiling {
 static const uint64_t X_SHAPE_MIN_LEN = 2;
 static const uint64_t INPUT_IDX_X = 0;
@@ -122,10 +123,11 @@ static ge::graphStatus CheckGammaAndBetaParams(
         uint64_t betaDtypeSize = ge::GetSizeByDataType(betaDtype);
         OP_CHECK_IF(
             (gammaDtypeSize != betaDtypeSize),
-            OP_LOGE(
-                context->GetNodeType(),
-                "The dtype of gamma and beta must be consistent, currently gamma is %d, beta is %d.", gammaDtype,
-                betaDtype),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                context->GetNodeType(), "gamma and beta",
+                (ge::TypeUtils::DataTypeToSerialString(gammaDtype) + " and " +
+                 ge::TypeUtils::DataTypeToSerialString(betaDtype)).c_str(),
+                "The dtype of gamma and beta must be consistent."),
             return ge::GRAPH_FAILED);
     }
 
@@ -134,18 +136,20 @@ static ge::graphStatus CheckGammaAndBetaParams(
         uint64_t gammaSizes = gammaShape.GetDim(DIM_0);
         OP_CHECK_IF(
             (gammaShape.GetDimNum() != 1 || gammaSizes != channel),
-            OP_LOGE(
-                context->GetNodeType(),
-                "Gamma dimension should be one, and the shape of gamma must be "
-                "the same as channel size of input, currently is "
-                "%lu.",
-                gammaSizes),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context->GetNodeType(), "gamma",
+                std::to_string(gammaSizes).c_str(),
+                ("Gamma dimension should be one, and the shape of gamma must be "
+                 "the same as channel size of input, currently channel is " + std::to_string(channel)).c_str()),
             return ge::GRAPH_FAILED);
         auto gammaDtype = gammaDtypePtr->GetDataType();
         OP_CHECK_IF(
             (CheckMixType(context, xDtype, gammaDtype) == ge::GRAPH_FAILED),
-            OP_LOGE(
-                context->GetNodeType(), "The dtype combination of gamma, beta and inputs is invalid."),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                context->GetNodeType(), "gamma and x",
+                (ge::TypeUtils::DataTypeToSerialString(xDtype) + " and " +
+                 ge::TypeUtils::DataTypeToSerialString(gammaDtype)).c_str(),
+                "The dtype combination of gamma, beta and inputs is invalid."),
             return ge::GRAPH_FAILED);
     }
 
@@ -154,18 +158,20 @@ static ge::graphStatus CheckGammaAndBetaParams(
         uint64_t betaSizes = betaShape.GetDim(DIM_0);
         OP_CHECK_IF(
             (betaShape.GetDimNum() != 1 || betaSizes != channel),
-            OP_LOGE(
-                context->GetNodeType(),
-                "Beta dimension should be one, and the shape of beta must be "
-                "the same as channel size of input, currently is "
-                "%lu.",
-                betaSizes),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context->GetNodeType(), "beta",
+                std::to_string(betaSizes).c_str(),
+                ("Beta dimension should be one, and the shape of beta must be "
+                 "the same as channel size of input, currently channel is " + std::to_string(channel)).c_str()),
             return ge::GRAPH_FAILED);
         auto betaDtype = betaDtypePtr->GetDataType();
         OP_CHECK_IF(
             (CheckMixType(context, xDtype, betaDtype) == ge::GRAPH_FAILED),
-            OP_LOGE(
-                context->GetNodeType(), "The dtype combination of gamma, beta and inputs is invalid."),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                context->GetNodeType(), "beta and x",
+                (ge::TypeUtils::DataTypeToSerialString(xDtype) + " and " +
+                 ge::TypeUtils::DataTypeToSerialString(betaDtype)).c_str(),
+                "The dtype combination of gamma, beta and inputs is invalid."),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -176,14 +182,18 @@ static ge::graphStatus CheckInputXShape(const gert::TilingContext* context, cons
     uint64_t xDims = xShape.GetDimNum();
     OP_CHECK_IF(
         (xDims < X_SHAPE_MIN_LEN),
-        OP_LOGE(context->GetNodeType(), "inputDims can't be smaller than 2."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeType(), "x",
+            std::to_string(xDims).c_str(),
+            "greater than or equal to 2"),
         return ge::GRAPH_FAILED);
     for (uint64_t i = 0; i < xDims; i++) {
         int64_t curDim = xShape.GetDim(i);
         OP_CHECK_IF(
             (curDim < 0),
-            OP_LOGE(
-                context->GetNodeType(), "The input %lu dimension must be greater than 0, currently is %ld.", i, curDim),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context->GetNodeType(), "x",
+                std::to_string(curDim).c_str(),
+                ("The input " + std::to_string(i) + " dimension must be greater than 0").c_str()),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -222,11 +232,15 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
     OP_CHECK_IF(
-        (*numGroups <= 0), OP_LOGE(context->GetNodeType(), "numGroups must be bigger than 0."),
+        (*numGroups <= 0),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeType(), "numGroups",
+            std::to_string(*numGroups).c_str(), "numGroups must be bigger than 0."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (channel % *numGroups != 0),
-        OP_LOGE(context->GetNodeType(), "channel must be integer multiples of numGroups."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeType(), "numGroups",
+            std::to_string(*numGroups).c_str(),
+            ("channel must be integer multiples of numGroups, channel is " + std::to_string(channel)).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

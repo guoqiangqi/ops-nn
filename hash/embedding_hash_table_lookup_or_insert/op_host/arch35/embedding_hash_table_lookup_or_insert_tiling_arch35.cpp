@@ -121,7 +121,8 @@ inline ge::graphStatus GetCheckLookupOrInsertInputs(
     OP_CHECK_NULL_WITH_CONTEXT(context, keyDtypePtr);
     ge::DataType keyType = keyDtypePtr->GetDataType();
     if (keyType != ge::DT_INT64) {
-        OP_LOGE(context->GetNodeName(), "Invalid datatype of input key, only support int64");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "key",
+            ge::TypeUtils::DataTypeToSerialString(keyType).c_str(), "int64");
         return ge::GRAPH_FAILED;
     }
 
