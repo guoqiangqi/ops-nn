@@ -49,6 +49,11 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
     int64_t nMxblockNumAlignedTwo = Ops::Base::CeilAlign(nMxblockNum, CONST_TWO);
     int64_t needPadN = nMxblockAligned == numN_ ? 0 : 1;
     int64_t needPadScale = nMxblockNumAlignedTwo == nMxblockNum ? 0 : 1;
+    if (needPadScale) {
+        nMxblockAligned = nMxblockAligned + mxBlockSize;
+        nMxblockNum = nMxblockNum + 1;
+        needPadN = 1;
+    }
 
     // bin add
     int64_t binAddFoldPoint = FindNearestPower2(numNUbAligned);

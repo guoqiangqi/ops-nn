@@ -694,23 +694,23 @@ __aicore__ inline void DeletePadData(
         AscendC::MicroAPI::RegTensor<int8_t> inputRegTensor;
 
         for (uint16_t i = 0; i < mloops; i++) {
-            __ubuf__ int8_t* currInAddr = inLocalAddr + i * inStride;
-            __ubuf__ int8_t* currOutAddr = outLocalAddr + i * nNum;
+            // __ubuf__ int8_t* currInAddr = inLocalAddr + i * inStride;
+            // __ubuf__ int8_t* currOutAddr = outLocalAddr + i * nNum;
             for (uint16_t j = 0; j < static_cast<uint16_t>(nloops - 1); j++) {
-                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
+                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, inLocalAddr);
                 AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    inputRegTensor, uIn, currInAddr, vl_b8);
+                    inputRegTensor, uIn, inLocalAddr, vl_b8);
                 AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    currOutAddr, inputRegTensor, uOut, vl_b8);
-                AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
+                    outLocalAddr, inputRegTensor, uOut, vl_b8);
+                AscendC::MicroAPI::DataCopyUnAlignPost(outLocalAddr, uOut, 0);
             }
 
-            AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
+            AscendC::MicroAPI::DataCopyUnAlignPre(uIn, inLocalAddr);
             AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                inputRegTensor, uIn, currInAddr, remain);
+                inputRegTensor, uIn, inLocalAddr, remain);
             AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                currOutAddr, inputRegTensor, uOut, remain);
-            AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
+                outLocalAddr, inputRegTensor, uOut, remain);
+            AscendC::MicroAPI::DataCopyUnAlignPost(outLocalAddr, uOut, 0);
         }
     }
     return;
@@ -734,25 +734,23 @@ __aicore__ inline void PadScaleData(
         AscendC::MicroAPI::RegTensor<int8_t> zeroRegTensor;
         AscendC::MicroAPI::Duplicate<int8_t>(zeroRegTensor, 0);
         for (uint16_t i = 0; i < mloops; i++) {
-            __ubuf__ int8_t* currInAddr = inLocalAddr + i * nNum;
-            __ubuf__ int8_t* currOutAddr = outLocalAddr + i * outStride;
             for (uint16_t j = 0; j < static_cast<uint16_t>(nloops - 1); j++) {
-                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
+                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, inLocalAddr);
                 AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    inputRegTensor, uIn, currInAddr, vl_b8);
+                    inputRegTensor, uIn, inLocalAddr, vl_b8);
                 AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    currOutAddr, inputRegTensor, uOut, vl_b8);
-                AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
+                    outLocalAddr, inputRegTensor, uOut, vl_b8);
+                AscendC::MicroAPI::DataCopyUnAlignPost(outLocalAddr, uOut, 0);
             }
-
-            AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            AscendC::MicroAPI::DataCopyUnAlignPre(uIn, inLocalAddr);
             AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                inputRegTensor, uIn, currInAddr, remain);
+                inputRegTensor, uIn, inLocalAddr, remain);
             AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                currOutAddr, inputRegTensor, uOut, remain);
+                outLocalAddr, inputRegTensor, uOut, remain);
             AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                currOutAddr, zeroRegTensor, uOut, 1);
-            AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
+                outLocalAddr, zeroRegTensor, uOut, 1);
+            AscendC::MicroAPI::DataCopyUnAlignPost(outLocalAddr, uOut, 0);
         }
     }
     return;

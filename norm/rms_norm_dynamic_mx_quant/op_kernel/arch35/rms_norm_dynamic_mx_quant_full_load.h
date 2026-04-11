@@ -90,9 +90,9 @@ public:
             static_cast<int64_t>(tilingData_->mUbFactor * tilingData_->nMxblockNumAlignedTwo * sizeof(T_X)),
             UB_BLOCK_SIZE);
 
-        if (tilingData_->needPadScale) {
-            pipe_->InitBuffer(scaleOutTmpBuffer_, scaleBufSize);
-        }
+        // if (tilingData_->needPadScale) {
+        //     pipe_->InitBuffer(scaleOutTmpBuffer_, scaleBufSize);
+        // }
         pipe_->InitBuffer(scaleOutQueue_, DOUBLE_BUFFER, scaleBufSize);
         pipe_->InitBuffer(maxExpBuffer_, scaleBufSize);
         pipe_->InitBuffer(maxhalfScaleBuffer_, scaleBufSize);
@@ -205,16 +205,6 @@ public:
         LocalTensor<float> xReduceOutTmpLocal = xReduceOutBuffer_.Get<float>();
         ComputeSquareReduceSum(xLocal, xReduceTmpLocal, xReduceOutTmpLocal, curM);
         ComputeRstd(xReduceOutTmpLocal, rstdLocal, curM, tilingData_->epsilon, tilingData_->avgFactor);
-        rstdOutQueue_.EnQue(rstdLocal);
-        rstdLocal = rstdOutQueue_.DeQue<float>();
-        if (tilingData_->hasOutputRstd) {
-            DataCopyExtParams copyOutParamsRstd;
-            copyOutParamsRstd.blockCount = 1;
-            copyOutParamsRstd.blockLen = curM * sizeof(float);
-            copyOutParamsRstd.srcStride = 0;
-            copyOutParamsRstd.dstStride = 0;
-            DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
-        }
 
         LocalTensor<T_X> yLocal = normOutBuffer_.Get<T_X>();
         if (tilingData_->needPadN) {
@@ -230,6 +220,18 @@ public:
                 ComputeY<false>(xLocal, gammaLocal_, betaLocal_, rstdLocal, yLocal, curM);
             }
         }
+
+        rstdOutQueue_.EnQue(rstdLocal);
+        rstdLocal = rstdOutQueue_.DeQue<float>();
+        if (tilingData_->hasOutputRstd) {
+            DataCopyExtParams copyOutParamsRstd;
+            copyOutParamsRstd.blockCount = 1;
+            copyOutParamsRstd.blockLen = curM * sizeof(float);
+            copyOutParamsRstd.srcStride = 0;
+            copyOutParamsRstd.dstStride = 0;
+            DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
+        }
+
 
 #if (__NPU_ARCH__ == 3510)
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -593,9 +595,9 @@ public:
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> padScaleLocal = scaleOutLocal;
-        if (tilingData_->needPadScale) {
-            padScaleLocal = scaleOutTmpBuffer_.Get<uint16_t>();
-        }
+        // if (tilingData_->needPadScale) {
+        //     padScaleLocal = scaleOutTmpBuffer_.Get<uint16_t>();
+        // }
 
         auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
         auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
@@ -606,11 +608,11 @@ public:
         ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
         ComputeScaleOCP<T_X, T_Y>(maxExpAddr, padscaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale);
 
-        if (tilingData_->needPadScale) {
-            auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padScaleLocal.GetPhyAddr());
-            auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(scaleOutLocal.GetPhyAddr());
-            PadScaleData(dstLocal, tmpLocal, curM, tilingData_->nMxblockNum);
-        }
+        // if (tilingData_->needPadScale) {
+        //     auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padScaleLocal.GetPhyAddr());
+        //     auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(scaleOutLocal.GetPhyAddr());
+        //     PadScaleData(dstLocal, tmpLocal, curM, tilingData_->nMxblockNum);
+        // }
 
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yOutLocal.GetPhyAddr());
 
@@ -651,9 +653,9 @@ public:
 
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> padScaleLocal = scaleOutLocal;
-        if (tilingData_->needPadScale) {
-            padScaleLocal = scaleOutTmpBuffer_.Get<uint16_t>();
-        }
+        // if (tilingData_->needPadScale) {
+        //     padScaleLocal = scaleOutTmpBuffer_.Get<uint16_t>();
+        // }
         LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
 
         auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
@@ -671,11 +673,11 @@ public:
                 maxExpAddr, padscaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale4NV);
         }
 
-        if (tilingData_->needPadScale) {
-            auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padScaleLocal.GetPhyAddr());
-            auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(scaleOutLocal.GetPhyAddr());
-            PadScaleData(dstLocal, tmpLocal, curM, tilingData_->nMxblockNum);
-        }
+        // if (tilingData_->needPadScale) {
+        //     auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padScaleLocal.GetPhyAddr());
+        //     auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(scaleOutLocal.GetPhyAddr());
+        //     PadScaleData(dstLocal, tmpLocal, curM, tilingData_->nMxblockNum);
+        // }
 
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yOutLocal.GetPhyAddr());
 
@@ -949,7 +951,7 @@ private:
     TBuf<QuePosition::VECCALC> maxExpBuffer_;
     TBuf<QuePosition::VECCALC> maxhalfScaleBuffer_;
     TBuf<QuePosition::VECCALC> yOutTmpBuffer_;
-    TBuf<QuePosition::VECCALC> scaleOutTmpBuffer_;
+    // TBuf<QuePosition::VECCALC> scaleOutTmpBuffer_;
 
     int64_t blockIdx_ = 0;
     uint16_t elementAfterReduce_ = 0;
