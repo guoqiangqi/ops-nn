@@ -20,7 +20,7 @@
 #include "op_host/tiling_util.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../op_kernel/arch35/dynamic_dual_level_mx_quant_tiling_data.h"
+#include "../op_kernel/arch35/dynamic_dual_level_mx_quant_tilingdata.h"
 
 namespace optiling {
 
@@ -35,10 +35,12 @@ struct DynamicDualLevelMxQuantTilingParam {
     int64_t usedCoreNum = 0;
     int64_t ubSize = 0;
     int64_t roundMode = 0;
+    int64_t templateMode = 0;
     int64_t level0BlockSize = 512;
     int64_t level1BlockSize = 32;
     int64_t rowSize = 0;
     int64_t colSize = 1;
+    int64_t blockSize = 0;
     int64_t blockSizeRow = 0;
     int64_t blockSizeCol = 0;
     int64_t rowBlockNum = 0;
@@ -60,6 +62,20 @@ struct DynamicDualLevelMxQuantTilingParam {
     int64_t copyMethod = 0;
     int64_t needSmoothScale = 0;
     int64_t workspaceSize = 0;
+    int64_t dstType = 0;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 0.0;
+    float invDstTypeMax = 0.0;
+    bool isOptimize = false;
+    int64_t normalTileBlockNum = 0;    // 正常核处理的基本块个数
+    int64_t tailTileBlockNum = 0;      // 尾核处理的基本块个数
+    int64_t normalTileSize = 0;        // 正常核处理的数据大小
+    int64_t tailTileSize = 0;          // 尾核处理的数据大小
+    int64_t normalTileLoopNum = 0;     // 正常核内循环次数
+    int64_t tailTileLoopNum = 0;       // 尾核内循环次数
+    int64_t normalCoreNum = 0;         // 正常核数量
+    int64_t tailCoreTailBlockSize = 0; // 尾核尾块的大小，为0代表无尾块
+    int64_t totalTaskNum;              // 总共的任务个数
 };
 
 enum class RoundModeList {
@@ -72,10 +88,39 @@ enum class RoundModeList {
     MODE_UNDEFINED = -1,
 };
 
+class DynamicDualLevelMxQuantOptimizeTiling {
+public:
+    explicit DynamicDualLevelMxQuantOptimizeTiling(
+        gert::TilingContext* context, const DynamicDualLevelMxQuantTilingParam& tilingParam)
+        : context_(context), tilingParams(tilingParam){};
+    ~DynamicDualLevelMxQuantOptimizeTiling(){};
+    ge::graphStatus DoTiling();
+
+private:
+    ge::graphStatus MergeAxis();
+    ge::graphStatus SetTilingParams();
+    ge::graphStatus AutoTiling();
+
+    void SetTilingKey();
+    void SetTilingData();
+    void PrintTilingData();
+    ge::graphStatus SplitCore();
+
+    RoundModeList GetRoundMode(const std::string& roundMode);
+
+private:
+    uint64_t roundMode_ = 0;
+    uint64_t templateMode_ = 0;
+    uint64_t dstType_ = 0;
+    gert::TilingContext* context_ = nullptr;
+    DynamicDualLevelMxQuantOptimizeTilingData* tilingData = nullptr;
+    DynamicDualLevelMxQuantTilingParam tilingParams;
+};
+
 class DynamicDualLevelMxQuantTiling {
 public:
-    explicit DynamicDualLevelMxQuantTiling(gert::TilingContext* context) : context_(context) {};
-    ~DynamicDualLevelMxQuantTiling() {};
+    explicit DynamicDualLevelMxQuantTiling(gert::TilingContext* context) : context_(context){};
+    ~DynamicDualLevelMxQuantTiling(){};
     ge::graphStatus DoTiling();
 
 private:
@@ -102,6 +147,8 @@ private:
 
 private:
     uint64_t roundMode_ = 0;
+    uint64_t templateMode_ = 0;
+    uint64_t dstType_ = 0;
     gert::TilingContext* context_ = nullptr;
     DynamicDualLevelMxQuantTilingData* tilingData = nullptr;
     DynamicDualLevelMxQuantTilingParam tilingParams{};
