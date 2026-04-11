@@ -125,13 +125,12 @@ void MatMulV3AswTiling::CalcTailBasicBlock()
     uint64_t tailCnt = mnCnt <= compileInfo_.aicNum ? 0UL : mnCnt % compileInfo_.aicNum;
     runInfo_.tailInfo.mCnt = 1UL;
     runInfo_.tailInfo.nCnt = 1UL;
-    uint64_t minBaseSize = 64UL;
     if (tailCnt != 0UL) {
         while ((runInfo_.tailInfo.mCnt + 1UL) * runInfo_.tailInfo.nCnt * tailCnt <= compileInfo_.aicNum &&
-            MathUtil::CeilDivision(runInfo_.baseM, runInfo_.tailInfo.mCnt) > minBaseSize) {
+            MathUtil::CeilDivision(runInfo_.baseM, runInfo_.tailInfo.mCnt) * args_.aDtypeSize > BASIC_BLOCK_K_128_BYTE) {
             runInfo_.tailInfo.mCnt += 1UL;
             if (runInfo_.tailInfo.mCnt * (runInfo_.tailInfo.nCnt + 1UL) * tailCnt <= compileInfo_.aicNum &&
-                MathUtil::CeilDivision(runInfo_.baseN, runInfo_.tailInfo.nCnt) > minBaseSize) {
+                MathUtil::CeilDivision(runInfo_.baseN, runInfo_.tailInfo.nCnt) * args_.bDtypeSize > BASIC_BLOCK_K_128_BYTE) {
                 runInfo_.tailInfo.nCnt += 1UL;
             }
         }
