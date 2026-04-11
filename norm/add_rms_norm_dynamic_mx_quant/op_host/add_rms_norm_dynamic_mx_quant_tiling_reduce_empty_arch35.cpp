@@ -16,7 +16,7 @@
 
 namespace optiling {
 
-constexpr uint64_t TILING_KEY_REDUCE_EMPTY = 200;
+constexpr uint64_t TILING_KEY_REDUCE_EMPTY = 300;
 constexpr static int64_t BUFFER_NUM = 1;
 constexpr static int64_t SINGLE_AIV_CORE_THRESHOLD_BYTES = 32L * 1024L;
 

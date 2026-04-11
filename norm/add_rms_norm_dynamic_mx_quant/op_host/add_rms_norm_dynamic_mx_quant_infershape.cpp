@@ -48,6 +48,17 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     const gert::Shape* gammaShape = context->GetInputShape(GAMMA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
 
+    size_t x1DimNum = x1Shape->GetDimNum();
+    size_t gammaDimNum = gammaShape->GetDimNum();
+    
+    // 校验x1除尾轴外的维度不能为0
+    for (size_t i = 0; i < x1DimNum - gammaDimNum; ++i) {
+        if (x1Shape->GetDim(i) == 0) {
+            OP_LOGE(context, "x1's dim[%ld] is zero, empty on non-last axis is not supported.", i);
+            return ge::GRAPH_FAILED;
+        }
+    }
+
     // Output shapes
     gert::Shape* yShape = context->GetOutputShape(Y_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
@@ -81,9 +92,6 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
         OP_LOGI(context, "End InferShape with unknown rank.");
         return GRAPH_SUCCESS;
     }
-
-    size_t x1DimNum = x1Shape->GetDimNum();
-    size_t gammaDimNum = gammaShape->GetDimNum();
 
     // mxscale shape: same batch dims as x, last dim = CeilDiv(CeilDiv(R, 32), 2)
     // where R is the last gammaDimNum dims of x

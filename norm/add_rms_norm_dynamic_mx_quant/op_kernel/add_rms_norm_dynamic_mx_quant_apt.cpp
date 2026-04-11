@@ -22,7 +22,7 @@ using namespace AddRmsNormDynamicMxQuant;
 
 #define TILING_KEY_FP8_R_FULL_LOAD 100
 #define TILING_KEY_FP4_R_FULL_LOAD 101
-#define TILING_KEY_REDUCE_EMPTY 200
+#define TILING_KEY_REDUCE_EMPTY 300
 
 extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta,
@@ -35,7 +35,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(AddRmsNormDynamicMxQuantTilingData);
-    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR = 200", AddRmsNormDynamicMxQuantReduceEmptyTilingData);
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR = 300", AddRmsNormDynamicMxQuantReduceEmptyTilingData);
     TPipe pipe;
 
 #if (__NPU_ARCH__ == 3510)
