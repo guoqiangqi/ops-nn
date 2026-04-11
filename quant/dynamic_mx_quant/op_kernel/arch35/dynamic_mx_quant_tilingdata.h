@@ -69,9 +69,17 @@ struct DynamicMxQuant4OptimizeTilingData {
     int64_t totalBlockNum;  // 总共处理的block数量，此处为对齐成group之后的block数量
     int64_t blockNumPerTask; // 每个任务处理多少个blcok
     int64_t totalTaskNum;    // 总任务数量，用总共处理的block数量除以每个任务处理多少个block
-    int64_t rowPerHeadCore;
-    int64_t rowPerTailCore;
+    int64_t loopNumPerHeadCore;
+    int64_t loopNumPerTailCore;
     int64_t needPadPostAxis; // 融合尾轴是否需要对齐
+    int64_t calcMode;
+    int64_t ubRowLen;
+    int64_t ubRowLenTail;
+    int64_t ubRowCount;
+    int64_t ubRowCountTail;
+    int64_t blockCountPerBatch;
+    int64_t scaleRowCountPerBatch;
+    uint32_t subNumForScale;
     float dstTypeMax;
     float invDstTypeMax;
 };
