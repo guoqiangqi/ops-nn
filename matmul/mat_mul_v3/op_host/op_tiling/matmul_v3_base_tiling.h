@@ -67,6 +67,8 @@ protected:
     ge::graphStatus CheckDimsAligned310P();
     ge::graphStatus InitTilingData();
     void SetRunInfo();
+    void SetIsNzFlag(bool isNzA, bool isNzB);
+    void SetNd2NzFlag(bool nd2nzA, bool nd2nzB);
     void SetNd2NzInfo();
     void SetParamsV310();
     bool GetTilingFromRepo();
@@ -167,6 +169,8 @@ protected:
     uint32_t l2CacheFlag_{0};
     bool compileInfoInit_{false};
     TilingCalcSelect tilingSelect_ = TilingCalcSelect::ALL;
+    uint32_t isnzFlag_{0};
+    uint64_t nd2nzFlag_{0};
 };
 }
 }

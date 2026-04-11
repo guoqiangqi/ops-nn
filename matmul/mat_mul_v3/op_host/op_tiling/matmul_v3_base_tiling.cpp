@@ -90,6 +90,7 @@ constexpr uint64_t STEP_NUM_3 = 3;
 constexpr uint64_t SINGLE_CORE_M_24 = 256UL;
 constexpr uint64_t SHAPE_LIMIT = 65535;
 constexpr uint64_t MIN_BASE_M_VALUE = 16;
+
 static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
 static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
 static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
@@ -922,6 +923,35 @@ void MatmulV3BaseTiling::SetRunInfo()
     tilingData_.matmulRunInfo.isNzA = static_cast<uint32_t>(args_.isNzA);
     tilingData_.matmulRunInfo.isNzB = static_cast<uint32_t>(args_.isNzB);
     tilingData_.matmulRunInfo.isHf32 = static_cast<uint32_t>(args_.isHf32);
+
+    SetIsNzFlag(tilingData_.matmulRunInfo.isNzA, tilingData_.matmulRunInfo.isNzB);
+    SetNd2NzFlag(tilingData_.matmulRunInfo.nd2nzA, tilingData_.matmulRunInfo.nd2nzB);
+}
+
+void MatmulV3BaseTiling::SetIsNzFlag(bool isNzA, bool isNzB)
+{
+    isnzFlag_ = MAT_MUL_V3_ISNZ_IGNORE;
+    if (isNzA == false && isNzB == false) {
+        isnzFlag_ = MAT_MUL_V3_ISNZ_NONE;
+    } else if (isNzA == true && isNzB == true) {
+        isnzFlag_ = MAT_MUL_V3_ISNZ_BOTH;
+    } else if (isNzA == true && isNzB == false) {
+        isnzFlag_ = MAT_MUL_V3_ISNZ_ONLY_A;
+    } else {
+        isnzFlag_ = MAT_MUL_V3_ISNZ_ONLY_B;
+    }
+}
+
+void MatmulV3BaseTiling::SetNd2NzFlag(bool nd2nzA, bool nd2nzB)
+{
+    nd2nzFlag_ = MAT_MUL_V3_ND2NZ_IGNORE;
+    if (nd2nzA == true && nd2nzB == true) {
+        isnzFlag_ = MAT_MUL_V3_ISNZ_BOTH;
+    } else if (nd2nzA == true && nd2nzB == false) {
+        isnzFlag_ = MAT_MUL_V3_ISNZ_ONLY_A;
+    } else if (nd2nzA == false && nd2nzB == true) {
+        isnzFlag_ = MAT_MUL_V3_ISNZ_ONLY_B;
+    }
 }
 
 bool MatmulV3BaseTiling::GetTilingFromRepo()
@@ -2743,7 +2773,10 @@ void MatmulV3BaseTiling::DoTilingKey()
         static_cast<uint64_t>(tilingEnable_.tilingEnableSplitCore),
         static_cast<uint64_t>(tilingEnable_.tilingEnableFixOpti), disableMixNd2nz,
         static_cast<uint64_t>(tilingEnable_.tilingEnableSpecialOpti),
-        static_cast<uint64_t>(TilingEnableFp32Addmm::FALSE));
+        static_cast<uint64_t>(TilingEnableFp32Addmm::FALSE),
+        static_cast<uint64_t>(isnzFlag_),
+        static_cast<uint64_t>(nd2nzFlag_),
+    );
     OP_LOGI(args_.opName, "Tiling Key is 0x%x", tilingKey_);
 }
 
