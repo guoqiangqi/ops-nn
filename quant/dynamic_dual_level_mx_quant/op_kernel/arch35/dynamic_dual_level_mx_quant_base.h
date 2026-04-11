@@ -983,46 +983,6 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         // ReduceMax一个block，即16个数，配合上一步，可以计算出每32个数的最大值
         MicroAPI::ReduceMaxWithDataBlock(maxExp16, maxExp16, maskAll16);
 
-        // 转换为FP32进行计算
-        MicroAPI::Cast<float, xDtype, castTraitHalf2Float>(
-            (MicroAPI::RegTensor<float>&)maxExp32, (MicroAPI::RegTensor<xDtype>&)maxExp16, maskAll32);
-        // 检查是否为inf/nan（大于等于最大exp）
-        MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult, maxExp32, expMaskFP32, maskAll32);
-
-        // 乘以invDstTypeMax
-        MicroAPI::Mul((MicroAPI::RegTensor<float>&)maxExp32, (MicroAPI::RegTensor<float>&)maxExp32, invDstTypeMax, maskAll32);
-        // 提取指数和尾数
-        MicroAPI::ShiftRights(exp32, maxExp32, SHR_NUM_FOR_FP32, maskAll32);
-        MicroAPI::And(man32, maxExp32, manMaskFP32, maskAll32);
-
-        // 判断是否需要进位
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, exp32, NUMBER_ZERO, maskAll32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, exp32, NUMBER_TWO_FIVE_FOUR, p0);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, man32, NUMBER_ZERO, p0);
-
-        // 根据条件选择exp+1或exp
-        MicroAPI::Adds(expAddOne, exp32, 1, maskAll32);
-        MicroAPI::Select(extractExp, expAddOne, exp32, p0);
-        MicroAPI::Select<uint32_t>(extractExp, extractExp, nanFP8, cmpResult);
-        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(expOut, extractExp);
-        // 搬出 256/32 个scale(uint8_t)
-        MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale1B8, expOut);
-
-        // 搬出scale
-        MicroAPI::UnalignRegForStore ureg;
-        MicroAPI::StoreUnAlign<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-            level1ScaleUbAddr, mxScale1B8, ureg, static_cast<uint32_t>(DIGIT_EIGHT));
-        MicroAPI::StoreUnAlignPost<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-            level1ScaleUbAddr, ureg, static_cast<int32_t>(0));
-
-        // 计算1/scale
-        MicroAPI::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_FP32, maskAll32);
-        MicroAPI::Compare<uint32_t, CMPMODE::EQ>(specialDataMask, extractExp, scaleBiasFP32, maskAll32);
-        MicroAPI::Sub(halfScale32, scaleBiasFP32, extractExp, maskAll32);
-        MicroAPI::Select<uint32_t>(halfScale32, halfScale32, nanCustomPack, cmpResult);
-        MicroAPI::Select<uint32_t>(halfScale32, specialExpRegTensor, halfScale32, specialDataMask);
-        MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(recExpOut, halfScale32);
-
         // 搬出1/scale
         MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             level1ScaleReciprocalUbAddr, recExpOut, UBBlockSize_ / sizeof(uint16_t), maskReduceB16);
