@@ -507,8 +507,9 @@ void MatMulV3AswTiling::HandleLargeBothSides(
 ge::graphStatus MatMulV3AswTiling::DoNormOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    FormulateBasicBlock();
-    OptimizeEdgeBasicBlock();
+    // FormulateBasicBlock();
+    // OptimizeEdgeBasicBlock();
+    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_);
     CalcTailBasicBlock();
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     return ge::GRAPH_SUCCESS;

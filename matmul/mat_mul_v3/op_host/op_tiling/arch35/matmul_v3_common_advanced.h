@@ -166,6 +166,8 @@ struct MatMulV3RunInfo {
     uint64_t mergeBatchAL1 = 1UL; 
     uint64_t mergeBatchBL1 = 1UL; 
     uint64_t mergeBatchL0 = 1UL;
+    double cubeBoundparam = 0.0;
+    double cubeBoundEdge = 0.0;
     bool needNdDma = false;
     MatMulV3TailInfo tailInfo;
     BatchMatMulV3RunInfo bmmRunInfo;

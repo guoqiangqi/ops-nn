@@ -207,6 +207,56 @@ uint64_t GetStepSmallKDav3510(const MatMulV3Args& args, const MatMulV3RunInfo& r
     return stepSmallK;
 }
 
+uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, const MatMulV3RunInfo &runInfo,
+                              uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMaatrix)
+{
+    uint64_t shapeValue = isRightMaatrix ? args.nValue : args.mValue;
+    uint64_t minKL0 = BASIC_BLOCK_SIZE_16 * args.aDtypeSize;
+    uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16;
+    uint64_t maxBaseBlock = std::min(compileInfo.l0ASize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
+    if (isRightMaatrix && args.hasBias) {
+        maxBaseBlock = std::min(maxBaseBlock, compileInfo.btSize / DATA_SIZE_FP32);
+    }
+
+    uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
+    uint64_t maxBaseMNWithKInner = totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE;
+    maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
+    maxBaseBlock = std::min(ops::CeilDivision(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+    return maxBaseBlock;
+}
+
+double GetBalanceRate(const MatMulV3Args &args, uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN)
+{
+    uint64_t singleCoreMaxRound = MathUtil::CeilDivision(
+        MathUtil::CeilDivision(args.mValue, baseM) * MathUtil::CeilDivision(args.nValue, baseN), usedCoreNum);
+    return (static_cast<double>(args.mValue) * args.nValue / usedCoreNum) / (singleCoreMaxRound * baseM * baseN);
+}
+
+void GetBasek(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
+{
+    uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_16);
+    uint64_t maxBaseK = compileInfo.l0ASize / DB_SIZE / args.aDtypeSize / std::max(runInfo.baseM, runInfo.baseN);
+    if (kValueAlign <= maxBaseK) {
+        runInfo.baseK = kValueAlign;
+        return;
+    }
+    if (args.isATrans && !args.isBTrans) {
+        runInfo.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_16);
+        return;
+    }
+    if (maxBaseK * args.aDtypeSize >= BASIC_BLOCK_SIZE_256) {
+        runInfo.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_256 / args.aDtypeSize);
+        return;
+    }
+    std::vector<uint64_t> baseKCandidate = {kValueAlign, maxBaseK};
+    for (uint64_t k : baseKCandidate) {
+        if (maxBaseK >= baseK) {
+            runInfo.baseK = baseK;
+            return;
+        }
+    }
+}
+
 using GetStepSmallKFunc = uint64_t (*)(const MatMulV3Args&, const MatMulV3RunInfo&, bool);
 
 // 全载模板修改stepK
@@ -224,6 +274,55 @@ void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo &compileInfo, con
                     ? ResetBaseDefault
                     : ResetBaseFuncMap.at(compileInfo.npuArch);
     iter(compileInfo, args, runInfo);
+}
+
+void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
+            MatMulV3RunInfo &runInfo)
+{
+    double hbmBW = 1.6;
+    double l2BW = 5.2;
+    double singleCoreComputePower = 1.65 * 8;
+    double balanceRateEdge = 0.88;
+    uint64_t baseMNBufferLimit = compileInfo_.l0CSize;
+
+    uint64_t baseMAlignUnit = args.isATrans ? BASIC_BLOCK_SIZE_128 / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
+    uint64_t baseNAlignUnit = args.isBTrans ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_SIZE_128 / args.bDtypeSize;
+    double maxBaseM = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseMAlignUnit, false);
+    double maxBaseN = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true);
+
+    double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
+    double computePower = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr;
+
+    runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
+    runInfo.baseN = std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit));
+    runInfo.cubeBoundparam = (1 / static_cast<double>(runInfo.baseM)) + (1 / static_cast<double>(runInfo.baseN));
+    double balanceRate = GetBalanceRate(args, runInfo.usedCoreNum, runInfo.baseM, runInfo.baseN);
+
+    for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
+        uint64_t curMaxBaseN = std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
+        for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
+            double curCubeBoundParam = (1 / static_cast<double>(curBaseM)) + (1 / static_cast<double>(curBaseN));
+            double curBalanceRate = GetBalanceRate(args, runInfo.usedCoreNum, curBaseM, curBaseN);
+            if (balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundparam &&
+                curCubeBoundParam > runInfo.cubeBoundEdge) {
+                continue;
+            }
+            bool cubeBoundCond = curCubeBoundParam <= runInfo.cubeBoundEdge && curBalanceRate > balanceRate;
+            bool balanceCond = (curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundparam / balanceRate)) ||
+                ((curCubeBoundParam / curBalanceRate == runInfo.cubeBoundparam / balanceRate)) &&
+                (curBalanceRate > balanceRate);
+            if (cubeBoundCond || balanceCond) {
+                runInfo.baseM = curBaseM;
+                runInfo.baseN = curBaseN;
+                runInfo.cube
+                break;
+            }
+        }
+    }
+    GetBasek(compileInfo, args, runInfo);
+    uint64_t mCore = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
+    uint64_t nCore = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
+    runInfo.usedCoreNum = std::min(mCore * nCore, runInfo.usedCoreNum);
 }
 
 void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
