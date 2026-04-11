@@ -27,11 +27,11 @@ void AddRmsNormDynamicMxQuantReduceEmptyTiling::Reset(gert::TilingContext* conte
 
 bool AddRmsNormDynamicMxQuantReduceEmptyTiling::IsCapable()
 {
-    if (numCol_ != 0) {
-        OP_LOGI(context_->GetNodeName(), "ReduceEmptyTiling not applicable: numCol=%lu != 0.", numCol_);
+    if (numCol_ != 0 || numRow_ != 0) {
+        OP_LOGI(context_->GetNodeName(), "ReduceEmptyTiling not applicable: numCol=%lu != 0 or numRow=%lu != 0.", numCol_, numRow_);
         return false;
     }
-    OP_LOGI(context_->GetNodeName(), "ReduceEmptyTiling IsCapable: true (numCol=0, numRow=%lu).", numRow_);
+    OP_LOGI(context_->GetNodeName(), "ReduceEmptyTiling IsCapable: true (numCol=%lu, numRow=%lu).", numCol_, numRow_);
     return true;
 }
 
@@ -41,7 +41,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
 
     td_.rstdFlag = rstdFlag_;
 
-    if (rstdFlag_ == 0) {
+    if (rstdFlag_ == 0 || numRow_ == 0) {
         usedCoreNum_ = 1;
         return ge::GRAPH_SUCCESS;
     }

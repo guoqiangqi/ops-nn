@@ -126,9 +126,10 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
     auto gammaDimNum = gamma->GetViewShape().GetDimNum();
     for (int64_t i = 0; i < static_cast<int64_t>(x1Shape.GetDimNum() - gammaDimNum); ++i) {
         if (x1Shape.GetDim(i) == 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "x1's dim[%ld] is zero, empty on non-last axis is not supported.", i);
-            return ACLNN_ERR_PARAM_INVALID;
+            OP_LOGW("Got empty tensor in aclnnAddRmsNormDynamicMxQuant!");
+            *workspaceSize = 0;
+            uniqueExecutor.ReleaseTo(executor);
+            return ACLNN_SUCCESS;
         }
     }
 
