@@ -61,7 +61,7 @@ public:
 
         this->AICore().AddConfig("ascend910b", aicore_config);
         this->AICore().AddConfig("ascend910_93", aicore_config);
-        
+
         OpAICoreConfig aicore_config_950;
         aicore_config_950.Input("x")
             .ParamType(REQUIRED)
@@ -90,6 +90,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opInterface.value", "max_pool3d_with_argmax_v2")
             .ExtendCfgInfo("opFile.value", "max_pool3d_with_argmax_v2");
+            .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
         this->AICore().AddConfig("ascend950", aicore_config_950);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();

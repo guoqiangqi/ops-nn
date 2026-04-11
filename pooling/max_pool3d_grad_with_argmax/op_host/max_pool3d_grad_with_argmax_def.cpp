@@ -60,7 +60,8 @@ public:
 
         this->AICore().AddConfig("ascend910b", aicore_config);
         this->AICore().AddConfig("ascend910_93", aicore_config);
-
+        this->AICore().AddConfig("ascend950", aicore_config);
+        
         OpAICoreConfig aicoreConfig950;
         aicoreConfig950.Input("x")
             .ParamType(REQUIRED)
@@ -95,7 +96,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "max_pool3d_grad_with_argmax")
             .ExtendCfgInfo("opInterface.value", "max_pool3d_grad_with_argmax");
-        this->AICore().AddConfig("ascend950", aicoreConfig950);
+        // this->AICore().AddConfig("ascend950", aicoreConfig950);
     }
 };
 
