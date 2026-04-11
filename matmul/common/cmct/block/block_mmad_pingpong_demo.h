@@ -65,18 +65,21 @@ public:
     uint64_t m_{1};
     uint64_t n_{1};
     uint64_t k_{1};
+    uint64_t blkK_{1};
     uint64_t kAlign_{1};
     uint64_t l1BufNum_{1};
     uint64_t kL1Iter_{0};
     uint64_t mL1_{1};
     uint64_t nL1_{1};
     uint64_t kL1_{1};
+    bool isSplitSingleK_{false};
     uint64_t baseM_{16};
     uint64_t baseN_{16};
     uint64_t baseK_{16};
     bool isBias_{false};
     uint64_t sliceM_{1};
     uint64_t srcNdStride_{1};
+    int64_t innerBatch_{1};
     constexpr static uint64_t BUFFER_NUM = 2;
     constexpr static uint64_t SPLIT_M_ALIGN = 2;
     constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(A_T);
@@ -128,18 +131,20 @@ public:
     template <uint64_t FULL_LOAD_MODE_ = B_FULL_LOAD_MODE>
     __aicore__ inline void Init(
         const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0, bool isBias, uint64_t l1BufNum,
-        bool l0cDB, AscendC::Shape<int64_t, int64_t> sliceParams)
+        bool l0cDB, const AscendC::Shape<int64_t, int64_t, int64_t>& nonContinuousParam, bool isSplitSingleK = false)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
         k_ = Get<DIMENSION_K>(shape);
+        blkK_ = Get<DIMENSION_K>(shape);
         mL1_ = Get<DIMENSION_M>(tileL1);
         nL1_ = Get<DIMENSION_N>(tileL1);
         kL1_ = Get<DIMENSION_K>(tileL1);
+        isSplitSingleK_ = isSplitSingleK;
         baseM_ = Get<DIMENSION_M>(tileL0);
         baseN_ = Get<DIMENSION_N>(tileL0);
         baseK_ = Get<DIMENSION_K>(tileL0);
-        kAlign_ = Cmct::Gemm::Align(k_, AscendC::BLOCK_CUBE);
+        kAlign_ = Cmct::Gemm::Align(blkK_, AscendC::BLOCK_CUBE);
         isBias_ = isBias;
         l1BufNum_ = l1BufNum;
         enableL0cPingPong_ = l0cDB;
@@ -164,12 +169,13 @@ public:
             bL1OneBuffer_ = nL1_ * kL1_;
         }
         fullLoadMode_ = FULL_LOAD_MODE_;
-        kL1Iter_ = CeilDiv(k_, kL1_); // k_ >= kL1_
+        kL1Iter_ = CeilDiv(blkK_, kL1_);
         l0PingPong_ = 0;
         abL1LoopCnt_ = 0;
         l0cPingPong_ = 0;
-        sliceM_ = Get<0>(sliceParams);
-        srcNdStride_ = Get<1>(sliceParams);
+        sliceM_ = Get<0>(nonContinuousParam);
+        srcNdStride_ = Get<1>(nonContinuousParam);
+        innerBatch_ = Get<2>(nonContinuousParam);
     }
 
     __aicore__ inline void SetDualParam(bool splitM)
@@ -178,10 +184,11 @@ public:
     }
 
     template <typename TensorC, typename TensorA, typename TensorB, typename TensorBias>
-    __aicore__ inline void operator()(TensorC gmC, TensorA gmA, TensorB gmB, TensorBias gmBias, TupleShape tileShape)
-    {
-        uint64_t curM = Get<MNK_M>(tileShape);
-        uint64_t curN = Get<MNK_N>(tileShape);
+    __aicore__ inline void operator()(TensorC gmC, TensorA gmA, TensorB gmB, TensorBias gmBias, TupleL1L0Shape tileShape)
+    {   
+        // 6D m0 n0
+        uint64_t curM = Get<MNK_M0>(tileShape);
+        uint64_t curN = Get<MNK_N0>(tileShape);
         // AscendC::printf("curM %lu  curN %lu \n", curM, curN);
         uint64_t ml1Align = Cmct::Gemm::Align(curM, AscendC::BLOCK_CUBE);
         uint64_t nl1Align = Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE);
@@ -263,8 +270,9 @@ public:
                 uint64_t nl1Align = Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE);
                 // uint16_t burstLength = Cmct::Gemm::Align(nl1Align / BIAS_C0, btAlign);
                 auto layoutBiasL0 = AscendC::Te::MakeNDLayout<float>(1UL, nl1Align);
+                auto biasOffset = baseN_ * biasBufId;
                 auto tensorBiasL0 = AscendC::Te::MakeTensor(
-                    AscendC::Te::MakeBiasmemPtr<float>(baseN_ * biasBufId * sizeof(float)), layoutBiasL0);
+                    AscendC::Te::MakeBiasmemPtr<float>(biasOffset * sizeof(float)), layoutBiasL0);
                 if (NeedBias(iter0, iter1)) {
                     auto copyL12BT = AscendC::Te::MakeCopy(AscendC::Te::CopyL12BT{});
                     AscendC::Te::Copy(copyL12BT, tensorBiasL0, tensorBiasL1);

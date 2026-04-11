@@ -19,7 +19,7 @@
 #define ASCENDC_CUBE_ONLY
 
 #include "kernel_basic_intf.h" // asc devkit
-#include "lib/matmul_intf.h" // ?
+#include "lib/matmul_intf.h"
 
 #include "../utils/common_utils.h"
 #include "../utils/layout_utils.h"
@@ -49,7 +49,8 @@ template <class ProblemShape, class BlockMmadBuilder, class BlockEpilogue, class
 class KernelMatmulBasic;
 
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
-class KernelMatmulBasic<ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
+class KernelMatmulBasic<
+    ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
     AscendC::Std::enable_if_t<AscendC::Std::is_same_v<BlockEpilogue_, Block::BlockEpilogueEmpty>>> {
 public:
     __aicore__ inline KernelMatmulBasic()
@@ -64,10 +65,11 @@ public:
 
     static constexpr bool transA = BlockMmadBuilder::transA;
     static constexpr bool transB = BlockMmadBuilder::transB;
+    static constexpr CubeFormat formatB = BlockMmadBuilder::formatB;
     // schedulerOp
-    using BlockSchedulerOp =
-        typename Block::BlockSchedulerSelector<ProblemShape, typename BlockMmadBuilder::L1TileShape,
-            typename BlockMmadBuilder::L0TileShape, BlockScheduler, transA, transB>::SchedulerOp;
+    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
+        ProblemShape, typename BlockMmadBuilder::L1TileShape, typename BlockMmadBuilder::L0TileShape, BlockScheduler,
+        transA, transB>::SchedulerOp;
     // mmadOp
     using BlockMmadOp = typename BlockMmadBuilder::BlockMmadOp;
     using BlockMmadArguments = typename BlockMmadBuilder::Arguments;
@@ -80,16 +82,24 @@ public:
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
     using BiasType = typename BlockMmadBuilder::BiasType;
+
     using TupleL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
+    static constexpr bool isNdFormat = (formatB == CubeFormat::ND);
+    static constexpr bool isFp32 = std::is_same_v<CType, float>;
 
     // ND layout
     using MakeLayoutA =
         AscendC::Std::conditional_t<transA, AscendC::Te::DNLayoutFormat<AType>, AscendC::Te::NDLayoutFormat<AType>>;
-    using MakeLayoutB =
-        AscendC::Std::conditional_t<transB, AscendC::Te::DNLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>;
+    // ND| NZ layout
+    using MakeLayoutB = AscendC::Std::conditional_t<
+        transB,
+        AscendC::Std::conditional_t<
+            formatB == CubeFormat::NZ, AscendC::Te::ZnLayoutFormat<BType>, AscendC::Te::DNLayoutFormat<BType>>,
+        AscendC::Std::conditional_t<
+            formatB == CubeFormat::NZ, AscendC::Te::NzLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>>;
 
     // shape
     TupleShape problemShape_{};
@@ -111,12 +121,12 @@ public:
         Params() = default;
     };
 
-    __aicore__ inline static TupleShape ToShapeTuple(ProblemShape const &shape)
+    __aicore__ inline static TupleShape ToShapeTuple(ProblemShape const& shape)
     {
         return {shape.m, shape.n, shape.k, shape.b};
     }
 
-    __aicore__ inline void Init(Params const &params)
+    __aicore__ inline void Init(Params const& params)
     {
         problemShape_ = ToShapeTuple(params.problemShape);
         blockMmadParams_ = params.mmadParams;
@@ -142,7 +152,10 @@ public:
         int64_t curBlockIdx = AscendC::GetBlockIdx();
         int64_t blockNum = AscendC::GetBlockNum();
         Init(params);
-        BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
+
+        // BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
+        BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams, isFp32, isNdFormat);
+
         int64_t tileNum = bs.GetTileNum();
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
@@ -156,16 +169,19 @@ public:
             AscendC::SetHF32TransMode(1);
         }
         SetMMLayoutTransform(true);
+        // blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
+        //     problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetNonContinuousParams());
         blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
-            problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetNonContinuousParams());
+            problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetNonContinuousParams(),
+            bs.isSplitSingleK_);
 
         int64_t m = Get<MNK_M>(problemShape_);
         int64_t n = Get<MNK_N>(problemShape_);
         int64_t k = Get<MNK_K>(problemShape_);
 
-        // 默认ND Format 
-        auto layoutA = MakeLayoutA{}(m, k);  // ND layout for A
-        auto layoutB = MakeLayoutB{}(k, n);  // ND layout for B
+        // 默认ND Format
+        auto layoutA = MakeLayoutA{}(m, k);                    // ND layout for A
+        auto layoutB = MakeLayoutB{}(k, n);                    // ND layout for B
         auto layoutC = AscendC::Te::MakeNDLayout<CType>(m, n); // // ND layout for C
 
         // A,B,C Gm Tensor
@@ -180,17 +196,48 @@ public:
 
         // Process tiles in ping-pong mode
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-            auto tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
-            auto tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
-            auto gmBlockA =
-                gmA(AscendC::MakeCoord(Get<MNK_M>(tileCoord), 0), AscendC::MakeShape(Get<MNK_M>(tileShape), Get<MNK_K>(tileShape)));
-            auto gmBlockB =
-                gmB(AscendC::MakeCoord(0, Get<MNK_N>(tileCoord)), AscendC::MakeShape(Get<MNK_K>(tileShape), Get<MNK_N>(tileShape)));
-            auto gmBlockC =
-                gmC(AscendC::MakeCoord(Get<MNK_M>(tileCoord), Get<MNK_N>(tileCoord)),
-                    AscendC::MakeShape(Get<MNK_M>(tileShape), Get<MNK_N>(tileShape)));
-            auto gmBlockBias = gmBias(AscendC::MakeCoord(0L, Get<MNK_N>(tileCoord)),
-                    AscendC::MakeShape(1L, Get<MNK_N>(tileShape)));   
+            // auto tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
+            auto tileShape = bs.template GetBlockShape<formatB, transB, BType>(tileIdx, 0, 0); // 非全载
+            auto tileCoord = bs.GetBlockCoord(tileIdx);                                        // (m, n, k, b)
+
+            auto coordM = Get<MNK_M>(tileCoord);
+            auto coordN = Get<MNK_N>(tileCoord);
+            auto shapeM = Get<MNK_M>(tileShape);
+            auto shapeN = Get<MNK_N>(tileShape);
+            auto shapeK = Get<MNK_K>(tileShape);
+            if constexpr (formatB == CubeFormat::NZ) { // NZ
+                tileCoord = bs.GetSingleBlockCoord(tileIdx);
+                // NZ场景下获取到的是mTileID和nTileId 需要转化为mOffset和nOffset
+                coordM = Get<MNK_M>(tileCoord);
+                coordN = Get<MNK_N>(tileCoord);
+                int64_t mL1 = Get<MNK_M>(tileL1);
+                int64_t nL1 = Get<MNK_N>(tileL1);
+
+                int64_t mSplitOffset_ = Get<MNK_M>(bs.GetSplitOffset());
+                int64_t nSplitOffset_ = Get<MNK_N>(bs.GetSplitOffset());
+                int64_t mL1NormCnt_ = Get<0>(bs.GetTailParams());
+                int64_t mL1TailMain_ = Get<1>(bs.GetTailParams());
+                int64_t nL1NormCnt_ = Get<2>(bs.GetTailParams());
+                int64_t nL1TailMain_ = Get<3>(bs.GetTailParams());
+
+                int64_t mOffset = coordM * mL1 + mSplitOffset_;
+                int64_t nOffset = coordN * nL1 + nSplitOffset_;
+
+                if (coordM > mL1NormCnt_) {
+                    mOffset = mL1NormCnt_ * mL1 + (coordM - mL1NormCnt_) * mL1TailMain_ + mSplitOffset_;
+                }
+                if (coordN > nL1NormCnt_) {
+                    nOffset = nL1NormCnt_ * nL1 + (coordN - nL1NormCnt_) * nL1TailMain_ + nSplitOffset_;
+                }
+                // 转化后再次赋值
+                coordM = mOffset;
+                coordN = nOffset;
+            }
+
+            auto gmBlockA = gmA(AscendC::MakeCoord(coordM, 0L), AscendC::MakeShape(shapeM, shapeK));
+            auto gmBlockB = gmB(AscendC::MakeCoord(0L, coordN), AscendC::MakeShape(shapeK, shapeN));
+            auto gmBlockC = gmC(AscendC::MakeCoord(coordM, coordN), AscendC::MakeShape(shapeM, shapeN));
+            auto gmBlockBias = gmBias(AscendC::MakeCoord(0L, coordN), AscendC::MakeShape(1L, shapeN));
             blockMmadOp(gmBlockC, gmBlockA, gmBlockB, gmBlockBias, tileShape);
         }
         SetMMLayoutTransform(false);
@@ -198,7 +245,7 @@ public:
     }
 };
 
-}  // namespace Kernel
-}  // namespace Gemm
-}  // namespace Cmct
+} // namespace Kernel
+} // namespace Gemm
+} // namespace Cmct
 #endif
