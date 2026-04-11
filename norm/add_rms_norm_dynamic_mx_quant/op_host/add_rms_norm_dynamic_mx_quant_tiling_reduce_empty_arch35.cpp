@@ -27,7 +27,7 @@ void AddRmsNormDynamicMxQuantReduceEmptyTiling::Reset(gert::TilingContext* conte
 
 bool AddRmsNormDynamicMxQuantReduceEmptyTiling::IsCapable()
 {
-    if (numCol_ != 0 || numRow_ != 0) {
+    if (numCol_ != 0 && numRow_ != 0) {
         OP_LOGI(context_->GetNodeName(), "ReduceEmptyTiling not applicable: numCol=%lu != 0 or numRow=%lu != 0.", numCol_, numRow_);
         return false;
     }
