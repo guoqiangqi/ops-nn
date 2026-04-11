@@ -50,7 +50,7 @@ public:
             Duplicate(xLocal[dataCount], T(0), dataCountAlign - dataCount);
             PipeBarrier<PIPE_V>();
         }
-        Compare(mask, xLocal, xLocal, CMPMODE::EQ, dataCountAlign);
+        Compare(mask.ReinterpretCast<int8>(), xLocal, xLocal, CMPMODE::EQ, dataCountAlign);
         PipeBarrier<PIPE_V>();
         Not(mask, mask, dataCountAlign / sizeof(MaskType));
         PipeBarrier<PIPE_V>();
