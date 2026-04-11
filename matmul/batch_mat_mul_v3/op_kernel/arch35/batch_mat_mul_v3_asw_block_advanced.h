@@ -14,7 +14,7 @@
  */
 #ifndef BATCH_MATMUL_V3_ASW_BLOCK_ADVANCED_H
 #define BATCH_MATMUL_V3_ASW_BLOCK_ADVANCED_H
-
+ 
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #else
