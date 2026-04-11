@@ -194,7 +194,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Init(GM_ADDR o
     pipe_.InitBuffer(argmaxBuff_, argmaxBufferSize_);
     pipe_.InitBuffer(outputQue_, BIGC_BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(gradQue_, BIGC_BUFFER_NUM, gradBufferSize_);
-    pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
+    pipe_.InitBuffer(helpBuf_, NHWC_HELP_BUFFER);
 }
 
 // APPEND_SCALAR_COMPUTE
