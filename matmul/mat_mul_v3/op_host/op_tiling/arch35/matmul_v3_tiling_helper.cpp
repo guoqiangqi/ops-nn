@@ -291,7 +291,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
     double maxBaseN = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true);
 
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
-    double computePower = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr;
+    double computePower = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr + (1 + l2BW / hbmBW) / args.kValue;
 
     runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
     runInfo.baseN = std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit));
@@ -308,13 +308,14 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
                 continue;
             }
             bool cubeBoundCond = curCubeBoundParam <= runInfo.cubeBoundEdge && curBalanceRate > balanceRate;
-            bool balanceCond = (curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundparam / balanceRate)) ||
+            bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundparam / balanceRate)) ||
                 ((curCubeBoundParam / curBalanceRate == runInfo.cubeBoundparam / balanceRate)) &&
                 (curBalanceRate > balanceRate);
             if (cubeBoundCond || balanceCond) {
                 runInfo.baseM = curBaseM;
                 runInfo.baseN = curBaseN;
-                runInfo.cube
+                runInfo.cubeBoundparam = curCubeBoundParam;
+                balanceRate = curBalanceRate;
                 break;
             }
         }
