@@ -18,7 +18,7 @@
  * \brief Softsign kernel entry point (arch35)
  */
 
-#include "arch35/softsign.h"
+#include "softsign.h"
 
 template <typename D_T_X, int BUFFER_MODE>
 __global__ __aicore__ void softsign(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)

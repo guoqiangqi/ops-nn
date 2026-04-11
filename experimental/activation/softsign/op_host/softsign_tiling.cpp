@@ -35,8 +35,8 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "../../op_kernel/arch35/softsign_tiling_data.h"
-#include "../../op_kernel/arch35/softsign_tiling_key.h"
+#include "../op_kernel/softsign_tiling_data.h"
+#include "../op_kernel/softsign_tiling_key.h"
 
 namespace optiling {
 
@@ -69,9 +69,38 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataType dataType)
+{
+    auto* tiling = context->GetTilingData<SoftsignTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(SoftsignTilingData), 0, sizeof(SoftsignTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    context->SetBlockDim(1);
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    uint64_t useDoubleBuffer = 0;
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = 0;
+    return ge::GRAPH_SUCCESS;
+}
+
+static int64_t CalcBytesPerElement(ge::DataType dataType, uint64_t useDoubleBuffer)
+{
+    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
+        // fp16/bf16 Cast path: 2 TIn buffers (in/out) + 3 float buffers (castIn/tmp/calcOut)
+        int64_t bufferNum = useDoubleBuffer ? 2 : 1;
+        return static_cast<int64_t>(sizeof(uint16_t)) * 2 * bufferNum +
+               static_cast<int64_t>(sizeof(float)) * 3;
+    }
+    // fp32: direct compute path (in + tmp + out) with in/out having BUFFER_NUM copies
+    int64_t bufferCount = useDoubleBuffer ? 5 : 3;
+    return static_cast<int64_t>(sizeof(float)) * bufferCount;
+}
+
 static ge::graphStatus SoftsignTilingFunc(gert::TilingContext* context)
 {
-    // 1. Get platform info
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(
@@ -79,7 +108,6 @@ static ge::graphStatus SoftsignTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "GetPlatformInfo error"),
         return ge::GRAPH_FAILED);
 
-    // 2. Get input info
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
@@ -89,57 +117,26 @@ static ge::graphStatus SoftsignTilingFunc(gert::TilingContext* context)
     auto storageShape = EnsureNotScalar(inputShape->GetStorageShape());
     int64_t totalNum = storageShape.GetShapeSize();
 
-    // 3. Empty tensor handling
-    auto* tiling = context->GetTilingData<SoftsignTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-
     if (totalNum == 0) {
-        OP_CHECK_IF(
-            memset_s(tiling, sizeof(SoftsignTilingData), 0, sizeof(SoftsignTilingData)) != EOK,
-            OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-        context->SetBlockDim(1);
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
-        uint64_t useDoubleBuffer = 0;
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
-        size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-        OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-        currentWorkspace[0] = 0;
-        return ge::GRAPH_SUCCESS;
+        return HandleEmptyTensor(context, dataType);
     }
 
-    // 4. Initialize tiling data
+    auto* tiling = context->GetTilingData<SoftsignTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(SoftsignTilingData), 0, sizeof(SoftsignTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    // 5. Multi-core split
     tiling->totalNum = totalNum;
     tiling->blockFactor = CeilDiv(totalNum, coreNum);
     int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
 
-    // 6. UB split
     uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
     int64_t ubBlockSize = GetUbBlockSize(context);
-    int64_t bytesPerElement;
-
-    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        // fp16/bf16 share the Cast path:
-        //   2 TIn buffers (in/out with BUFFER_NUM) + 3 float buffers (castIn/tmp/calcOut)
-        int64_t bufferNum = useDoubleBuffer ? 2 : 1;
-        bytesPerElement = static_cast<int64_t>(sizeof(uint16_t)) * 2 * bufferNum +
-                          static_cast<int64_t>(sizeof(float)) * 3;
-    } else {
-        // fp32: direct compute path (in + tmp + out) with in/out having BUFFER_NUM copies
-        int64_t typeSize = 4;  // sizeof(float)
-        int64_t bufferCount = useDoubleBuffer ? 5 : 3; // in*BN + tmp + out*BN
-        bytesPerElement = typeSize * bufferCount;
-    }
-
+    int64_t bytesPerElement = CalcBytesPerElement(dataType, useDoubleBuffer);
     tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElement), ubBlockSize);
-
     context->SetBlockDim(usedCoreNum);
 
-    // 7. Set TilingKey + Workspace
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
 
