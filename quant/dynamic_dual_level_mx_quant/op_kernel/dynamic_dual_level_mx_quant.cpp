@@ -13,7 +13,8 @@
  * \brief
  */
 
-#include "arch35/dynamic_dual_level_mx_quant_base.h"
+#include "arch35/dynamic_dual_level_mx_quant_optimize.h"
+#include "arch35/dynamic_dual_level_mx_quant_tilingdata.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -46,17 +47,17 @@ __global__ __aicore__ void dynamic_dual_level_mx_quant(
 #if (__NPU_ARCH__ == 3510)
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
-
-    GET_TILING_DATA_WITH_STRUCT(DynamicDualLevelMxQuantTilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(DynamicDualLevelMxQuantOptimizeTilingData);
+    GET_TILING_DATA_WITH_STRUCT(DynamicDualLevelMxQuantOptimizeTilingData, tilingData, tiling);
     TPipe pipe;
     if (tilingData.needSmoothScale == 0) {
         constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
-        DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, false> op(&tilingData, &pipe);
+        DynamicDualLevelMxQuantOptimize<DTYPE_X, ascendcRoundMode, false> op(&tilingData, &pipe);
         op.Init(x, smooth_scale, y, level0_scale, level1_scale);
         op.Process();
     } else {
         constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
-        DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, true> op(&tilingData, &pipe);
+        DynamicDualLevelMxQuantOptimize<DTYPE_X, ascendcRoundMode, true> op(&tilingData, &pipe);
         op.Init(x, smooth_scale, y, level0_scale, level1_scale);
         op.Process();
     }
