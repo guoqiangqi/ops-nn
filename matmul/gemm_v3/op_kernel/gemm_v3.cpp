@@ -190,30 +190,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         }                                                                                                            \
     } while (0)
 
-#define MMV3_IMPL_ND2NZ_ACCU(cFormat, ...)                                                                                \
-    do {                                                                                                             \
-        if (tilingData.matmulRunInfo.nd2nzA == 1 && tilingData.matmulRunInfo.nd2nzA == 0) {                          \
-            MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_A, cFormat, __VA_ARGS__);                       \
-        } else if (tilingData.matmulRunInfo.nd2nzA == 0 && tilingData.matmulRunInfo.nd2nzA == 1) {                   \
-            MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_B, cFormat, __VA_ARGS__);                       \
-        } else if (tilingData.matmulRunInfo.nd2nzA == 1 && tilingData.matmulRunInfo.nd2nzA == 1) {                   \
-            MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_AB, cFormat, __VA_ARGS__);                      \
-        }                                                                                                            \
-    } while(0)
-
-#define MMV3_IMPL_ISNZ_ACCU(cFormat, ...)                                                                                 \
-    do {                                                                                                             \
-        if (tilingData.matmulRunInfo.isNzA == 0 && tilingData.matmulRunInfo.isNzB == 0) {                            \
-            MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_ND_ND, cFormat, __VA_ARGS__);                                  \
-        } else if (tilingData.matmulRunInfo.isNzA == 1 && tilingData.matmulRunInfo.isNzB == 0) {                     \
-            MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_NZ_ND, cFormat, __VA_ARGS__);                                  \
-        } else if (tilingData.matmulRunInfo.isNzA == 0 && tilingData.matmulRunInfo.isNzB == 1) {                     \
-            MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_ND_NZ, cFormat, __VA_ARGS__);                                  \
-        } else {                                                                                                     \
-            MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_NZ_NZ, cFormat, __VA_ARGS__);                                  \
-        }                                                                                                            \
-    } while(0)
-
 #define INVOKE_GEMM_V3_BASE_KERNEL(transA, transB, swizzleDirect...)           \
     do {                                                                       \
         using PpMatMulNS::GemmV3BaseKernel;                                    \
@@ -283,7 +259,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         }                                                                      \
     } while (0)
 
-template <int LOADMODE, int SPLITCOREMODE, int FIXOPTI, int MIXND2NZ, int SPECIALOPT, int FP32ADDMM>
+template <int LOADMODE, int SPLITCOREMODE, int FIXOPTI, int MIXND2NZ, int SPECIALOPT, int FP32ADDMM, int ISNZ, int ND2NZ>
 __global__ __aicore__ void gemm_v3(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR yGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
@@ -337,12 +313,39 @@ __global__ __aicore__ void gemm_v3(
         );
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
-        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
-        MMV3_IMPL_ISNZ_ACCU(format_x1, FIXPIPE_OPT_SELECT::BASE);
+        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
+        ISNZ == MAT_MUL_V3_ISNZ_BOTH) {
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_NZ_NZ, format_x1, FIXPIPE_OPT_SELECT::BASE); 
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
-        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
-        MMV3_IMPL_ND2NZ_ACCU(format_x1, FIXPIPE_OPT_SELECT::BASE);
+        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
+        ISNZ == MAT_MUL_V3_ISNZ_NONE) {
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_ND_ND, format_x1, FIXPIPE_OPT_SELECT::BASE); 
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
+        ISNZ == MAT_MUL_V3_ISNZ_ONLY_A) {
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_NZ_ND, format_x1, FIXPIPE_OPT_SELECT::BASE); 
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
+        ISNZ == MAT_MUL_V3_ISNZ_ONLY_B) {
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_ND_NZ, format_x1, FIXPIPE_OPT_SELECT::BASE); 
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE &&
+        ND2NZ == MAT_MUL_V3_ND2NZ_BOTH) {
+        MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_AB, format_x1, FIXPIPE_OPT_SELECT::BASE);
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE &&
+        ND2NZ == MAT_MUL_V3_ND2NZ_ONLY_A) {
+        MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_A, format_x1, FIXPIPE_OPT_SELECT::BASE);
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE &&
+        ND2NZ == MAT_MUL_V3_ND2NZ_ONLY_B) {
+        MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_B, format_x1, FIXPIPE_OPT_SELECT::BASE);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_MULTI_CORE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
@@ -403,12 +406,39 @@ __global__ __aicore__ void gemm_v3(
         );
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
-        FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
-        MMV3_IMPL_ISNZ_ACCU(CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT);
+        FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
+        ISNZ == MAT_MUL_V3_ISNZ_BOTH) {
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_NZ_NZ, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT); 
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
-        FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
-        MMV3_IMPL_ND2NZ_ACCU(CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT);
+        FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
+        ISNZ == MAT_MUL_V3_ISNZ_NONE) {
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_ND_ND, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT); 
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
+        ISNZ == MAT_MUL_V3_ISNZ_ONLY_A) {
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_NZ_ND, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT); 
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
+        ISNZ == MAT_MUL_V3_ISNZ_ONLY_B) {
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK_ND_NZ, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT); 
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE &&
+        ND2NZ == MAT_MUL_V3_ND2NZ_BOTH) {
+        MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_AB, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT);
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE &&
+        ND2NZ == MAT_MUL_V3_ND2NZ_ONLY_A) {
+        MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_A, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT);
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE &&
+        ND2NZ == MAT_MUL_V3_ND2NZ_ONLY_B) {
+        MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK_ND2NZ_B, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT);
     }
 #else
     REGISTER_TILING_DEFAULT(GemmV3TilingData);
