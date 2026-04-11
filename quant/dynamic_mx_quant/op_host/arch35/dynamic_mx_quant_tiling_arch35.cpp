@@ -30,7 +30,6 @@ constexpr int64_t INDEX_ATTR_DST_DTYPE_MAX = 5;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
-constexpr int64_t DIGIT_THOUSAND = 1000;
 constexpr int64_t DIGIT_HUNDRED = 100;
 constexpr int64_t DIGIT_TEN = 10;
 constexpr int64_t N_ALIGN32 = 32;
@@ -40,12 +39,10 @@ constexpr int64_t BLOCK_PER_GROUP = 2;
 constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
 constexpr int64_t DIGIT_TWO = 2;
-constexpr int64_t DIGIT_THREE = 3;
 constexpr int64_t DIGIT_FOUR = 4;
-constexpr int64_t DIGIT_FIVE = 5;
-constexpr int64_t TILING_KEY_INPUT = 1000;
-constexpr int64_t TILING_KEY_OUTPUT = 100;
-constexpr int64_t TILING_KEY_TMPLATE = 10;
+constexpr int64_t TILING_KEY_TAIL_AXIS = 100;
+constexpr int64_t TILING_KEY_OTHER_AXIS_LARGE = 110;
+constexpr int64_t TILING_KEY_OTHER_AXIS_SMALL = 120;
 constexpr int64_t TILING_KEY_AXIS_SCALE = 1;
 constexpr int64_t N_BUFFER = 2;
 constexpr int64_t EXIST_NODE_NUM = 3;
@@ -72,6 +69,12 @@ constexpr int64_t TAIL_TILING_KEY_DIGIT = 4;
 constexpr int64_t SINGLE_LOOP_MIN_COLS = 128;
 constexpr float FP4E2M1_MAX = 6.0;
 constexpr size_t MAX_DIM_NUM = 7;
+
+// 主模板 tilingKey 只编码 kernel 需要选择的算法路径，不再携带输入/输出 dtype。
+// dtype 组合已经在 binary 编译时通过 DTYPE_X/DTYPE_Y 固化，host 只负责区分 axis/tail 形态和是否需要 scale post：
+// 100/101: 尾轴主路径，101 需要先写 workspace，再由 post 逻辑回写 mxScale。
+// 110/111: 非尾轴大尾路径，111 需要 scale post。
+// 120/121: 非尾轴小尾优化路径，121 需要 scale post。
 
 template <typename T>
 static inline uint64_t GetRemainder(uint64_t num, T div)
@@ -356,42 +359,23 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
     return ge::GRAPH_SUCCESS;
 }
 
-inline static void CalcTilingKey(DataType inputType, DataType outputType, DynamicMxQuantTilingParam& tilingParam)
+inline static void CalcTilingKey(DataType inputType, DynamicMxQuantTilingParam& tilingParam)
 {
-    // 百位数为1、2，分别表示输入类型是float16、bfloat16;
-    int64_t hundredDigit = inputType == DT_FLOAT16 ? 1 : DIGIT_TWO;
-    // 十位数为0、1、2、3，分别表示输出类型是float4_e2m1、float4_e1m2、float8_e4m3fn、float8_e5m2
-    // 前面已做过Dtype校验
-    int64_t tenDigit = 0;
-    if (outputType == DT_FLOAT4_E1M2) {
-        tenDigit = 1;
-    } else if (outputType == DT_FLOAT8_E4M3FN) {
-        tenDigit = DIGIT_TWO;
-    } else if (outputType == DT_FLOAT8_E5M2) {
-        tenDigit = DIGIT_THREE;
-    }
-    // 个位数为0、1、2，分别表示reduce尾轴、非尾轴且尾轴大于VL/2、非尾轴且尾轴小于等于VL/2
-    int64_t digit = 0;
+    // dtype 不再直接参与 tilingKey 编码，这里只保留输入 dtype 对寄存器容量估算的影响，
+    // 用于判断非尾轴场景走 large-tail 还是 small-tail 优化路径。
     int64_t dtypeSize = inputType == DT_FLOAT16 ? DIGIT_FOUR : DIGIT_TWO; // float16需要转化为float32计算
     int64_t vRegSize = static_cast<int64_t>(tilingParam.vfLen) / dtypeSize / DIGIT_TWO;
-
-    if (tilingParam.isTailAxis && tilingParam.blockSize == ATTR_BLOCK_SIZE && inputType == DT_FLOAT16 &&
-        Y_SUPPORT_DTYPE_FP4_SET.count(outputType) != 0 &&
-        (tilingParam.roundMode == static_cast<int64_t>(RoundModeList::MODE_RINT) ||
-         tilingParam.roundMode == static_cast<int64_t>(RoundModeList::MODE_ROUND))) {
-        digit = DIGIT_FIVE;
-    } else {
-        digit =
-            tilingParam.isTailAxis ?
-                0 :
-                ((tilingParam.postAxisSize > vRegSize || tilingParam.blockSize > OPTIMISE_MAX_BLOCK_SIZE) ? 1 :
-                                                                                                            DIGIT_TWO);
+    int64_t baseKey = TILING_KEY_TAIL_AXIS;
+    if (!tilingParam.isTailAxis) {
+        baseKey =
+            (tilingParam.postAxisSize > vRegSize || tilingParam.blockSize > OPTIMISE_MAX_BLOCK_SIZE) ?
+                TILING_KEY_OTHER_AXIS_LARGE :
+                TILING_KEY_OTHER_AXIS_SMALL;
     }
-
     int64_t isOdd = tilingParam.blockSizeNumInAxis % DIGIT_TWO;
+    // 尾轴且 block 数为偶数时可以直接写回 mxScale，其余情况都需要走 scale post。
     int64_t axisScaleKey = isOdd == 0 && tilingParam.isTailAxis ? 0 : 1;
-    tilingParam.tilingKey =
-        hundredDigit * TILING_KEY_INPUT + tenDigit * TILING_KEY_OUTPUT + digit * TILING_KEY_TMPLATE + axisScaleKey;
+    tilingParam.tilingKey = baseKey + axisScaleKey;
 }
 
 static ge::graphStatus BaseCalc(const gert::TilingContext* context, DynamicMxQuantTilingParam& tilingParam)
@@ -505,10 +489,7 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
     auto inputXPtr = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
     auto inDtype = inputXPtr->GetDataType();
-    auto outputYPtr = context->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
-    auto outDtype = outputYPtr->GetDataType();
-    CalcTilingKey(inDtype, outDtype, tilingParam);
+    CalcTilingKey(inDtype, tilingParam);
 
     tilingParam.preAxisSize *= tilingParam.blockSizeNumInAxis;
 

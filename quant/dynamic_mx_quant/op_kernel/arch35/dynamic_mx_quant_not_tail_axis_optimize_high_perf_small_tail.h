@@ -23,6 +23,7 @@
 namespace DynamicMxQuant {
 using namespace AscendC;
 
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 class DynamicMxQuantNotTailAxisOptimizeHighPerf {
 public:
     __aicore__ inline DynamicMxQuantNotTailAxisOptimizeHighPerf(){};
@@ -37,7 +38,7 @@ private:
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockCount);
     template <const bool needPadBlock, const bool needPadAxis, const bool canInterleave>
     __aicore__ inline void SplitPreAxisCompute(int64_t offset, int64_t blockCount);
-    template <const bool canInterleave, const int64_t calcMode>
+    template <const bool canInterleave>
     __aicore__ inline void Compute(
         __ubuf__ DTYPE_X* lhsXAddr, __ubuf__ DTYPE_X* rhsXAddr, __ubuf__ uint8_t* mxScaleAddr,
         __ubuf__ uint8_t* lhsYAddr, __ubuf__ uint8_t* rhsYAddr, uint16_t loop0, uint16_t loop1);
@@ -98,15 +99,15 @@ private:
         AscendC::MicroAPI::RegTensor<uint32_t> invMax;
     };
 
-    template <RoundMode roundMode, const bool canInterleave, const int64_t calcMode>
+    template <const bool canInterleave>
     __aicore__ inline void ComputeWithRound(
         __ubuf__ DTYPE_X* lhsXAddr, __ubuf__ DTYPE_X* rhsXAddr, __ubuf__ uint8_t* mxScaleAddr,
         __ubuf__ uint8_t* lhsYAddr, __ubuf__ uint8_t* rhsYAddr, uint16_t loop0, uint16_t loop1);
 
-    template <RoundMode roundMode, const bool canInterleave>
+    template <const bool canInterleave>
     __aicore__ inline void InitializeConstants(AuxRegisters& regs);
 
-    template <const bool canInterleave, const int64_t calcMode>
+    template <const bool canInterleave>
     __aicore__ inline void ComputeMaxExponents(
         ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ DTYPE_X* lhsXAddr,
         __ubuf__ DTYPE_X* rhsXAddr, uint16_t loop0, uint16_t loop1);
@@ -117,35 +118,34 @@ private:
         ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ DTYPE_X* lhsXAddr,
         __ubuf__ DTYPE_X* rhsXAddr);
 
-    template <RoundMode roundMode, const bool canInterleave, const int64_t calcMode>
+    template <const bool canInterleave>
     __aicore__ inline void ComputeScalesAndSharedExp(
         ComputeRegisters& Regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* mxScaleAddr);
 
-    template <RoundMode roundMode, const bool canInterleave>
+    template <const bool canInterleave>
     __aicore__ inline void QuantizeValues(
         ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ DTYPE_X* lhsXAddr,
         __ubuf__ DTYPE_X* rhsXAddr, __ubuf__ uint8_t* lhsYAddr, __ubuf__ uint8_t* rhsYAddr, uint16_t loop0,
         uint16_t loop1);
 
     // Additional helper function declarations
-    template <RoundMode roundMode, const bool canInterleave, const bool withRHS>
+    template <const bool canInterleave, const bool withRHS>
     __aicore__ inline void ProcessFP32Quantization(
         ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ uint8_t* lhsYAddr,
         __ubuf__ uint8_t* rhsYAddr);
 
-    template <RoundMode roundMode, const bool canInterleave, const bool withRHS>
+    template <const bool canInterleave, const bool withRHS>
     __aicore__ inline void ProcessBF16ToFP4Quantization(
         ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ uint8_t* lhsYAddr,
         __ubuf__ uint8_t* rhsYAddr);
 
-    template <RoundMode roundMode, const bool canInterleave>
+    template <const bool canInterleave>
     __aicore__ inline void ProcessFP4QuantizationFromFP32(
         ComputeRegisters& regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* yAddr);
 
-    template <RoundMode roundMode, const bool canInterleave>
+    template <const bool canInterleave>
     __aicore__ inline void ProcessFP8QuantizationFromFP32(
         ComputeRegisters& regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* yAddr);
-    template <RoundMode roundMode>
     __aicore__ inline void PreProcessFP32(AscendC::MicroAPI::RegTensor<float>& in, AuxRegisters& auxRegs);
 
 private:
@@ -183,7 +183,8 @@ private:
     int64_t calcMode_{0};
 };
 
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::Init(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::Init(
     TPipe* pipe, GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, const DynamicMxQuant4OptimizeTilingData* tilingData)
 {
 #if (__NPU_ARCH__ == 3510)
@@ -200,7 +201,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::Init(
     pipe_->InitBuffer(mxScaleQueue_, DB_BUFFER, blockNumPerTask_ * alignedPostAxisSize_);
 }
 
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ParseTilingData(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::ParseTilingData(
     const DynamicMxQuant4OptimizeTilingData* tilingData)
 {
     preAxisSize_ = tilingData->preAxisSize;
@@ -253,7 +255,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ParseTilingDat
         calcMode_ = ModeZero;
     } else if (scaleAlg_ == DIGIT_ONE) {
         calcMode_ = ModeOne;
-    } else if (scaleAlg_ == DIGIT_TWO && dstTypeMax_ != DIGIT_ZERO_FLOAT && dstTypeMax_ != DIGIT_SIX_FLOAT && dstTypeMax_ != DIGIT_SEVEN_FLOAT) {
+    } else if (
+        scaleAlg_ == DIGIT_TWO && dstTypeMax_ != DIGIT_ZERO_FLOAT && dstTypeMax_ != DIGIT_SIX_FLOAT &&
+        dstTypeMax_ != DIGIT_SEVEN_FLOAT) {
         calcMode_ = ModeTwo;
     } else {
         calcMode_ = ModeThree;
@@ -278,7 +282,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ParseTilingDat
     }
 }
 
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::Process()
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::Process()
 {
     if (blkIdx_ >= usedCoreNum_) {
         return;
@@ -315,8 +320,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::Process()
     }
 }
 
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 template <const bool needPadBlock, const bool needPadAxis, const bool canInterleave>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessWithPad()
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::ProcessWithPad()
 {
     int64_t blockIdx = taskStartIdx_ * blockNumPerTask_;
     int64_t blockCount = taskStartIdx_ == totalTaskNum_ - 1 ? blockNumLastTask_ : blockNumPerTask_;
@@ -335,7 +341,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessWithPad
     CopyOut(blockIdx, blockCount);
 }
 
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::CopyIn(int64_t offset, int64_t count)
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::CopyIn(
+    int64_t offset, int64_t count)
 {
     int64_t rowOffset =
         (offset + count) / padBlockNumInAxis_ * quantAxisSize_ + (offset + count) % padBlockNumInAxis_ * blockSize_;
@@ -350,7 +358,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::CopyIn(int64_t
     inQueue_.EnQue(x);
 }
 
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::CopyOut(int64_t offset, int64_t count)
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::CopyOut(
+    int64_t offset, int64_t count)
 {
     int64_t rowOffset =
         (offset + count) / padBlockNumInAxis_ * quantAxisSize_ + (offset + count) % padBlockNumInAxis_ * blockSize_;
@@ -374,8 +384,11 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::CopyOut(int64_
     mxScaleQueue_.FreeTensor(mxScale);
 }
 
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 template <const bool needPadBlock, const bool needPadAxis, const bool canInterleave>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::SplitPreAxisCompute(int64_t offset, int64_t count)
+__aicore__ inline void
+DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::SplitPreAxisCompute(
+    int64_t offset, int64_t count)
 {
     LocalTensor<DTYPE_X> x = inQueue_.DeQue<DTYPE_X>();
     LocalTensor<uint8_t> mxScale = mxScaleQueue_.AllocTensor<uint8_t>();
@@ -405,23 +418,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::SplitPreAxisCo
                 }
             }
         }
-        if (calcMode_ == ModeZero) {
-            Compute<canInterleave, ModeZero>(
-                xAddr, xAddr + (loop0 + loop1) * alignedPostAxisSize_, mxScaleAddr, yAddr,
-                yAddr + (loop0 + loop1) * alignedOutputPostAxisSize_, loop0, loop1);
-        } else if (calcMode_ == ModeOne) {
-            Compute<canInterleave, ModeOne>(
-                xAddr, xAddr + (loop0 + loop1) * alignedPostAxisSize_, mxScaleAddr, yAddr,
-                yAddr + (loop0 + loop1) * alignedOutputPostAxisSize_, loop0, loop1);
-        } else if (calcMode_ == ModeTwo) {
-            Compute<canInterleave, ModeTwo>(
-                xAddr, xAddr + (loop0 + loop1) * alignedPostAxisSize_, mxScaleAddr, yAddr,
-                yAddr + (loop0 + loop1) * alignedOutputPostAxisSize_, loop0, loop1);
-        } else {
-            Compute<canInterleave, ModeThree>(
-                xAddr, xAddr + (loop0 + loop1) * alignedPostAxisSize_, mxScaleAddr, yAddr,
-                yAddr + (loop0 + loop1) * alignedOutputPostAxisSize_, loop0, loop1);
-        }
+        Compute<canInterleave>(
+            xAddr, xAddr + (loop0 + loop1) * alignedPostAxisSize_, mxScaleAddr, yAddr,
+            yAddr + (loop0 + loop1) * alignedOutputPostAxisSize_, loop0, loop1);
 
         xAddr += (2 * loop0 + loop1) * alignedPostAxisSize_;
         yAddr += (2 * loop0 + loop1) * alignedOutputPostAxisSize_;
@@ -433,28 +432,18 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::SplitPreAxisCo
     outQueue_.EnQue(y);
 }
 
-template <const bool canInterleave, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::Compute(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+template <const bool canInterleave>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::Compute(
     __ubuf__ DTYPE_X* lhsXAddr, __ubuf__ DTYPE_X* rhsXAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* lhsYAddr,
     __ubuf__ uint8_t* rhsYAddr, uint16_t loop0, uint16_t loop1)
 {
-    if constexpr (IsSame<DTYPE_Y, fp8_e4m3fn_t>::value || IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
-        ComputeWithRound<RoundMode::CAST_RINT, canInterleave, calcMode>(
-            lhsXAddr, rhsXAddr, mxScaleAddr, lhsYAddr, rhsYAddr, loop0, loop1);
-    } else if (roundMode_ == MODE_RINT) {
-        ComputeWithRound<RoundMode::CAST_RINT, canInterleave, calcMode>(
-            lhsXAddr, rhsXAddr, mxScaleAddr, lhsYAddr, rhsYAddr, loop0, loop1);
-    } else if (roundMode_ == MODE_FLOOR) {
-        ComputeWithRound<RoundMode::CAST_FLOOR, canInterleave, calcMode>(
-            lhsXAddr, rhsXAddr, mxScaleAddr, lhsYAddr, rhsYAddr, loop0, loop1);
-    } else if (roundMode_ == MODE_ROUND) {
-        ComputeWithRound<RoundMode::CAST_ROUND, canInterleave, calcMode>(
-            lhsXAddr, rhsXAddr, mxScaleAddr, lhsYAddr, rhsYAddr, loop0, loop1);
-    }
+    ComputeWithRound<canInterleave>(lhsXAddr, rhsXAddr, mxScaleAddr, lhsYAddr, rhsYAddr, loop0, loop1);
 }
 
-template <RoundMode roundMode, const bool canInterleave, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ComputeWithRound(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+template <const bool canInterleave>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::ComputeWithRound(
     __ubuf__ DTYPE_X* lhsXAddr, __ubuf__ DTYPE_X* rhsXAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* lhsYAddr,
     __ubuf__ uint8_t* rhsYAddr, uint16_t loop0, uint16_t loop1)
 {
@@ -465,18 +454,18 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ComputeWithRou
         AuxRegisters auxRegs;
 
         // Initialize constants and register tensors
-        InitializeConstants<roundMode, canInterleave>(auxRegs);
+        InitializeConstants<canInterleave>(auxRegs);
 
         // Compute maximum exponents from input data
-        ComputeMaxExponents<canInterleave, calcMode>(lhsRegs, rhsRegs, auxRegs, lhsXAddr, rhsXAddr, loop0, loop1);
+        ComputeMaxExponents<canInterleave>(lhsRegs, rhsRegs, auxRegs, lhsXAddr, rhsXAddr, loop0, loop1);
 
         // Compute MX scales and shared exponents
-        ComputeScalesAndSharedExp<roundMode, canInterleave, calcMode>(lhsRegs, auxRegs, mxScaleAddr);
+        ComputeScalesAndSharedExp<canInterleave>(lhsRegs, auxRegs, mxScaleAddr);
         AscendC::MicroAPI::Pack<uint8_t, uint16_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
             (AscendC::MicroAPI::RegTensor<uint8_t>&)lhsRegs.mxScaleRegTensor, lhsRegs.mxScaleRegTensor);
 
         if constexpr (!canInterleave) {
-            ComputeScalesAndSharedExp<roundMode, canInterleave, calcMode>(rhsRegs, auxRegs, mxScaleAddr);
+            ComputeScalesAndSharedExp<canInterleave>(rhsRegs, auxRegs, mxScaleAddr);
             AscendC::MicroAPI::Pack<uint8_t, uint16_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(
                 (AscendC::MicroAPI::RegTensor<uint8_t>&)rhsRegs.mxScaleRegTensor, rhsRegs.mxScaleRegTensor);
             AscendC::MicroAPI::Or(
@@ -513,13 +502,14 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ComputeWithRou
         }
 
         // Quantize values to output format
-        QuantizeValues<roundMode, canInterleave>(
-            lhsRegs, rhsRegs, auxRegs, lhsXAddr, rhsXAddr, lhsYAddr, rhsYAddr, loop0, loop1);
+        QuantizeValues<canInterleave>(lhsRegs, rhsRegs, auxRegs, lhsXAddr, rhsXAddr, lhsYAddr, rhsYAddr, loop0, loop1);
     }
 }
 
-template <RoundMode roundMode, const bool canInterleave>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::InitializeConstants(AuxRegisters& regs)
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+template <const bool canInterleave>
+__aicore__ inline void
+DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::InitializeConstants(AuxRegisters& regs)
 {
     // Initialize mask registers
     regs.p0 = AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
@@ -562,8 +552,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::InitializeCons
     }
 }
 
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 template <const uint8_t initRHS>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::LoadData(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::LoadData(
     ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ DTYPE_X* lhsXAddr,
     __ubuf__ DTYPE_X* rhsXAddr)
 {
@@ -576,8 +567,10 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::LoadData(
     AscendC::MicroAPI::Interleave(lhsRegs.xRegTensor, rhsRegs.xRegTensor, lhsRegs.xRegTensor, rhsRegs.xRegTensor);
 }
 
-template <const bool canInterleave, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ComputeMaxExponents(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+template <const bool canInterleave>
+__aicore__ inline void
+DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::ComputeMaxExponents(
     ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ DTYPE_X* lhsXAddr,
     __ubuf__ DTYPE_X* rhsXAddr, uint16_t loop0, uint16_t loop1)
 {
@@ -760,8 +753,10 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ComputeMaxExpo
     }
 }
 
-template <RoundMode roundMode, const bool canInterleave, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ComputeScalesAndSharedExp(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+template <const bool canInterleave>
+__aicore__ inline void
+DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::ComputeScalesAndSharedExp(
     ComputeRegisters& Regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* mxScaleAddr)
 {
     if constexpr (calcMode == ModeOne || calcMode == ModeTwo) {
@@ -916,8 +911,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ComputeScalesA
         Regs.expMaxRegTensor, auxRegs.specialExpRegTensor, Regs.expMaxRegTensor, auxRegs.specialMask);
 }
 
-template <RoundMode roundMode, const bool canInterleave>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::QuantizeValues(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+template <const bool canInterleave>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::QuantizeValues(
     ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ DTYPE_X* lhsXAddr,
     __ubuf__ DTYPE_X* rhsXAddr, __ubuf__ uint8_t* lhsYAddr, __ubuf__ uint8_t* rhsYAddr, uint16_t loop0, uint16_t loop1)
 {
@@ -929,11 +925,11 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::QuantizeValues
         if constexpr (
             IsSame<DTYPE_X, half>::value || IsSame<DTYPE_Y, fp8_e4m3fn_t>::value ||
             IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
-            ProcessFP32Quantization<roundMode, canInterleave, true>(
+            ProcessFP32Quantization<canInterleave, true>(
                 lhsRegs, rhsRegs, auxRegs, lhsYAddr + xOffset1 * alignedOutputPostAxisSize_,
                 rhsYAddr + xOffset1 * alignedOutputPostAxisSize_);
         } else {
-            ProcessBF16ToFP4Quantization<roundMode, canInterleave, true>(
+            ProcessBF16ToFP4Quantization<canInterleave, true>(
                 lhsRegs, rhsRegs, auxRegs, lhsYAddr + xOffset1 * alignedOutputPostAxisSize_,
                 rhsYAddr + xOffset1 * alignedOutputPostAxisSize_);
         }
@@ -946,11 +942,11 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::QuantizeValues
         if constexpr (
             IsSame<DTYPE_X, half>::value || IsSame<DTYPE_Y, fp8_e4m3fn_t>::value ||
             IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
-            ProcessFP32Quantization<roundMode, canInterleave, false>(
+            ProcessFP32Quantization<canInterleave, false>(
                 lhsRegs, rhsRegs, auxRegs, lhsYAddr + xOffset1 * alignedOutputPostAxisSize_,
                 rhsYAddr + xOffset1 * alignedOutputPostAxisSize_);
         } else {
-            ProcessBF16ToFP4Quantization<roundMode, canInterleave, false>(
+            ProcessBF16ToFP4Quantization<canInterleave, false>(
                 lhsRegs, rhsRegs, auxRegs, lhsYAddr + xOffset1 * alignedOutputPostAxisSize_,
                 rhsYAddr + xOffset1 * alignedOutputPostAxisSize_);
         }
@@ -958,8 +954,10 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::QuantizeValues
     }
 }
 
-template <RoundMode roundMode, const bool canInterleave, const bool withRHS>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessFP32Quantization(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+template <const bool canInterleave, const bool withRHS>
+__aicore__ inline void
+DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::ProcessFP32Quantization(
     ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ uint8_t* lhsYAddr,
     __ubuf__ uint8_t* rhsYAddr)
 {
@@ -989,21 +987,23 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessFP32Qua
 
     if constexpr (IsSame<DTYPE_Y, fp4x2_e2m1_t>::value || IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
         // FP32 cannot directly cast to fp4x2_e2m1_t or fp4x2_e1m2_t, so cast to bfloat16 first
-        ProcessFP4QuantizationFromFP32<roundMode, canInterleave>(lhsRegs, auxRegs, lhsYAddr);
+        ProcessFP4QuantizationFromFP32<canInterleave>(lhsRegs, auxRegs, lhsYAddr);
         if constexpr (withRHS) {
-            ProcessFP4QuantizationFromFP32<roundMode, canInterleave>(rhsRegs, auxRegs, rhsYAddr);
+            ProcessFP4QuantizationFromFP32<canInterleave>(rhsRegs, auxRegs, rhsYAddr);
         }
     } else {
         // FP32 -> FP8
-        ProcessFP8QuantizationFromFP32<roundMode, canInterleave>(lhsRegs, auxRegs, lhsYAddr);
+        ProcessFP8QuantizationFromFP32<canInterleave>(lhsRegs, auxRegs, lhsYAddr);
         if constexpr (withRHS) {
-            ProcessFP8QuantizationFromFP32<roundMode, canInterleave>(rhsRegs, auxRegs, rhsYAddr);
+            ProcessFP8QuantizationFromFP32<canInterleave>(rhsRegs, auxRegs, rhsYAddr);
         }
     }
 }
 
-template <RoundMode roundMode, const bool canInterleave, const bool withRHS>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessBF16ToFP4Quantization(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+template <const bool canInterleave, const bool withRHS>
+__aicore__ inline void
+DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::ProcessBF16ToFP4Quantization(
     ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ uint8_t* lhsYAddr,
     __ubuf__ uint8_t* rhsYAddr)
 {
@@ -1033,9 +1033,11 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessBF16ToF
     }
 }
 
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 // Helper function for FP4 quantization from FP32
-template <RoundMode roundMode, const bool canInterleave>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessFP4QuantizationFromFP32(
+template <const bool canInterleave>
+__aicore__ inline void
+DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::ProcessFP4QuantizationFromFP32(
     ComputeRegisters& regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* yAddr)
 {
     static constexpr AscendC::MicroAPI::CastTrait castTraitDownZero = {
@@ -1045,7 +1047,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessFP4Quan
         AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
 
-    PreProcessFP32<roundMode>(regs.fp32RegTensor0, auxRegs);
+    PreProcessFP32(regs.fp32RegTensor0, auxRegs);
 
     AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitDownZeroBF16>(
         (AscendC::MicroAPI::RegTensor<bfloat16_t>&)regs.u16RegTensor, regs.fp32RegTensor0, auxRegs.p1);
@@ -1053,7 +1055,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessFP4Quan
         regs.u16RegTensor, (AscendC::MicroAPI::RegTensor<uint32_t>&)regs.u16RegTensor);
 
     if (!canInterleave) {
-        PreProcessFP32<roundMode>(regs.fp32RegTensor1, auxRegs);
+        PreProcessFP32(regs.fp32RegTensor1, auxRegs);
 
         AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitDownZeroBF16>(
             (AscendC::MicroAPI::RegTensor<bfloat16_t>&)regs.yRegTensor, regs.fp32RegTensor1, auxRegs.p1);
@@ -1073,9 +1075,11 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessFP4Quan
         yAddr, (AscendC::MicroAPI::RegTensor<uint8_t>&)regs.yRegTensor, auxRegs.p3);
 }
 
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 // Helper function for FP8 quantization from FP32
-template <RoundMode roundMode, const bool canInterleave>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessFP8QuantizationFromFP32(
+template <const bool canInterleave>
+__aicore__ inline void
+DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::ProcessFP8QuantizationFromFP32(
     ComputeRegisters& regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* yAddr)
 {
     static constexpr AscendC::MicroAPI::CastTrait castTraitDownZero = {
@@ -1101,8 +1105,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ProcessFP8Quan
         yAddr, (AscendC::MicroAPI::RegTensor<uint8_t>&)regs.yRegTensor, auxRegs.p3);
 }
 
-template <RoundMode roundMode>
-__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::PreProcessFP32(
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::PreProcessFP32(
     AscendC::MicroAPI::RegTensor<float>& in, AuxRegisters& auxRegs)
 {
     AscendC::MicroAPI::Compare<int32_t, CMPMODE::EQ>(
