@@ -17,7 +17,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-
+#include "impl/dav_c220/kernel_operator_reg_others_impl.h"
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 1;
@@ -50,7 +50,7 @@ public:
             Duplicate(xLocal[dataCount], T(0), dataCountAlign - dataCount);
             PipeBarrier<PIPE_V>();
         }
-        Compare(mask, xLocal, xLocal, CMPMODE::EQ, dataCountAlign);
+        AscendC::Compare(mask.ReinterpretCast<int8_t>(), xLocal, xLocal, CMPMODE::EQ, dataCountAlign);
         PipeBarrier<PIPE_V>();
         Not(mask, mask, dataCountAlign / sizeof(MaskType));
         PipeBarrier<PIPE_V>();
@@ -81,7 +81,7 @@ public:
             Duplicate(castToFP32[dataCount], float(0), dataCountAlign - dataCount);
             PipeBarrier<PIPE_V>();
         }
-        Compare(mask, castToFP32, castToFP32, CMPMODE::EQ, dataCountAlign);
+        AscendC::Compare(mask.ReinterpretCast<int8_t>(), castToFP32, castToFP32, CMPMODE::EQ, dataCountAlign);
         PipeBarrier<PIPE_V>();
         Not(mask, mask, dataCountAlign / sizeof(MaskType));
         PipeBarrier<PIPE_V>();
