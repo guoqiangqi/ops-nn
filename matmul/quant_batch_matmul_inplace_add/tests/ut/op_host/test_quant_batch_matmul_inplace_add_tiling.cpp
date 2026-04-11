@@ -30,7 +30,7 @@
 #endif
 
 #include "../../../op_host/op_tiling/quant_batch_matmul_inplace_add_tiling.h"
-#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
+#include "../../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
 #include "tiling_case_executor.h"
 #include "tiling_context_faker.h"
 
