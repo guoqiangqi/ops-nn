@@ -272,7 +272,7 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad(uint64_t aBatchDimAll, uint64_t bias
 
 ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
 {
-    MatMulV3AswTiling::DoNormOpTiling();
+    MatMulV3AswTiling::DoOpTiling();
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
     FullLoadPre();
     if (CheckAL1FullLoad()) {
