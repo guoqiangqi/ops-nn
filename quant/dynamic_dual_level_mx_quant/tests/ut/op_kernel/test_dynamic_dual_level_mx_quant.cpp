@@ -98,7 +98,8 @@ TEST_F(dynamic_dual_level_mx_quant_test, test_case_100)
 
     auto dynamic_dual_level_mx_quant_kernel = [](GM_ADDR x, GM_ADDR smoothScale, GM_ADDR y, GM_ADDR level0Scale,
                                                  GM_ADDR level1Scale, GM_ADDR workSpace, GM_ADDR tiling) {
-        ::dynamic_dual_level_mx_quant<4>(x, smoothScale, y, level0Scale, level1Scale, workSpace, tiling);
+        // template参数：templateMode=4(optimize), roundMode=4(rint), dstType=40(FP4_E2M1), scaleAlg=0(OCP)
+        ::dynamic_dual_level_mx_quant<4, 4, 40, 0>(x, smoothScale, y, level0Scale, level1Scale, workSpace, tiling);
     };
     ICPU_RUN_KF(
         dynamic_dual_level_mx_quant_kernel, blockDim, x, smoothScale, y, level0Scale, level1Scale, workSpace, tiling);
