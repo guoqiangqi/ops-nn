@@ -221,7 +221,7 @@ uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMu
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
     uint64_t maxBaseMNWithKInner = totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE;
     maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
-    maxBaseBlock = std::min(ops::CeilDivision(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+    maxBaseBlock = std::min(MathUtil::CeilDivision(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
     return maxBaseBlock;
 }
 
@@ -249,7 +249,7 @@ void GetBasek(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, 
         return;
     }
     std::vector<uint64_t> baseKCandidate = {kValueAlign, maxBaseK};
-    for (uint64_t k : baseKCandidate) {
+    for (uint64_t baseK : baseKCandidate) {
         if (maxBaseK >= baseK) {
             runInfo.baseK = baseK;
             return;
@@ -283,12 +283,12 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
     double l2BW = 5.2;
     double singleCoreComputePower = 1.65 * 8;
     double balanceRateEdge = 0.88;
-    uint64_t baseMNBufferLimit = compileInfo_.l0CSize;
+    uint64_t baseMNBufferLimit = compileInfo.l0CSize;
 
     uint64_t baseMAlignUnit = args.isATrans ? BASIC_BLOCK_SIZE_128 / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
     uint64_t baseNAlignUnit = args.isBTrans ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_SIZE_128 / args.bDtypeSize;
-    double maxBaseM = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseMAlignUnit, false);
-    double maxBaseN = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true);
+    uint64_t maxBaseM = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseMAlignUnit, false);
+    uint64_t maxBaseN = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true);
 
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr + (1 + l2BW / hbmBW) / args.kValue;
