@@ -35,7 +35,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(AddRmsNormDynamicMxQuantTilingData);
-    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR = 300", AddRmsNormDynamicMxQuantReduceEmptyTilingData);
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 300", AddRmsNormDynamicMxQuantReduceEmptyTilingData);
     TPipe pipe;
 
 #if (__NPU_ARCH__ == 3510)
