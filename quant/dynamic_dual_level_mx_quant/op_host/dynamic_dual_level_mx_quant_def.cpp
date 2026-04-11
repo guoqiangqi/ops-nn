@@ -19,16 +19,23 @@
 namespace ops {
 static constexpr int32_t DEFAULT_LEVEL0_BLOCK_SIZE = 512;
 static constexpr int32_t DEFAULT_LEVEL1_BLOCK_SIZE = 32;
+static constexpr int32_t VERSION_V2 = 2;
+static constexpr int32_t DEFAULT_DST_TYPE = 40;
+static constexpr int32_t DEFAULT_SCALE_ALG = 0;
+static constexpr float DEFAULT_DST_TYPE_MAX = 0.0;
 
-static const std::vector<ge::DataType> INPUT_DATA_TYPE = {ge::DT_FLOAT16, ge::DT_BF16};
+static const std::vector<ge::DataType> INPUT_DATA_TYPE = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16};
 
-static const std::vector<ge::DataType> OUTPUT_Y_DATA_TYPE = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1};
+static const std::vector<ge::DataType> OUTPUT_Y_DATA_TYPE = {
+    ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT4_E1M2};
 
-static const std::vector<ge::DataType> OUTPUT_LEVEL0_DATA_TYPE = {ge::DT_FLOAT, ge::DT_FLOAT};
+static const std::vector<ge::DataType> OUTPUT_LEVEL0_DATA_TYPE = {
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
 
-static const std::vector<ge::DataType> OUTPUT_LEVEL1_DATA_TYPE = {ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0};
+static const std::vector<ge::DataType> OUTPUT_LEVEL1_DATA_TYPE = {
+    ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0};
 
-static const std::vector<ge::Format> FORMAT = {ge::FORMAT_ND, ge::FORMAT_ND};
+static const std::vector<ge::Format> FORMAT = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
 class DynamicDualLevelMxQuant : public OpDef {
 public:
@@ -44,12 +51,9 @@ public:
             .ParamType(OPTIONAL)
             .DataType(INPUT_DATA_TYPE)
             .Format(FORMAT)
-            .UnknownShapeFormat(FORMAT);
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType(OUTPUT_Y_DATA_TYPE)
-            .Format(FORMAT)
-            .UnknownShapeFormat(FORMAT);
+            .UnknownShapeFormat(FORMAT)
+            .AutoContiguous();
+        this->Output("y").ParamType(REQUIRED).DataType(OUTPUT_Y_DATA_TYPE).Format(FORMAT).UnknownShapeFormat(FORMAT);
         this->Output("level0_scale")
             .ParamType(REQUIRED)
             .DataType(OUTPUT_LEVEL0_DATA_TYPE)
@@ -63,6 +67,9 @@ public:
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
         this->Attr("level0_block_size").AttrType(OPTIONAL).Int(DEFAULT_LEVEL0_BLOCK_SIZE);
         this->Attr("level1_block_size").AttrType(OPTIONAL).Int(DEFAULT_LEVEL1_BLOCK_SIZE);
+        this->Attr("dst_type").AttrType(OPTIONAL).Version(VERSION_V2).Int(DEFAULT_DST_TYPE);
+        this->Attr("scale_alg").AttrType(OPTIONAL).Version(VERSION_V2).Int(DEFAULT_SCALE_ALG);
+        this->Attr("dst_type_max").AttrType(OPTIONAL).Version(VERSION_V2).Float(DEFAULT_DST_TYPE_MAX);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

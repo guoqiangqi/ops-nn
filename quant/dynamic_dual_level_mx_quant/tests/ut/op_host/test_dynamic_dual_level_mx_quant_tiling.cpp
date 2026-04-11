@@ -22,6 +22,7 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "../../../op_host/dynamic_dual_level_mx_quant_tiling.h"
+#include "../../../op_kernel/arch35/dynamic_dual_level_mx_quant_tilingdata.h"
 #include "kernel_run_context_facker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -33,15 +34,9 @@ using namespace ut_util;
 
 class DynamicDualLevelMxQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DynamicDualLevelMxQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DynamicDualLevelMxQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DynamicDualLevelMxQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DynamicDualLevelMxQuantTiling TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -50,7 +45,8 @@ static string to_string(void* buf, size_t size)
     std::string result;
     const T* data = reinterpret_cast<const T*>(buf);
     size_t len = size / sizeof(T);
-    for (size_t i = 0; i < len; i++) {
+    // 跳过最后2个float字段
+    for (size_t i = 0; i < len - 2; i++) {
         result += std::to_string(data[i]);
         result += " ";
     }
@@ -60,8 +56,8 @@ static string to_string(void* buf, size_t size)
 static void ExecuteTestCase(
     ge::DataType xDtype, ge::DataType yDtype, ge::DataType level0ScaleDtype, ge::DataType level1ScaleDtype,
     gert::StorageShape shape, gert::StorageShape level0ScaleShape, gert::StorageShape level1ScaleShape,
-    string roundMode, int64_t level0Scale, int64_t level1Scale, string expectTilingData,
-    ge::graphStatus status = ge::GRAPH_SUCCESS)
+    string roundMode, int64_t level0Scale, int64_t level1Scale, int64_t dstDtype, int64_t scaleAlg, float dstTypeMax,
+    string expectTilingData, ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -125,7 +121,10 @@ static void ExecuteTestCase(
                       .NodeAttrs(
                           {{"round_mode", Ops::NN::AnyValue::CreateFrom<string>(roundMode)},
                            {"level0_scale", Ops::NN::AnyValue::CreateFrom<int64_t>(level0Scale)},
-                           {"level1_scale", Ops::NN::AnyValue::CreateFrom<int64_t>(level1Scale)}})
+                           {"level1_scale", Ops::NN::AnyValue::CreateFrom<int64_t>(level1Scale)},
+                           {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstDtype)},
+                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(scaleAlg)},
+                           {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(dstTypeMax)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -145,7 +144,7 @@ static void ExecuteTestCase(
     auto tiling_key = tiling_context->GetTilingKey();
     auto block_dim = tiling_context->GetBlockDim();
     auto raw_tiling_data = tiling_context->GetRawTilingData();
-    // 去除A2场景的tiling params
+    // 跳过最后2个float字段
     auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize());
 
     EXPECT_EQ(tiling_data_result, expectTilingData);
@@ -244,11 +243,32 @@ TEST_F(DynamicDualLevelMxQuantTiling, DynamicDualLevelMxQuant_roundMode_rint)
     string roundMode = "rint";
     int64_t level0BlockSize = 512;
     int64_t level1BlockSize = 32;
-    string expectTilingData = "0 64 64 4 512 32 512 128 512 1 1 128 1 64 1 2 1 2 512 512 1 1 1 1 67 0 0 0 ";
+    int64_t dstDtype = 40;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "0 64 2 0 4 512 32 128 512 512 2 1 1 32768 32768 1 1 1 0 0 0 40 ";
 
     ExecuteTestCase(
         ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape,
-        roundMode, level0BlockSize, level1BlockSize, expectTilingData);
+        roundMode, level0BlockSize, level1BlockSize, dstDtype, scaleAlg, dstTypeMax, expectTilingData);
+}
+
+TEST_F(DynamicDualLevelMxQuantTiling, DynamicDualLevelMxQuant_normal_mode)
+{
+    gert::StorageShape shape = {{128, 384}, {128, 384}};  // 尾轴384不是512倍数，走普通模式
+    gert::StorageShape scale1Shape = {{128, 1}, {128, 1}};  // 尾轴/512向上取整 = ceil(384/512) = 1
+    gert::StorageShape scale2Shape = {{128, 6, 2}, {128, 6, 2}};  // 尾轴/64再append 2: 384/64=6
+    string roundMode = "rint";
+    int64_t level0BlockSize = 512;
+    int64_t level1BlockSize = 32;
+    int64_t dstDtype = 40;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "0 64 64 253952 4 512 32 384 128 512 1 1 128 1 64 1 2 1 2 512 384 1 1 1 1 67 3 0 0 40 ";
+
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape,
+        roundMode, level0BlockSize, level1BlockSize, dstDtype, scaleAlg, dstTypeMax, expectTilingData);
 }
 
 TEST_F(DynamicDualLevelMxQuantTiling, DynamicDualLevelMxQuant_shape_failed1)
