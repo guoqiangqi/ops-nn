@@ -453,7 +453,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ConCProcVF(
     uint16_t hArg = static_cast<uint16_t>(hArgmaxActual_);
     uint16_t wArg = static_cast<uint16_t>(wArgmaxActual_);
     uint16_t cAl = static_cast<uint16_t>(cOutputAligned_);
-    uint16_t cAct = static_cast<uint16_t>(cOutput_);
+    uint16_t cAct = static_cast<uint16_t>(cOutputActual_);
     uint16_t compSize = V_REG_SIZE / sizeof(T2);
     uint16_t cRep = cAct / compSize;
     uint16_t cRem = cAct - cRep * compSize;
@@ -598,8 +598,8 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
     constexpr uint16_t epvT1 = V_REG_SIZE / sizeof(T1);
     constexpr uint16_t epvT2 = V_REG_SIZE / sizeof(T2);
     constexpr uint16_t chunk = epvT1 < epvT2 ? epvT1 : epvT2;
-    uint16_t cActual_ = static_cast<uint16_t>(cOutputActual_);
-    uint16_t cRep = cInVal / chunk, cRem = cInVal - cRep * chunk;
+    uint16_t cActual = static_cast<uint16_t>(cOutputActual_);
+    uint16_t cRep = cActual / chunk, cRem = cActual - cRep * chunk;
 
     uint32_t inRowStr = wInputActualAlignedPad_ * cAl;
     uint32_t argRowStr = wArg * cAl;
