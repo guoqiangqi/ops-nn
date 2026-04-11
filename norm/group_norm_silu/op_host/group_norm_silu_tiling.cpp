@@ -14,6 +14,7 @@
  */
 #include "group_norm_silu_tiling.h"
 #include "op_host/tiling_util.h"
+#include <graph/utils/type_utils.h>
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -92,7 +93,9 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     uint64_t xDims = xShape.GetDimNum();
     OP_CHECK_IF(
         (xDims < X_SHAPE_MIN_LEN),
-        OP_LOGE(context->GetNodeType(), "inputDims can't be smaller than 2."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeType(), "x",
+            std::to_string(xDims).c_str(),
+            "greater than or equal to 2"),
         return ge::GRAPH_FAILED);
     uint64_t channel = xShape.GetDim(DIM_1);
     // check gamma and beta
@@ -102,11 +105,11 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     uint64_t gammaSizes = gammaShape.GetDim(DIM_0);
     OP_CHECK_IF(
         (gammaShape.GetDimNum() != 1 || gammaSizes != channel),
-        OP_LOGE(
-            context->GetNodeType(),
-            "The shape of gamma must be"
-            " the same as channe, currently is %lu.",
-            gammaSizes),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeType(), "gamma",
+            std::to_string(gammaSizes).c_str(),
+            ("The shape of gamma must be the same as channel, currently channel is " +
+             std::to_string(channel)).c_str()),
         return ge::GRAPH_FAILED);
     auto betaShapePtr = context->GetInputShape(INPUT_IDX_BETA);
     OP_CHECK_NULL_WITH_CONTEXT(context, betaShapePtr);
@@ -114,11 +117,11 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     uint64_t betaSizes = betaShape.GetDim(DIM_0);
     OP_CHECK_IF(
         (betaShape.GetDimNum() != 1 || betaSizes != channel),
-        OP_LOGE(
-            context->GetNodeType(),
-            "The shape of beta must be"
-            " the same as channel, currently is %lu.",
-            betaSizes),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeType(), "beta",
+            std::to_string(betaSizes).c_str(),
+            ("The shape of beta must be the same as channel, currently channel is " +
+             std::to_string(channel)).c_str()),
         return ge::GRAPH_FAILED);
     auto gammaDtypePtr = context->GetInputDesc(INPUT_IDX_GAMMA);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaDtypePtr);
@@ -130,18 +133,20 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     uint64_t betaDtypeSize = ge::GetSizeByDataType(betaDtype);
     OP_CHECK_IF(
         (gammaDtypeSize != betaDtypeSize),
-        OP_LOGE(
-            context->GetNodeType(),
-            "The dtype of gamma and beta must"
-            " be consistent."),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context->GetNodeType(), "gamma and beta",
+            (ge::TypeUtils::DataTypeToSerialString(gammaDtype) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(betaDtype)).c_str(),
+            "The dtype of gamma and beta must be consistent."),
         return ge::GRAPH_FAILED);
     if (xDtypeSize == FLOAT32_BYTES) {
         OP_CHECK_IF(
             (gammaDtypeSize != xDtypeSize || betaDtypeSize != xDtypeSize),
-            OP_LOGE(
-                context->GetNodeType(),
-                "The dtype of x is float32, gamma and beta must"
-                " be consistent."),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                context->GetNodeType(), "gamma and beta",
+                (ge::TypeUtils::DataTypeToSerialString(gammaDtype) + " and " +
+                 ge::TypeUtils::DataTypeToSerialString(betaDtype)).c_str(),
+                "The dtype of x is float32, gamma and beta must be consistent."),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -156,11 +161,15 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* tilingContext)
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, attrs);
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
     OP_CHECK_IF(
-        (*numGroups <= 0), OP_LOGE(tilingContext->GetNodeType(), "numGroups must be bigger than 0."),
+        (*numGroups <= 0),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeType(), "numGroups",
+            std::to_string(*numGroups).c_str(), "numGroups must be bigger than 0."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (channel % *numGroups != 0),
-        OP_LOGE(tilingContext->GetNodeType(), "channel must be integer multiples of numGroups."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeType(), "numGroups",
+            std::to_string(*numGroups).c_str(),
+            ("channel must be integer multiples of numGroups, channel is " + std::to_string(channel)).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
