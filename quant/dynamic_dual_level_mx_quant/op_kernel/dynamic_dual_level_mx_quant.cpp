@@ -12,8 +12,9 @@
  * \file dynamic_dual_level_mx_quant.cpp
  * \brief
  */
-
 #include "arch35/dynamic_dual_level_mx_quant_base.h"
+#include "arch35/dynamic_dual_level_mx_quant_optimize.h"
+#include "arch35/dynamic_dual_level_mx_quant_tilingdata.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -37,9 +38,10 @@ struct RoundModeMapper {
 };
 } // namespace
 
-template <uint64_t roundMode>
+template <uint64_t templateMode, uint64_t roundMode>
 __global__ __aicore__ void dynamic_dual_level_mx_quant(
-    GM_ADDR x, GM_ADDR smooth_scale, GM_ADDR y, GM_ADDR level0_scale, GM_ADDR level1_scale, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR smooth_scale, GM_ADDR y, GM_ADDR level0_scale, GM_ADDR level1_scale, GM_ADDR workspace,
+    GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
@@ -47,18 +49,32 @@ __global__ __aicore__ void dynamic_dual_level_mx_quant(
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
-    GET_TILING_DATA_WITH_STRUCT(DynamicDualLevelMxQuantTilingData, tilingData, tiling);
     TPipe pipe;
-    if (tilingData.needSmoothScale == 0) {
-        constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
-        DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, false> op(&tilingData, &pipe);
-        op.Init(x, smooth_scale, y, level0_scale, level1_scale);
-        op.Process();
-    } else {
-        constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
-        DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, true> op(&tilingData, &pipe);
-        op.Init(x, smooth_scale, y, level0_scale, level1_scale);
-        op.Process();
+    constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
+    if constexpr (templateMode == 0) {
+        REGISTER_TILING_DEFAULT(DynamicDualLevelMxQuantTilingData);
+        GET_TILING_DATA_WITH_STRUCT(DynamicDualLevelMxQuantTilingData, tilingData, tiling);
+        if (tilingData.needSmoothScale == 0) {
+            DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, false> op(&tilingData, &pipe);
+            op.Init(x, smooth_scale, y, level0_scale, level1_scale);
+            op.Process();
+        } else {
+            DynamicDualLevelMxQuantBase<DTYPE_X, ascendcRoundMode, true> op(&tilingData, &pipe);
+            op.Init(x, smooth_scale, y, level0_scale, level1_scale);
+            op.Process();
+        }
+    } else if constexpr (templateMode == 1) {
+        REGISTER_TILING_FOR_TILINGKEY("templateMode == 1", DynamicDualLevelMxQuantOptimizeTilingData);
+        GET_TILING_DATA_WITH_STRUCT(DynamicDualLevelMxQuantOptimizeTilingData, tilingData, tiling);
+        if (tilingData.needSmoothScale == 0) {
+            DynamicDualLevelMxQuantOptimize<DTYPE_X, ascendcRoundMode, false> op(&tilingData, &pipe);
+            op.Init(x, smooth_scale, y, level0_scale, level1_scale);
+            op.Process();
+        } else {
+            DynamicDualLevelMxQuantOptimize<DTYPE_X, ascendcRoundMode, true> op(&tilingData, &pipe);
+            op.Init(x, smooth_scale, y, level0_scale, level1_scale);
+            op.Process();
+        }
     }
 
 #if (__NPU_ARCH__ == 3510)
