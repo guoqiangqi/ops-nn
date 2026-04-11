@@ -199,3 +199,21 @@ TEST_F(l2_batch_matmul_weight_nz_test, batch_matmul_NZ_310_FP32_FP16_FP16FP32_KE
     TensorDesc out_desc = TensorDesc({2, 32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID, FP16FP32_KEEP_DTYPE);
 }
+
+TEST_F(l2_batch_matmul_weight_nz_test, batch_matmul_NZ_950_fp16_fp16_out_float_keep_dtype)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    TensorDesc a_desc = TensorDesc({2, 32, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({2, 32, 32}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 2, 16, 16});
+    TensorDesc out_desc = TensorDesc({2, 32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, KEEP_DTYPE);
+}
+
+TEST_F(l2_batch_matmul_weight_nz_test, batch_matmul_NZ_950_bf16_bf16_out_float_force_grp_acc)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    TensorDesc a_desc = TensorDesc({2, 32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({2, 32, 32}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 2, 16, 16});
+    TensorDesc out_desc = TensorDesc({2, 32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, FORCE_GRP_ACC_FOR_FP32);
+}

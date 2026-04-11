@@ -61,6 +61,17 @@ static inline bool CheckNpuArchIsSupportBf16(void)
     return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
 }
 
+static inline bool NeedEnable3510Fp32MmOutput(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
+{
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool sameLowPrecisionInput =
+        (self->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
+        (self->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16);
+    return npuArch == NpuArch::DAV_3510 && out != nullptr && sameLowPrecisionInput &&
+        (out->GetDataType() == op::DataType::DT_FLOAT || cubeMathType == FORCE_GRP_ACC_FOR_FP32);
+}
+
 static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType)
 {
@@ -104,9 +115,13 @@ static bool CheckDtypeValid(
     return true;
 }
 
-inline static bool CheckOutputDtypeValid(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
+inline static bool CheckOutputDtypeValid(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
-    if (self->GetDataType() == op::DataType::DT_FLOAT16 && out->GetDataType() == op::DataType::DT_FLOAT) {
+    bool allowFp32Output =
+        (self->GetDataType() == op::DataType::DT_FLOAT16 && out->GetDataType() == op::DataType::DT_FLOAT) ||
+        NeedEnable3510Fp32MmOutput(self, mat2, out, cubeMathType);
+    if (allowFp32Output) {
         bool ndNdNd =
             (self->GetStorageFormat() == op::Format::FORMAT_ND && mat2->GetStorageFormat() == op::Format::FORMAT_ND &&
              out->GetStorageFormat() == op::Format::FORMAT_ND);
@@ -169,6 +184,7 @@ inline static aclnnStatus CheckMmInputParams(
     auto archRule = BuildRule();
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(archRule -> CheckInput(self, mat2, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckOutputDtypeValid(self, mat2, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查Shape是否支持
     CHECK_RET(CheckShapeValid(self, mat2), ACLNN_ERR_PARAM_INVALID);
@@ -187,7 +203,7 @@ inline static aclnnStatus CheckParam(
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验。
     CHECK_RET(CheckDtypeValid(self, mat2, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
-    CHECK_RET(CheckOutputDtypeValid(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckOutputDtypeValid(self, mat2, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查Shape是否支持
     CHECK_RET(CheckShapeValid(self, mat2), ACLNN_ERR_PARAM_INVALID);
 
