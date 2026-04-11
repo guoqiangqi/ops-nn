@@ -18,6 +18,7 @@
 #include "error_util.h"
 #include "util/math_util.h"
 #include "quant/dynamic_dual_level_mx_quant/op_kernel/arch35/dynamic_dual_level_mx_quant_struct.h"
+#include "dynamic_dual_level_mx_quant_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -167,8 +168,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredShape() const
     OP_CHECK_IF(
         xShape != yShape,
         OP_LOGE(
-            context_->GetNodeName(), 
-            "The shape of output y:%s must be same with shape of input x:%s, please check.",
+            context_->GetNodeName(), "The shape of output y:%s must be same with shape of input x:%s, please check.",
             Shape2String(yShape).c_str(), Shape2String(xShape).c_str()),
         return ge::GRAPH_FAILED);
 
@@ -363,14 +363,13 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::SplitCore()
     uint64_t level1ScaleUbSize = DIGIT_32 * N_BUFFER;
     // ceilAlign(2*512/32,32)
     uint64_t level1ScaleReciprocalUbSize = DIGIT_32;
-    tilingParams.ubFactor =
-        (tilingParams.ubSize - RESERVED_UB_SIZE) /
-        (xUbSize + yUbSize + tempXUbSize + smoothScaleUbSize + level0ScaleUbSize + level1ScaleUbSize + level1ScaleReciprocalUbSize);
+    tilingParams.ubFactor = (tilingParams.ubSize - RESERVED_UB_SIZE) /
+                            (xUbSize + yUbSize + tempXUbSize + smoothScaleUbSize + level0ScaleUbSize +
+                             level1ScaleUbSize + level1ScaleReciprocalUbSize);
     OP_CHECK_IF(
         tilingParams.ubSize <= RESERVED_UB_SIZE || tilingParams.ubFactor <= 0,
         OP_LOGE(
-            context_->GetNodeName(),
-            "Invalid ubSize/ubFactor for SplitCore: ubSize: %ld, ubFactor: %ld",
+            context_->GetNodeName(), "Invalid ubSize/ubFactor for SplitCore: ubSize: %ld, ubFactor: %ld",
             tilingParams.ubSize, tilingParams.ubFactor),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -435,6 +434,19 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::SetTilingParams()
     return ge::GRAPH_SUCCESS;
 }
 
+// capable to be optimized
+static bool IsOptForDualLevelQuant(const gert::TilingContext* context, const DynamicDualLevelMxQuantTilingParam& tilingParams)
+{
+    OP_LOGD(context->GetNodeName(), "Start to check input possible to be optimized.");
+
+    if (tilingParams.colSize % BLOCK_SIZE == 0 && tilingParams.colSize < 20 * 1024 &&
+        tilingParams.rowSize > DIGIT_32) { // 尾轴是512的倍数，且小于20k,合轴-2轴>32
+        return true;
+    }
+
+    return false;
+}
+
 ge::graphStatus DynamicDualLevelMxQuantTiling::DoTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DynamicDualLevelMxQuantTiling DoTiling.");
@@ -459,6 +471,11 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::DoTiling()
         CheckSmoothScaleDtypeShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The shape check failed."),
         return ge::GRAPH_FAILED);
 
+    bool isOptimize = IsOptForDualLevelQuant(context_, tilingParams);
+    if (isOptimize) {
+        DynamicDualLevelMxQuantOptimizeTiling optimizeTiling(context_, tilingParams);
+        return optimizeTiling.DoTiling();
+    }
     OP_CHECK_IF(
         SetTilingParams() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "DynamicDualLevelMxQuantTiling SetTilingParams failed"),
@@ -470,12 +487,14 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::DoTiling()
 
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
     auto rawTilingData = context_->GetRawTilingData();
-    if (tilingData.GetDataSize() > rawTilingData->GetCapacity()) {
+    uint64_t tilingDataSize = sizeof(tilingData);
+    errno_t ret = memcpy_s(
+        rawTilingData->GetData(), rawTilingData->GetCapacity(), reinterpret_cast<void*>(&tilingData), tilingDataSize);
+    if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "Tiling DataSize Greater than capacity, please check.");
         return ge::GRAPH_FAILED;
     }
-    tilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    context_->GetRawTilingData()->SetDataSize(tilingDataSize);
 
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %ld.", tilingParams.usedCoreNum);
     context_->SetBlockDim(tilingParams.usedCoreNum);
@@ -504,34 +523,34 @@ void DynamicDualLevelMxQuantTiling::SetTilingKey()
 
 void DynamicDualLevelMxQuantTiling::SetTilingData()
 {
-    tilingData.set_tilingKey(tilingParams.tilingKey);
-    tilingData.set_totalCoreNum(tilingParams.totalCoreNum);
-    tilingData.set_usedCoreNum(tilingParams.usedCoreNum);
-    tilingData.set_roundMode(tilingParams.roundMode);
-    tilingData.set_level0BlockSize(tilingParams.level0BlockSize);
-    tilingData.set_level1BlockSize(tilingParams.level1BlockSize);
-    tilingData.set_rowSize(tilingParams.rowSize);
-    tilingData.set_colSize(tilingParams.colSize);
-    tilingData.set_blockSizeRow(tilingParams.blockSizeRow);
-    tilingData.set_blockSizeCol(tilingParams.blockSizeCol);
-    tilingData.set_rowBlockNum(tilingParams.rowBlockNum);
-    tilingData.set_colBlockNum(tilingParams.colBlockNum);
-    tilingData.set_rowTileNum(tilingParams.rowTileNum);
-    tilingData.set_colTileNum(tilingParams.colTileNum);
-    tilingData.set_normalTileRowBlockNum(tilingParams.normalTileRowBlockNum);
-    tilingData.set_normalTileColBlockNum(tilingParams.normalTileColBlockNum);
-    tilingData.set_tailTileRowBlockNum(tilingParams.tailTileRowBlockNum);
-    tilingData.set_tailTileColBlockNum(tilingParams.tailTileColBlockNum);
-    tilingData.set_normalTileRowSize(tilingParams.normalTileRowSize);
-    tilingData.set_tailTileRowSize(tilingParams.tailTileRowSize);
-    tilingData.set_normalTileRowLoopNum(tilingParams.normalTileRowLoopNum);
-    tilingData.set_normalTileColLoopNum(tilingParams.normalTileColLoopNum);
-    tilingData.set_tailTileRowLoopNum(tilingParams.tailTileRowLoopNum);
-    tilingData.set_tailTileColLoopNum(tilingParams.tailTileColLoopNum);
-    tilingData.set_ubFactor(tilingParams.ubFactor);
-    tilingData.set_tailAlignNum(tilingParams.tailAlignNum);
-    tilingData.set_copyMethod(tilingParams.copyMethod);
-    tilingData.set_needSmoothScale(tilingParams.needSmoothScale);
+    tilingData.tilingKey = tilingParams.tilingKey;
+    tilingData.totalCoreNum = tilingParams.totalCoreNum;
+    tilingData.usedCoreNum = tilingParams.usedCoreNum;
+    tilingData.roundMode = tilingParams.roundMode;
+    tilingData.level0BlockSize = tilingParams.level0BlockSize;
+    tilingData.level1BlockSize = tilingParams.level1BlockSize;
+    tilingData.rowSize = tilingParams.rowSize;
+    tilingData.colSize = tilingParams.colSize;
+    tilingData.blockSizeRow = tilingParams.blockSizeRow;
+    tilingData.blockSizeCol = tilingParams.blockSizeCol;
+    tilingData.rowBlockNum = tilingParams.rowBlockNum;
+    tilingData.colBlockNum = tilingParams.colBlockNum;
+    tilingData.rowTileNum = tilingParams.rowTileNum;
+    tilingData.colTileNum = tilingParams.colTileNum;
+    tilingData.normalTileRowBlockNum = tilingParams.normalTileRowBlockNum;
+    tilingData.normalTileColBlockNum = tilingParams.normalTileColBlockNum;
+    tilingData.tailTileRowBlockNum = tilingParams.tailTileRowBlockNum;
+    tilingData.tailTileColBlockNum = tilingParams.tailTileColBlockNum;
+    tilingData.normalTileRowSize = tilingParams.normalTileRowSize;
+    tilingData.tailTileRowSize = tilingParams.tailTileRowSize;
+    tilingData.normalTileRowLoopNum = tilingParams.normalTileRowLoopNum;
+    tilingData.normalTileColLoopNum = tilingParams.normalTileColLoopNum;
+    tilingData.tailTileRowLoopNum = tilingParams.tailTileRowLoopNum;
+    tilingData.tailTileColLoopNum = tilingParams.tailTileColLoopNum;
+    tilingData.ubFactor = tilingParams.ubFactor;
+    tilingData.tailAlignNum = tilingParams.tailAlignNum;
+    tilingData.copyMethod = tilingParams.copyMethod;
+    tilingData.needSmoothScale = tilingParams.needSmoothScale;
 }
 
 void DynamicDualLevelMxQuantTiling::PrintTilingData()
@@ -545,16 +564,14 @@ void DynamicDualLevelMxQuantTiling::PrintTilingData()
         "tailTileRowBlockNum: %ld, tailTileColBlockNum: %ld, normalTileRowSize: %ld, "
         "tailTileRowSize: %ld, normalTileRowLoopNum: %ld, normalTileColLoopNum: %ld, tailTileRowLoopNum: %ld, "
         "tailTileColLoopNum: %ld, ubFactor: %ld, tailAlignNum: %ld, copyMethod: %ld, needSmoothScale: %ld",
-        tilingData.get_tilingKey(), tilingData.get_totalCoreNum(), tilingData.get_usedCoreNum(),
-        tilingData.get_roundMode(), tilingData.get_level0BlockSize(), tilingData.get_level1BlockSize(),
-        tilingData.get_rowSize(), tilingData.get_colSize(), tilingData.get_blockSizeRow(),
-        tilingData.get_blockSizeCol(), tilingData.get_rowBlockNum(), tilingData.get_colBlockNum(),
-        tilingData.get_rowTileNum(), tilingData.get_colTileNum(), tilingData.get_normalTileRowBlockNum(),
-        tilingData.get_normalTileColBlockNum(), tilingData.get_tailTileRowBlockNum(),
-        tilingData.get_tailTileColBlockNum(), tilingData.get_normalTileRowSize(), tilingData.get_tailTileRowSize(),
-        tilingData.get_normalTileRowLoopNum(), tilingData.get_normalTileColLoopNum(),
-        tilingData.get_tailTileRowLoopNum(), tilingData.get_tailTileColLoopNum(), tilingData.get_ubFactor(),
-        tilingData.get_tailAlignNum(), tilingData.get_copyMethod(), tilingData.get_needSmoothScale());
+        tilingData.tilingKey, tilingData.totalCoreNum, tilingData.usedCoreNum, tilingData.roundMode,
+        tilingData.level0BlockSize, tilingData.level1BlockSize, tilingData.rowSize, tilingData.colSize,
+        tilingData.blockSizeRow, tilingData.blockSizeCol, tilingData.rowBlockNum, tilingData.colBlockNum,
+        tilingData.rowTileNum, tilingData.colTileNum, tilingData.normalTileRowBlockNum,
+        tilingData.normalTileColBlockNum, tilingData.tailTileRowBlockNum, tilingData.tailTileColBlockNum,
+        tilingData.normalTileRowSize, tilingData.tailTileRowSize, tilingData.normalTileRowLoopNum,
+        tilingData.normalTileColLoopNum, tilingData.tailTileRowLoopNum, tilingData.tailTileColLoopNum,
+        tilingData.ubFactor, tilingData.tailAlignNum, tilingData.copyMethod, tilingData.needSmoothScale);
 }
 
 static ge::graphStatus TilingForDynamicDualLevelMxQuant(gert::TilingContext* context)
