@@ -24,6 +24,54 @@ namespace PoolGradNameSpace {
 #define TPL_INT32 1
 #define TPL_INT64 2
 
+class MaxPoolGradNHWCTilingData {
+public:
+    int64_t hArgmax = 0;
+    int64_t wArgmax = 0;
+    int64_t cOutput = 0;
+    int64_t hOutput = 0;
+    int64_t wOutput = 0;
+    int64_t hKernel = 0;
+    int64_t wKernel = 0;
+    int64_t hStride = 0;
+    int64_t wStride = 0;
+    int64_t padH = 0;
+    int64_t padW = 0;
+    int64_t dilationH = 1;
+    int64_t dilationW = 1;
+    int64_t nOutputInner = 0;
+    int64_t nOutputTail = 0;
+    int64_t nOutputOuter = 0;
+    int64_t hOutputInner = 0;
+    int64_t hOutputTail = 0;
+    int64_t hOutputOuter = 0;
+    int64_t wOutputInner = 0;
+    int64_t wOutputTail = 0;
+    int64_t wOutputOuter = 0;
+    int64_t cOutputInner = 0;
+    int64_t cOutputTail = 0;
+    int64_t cOutputOuter = 0;
+    int64_t normalCoreProcessNum = 0;
+    int64_t tailCoreProcessNum = 0;
+    int64_t usedCoreNum = 0;
+    int64_t outputBufferSize = 0;
+    int64_t gradBufferSize = 0;
+    int64_t argmaxBufferSize = 0;
+    int64_t hProBatchSize = 0;
+    int64_t wProBatchSize = 0;
+    int64_t tilingKey = 0;
+};
+
+struct MaxPoolGradNHWCSmallKernelTilingData {
+    MaxPoolGradNHWCTilingData common;
+
+    int64_t hInput = 0;
+    int64_t wInput = 0;
+    int64_t cInput = 0;
+    int64_t inputBufferSize = 0;
+    int64_t isPad = 0;
+};
+
 ASCENDC_TPL_ARGS_DECL(
     MaxPoolGrad, ASCENDC_TPL_DTYPE_DECL(INDEX_DTYPE, TPL_INT32, TPL_INT64), ASCENDC_TPL_BOOL_DECL(IS_SIMT, 0, 1),
     ASCENDC_TPL_BOOL_DECL(IS_CHANNEL_LAST, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_BIGGER_THAN_INT32, 0, 1),

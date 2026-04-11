@@ -1,21 +1,33 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file max_pool_grad.cpp
+ * \brief
+ */
+
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/max_pool_grad_struct.h"
 #include "arch35/max_pool_grad_nchw_small_kernel.h"
 #include "arch35/max_pool_grad_nchw_big_kernel.h"
 #include "arch35/max_pool_grad_simt.h"
-#include "arch35/max_pool_grad_nhwc_small_c_kernel.h"
 #include "arch35/max_pool_grad_nhwc_big_c_kernel.h"
 
 using namespace AscendC;
 using namespace MaxPoolGradNCHWSmallKernelNameSpace;
 using namespace MaxPoolGradNCHWBigKernelNameSpace;
-using namespace MaxPoolGradNHWCBackwardBaseNameSpace;
-using namespace MaxPoolGradNHWCSmallCKernelNameSpace;
-using namespace MaxPoolGradNHWCBigCKernelNameSpace;
+using namespace MaxPoolGradNHWCSmallKernelNameSpace;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
-using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData;
+using PoolGradNameSpace::MaxPoolGradNHWCSmallKernelTilingData;
 
 template <
     uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0,
@@ -42,45 +54,45 @@ __global__ __aicore__ void max_pool_grad(
             op.Process();
         }
     }
-    // NHWC arch35 small c kernel (IS_CHECK_RANGE => IS_PAD)
+    // NHWC arch35 BigC kernel (IS_CHECK_RANGE => IS_PAD)
     else if constexpr (IS_SIMT == 0 && IS_CHANNEL_LAST == 1 && IS_BIG_KERNEL == 0) {
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNHWCTilingCommonData, tilingData, tiling);
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradNHWCSmallKernelTilingData, tilingData, tiling);
         if constexpr (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 0) {
-            PoolGradNHWCSmallCKernel<DTYPE_X1, int32_t, 0> op(pipe, tilingData);
-            op.Init(orig_x, orig_y, grads, y);
+            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int32_t, int32_t, 0> op(pipe, tilingData);
+            op.Init(orig_x, grads, y);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1) {
-            PoolGradNHWCSmallCKernel<DTYPE_X1, int32_t, 1> op(pipe, tilingData);
-            op.Init(orig_x, orig_y, grads, y);
+            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int32_t, int32_t, 1> op(pipe, tilingData);
+            op.Init(orig_x, grads, y);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 0) {
-            PoolGradNHWCSmallCKernel<DTYPE_X1, int64_t, 0> op(pipe, tilingData);
-            op.Init(orig_x, orig_y, grads, y);
+            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int64_t, int64_t, 0> op(pipe, tilingData);
+            op.Init(orig_x, grads, y);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 1) {
-            PoolGradNHWCSmallCKernel<DTYPE_X1, int64_t, 1> op(pipe, tilingData);
-            op.Init(orig_x, orig_y, grads, y);
+            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int64_t, int64_t, 1> op(pipe, tilingData);
+            op.Init(orig_x, grads, y);
             op.Process();
         }
     }
-    // NHWC arch35 big c kernel
+    // NHWC arch35 big kernel (IS_BIG_KERNEL==1, same kernel)
     else if constexpr (IS_SIMT == 0 && IS_CHANNEL_LAST == 1 && IS_BIG_KERNEL == 1) {
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNHWCTilingCommonData, tilingData, tiling);
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradNHWCSmallKernelTilingData, tilingData, tiling);
         if constexpr (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 0) {
-            PoolGradNHWCBigCKernel<DTYPE_X1, int32_t, 0> op(pipe, tilingData);
-            op.Init(orig_x, orig_y, grads, y);
+            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int32_t, int32_t, 0> op(pipe, tilingData);
+            op.Init(orig_x, grads, y);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1) {
-            PoolGradNHWCBigCKernel<DTYPE_X1, int32_t, 1> op(pipe, tilingData);
-            op.Init(orig_x, orig_y, grads, y);
+            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int32_t, int32_t, 1> op(pipe, tilingData);
+            op.Init(orig_x, grads, y);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 0) {
-            PoolGradNHWCBigCKernel<DTYPE_X1, int64_t, 0> op(pipe, tilingData);
-            op.Init(orig_x, orig_y, grads, y);
+            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int64_t, int64_t, 0> op(pipe, tilingData);
+            op.Init(orig_x, grads, y);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 1) {
-            PoolGradNHWCBigCKernel<DTYPE_X1, int64_t, 1> op(pipe, tilingData);
-            op.Init(orig_x, orig_y, grads, y);
+            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int64_t, int64_t, 1> op(pipe, tilingData);
+            op.Init(orig_x, grads, y);
             op.Process();
         }
     }
