@@ -57,8 +57,9 @@ constexpr int32_t FP32_BIAS_NEG = -127;
 constexpr int32_t NEG_ONE = -1;
 constexpr int32_t NEG_ZERO = 0x80000000;
 constexpr int16_t SHR_NUM_FOR_FP32 = 23;
-constexpr uint16_t ONE_BIT_FOR_MANTISSA = 0x003f; // for dstTypeMax=6.0 or 0.0 (BF16 mantissa)
-constexpr uint16_t TWO_BIT_FOR_MANTISSA = 0x001f; // for dstTypeMax=7.0 (BF16 mantissa)
+constexpr uint16_t ONE_BIT_FOR_E2M1_MANTISSA = 0x00c1; // for dstTypeMax=6.0 or 0.0 (BF16 mantissa)
+constexpr uint16_t TWO_BIT_FOR_E2M1_MANTISSA = 0x00e1; // for dstTypeMax=7.0 (BF16 mantissa)
+constexpr uint16_t BIT_FOR_E1M2_MANTISSA = 0xfff1; // for dstTypeMax=1.875 (BF16 mantissa)
 constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;   // 16位绝对值掩码
 constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00; // cuBLAS路径使用的FP32偏移
 constexpr uint32_t MAX_EXP_FOR_FP8_IN_FP32 = 0x000000ff;
@@ -182,7 +183,7 @@ private:
 
     float invDstTypeMax_ = 0.0f;
     float dstTypeMax_ = 0.0f;
-    uint16_t addValueBit_ = 0;  // 用于DynamicDtypeRange路径的尾数进位值
+    uint16_t subValueBit_ = 0;  // 用于DynamicDtypeRange路径的尾数进位值
 
     static constexpr int64_t vlForHalfNumber_ = platform::GetVRegSize() / sizeof(uint16_t);
     static constexpr int64_t vlForFloatNumber_ = platform::GetVRegSize() / sizeof(uint32_t);
@@ -270,11 +271,13 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
     invDstTypeMax_ = tilingData_->invDstTypeMax;
     dstTypeMax_ = tilingData_->dstTypeMax;
 
-    // 根据dstTypeMax设置addValueBit_，用于DynamicDtypeRange路径的尾数进位值
-    if (dstTypeMax_ == FLOAT_ZERO || dstTypeMax_ == FLOAT_SIX || dstTypeMax_ == FLOAT_ONE_POINT_EIGHT_SEVEN_FIVE) {
-        addValueBit_ = ONE_BIT_FOR_MANTISSA;
+    // 根据dstTypeMax设置subValueBit_，用于DynamicDtypeRange路径的尾数进位值
+    if (dstTypeMax_ == FLOAT_SIX) {
+        subValueBit_ = ONE_BIT_FOR_E2M1_MANTISSA;
     } else if (dstTypeMax_ == FLOAT_SEVEN) {
-        addValueBit_ = TWO_BIT_FOR_MANTISSA;
+        subValueBit_ = TWO_BIT_FOR_E2M1_MANTISSA;
+    } else if (dstTypeMax_ == FLOAT_ONE_POINT_EIGHT_SEVEN_FIVE) {
+        subValueBit_ = BIT_FOR_E1M2_MANTISSA;
     }
 }
 
@@ -655,8 +658,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         ComputeLevel1ScaleOCP(loopNum, xTmpUbAddr, level1ScaleUbAddr, level1ScaleReciprocalUbAddr);
     } else if constexpr (scaleAlg == TPL_SCALE_ALG_2) {
         // scaleAlg=2: 根据 dstTypeMax 选择 DynamicDtypeRange 或 cuBLAS 路径
-        if (dstTypeMax_ == FLOAT_ZERO || dstTypeMax_ == FLOAT_SIX ||
-            dstTypeMax_ == FLOAT_SEVEN || dstTypeMax_ == FLOAT_ONE_POINT_EIGHT_SEVEN_FIVE) {
+        if (dstTypeMax_ == FLOAT_SIX || dstTypeMax_ == FLOAT_SEVEN || dstTypeMax_ == FLOAT_ONE_POINT_EIGHT_SEVEN_FIVE) {
             ComputeLevel1ScaleDynamicDtypeRange(loopNum, xTmpUbAddr, level1ScaleUbAddr, level1ScaleReciprocalUbAddr);
         } else {
             ComputeLevel1ScalecuBLAS(loopNum, xTmpUbAddr, level1ScaleUbAddr, level1ScaleReciprocalUbAddr);
@@ -801,7 +803,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
     MicroAPI::RegTensor<uint16_t> expMaskBF16;
     MicroAPI::RegTensor<uint16_t> expMaskFP16;
     MicroAPI::RegTensor<uint16_t> absMask16Bit;
-    MicroAPI::RegTensor<uint16_t> addValue;
+    MicroAPI::RegTensor<uint16_t> subValue;
     MicroAPI::RegTensor<uint16_t> yMaxExp;
     MicroAPI::RegTensor<uint16_t> nanE8M0;
     MicroAPI::RegTensor<uint16_t> biasE8M0;
@@ -829,8 +831,13 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
     MicroAPI::Duplicate(expMaskBF16, INF_FOR_BF16);
     MicroAPI::Duplicate(expMaskFP16, INF_FOR_FP16);
     MicroAPI::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
-    MicroAPI::Duplicate(addValue, addValueBit_);
-    MicroAPI::Duplicate(yMaxExp, FP4_E2M1_BF16_MAX_EXP);
+    MicroAPI::Duplicate(subValue, subValueBit_);
+    // 根据dstType选择不同的yMaxExp值
+    if constexpr (dstType == TPL_DST_TYPE_FP4E2M1) {
+        MicroAPI::Duplicate(yMaxExp, FP4_E2M1_BF16_MAX_EXP);
+    } else {
+        MicroAPI::Duplicate(yMaxExp, FP4_E1M2_MAX_EXP);
+    }
     MicroAPI::Duplicate(nanE8M0, NAN_FOR_FP8_E8M0);
     MicroAPI::Duplicate(biasE8M0, BF16_EXP_BIAS);
     MicroAPI::Duplicate(zero, 0);
@@ -879,11 +886,10 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         MicroAPI::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, xTmp0ExpOnly, yMaxExp, maskAll16);
 
         // 进位后的结果（尾数进位可能导致指数变化）
-        MicroAPI::Add(xTmp0ExpAdd, xTmp0ExpBF16, addValue, maskAll16);
+        MicroAPI::Sub(xTmp0ExpAdd, xTmp0ExpBF16, subValue, maskAll16);
         // 提取进位结果的指数位
         MicroAPI::And(xTmp0ExpAdd, xTmp0ExpAdd, expMaskBF16, maskAll16);
-        MicroAPI::Select<uint16_t>(xTmp0ExpAdd, yMaxExp, xTmp0ExpAdd, invalidDataMask);
-        MicroAPI::Sub(sharedExp, xTmp0ExpAdd, yMaxExp, maskAll16);
+        MicroAPI::Select<uint16_t>(sharedExp, yMaxExp, xTmp0ExpAdd, invalidDataMask);
 
         // 右移7位，BF16的指数位移到了末8位
         MicroAPI::ShiftRights(mxScale1B16, sharedExp, SHR_NUM_FOR_BF16, maskAll16);
