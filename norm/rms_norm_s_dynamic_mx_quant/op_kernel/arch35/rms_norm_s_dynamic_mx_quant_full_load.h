@@ -73,7 +73,14 @@ private:
     __aicore__ inline void CopyOutMxScale(uint64_t batchOffset);
 
     // ---- Phase 1: RmsNorm ----
+    // Decomposed: one top-level dispatcher + 5 single-responsibility helpers.
+    // Each helper opens its own __VEC_SCOPE__ and is self-contained.
     __aicore__ inline void ComputeNorm();
+    __aicore__ inline void ComputeRstdSubRow(uint32_t subRow);         // load x, save xFp32, sum(x²), rstd
+    __aicore__ inline void ComputeNormedMulGamma(uint32_t subRow);     // normed = xFp32 * rstd * gamma
+    __aicore__ inline void ApplySmoothScaleSubRow(uint32_t subRow);    // optional: normed *= smooth
+    __aicore__ inline void CastRoundtripSubRow(uint32_t subRow);       // fp32 → DX → fp32 (fp8 precision)
+    __aicore__ inline void PrepareQuantInput(LocalTensor<DX>& quantDxLocal);  // compact + tail pad
 
     // ---- Phase 2: MX Quantization ----
     __aicore__ inline void MxQuantize();
@@ -154,6 +161,15 @@ private:
     uint32_t dtypeMax;
     __local_mem__ DG* gammaAddr;
     __local_mem__ DX* smoothAddr;  // smooth_scale raw data pointer (set after DeQue)
+
+    // Address caches valid only during ComputeNorm() execution; set at entry.
+    __local_mem__ DX* xAddr;
+    __local_mem__ float* normedAddr;
+    __local_mem__ float* xFp32Addr;
+    __local_mem__ float* workAddr;
+    uint32_t hd;            // headDim as uint32_t
+    uint32_t hdAligned;     // headDimAligned as uint32_t
+    uint32_t xSubRowStride; // xLocal sub-row element stride (= hd if tight, else hdAligned)
 };
 
 // ======================== Init ========================
@@ -245,13 +261,10 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
     pipe.InitBuffer(inQueueX, DB_NUM, xBufSize);
     pipe.InitBuffer(inQueueGamma, 1, gammaBufSize);
     pipe.InitBuffer(outQueueY, DB_NUM, yBufSize);
+    pipe.InitBuffer(outQueueScale, DB_NUM, scaleBufSize);
     pipe.InitBuffer(normedFp32Buf, normedBufSize);
     pipe.InitBuffer(xFp32Buf, xFp32BufSize);
     pipe.InitBuffer(workLocalBuf, workBufSize);
-    // [FIX] outQueueScale must be init'd AFTER the large TBufs (normedFp32Buf/xFp32Buf/
-    // workLocalBuf). When init'd earlier, its UB physical address falls in a region where
-    // vector writes silently drop — causing scale output to be all zero for small nMxBlock.
-    pipe.InitBuffer(outQueueScale, DB_NUM, scaleBufSize);
     pipe.InitBuffer(maxExpBuf, maxExpBufSize);
     pipe.InitBuffer(invScaleBuf, invScaleBufSize);
 
@@ -334,10 +347,16 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::CopyOutMxScale(
 
 // ======================== ComputeNorm ========================
 // Phase 1: RmsNorm + optional smooth_scale.
-// Input:  inQueueX (DX raw data)
-// Output: normedFp32Buf (fp32 normed data, tightly packed quantRowLen elements)
-//         inQueueX tensor is freed; a new DX tensor is allocated in inQueueX
-//         containing the normed data cast back to DX for the quant phase.
+// Decomposed into single-responsibility helpers; this dispatcher loops sub-rows
+// and calls each helper in order. Each helper opens its own __VEC_SCOPE__.
+//
+// Layout: normedFp32Buf is tight-packed (sub-row stride = headDim).
+//   - Pros: matches the tight-pack requirement of MxQuantize, which scans
+//     quantRowFp32Aligned contiguous DX elements with aligned strides.
+//   - Cons: writes at sub-row offsets `subRow * headDim` are non-32B-aligned
+//     when headDim*sizeof(fp32) is not a multiple of 32. This trips
+//     check_addr_aligned in the simulator but produces correct data via
+//     masked DataCopy. See TODO_unaligned_access_refactor.md.
 template <typename DX, typename DG, typename DY>
 __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
 {
@@ -346,331 +365,306 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
     LocalTensor<float> xFp32 = xFp32Buf.Get<float>();
     LocalTensor<float> workLocal = workLocalBuf.Get<float>();
 
-    __local_mem__ DX* xAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
-    __local_mem__ float* normedAddr = (__ubuf__ float*)normedFp32.GetPhyAddr();
-    __local_mem__ float* xFp32Addr = (__ubuf__ float*)xFp32.GetPhyAddr();
-    __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+    // Cache addresses + dimension values for the sub-row helpers
+    xAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
+    normedAddr = (__ubuf__ float*)normedFp32.GetPhyAddr();
+    xFp32Addr = (__ubuf__ float*)xFp32.GetPhyAddr();
+    workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+    hd = static_cast<uint32_t>(headDim);
+    hdAligned = static_cast<uint32_t>(headDimAligned);
+    xSubRowStride = (headDim == headDimAligned) ? hd : hdAligned;
 
-    // [REMOVED] Redundant sub-row tail zeroing.
-    // CopyInX's DataCopyPad already uses rightPadding with padValue=0 to fill each
-    // sub-row tail. This Duplicate loop was both redundant AND harmful: its dst offset
-    // (sr*headDimAligned + headDim) is never 32B-aligned for headDim=33, causing the
-    // simulator to flag unaligned RV_VST and the SIMD store to potentially corrupt
-    // valid data in the preceding 32B block.
+    // CopyInX's DataCopyPad already zero-pads the per-sub-row tail via
+    // rightPadding+padValue=0, so no per-sub-row Duplicate is needed here.
 
-    uint32_t hdAligned = static_cast<uint32_t>(headDimAligned);
-    uint32_t hd = static_cast<uint32_t>(headDim);
-    uint32_t halfDim = hdAligned / 2;
-    uint16_t repeatTimesHalf = static_cast<uint16_t>((halfDim + VL_FP32 - 1) / VL_FP32);
-
-    for (uint32_t subRow = 0; subRow < static_cast<uint32_t>(headNum); subRow++) {
-        uint64_t xSubRowStride = (headDim == headDimAligned) ? headDim : headDimAligned;
-        uint64_t xSubRowOffset = subRow * xSubRowStride;
-        uint64_t normedSubRowOffset = subRow * headDim;
-
-        if constexpr (!IsSameType<DX, float>::value) {
-            __local_mem__ DX* srcA1 = xAddr + xSubRowOffset;
-            __local_mem__ DX* srcA2 = xAddr + xSubRowOffset + halfDim;
-            __local_mem__ float* fp32A1 = xFp32Addr;
-            __local_mem__ float* fp32A2 = xFp32Addr + halfDim;
-
-            // VEC_SCOPE AB: Load x, cast to fp32, compute x^2, reduce, rstd
-            __VEC_SCOPE__
-            {
-                RegTensor<DX> xB16Reg1, xB16Reg2;
-                RegTensor<float> xFp32Reg1, xFp32Reg2;
-                RegTensor<float> sqReg1, sqReg2;
-                RegTensor<float> rstdReg, oneReg, sqrtReg, sumReg;
-                MaskReg maskReg;
-                MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-                // Step A: cast b16→fp32, save xFp32, compute x^2 (no avgFactor yet)
-                uint32_t sreg = halfDim;
-                for (uint16_t i = 0; i < repeatTimesHalf; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg1, srcA1 + i * VL_FP32);
-                    DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg2, srcA2 + i * VL_FP32);
-                    Cast<float, DX, castTraitB162B32>(xFp32Reg1, xB16Reg1, maskReg);
-                    Cast<float, DX, castTraitB162B32>(xFp32Reg2, xB16Reg2, maskReg);
-                    DataCopy(fp32A1 + i * VL_FP32, xFp32Reg1, maskReg);
-                    DataCopy(fp32A2 + i * VL_FP32, xFp32Reg2, maskReg);
-                    Mul(sqReg1, xFp32Reg1, xFp32Reg1, maskReg);
-                    Mul(sqReg2, xFp32Reg2, xFp32Reg2, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, sqReg2, maskReg);
-                }
-
-                // Step B: fold two halves
-                sreg = halfDim;
-                for (uint16_t i = 0; i < repeatTimesHalf; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    DataCopy(sqReg1, normedAddr + normedSubRowOffset + i * VL_FP32);
-                    DataCopy(sqReg2, normedAddr + normedSubRowOffset + halfDim + i * VL_FP32);
-                    Add(sqReg1, sqReg1, sqReg2, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
-                }
-
-                // Binary fold until fits in one VL
-                uint32_t foldLen = halfDim;
-                while (foldLen > VL_FP32) {
-                    uint32_t newLen = foldLen / 2;
-                    uint32_t foldSreg = newLen;
-                    uint16_t foldRepeats = static_cast<uint16_t>((newLen + VL_FP32 - 1) / VL_FP32);
-                    for (uint16_t i = 0; i < foldRepeats; i++) {
-                        maskReg = UpdateMask<float>(foldSreg);
-                        DataCopy(sqReg1, normedAddr + normedSubRowOffset + i * VL_FP32);
-                        DataCopy(sqReg2, normedAddr + normedSubRowOffset + newLen + i * VL_FP32);
-                        Add(sqReg1, sqReg1, sqReg2, maskReg);
-                        DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
-                    }
-                    foldLen = newLen;
-                }
-
-                // Final ReduceSum → multiply avgFactor → rstd
-                {
-                    uint32_t finalSreg = foldLen;
-                    maskReg = UpdateMask<float>(finalSreg);
-                    DataCopy(sqReg1, normedAddr + normedSubRowOffset);
-                    ReduceSum(sumReg, sqReg1, maskReg);
-                }
-
-                Muls(sumReg, sumReg, avgFactor, pregOne);
-                Adds(sumReg, sumReg, epsilon, pregOne);
-                Sqrt(sqrtReg, sumReg, pregOne);
-                Duplicate(oneReg, 1.0f, pregOne);
-                Div(rstdReg, oneReg, sqrtReg, pregOne);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, rstdReg, pregOne);
-            }
-
-            // VEC_SCOPE C1: normed = xFp32 * rstd * gamma → normedAddr (fp32)
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xFp32Reg1, xFp32Reg2;
-                RegTensor<float> gammaReg1, gammaReg2;
-                RegTensor<float> normReg1, normReg2;
-                RegTensor<float> rstdReg;
-                MaskReg maskReg;
-
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, workAddr);
-
-                __local_mem__ DG* gammaAddr1 = gammaAddr;
-                __local_mem__ DG* gammaAddr2 = gammaAddr + halfDim;
-
-                uint32_t sreg = halfDim;
-                for (uint16_t i = 0; i < repeatTimesHalf; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    DataCopy(xFp32Reg1, fp32A1 + i * VL_FP32);
-                    DataCopy(xFp32Reg2, fp32A2 + i * VL_FP32);
-                    if constexpr (IsSameType<DG, float>::value) {
-                        DataCopy(gammaReg1, (__local_mem__ float*)gammaAddr1 + i * VL_FP32);
-                        DataCopy(gammaReg2, (__local_mem__ float*)gammaAddr2 + i * VL_FP32);
-                    } else {
-                        RegTensor<DG> gB16Reg1, gB16Reg2;
-                        DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gB16Reg1, gammaAddr1 + i * VL_FP32);
-                        DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gB16Reg2, gammaAddr2 + i * VL_FP32);
-                        Cast<float, DG, castTraitB162B32>(gammaReg1, gB16Reg1, maskReg);
-                        Cast<float, DG, castTraitB162B32>(gammaReg2, gB16Reg2, maskReg);
-                    }
-                    Mul(normReg1, xFp32Reg1, rstdReg, maskReg);
-                    Mul(normReg2, xFp32Reg2, rstdReg, maskReg);
-                    Mul(normReg1, normReg1, gammaReg1, maskReg);
-                    Mul(normReg2, normReg2, gammaReg2, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, normReg1, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, normReg2, maskReg);
-                }
-            }
-
-            // VEC_SCOPE C2: Optional smooth_scale multiply (entirely outside VEC_SCOPE if not needed)
-            if (hasSmoothScale && smoothAddr != nullptr) {
-                __VEC_SCOPE__
-                {
-                    RegTensor<float> normReg1, normReg2;
-                    RegTensor<float> smoothReg1, smoothReg2;
-                    RegTensor<DX> sB16Reg1, sB16Reg2;
-                    MaskReg maskReg;
-
-                    uint32_t sreg = halfDim;
-                    for (uint16_t i = 0; i < repeatTimesHalf; i++) {
-                        maskReg = UpdateMask<float>(sreg);
-                        DataCopy(normReg1, normedAddr + normedSubRowOffset + i * VL_FP32);
-                        DataCopy(normReg2, normedAddr + normedSubRowOffset + halfDim + i * VL_FP32);
-                        uint64_t smoothOffset = subRow * headDim;
-                        DataCopy<DX, LoadDist::DIST_UNPACK_B16>(sB16Reg1, smoothAddr + smoothOffset + i * VL_FP32);
-                        DataCopy<DX, LoadDist::DIST_UNPACK_B16>(sB16Reg2, smoothAddr + smoothOffset + halfDim + i * VL_FP32);
-                        Cast<float, DX, castTraitB162B32>(smoothReg1, sB16Reg1, maskReg);
-                        Cast<float, DX, castTraitB162B32>(smoothReg2, sB16Reg2, maskReg);
-                        Mul(normReg1, normReg1, smoothReg1, maskReg);
-                        Mul(normReg2, normReg2, smoothReg2, maskReg);
-                        DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, normReg1, maskReg);
-                        DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, normReg2, maskReg);
-                    }
-                }
-            }
-
-            // VEC_SCOPE C3: Truncate fp32 → DX precision (Cast roundtrip for fp8 quant alignment)
-            __VEC_SCOPE__
-            {
-                RegTensor<float> normReg1, normReg2;
-                RegTensor<DX> dxTmp1, dxTmp2;
-                MaskReg maskReg;
-
-                uint32_t sreg = halfDim;
-                for (uint16_t i = 0; i < repeatTimesHalf; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    DataCopy(normReg1, normedAddr + normedSubRowOffset + i * VL_FP32);
-                    DataCopy(normReg2, normedAddr + normedSubRowOffset + halfDim + i * VL_FP32);
-                    Cast<DX, float, castTraitB322B16Sat>(dxTmp1, normReg1, maskReg);
-                    Cast<DX, float, castTraitB322B16Sat>(dxTmp2, normReg2, maskReg);
-                    Cast<float, DX, castTraitB162B32>(normReg1, dxTmp1, maskReg);
-                    Cast<float, DX, castTraitB162B32>(normReg2, dxTmp2, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, normReg1, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, normReg2, maskReg);
-                }
-            }
-
-        } else {
-            // DX == float path
-            __local_mem__ float* fp32A1 = xFp32Addr;
-            __local_mem__ float* fp32A2 = xFp32Addr + halfDim;
-
-            __local_mem__ float* srcA1F = (__local_mem__ float*)xAddr + xSubRowOffset;
-            __local_mem__ float* srcA2F = (__local_mem__ float*)xAddr + xSubRowOffset + halfDim;
-
-            // VEC_SCOPE AB: Load x, compute x^2, reduce, rstd
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xReg1, xReg2;
-                RegTensor<float> sqReg1, sqReg2;
-                RegTensor<float> rstdReg, oneReg, sqrtReg, sumReg;
-                MaskReg maskReg;
-                MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-                // Step A: save xFp32, compute x^2 (no avgFactor yet)
-                uint32_t sreg = halfDim;
-                for (uint16_t i = 0; i < repeatTimesHalf; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    DataCopy(xReg1, srcA1F + i * VL_FP32);
-                    DataCopy(xReg2, srcA2F + i * VL_FP32);
-                    DataCopy(fp32A1 + i * VL_FP32, xReg1, maskReg);
-                    DataCopy(fp32A2 + i * VL_FP32, xReg2, maskReg);
-                    Mul(sqReg1, xReg1, xReg1, maskReg);
-                    Mul(sqReg2, xReg2, xReg2, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, sqReg2, maskReg);
-                }
-
-                // Step B: fold two halves
-                sreg = halfDim;
-                for (uint16_t i = 0; i < repeatTimesHalf; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    DataCopy(sqReg1, normedAddr + normedSubRowOffset + i * VL_FP32);
-                    DataCopy(sqReg2, normedAddr + normedSubRowOffset + halfDim + i * VL_FP32);
-                    Add(sqReg1, sqReg1, sqReg2, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
-                }
-
-                // Binary fold until fits in one VL
-                uint32_t foldLen = halfDim;
-                while (foldLen > VL_FP32) {
-                    uint32_t newLen = foldLen / 2;
-                    uint32_t foldSreg = newLen;
-                    uint16_t foldRepeats = static_cast<uint16_t>((newLen + VL_FP32 - 1) / VL_FP32);
-                    for (uint16_t i = 0; i < foldRepeats; i++) {
-                        maskReg = UpdateMask<float>(foldSreg);
-                        DataCopy(sqReg1, normedAddr + normedSubRowOffset + i * VL_FP32);
-                        DataCopy(sqReg2, normedAddr + normedSubRowOffset + newLen + i * VL_FP32);
-                        Add(sqReg1, sqReg1, sqReg2, maskReg);
-                        DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, sqReg1, maskReg);
-                    }
-                    foldLen = newLen;
-                }
-
-                // Final ReduceSum → multiply avgFactor → rstd
-                {
-                    uint32_t finalSreg = foldLen;
-                    maskReg = UpdateMask<float>(finalSreg);
-                    DataCopy(sqReg1, normedAddr + normedSubRowOffset);
-                    ReduceSum(sumReg, sqReg1, maskReg);
-                }
-
-                Muls(sumReg, sumReg, avgFactor, pregOne);
-                Adds(sumReg, sumReg, epsilon, pregOne);
-                Sqrt(sqrtReg, sumReg, pregOne);
-                Duplicate(oneReg, 1.0f, pregOne);
-                Div(rstdReg, oneReg, sqrtReg, pregOne);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, rstdReg, pregOne);
-            }
-
-            // VEC_SCOPE C1: normed = xFp32 * rstd * gamma → normedAddr
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xReg1, xReg2;
-                RegTensor<float> gammaReg1, gammaReg2;
-                RegTensor<float> normReg1, normReg2;
-                RegTensor<float> rstdReg;
-                MaskReg maskReg;
-
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, workAddr);
-
-                __local_mem__ DG* gammaAddr1 = gammaAddr;
-                __local_mem__ DG* gammaAddr2 = gammaAddr + halfDim;
-
-                uint32_t sreg = halfDim;
-                for (uint16_t i = 0; i < repeatTimesHalf; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    DataCopy(xReg1, fp32A1 + i * VL_FP32);
-                    DataCopy(xReg2, fp32A2 + i * VL_FP32);
-                    if constexpr (IsSameType<DG, float>::value) {
-                        DataCopy(gammaReg1, (__local_mem__ float*)gammaAddr1 + i * VL_FP32);
-                        DataCopy(gammaReg2, (__local_mem__ float*)gammaAddr2 + i * VL_FP32);
-                    } else {
-                        RegTensor<DG> gB16Reg1, gB16Reg2;
-                        DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gB16Reg1, gammaAddr1 + i * VL_FP32);
-                        DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gB16Reg2, gammaAddr2 + i * VL_FP32);
-                        Cast<float, DG, castTraitB162B32>(gammaReg1, gB16Reg1, maskReg);
-                        Cast<float, DG, castTraitB162B32>(gammaReg2, gB16Reg2, maskReg);
-                    }
-                    Mul(normReg1, xReg1, rstdReg, maskReg);
-                    Mul(normReg2, xReg2, rstdReg, maskReg);
-                    Mul(normReg1, normReg1, gammaReg1, maskReg);
-                    Mul(normReg2, normReg2, gammaReg2, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, normReg1, maskReg);
-                    DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, normReg2, maskReg);
-                }
-            }
-
-            // VEC_SCOPE C2: Optional smooth_scale multiply
-            if (hasSmoothScale && smoothAddr != nullptr) {
-                __VEC_SCOPE__
-                {
-                    RegTensor<float> normReg1, normReg2;
-                    RegTensor<float> smoothReg1F, smoothReg2F;
-                    MaskReg maskReg;
-
-                    uint32_t sreg = halfDim;
-                    for (uint16_t i = 0; i < repeatTimesHalf; i++) {
-                        maskReg = UpdateMask<float>(sreg);
-                        DataCopy(normReg1, normedAddr + normedSubRowOffset + i * VL_FP32);
-                        DataCopy(normReg2, normedAddr + normedSubRowOffset + halfDim + i * VL_FP32);
-                        uint64_t smoothOffset = subRow * headDim;
-                        DataCopy(smoothReg1F, (__local_mem__ float*)smoothAddr + smoothOffset + i * VL_FP32);
-                        DataCopy(smoothReg2F, (__local_mem__ float*)smoothAddr + smoothOffset + halfDim + i * VL_FP32);
-                        Mul(normReg1, normReg1, smoothReg1F, maskReg);
-                        Mul(normReg2, normReg2, smoothReg2F, maskReg);
-                        DataCopy(normedAddr + normedSubRowOffset + i * VL_FP32, normReg1, maskReg);
-                        DataCopy(normedAddr + normedSubRowOffset + halfDim + i * VL_FP32, normReg2, maskReg);
-                    }
-                }
-            }
+    // Loop sub-rows: rstd → norm*gamma → smooth (optional) → cast roundtrip
+    uint16_t srLoops = static_cast<uint16_t>(headNum);
+    for (uint16_t sr = 0; sr < srLoops; sr++) {
+        ComputeRstdSubRow(sr);
+        ComputeNormedMulGamma(sr);
+        if (hasSmoothScale && smoothAddr != nullptr) {
+            ApplySmoothScaleSubRow(sr);
         }
+        CastRoundtripSubRow(sr);
     }
 
     inQueueX.FreeTensor(xLocal);
 
-    // Convert normed fp32 → DX and store to inQueueX (VECIN) for quant phase
+    // Compact normedFp32Buf → quantDxLocal (DX tight) + tail zero-pad
     LocalTensor<DX> quantDxLocal = inQueueX.AllocTensor<DX>();
+    PrepareQuantInput(quantDxLocal);
+    inQueueX.EnQue(quantDxLocal);
+}
+
+// ---------- Helper 1: per-sub-row sum(x²) → rstd ----------
+// Loads x sub-row, casts to fp32, saves to xFp32Buf for reuse, computes
+// sum of squares, then rstd = 1/sqrt(sum*avgFactor + eps), stores to workAddr[0].
+//
+// Three reduction variants based on headDim vs VL_FP32 (= 64 for arch35):
+//   A. hd <= VL          : single-shot Mul + ReduceSum
+//   B. VL < hd <= 2*VL   : two VLs, Add the squares, ReduceSum
+//   C. hd > 2*VL         : per-VL register-accumulator, single ReduceSum at end
+template <typename DX, typename DG, typename DY>
+__aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeRstdSubRow(uint32_t subRow)
+{
+    __local_mem__ DX* srcA = xAddr + subRow * xSubRowStride;
+
+    __VEC_SCOPE__
+    {
+        RegTensor<float> sumReg;
+        RegTensor<float> rstdReg, oneReg, sqrtReg;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+
+        if (hd <= VL_FP32) {
+            // Variant A: single-shot
+            RegTensor<DX> xB16Reg;
+            RegTensor<float> xFp32Reg, sqReg;
+            MaskReg maskReg;
+            uint32_t sreg = hd;
+            maskReg = UpdateMask<float>(sreg);
+
+            if constexpr (IsSameType<DX, float>::value) {
+                DataCopy(xFp32Reg, (__local_mem__ float*)srcA);
+            } else {
+                DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg, srcA);
+                Cast<float, DX, castTraitB162B32>(xFp32Reg, xB16Reg, maskReg);
+            }
+            DataCopy(xFp32Addr, xFp32Reg, maskReg);
+            Mul(sqReg, xFp32Reg, xFp32Reg, maskReg);
+            ReduceSum(sumReg, sqReg, maskReg);
+        } else if (hd <= 2 * VL_FP32) {
+            // Variant B: full VL + tail, add then reduce
+            RegTensor<DX> xB16RegA, xB16RegB;
+            RegTensor<float> xFp32RegA, xFp32RegB;
+            RegTensor<float> sqRegA, sqRegB, addReg;
+            uint32_t tailSreg = hd - VL_FP32;
+            MaskReg pregTail = UpdateMask<float>(tailSreg);
+
+            if constexpr (IsSameType<DX, float>::value) {
+                DataCopy(xFp32RegA, (__local_mem__ float*)srcA);
+                DataCopy(xFp32RegB, (__local_mem__ float*)srcA + VL_FP32);
+            } else {
+                DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16RegA, srcA);
+                DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16RegB, srcA + VL_FP32);
+                Cast<float, DX, castTraitB162B32>(xFp32RegA, xB16RegA, pregFull);
+                Cast<float, DX, castTraitB162B32>(xFp32RegB, xB16RegB, pregTail);
+            }
+            DataCopy(xFp32Addr, xFp32RegA, pregFull);
+            DataCopy(xFp32Addr + VL_FP32, xFp32RegB, pregTail);
+            Mul(sqRegA, xFp32RegA, xFp32RegA, pregFull);
+            Mul<float, MaskMergeMode::ZEROING>(sqRegB, xFp32RegB, xFp32RegB, pregTail);
+            Add(addReg, sqRegA, sqRegB, pregFull);
+            ReduceSum(sumReg, addReg, pregFull);
+        } else {
+            // Variant C: register accumulator across multiple VLs
+            RegTensor<DX> xB16Reg;
+            RegTensor<float> xFp32Reg, sqReg, accReg;
+            MaskReg maskReg;
+
+            Duplicate(accReg, 0.0f);
+
+            uint16_t fullLoops = static_cast<uint16_t>(hd / VL_FP32);
+            uint32_t tailLen = hd - static_cast<uint32_t>(fullLoops) * VL_FP32;
+
+            for (uint16_t i = 0; i < fullLoops; i++) {
+                uint32_t off = static_cast<uint32_t>(i) * VL_FP32;
+                if constexpr (IsSameType<DX, float>::value) {
+                    DataCopy(xFp32Reg, (__local_mem__ float*)srcA + off);
+                } else {
+                    DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg, srcA + off);
+                    Cast<float, DX, castTraitB162B32>(xFp32Reg, xB16Reg, pregFull);
+                }
+                DataCopy(xFp32Addr + off, xFp32Reg, pregFull);
+                Mul(sqReg, xFp32Reg, xFp32Reg, pregFull);
+                Add(accReg, accReg, sqReg, pregFull);
+            }
+            if (tailLen > 0) {
+                uint32_t tailSreg = tailLen;
+                maskReg = UpdateMask<float>(tailSreg);
+                uint32_t tailOff = static_cast<uint32_t>(fullLoops) * VL_FP32;
+                if constexpr (IsSameType<DX, float>::value) {
+                    DataCopy(xFp32Reg, (__local_mem__ float*)srcA + tailOff);
+                } else {
+                    DataCopy<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg, srcA + tailOff);
+                    Cast<float, DX, castTraitB162B32>(xFp32Reg, xB16Reg, maskReg);
+                }
+                DataCopy(xFp32Addr + tailOff, xFp32Reg, maskReg);
+                Mul<float, MaskMergeMode::ZEROING>(sqReg, xFp32Reg, xFp32Reg, maskReg);
+                Add(accReg, accReg, sqReg, pregFull);
+            }
+            ReduceSum(sumReg, accReg, pregFull);
+        }
+
+        // Common: sum_squares → rstd
+        Muls(sumReg, sumReg, avgFactor, pregOne);
+        Adds(sumReg, sumReg, epsilon, pregOne);
+        Sqrt(sqrtReg, sumReg, pregOne);
+        Duplicate(oneReg, 1.0f, pregOne);
+        Div(rstdReg, oneReg, sqrtReg, pregOne);
+        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, rstdReg, pregOne);
+    }
+}
+
+// ---------- Helper 2: normed = xFp32 * rstd * gamma ----------
+// Reads xFp32Addr (saved by ComputeRstdSubRow), broadcasts rstd from workAddr,
+// loads gamma, multiplies, writes to normedFp32Buf[subRow*hd .. +hd-1].
+template <typename DX, typename DG, typename DY>
+__aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNormedMulGamma(uint32_t subRow)
+{
+    uint64_t normedSubRowOffset = static_cast<uint64_t>(subRow) * hd;
+
+    __VEC_SCOPE__
+    {
+        RegTensor<float> xFp32Reg, gammaReg, normReg, rstdReg;
+        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+        MaskReg maskReg;
+
+        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, workAddr);
+
+        uint16_t fullLoops = static_cast<uint16_t>(hd / VL_FP32);
+        uint32_t tailLen = hd - static_cast<uint32_t>(fullLoops) * VL_FP32;
+
+        for (uint16_t i = 0; i < fullLoops; i++) {
+            uint32_t off = static_cast<uint32_t>(i) * VL_FP32;
+            DataCopy(xFp32Reg, xFp32Addr + off);
+            if constexpr (IsSameType<DG, float>::value) {
+                DataCopy(gammaReg, (__local_mem__ float*)gammaAddr + off);
+            } else {
+                RegTensor<DG> gB16Reg;
+                DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gB16Reg, gammaAddr + off);
+                Cast<float, DG, castTraitB162B32>(gammaReg, gB16Reg, pregFull);
+            }
+            Mul(normReg, xFp32Reg, rstdReg, pregFull);
+            Mul(normReg, normReg, gammaReg, pregFull);
+            DataCopy(normedAddr + normedSubRowOffset + off, normReg, pregFull);
+        }
+        if (tailLen > 0) {
+            uint32_t tailSreg = tailLen;
+            maskReg = UpdateMask<float>(tailSreg);
+            uint32_t off = static_cast<uint32_t>(fullLoops) * VL_FP32;
+            DataCopy(xFp32Reg, xFp32Addr + off);
+            if constexpr (IsSameType<DG, float>::value) {
+                DataCopy(gammaReg, (__local_mem__ float*)gammaAddr + off);
+            } else {
+                RegTensor<DG> gB16Reg;
+                DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gB16Reg, gammaAddr + off);
+                Cast<float, DG, castTraitB162B32>(gammaReg, gB16Reg, maskReg);
+            }
+            Mul(normReg, xFp32Reg, rstdReg, maskReg);
+            Mul(normReg, normReg, gammaReg, maskReg);
+            DataCopy(normedAddr + normedSubRowOffset + off, normReg, maskReg);
+        }
+    }
+}
+
+// ---------- Helper 3: normed *= smooth_scale (optional) ----------
+// Reads normedFp32Buf[subRow*hd..+hd], multiplies by smooth_scale[subRow*hd..+hd],
+// writes back. smoothAddr is tight-packed in UB (loaded by CopyInSmoothScale).
+template <typename DX, typename DG, typename DY>
+__aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ApplySmoothScaleSubRow(uint32_t subRow)
+{
+    uint64_t normedSubRowOffset = static_cast<uint64_t>(subRow) * hd;
+    uint64_t smoothOffset = static_cast<uint64_t>(subRow) * hd;
+
+    __VEC_SCOPE__
+    {
+        RegTensor<float> normReg, smoothReg;
+        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+        MaskReg maskReg;
+
+        uint16_t fullLoops = static_cast<uint16_t>(hd / VL_FP32);
+        uint32_t tailLen = hd - static_cast<uint32_t>(fullLoops) * VL_FP32;
+
+        for (uint16_t i = 0; i < fullLoops; i++) {
+            uint32_t off = static_cast<uint32_t>(i) * VL_FP32;
+            DataCopy(normReg, normedAddr + normedSubRowOffset + off);
+            if constexpr (IsSameType<DX, float>::value) {
+                DataCopy(smoothReg, (__local_mem__ float*)smoothAddr + smoothOffset + off);
+            } else {
+                RegTensor<DX> sB16Reg;
+                DataCopy<DX, LoadDist::DIST_UNPACK_B16>(sB16Reg, smoothAddr + smoothOffset + off);
+                Cast<float, DX, castTraitB162B32>(smoothReg, sB16Reg, pregFull);
+            }
+            Mul(normReg, normReg, smoothReg, pregFull);
+            DataCopy(normedAddr + normedSubRowOffset + off, normReg, pregFull);
+        }
+        if (tailLen > 0) {
+            uint32_t tailSreg = tailLen;
+            maskReg = UpdateMask<float>(tailSreg);
+            uint32_t off = static_cast<uint32_t>(fullLoops) * VL_FP32;
+            DataCopy(normReg, normedAddr + normedSubRowOffset + off);
+            if constexpr (IsSameType<DX, float>::value) {
+                DataCopy(smoothReg, (__local_mem__ float*)smoothAddr + smoothOffset + off);
+            } else {
+                RegTensor<DX> sB16Reg;
+                DataCopy<DX, LoadDist::DIST_UNPACK_B16>(sB16Reg, smoothAddr + smoothOffset + off);
+                Cast<float, DX, castTraitB162B32>(smoothReg, sB16Reg, maskReg);
+            }
+            Mul(normReg, normReg, smoothReg, maskReg);
+            DataCopy(normedAddr + normedSubRowOffset + off, normReg, maskReg);
+        }
+    }
+}
+
+// ---------- Helper 4: fp32 → DX → fp32 cast roundtrip ----------
+// For fp8 quant precision alignment: truncates the normed fp32 to DX precision
+// then casts back to fp32, so the subsequent quant cast sees pre-rounded values.
+// No-op for DX == float.
+template <typename DX, typename DG, typename DY>
+__aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::CastRoundtripSubRow(uint32_t subRow)
+{
+    if constexpr (IsSameType<DX, float>::value) {
+        return;
+    } else {
+        uint64_t normedSubRowOffset = static_cast<uint64_t>(subRow) * hd;
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> normReg;
+            RegTensor<DX> dxTmp;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg maskReg;
+
+            uint16_t fullLoops = static_cast<uint16_t>(hd / VL_FP32);
+            uint32_t tailLen = hd - static_cast<uint32_t>(fullLoops) * VL_FP32;
+
+            for (uint16_t i = 0; i < fullLoops; i++) {
+                uint32_t off = static_cast<uint32_t>(i) * VL_FP32;
+                DataCopy(normReg, normedAddr + normedSubRowOffset + off);
+                Cast<DX, float, castTraitB322B16Sat>(dxTmp, normReg, pregFull);
+                Cast<float, DX, castTraitB162B32>(normReg, dxTmp, pregFull);
+                DataCopy(normedAddr + normedSubRowOffset + off, normReg, pregFull);
+            }
+            if (tailLen > 0) {
+                uint32_t tailSreg = tailLen;
+                maskReg = UpdateMask<float>(tailSreg);
+                uint32_t off = static_cast<uint32_t>(fullLoops) * VL_FP32;
+                DataCopy(normReg, normedAddr + normedSubRowOffset + off);
+                Cast<DX, float, castTraitB322B16Sat>(dxTmp, normReg, maskReg);
+                Cast<float, DX, castTraitB162B32>(normReg, dxTmp, maskReg);
+                DataCopy(normedAddr + normedSubRowOffset + off, normReg, maskReg);
+            }
+        }
+    }
+}
+
+// ---------- Helper 5: prepare quantDxLocal for MxQuantize ----------
+// Converts normedFp32Buf (tight-packed fp32) → quantDxLocal (tight-packed DX)
+// over [0..quantRowFp32Aligned), then zeros the tail [quantRowLen..quantRowFp32Aligned).
+//
+// Type C fix: bf16/fp16 tail-pad uses scalar uint16_t writes via ReinterpretCast
+// (avoids the float→bf16 cast that the kernel backend rejects), guarded by
+// PipeBarrier<PIPE_ALL> on both sides for V↔S synchronization.
+template <typename DX, typename DG, typename DY>
+__aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::PrepareQuantInput(LocalTensor<DX>& quantDxLocal)
+{
     __local_mem__ DX* quantDxAddr = (__ubuf__ DX*)quantDxLocal.GetPhyAddr();
+
     if constexpr (!IsSameType<DX, float>::value) {
+        // Vector compact: fp32 tight → DX tight. The halfQrl split is safe
+        // because quantRowFp32Aligned is always a multiple of MX_BLOCK_SIZE = 32,
+        // so both halves start on 32B-aligned offsets.
         uint32_t halfQrl = static_cast<uint32_t>(quantRowFp32Aligned / 2);
         uint16_t convRepeats = static_cast<uint16_t>((halfQrl + VL_FP32 - 1) / VL_FP32);
         __VEC_SCOPE__
@@ -681,17 +675,18 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
             uint32_t csreg = halfQrl;
             for (uint16_t ci = 0; ci < convRepeats; ci++) {
                 cm = UpdateMask<float>(csreg);
-                DataCopy(fReg1, normedAddr + ci * VL_FP32);
-                DataCopy(fReg2, normedAddr + halfQrl + ci * VL_FP32);
+                uint32_t off = static_cast<uint32_t>(ci) * VL_FP32;
+                DataCopy(fReg1, normedAddr + off);
+                DataCopy(fReg2, normedAddr + halfQrl + off);
                 Cast<DX, float, castTraitB322B16Sat>(dxR1, fReg1, cm);
                 Cast<DX, float, castTraitB322B16Sat>(dxR2, fReg2, cm);
-                DataCopy<DX, StoreDist::DIST_PACK_B32>(quantDxAddr + ci * VL_FP32, dxR1, cm);
-                DataCopy<DX, StoreDist::DIST_PACK_B32>(quantDxAddr + halfQrl + ci * VL_FP32, dxR2, cm);
+                DataCopy<DX, StoreDist::DIST_PACK_B32>(quantDxAddr + off, dxR1, cm);
+                DataCopy<DX, StoreDist::DIST_PACK_B32>(quantDxAddr + halfQrl + off, dxR2, cm);
             }
         }
     }
 
-    // Pad DX tail if quantRowLen not multiple of MX_BLOCK_SIZE
+    // Tail pad: zero [quantRowLen..quantRowFp32Aligned)
     if (quantRowLen % MX_BLOCK_SIZE != 0) {
         uint32_t padStart = static_cast<uint32_t>(quantRowLen);
         uint32_t padEnd = static_cast<uint32_t>(quantRowFp32Aligned);
@@ -700,15 +695,17 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm()
             if constexpr (IsSameType<DX, float>::value) {
                 LocalTensor<float> normedFp32L = normedFp32Buf.Get<float>();
                 Duplicate(normedFp32L[padStart], 0.0f, padCount);
+                PipeBarrier<PIPE_V>();
             } else {
-                Duplicate(quantDxLocal[padStart], static_cast<DX>(0), padCount);
+                PipeBarrier<PIPE_ALL>();
+                auto u16Tensor = quantDxLocal.template ReinterpretCast<uint16_t>();
+                for (uint32_t j = padStart; j < padEnd; j++) {
+                    u16Tensor.SetValue(j, static_cast<uint16_t>(0));
+                }
+                PipeBarrier<PIPE_ALL>();
             }
-            PipeBarrier<PIPE_V>();
         }
     }
-
-    // EnQue the DX data for quant phase to consume
-    inQueueX.EnQue(quantDxLocal);
 }
 
 // ======================== ComputeMaxExpOCP ========================
@@ -1121,8 +1118,6 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::MxQuantize()
 
     inQueueX.FreeTensor(inLocal);
     outQueueY.EnQue(outLocal);
-
-    // [DEBUG2] Skip Cast - just enqueue the raw uint16 buffer and let CopyOut dump it.
     outQueueScale.EnQue(mxScaleLocal);
 }
 
