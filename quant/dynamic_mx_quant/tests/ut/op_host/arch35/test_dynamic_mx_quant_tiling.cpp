@@ -182,7 +182,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e1m2_not_
     int64_t axis = 2;
     int64_t blockSize = 32;
     string expectTilingData =
-        "64 64 820 769 0 52429 20 16 4 41 32 0 2 32 0 0 524288 32 33554432 2121 0 0";
+        "64 64 820 769 0 52429 20 16 4 41 32 0 2 32 0 0 524288 32 33554432 121 0 0";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
 }
@@ -206,7 +206,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e2m1_tail_
     int64_t axis = -1;
     int64_t blockSize = 64;
     string expectTilingData =
-        "64 41 2 2 0 82 328 312 4 40 64 0 2 64 0 1 13440 1 26880 1000 0 0";
+        "64 41 2 2 0 82 328 312 4 40 64 0 2 64 0 1 13440 1 26880 100 0 0";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
 }
@@ -218,7 +218,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e2m1_not_t
     int64_t axis = -2;
     int64_t blockSize = 64;
     string expectTilingData =
-        "64 60 7 7 0 420 2 2 4 40 64 0 1 64 0 0 840 128 215040 1011 0 0";
+        "64 60 7 7 0 420 2 2 4 40 64 0 1 64 0 0 840 128 215040 111 0 0";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
 }
@@ -242,7 +242,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e1m2_tail_
     int64_t axis = 3;
     int64_t blockSize = 64;
     string expectTilingData =
-        "64 64 3197 3190 0 204601 328 64 4 41 64 0 2 64 0 1 33554432 1 67108864 1100 0 0";
+        "64 64 3197 3190 0 204601 328 64 4 41 64 0 2 64 0 1 33554432 1 67108864 100 0 0";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
 }
@@ -254,7 +254,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_no
     int64_t axis = -1;
     int64_t blockSize = 64;
     string expectTilingData =
-        "64 41 2 2 0 82 328 312 4 36 64 0 2 64 0 1 13440 1 26880 2200 0 0";
+        "64 41 2 2 0 82 328 312 4 36 64 0 2 64 0 1 13440 1 26880 100 0 0";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
 }
@@ -278,7 +278,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_no
     int64_t axis = 2;
     int64_t blockSize = 32;
     string expectTilingData =
-        "64 64 820 769 0 52429 20 16 4 36 32 0 2 32 0 0 524288 32 33554432 2221 0 0";
+        "64 64 820 769 0 52429 20 16 4 36 32 0 2 32 0 0 524288 32 33554432 121 0 0";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
 }
@@ -290,7 +290,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_ta
     int64_t axis = -1;
     int64_t blockSize = 32;
     string expectTilingData =
-        "20 253952 4 32 64 64 64 1 13440 128 1 128 210 210 1280 0 0";
+        "10 253952 4 32 64 64 64 1 13440 128 1 128 210 210 1280 0 0";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
 }
@@ -302,7 +302,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_not_
     int64_t axis = -1;
     int64_t blockSize = 64;
     string expectTilingData =
-        "64 44 2 2 0 88 328 264 4 35 64 0 2 64 0 1 14400 1 28800 2300 0 0";
+        "64 44 2 2 0 88 328 264 4 35 64 0 2 64 0 1 14400 1 28800 100 0 0";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
 }
@@ -326,7 +326,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_not_
     int64_t axis = 2;
     int64_t blockSize = 32;
     string expectTilingData =
-        "64 38 2 1 0 75 8 8 4 35 32 0 2 32 0 0 300 32 19200 2321 0 0";
+        "64 38 2 1 0 75 8 8 4 35 32 0 2 32 0 0 300 32 19200 121 0 0";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
 }
@@ -338,7 +338,7 @@ TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_tail
     int64_t axis = -1;
     int64_t blockSize = 32;
     string expectTilingData =
-        "20 253952 4 32 64 64 64 1 14400 128 1 128 225 225 1280 0 0";
+        "10 253952 4 32 64 64 64 1 14400 128 1 128 225 225 1280 0 0";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
 }
