@@ -173,10 +173,11 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<T> vregX;
-        AscendC::Reg::RegTensor<T> vregAbsT;  
-        AscendC::Reg::RegTensor<float> vregFloatAbsT;     // 原始类型Abs结果
-        AscendC::Reg::RegTensor<T> vregTileMax;    // 累积tile amax
-        AscendC::Reg::RegTensor<float> vregFloatMax;     // ReduceMax中间结果
+        AscendC::Reg::RegTensor<T> vregAbsT;
+        AscendC::Reg::RegTensor<T> vregTileMax;       // 累积的局部amax（原始类型）
+        AscendC::Reg::RegTensor<T> vregIterMax;       // 当前迭代的amax（临时）
+        AscendC::Reg::RegTensor<float> vregFloatAbsT; // bf16时fp32上的Abs结果
+        AscendC::Reg::RegTensor<float> vregIterMaxFp32; // bf16时当前迭代的amax（fp32临时）
         AscendC::Reg::RegTensor<float> vregFloatX;
         AscendC::Reg::RegTensor<float> vregS;
         AscendC::Reg::RegTensor<float> vregFloatY;
@@ -196,16 +197,22 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
                 // fp32: 直接加载
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
                     vregFloatX, xLocalAddr + i * VL);
-                // Abs在fp32上
+                // Abs在fp32上，存入临时寄存器
                 AscendC::Reg::Abs<float>(vregAbsT, vregFloatX, mask);
-                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregTileMax, vregAbsT, mask);
+                // 当前迭代内Reduce求max，存入vregIterMax
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregIterMax, vregAbsT, mask);
+                // 与累积的vregTileMax比较取最大值
+                AscendC::Reg::Max<T>(vregTileMax, vregTileMax, vregIterMax, mask);
             } else if constexpr (IsSameType<T, half>::value) {
                 // fp16: 加载到half寄存器
                 AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vregX, xLocalAddr + i * VL);
-                // Abs在原始half类型上
+                // Abs在原始half类型上，存入临时寄存器
                 AscendC::Reg::Abs<half>(vregAbsT, vregX, mask);
-                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregTileMax, vregAbsT, mask);
+                // 当前迭代内Reduce求max，存入vregIterMax
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregIterMax, vregAbsT, mask);
+                // 与累积的vregTileMax比较取最大值
+                AscendC::Reg::Max<T>(vregTileMax, vregTileMax, vregIterMax, mask);
                 // Cast half→fp32 (量化路径)
                 AscendC::Reg::Cast<float, half, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
                     vregFloatX, vregX, mask);
@@ -216,13 +223,17 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
                 // Cast bf16→fp32 (量化路径)
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, mask);
-                // Abs在原始fp32类型上
+                // Abs在fp32上（bf16不支持直接比较）
                 AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
-                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregFloatMax, vregFloatAbsT, mask);
+                // 当前迭代内Reduce求max（在fp32上）
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregIterMaxFp32, vregFloatAbsT, mask);
+                // Cast fp32→bf16 存入vregIterMax
                 AscendC::Reg::Cast<T, float, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_BF16>(
-                    vregTileMax, vregFloatMax, mask);
+                    vregIterMax, vregIterMaxFp32, mask);
+                // 与累积的vregTileMax比较取最大值
+                AscendC::Reg::Max<T>(vregTileMax, vregTileMax, vregIterMax, mask);
             }
-            // compute     
+            // compute
             AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
 
             if constexpr (IsSameType<U, hifloat8_t>::value) {
