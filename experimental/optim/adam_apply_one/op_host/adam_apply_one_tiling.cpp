@@ -185,15 +185,17 @@ static ge::graphStatus GetUbDataNumber(gert::TilingContext* context, ge::DataTyp
     }
 }
 
-static AdamApplyOneTilingCalcResult CalcTilingData(
-    const AdamApplyOneTilingCalcParams& params, uint32_t ubDataNumber)
+static AdamApplyOneTilingCalcResult CalcTilingData(const AdamApplyOneTilingCalcParams& params, uint32_t ubDataNumber)
 {
-    AdamApplyOneTilingCalcResult result {};
+    AdamApplyOneTilingCalcResult result{};
     uint64_t inputBytes = static_cast<uint64_t>(params.typeLength);
     uint64_t inputLengthBytes = static_cast<uint64_t>(params.totalIdx) * inputBytes;
     uint64_t tmp = params.ubSize / params.blockSize;
     uint32_t tileBlockNum = 1U;
     if (tmp > 0) {
+        if (ubDataNumber == 0) {
+            ubDataNumber = 1;
+        }
         uint64_t tb = tmp / ubDataNumber;
         tileBlockNum = (tb == 0) ? 1U : static_cast<uint32_t>(tb);
     }
@@ -277,7 +279,7 @@ static ge::graphStatus AdamApplyOneTilingFunc(gert::TilingContext* context)
         GetUbDataNumber(context, dataType, ubDataNumber) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetUbDataNumber error"), return ge::GRAPH_FAILED);
 
-    AdamApplyOneTilingCalcParams params {blockSize, ubSize, coreNum, totalIdx, typeLength};
+    AdamApplyOneTilingCalcParams params{blockSize, ubSize, coreNum, totalIdx, typeLength};
     AdamApplyOneTilingCalcResult result = CalcTilingData(params, ubDataNumber);
     SetTilingData(tiling, result);
     OP_LOGI(
