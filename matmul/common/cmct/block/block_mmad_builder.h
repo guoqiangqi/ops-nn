@@ -53,6 +53,7 @@ class BlockMmadBuilder<
     AType_, LayoutA_, BType_, LayoutB_, CType_, LayoutC_, BiasType_, LayoutBias_, L1TileShape_, L0TileShape_,
     BlockScheduler_, BlockMatmulPolicy_, TileCopyParam_,
     AscendC::Std::enable_if_t<
+        AscendC::Std::is_base_of_v<BatchMatmulBasicAswtDemo<>, BlockMatmulPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulMultiBlockWithLayout<>, BlockMatmulPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulNaivePipelineWithLayout<>, BlockMatmulPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulMultiBlockWithOutQue<>, BlockMatmulPolicy_> ||
