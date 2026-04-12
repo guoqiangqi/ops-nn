@@ -226,25 +226,7 @@ __aicore__ inline void AdamApplyOne<T>::Compute(int32_t progress)
         AscendC::LocalTensor<float> tLocal1 = tmp1.Get<float>();
         AscendC::LocalTensor<float> tLocal2 = tmp2.Get<float>();
         AscendC::LocalTensor<float> tLocal3 = tmp3.Get<float>();
-        /*
-        1. **计算output0**：
-           - tmp0 = input0 × input0（平方）
-           - tmp1 = tmp0 × mul3_x
-           - tmp2 = input1 × mul2_x
-           - output0 = tmp1 + tmp2
-        2. **计算output1**：
-           - tmp3 = input2 × mul0_x
-           - tmp4 = input0 × mul1_x
-           - output1 = tmp3 + tmp4
-        3. **计算output2**：
-           - tmp5 = √output0（开方）
-           - tmp6 = tmp5 + add2_y
-           - tmp7 = output1 ÷ tmp6（除法）
-           - tmp8 = tmp7 × input4
-           - output2 = input3 - tmp8
-           */
 
-        // out1
         AscendC::Cast(tLocal0, input2Local, AscendC::RoundMode::CAST_NONE, len);
         AscendC::Cast(tLocal1, mul0_xLocal, AscendC::RoundMode::CAST_NONE, len);
         AscendC::Mul(tLocal1, tLocal0, tLocal1, len);
@@ -254,7 +236,6 @@ __aicore__ inline void AdamApplyOne<T>::Compute(int32_t progress)
         AscendC::Add(tLocal3, tLocal1, tLocal3, len);
         AscendC::Cast(output1Local, tLocal3, AscendC::RoundMode::CAST_RINT, len);
 
-        // out0
         AscendC::Mul(tLocal0, tLocal2, tLocal2, len); //
         AscendC::Cast(tLocal1, mul3_xLocal, AscendC::RoundMode::CAST_NONE, len);
         AscendC::Mul(tLocal1, tLocal0, tLocal1, len);
@@ -264,7 +245,6 @@ __aicore__ inline void AdamApplyOne<T>::Compute(int32_t progress)
         AscendC::Add(tLocal0, tLocal0, tLocal1, len);
         AscendC::Cast(output0Local, tLocal0, AscendC::RoundMode::CAST_RINT, len);
 
-        // out2
         AscendC::Sqrt(tLocal0, tLocal0, len); // tmp5
         AscendC::Cast(tLocal1, add2_yLocal, AscendC::RoundMode::CAST_NONE, len);
         AscendC::Add(tLocal1, tLocal0, tLocal1, len); // tmp6
@@ -275,23 +255,6 @@ __aicore__ inline void AdamApplyOne<T>::Compute(int32_t progress)
         AscendC::Sub(tLocal2, tLocal1, tLocal2, len);
         AscendC::Cast(output2Local, tLocal2, AscendC::RoundMode::CAST_RINT, len);
     } else {
-        /*
-        1. **计算output0**：
-           - tmp0 = input0 × input0（平方）
-           - tmp1 = tmp0 × mul3_x
-           - tmp2 = input1 × mul2_x
-           - output0 = tmp1 + tmp2
-        2. **计算output1**：
-           - tmp3 = input2 × mul0_x
-           - tmp4 = input0 × mul1_x
-           - output1 = tmp3 + tmp4
-        3. **计算output2**：
-           - tmp5 = √output0（开方）
-           - tmp6 = tmp5 + add2_y
-           - tmp7 = output1 ÷ tmp6（除法）
-           - tmp8 = tmp7 × input4
-           - output2 = input3 - tmp8
-           */
         AscendC::Mul(output0Local, input0Local, input0Local, len);
         AscendC::Mul(output0Local, mul3_xLocal, output0Local, len);
         AscendC::Mul(input1Local, input1Local, mul2_xLocal, len); // tmp2
