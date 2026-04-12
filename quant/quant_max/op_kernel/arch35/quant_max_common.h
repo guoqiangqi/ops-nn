@@ -71,6 +71,10 @@ protected:
             AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     }();
 
+    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_BF16 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+
 };
 
 template <typename T, typename U, uint64_t RoundMode>

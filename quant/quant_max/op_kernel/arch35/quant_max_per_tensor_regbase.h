@@ -32,9 +32,8 @@ private:
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
     __aicore__ inline void Compute(int64_t dataCount, LocalTensor<float>& sLocal);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
-//     __aicore__ inline void CopyOut(uint64_t gmOffset, uint32_t count);
-//     __aicore__ inline void WriteAmaxToWorkspace();
-//     __aicore__ inline void MergeAmax();
+    __aicore__ inline void WriteAmaxToWorkspace();
+    __aicore__ inline void MergeAmax();
 
 private:
     constexpr static int32_t bufferNum_ = 2;
@@ -42,15 +41,19 @@ private:
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueScale_;
     TQue<QuePosition::VECOUT, bufferNum_> outQueueY_;
+    TBuf<TPosition::VECCALC> amaxBuf_;        // 标量buffer (amax存储)
     GlobalTensor<T> xGm_;
     GlobalTensor<float> scaleGm_;
     GlobalTensor<U> yGm_;
     GlobalTensor<T> amaxGm_;
+    GlobalTensor<T> gmWorkspace_;             // workspace (各核局部amax，类型与x一致)
+    GlobalTensor<uint32_t> gmCounter_;        // AtomicCas票据计数器
 
     const QuantMaxTilingData* tilingData_;
     int32_t blockIdx_ = 0;
     int64_t gmXOffset_ = 0;
     int64_t blockLen_ = 1;
+    T localAmax_ = static_cast<T>(0);         // 局部amax标量，类型与输入一致
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -64,6 +67,10 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Init(
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
     amaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(amax));
 
+    // workspace布局: coreNum个T(各核局部amax) + 1个uint32_t(票据计数器)
+    gmWorkspace_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(workspace));
+    gmCounter_.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(workspace + tilingData_->numCore * sizeof(T)));
+
     if (blockIdx_ == tilingData_->numCore - 1) {
         blockLen_ = tilingData_->blockTailFactor;
     } else {
@@ -74,7 +81,9 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Init(
     pipe_.InitBuffer(inQueueX_, bufferNum_, tilingData_->baseLen * sizeof(T));
     pipe_.InitBuffer(inQueueScale_, bufferNum_, this->BLOCK_SIZE);
     pipe_.InitBuffer(outQueueY_, bufferNum_, tilingData_->baseLen * sizeof(U));
-    pipe_.InitBuffer(inQueueScale_, bufferNum_, this->BLOCK_SIZE);
+    pipe_.InitBuffer(amaxBuf_, this->BLOCK_SIZE);  // 标量存储，32字节对齐
+
+    localAmax_ = static_cast<T>(0);  // 初始化局部amax
 }
 
 
@@ -100,10 +109,13 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Process()
     }
 
     inQueueScale_.FreeTensor(sLocal);
-//     // 等待最后一次 CopyOut 完成
-//     PipeBarrier<PIPE_ALL>();
-//     WriteAmaxToWorkspace();
-//     MergeAmax();
+
+    // Phase3: 写局部amax到workspace
+    PipeBarrier<PIPE_ALL>();
+    WriteAmaxToWorkspace();
+
+    // Phase4: 跨核合并 (AtomicCas票据机制)
+    MergeAmax();
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -143,7 +155,7 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::CopyInX(
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
     int64_t dataCount, LocalTensor<float>& sLocal)
-{  
+{
     LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
 
@@ -153,64 +165,92 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
 
     uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
     uint16_t vfLoopNum = (dataCount + VL - 1) / VL;
+
+    // 用于存储tile内累加的amax（原始类型）
+    LocalTensor<T> tileMaxLocal = amaxBuf_.Get<T>();
+    tileMaxLocal.SetValue(0, localAmax_);
+
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<T> vregX;
+        AscendC::Reg::RegTensor<T> vregAbsT;  
+        AscendC::Reg::RegTensor<float> vregFloatAbsT;     // 原始类型Abs结果
+        AscendC::Reg::RegTensor<T> vregTileMax;    // 累积tile amax
+        AscendC::Reg::RegTensor<float> vregFloatMax;     // ReduceMax中间结果
         AscendC::Reg::RegTensor<float> vregFloatX;
         AscendC::Reg::RegTensor<float> vregS;
         AscendC::Reg::RegTensor<float> vregFloatY;
         AscendC::Reg::RegTensor<U> vregY;
 
         AscendC::Reg::MaskReg mask;
-
         mask = AscendC::Reg::CreateMask<float>();
+        // 初始化vregTileMax为当前核已累积的localAmax_
+        AscendC::Reg::Duplicate<T>(vregTileMax, localAmax_, mask);
+
         uint32_t count = dataCount;
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             mask = AscendC::Reg::UpdateMask<float>(count);
-            // ld and cast for x
+
+            // ============ 数据加载 + amax路径 + Cast(量化路径) ============
             if constexpr (IsSameType<T, float>::value) {
-                // fp32
+                // fp32: 直接加载
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
                     vregFloatX, xLocalAddr + i * VL);
+                // Abs在fp32上
+                AscendC::Reg::Abs<float>(vregAbsT, vregFloatX, mask);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregTileMax, vregAbsT, mask);
             } else if constexpr (IsSameType<T, half>::value) {
-                // fp16
+                // fp16: 加载到half寄存器
                 AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vregX, xLocalAddr + i * VL);
+                // Abs在原始half类型上
+                AscendC::Reg::Abs<half>(vregAbsT, vregX, mask);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregTileMax, vregAbsT, mask);
+                // Cast half→fp32 (量化路径)
                 AscendC::Reg::Cast<float, half, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
                     vregFloatX, vregX, mask);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-                // bf16
+                // bf16: 加载到bf16寄存器
                 AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vregX, xLocalAddr + i * VL);
+                // Cast bf16→fp32 (量化路径)
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, mask);
+                // Abs在原始fp32类型上
+                AscendC::Reg::Abs<float>(vregFloatAbsT vregFloatX, mask);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregFloatMax, vregFloatAbsT, mask);
+                AscendC::Reg::Cast<T, float, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_BF16>(
+                    vregTileMax, vregFloatMax, mask);
             }
-
             // compute     
             AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
 
-            // cast and sd for y
             if constexpr (IsSameType<U, hifloat8_t>::value) {
-                // hifp8
                 AscendC::Reg::Cast<U, float, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                     vregY, vregFloatY, mask);
                 AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                     outLocalAddr + i * VL, vregY, mask);
             } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
-                // fp8_e5m2
                 AscendC::Reg::Cast<U, float, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
                     vregY, vregFloatY, mask);
                 AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                     outLocalAddr + i * VL, vregY, mask);
             } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
-                // fp8_e4m3
                 AscendC::Reg::Cast<U, float, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
                     vregY, vregFloatY, mask);
                 AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                     outLocalAddr + i * VL, vregY, mask);
             }
         }
+
+        // 将累积的tile max存回UB
+        AscendC::Reg::DataCopy<T, AscendC::Reg::StoreDist::DIST_NORM>(
+            (__local_mem__ T*)tileMaxLocal.GetPhyAddr(), vregTileMax, mask);
     }
+
+    // 更新当前核的局部amax
+    localAmax_ = tileMaxLocal.GetValue(0);
+
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);
 }
@@ -226,63 +266,63 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::CopyOutY(int64
     outQueueY_.FreeTensor(outLocal);
 }
 
-// // ================================================================
-// // WriteAmaxToWorkspace: 局部 amax → workspace[blockIdx]
-// // ================================================================
-// template <typename T_IN, int DST_TYPE>
-// __aicore__ inline void QuantMax<T_IN, DST_TYPE>::WriteAmaxToWorkspace()
-// {
-//     scalarBuf_.SetValue(0, localAmax_);
-//     PipeBarrier<PIPE_ALL>();
-//     DataCopyParams cp{1, static_cast<uint16_t>(sizeof(float)), 0, 0};
-//     DataCopyPad(gmWorkspace_[GetBlockIdx()], scalarBuf_, cp);
-//     PipeBarrier<PIPE_MTE3>();
-// }
+// ================================================================
+// WriteAmaxToWorkspace: 局部amax(T) → workspace[blockIdx](T)
+// ================================================================
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::WriteAmaxToWorkspace()
+{
+    LocalTensor<T> amaxLocal = amaxBuf_.Get<T>();
+    amaxLocal.SetValue(0, localAmax_);
+    PipeBarrier<PIPE_ALL>();
 
-// // ================================================================
-// // MergeAmax: AtomicCas 票据 → 最后一个核 reduce → 写全局 amax
-// // ================================================================
-// template <typename T_IN, int DST_TYPE>
-// __aicore__ inline void QuantMax<T_IN, DST_TYPE>::MergeAmax()
-// {
-//     __gm__ uint32_t* counterAddr = (__gm__ uint32_t*)gmCounter_.GetPhyAddr();
-//     uint32_t expected = 0;
-//     uint32_t ticket;
-//     while (true) {
-//         ticket = AtomicCas(counterAddr, expected, expected + 1);
-//         if (ticket == expected) break;
-//         expected = ticket;
-//     }
+    DataCopyParams cp{1, static_cast<uint16_t>(sizeof(T)), 0, 0};
+    DataCopyPad(gmWorkspace_[blockIdx_], amaxLocal, cp);
+    PipeBarrier<PIPE_MTE3>();
+}
 
-//     if (ticket != coreNum_ - 1) return;
+// ================================================================
+// MergeAmax: AtomicCas票据 → 最后一个核遍历workspace(T)
+//         → 全局amax(T) → GM(amax)
+// ================================================================
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
+{
+    __gm__ uint32_t* counterAddr = (__gm__ uint32_t*)gmCounter_.GetPhyAddr();
+    uint32_t expected = 0;
+    uint32_t ticket;
 
-//     // 最后一个核: reduce 所有局部 amax
-//     float globalAmax = 0.0f;
-//     DataCopyParams readCp{1, static_cast<uint16_t>(sizeof(float)), 0, 0};
-//     DataCopyPadParams readPad{false, 0, 0, 0};
-//     for (uint32_t i = 0; i < coreNum_; i++) {
-//         DataCopyPad(scalarBuf_, gmWorkspace_[i], readCp, readPad);
-//         PipeBarrier<PIPE_MTE2>();
-//         float val = scalarBuf_.GetValue(0);
-//         globalAmax = (val > globalAmax) ? val : globalAmax;
-//     }
+    // AtomicCas票据计数器
+    while (true) {
+        ticket = AtomicCas(counterAddr, expected, expected + 1);
+        if (ticket == expected) break;
+        expected = ticket;
+    }
 
-//     if constexpr (std::is_same_v<T_IN, float>) {
-//         scalarBuf_.SetValue(0, globalAmax);
-//         PipeBarrier<PIPE_ALL>();
-//         DataCopyParams wCp{1, static_cast<uint16_t>(sizeof(float)), 0, 0};
-//         DataCopyPad(gmAmax_.template ReinterpretCast<float>()[0], scalarBuf_, wCp);
-//     } else {
-//         scalarBuf_.SetValue(0, globalAmax);
-//         PipeBarrier<PIPE_ALL>();
-//         LocalTensor<T_IN> castDst = reduceTmpBuf_.template ReinterpretCast<T_IN>();
-//         Cast(castDst, scalarBuf_, RoundMode::CAST_ROUND, 1);
-//         PipeBarrier<PIPE_V>();
-//         DataCopyParams wCp{1, static_cast<uint16_t>(sizeof(T_IN)), 0, 0};
-//         DataCopyPad(gmAmax_[0], castDst, wCp);
-//     }
-//     PipeBarrier<PIPE_MTE3>();
-// }
+    // 不是最后一个完成的核，直接退出
+    if (ticket != tilingData_->numCore - 1) return;
+
+    // 最后一个核: 遍历workspace求全局amax (在T类型上)
+    T globalAmax = static_cast<T>(0);
+    LocalTensor<T> amaxLocal = amaxBuf_.Get<T>();
+
+    DataCopyParams readCp{1, static_cast<uint16_t>(sizeof(T)), 0, 0};
+    DataCopyPadParams readPad{false, 0, 0, 0};
+
+    for (uint32_t i = 0; i < tilingData_->numCore; i++) {
+        DataCopyPad(amaxLocal, gmWorkspace_[i], readCp, readPad);
+        PipeBarrier<PIPE_MTE2>();
+        T val = amaxLocal.GetValue(0);
+        globalAmax = (val > globalAmax) ? val : globalAmax;
+    }
+
+    // 写全局amax到GM
+    amaxLocal.SetValue(0, globalAmax);
+    PipeBarrier<PIPE_ALL>();
+    DataCopyParams wCp{1, static_cast<uint16_t>(sizeof(T)), 0, 0};
+    DataCopyPad(amaxGm_[0], amaxLocal, wCp);
+    PipeBarrier<PIPE_MTE3>();
+}
 
 }  // namespace QuantMax
 #endif
