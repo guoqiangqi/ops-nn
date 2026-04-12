@@ -71,9 +71,11 @@ protected:
             AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     }();
 
-    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_BF16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_BF16 = []() {
+        return AscendC::Reg::CastTrait{
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+            AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    }();
 
 };
 

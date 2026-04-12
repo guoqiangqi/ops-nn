@@ -217,7 +217,7 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, mask);
                 // Abs在原始fp32类型上
-                AscendC::Reg::Abs<float>(vregFloatAbsT vregFloatX, mask);
+                AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
                 AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregFloatMax, vregFloatAbsT, mask);
                 AscendC::Reg::Cast<T, float, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_BF16>(
                     vregTileMax, vregFloatMax, mask);
