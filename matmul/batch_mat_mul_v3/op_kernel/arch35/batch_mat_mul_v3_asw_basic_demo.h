@@ -25,8 +25,8 @@ using namespace Cmct;
 using namespace Cmct::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
           class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
-__aicore__ inline void BatchMatMulActKernelDemo(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
-    GM_ADDR cGM, GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
+__aicore__ inline void BatchMatMulActKernelDemo(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -46,7 +46,7 @@ __aicore__ inline void BatchMatMulActKernelDemo(GM_ADDR aGM, GM_ADDR bGM, GM_ADD
     using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
 
     // 定义MMAD类型
-    using DispatchPolicy = MatmulMultiBlockWithOutQueDemo<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
+    using DispatchPolicy = BatchMatmulBasicAswtDemo<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
         AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         DispatchPolicy>;
@@ -61,15 +61,15 @@ __aicore__ inline void BatchMatMulActKernelDemo(GM_ADDR aGM, GM_ADDR bGM, GM_ADD
     using ProblemShape = MatmulShape;
 
     // 定义Kernel类型
-    using MatmulKernel = Kernel::KernelMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Kernel::KernelBatchMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
+        {tilingData.m, tilingData.n, tilingData.k, tilingData.b}, // shape
         {aGM, bGM, cGM, biasGM},                           // gm addr
         {},                                                // epilogue args
         {&tilingData}};
-    MatmulKernel mm;
-    mm(params);
+    MatmulKernel bmm;
+    bmm(params);
 }
 }
 #endif

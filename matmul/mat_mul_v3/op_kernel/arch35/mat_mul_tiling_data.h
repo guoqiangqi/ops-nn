@@ -64,7 +64,8 @@ struct MatMulV3TilingDataCopy {
 
 #pragma pack(push, 8)
 struct BatchMatMulV3TilingData {
-    MatMulV3TilingData matMulTilingData;
+    // MatMulV3TilingData matMulTilingData;
+    MatMulV3BasicTilingData matMulTilingData;
     uint32_t aBatchDimAll = 1;
     uint32_t bBatchDimAll = 1;
     uint32_t cBatchDimAll = 1;
