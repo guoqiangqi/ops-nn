@@ -233,6 +233,10 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
                 // 与累积的vregTileMax比较取最大值
                 AscendC::Reg::Max<T>(vregTileMax, vregTileMax, vregIterMax, mask);
             }
+
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
+                    vregFloatS, scaleLocalAddr);
+                    
             // compute
             AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
 
