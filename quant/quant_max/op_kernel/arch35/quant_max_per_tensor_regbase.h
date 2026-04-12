@@ -302,26 +302,57 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
     // 不是最后一个完成的核，直接退出
     if (ticket != tilingData_->numCore - 1) return;
 
-    // 最后一个核: 遍历workspace求全局amax (在T类型上)
-    T globalAmax = static_cast<T>(0);
-    LocalTensor<T> amaxLocal = amaxBuf_.Get<T>();
+    // bf16不支持直接比较，需要用float进行整个比较过程
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        // bf16路径：使用float进行比较
+        LocalTensor<bfloat16_t> amaxBf16 = amaxBuf_.Get<bfloat16_t>();
+        LocalTensor<float> amaxFloat = amaxBuf_.Get<float>();  // 复用同一块buffer
 
-    DataCopyParams readCp{1, static_cast<uint16_t>(sizeof(T)), 0, 0};
-    DataCopyPadParams readPad{false, 0, 0, 0};
+        float globalAmaxFp32 = 0.0f;
 
-    for (uint32_t i = 0; i < tilingData_->numCore; i++) {
-        DataCopyPad(amaxLocal, gmWorkspace_[i], readCp, readPad);
-        PipeBarrier<PIPE_MTE2>();
-        T val = amaxLocal.GetValue(0);
-        globalAmax = (val > globalAmax) ? val : globalAmax;
+        DataCopyParams readCp{1, static_cast<uint16_t>(sizeof(bfloat16_t)), 0, 0};
+        DataCopyPadParams readPad{false, 0, 0, 0};
+
+        for (uint32_t i = 0; i < tilingData_->numCore; i++) {
+            DataCopyPad(amaxBf16, gmWorkspace_[i], readCp, readPad);
+            PipeBarrier<PIPE_MTE2>();
+            // Cast bf16 -> float
+            Cast(amaxFloat, amaxBf16, RoundMode::CAST_NONE, 1);
+            PipeBarrier<PIPE_V>();
+            float valFp32 = amaxFloat.GetValue(0);
+            globalAmaxFp32 = (valFp32 > globalAmaxFp32) ? valFp32 : globalAmaxFp32;
+        }
+
+        // 写全局amax到GM：float -> bf16
+        amaxFloat.SetValue(0, globalAmaxFp32);
+        PipeBarrier<PIPE_ALL>();
+        Cast(amaxBf16, amaxFloat, RoundMode::CAST_RINT, 1);
+        PipeBarrier<PIPE_V>();
+        DataCopyParams wCp{1, static_cast<uint16_t>(sizeof(bfloat16_t)), 0, 0};
+        DataCopyPad(amaxGm_[0], amaxBf16, wCp);
+        PipeBarrier<PIPE_MTE3>();
+    } else {
+        // fp32/fp16路径：直接在T类型上比较
+        T globalAmax = static_cast<T>(0);
+        LocalTensor<T> amaxLocal = amaxBuf_.Get<T>();
+
+        DataCopyParams readCp{1, static_cast<uint16_t>(sizeof(T)), 0, 0};
+        DataCopyPadParams readPad{false, 0, 0, 0};
+
+        for (uint32_t i = 0; i < tilingData_->numCore; i++) {
+            DataCopyPad(amaxLocal, gmWorkspace_[i], readCp, readPad);
+            PipeBarrier<PIPE_MTE2>();
+            T val = amaxLocal.GetValue(0);
+            globalAmax = (val > globalAmax) ? val : globalAmax;
+        }
+
+        // 写全局amax到GM
+        amaxLocal.SetValue(0, globalAmax);
+        PipeBarrier<PIPE_ALL>();
+        DataCopyParams wCp{1, static_cast<uint16_t>(sizeof(T)), 0, 0};
+        DataCopyPad(amaxGm_[0], amaxLocal, wCp);
+        PipeBarrier<PIPE_MTE3>();
     }
-
-    // 写全局amax到GM
-    amaxLocal.SetValue(0, globalAmax);
-    PipeBarrier<PIPE_ALL>();
-    DataCopyParams wCp{1, static_cast<uint16_t>(sizeof(T)), 0, 0};
-    DataCopyPad(amaxGm_[0], amaxLocal, wCp);
-    PipeBarrier<PIPE_MTE3>();
 }
 
 }  // namespace QuantMax
