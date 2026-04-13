@@ -179,7 +179,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>maxDtypeValue（double）</td>
       <td>输入</td>
       <td>表示DynamicMxQuant过程中指定的目标数据类型最大值。</td>
-      <td><ul><li>该参数为保留参数，暂未使用。</li></ul></td>
+      <td><ul><li>maxDtypeValue取值不小于0，仅当scaleAlg=2且y的数据类型为FLOAT4_E2M1/FLOAT4_E1M2才生效。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
