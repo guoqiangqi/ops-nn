@@ -23,7 +23,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
-#include "max_pool_grad_with_argmax_struct_common.h"
+#include "pooling/pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 
 namespace optiling {
 
