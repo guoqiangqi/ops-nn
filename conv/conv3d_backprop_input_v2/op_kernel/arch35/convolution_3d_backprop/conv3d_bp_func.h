@@ -23,9 +23,7 @@
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
 DECLARE_CHECK_IMPL(SetWeight);
-#if (__NPU_ARCH__ == 5102)
 DECLARE_CHECK_IMPL(SetBias);
-#endif
 DECLARE_CHECK_IMPL(SetScale);
 DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
@@ -279,6 +277,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.isFreeB1_ = false;
     self->ctx.isLastDk_ = true;
     self->ctx.needComputeFlag_ = true;
+    self->ctx.needBiasOnlyCompute_ = false;
 }
 
 template <class Intf>
@@ -390,7 +389,6 @@ __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize,
     }
 }
 
-#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 __aicore__ inline void InitBiasTque(Intf *self)
 {
@@ -403,7 +401,6 @@ __aicore__ inline void InitBiasTque(Intf *self)
         self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
     }
 }
-#endif
 
 template <class Intf>
 __aicore__ inline void InitScaleTque(Intf *self)
@@ -451,9 +448,7 @@ __aicore__ inline void InitTque(Intf *self)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-#if (__NPU_ARCH__ == 5102)
         InitBiasTque(self);
-#endif
         InitScaleTque(self);
     }
 
@@ -480,14 +475,14 @@ template <class Intf>
 static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<typename Intf::SrcAT> &l0a,
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
 { 
-    bool isFirstDk = true;
+    bool isFirstDk = (self->ctx.curDkIdx_ == 0);
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_; curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             self->ctx.groupIterIdx_ = 0;
         }
 
         int64_t curDoutIdx = 0;
-        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx)) {
+        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx) && !self->ctx.needBiasOnlyCompute_) {
             continue;
         }
         ComputeForKIter<Intf>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
@@ -590,7 +585,7 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
 template <class Intf>
 static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 {
-    if (!self->ctx.needComputeFlag_) {
+    if (!self->ctx.needComputeFlag_ && Intf::Config::eType::format == Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         // 其他方向要跳过计算，K可以不判断了
         return;
     }
@@ -606,9 +601,23 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
         isKNeedCompute = true;
         break;
     }
+
+    // 当前块没有真实卷积贡献时，仍需执行一次零输入 mmad，将 bias 注入 L0C。
+    self->ctx.needBiasOnlyCompute_ = false;
+    if (self->ctx.curDkIdx_ == 0 && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if ((isKNeedCompute && !self->ctx.needComputeFlag_) || !isKNeedCompute) {
+            self->ctx.needBiasOnlyCompute_ = true;
+            isKNeedCompute = true;
+        }
+    }
+
     self->ctx.needComputeFlag_ = isKNeedCompute;
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         UpdateHkComputeStatus<Intf>(self);
+        if (!self->ctx.needComputeFlag_ && self->ctx.curDkIdx_ == 0 && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            self->ctx.needBiasOnlyCompute_ = true;
+            self->ctx.needComputeFlag_ = true;
+        }
     }
 }
 
@@ -727,7 +736,6 @@ struct SetOutBackprop {
     }
 };
 
-#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 struct SetBias {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -736,7 +744,6 @@ struct SetBias {
         self->ctx.biasGlobal_ = bias;
     }
 };
-#endif
 
 template <class Intf>
 struct SetScale {
@@ -987,11 +994,9 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-#if (__NPU_ARCH__ == 5102)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
-#endif
         if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                 Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
@@ -1008,14 +1013,14 @@ struct IterateAll {
         } else {
             self->template IterateAllForKernelSplit<sync>(output, enAtomic);
         }
-#if (__NPU_ARCH__ == 5102)
+
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if ASCEND_IS_AIC_SCALAR {
                 self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
                 self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
             }
         }
-#endif
+
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             if ASCEND_IS_AIC_SCALAR {
@@ -1096,12 +1101,12 @@ struct End {
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPong_.FreeAllEvent();
         }
-#if (__NPU_ARCH__ == 5102)
+
         if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             self->ctx.biasL1Que_.FreeAllEvent();
             self->ctx.biasBTQue_.FreeAllEvent();
         }
-#endif
+
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             self->ctx.scaleL1Que_.FreeAllEvent();
