@@ -22,6 +22,7 @@
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
 using namespace ApplyFtrlOp;
@@ -39,7 +40,7 @@ ge::graphStatus ApplyFtrlRegbaseTiling::CheckScalarShape(int32_t inputIdx) {
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputShape);
     auto storageShape = inputShape->GetStorageShape();
     OP_CHECK_IF((!storageShape.IsScalar() && storageShape.GetShapeSize() != 1),
-                OP_LOGE_FOR_INVALID_SHAPEDIM(tilingContext_, std::to_string(inputIdx).c_str(), std::to_string(storageShape.GetDimNum()).c_str(), "0D"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(tilingContext_->GetNodeName(), std::to_string(inputIdx).c_str(), std::to_string(storageShape.GetDimNum()).c_str(), "0D"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -75,12 +76,12 @@ ge::graphStatus ApplyFtrlRegbaseTiling::CheckShapeAndType() {
     for (const auto& pair : SCALAR_INDEX_LIST) {
         OP_CHECK_IF(
             CheckScalarShape(pair.first) != ge::GRAPH_SUCCESS,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(tilingContext_, pair.second.c_str(),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(tilingContext_->GetNodeName(), pair.second.c_str(),
                 std::to_string(tilingContext_->GetInputShape(pair.first)->GetStorageShape().GetDimNum()).c_str(), "0D"),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             CheckSameDtype(pair.first, inputDtype) != ge::GRAPH_SUCCESS,
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext_, (string("var and ") + pair.second).c_str(),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext_->GetNodeName(), (string("var and ") + pair.second).c_str(),
                 (ge::TypeUtils::DataTypeToSerialString(inputDtype) + " and " + ge::TypeUtils::DataTypeToSerialString(tilingContext_->GetInputDesc(pair.first)->GetDataType())).c_str(),
                 (string("the dtype of input ") + pair.second + " must be same as that of input var.").c_str()),
             return ge::GRAPH_FAILED);
@@ -89,13 +90,13 @@ ge::graphStatus ApplyFtrlRegbaseTiling::CheckShapeAndType() {
     for (const auto& pair : TENSOR_INDEX_LIST) {
         OP_CHECK_IF(
             CheckSameShape(pair.first, inputStorageShape) != ge::GRAPH_SUCCESS,
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext_, (string("var and ") + pair.second).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext_->GetNodeName(), (string("var and ") + pair.second).c_str(),
                 (Ops::Base::ToString(inputStorageShape) + " and " + Ops::Base::ToString(tilingContext_->GetInputShape(pair.first)->GetStorageShape())).c_str(),
                 (string("the shape of input ") + pair.second + " must be same as that of input var.").c_str()),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             CheckSameDtype(pair.first, inputDtype) != ge::GRAPH_SUCCESS,
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext_, (string("var and ") + pair.second).c_str(),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext_->GetNodeName(), (string("var and ") + pair.second).c_str(),
                 (ge::TypeUtils::DataTypeToSerialString(inputDtype) + " and " + ge::TypeUtils::DataTypeToSerialString(tilingContext_->GetInputDesc(pair.first)->GetDataType())).c_str(),
                 (string("the dtype of input ") + pair.second + " must be same as that of input var.").c_str()),
             return ge::GRAPH_FAILED);
@@ -116,7 +117,7 @@ ge::graphStatus ApplyFtrlRegbaseTiling::DoElewiseTiling() {
     } else if (varDType == ge::DT_BF16) {
         ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<bfloat16_t, float>::OpDag>(tiling_->elewiseTiling);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE(tilingContext_, "var",
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "var",
             ge::TypeUtils::DataTypeToSerialString(varDType).c_str(), "fp32, fp16, bf16");
         ret = ge::GRAPH_FAILED;
     }

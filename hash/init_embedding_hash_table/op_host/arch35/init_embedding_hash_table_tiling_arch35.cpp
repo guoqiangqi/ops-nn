@@ -18,6 +18,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 using namespace Ops::Base;
