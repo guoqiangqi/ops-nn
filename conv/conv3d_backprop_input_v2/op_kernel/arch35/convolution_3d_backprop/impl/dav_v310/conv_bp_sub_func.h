@@ -547,7 +547,7 @@ static __aicore__ inline void LoadL0c2GmDNForKernelSplitH(Intf *self, const Glob
     fixPipeParams.preReluMode = static_cast<ReluMode>(self->ctx.tiling_->enRelu);
 #endif
     int64_t srcOffset = 0;
-    // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
+    // fixpipe->gm 需要分首块，中间块，尾块分别对齐到16，然后再搬到gm
     if (self->ctx.headWi_ != 0) { // 需要首块
         fixPipeParams.params.dnNum = 1; // not use
         fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
