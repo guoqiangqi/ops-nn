@@ -96,9 +96,6 @@ public:
         TQue<QuePosition::A1, static_cast<int8_t>(Intf::kPreLoadAFlag || Intf::kPreLoadABFlag) + 1> queueAL1; // AL1
         TQue<QuePosition::B1, static_cast<int8_t>(Intf::kPreLoadBFlag || Intf::kPreLoadABFlag) + 1> queueBL1; // BL1
 
-        uint64_t orgDi = 0;
-        uint64_t orgDo = 0;
-        uint64_t kernelD = 0;
         uint64_t dilatedKernelD = 0;
 
         int64_t diStartPos = 0;

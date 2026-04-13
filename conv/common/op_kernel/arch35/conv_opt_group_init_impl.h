@@ -324,7 +324,7 @@ __aicore__ inline void OptGroupVecInit(Intf *self)
         self->ctx.cin1xcin0 = AlignB(self->ctx.singleCoreCi, Intf::k0);
         self->ctx.bL1Dk = self->ctx.convTilingData->convApiTiling.cinBInCore <= self->ctx.cin1xcin0 ?
                             1 : self->ctx.convTilingData->convApiTiling.cinBInCore / self->ctx.cin1xcin0;
-        self->ctx.bL1DkTail = self->ctx.kernelD % self->ctx.bL1Dk;
+        self->ctx.bL1DkTail = self->ctx.convTilingData->convApiTiling.kernelD % self->ctx.bL1Dk;
         self->ctx.bL1DkTail = self->ctx.bL1DkTail == 0 ? self->ctx.bL1Dk : self->ctx.bL1DkTail;
     }
 

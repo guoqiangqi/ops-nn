@@ -295,7 +295,7 @@ private:
         intriParams.mSize = currentML0_;
         intriParams.srcStride = AlignB(currentML0_, BLOCK_L0_M);
         if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
-            intriParams.dstStride = self_->ctx.orgDo * valueHoWo_;
+            intriParams.dstStride = self_->ctx.convTilingData->convApiTiling.orgDo * valueHoWo_;
         } else {
             intriParams.dstStride = valueHoWo_;
         }
@@ -457,7 +457,7 @@ private:
                               self_->ctx.mL0Iter * self_->ctx.mL0;
                           
         if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
-            offset += offsetCout * self_->ctx.orgDo * valueHoWo_ + self_->ctx.dOutIter * valueHoWo_ + offsetMAL1;
+            offset += offsetCout * self_->ctx.convTilingData->convApiTiling.orgDo * valueHoWo_ + self_->ctx.dOutIter * valueHoWo_ + offsetMAL1;
         } else if constexpr (Intf::formatOutput == ConvFormat::NDHWC) {
             offset += self_->ctx.dOutIter * valueHoWo_ * self_->ctx.convTilingData->convApiTiling.orgCo + offsetMAL1 * self_->ctx.convTilingData->convApiTiling.orgCo + offsetCout;
         } else if constexpr (Intf::formatOutput == ConvFormat::NCHW) {
