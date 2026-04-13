@@ -181,16 +181,16 @@ public:
             // For other architectures, all cores participate in parallel reduction
             LocalTensor<float> buffer1_ = inQueX_.AllocTensor<float>();
             LocalTensor<float> buffer2_ = inQueDY_.AllocTensor<float>();
-            deterministic_struct deterministicStruct = {buffer1_, buffer2_, workspaceGmOri_, dgammaGmChunk};
-            uint64_t currentChunkLenAlign = (currentChunkLen + alignLen_ - 1) / alignLen_ * alignLen_;
-            FinalProcessDeterministic(currentChunkLenAlign, blockDim_, currentChunkLen, chunkStart, chunkSize_, deterministicStruct);
+            deterministic_struct deterministicStruct = {buffer1_, buffer2_, workspaceGmOri_, dgammaGm_};
+            uint32_t currentChunkLenAlign_ = (currentChunkLen + alignLen_ - 1) / alignLen_ * alignLen_;
+            FinalProcessDeterministicMem(currentChunkLenAlign_, blockDim_, currentChunkLen, chunkStart, chunkSize_, deterministicStruct);
             inQueX_.FreeTensor(buffer1_);
             inQueDY_.FreeTensor(buffer2_);
             SyncAll();
             InitOutput<float>(workspaceGm_, chunkSize_, 0);
             SyncAll();
         }
-        ProcessChunkPart2(chunkId, chunkStart, currentChunkLen, loopMainOuter, tailOuter);
+        ProcessChunkPart2(0, 0, colVal_, loopMainOuter, tailOuter);
     }
     
     // Get chunk range (start position and length)
@@ -248,6 +248,8 @@ public:
         WaitFlag<HardEvent::MTE2_V>(eventMte2V1);
         LocalTensor<float> meanLocal = meanBuf_.Get<float>();
 
+        uint32_t loopMainColChunk = currentChunkLen / ubFactor_;
+        uint32_t tailColChunk = currentChunkLen % ubFactor_;
         Muls(meanLocal, meanLocal, avgFactor_, calcRow);
         PipeBarrier<PIPE_V>();
         
@@ -378,7 +380,7 @@ public:
     }
     
     // Copy dgamma out for chunk
-    __aicore__ inline void CopyDgammaOutChunk(uint32_t dIdx, uint32_t calcLen, GlobalTensor<float>& outGm, uint32_t chunkStart)
+    __aicore__ inline void CopyDgammaOutChunk(uint32_t dIdx, uint32_t calcLen)
     {
         LocalTensor<float> dgamma_out = outQueDgamma_.DeQue<float>();
         SetAtomicAdd<float>();
@@ -597,10 +599,10 @@ public:
 
     __aicore__ inline void CopyMeanIn(uint32_t iOuter, uint32_t calcRow)
     {
-        LocalTensor<float> meanTmpLocal = meanBuf_.Get<float>();
-        DataCopyExtParams copyInParams{1, (uint32_t)(calcRow * sizeof(float)), 0, 0, 0};
+        LocalTensor<float> meanLocal = meanBuf_.Get<float>();
+        DataCopyExtParams copyInParams{static_cast<uint16_t>(1), (uint32_t)(calcRow * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{true, 0, 0, 0};
-        DataCopyPad(meanTmpLocal, workspaceBlockFactorGm_[iOuter * rowFactor_], copyInParams, padParams);
+        DataCopyPad(meanLocal, workspaceBlockFactorGm_[iOuter * rowFactor_], copyInParams, padParams);
     }
 
     __aicore__ inline void CopyGammaIn(uint32_t dIdx, uint32_t calcLen)

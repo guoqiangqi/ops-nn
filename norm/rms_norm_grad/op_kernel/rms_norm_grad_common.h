@@ -316,6 +316,10 @@ __aicore__ inline void FinalProcessDeterministic(int64_t tcolAlignV, int64_t tbl
 }
 
 __aicore__ inline void FinalProcessDeterministicMem(int64_t tcolAlignV, int64_t tblockNum, int64_t tcol, int64_t outOffset, int64_t chunkSize, deterministic_struct& deterministicStruct) {
+    int64_t colAlignV_ = tcolAlignV;
+    int64_t row_ = tblockNum;
+    int64_t col_ = tcol;
+    uint32_t coreNum = tblockNum;
     int64_t colcycleCount = (colAlignV_ + COL_TEMPLATE - 1) / COL_TEMPLATE;
     int64_t colcyclePerBlockCount = (colcycleCount + coreNum - 1) / coreNum;
     int64_t colSize = COL_TEMPLATE;

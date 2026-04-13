@@ -314,7 +314,7 @@ static void SetTilingDataAndWorkspace(
         auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
         platform_ascendc::SocVersion curSocVersion = ascendc_platform.GetSocVersion();
         bool isSoc910bc = curSocVersion == platform_ascendc::SocVersion::ASCEND910B || curSocVersion == platform_ascendc::SocVersion::ASCEND910_93; 
-        if (currentWorkspace <= WORKSPACE_ENABLE || totalInputSize < WORKSPACE_LIMIT || !isSoc910bc) {
+        if (currentWorkspace <= WORKSPACE_ENABLE || totalInputSize < WORKSPACE_LIMIT || tiling_key == 1 || !isSoc910bc) {
             // No need for chunk processing
             need_chunk = 0;
             tiling.set_chunk_size(col_val_align);
@@ -324,7 +324,7 @@ static void SetTilingDataAndWorkspace(
             // Need chunk processing to limit workspace within 16MB
             need_chunk = 1;
             // Calculate chunk_size to fit within workspace limit
-            uint32_t chunk_size = (WORKSPACE_LIMIT - block_factor * 4) / (blockDim * sizeof_float);
+            uint32_t chunk_size = (WORKSPACE_ENABLE - block_factor * 4) / (blockDim * sizeof_float);
             // Align chunk_size to ALIGN_32
             chunk_size = (chunk_size / ALIGN_4096) * ALIGN_4096;
             if (chunk_size == 0) {
