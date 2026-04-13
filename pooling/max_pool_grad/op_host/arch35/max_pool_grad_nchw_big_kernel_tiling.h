@@ -3,39 +3,48 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS
+ * OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
- * \file max_pool_grad_nchw_big_kernel_tiling.h
+ * \file max_pool_grad_tiling.h
  * \brief
  */
 
-#ifndef MAX_POOL_GRAD_NCHW_BIG_KERNEL_TILING_H_
-#define MAX_POOL_GRAD_NCHW_BIG_KERNEL_TILING_H_
+#ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
+#define AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
 
-#include <cstdint>
-#include <sstream>
-
-#include "register/op_def_registry.h"
-#include "tiling/tiling_api.h"
-#include "op_common/op_host/util/platform_util.h"
+#include "../../op_kernel/arch35/max_pool_grad_struct.h"
+#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
+#include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_nchw_tiling_common.h"
+#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_nhwc_tiling_common.h"
+#include "../../../pool_grad_common/op_host/arch35/util.h"
 #include "platform/platform_info.h"
-#include "op_host/tiling_templates_registry.h"
-#include "pooling/pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "atvoss/broadcast/broadcast_tiling.h"
+#include "register/op_def_registry.h"
 
 namespace optiling {
+using Ops::NN::Optiling::TilingBaseClass;
+using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 
-constexpr int64_t FLOAT16_SIZE = 2;
-constexpr int64_t FLOAT32_SIZE = 4;
-constexpr int64_t INT32_SIZE = 4;
-constexpr int64_t INT64_SIZE = 8;
-constexpr int64_t UB_RESERVED_SIZE = 1024;
-constexpr int64_t DOUBLE_BUFFER = 2;
+static constexpr int64_t KERNEL_OFFSET = 1;
 
-constexpr int64_t MAX_KERNEL_COUNT = 512;
-constexpr int64_t MERGE_BUF_ALIGN = 32;
+// ============================
+// big kernel tiling declarations
+// ============================
+constexpr int64_t BIG_FLOAT16_SIZE = 2;
+constexpr int64_t BIG_FLOAT32_SIZE = 4;
+constexpr int64_t BIG_INT32_SIZE = 4;
+constexpr int64_t BIG_INT64_SIZE = 8;
+constexpr int64_t BIG_UB_RESERVED_SIZE = 1024;
+constexpr int64_t BIG_DOUBLE_BUFFER = 2;
+
+constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
+constexpr int64_t BIG_MAX_KERNEL_COUNT = 512;
+constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 
 constexpr uint64_t BIG_NO_OVERLAP_TILING_KEY_NCHW_NO_CHECK = 201;
 constexpr uint64_t BIG_NO_OVERLAP_TILING_KEY_NCHW_CHECK = 202;
@@ -87,40 +96,8 @@ struct MaxPoolGradNCHWBigSplitInfo {
     int64_t totalBufferSize{0};
 };
 
-class MaxPoolGradNCHWBigTilingCommon {
+class MaxPoolGradNCHWBigTilingCommon : public TilingBaseClass {
 public:
-    MaxPoolGradNCHWBigTilingCommon() = default;
-    ~MaxPoolGradNCHWBigTilingCommon() = default;
-
-    bool IsCapable();
-    void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
-    ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
-    bool CheckUBSize();
-    bool IsMeetTargetCoreNum() const;
-    void DoBufferCalculate();
-    bool IsMeetUBSize();
-
-    bool TrySplitNC();
-    bool TrySplitAlignH();
-    bool TrySplitAlignW();
-
-    void DynamicAdjustmentWH();
-    void SplitUnalignHW();
-    void SearchBestTiling();
-    uint64_t GetTilingKey() const;
-
-    void DoUBTiling();
-    void DoBlockTiling();
-
-    void SetTilingData(gert::TilingContext* context_);
-    ge::graphStatus PostTiling(gert::TilingContext* context_);
-
-    void PrintBaseData() const;
-    void PrintSplitData() const;
-
-public:
-    gert::TilingContext* context_{nullptr};
-
     struct InputData {
         ge::Format inputFormat{ge::FORMAT_RESERVED};
         ge::DataType inputDtype{ge::DT_UNDEFINED};
@@ -147,11 +124,90 @@ public:
         int64_t wDilation{1};
     };
 
+public:
+    MaxPoolGradNCHWBigTilingCommon() = default;
+
+    explicit MaxPoolGradNCHWBigTilingCommon(InputData* input) : inputData(input)
+    {}
+
+    ~MaxPoolGradNCHWBigTilingCommon() override = default;
+
+    bool IsCapable() override;
+    void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
+    ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key) override;
+
+    bool CheckUBSize();
+    bool IsMeetTargetCoreNum() const;
+    void DoBufferCalculate();
+    bool IsMeetUBSize();
+
+    bool TrySplitNC();
+    bool TrySplitAlignH();
+    bool TrySplitAlignW();
+
+    void DynamicAdjustmentWH();
+    void SplitUnalignHW();
+    void SearchBestTiling();
+
+    uint64_t GetTilingKey() const override
+    {
+        return splitData.isCheckRange ? BIG_NO_OVERLAP_TILING_KEY_NCHW_CHECK
+                                      : BIG_NO_OVERLAP_TILING_KEY_NCHW_NO_CHECK;
+    }
+
+    void DoUBTiling();
+    void DoBlockTiling();
+
+    void SetTilingData(gert::TilingContext* context_);
+    ge::graphStatus PostTiling(gert::TilingContext* context_) override;
+
+    void PrintBaseData() const;
+    void PrintSplitData() const;
+
+public:
+    gert::TilingContext* context_{nullptr};
     InputData* inputData{nullptr};
-    MaxPoolGradNCHWBigBaseInfo baseData;
-    MaxPoolGradNCHWBigSplitInfo splitData;
+    MaxPoolGradWithArgmaxHardwareInfo hardwareData_{};
+    MaxPoolGradNCHWBigBaseInfo baseData{};
+    MaxPoolGradNCHWBigSplitInfo splitData{};
+};
+
+class MaxPoolGradTilingBase : public MaxPoolGradWithArgmaxTilingCommon {
+public:
+    explicit MaxPoolGradTilingBase(gert::TilingContext* context) : MaxPoolGradWithArgmaxTilingCommon(context)
+    {}
+    ~MaxPoolGradTilingBase() override
+    {}
+
+    const std::string nodeName = "MaxPoolGrad";
+    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ =
+        context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData>();
+    PoolGradInputInfoCommon inputData;
+    int64_t coreNum_{0};
+    int64_t ubSize_{0};
+
+    bool CheckInputShape();
+    ge::graphStatus CheckInputDtype();
+    ge::graphStatus CheckAttrShape();
+    ge::graphStatus CheckAttrVal();
+    ge::graphStatus CheckInputValid();
+    ge::graphStatus SetInputParams();
+    ge::graphStatus SetAttrParams();
+    void SetOtherInputParams();
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+};
+
+class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
+public:
+    explicit MaxPoolGradNCHWTilingHelper(PoolGradInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
+    {}
+
+protected:
+    void DoBufferCalculate() override;
 };
 
 } // namespace optiling
 
-#endif // MAX_POOL_GRAD_NCHW_BIG_KERNEL_TILING_H_
+#endif
