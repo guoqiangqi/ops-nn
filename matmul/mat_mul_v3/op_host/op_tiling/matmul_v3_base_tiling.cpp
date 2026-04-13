@@ -2724,6 +2724,7 @@ ge::graphStatus MatmulV3BaseTiling::DoLibApiTiling()
     }
     SetNd2NzInfo();
     DoTilingKey();
+    
     L2Cache l2Cache(args_, tilingData_);
     l2Cache.SetL2CacheFlag(tilingEnable_, compileInfo_.l2Size, l2CacheFlag_);
     return ge::GRAPH_SUCCESS;
