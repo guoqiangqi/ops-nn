@@ -96,7 +96,7 @@ private:
 
     int64_t highAxisIndex_ = 0, cAxisIndex_ = 0, hAxisIndex_ = 0, wAxisIndex_ = 0;
     int64_t hGradActual_ = 0, wGradActual_ = 0, wGradAligned_ = 0;
-    int64_t highAxisGradOffset_ = 0, hAxisGradOffset_ = 0, wAxisGradOffset_ = 0;
+    int64_t highAxisArgmaxOffset_ = 0, hAxisArgmaxOffset_ = 0, wAxisArgmaxOffset_ = 0;
     int64_t gradPlaneSize_ = 1;
     int64_t hProBatchSize_ = 1, wProBatchSize_ = 1, curHProBatchSize_ = 1, curWProBatchSize_ = 1;
 
@@ -226,9 +226,9 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ScalarCompute(
     curWProBatchSize_ = wProBatchSize_ > wGradActual_ ? wGradActual_ : wProBatchSize_;
 
     int64_t cAxisArgmaxOffset = cAxisIndex_ * cOutputInner_;
-    highAxisGradOffset_ = highAxisIndex_ * highAxisInner_ * gradPlaneSize_ * cOutput_;
-    hAxisGradOffset_ = hGradActualStart * wGrad_ * cOutput_;
-    wAxisGradOffset_ = wGradActualStart * cOutput_ + cAxisArgmaxOffset;
+    highAxisArgmaxOffset_ = highAxisIndex_ * highAxisInner_ * gradPlaneSize_ * cOutput_;
+    hAxisArgmaxOffset_ = hGradActualStart * wGrad_ * cOutput_;
+    wAxisArgmaxOffset_ = wGradActualStart * cOutput_ + cAxisArgmaxOffset;
 
     hOutputReal_ = hGradActual_;
     wOutputReal_ = wGradActual_;
@@ -296,7 +296,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyIn()
     LocalTensor<T1> gradLocal = gradQue_.template AllocTensor<T1>();
     LocalTensor<T1> xLocal = inputQue_.template AllocTensor<T1>();
     int64_t xGmOffset = highInputOffset_ + forwardhInputOffset_ + forwardwInputOffset_;
-    int64_t gradGmOffset = highAxisGradOffset_ + hAxisGradOffset_ + wAxisGradOffset_;
+    int64_t gradGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
     int64_t cAl = cOutputAligned_;
     int64_t cAct = cOutputActual_;
 
