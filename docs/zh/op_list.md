@@ -53,7 +53,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
     <td>对输入张量self中的每个元素x调用指数线性单元激活函数ELU，并将得到的结果存入输出张量out中。</td>
   </tr>
   <tr>
@@ -1473,7 +1473,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
@@ -1638,6 +1638,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/scatter/README.md">scatter</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将tensor updates中的值按指定的轴axis和索引indices逐个更新tensor data中的值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/scatter_add/README.md">scatter_add</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1662,8 +1672,8 @@
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
+    <td>✓</td>
+    <td>AI Core/AI CPU</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
@@ -1715,6 +1725,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/tensor_scatter_update/README.md">tensor_scatter_update</a></td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>根据indices指定的位置，将updates中的数据更新到输入张量x的对应位置，生成输出张量y。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -1815,6 +1835,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>aclnnCrossEntropyLoss的反向传播。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
+    <td><a href="../../loss/sigmoid_cross_entropy_with_logits/README.md">sigmoid_cross_entropy_with_logits</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>用于计算经过 Sigmoid 激活后的交叉熵损失的函数。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -3307,6 +3337,16 @@
     <td>基础循环神经网络 (Recurrent Neural Network) 算子，用于处理序列数据。它通过隐藏状态传递时序信息，适合处理具有时间/顺序依赖性的数据， 仅支持单层RNN。</td>
   </tr>
   <tr>
+    <td>index</td>
+    <td><a href="../../index/unsorted_segment_sum/README.md">unsorted_segment_sum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>unsorted_segment_sum主要功能是对一个张量分段求和。</td>
+  </tr>
+  <tr>
     <td>rnn</td>
       <td><a href="../../rnn/single_layer_lstm_grad/README.md">single_layer_lstm_grad</a></td>
       <td>✓</td>
@@ -3385,6 +3425,46 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现adamW优化器功能。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adam/README.md">apply_adam</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现adam优化器功能。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adam_d/README.md">apply_adam_d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现adam优化器功能。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_ftrl/README.md">apply_ftrl</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现ftrl优化器功能。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_momentum/README.md">apply_momentum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现momentum优化器功能。</td>
   </tr>
   <tr>
     <td>hash</td>
