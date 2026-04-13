@@ -56,13 +56,24 @@ public:
         __VEC_SCOPE__
         {
             MaskReg maskReg;
-            RegTensor<float> inRegToFloat;
-            RegTensor<float> outReg;
-            for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
-                maskReg = UpdateMask<float>(sreg);
-                ops::LoadOneTensorForDtypeT<T>(inUbAddr, inRegToFloat, maskReg, i * dataCountPerLoop);
-                Adds(outReg, inRegToFloat, scalarVal, maskReg);
-                ops::StoreOneTensorForDtypeT<T>(outUbAddr, outReg, maskReg, i * dataCountPerLoop);
+            if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value || IsSameType<T, float>::value) {
+                RegTensor<float> inRegToFloat;
+                RegTensor<float> outReg;
+                for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+                    maskReg = UpdateMask<float>(sreg);
+                    ops::LoadOneTensorForDtypeT<T>(inUbAddr, inRegToFloat, maskReg, i * dataCountPerLoop);
+                    Adds(outReg, inRegToFloat, scalarVal, maskReg);
+                    ops::StoreOneTensorForDtypeT<T>(outUbAddr, outReg, maskReg, i * dataCountPerLoop);
+                }
+            } else {
+                RegTensor<T> inReg;
+                RegTensor<T> outReg;
+                for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+                    maskReg = UpdateMask<float>(sreg);
+                    DataCopy(inReg, inUbAddr + i * dataCountPerLoop);
+                    Adds(outReg, inReg, scalarVal, maskReg);
+                    DataCopy(outUbAddr + i * dataCountPerLoop, outReg, maskReg);
+                }
             }
         }
     }
