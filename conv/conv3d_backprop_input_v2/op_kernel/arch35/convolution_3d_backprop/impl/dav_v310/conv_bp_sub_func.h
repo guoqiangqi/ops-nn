@@ -516,16 +516,15 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitHFixPipe(Intf *self, const
             Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(
                 output[dstOffset], useC1Buf[srcOffset], fixPipeParams);
         }
-        else {
-            if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-                self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                uint64_t scaleAddr = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
-                Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>(
-                    output[dstOffset], useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
-            } else {
-                Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>(
-                    output[dstOffset], useC1Buf[srcOffset], fixPipeParams);
-            }
+    } else {
+        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            uint64_t scaleAddr = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
+            Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>(
+                output[dstOffset], useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
+        } else {
+            Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>(
+                output[dstOffset], useC1Buf[srcOffset], fixPipeParams);
         }
     }
 }
