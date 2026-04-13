@@ -14,6 +14,11 @@
  */
 
 #include "layer_norm_grad_v3_tiling.h"
+#include <string>
+#include <vector>
+#include "log/log.h"
+
+using namespace Ops::Base;
 
 namespace optiling {
 static const size_t INPUT_IDX_ZERO = 0;
@@ -31,20 +36,29 @@ bool CheckShapeSame(
     const gert::TilingContext* context_, const size_t leftIndex, const size_t rightIndex, const bool isLeftInput,
     const bool isRightInput)
 {
+    const std::vector<std::string> inputIdx = {"dy", "x", "rstd", "mean", "gamma"};
+    const std::vector<std::string> outputIdx = {"pd_x", "pd_gamma", "pd_beta"};
+
     const gert::StorageShape* leftShape = nullptr;
     const gert::StorageShape* rightShape = nullptr;
+    std::string leftName;
+    std::string rightName;
     if (isLeftInput) {
         leftShape = context_->GetInputShape(leftIndex);
+        leftName = "input " + inputIdx[leftIndex];
         OP_CHECK_NULL_WITH_CONTEXT(context_, leftShape);
     } else {
         leftShape = context_->GetOutputShape(leftIndex);
+        leftName = "output " + outputIdx[leftIndex];
         OP_CHECK_NULL_WITH_CONTEXT(context_, leftShape);
     }
     if (isRightInput) {
         rightShape = context_->GetInputShape(rightIndex);
+        rightName = "input " + inputIdx[rightIndex];
         OP_CHECK_NULL_WITH_CONTEXT(context_, rightShape);
     } else {
         rightShape = context_->GetOutputShape(rightIndex);
+        rightName = "output " + outputIdx[rightIndex];
         OP_CHECK_NULL_WITH_CONTEXT(context_, rightShape);
     }
 
@@ -53,14 +67,12 @@ bool CheckShapeSame(
     gert::Shape rightShapeVal = rightShape->GetStorageShape();
 
     // check the leftIndex shape and rightIndex shape are the same
-    OP_CHECK_IF(
-        (leftShapeVal != rightShapeVal),
-        OP_LOGE(
-            context_->GetNodeName(),
-            "The shape of leftIndex(%zu) is not equal to"
-            "the shape of rightIndex(%zu), please check.",
-            leftIndex, rightIndex),
-        return false);
+    if (leftShapeVal != rightShapeVal) {
+        std::string reasonMsg = "The shape of " + rightName + " should be the same as the shape of " + leftName;
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), rightName, ToString(rightShapeVal).c_str(), reasonMsg);
+        return false;
+    }
     return true;
 }
 
@@ -71,17 +83,27 @@ ge::graphStatus InputDtypeCheck(
     // input check
     OP_CHECK_IF(
         (dyDtype != ge::DataType::DT_FLOAT) && (dyDtype != ge::DataType::DT_FLOAT16) && (dyDtype != ge::DataType::DT_BF16),
-        OP_LOGE(context_->GetNodeName(), "dy dtype must be in float32, float16, bfloat16."),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dy", ToString(dyDtype).c_str(), "FLOAT, FLOAT16, BF16"),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        xDtype != dyDtype,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xDtype).c_str(),
+            "The dtype of input x should be the same as the dtype of input dy"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        xDtype != dyDtype, OP_LOGE(context_->GetNodeName(), "x dtype must be the same as dy."),
+        rstdDtype != ge::DataType::DT_FLOAT,
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "rstd", ToString(rstdDtype).c_str(), "FLOAT"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        (rstdDtype != ge::DataType::DT_FLOAT) || (meanDtype != ge::DataType::DT_FLOAT), OP_LOGE(context_->GetNodeName(), "rstd and mean dtype must be the float32."),
+        meanDtype != ge::DataType::DT_FLOAT,
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mean", ToString(meanDtype).c_str(), "FLOAT"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        (gammaDtype != dyDtype) && (gammaDtype != ge::DataType::DT_FLOAT), 
-        OP_LOGE(context_->GetNodeName(), "when gamma dtype is not same as dy dtype, gamma dtype must be float32."),
+        (gammaDtype != dyDtype) && (gammaDtype != ge::DataType::DT_FLOAT),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context_->GetNodeName(), "gamma", ToString(gammaDtype).c_str(),
+            "The dtype of input gamma should be FLOAT or the same as the dtype of input dy"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -105,11 +127,11 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
     auto xDesc = context_->GetInputDesc(INPUT_IDX_ONE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     commonParams.xDtype = xDesc->GetDataType();
-    
+
     auto rstdDesc = context_->GetInputDesc(INPUT_IDX_TWO);
     OP_CHECK_NULL_WITH_CONTEXT(context_, rstdDesc);
     commonParams.rstdDtype = rstdDesc->GetDataType();
-    
+
     auto meanDesc = context_->GetInputDesc(INPUT_IDX_THREE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, meanDesc);
     commonParams.meanDtype = meanDesc->GetDataType();
@@ -128,14 +150,12 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, gamma);
     auto gammaShape = gamma->GetStorageShape();
     int64_t gammaDimNum = gammaShape.GetDimNum();
-    
+
     OP_CHECK_IF(
         (dyDimNum < gammaDimNum),
-        OP_LOGE(
-            context_->GetNodeName(),
-            "TilingForLayerNormGradV3: dy dim num(=%ld) is less than"
-            "gamma dim num(=%ld), please check.",
-            static_cast<long>(dyDimNum), static_cast<long>(gammaDimNum)),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context_->GetNodeName(), "dy", std::to_string(dyDimNum),
+            "The dimNum of input dy should greater than or equal to the dimNum of input gamma"),
         return ge::GRAPH_FAILED);
     // fuse dims
     int64_t row = 1;
@@ -143,20 +163,20 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
     for (int64_t i = 0; i < dyDimNum; i++) {
         OP_CHECK_IF(
             (dyShape.GetDim(i) <= 0),
-            OP_LOGE(context_->GetNodeName(), "Tiling4LayerNormGradV3: dy shape contains zero or negative num."),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context_->GetNodeName(), "dy", ToString(dyShape).c_str(), "All dims of input dy should be positive"),
             return ge::GRAPH_FAILED);
         if (i < dyDimNum - gammaDimNum) {
             row *= dyShape.GetDim(i);
         } else {
-            OP_CHECK_IF(
-                (dyShape.GetDim(i) != gammaShape.GetDim(i - dyDimNum + gammaDimNum)),
-                OP_LOGE(
-                    context_->GetNodeName(),
-                    "TilingForLayerNormGradV3: dy dim value(=%ld) is not equal to"
-                    "gamma dim value(=%ld), please check.",
-                    static_cast<long>(dyShape.GetDim(i)),
-                    static_cast<long>(gammaShape.GetDim(i - dyDimNum + gammaDimNum))),
-                return ge::GRAPH_FAILED);
+            if (dyShape.GetDim(i) != gammaShape.GetDim(i - dyDimNum + gammaDimNum)) {
+                int64_t gammaDimIndex = i - dyDimNum + gammaDimNum;
+                std::string reasonMsg = "The " + std::to_string(i) + "th dim of input dy should be " +
+                                        "the same as the " + std::to_string(gammaDimIndex) + "th dim of input gamma";
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context_->GetNodeName(), "dy", ToString(dyShape).c_str(), reasonMsg);
+                return ge::GRAPH_FAILED;
+            }
             col *= dyShape.GetDim(i);
         }
     }
@@ -172,16 +192,16 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
     } else {
         OP_CHECK_IF(
             (outputMask->GetSize() != GRAD_OUT_NUM),
-            OP_LOGE(
-                context_->GetNodeName(), "The length of output_mask must be 3, but it is %zu now.",
-                outputMask->GetSize()),
+            OP_LOGE_WITH_INVALID_ATTR_SIZE(
+                context_->GetNodeName(), "output_mask",
+                std::to_string(outputMask->GetSize()), "3"),
             return ge::GRAPH_FAILED);
         auto outputMaskData = static_cast<const bool*>(outputMask->GetData());
         commonParams.pdxIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_ZERO]);
         commonParams.pdgammaIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_ONE]);
         commonParams.pdbetaIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_TWO]);
     }
-    
+
     // check input dtype
     OP_CHECK_IF(
         InputDtypeCheck(context_, commonParams.dyDtype, commonParams.xDtype, commonParams.rstdDtype,
@@ -195,8 +215,10 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
         OP_CHECK_NULL_WITH_CONTEXT(context_, dxDesc);
         commonParams.dxDtype = dxDesc->GetDataType();
         OP_CHECK_IF(
-            (commonParams.dxDtype != commonParams.dyDtype), OP_LOGE(context_->GetNodeName(),
-            "when dx is Require, dx dtype must be the same as dy."),
+            (commonParams.dxDtype != commonParams.dyDtype),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), "pd_x", ToString(commonParams.dxDtype).c_str(),
+                "The dtype of output pd_x should be the same as the dtype of input dy"),
             return ge::GRAPH_FAILED);
     }
     if (commonParams.pdgammaIsRequire) {
@@ -204,8 +226,10 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
         OP_CHECK_NULL_WITH_CONTEXT(context_, dgammaDesc);
         commonParams.dgammaDtype = dgammaDesc->GetDataType();
         OP_CHECK_IF(
-            (commonParams.dgammaDtype != commonParams.gammaDtype) && (commonParams.dgammaDtype != ge::DataType::DT_FLOAT),OP_LOGE(context_->GetNodeName(), 
-            "when dgamma is Require, dgamma dtype must be the same as gamma or be float32."),
+            (commonParams.dgammaDtype != commonParams.gammaDtype) && (commonParams.dgammaDtype != ge::DataType::DT_FLOAT),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), "pd_gamma", ToString(commonParams.dgammaDtype).c_str(),
+                "The dtype of output pd_gamma should be FLOAT or the same as the dtype of input gamma"),
             return ge::GRAPH_FAILED);
     }
     if (commonParams.pdbetaIsRequire) {
@@ -213,14 +237,18 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
         OP_CHECK_NULL_WITH_CONTEXT(context_, dbetaDesc);
         commonParams.dbetaDtype = dbetaDesc->GetDataType();
         OP_CHECK_IF(
-            (commonParams.dbetaDtype != commonParams.gammaDtype) && (commonParams.dbetaDtype != ge::DataType::DT_FLOAT), OP_LOGE(context_->GetNodeName(),
-            "when dbeta is Require, dbeta dtype must be the same as gamma or be float32."),
+            (commonParams.dbetaDtype != commonParams.gammaDtype) && (commonParams.dbetaDtype != ge::DataType::DT_FLOAT),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), "pd_beta", ToString(commonParams.dbetaDtype).c_str(),
+                "The dtype of output pd_beta should be FLOAT or the same as the dtype of input gamma"),
             return ge::GRAPH_FAILED);
     }
     if (commonParams.pdgammaIsRequire && commonParams.pdbetaIsRequire) {
         OP_CHECK_IF(
-            (commonParams.dgammaDtype != commonParams.dbetaDtype), OP_LOGE(context_->GetNodeName(),
-            "when dgamma and pdbeta are Require, dbeta dtype must be the same as dgamma."),
+            (commonParams.dgammaDtype != commonParams.dbetaDtype),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), "pd_gamma", ToString(commonParams.dgammaDtype).c_str(),
+                "The dtype of output pd_gamma should be the same as the dtype of output pd_beta"),
             return ge::GRAPH_FAILED);
     }
 

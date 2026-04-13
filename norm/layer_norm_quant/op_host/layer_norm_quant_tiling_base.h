@@ -14,6 +14,9 @@
 #ifndef LAYER_NORM_QUANT_TILING_BASE_H
 #define LAYER_NORM_QUANT_TILING_BASE_H
 
+#include <string>
+#include "log/log.h"
+
 namespace optiling {
 #define UINT_MAX  (__INT_MAX__  *2U +1U)
 
@@ -61,8 +64,9 @@ inline __attribute__((always_inline)) ge::graphStatus PostLayerNormPtrFunc(T* ti
     auto dimsSize = x_shape->GetStorageShape().GetDimNum();
 
     OP_CHECK_IF(dimsSize <= 0 || dimsSize > 8,
-                    OP_LOGE(context->GetNodeName(), "dimsSize is invalid!"),
-                    return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(dimsSize), "1~8D"),
+                return ge::GRAPH_FAILED);
+
     for (size_t i = 0; i < dimsSize - 1; i++) {
         OP_CHECK_IF(
             x_shape->GetStorageShape().GetDim(i) <= 0 || tmpNumRow > UINT_MAX / x_shape->GetStorageShape().GetDim(i),

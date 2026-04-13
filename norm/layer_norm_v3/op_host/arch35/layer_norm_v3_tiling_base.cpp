@@ -14,8 +14,12 @@
  */
 
 #include "layer_norm_v3_tiling.h"
+#include <string>
+#include "log/log.h"
 #include "layer_norm_v3_tiling_arch35.h"
 #include "norm/layer_norm/op_host/arch35/layer_norm_tiling_arch35.h"
+
+using namespace Ops::Base;
 
 namespace optiling {
 constexpr size_t INPUT_IDX_X = 0;
@@ -72,13 +76,16 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
 {
     OP_CHECK_IF(
         xShape.GetDimNum() < gammaShape.GetDimNum(),
-        OP_LOGE(
-            context_->GetNodeName(), "gamma dim num must be less than x dim num, x dim num: %u, gamma dim num: %u",
-            static_cast<uint32_t>(xShape.GetDimNum()), static_cast<uint32_t>(gammaShape.GetDimNum())),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "gamma",
+            std::to_string(gammaShape.GetDimNum()),
+            "The dimNum of input gamma should be less than or equal to the dimNum of input x"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        gammaShape != betaShape, OP_LOGE(context_->GetNodeName(), "gamma shape must be equal to beta shape."),
+        gammaShape != betaShape,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "beta",
+            ToString(betaShape).c_str(),
+            "The shape of input beta should be the same as the shape of input gamma"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
@@ -108,13 +115,13 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
             return ge::GRAPH_FAILED);
         int64_t inputDim = xShape.GetDim(reduceAxis);
         int64_t normDim = gammaShape.GetDim(index);
-        OP_CHECK_IF(
-            normDim != inputDim,
-            OP_LOGE(
-                context_->GetNodeName(),
-                "expected gamma index [%zu] shape [%ld] be equal to x index [%ld] shape [%ld], but failed.", index,
-                normDim, reduceAxis, inputDim),
-            return ge::GRAPH_FAILED);
+        if (normDim != inputDim) {
+            std::string reasonMsg = "The " + std::to_string(index) + "th dim of input gamma should be the same as the " +
+                std::to_string(reduceAxis) + "th dim of input x";
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "gamma",
+                ToString(gammaShape).c_str(), reasonMsg);
+            return ge::GRAPH_FAILED;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -123,16 +130,20 @@ ge::graphStatus LayerNormV3TilingBase::InputDtypeCheck(
     ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType betaDtype)
 {
     OP_CHECK_IF(
-        !isFloatDtype(xDtype), OP_LOGE(context_->GetNodeName(), "x dtype must be in float32, float16, bfloat16."),
+        !isFloatDtype(xDtype),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ToString(xDtype).c_str(), "FLOAT, FLOAT16, BF16"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        gammaDtype != betaDtype, OP_LOGE(context_->GetNodeName(), "gamma dtype must be the same as beta dtype."),
+        gammaDtype != betaDtype,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "beta", ToString(betaDtype).c_str(),
+            "The dtype of input beta should be the same as the dtype of input gamma"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         (gammaDtype != xDtype) && (gammaDtype != ge::DataType::DT_FLOAT),
-        OP_LOGE(context_->GetNodeName(), "when gamma dtype is not same as x dtype, gamma dtype must be float32."),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", ToString(gammaDtype).c_str(),
+            "The dtype of input gamma should be FLOAT or the same as the dtype of input x"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -217,7 +228,8 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
     if (LN_DTYPE_SIZE_MAP.find(commonParams.tensorDtype) != LN_DTYPE_SIZE_MAP.end()) {
         alignment = BLOCK_SIZE / LN_DTYPE_SIZE_MAP.at(commonParams.tensorDtype);
     } else {
-        OP_LOGE(context_->GetNodeName(), "x dtype must be in float32, float16, bfloat16.");
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
+            ToString(commonParams.tensorDtype).c_str(), "FLOAT, FLOAT16, BF16");
         return ge::GRAPH_FAILED;
     }
     commonParams.rowAlign = (commonParams.rowSize + alignment - 1) / alignment * alignment;

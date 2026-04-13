@@ -16,6 +16,10 @@
 #include "register/op_def_registry.h"
 #include "op_host/tiling_util.h"
 #include "tiling/tiling_api.h"
+#include <string>
+#include "log/log.h"
+
+using namespace Ops::Base;
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -167,15 +171,22 @@ static bool CheckInputDim(const gert::TilingContext* context, size_t dyDimNum, s
 {
     OP_CHECK_IF(
         xDimNum > MAX_DIM_NUM || xDimNum < MIN_DIM_X,
-        OP_LOGE(context, "Input x's dim num should not greater than 8 or smaller than 1."), return false);
-    OP_CHECK_IF(
-        gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-        OP_LOGE(context, "Input gamma's dim num should not greater than 8 or smaller than 1."), return false);
-    OP_CHECK_IF(
-        gammaDimNum > xDimNum, OP_LOGE(context, "Input gamma's dim num should not greater than input x's."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xDimNum), "1~8D"),
         return false);
     OP_CHECK_IF(
-        dyDimNum != xDimNum, OP_LOGE(context, "Input dy/x shape invaild, dim num is not equal dy dim."), return false);
+        gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum),"1~8D"),
+        return false);
+    OP_CHECK_IF(
+        gammaDimNum > xDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "gamma", std::to_string(gammaDimNum),
+            "The dimNum of input gamma should be less than or equal to the dimNum of input x"),
+        return false);
+    OP_CHECK_IF(
+        dyDimNum != xDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "dy", std::to_string(dyDimNum),
+            "The dimNum of input dy should be the same as the dimNum of input x"),
+        return false);
     return true;
 }
 
@@ -183,9 +194,14 @@ static bool CheckOutputDim(
     const gert::TilingContext* context, size_t dyDimNum, size_t dxDimNum, size_t gammaDimNum, size_t dgammaDimNum)
 {
     OP_CHECK_IF(
-        dxDimNum != dyDimNum, OP_LOGE(context, "Output dx shape invaild, dim num is not equal dy dim."), return false);
+        dxDimNum != dyDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "dx", std::to_string(dxDimNum),
+            "The dimNum of output dx should be the same as the dimNum of input dy"),
+        return false);
     OP_CHECK_IF(
-        gammaDimNum != dgammaDimNum, OP_LOGE(context, "Output dgamma shape invaild, dim num is not equal gamma dim."),
+        gammaDimNum != dgammaDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "dgamma", std::to_string(dgammaDimNum),
+            "The dimNum of output dgamma should be the same as the dimNum of input gamma"),
         return false);
     return true;
 }
@@ -198,13 +214,21 @@ static bool CheckInputAndOutputShape(
     for (uint32_t i = 0; i < xDimNum; i++) {
         OP_CHECK_IF(
             dyShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Input dy/x shape invaild, shape is not equal dy first few dim."), return false);
-        OP_CHECK_IF(
-            dyShape->GetStorageShape().GetDim(i) != dxShape->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Output dx shape invaild, shape is not equal dy first few dim."), return false);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
+                ToString(xShape->GetStorageShape()).c_str(),
+                "The shape of input x should be equal to the shape of input dy"),
+            return false);
+        if (dyShape->GetStorageShape().GetDim(i) != dxShape->GetStorageShape().GetDim(i)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "dx",
+                ToString(dxShape->GetStorageShape()).c_str(), reasonMsg);
+            return false;
+        }
     }
     OP_CHECK_IF(
-        dyShape->GetStorageShape().GetDim(xDimNum - 1) == 0, OP_LOGE(context, "Input dy last shape can not be 0."), return false);
+        dyShape->GetStorageShape().GetDim(xDimNum - 1) == 0,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "dy",
+            ToString(dyShape->GetStorageShape()).c_str(), "The last dim of input dy can not be 0"),
+        return false);
     return true;
 }
 
@@ -216,20 +240,31 @@ static bool CheckRstdShape(
     size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
     if (rstdDimNum < xDimNum - gammaDimNum) {
         for (uint32_t i = 0; i < rstdDimNum; i++) {
-            OP_CHECK_IF(
-                rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
+            if (rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)) {
+                std::string reasonMsg = "The " + std::to_string(i) + "th dim of input rstd should be the same as the " +
+                    std::to_string(i) + "th dim of input x";
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd",
+                    ToString(rstdShape->GetStorageShape()).c_str(), reasonMsg);
+                return false;
+            }
         }
         for (uint32_t i = rstdDimNum; i < xDimNum - gammaDimNum; i++) {
-            OP_CHECK_IF(
-                xShape->GetStorageShape().GetDim(i) != 1,
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
+            if (xShape->GetStorageShape().GetDim(i) != 1) {
+                std::string reasonMsg = "The " + std::to_string(i) + "th dim of input x should be 1 for broadcast";
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
+                    ToString(xShape->GetStorageShape()).c_str(), reasonMsg);
+                return false;
+            }
         }
     } else {
         for (uint32_t i = 0; i < xDimNum - gammaDimNum; i++) {
-            OP_CHECK_IF(
-                rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
+            if (rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)) {
+                std::string reasonMsg = "The " + std::to_string(i) + "th dim of input rstd should be the same as the " +
+                    std::to_string(i) + "th dim of input x";
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd",
+                    ToString(rstdShape->GetStorageShape()).c_str(), reasonMsg);
+                return false;
+            }
         }
     }
     return true;
@@ -242,15 +277,25 @@ static bool CheckGammaAndDgammaShape(
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
     size_t dyDimNum = dyShape->GetStorageShape().GetDimNum();
     OP_CHECK_IF(
-        dyDimNum < gammaDimNum, OP_LOGE(context, "dy dim num should not be smaller than gamma dim num."),
+        dyDimNum < gammaDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "gamma", std::to_string(gammaDimNum),
+            "The dimNum of input gamma should be less than or equal to the dimNum of input dy"),
         return false);
     for (uint32_t i = 0; i < gammaDimNum; i++) {
-        OP_CHECK_IF(
-            gammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i),
-            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal dy last few dim."), return false);
-        OP_CHECK_IF(
-            dgammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i),
-            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal dy last few dim."), return false);
+        if (gammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i)) {
+            std::string reasonMsg = "The " + std::to_string(i) + "th dim of input gamma should be the same as the " +
+                std::to_string(dyDimNum - gammaDimNum + i) + "th dim of input dy";
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "gamma",
+                ToString(gammaShape->GetStorageShape()).c_str(), reasonMsg);
+            return false;
+        }
+        if (dgammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i)) {
+            std::string reasonMsg = "The " + std::to_string(i) + "th dim of output dgamma should be the same as the " +
+                std::to_string(dyDimNum - gammaDimNum + i) + "th dim of input dy";
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "dgamma",
+                ToString(dgammaShape->GetStorageShape()).c_str(), reasonMsg);
+            return false;
+        }
     }
     return true;
 }

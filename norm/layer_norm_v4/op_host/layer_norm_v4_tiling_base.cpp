@@ -14,7 +14,11 @@
  */
 
 #include "layer_norm_v4_tiling.h"
+#include <string>
+#include "log/log.h"
 #include "exe_graph/runtime/shape.h"
+
+using namespace Ops::Base;
 
 namespace optiling {
 constexpr size_t K_INPUT_IDX_X = 0;
@@ -110,7 +114,8 @@ ge::graphStatus GetCommonShapeAttrsInfo(
     if (DTYPE_SIZE_MAP.find(commonParams.tensorDtype) != DTYPE_SIZE_MAP.end()) {
         alignment = BLOCK_SIZE / DTYPE_SIZE_MAP.at(commonParams.tensorDtype);
     } else {
-        OP_LOGE(context, "x dtype must be in float32, float16, bfloat16.");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+            ToString(commonParams.tensorDtype).c_str(), "FLOAT, FLOAT16, BF16");
         return ge::GRAPH_FAILED;
     }
     commonParams.rowAlign = (commonParams.rowSize + alignment - 1) / alignment * alignment;
@@ -148,9 +153,8 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
     const gert::Shape normalizedShape = context_->GetInputShape(K_INPUT_IDX_NORM_SHAPE)->GetStorageShape();
     OP_CHECK_IF(
         normalizedShape.GetDimNum() > 1,
-        OP_LOGE(
-            context_->GetNodeName(), "normalizedShape dim num must be 1, dim num: %u",
-            static_cast<uint32_t>(normalizedShape.GetDimNum())),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "normalized_shape",
+            std::to_string(normalizedShape.GetDimNum()), "1D"),
         return ge::GRAPH_FAILED);
     normalizedShapeLen = normalizedShape.IsScalar() ? 1 : normalizedShape.GetDim(0);
     OP_CHECK_IF(
