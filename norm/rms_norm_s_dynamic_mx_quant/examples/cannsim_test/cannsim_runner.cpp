@@ -136,15 +136,24 @@ int main(int argc, char** argv) {
         quantRowLen = cols;
     }
     int64_t nMxBlock = (quantRowLen + 31) / 32;
+    // NEW mxscale contract: x.shape[:-2] + [ceil(nMxBlock/2), 2]
+    int64_t nMxBlockHalf = (nMxBlock + 1) / 2;
+    int64_t mxScaleBytesPerRow = nMxBlockHalf * 2;  // even-padded; odd block -> pad byte = 0
     std::vector<int64_t> gammaShape = {gammaSize};
     std::vector<int64_t> smoothShape = (head_num > 0)
         ? std::vector<int64_t>{head_num, head_dim}
         : std::vector<int64_t>{rows, cols};
-    std::vector<int64_t> mxShape = {rows, nMxBlock};
+    // mxscale rank = x.rank. For 3D x=[rows, head_num, head_dim] -> [rows, nMxBlockHalf, 2].
+    // For 2D x=[rows, cols] -> [rows, nMxBlockHalf, 2] (still rank=3 per new contract:
+    // shape[:-2] + [ceil(n/2), 2]; here shape[:-2] is empty for 2D 'quant on last dim',
+    // but we keep rows as the outer batch to match ACL tensor expectations).
+    std::vector<int64_t> mxShape = (head_num > 0)
+        ? std::vector<int64_t>{rows, nMxBlockHalf, 2}
+        : std::vector<int64_t>{rows, nMxBlockHalf, 2};
 
     int64_t xCount = ShapeSize(xShape);
     int64_t yCount = ShapeSize(yShape);
-    int64_t mxCount = rows * nMxBlock;
+    int64_t mxCount = rows * mxScaleBytesPerRow;
 
     bool is_fp16 = (input_dtype == "fp16");
     aclDataType x_acl = is_fp16 ? ACL_FLOAT16 : ACL_BF16;

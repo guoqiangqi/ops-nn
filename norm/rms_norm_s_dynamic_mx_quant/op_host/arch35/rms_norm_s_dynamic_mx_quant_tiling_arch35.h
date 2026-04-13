@@ -41,6 +41,9 @@ BEGIN_TILING_DATA_DEF(RmsNormSDmqFullLoadTilingData)
     // 新增：二分累加折叠点 与 xTmpBuf per sub-row 间距
     TILING_DATA_FIELD_DEF(uint64_t, colFlodFactor);
     TILING_DATA_FIELD_DEF(uint64_t, firstVcaddNumCeilAlign);
+    // 新增：2 对齐的 mx-block 数 与 UB 批量化因子（每次 Process 迭代处理的 quant 行数）
+    TILING_DATA_FIELD_DEF(uint64_t, nMxBlockAligned);
+    TILING_DATA_FIELD_DEF(uint64_t, mUbFactor);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RmsNormSDynamicMxQuant, RmsNormSDmqFullLoadTilingData)
@@ -66,6 +69,7 @@ struct RmsNormSDmqRegbaseTilingParams {
     int64_t quantRowLen{0};
     int64_t headDimAligned{0};
     int64_t nMxBlock{0};
+    int64_t nMxBlockAligned{0};  // = (nMxBlock + 1) / 2 * 2，永远偶数
 
     // Dtype
     int64_t xDtypeSize{0};
@@ -81,6 +85,7 @@ struct RmsNormSDmqRegbaseTilingParams {
     int64_t rowFactor{1};
     int64_t rowFactorMin{1};
     int64_t rowFactorMaxByUb{1};
+    int64_t mUbFactor{1};  // 每次 Process 迭代处理的 quant 行数
 
     // Attrs
     float epsilon{1e-6f};

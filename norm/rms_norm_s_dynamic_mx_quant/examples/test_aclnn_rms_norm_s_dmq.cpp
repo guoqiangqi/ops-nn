@@ -1,6 +1,14 @@
 /**
  * Minimal cannsim test for RmsNormSDynamicMxQuant (mxfp8).
- * Shape: x=[2,8,128] bf16, gamma=[128] bf16 -> y=[2,8,128] fp8_e4m3fn, mxscale=[2,32] fp8_e8m0
+ *
+ * NEW mxscale shape contract (rank = x.rank):
+ *   x.shape          = (..., headNum, headDim)
+ *   mxscale.shape    = x.shape[:-2] + [ceil(nMxBlock / 2), 2]
+ *   where nMxBlock   = ceil(headNum * headDim / 32)
+ *
+ * Example in this test: x=[1,2,64] bf16, gamma=[64] bf16
+ *   quantRowLen = 128, nMxBlock = 4 (even), ceil(4/2) = 2
+ *   -> y=[1,2,64] fp8_e4m3fn, mxscale=[1,2,2] fp8_e8m0 (4 bytes per row)
  */
 #include <cstdio>
 #include <cstdlib>
@@ -46,21 +54,26 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, printf("aclrtCreateStream failed: %d\n", ret); return 1);
 
     // BF16 input to match kernel's Cast path (bf16->fp32)
-    // Shape: x=[1, 2, 64] bf16, gamma=[64] bf16 -> y=[1, 2, 64] fp8_e4m3fn, mxscale=[1, 4] fp8_e8m0
+    // Shape: x=[1, 2, 64] bf16, gamma=[64] bf16 -> y=[1, 2, 64] fp8_e4m3fn
+    // mxscale: NEW contract = x.shape[:-2] + [ceil(nMxBlock/2), 2]
+    //   nMxBlock=4 (even), nMxBlockHalf=2 -> mxscale=[1, 2, 2] fp8_e8m0 (4 bytes per row)
     const int64_t batch = 1, headNum = 2, headDim = 64;
     const int64_t quantRowLen = headNum * headDim;  // 128
     const int64_t nMxBlock = (quantRowLen + 31) / 32;  // 4
+    const int64_t nMxBlockHalf = (nMxBlock + 1) / 2;  // ceil(nMxBlock / 2) = 2
+    const int64_t mxScaleBytesPerRow = nMxBlockHalf * 2;  // == 4 (even-padded nMxBlock)
 
     std::vector<int64_t> xShape = {batch, headNum, headDim};
     std::vector<int64_t> gammaShape = {headDim};
     std::vector<int64_t> yShape = {batch, headNum, headDim};
-    std::vector<int64_t> mxScaleShape = {batch, nMxBlock};
+    // New mxscale contract: rank = x.rank (= 3 here), last dim fixed at 2.
+    std::vector<int64_t> mxScaleShape = {batch, nMxBlockHalf, 2};
 
     // Host data
-    std::vector<uint16_t> xHost(batch * quantRowLen, 0x3F80);   // bf16 1.0
-    std::vector<uint16_t> gammaHost(headDim, 0x3F80);            // bf16 1.0
-    std::vector<uint8_t> yHost(batch * quantRowLen, 0);           // fp8 output
-    std::vector<uint8_t> mxScaleHost(batch * nMxBlock, 0);       // fp8_e8m0 output
+    std::vector<uint16_t> xHost(batch * quantRowLen, 0x3F80);          // bf16 1.0
+    std::vector<uint16_t> gammaHost(headDim, 0x3F80);                   // bf16 1.0
+    std::vector<uint8_t> yHost(batch * quantRowLen, 0);                  // fp8 output
+    std::vector<uint8_t> mxScaleHost(batch * mxScaleBytesPerRow, 0);    // fp8_e8m0 output
 
     // Create tensors
     void *xDev = nullptr, *gammaDev = nullptr, *yDev = nullptr, *mxScaleDev = nullptr;

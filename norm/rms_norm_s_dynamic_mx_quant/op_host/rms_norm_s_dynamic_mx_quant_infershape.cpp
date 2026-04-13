@@ -12,7 +12,9 @@
  * \file rms_norm_s_dynamic_mx_quant_infershape.cpp
  * \brief RmsNormSDynamicMxQuant InferShape
  *   y.shape = x.shape (stored as mxfp8, byte count = numElements)
- *   mxscale.shape = x.shape[:-2] + [ceil(headNum * headDim / 32)]
+ *   mxscale.shape = x.shape[:-2] + [ceil(ceil(headNum * headDim / 32) / 2), 2]
+ *     - last two dims are (nMxBlockHalf, 2)，保证 mxscale 在 mx-block 维度上 2 对齐
+ *     - rank = input rank (原来是 rank-1，现在末尾多一维固定 2)
  */
 
 #include "register/op_impl_registry.h"
@@ -52,7 +54,8 @@ static ge::graphStatus InferShapeForRmsNormSDynamicMxQuant(gert::InferShapeConte
     // y.shape = x.shape
     *yShape = *xShape;
 
-    // mxscale.shape = x.shape[:-2] + [ceil(headNum * headDim / 32)]
+    // mxscale.shape = x.shape[:-2] + [ceil(ceil(headNum * headDim / 32) / 2), 2]
+    // 末尾固定一维 2，保证 mx-block 维度按 2 对齐（pair 存储）
     int64_t headNum = xShape->GetDim(dimNum - 2);
     int64_t headDim = xShape->GetDim(dimNum - 1);
 
@@ -62,11 +65,14 @@ static ge::graphStatus InferShapeForRmsNormSDynamicMxQuant(gert::InferShapeConte
     }
 
     if (headNum < 0 || headDim < 0) {
-        mxScaleShape->AppendDim(-1);  // unknown
+        mxScaleShape->AppendDim(-1);  // unknown (pair count)
     } else {
         int64_t nMxBlock = Ops::Base::CeilDiv(headNum * headDim, MX_BLOCK_SIZE);
-        mxScaleShape->AppendDim(nMxBlock);
+        int64_t nMxBlockHalf = (nMxBlock + 1) / 2;  // ceil(n/2)
+        mxScaleShape->AppendDim(nMxBlockHalf);
     }
+    // 末尾固定 2（即使 unknown 也是 2）
+    mxScaleShape->AppendDim(2);
 
     OP_LOGD(context, "End InferShape for RmsNormSDynamicMxQuant");
     return ge::GRAPH_SUCCESS;

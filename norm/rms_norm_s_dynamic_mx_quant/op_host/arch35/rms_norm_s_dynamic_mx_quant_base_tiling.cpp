@@ -14,6 +14,7 @@
  */
 
 #include "rms_norm_s_dynamic_mx_quant_tiling_arch35.h"
+#include <algorithm>
 #include <string>
 #include "log/log.h"
 #include "tiling/tiling_api.h"
@@ -128,6 +129,7 @@ ge::graphStatus RmsNormSDmqRegbaseTilingBase::SetInputParams()
         (tilingParams.headDim * tilingParams.xElemSize + 31) / 32 * 32 / tilingParams.xElemSize;
     tilingParams.quantRowLen = tilingParams.headNum * tilingParams.headDim;
     tilingParams.nMxBlock    = (tilingParams.quantRowLen + 31) / 32;
+    tilingParams.nMxBlockAligned = (tilingParams.nMxBlock + 1) / 2 * 2;  // 对 2 向上对齐，永远偶数
     tilingParams.avgFactor   = tilingParams.headDim > 0
                                  ? (1.0f / static_cast<float>(tilingParams.headDim))
                                  : 0.0f;
@@ -138,12 +140,28 @@ ge::graphStatus RmsNormSDmqRegbaseTilingBase::GetWorkspaceSize()
 {
     size_t* ws = context_->GetWorkspaceSizes(1);
     if (ws != nullptr) {
-        // Per-block workspace = one tight-packed quant row (DX) for unalign compact round-trip.
-        int64_t quantRowFp32Aligned = tilingParams.nMxBlock * 32;
-        size_t perBlockBytes = static_cast<size_t>(quantRowFp32Aligned) * tilingParams.xElemSize;
-        perBlockBytes = (perBlockBytes + 31) / 32 * 32;  // 32B align for DMA
+        // Per-block workspace = Phase-4 unalign compact round-trip 临时缓冲，
+        // 需容纳一批 curM 行 (mUbFactor) × headNum × headDimAligned 的 DX 元素。
+        // 此时 DoOpTiling 已经跑过，mUbFactor / blockFactor / usedCoreNum 都可用。
+        // 为保守起见按 max(mUbFactor, rowFactor, blockFactor) 对应的一个 UB 批次来算 per-core。
+        int64_t mUbFactor = tilingParams.mUbFactor > 0 ? tilingParams.mUbFactor : 1;
+        int64_t rowFactor = tilingParams.rowFactor > 0 ? tilingParams.rowFactor : 1;
+        int64_t blockFactor = tilingParams.blockFactor > 0 ? tilingParams.blockFactor : 1;
+        int64_t maxBatch = std::max(mUbFactor, rowFactor);
+        if (maxBatch > blockFactor) { maxBatch = blockFactor; }
+        if (maxBatch <= 0) { maxBatch = 1; }
+
+        int64_t headNum = tilingParams.headNum > 0 ? tilingParams.headNum : 1;
+        int64_t headDimAligned = tilingParams.headDimAligned > 0 ? tilingParams.headDimAligned : 1;
+        int64_t xElemSize = tilingParams.xElemSize > 0 ? tilingParams.xElemSize : 1;
+
+        size_t perCoreBytes = static_cast<size_t>(maxBatch) *
+                              static_cast<size_t>(headNum) *
+                              static_cast<size_t>(headDimAligned) *
+                              static_cast<size_t>(xElemSize);
+        perCoreBytes = (perCoreBytes + 31) / 32 * 32;  // 32B align for DMA
         int64_t cores = tilingParams.usedCoreNum > 0 ? tilingParams.usedCoreNum : 1;
-        ws[0] = perBlockBytes * (static_cast<size_t>(cores) + 1);  // +1 block safety margin
+        ws[0] = perCoreBytes * (static_cast<size_t>(cores) + 1);  // +1 block safety margin
     }
     return ge::GRAPH_SUCCESS;
 }

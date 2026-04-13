@@ -85,12 +85,15 @@ bool RmsNormSDmqRegbaseTilingFullLoad::IsCapable()
     int64_t scaleBufSize  = CeilAlign(((nMx + 1) / 2 * 2) * 2, BLOCK_BYTES);
     int64_t maxExpBufSize = scaleBufSize;
 
-    int64_t fixedUbSize = gammaBufSize + workBufSize + smoothBufSize + xTmpBufSize + normOutBufSize;
+    // normOutBuf / xTmpBuf 随 curM 行数线性增长 → 归到 perRowUbSize 里
+    int64_t fixedUbSize = gammaBufSize + workBufSize + smoothBufSize;
     int64_t perRowUbSize = DB_NUM * xBufSize
                          + DB_NUM * yBufSize
                          + DB_NUM * scaleBufSize
-                         + maxExpBufSize    // maxExpBuf
-                         + maxExpBufSize;   // invScaleBuf
+                         + maxExpBufSize    // maxExpBuf (per-row)
+                         + maxExpBufSize    // invScaleBuf (per-row)
+                         + normOutBufSize   // 每行 quantRowFp32Aligned 的紧凑 DX 缓冲
+                         + xTmpBufSize;     // 每行 headNum * firstVcaddNumCeilAlign * 4
 
     int64_t avail = static_cast<int64_t>(tilingParams.maxUbSize) - fixedUbSize;
     OP_CHECK_IF(avail <= 0,
@@ -128,6 +131,9 @@ ge::graphStatus RmsNormSDmqRegbaseTilingFullLoad::DoOpTiling()
         rf = tilingParams.rowFactorMin;
     }
     tilingParams.rowFactor = rf;
+    // mUbFactor 与 rowFactor 当前语义一致（UB 批量化一次处理的 quant 行数），
+    // 后续 kernel 改造（Process 批量化）会直接消费 mUbFactor 字段。
+    tilingParams.mUbFactor = rf;
 
     SetTilingData();
     PrintTilingData();
@@ -161,20 +167,23 @@ void RmsNormSDmqRegbaseTilingFullLoad::SetTilingData()
     tilingData.set_rowFactor(static_cast<uint32_t>(tilingParams.rowFactor));
     tilingData.set_colFlodFactor(static_cast<uint64_t>(tilingParams.colFlodFactor));
     tilingData.set_firstVcaddNumCeilAlign(static_cast<uint64_t>(tilingParams.firstVcaddNumCeilAlign));
+    tilingData.set_nMxBlockAligned(static_cast<uint64_t>(tilingParams.nMxBlockAligned));
+    tilingData.set_mUbFactor(static_cast<uint64_t>(tilingParams.mUbFactor));
 }
 
 void RmsNormSDmqRegbaseTilingFullLoad::PrintTilingData()
 {
     OP_LOGI(nodeName.c_str(),
         "TilingData: batch=%ld headNum=%ld headDim=%ld hdA=%ld quantRowLen=%ld nMxBlock=%ld "
-        "blockFactor=%ld usedCoreNum=%ld epsilon=%f avgFactor=%f scaleAlg=%ld roundMode=%ld "
-        "rowFactor=%ld colFlodFactor=%ld firstVcaddNumCeilAlign=%ld",
+        "nMxBlockAligned=%ld blockFactor=%ld usedCoreNum=%ld epsilon=%f avgFactor=%f "
+        "scaleAlg=%ld roundMode=%ld rowFactor=%ld mUbFactor=%ld colFlodFactor=%ld "
+        "firstVcaddNumCeilAlign=%ld",
         tilingParams.batchSize, tilingParams.headNum, tilingParams.headDim,
         tilingParams.headDimAligned, tilingParams.quantRowLen, tilingParams.nMxBlock,
-        tilingParams.blockFactor, tilingParams.usedCoreNum,
+        tilingParams.nMxBlockAligned, tilingParams.blockFactor, tilingParams.usedCoreNum,
         tilingParams.epsilon, tilingParams.avgFactor,
         tilingParams.scaleAlg, tilingParams.roundMode,
-        tilingParams.rowFactor, tilingParams.colFlodFactor,
+        tilingParams.rowFactor, tilingParams.mUbFactor, tilingParams.colFlodFactor,
         tilingParams.firstVcaddNumCeilAlign);
 }
 
