@@ -31,8 +31,6 @@ static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
 static constexpr int64_t KSIZE_THRESHOLD = 4096;
 
-// ======================== MaxPoolGradNHWCScatterCommonTiling ========================
-
 void MaxPoolGradNHWCScatterCommonTiling::InitializationVars(
     gert::TilingContext* context, int64_t ubSize, int64_t coreNum)
 {
@@ -456,8 +454,6 @@ MaxPoolGradNHWCScatterBaseInfo& MaxPoolGradNHWCScatterCommonTiling::GetBaseData(
 {
     return baseData;
 }
-
-// ======================== MaxPoolGradNHWCTiling ========================
 
 bool MaxPoolGradNHWCTiling::IsCapable()
 {
