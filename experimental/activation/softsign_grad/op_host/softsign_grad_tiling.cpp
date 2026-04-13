@@ -89,8 +89,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
     // Shape 校验：gradients 和 features 的 shape 必须一致
     OP_CHECK_IF(
-        gradientsShape.GetShapeSize() != featuresShape.GetShapeSize() ||
-            gradientsShape.GetShapeSize() != outputShape.GetShapeSize(),
+        gradientsShape != featuresShape || gradientsShape != outputShape,
         OP_LOGE(
             context, "SoftsignGrad: shape mismatch: gradients=%ld, features=%ld, output=%ld",
             gradientsShape.GetShapeSize(), featuresShape.GetShapeSize(), outputShape.GetShapeSize()),
