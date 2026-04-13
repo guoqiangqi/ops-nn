@@ -8,8 +8,7 @@
  */
 
 /*!
- * \file max_pool_grad_nchw_big_no_overlap_tiling_common.cpp
- * \brief NCHW MaxPoolGrad big-kernel no-overlap host tiling
+ * \file max_pool_grad_nchw_big_kernel_tiling.cpp
  */
 
 #include <algorithm>
@@ -18,7 +17,8 @@
 
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
-#include "max_pool_grad_nchw_big_no_overlap_tiling_common.h"
+#include "max_pool_grad_with_argmax_struct_common.h"
+#include "max_pool_grad_nchw_big_kernel_tiling.h"
 
 namespace optiling {
 static constexpr int64_t FLOAT16_SIZE = 2;
@@ -28,10 +28,15 @@ static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t UB_RESERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 
+static constexpr int64_t MAX_KERNEL_COUNT = 512;
+static constexpr int64_t MERGE_BUF_ALIGN = 32;
+
 static constexpr uint64_t BIG_NO_OVERLAP_TILING_KEY_NCHW_NO_CHECK = 201;
 static constexpr uint64_t BIG_NO_OVERLAP_TILING_KEY_NCHW_CHECK = 202;
 
-bool MaxPoolGradNCHWBigNoOverlapTilingCommon::IsCapable()
+
+
+bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
 {
     if (inputData->inputFormat != ge::Format::FORMAT_NCHW) {
         return false;
@@ -47,13 +52,16 @@ bool MaxPoolGradNCHWBigNoOverlapTilingCommon::IsCapable()
         wProBatchSize = Ops::Base::CeilDiv(inputData->wKernel, inputData->wStride);
     }
 
-    // no-overlap 专用
+    // 当前模板只做 no-overlap big kernel
     return (hProBatchSize == 1 && wProBatchSize == 1);
 }
 
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::InitializationVars(
-    gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData)
+void MaxPoolGradNCHWBigTilingCommon::InitializationVars(
+    gert::TilingContext* contextIn, MaxPoolGradWithArgmaxHardwareInfo* hardwareData)
 {
+    context_ = contextIn;
+    hardwareData_ = *hardwareData;
+
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
@@ -66,14 +74,10 @@ void MaxPoolGradNCHWBigNoOverlapTilingCommon::InitializationVars(
     const int64_t oneBlockNumT2 = baseData.ubBlockSize / baseData.indexBytes;
     baseData.maxDataNumInOneBlock = std::max(oneBlockNumT1, oneBlockNumT2);
 
-    // 反向 index 侧按一个 beat 的自然对齐量
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.ubBlockSize * oneBlockNumT2;
     baseData.inputNCSize = inputData->nX * inputData->cX;
 
-    baseData.isPad = 0;
-    if (inputData->hPad != 0 || inputData->wPad != 0) {
-        baseData.isPad = 1;
-    }
+    baseData.isPad = (inputData->hPad != 0 || inputData->wPad != 0) ? 1 : 0;
 
     baseData.hProBatchSize = 1;
     if (inputData->hKernel > inputData->hStride) {
@@ -85,11 +89,10 @@ void MaxPoolGradNCHWBigNoOverlapTilingCommon::InitializationVars(
         baseData.wProBatchSize = Ops::Base::CeilDiv(inputData->wKernel, inputData->wStride);
     }
 
-    // no-overlap 专用类，固定为 0
     baseData.isOverlap = 0;
 }
 
-ge::graphStatus MaxPoolGradNCHWBigNoOverlapTilingCommon::DoOpTiling(gert::TilingContext* context, uint64_t)
+ge::graphStatus MaxPoolGradNCHWBigTilingCommon::DoOpTiling(gert::TilingContext* context, uint64_t)
 {
     DoUBTiling();
     DoBlockTiling();
@@ -99,7 +102,7 @@ ge::graphStatus MaxPoolGradNCHWBigNoOverlapTilingCommon::DoOpTiling(gert::Tiling
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPoolGradNCHWBigNoOverlapTilingCommon::IsMeetTargetCoreNum() const
+bool MaxPoolGradNCHWBigTilingCommon::IsMeetTargetCoreNum() const
 {
     const int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner);
     const int64_t tmpHOutputOuter = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputInner);
@@ -108,9 +111,8 @@ bool MaxPoolGradNCHWBigNoOverlapTilingCommon::IsMeetTargetCoreNum() const
     return (tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOuter) >= baseData.coreUsedForBestPerformance;
 }
 
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::DoBufferCalculate()
+void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
 {
-    // 当前 output tile 覆盖的 grad/argmax footprint
     const int64_t hArgmaxInner =
         std::min<int64_t>(inputData->hGrad,
                           Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride));
@@ -124,36 +126,33 @@ void MaxPoolGradNCHWBigNoOverlapTilingCommon::DoBufferCalculate()
     const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
     const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
-    // no-overlap：这里只保“当前 tile”的正向输入/argmax，不保整 HW 面整 NC 面 argmax
-    splitData.inputBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
-    splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
+    // 这版 big kernel 的 forward 输入队列，只需要容纳一个 split chunk
+    const int64_t fullKernelCount = inputData->hKernel * inputData->wKernel;
+    const int64_t maxCount = std::min<int64_t>(fullKernelCount, MAX_KERNEL_COUNT);
+    splitData.inputBufferSize = maxCount * baseData.inputBytes;
 
-    // 为了复用 backward scatter 逻辑，给一个 curArgmaxBuffer；运行时可和 argmaxBuffer 复用同一块 UB
-    splitData.curArgmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
+    // backward 仍然按当前 argmax footprint 预留
     splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE; // 累加用 fp32
+    splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
+    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
 
-    // inputQue / outputQue 走 queue，按双缓冲；argmax 与 curArgmax 运行时允许 alias，故取 max
-    const int64_t ioQueueSize = std::max(splitData.inputBufferSize, splitData.outputBufferSize) * DOUBLE_BUFFER;
-    const int64_t argmaxRelatedSize =
-        splitData.gradBufferSize + std::max(splitData.argmaxBufferSize, splitData.curArgmaxBufferSize);
-
-    splitData.totalBufferSize = ioQueueSize + argmaxRelatedSize;
-
-    // pad 场景前向若需要额外 pad 中转，可以再预留一份 input scratch
-    if (baseData.isPad == 1) {
-        splitData.totalBufferSize += splitData.inputBufferSize;
-    }
+    // 实际 kernel 分配：
+    // inputQue x2 + gradQue x2 + outputQue x2 + argmaxBuf x1 + maxValBuf(32B)
+    splitData.totalBufferSize =
+        splitData.inputBufferSize * DOUBLE_BUFFER +
+        splitData.gradBufferSize * DOUBLE_BUFFER +
+        splitData.outputBufferSize * DOUBLE_BUFFER +
+        splitData.argmaxBufferSize +
+        MERGE_BUF_ALIGN;
 }
 
-bool MaxPoolGradNCHWBigNoOverlapTilingCommon::IsMeetUBSize()
+bool MaxPoolGradNCHWBigTilingCommon::IsMeetUBSize()
 {
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-// 先尝试：只切 NC，整个 HW tile 一次处理
-bool MaxPoolGradNCHWBigNoOverlapTilingCommon::TrySplitNC()
+bool MaxPoolGradNCHWBigTilingCommon::TrySplitNC()
 {
     splitData.hOutputInner = inputData->hX;
     splitData.wOutputInner = inputData->wX;
@@ -187,8 +186,7 @@ bool MaxPoolGradNCHWBigNoOverlapTilingCommon::TrySplitNC()
     return true;
 }
 
-// no-pad + no-overlap 时，优先按 stride 对齐切 H
-bool MaxPoolGradNCHWBigNoOverlapTilingCommon::TrySplitAlignH()
+bool MaxPoolGradNCHWBigTilingCommon::TrySplitAlignH()
 {
     splitData.highAxisInner = 1;
     splitData.wOutputInner = inputData->wX;
@@ -221,8 +219,7 @@ bool MaxPoolGradNCHWBigNoOverlapTilingCommon::TrySplitAlignH()
     return true;
 }
 
-// no-pad + no-overlap 时，优先按 stride 对齐切 W
-bool MaxPoolGradNCHWBigNoOverlapTilingCommon::TrySplitAlignW()
+bool MaxPoolGradNCHWBigTilingCommon::TrySplitAlignW()
 {
     splitData.highAxisInner = 1;
     splitData.hOutputInner = std::min<int64_t>(inputData->hX, inputData->hStride);
@@ -255,7 +252,7 @@ bool MaxPoolGradNCHWBigNoOverlapTilingCommon::TrySplitAlignW()
     return true;
 }
 
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::DynamicAdjustmentWH()
+void MaxPoolGradNCHWBigTilingCommon::DynamicAdjustmentWH()
 {
     if (splitData.hOutputInner == 1) {
         splitData.wOutputOuter++;
@@ -269,12 +266,10 @@ void MaxPoolGradNCHWBigNoOverlapTilingCommon::DynamicAdjustmentWH()
     splitData.wOutputInner = std::max<int64_t>(1, splitData.wOutputInner);
 }
 
-// 最后兜底：允许更细粒度的 HW 非整切
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::SplitUnalignHW()
+void MaxPoolGradNCHWBigTilingCommon::SplitUnalignHW()
 {
     splitData.highAxisInner = 1;
 
-    // 没 pad 时从 stride 粒度起步；有 pad 时直接从整图开始收缩，更稳
     if (baseData.isPad == 0) {
         splitData.hOutputInner = std::min<int64_t>(inputData->hX, inputData->hStride);
         splitData.wOutputInner = std::min<int64_t>(inputData->wX, inputData->wStride);
@@ -297,32 +292,28 @@ void MaxPoolGradNCHWBigNoOverlapTilingCommon::SplitUnalignHW()
     splitData.wOutputInner = std::min<int64_t>(inputData->wX, baseData.proDataNumInOneBeatT2);
 }
 
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::SearchBestTiling()
+void MaxPoolGradNCHWBigTilingCommon::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
 
-    // 1. 先尝试只切 NC
     if (TrySplitNC()) {
         return;
     }
 
-    // 2. 无 pad 时，优先按 stride 对齐切 H / W
     if (baseData.isPad == 0) {
         if (TrySplitAlignH()) {
             return;
         }
-
         if (TrySplitAlignW()) {
             return;
         }
     }
 
-    // 3. 最后退化成更细粒度 HW 切分
     splitData.isCheckRange = 1;
     SplitUnalignHW();
 }
 
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::DoUBTiling()
+void MaxPoolGradNCHWBigTilingCommon::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
@@ -346,7 +337,7 @@ void MaxPoolGradNCHWBigNoOverlapTilingCommon::DoUBTiling()
     }
 }
 
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::DoBlockTiling()
+void MaxPoolGradNCHWBigTilingCommon::DoBlockTiling()
 {
     splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter;
     splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
@@ -355,10 +346,10 @@ void MaxPoolGradNCHWBigNoOverlapTilingCommon::DoBlockTiling()
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
 
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::SetTilingData(gert::TilingContext* context_)
+void MaxPoolGradNCHWBigTilingCommon::SetTilingData(gert::TilingContext* contextIn)
 {
-    MaxPoolGradNCHWBigNoOverlapTilingCommonData* tilingData =
-        context_->GetTilingData<MaxPoolGradNCHWBigNoOverlapTilingCommonData>();
+    auto* tilingData =
+        contextIn->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
 
     tilingData->hArgmax = inputData->hGrad;
     tilingData->wArgmax = inputData->wGrad;
@@ -393,25 +384,23 @@ void MaxPoolGradNCHWBigNoOverlapTilingCommon::SetTilingData(gert::TilingContext*
     tilingData->outputBufferSize = splitData.outputBufferSize;
     tilingData->gradBufferSize = splitData.gradBufferSize;
     tilingData->argmaxBufferSize = splitData.argmaxBufferSize;
-    tilingData->curArgmaxBufferSize = splitData.curArgmaxBufferSize;
 
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
-    tilingData->isCheckRange = splitData.isCheckRange;
-    tilingData->tilingKey = splitData.isCheckRange ? BIG_NO_OVERLAP_TILING_KEY_NCHW_CHECK
-                                                   : BIG_NO_OVERLAP_TILING_KEY_NCHW_NO_CHECK;
+    tilingData->tilingKey =
+        splitData.isCheckRange ? BIG_NO_OVERLAP_TILING_KEY_NCHW_CHECK : BIG_NO_OVERLAP_TILING_KEY_NCHW_NO_CHECK;
 }
 
-ge::graphStatus MaxPoolGradNCHWBigNoOverlapTilingCommon::PostTiling(gert::TilingContext* context_)
+ge::graphStatus MaxPoolGradNCHWBigTilingCommon::PostTiling(gert::TilingContext* contextIn)
 {
-    MaxPoolGradNCHWBigNoOverlapTilingCommonData* tilingData =
-        context_->GetTilingData<MaxPoolGradNCHWBigNoOverlapTilingCommonData>();
-    context_->SetTilingKey(tilingData->tilingKey);
-    context_->SetBlockDim(tilingData->usedCoreNum);
+    auto* tilingData =
+        contextIn->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
+    contextIn->SetTilingKey(tilingData->tilingKey);
+    contextIn->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::PrintBaseData() const
+void MaxPoolGradNCHWBigTilingCommon::PrintBaseData() const
 {
     std::ostringstream info;
     info << "baseData.vRegSize: " << baseData.vRegSize << std::endl;
@@ -428,42 +417,34 @@ void MaxPoolGradNCHWBigNoOverlapTilingCommon::PrintBaseData() const
     info << "baseData.hProBatchSize: " << baseData.hProBatchSize << std::endl;
     info << "baseData.wProBatchSize: " << baseData.wProBatchSize << std::endl;
     info << "baseData.inputNCSize: " << baseData.inputNCSize << std::endl;
-    OP_LOGI("MaxPoolGradNCHWBigNoOverlap", "%s", info.str().c_str());
+    OP_LOGI("MaxPoolGradNCHWBigTiling", "%s", info.str().c_str());
 }
 
-void MaxPoolGradNCHWBigNoOverlapTilingCommon::PrintSplitData() const
+void MaxPoolGradNCHWBigTilingCommon::PrintSplitData() const
 {
     std::ostringstream info;
     info << "splitData.isCheckRange: " << splitData.isCheckRange << std::endl;
-
     info << "splitData.highAxisInner: " << splitData.highAxisInner << std::endl;
     info << "splitData.highAxisTail: " << splitData.highAxisTail << std::endl;
     info << "splitData.highAxisOuter: " << splitData.highAxisOuter << std::endl;
-
     info << "splitData.hOutputInner: " << splitData.hOutputInner << std::endl;
     info << "splitData.hOutputTail: " << splitData.hOutputTail << std::endl;
     info << "splitData.hOutputOuter: " << splitData.hOutputOuter << std::endl;
-
     info << "splitData.wOutputInner: " << splitData.wOutputInner << std::endl;
     info << "splitData.wOutputTail: " << splitData.wOutputTail << std::endl;
     info << "splitData.wOutputOuter: " << splitData.wOutputOuter << std::endl;
-
     info << "splitData.normalCoreProcessNum: " << splitData.normalCoreProcessNum << std::endl;
     info << "splitData.tailCoreProcessNum: " << splitData.tailCoreProcessNum << std::endl;
     info << "splitData.usedCoreNum: " << splitData.usedCoreNum << std::endl;
     info << "splitData.totalBaseBlockNum: " << splitData.totalBaseBlockNum << std::endl;
-
     info << "splitData.inputBufferSize: " << splitData.inputBufferSize << std::endl;
     info << "splitData.outputBufferSize: " << splitData.outputBufferSize << std::endl;
     info << "splitData.gradBufferSize: " << splitData.gradBufferSize << std::endl;
     info << "splitData.argmaxBufferSize: " << splitData.argmaxBufferSize << std::endl;
-    info << "splitData.curArgmaxBufferSize: " << splitData.curArgmaxBufferSize << std::endl;
     info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
-
-    OP_LOGI("MaxPoolGradNCHWBigNoOverlap", "%s", info.str().c_str());
+    OP_LOGI("MaxPoolGradNCHWBigTiling", "%s", info.str().c_str());
 }
 
-
-REGISTER_OPS_TILING_TEMPLATE(MaxPoolGrad, MaxPoolGradNCHWBigNoOverlapTilingCommon, 30);
+REGISTER_OPS_TILING_TEMPLATE(MaxPoolGrad, MaxPoolGradNCHWBigTilingCommon, 30);
 
 } // namespace optiling
