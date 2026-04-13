@@ -31,18 +31,19 @@ public:
     }
 
 protected:
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus GetWorkspaceSize() override;
-    void SetTilingData() override;
-    uint64_t GetTilingKey() const override;
-    void DumpTilingInfo() override;
+    virtual bool IsCapable() override;
+    virtual ge::graphStatus DoOpTiling() override;
+    virtual ge::graphStatus GetWorkspaceSize() override;
+    virtual void SetTilingData() override;
+    virtual uint64_t GetTilingKey() const override;
+    virtual void DumpTilingInfo() override;
 
-private:
+protected:
     void DoUBTiling();
+private:
     int64_t CalcSimtUsedCoreNum();
 
-private:
+protected:
     int64_t simdUsedCoreNum_ = 0;
     int64_t simtUsedCoreNum_ = 0;
 };
