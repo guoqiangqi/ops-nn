@@ -26,7 +26,7 @@
 #include <vector>
 #include <cmath>
 #include "acl/acl.h"
-#include "aclnn_softsign_grad.h"
+#include "aclnn_softsign_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \

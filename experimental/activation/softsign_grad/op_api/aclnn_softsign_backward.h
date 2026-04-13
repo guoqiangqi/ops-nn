@@ -14,7 +14,7 @@
  */
 
 /**
- * @file aclnn_softsign_grad.h
+ * @file aclnn_softsign_backward.h
  * @brief SoftsignGrad ACLNN L2 API 接口声明
  *
  * 算子: SoftsignGrad
@@ -24,8 +24,8 @@
  * (用户要求使用 SoftsignBackward 而非 SoftsignGrad 作为 ACLNN 接口名)
  */
 
-#ifndef ACLNN_SOFTSIGN_GRAD_H_
-#define ACLNN_SOFTSIGN_GRAD_H_
+#ifndef ACLNN_SOFTSIGN_BACKWARD_H_
+#define ACLNN_SOFTSIGN_BACKWARD_H_
 
 #include "aclnn/aclnn_base.h"
 
@@ -71,4 +71,4 @@ ACLNN_API aclnnStatus aclnnSoftsignBackward(
 }
 #endif
 
-#endif // ACLNN_SOFTSIGN_GRAD_H_
+#endif // ACLNN_SOFTSIGN_BACKWARD_H_

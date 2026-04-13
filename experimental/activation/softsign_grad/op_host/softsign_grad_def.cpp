@@ -54,15 +54,16 @@ public:
             .AutoContiguous();
 
         // Ascend950 (arch35) 配置
-        OpAICoreConfig aicoreConfig950;
-        aicoreConfig950.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConf;
+        aicoreConf.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "softsign_grad_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig950);
+        this->AICore().AddConfig("ascend950", aicoreConf);
+        this->AICore().AddConfig("ascend910b", aicoreConf);
     }
 };
 OP_ADD(SoftsignGrad);

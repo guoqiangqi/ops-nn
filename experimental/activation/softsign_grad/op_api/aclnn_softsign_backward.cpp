@@ -14,13 +14,13 @@
  */
 
 /**
- * @file aclnn_softsign_grad.cpp
+ * @file aclnn_softsign_backward.cpp
  * @brief ACLNN L2 API 实现 - SoftsignGrad 算子
  *
  * 接口名称: aclnnSoftsignBackward
  */
 
-#include "aclnn_softsign_grad.h"
+#include "aclnn_softsign_backward.h"
 #include "softsign_grad.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
