@@ -103,7 +103,7 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int
     int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     DataCopy(xLocal, xGm[offset], this->processDataNum);
     DataCopy(assist1Local, assist1Gm[offset], this->processDataNum);
-    DataCopy(assist2Local, assist1Gm[offset], this->processDataNum);
+    DataCopy(assist2Local, assist2Gm[offset], this->processDataNum);
     SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
     WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
     if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value)
@@ -130,7 +130,7 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int
         Mul(xLocal, xLocal, assist1Local, this->processDataNum);
         Add(yLocal, xLocal, assist2Local, this->processDataNum);
     }
-    else if constexpr ( IsSameType<TYPE_X, int32_t>::value)
+    else if constexpr ( IsSameType<TYPE_X, int8_t>::value)
     {
         auto castLocal = castBuf.Get<int16_t>();
         auto yLocalInt16 = xLocal.template ReinterpretCast<int16_t>();

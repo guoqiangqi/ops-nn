@@ -91,15 +91,18 @@ namespace optiling {
                 break;
             case ge::DT_BF16:
                 ubDataNumber = DATA_NUM_FP16;  // 可能需要更多中间缓冲区
+                break;
             case ge::DT_FLOAT16:
                 ubDataNumber = DATA_NUM_BF16;  // 可能需要更多中间缓冲区
                 break;
             case ge::DT_INT32:
                 ubDataNumber = DATA_NUM_I32;  // 可能需要更多中间缓冲区
+                break;
             case ge::DT_BOOL:
             case ge::DT_INT8:
             case ge::DT_UINT8:
                 ubDataNumber = DATA_NUM_I8;  // 可能需要更多中间缓冲区
+                break;
             default:
                 break;
         }
@@ -116,7 +119,6 @@ namespace optiling {
             // UB空间不足，使用双流水
             bufferNum = DOUBLE_BUFFER_NUM;
         }
-        bufferNum = SINGLE_BUFFER_NUM;
 
         if (ubDataNumber == 0 || bufferNum == 0) {
             return ge::GRAPH_FAILED;
