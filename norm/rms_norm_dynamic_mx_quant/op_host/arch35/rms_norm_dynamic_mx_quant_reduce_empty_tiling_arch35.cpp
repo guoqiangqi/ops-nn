@@ -22,11 +22,6 @@ namespace optiling {
 constexpr static int64_t BUFFER_NUM = 1;
 constexpr static int64_t SINGLE_AIV_CORE_THRESHOLD_BYTES = 32L * 1024L;
 
-void RmsNormDynamicMxQuantReduceEmptyTiling::Reset(gert::TilingContext* context)
-{
-    RmsNormDynamicMxQuantTilingBase::Reset(context);
-}
-
 bool RmsNormDynamicMxQuantReduceEmptyTiling::IsCapable()
 {
     if (numN_ != 0 && numM_ != 0) {
