@@ -103,7 +103,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(
   bool             activateLeft,
   char            *roundModeOptional,
   int64_t          scaleAlg,
-  int64_t          dst_type,
+  int64_t          dstType,
   double           maxDtypeValue,
   const aclTensor *y1Out,
   const aclTensor *mxscale1Out,
@@ -198,10 +198,10 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>-</td>
     </tr>
       <tr>
-      <td>dst_type（int64_t）</td>
+      <td>dstType（int64_t）</td>
       <td>输入</td>
       <td>表示指定输出y1Out和y2Out的数据类型。</td>
-      <td><ul><li>dst_type的取值范围是:[35, 36]，分别对应FLOAT8_E5M2、FLOAT8_E4M3FN。</li></ul></td>
+      <td><ul><li>dstType的取值范围是:[35, 36]，分别对应FLOAT8_E5M2、FLOAT8_E4M3FN。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -221,7 +221,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>y1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入x在-1轴量化后的对应结果。</td>
-      <td><ul><li>shape为[M, H]。</li><li>y1Out的数据类型由dst_type决定。</li></ul></td>
+      <td><ul><li>shape为[M, H]。</li><li>y1Out的数据类型由dstType决定。</li></ul></td>
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
@@ -241,7 +241,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入x在-2轴量化后的对应结果。</td>
-      <td><ul><li>shape为[M, H]。</li><li>y2Out的数据类型由dst_type决定。</li></ul></td>
+      <td><ul><li>shape为[M, H]。</li><li>y2Out的数据类型由dstType决定。</li></ul></td>
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
@@ -316,7 +316,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>输入x不是2维Tensor。</td>
     </tr>
     <tr>
-      <td>dst_type不在指定的取值范围内。</td>
+      <td>dstType不在指定的取值范围内。</td>
     </tr>
     <tr>
       <td>roundModeOptional不在指定的取值范围内。</td>
@@ -376,10 +376,10 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
 - 输入x必须是2维Tensor，shape为[M, 2H]，最后一维必须是2的倍数。
 - 输入groupIndexOptional必须是1维Tensor，shape为[groupNum]，groupNum ≤ 256。
 - groupIndexOptional所有元素之和不能大于输入x的行数M，groupIndexOptional的每个元素需要大于0。
-- dst_type仅支持35（FLOAT8_E5M2）或36（FLOAT8_E4M3FN）。
+- dstType仅支持35（FLOAT8_E5M2）或36（FLOAT8_E4M3FN）。
 - roundModeOptional仅支持"rint"。
 - scaleAlg仅支持1（cuBLAS模式）。
-- 输出y1Out和y2Out的shape均为[M, H]，数据类型由dst_type决定。
+- 输出y1Out和y2Out的shape均为[M, H]，数据类型由dstType决定。
 - 输出mxscale1Out的shape为[M, ceil(H/32), 2]，数据类型为FLOAT8_E8M0。
 - 输出mxscale2Out的shape为[ceil(M/64) + groupNum, H, 2]，数据类型为FLOAT8_E8M0。
 
@@ -485,7 +485,7 @@ int main() {
   std::vector<uint8_t> mxscale2OutHostData(2 * 64 * 2, 0);
 
   bool activateLeft = true;
-  int64_t dst_type = 36;  // FLOAT8_E4M3FN
+  int64_t dstType = 36;  // FLOAT8_E4M3FN
   int64_t scaleAlg = 1;
   float maxDtypeValue = 0.0;
 
@@ -512,7 +512,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnSwigluMxQuantWithDualAxis第一段接口
-  ret = aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, activateLeft, "rint", scaleAlg, dst_type, maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
+  ret = aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, activateLeft, "rint", scaleAlg, dstType, maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
