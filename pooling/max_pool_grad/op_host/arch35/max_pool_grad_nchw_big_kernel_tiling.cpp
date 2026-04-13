@@ -18,7 +18,7 @@
 
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
-#include "max_pool_grad_nchw_big_kernel_tiling.h"
+#include "max_pool_grad_tiling.h"
 
 namespace optiling {
 static constexpr int64_t FLOAT16_SIZE = 2;
@@ -31,9 +31,6 @@ static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
 static constexpr int64_t MAX_KERNEL_COUNT = 512;
 static constexpr int64_t MERGE_BUF_ALIGN = 32;
-
-static constexpr uint64_t BIG_NO_OVERLAP_TILING_KEY_NCHW_NO_CHECK = 201;
-static constexpr uint64_t BIG_NO_OVERLAP_TILING_KEY_NCHW_CHECK = 202;
 
 bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
 {
@@ -442,10 +439,6 @@ void MaxPoolGradNCHWBigTilingCommon::SetTilingData(gert::TilingContext* contextI
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
 
-    // 当前 kernel 实现仍复用现有 big kernel key。
-    // overlap 场景统一走 check-range 版本更稳妥。
-    tilingData->tilingKey =
-        splitData.isCheckRange ? BIG_NO_OVERLAP_TILING_KEY_NCHW_CHECK : BIG_NO_OVERLAP_TILING_KEY_NCHW_NO_CHECK;
 }
 
 uint64_t MaxPoolGradNCHWTiling::GetTilingKey() const
