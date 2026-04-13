@@ -178,7 +178,7 @@ bool NeedEnable3510Fp32Output(
         (self->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
         (self->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16);
     return sameLowPrecisionInput &&
-        (out->GetDataType() == op::DataType::DT_FLOAT || cubeMathType == FORCE_GRP_ACC_FOR_FP32);
+        (out->GetDataType() == op::DataType::DT_FLOAT || cubeMathType == USE_FP32_ADD);
 }
 
 bool NeedEnableLowPrecisionFp32Output(
@@ -191,7 +191,7 @@ bool NeedEnableLowPrecisionFp32Output(
         (self->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
         (self->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16);
     return sameLowPrecisionInput &&
-        (out->GetDataType() == op::DataType::DT_FLOAT || cubeMathType == FORCE_GRP_ACC_FOR_FP32 ||
+        (out->GetDataType() == op::DataType::DT_FLOAT || cubeMathType == USE_FP32_ADD ||
          cubeMathType == FP16FP32_KEEP_DTYPE);
 }
 
