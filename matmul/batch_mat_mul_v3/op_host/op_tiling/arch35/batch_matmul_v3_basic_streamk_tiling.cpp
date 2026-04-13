@@ -67,8 +67,16 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 
 bool BatchMatMulV3BasicStreamKTiling::IsCapable()
 {
-    if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGD(args_.opName, "[batch streamk_basicapi] The NZ format is not supported in this strategy.");
+    bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
+                           batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3;
+    if (isNotEqualBatch)  {
+        return false;
+    }
+    if (args_.aFormat != ge::FORMAT_ND) {
+        OP_LOGD(args_.opName, "ND is the only supported format for tensor_a in basic api");
+        return false;
+    }
+    if (batchInfo_->batchBias > 1UL) {
         return false;
     }
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
