@@ -24,7 +24,7 @@
  * 全量覆盖（迭代三完成）：6 个 TilingKey 组合 (FP16/FP32/BF16 x 单/双缓冲)
  */
 
-#include "arch35/softsign_grad.h"
+#include "softsign_grad.h"
 
 template <typename D_T, int BUFFER_MODE>
 __global__ __aicore__ void softsign_grad(
