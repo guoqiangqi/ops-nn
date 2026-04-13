@@ -70,7 +70,8 @@ public:
     __aicore__ inline void Init(
         const TupleShape& shape, const TupleShape& blockInfo, int64_t loopK, bool hasBias, bool dataCopyMode)
     {
-        m_ = Get<DIMENSION_M>(shape);
+        // m_ = Get<DIMENSION_M>(shape);
+        m_ = 1;
         n_ = Get<DIMENSION_N>(shape);
         k_ = Get<DIMENSION_K>(shape);
         baseMN_ = Get<DIMENSION_BASE_MN>(blockInfo);
