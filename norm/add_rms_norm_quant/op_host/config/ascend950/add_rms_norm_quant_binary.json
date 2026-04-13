@@ -826,7 +826,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_true_true_int8",
-            "simplified_key": "diy,27/27/27/0/0/3/3/1/2/",
+            "simplified_key": "diy,27/27/27/0/0/3/3/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -901,7 +901,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -1097,7 +1097,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_true_true_int8",
-            "simplified_key": "diy,0/0/0/0/0/0/0/1/2/",
+            "simplified_key": "diy,0/0/0/0/0/0/0/0/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -1172,7 +1172,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -1639,7 +1639,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_true_true_int8",
-            "simplified_key": "diy,27/27/27/27/27/27/27/1/2/",
+            "simplified_key": "diy,27/27/27/27/27/27/27/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -1714,7 +1714,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -2181,7 +2181,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_true_true_int8",
-            "simplified_key": "diy,27/27/27/0/0/0/0/1/2/",
+            "simplified_key": "diy,27/27/27/0/0/0/0/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -2256,7 +2256,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -2696,7 +2696,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_true_true_int8",
-            "simplified_key": "diy,27/27/27/0/-1/3/3/1/2/",
+            "simplified_key": "diy,27/27/27/0/-1/3/3/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -2762,7 +2762,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -2949,7 +2949,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_true_true_int8",
-            "simplified_key": "diy,0/0/0/0/-1/0/0/1/2/",
+            "simplified_key": "diy,0/0/0/0/-1/0/0/0/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -3015,7 +3015,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -3455,7 +3455,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_true_true_int8",
-            "simplified_key": "diy,27/27/27/27/-1/27/27/1/2/",
+            "simplified_key": "diy,27/27/27/27/-1/27/27/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -3521,7 +3521,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -3961,7 +3961,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_true_true_int8",
-            "simplified_key": "diy,27/27/27/0/-1/0/0/1/2/",
+            "simplified_key": "diy,27/27/27/0/-1/0/0/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -4027,7 +4027,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -4467,7 +4467,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_false_true_int8",
-            "simplified_key": "diy,27/27/27/0/0/-1/3/1/2/",
+            "simplified_key": "diy,27/27/27/0/0/-1/3/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -4533,7 +4533,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -4720,7 +4720,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_false_true_int8",
-            "simplified_key": "diy,0/0/0/0/0/-1/0/1/2/",
+            "simplified_key": "diy,0/0/0/0/0/-1/0/0/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -4786,7 +4786,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -5226,7 +5226,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_false_true_int8",
-            "simplified_key": "diy,27/27/27/27/27/-1/27/1/2/",
+            "simplified_key": "diy,27/27/27/27/27/-1/27/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -5292,7 +5292,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -5732,7 +5732,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_false_true_int8",
-            "simplified_key": "diy,27/27/27/0/0/-1/0/1/2/",
+            "simplified_key": "diy,27/27/27/0/0/-1/0/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -5798,7 +5798,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -6238,7 +6238,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_true_false_int8",
-            "simplified_key": "diy,27/27/27/0/0/3/-1/1/2/",
+            "simplified_key": "diy,27/27/27/0/0/3/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -6304,7 +6304,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -6491,7 +6491,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_true_false_int8",
-            "simplified_key": "diy,0/0/0/0/0/0/-1/1/2/",
+            "simplified_key": "diy,0/0/0/0/0/0/-1/0/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -6557,7 +6557,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -6997,7 +6997,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_true_false_int8",
-            "simplified_key": "diy,27/27/27/27/27/27/-1/1/2/",
+            "simplified_key": "diy,27/27/27/27/27/27/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -7063,7 +7063,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -7503,7 +7503,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_true_false_int8",
-            "simplified_key": "diy,27/27/27/0/0/0/-1/1/2/",
+            "simplified_key": "diy,27/27/27/0/0/0/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -7569,7 +7569,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -7982,7 +7982,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_false_false_int8",
-            "simplified_key": "diy,27/27/27/0/0/-1/-1/1/2/",
+            "simplified_key": "diy,27/27/27/0/0/-1/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -8039,7 +8039,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -8217,7 +8217,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_false_false_int8",
-            "simplified_key": "diy,0/0/0/0/0/-1/-1/1/2/",
+            "simplified_key": "diy,0/0/0/0/0/-1/-1/0/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -8274,7 +8274,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -8687,7 +8687,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_false_false_int8",
-            "simplified_key": "diy,27/27/27/27/27/-1/-1/1/2/",
+            "simplified_key": "diy,27/27/27/27/27/-1/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -8744,7 +8744,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -9157,7 +9157,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_true_false_int8",
-            "simplified_key": "diy,27/27/27/0/-1/3/-1/1/2/",
+            "simplified_key": "diy,27/27/27/0/-1/3/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -9214,7 +9214,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -9392,7 +9392,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_true_false_int8",
-            "simplified_key": "diy,0/0/0/0/-1/0/-1/1/2/",
+            "simplified_key": "diy,0/0/0/0/-1/0/-1/0/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -9449,7 +9449,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -9862,7 +9862,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_true_false_int8",
-            "simplified_key": "diy,27/27/27/27/-1/27/-1/1/2/",
+            "simplified_key": "diy,27/27/27/27/-1/27/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -9919,7 +9919,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -10332,7 +10332,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_true_false_int8",
-            "simplified_key": "diy,27/27/27/0/-1/0/-1/1/2/",
+            "simplified_key": "diy,27/27/27/0/-1/0/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -10389,7 +10389,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -10802,7 +10802,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_false_true_int8",
-            "simplified_key": "diy,27/27/27/0/-1/-1/3/1/2/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/3/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -10859,7 +10859,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -11037,7 +11037,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_false_true_int8",
-            "simplified_key": "diy,0/0/0/0/-1/-1/0/1/2/",
+            "simplified_key": "diy,0/0/0/0/-1/-1/0/0/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -11094,7 +11094,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -11507,7 +11507,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_false_true_int8",
-            "simplified_key": "diy,27/27/27/27/-1/-1/27/1/2/",
+            "simplified_key": "diy,27/27/27/27/-1/-1/27/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -11564,7 +11564,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -11977,7 +11977,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_false_true_int8",
-            "simplified_key": "diy,27/27/27/0/-1/-1/0/1/2/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/0/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -12034,7 +12034,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -12420,7 +12420,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_false_false_int8",
-            "simplified_key": "diy,27/27/27/0/-1/-1/-1/1/2/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -12468,7 +12468,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -12637,7 +12637,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_false_false_int8",
-            "simplified_key": "diy,0/0/0/0/-1/-1/-1/1/2/",
+            "simplified_key": "diy,0/0/0/0/-1/-1/-1/0/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -12685,7 +12685,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -13071,7 +13071,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_false_false_int8",
-            "simplified_key": "diy,27/27/27/27/-1/-1/-1/1/2/",
+            "simplified_key": "diy,27/27/27/27/-1/-1/-1/27/2/",
             "inputs": [
                 {
                     "name": "x1",
@@ -13119,7 +13119,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -13446,7 +13446,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_true_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/0/3/3/1/36/",
+            "simplified_key": "diy,27/27/27/0/0/3/3/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -13521,7 +13521,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -13717,7 +13717,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_true_true_fp8e4m3fn",
-            "simplified_key": "diy,0/0/0/0/0/0/0/1/36/",
+            "simplified_key": "diy,0/0/0/0/0/0/0/0/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -13792,7 +13792,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -14259,7 +14259,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_true_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/27/27/27/27/1/36/",
+            "simplified_key": "diy,27/27/27/27/27/27/27/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -14334,7 +14334,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -14801,7 +14801,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_true_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/0/0/0/1/36/",
+            "simplified_key": "diy,27/27/27/0/0/0/0/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -14876,7 +14876,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -15316,7 +15316,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_true_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/-1/3/3/1/36/",
+            "simplified_key": "diy,27/27/27/0/-1/3/3/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -15382,7 +15382,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -15569,7 +15569,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_true_true_fp8e4m3fn",
-            "simplified_key": "diy,0/0/0/0/-1/0/0/1/36/",
+            "simplified_key": "diy,0/0/0/0/-1/0/0/0/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -15635,7 +15635,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -16075,7 +16075,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_true_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/27/-1/27/27/1/36/",
+            "simplified_key": "diy,27/27/27/27/-1/27/27/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -16141,7 +16141,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -16581,7 +16581,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_true_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/-1/0/0/1/36/",
+            "simplified_key": "diy,27/27/27/0/-1/0/0/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -16647,7 +16647,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -17087,7 +17087,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_false_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/0/-1/3/1/36/",
+            "simplified_key": "diy,27/27/27/0/0/-1/3/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -17153,7 +17153,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -17340,7 +17340,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_false_true_fp8e4m3fn",
-            "simplified_key": "diy,0/0/0/0/0/-1/0/1/36/",
+            "simplified_key": "diy,0/0/0/0/0/-1/0/0/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -17406,7 +17406,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -17846,7 +17846,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_false_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/27/27/-1/27/1/36/",
+            "simplified_key": "diy,27/27/27/27/27/-1/27/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -17912,7 +17912,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -18352,7 +18352,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_false_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/0/-1/0/1/36/",
+            "simplified_key": "diy,27/27/27/0/0/-1/0/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -18418,7 +18418,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -18858,7 +18858,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_true_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/0/3/-1/1/36/",
+            "simplified_key": "diy,27/27/27/0/0/3/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -18924,7 +18924,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -19111,7 +19111,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_true_false_fp8e4m3fn",
-            "simplified_key": "diy,0/0/0/0/0/0/-1/1/36/",
+            "simplified_key": "diy,0/0/0/0/0/0/-1/0/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -19177,7 +19177,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -19617,7 +19617,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_true_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/27/27/27/-1/1/36/",
+            "simplified_key": "diy,27/27/27/27/27/27/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -19683,7 +19683,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -20123,7 +20123,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_true_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/0/0/-1/1/36/",
+            "simplified_key": "diy,27/27/27/0/0/0/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -20189,7 +20189,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -20602,7 +20602,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_false_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/0/-1/-1/1/36/",
+            "simplified_key": "diy,27/27/27/0/0/-1/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -20659,7 +20659,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -20837,7 +20837,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_false_false_fp8e4m3fn",
-            "simplified_key": "diy,0/0/0/0/0/-1/-1/1/36/",
+            "simplified_key": "diy,0/0/0/0/0/-1/-1/0/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -20894,7 +20894,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -21307,7 +21307,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_false_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/27/27/-1/-1/1/36/",
+            "simplified_key": "diy,27/27/27/27/27/-1/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -21364,7 +21364,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -21777,7 +21777,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_true_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/-1/3/-1/1/36/",
+            "simplified_key": "diy,27/27/27/0/-1/3/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -21834,7 +21834,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -22012,7 +22012,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_true_false_fp8e4m3fn",
-            "simplified_key": "diy,0/0/0/0/-1/0/-1/1/36/",
+            "simplified_key": "diy,0/0/0/0/-1/0/-1/0/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -22069,7 +22069,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -22482,7 +22482,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_true_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/27/-1/27/-1/1/36/",
+            "simplified_key": "diy,27/27/27/27/-1/27/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -22539,7 +22539,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -22952,7 +22952,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_true_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/-1/0/-1/1/36/",
+            "simplified_key": "diy,27/27/27/0/-1/0/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -23009,7 +23009,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -23422,7 +23422,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_false_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/-1/-1/3/1/36/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/3/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -23479,7 +23479,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -23657,7 +23657,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_false_true_fp8e4m3fn",
-            "simplified_key": "diy,0/0/0/0/-1/-1/0/1/36/",
+            "simplified_key": "diy,0/0/0/0/-1/-1/0/0/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -23714,7 +23714,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -24127,7 +24127,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_false_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/27/-1/-1/27/1/36/",
+            "simplified_key": "diy,27/27/27/27/-1/-1/27/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -24184,7 +24184,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -24597,7 +24597,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_false_true_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/-1/-1/0/1/36/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/0/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -24654,7 +24654,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -25040,7 +25040,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_false_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/0/-1/-1/-1/1/36/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -25088,7 +25088,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -25257,7 +25257,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_false_false_fp8e4m3fn",
-            "simplified_key": "diy,0/0/0/0/-1/-1/-1/1/36/",
+            "simplified_key": "diy,0/0/0/0/-1/-1/-1/0/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -25305,7 +25305,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -25691,7 +25691,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_false_false_fp8e4m3fn",
-            "simplified_key": "diy,27/27/27/27/-1/-1/-1/1/36/",
+            "simplified_key": "diy,27/27/27/27/-1/-1/-1/27/36/",
             "inputs": [
                 {
                     "name": "x1",
@@ -25739,7 +25739,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -26066,7 +26066,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_true_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/0/3/3/1/35/",
+            "simplified_key": "diy,27/27/27/0/0/3/3/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -26141,7 +26141,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -26337,7 +26337,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_true_true_fp8e5m2",
-            "simplified_key": "diy,0/0/0/0/0/0/0/1/35/",
+            "simplified_key": "diy,0/0/0/0/0/0/0/0/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -26412,7 +26412,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -26879,7 +26879,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_true_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/27/27/27/27/1/35/",
+            "simplified_key": "diy,27/27/27/27/27/27/27/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -26954,7 +26954,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -27421,7 +27421,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_true_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/0/0/0/1/35/",
+            "simplified_key": "diy,27/27/27/0/0/0/0/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -27496,7 +27496,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -27936,7 +27936,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_true_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/-1/3/3/1/35/",
+            "simplified_key": "diy,27/27/27/0/-1/3/3/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -28002,7 +28002,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -28189,7 +28189,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_true_true_fp8e5m2",
-            "simplified_key": "diy,0/0/0/0/-1/0/0/1/35/",
+            "simplified_key": "diy,0/0/0/0/-1/0/0/0/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -28255,7 +28255,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -28695,7 +28695,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_true_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/27/-1/27/27/1/35/",
+            "simplified_key": "diy,27/27/27/27/-1/27/27/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -28761,7 +28761,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -29201,7 +29201,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_true_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/-1/0/0/1/35/",
+            "simplified_key": "diy,27/27/27/0/-1/0/0/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -29267,7 +29267,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -29707,7 +29707,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_false_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/0/-1/3/1/35/",
+            "simplified_key": "diy,27/27/27/0/0/-1/3/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -29773,7 +29773,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -29960,7 +29960,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_false_true_fp8e5m2",
-            "simplified_key": "diy,0/0/0/0/0/-1/0/1/35/",
+            "simplified_key": "diy,0/0/0/0/0/-1/0/0/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -30026,7 +30026,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -30466,7 +30466,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_false_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/27/27/-1/27/1/35/",
+            "simplified_key": "diy,27/27/27/27/27/-1/27/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -30532,7 +30532,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -30972,7 +30972,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_false_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/0/-1/0/1/35/",
+            "simplified_key": "diy,27/27/27/0/0/-1/0/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -31038,7 +31038,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -31478,7 +31478,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_true_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/0/3/-1/1/35/",
+            "simplified_key": "diy,27/27/27/0/0/3/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -31544,7 +31544,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -31731,7 +31731,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_true_false_fp8e5m2",
-            "simplified_key": "diy,0/0/0/0/0/0/-1/1/35/",
+            "simplified_key": "diy,0/0/0/0/0/0/-1/0/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -31797,7 +31797,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -32237,7 +32237,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_true_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/27/27/27/-1/1/35/",
+            "simplified_key": "diy,27/27/27/27/27/27/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -32303,7 +32303,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -32743,7 +32743,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_true_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/0/0/-1/1/35/",
+            "simplified_key": "diy,27/27/27/0/0/0/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -32809,7 +32809,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -33222,7 +33222,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_false_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/0/-1/-1/1/35/",
+            "simplified_key": "diy,27/27/27/0/0/-1/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -33279,7 +33279,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -33457,7 +33457,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_false_false_fp8e5m2",
-            "simplified_key": "diy,0/0/0/0/0/-1/-1/1/35/",
+            "simplified_key": "diy,0/0/0/0/0/-1/-1/0/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -33514,7 +33514,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -33927,7 +33927,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_false_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/27/27/-1/-1/1/35/",
+            "simplified_key": "diy,27/27/27/27/27/-1/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -33984,7 +33984,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -34397,7 +34397,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_true_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/-1/3/-1/1/35/",
+            "simplified_key": "diy,27/27/27/0/-1/3/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -34454,7 +34454,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -34632,7 +34632,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_true_false_fp8e5m2",
-            "simplified_key": "diy,0/0/0/0/-1/0/-1/1/35/",
+            "simplified_key": "diy,0/0/0/0/-1/0/-1/0/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -34689,7 +34689,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -35102,7 +35102,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_true_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/27/-1/27/-1/1/35/",
+            "simplified_key": "diy,27/27/27/27/-1/27/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -35159,7 +35159,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -35572,7 +35572,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_true_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/-1/0/-1/1/35/",
+            "simplified_key": "diy,27/27/27/0/-1/0/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -35629,7 +35629,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -36042,7 +36042,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_false_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/-1/-1/3/1/35/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/3/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -36099,7 +36099,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -36277,7 +36277,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_false_true_fp8e5m2",
-            "simplified_key": "diy,0/0/0/0/-1/-1/0/1/35/",
+            "simplified_key": "diy,0/0/0/0/-1/-1/0/0/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -36334,7 +36334,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -36747,7 +36747,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_false_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/27/-1/-1/27/1/35/",
+            "simplified_key": "diy,27/27/27/27/-1/-1/27/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -36804,7 +36804,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -37217,7 +37217,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_false_true_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/-1/-1/0/1/35/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/0/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -37274,7 +37274,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -37660,7 +37660,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_false_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/0/-1/-1/-1/1/35/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -37708,7 +37708,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -37877,7 +37877,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_false_false_fp8e5m2",
-            "simplified_key": "diy,0/0/0/0/-1/-1/-1/1/35/",
+            "simplified_key": "diy,0/0/0/0/-1/-1/-1/0/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -37925,7 +37925,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -38311,7 +38311,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_false_false_fp8e5m2",
-            "simplified_key": "diy,27/27/27/27/-1/-1/-1/1/35/",
+            "simplified_key": "diy,27/27/27/27/-1/-1/-1/27/35/",
             "inputs": [
                 {
                     "name": "x1",
@@ -38359,7 +38359,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -38686,7 +38686,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_true_true_hifloat8",
-            "simplified_key": "diy,27/27/27/0/0/3/3/1/34/",
+            "simplified_key": "diy,27/27/27/0/0/3/3/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -38761,7 +38761,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -38957,7 +38957,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_true_true_hifloat8",
-            "simplified_key": "diy,0/0/0/0/0/0/0/1/34/",
+            "simplified_key": "diy,0/0/0/0/0/0/0/0/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -39032,7 +39032,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -39499,7 +39499,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_true_true_hifloat8",
-            "simplified_key": "diy,27/27/27/27/27/27/27/1/34/",
+            "simplified_key": "diy,27/27/27/27/27/27/27/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -39574,7 +39574,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -40041,7 +40041,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_true_true_hifloat8",
-            "simplified_key": "diy,27/27/27/0/0/0/0/1/34/",
+            "simplified_key": "diy,27/27/27/0/0/0/0/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -40116,7 +40116,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -40556,7 +40556,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_true_true_hifloat8",
-            "simplified_key": "diy,27/27/27/0/-1/3/3/1/34/",
+            "simplified_key": "diy,27/27/27/0/-1/3/3/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -40622,7 +40622,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -40809,7 +40809,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_true_true_hifloat8",
-            "simplified_key": "diy,0/0/0/0/-1/0/0/1/34/",
+            "simplified_key": "diy,0/0/0/0/-1/0/0/0/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -40875,7 +40875,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -41315,7 +41315,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_true_true_hifloat8",
-            "simplified_key": "diy,27/27/27/27/-1/27/27/1/34/",
+            "simplified_key": "diy,27/27/27/27/-1/27/27/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -41381,7 +41381,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -41821,7 +41821,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_true_true_hifloat8",
-            "simplified_key": "diy,27/27/27/0/-1/0/0/1/34/",
+            "simplified_key": "diy,27/27/27/0/-1/0/0/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -41887,7 +41887,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -42327,7 +42327,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_false_true_hifloat8",
-            "simplified_key": "diy,27/27/27/0/0/-1/3/1/34/",
+            "simplified_key": "diy,27/27/27/0/0/-1/3/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -42393,7 +42393,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -42580,7 +42580,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_false_true_hifloat8",
-            "simplified_key": "diy,0/0/0/0/0/-1/0/1/34/",
+            "simplified_key": "diy,0/0/0/0/0/-1/0/0/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -42646,7 +42646,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -43086,7 +43086,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_false_true_hifloat8",
-            "simplified_key": "diy,27/27/27/27/27/-1/27/1/34/",
+            "simplified_key": "diy,27/27/27/27/27/-1/27/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -43152,7 +43152,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -43592,7 +43592,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_false_true_hifloat8",
-            "simplified_key": "diy,27/27/27/0/0/-1/0/1/34/",
+            "simplified_key": "diy,27/27/27/0/0/-1/0/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -43658,7 +43658,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -44098,7 +44098,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_true_false_hifloat8",
-            "simplified_key": "diy,27/27/27/0/0/3/-1/1/34/",
+            "simplified_key": "diy,27/27/27/0/0/3/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -44164,7 +44164,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -44351,7 +44351,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_true_false_hifloat8",
-            "simplified_key": "diy,0/0/0/0/0/0/-1/1/34/",
+            "simplified_key": "diy,0/0/0/0/0/0/-1/0/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -44417,7 +44417,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -44857,7 +44857,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_true_false_hifloat8",
-            "simplified_key": "diy,27/27/27/27/27/27/-1/1/34/",
+            "simplified_key": "diy,27/27/27/27/27/27/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -44923,7 +44923,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -45363,7 +45363,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_true_true_false_hifloat8",
-            "simplified_key": "diy,27/27/27/0/0/0/-1/1/34/",
+            "simplified_key": "diy,27/27/27/0/0/0/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -45429,7 +45429,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -45842,7 +45842,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_true_false_false_hifloat8",
-            "simplified_key": "diy,27/27/27/0/0/-1/-1/1/34/",
+            "simplified_key": "diy,27/27/27/0/0/-1/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -45899,7 +45899,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -46077,7 +46077,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_true_false_false_hifloat8",
-            "simplified_key": "diy,0/0/0/0/0/-1/-1/1/34/",
+            "simplified_key": "diy,0/0/0/0/0/-1/-1/0/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -46134,7 +46134,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -46547,7 +46547,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_true_false_false_hifloat8",
-            "simplified_key": "diy,27/27/27/27/27/-1/-1/1/34/",
+            "simplified_key": "diy,27/27/27/27/27/-1/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -46604,7 +46604,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -47017,7 +47017,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_true_false_hifloat8",
-            "simplified_key": "diy,27/27/27/0/-1/3/-1/1/34/",
+            "simplified_key": "diy,27/27/27/0/-1/3/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -47074,7 +47074,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -47252,7 +47252,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_true_false_hifloat8",
-            "simplified_key": "diy,0/0/0/0/-1/0/-1/1/34/",
+            "simplified_key": "diy,0/0/0/0/-1/0/-1/0/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -47309,7 +47309,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -47722,7 +47722,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_true_false_hifloat8",
-            "simplified_key": "diy,27/27/27/27/-1/27/-1/1/34/",
+            "simplified_key": "diy,27/27/27/27/-1/27/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -47779,7 +47779,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -48192,7 +48192,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_true_false_hifloat8",
-            "simplified_key": "diy,27/27/27/0/-1/0/-1/1/34/",
+            "simplified_key": "diy,27/27/27/0/-1/0/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -48249,7 +48249,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -48662,7 +48662,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_false_true_hifloat8",
-            "simplified_key": "diy,27/27/27/0/-1/-1/3/1/34/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/3/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -48719,7 +48719,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -48897,7 +48897,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_false_true_hifloat8",
-            "simplified_key": "diy,0/0/0/0/-1/-1/0/1/34/",
+            "simplified_key": "diy,0/0/0/0/-1/-1/0/0/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -48954,7 +48954,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -49367,7 +49367,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_false_true_hifloat8",
-            "simplified_key": "diy,27/27/27/27/-1/-1/27/1/34/",
+            "simplified_key": "diy,27/27/27/27/-1/-1/27/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -49424,7 +49424,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -49837,7 +49837,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_fp32_option_with_beta_false_false_true_hifloat8",
-            "simplified_key": "diy,27/27/27/0/-1/-1/0/1/34/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/0/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -49894,7 +49894,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -50280,7 +50280,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_fp32_int32_option_with_beta_false_false_false_hifloat8",
-            "simplified_key": "diy,27/27/27/0/-1/-1/-1/1/34/",
+            "simplified_key": "diy,27/27/27/0/-1/-1/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -50328,7 +50328,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -50497,7 +50497,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_fp32_fp32_fp32_option_with_beta_false_false_false_hifloat8",
-            "simplified_key": "diy,0/0/0/0/-1/-1/-1/1/34/",
+            "simplified_key": "diy,0/0/0/0/-1/-1/-1/0/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -50545,7 +50545,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -50931,7 +50931,7 @@
         },
         {
             "bin_filename": "AddRmsNormQuant_dtype_bf16_bf16_bf16_option_with_beta_false_false_false_hifloat8",
-            "simplified_key": "diy,27/27/27/27/-1/-1/-1/1/34/",
+            "simplified_key": "diy,27/27/27/27/-1/-1/-1/27/34/",
             "inputs": [
                 {
                     "name": "x1",
@@ -50979,7 +50979,7 @@
                 {
                     "name": "beta",
                     "index": 7,
-                    "dtype": "float16",
+                    "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
