@@ -107,6 +107,7 @@ public:
     void DynamicAdjustmentWH();
     void SplitUnalignHW();
     void SearchBestTiling();
+    uint64_t GetTilingKey() const;
 
     void DoUBTiling();
     void DoBlockTiling();

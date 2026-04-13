@@ -448,6 +448,18 @@ void MaxPoolGradNCHWBigTilingCommon::SetTilingData(gert::TilingContext* contextI
         splitData.isCheckRange ? BIG_NO_OVERLAP_TILING_KEY_NCHW_CHECK : BIG_NO_OVERLAP_TILING_KEY_NCHW_NO_CHECK;
 }
 
+uint64_t MaxPoolGradNCHWTiling::GetTilingKey() const
+{
+    int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
+    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
+    uint32_t isChannelLast = 0;
+    uint32_t isSimt = 0;
+    uint32_t isCheckRange = commonTiling.GetSplitData().isCheckRange;
+    uint32_t useINT64Index = inputData.isInt32Meet;
+    uint32_t isBigKernel = inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD ? 1 : 0;
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, useINT64Index, isBigKernel);
+}
+
 ge::graphStatus MaxPoolGradNCHWBigTilingCommon::PostTiling(gert::TilingContext* contextIn)
 {
     auto* tilingData =
