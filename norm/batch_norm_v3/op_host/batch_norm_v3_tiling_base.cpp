@@ -14,6 +14,7 @@
  */
 
 #include "batch_norm_v3_tiling.h"
+#include "op_host/tiling_templates_registry.h"
 
 static constexpr int64_t NCHW_DIM_NUM = 4;
 static constexpr int64_t NCDHW_DIM_NUM = 5;

@@ -14,6 +14,7 @@
  */
 #include "group_norm_silu_tiling.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 namespace optiling {
 static const uint64_t X_SHAPE_MIN_LEN = 2;
 static const uint64_t INPUT_IDX_X = 0;
@@ -124,7 +125,7 @@ static ge::graphStatus CheckGammaAndBetaParams(
         OP_CHECK_IF(
             (gammaDtypeSize != betaDtypeSize),
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                context->GetNodeType(), "gamma and beta",
+                context->GetNodeName(), "gamma and beta",
                 (ge::TypeUtils::DataTypeToSerialString(gammaDtype) + " and " +
                  ge::TypeUtils::DataTypeToSerialString(betaDtype)).c_str(),
                 "The dtype of gamma and beta must be consistent."),
@@ -137,7 +138,7 @@ static ge::graphStatus CheckGammaAndBetaParams(
         OP_CHECK_IF(
             (gammaShape.GetDimNum() != 1 || gammaSizes != channel),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context->GetNodeType(), "gamma",
+                context->GetNodeName(), "gamma",
                 std::to_string(gammaSizes).c_str(),
                 ("Gamma dimension should be one, and the shape of gamma must be "
                  "the same as channel size of input, currently channel is " + std::to_string(channel)).c_str()),
@@ -146,7 +147,7 @@ static ge::graphStatus CheckGammaAndBetaParams(
         OP_CHECK_IF(
             (CheckMixType(context, xDtype, gammaDtype) == ge::GRAPH_FAILED),
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                context->GetNodeType(), "gamma and x",
+                context->GetNodeName(), "gamma and x",
                 (ge::TypeUtils::DataTypeToSerialString(xDtype) + " and " +
                  ge::TypeUtils::DataTypeToSerialString(gammaDtype)).c_str(),
                 "The dtype combination of gamma, beta and inputs is invalid."),
@@ -159,7 +160,7 @@ static ge::graphStatus CheckGammaAndBetaParams(
         OP_CHECK_IF(
             (betaShape.GetDimNum() != 1 || betaSizes != channel),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context->GetNodeType(), "beta",
+                context->GetNodeName(), "beta",
                 std::to_string(betaSizes).c_str(),
                 ("Beta dimension should be one, and the shape of beta must be "
                  "the same as channel size of input, currently channel is " + std::to_string(channel)).c_str()),
@@ -168,7 +169,7 @@ static ge::graphStatus CheckGammaAndBetaParams(
         OP_CHECK_IF(
             (CheckMixType(context, xDtype, betaDtype) == ge::GRAPH_FAILED),
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                context->GetNodeType(), "beta and x",
+                context->GetNodeName(), "beta and x",
                 (ge::TypeUtils::DataTypeToSerialString(xDtype) + " and " +
                  ge::TypeUtils::DataTypeToSerialString(betaDtype)).c_str(),
                 "The dtype combination of gamma, beta and inputs is invalid."),
@@ -182,7 +183,7 @@ static ge::graphStatus CheckInputXShape(const gert::TilingContext* context, cons
     uint64_t xDims = xShape.GetDimNum();
     OP_CHECK_IF(
         (xDims < X_SHAPE_MIN_LEN),
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeType(), "x",
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
             std::to_string(xDims).c_str(),
             "greater than or equal to 2"),
         return ge::GRAPH_FAILED);
@@ -191,7 +192,7 @@ static ge::graphStatus CheckInputXShape(const gert::TilingContext* context, cons
         OP_CHECK_IF(
             (curDim < 0),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context->GetNodeType(), "x",
+                context->GetNodeName(), "x",
                 std::to_string(curDim).c_str(),
                 ("The input " + std::to_string(i) + " dimension must be greater than 0").c_str()),
             return ge::GRAPH_FAILED);
@@ -208,7 +209,7 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     uint64_t xDtypeSize = ge::GetSizeByDataType(xDtype);
     OP_CHECK_IF(
         (xDtypeSize <= 0),
-        OP_LOGE(context->GetNodeType(), "xDtypeSize is invalid %lu, please check.", xDtypeSize),
+        OP_LOGE(context->GetNodeName(), "xDtypeSize is invalid %lu, please check.", xDtypeSize),
         return ge::GRAPH_FAILED);
     auto xShape = inputX->GetStorageShape();
     uint64_t channel = xShape.GetDim(DIM_1);
@@ -233,12 +234,12 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
     OP_CHECK_IF(
         (*numGroups <= 0),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeType(), "numGroups",
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "numGroups",
             std::to_string(*numGroups).c_str(), "numGroups must be bigger than 0."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (channel % *numGroups != 0),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeType(), "numGroups",
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "numGroups",
             std::to_string(*numGroups).c_str(),
             ("channel must be integer multiples of numGroups, channel is " + std::to_string(channel)).c_str()),
         return ge::GRAPH_FAILED);
@@ -765,14 +766,14 @@ static ge::graphStatus CheckEmptyTensorParams(const gert::TilingContext* context
 
 ge::graphStatus Tiling4GroupNormSiluRegBase(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeType(), "Start running Tiling4GroupNormSilu.");
+    OP_LOGD(context->GetNodeName(), "Start running Tiling4GroupNormSilu.");
     // check input && attrs params
     OP_CHECK_IF(
         (CheckInputParams(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeType(), "InputParams is invalid."), return ge::GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (CheckAttrParams(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeType(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
     auto xInputShape = context->GetInputShape(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xInputShape);
     uint64_t xShapeSize = xInputShape->GetStorageShape().GetShapeSize();
@@ -790,10 +791,10 @@ ge::graphStatus Tiling4GroupNormSiluRegBase(gert::TilingContext* context)
     SetTilingForRegbase(context, tilingData);
     OP_CHECK_IF(
         GroupNormSiluSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeType(), "GroupNormSiluSetTilingData set tiling data fail."),
+        OP_LOGE(context->GetNodeName(), "GroupNormSiluSetTilingData set tiling data fail."),
         return ge::GRAPH_FAILED);
     OP_LOGI(
-        context->GetNodeType(),
+        context->GetNodeName(),
         "tilingData is numGroups:%ld, hwNum:%ld, elemNum:%ld, shapeN:%ld, shapeC:%ld, shapeD:%ld, realCoreNum:%ld, \
             numPerCore:%ld, numLastCore:%ld, processSize:%ld, loopNum:%ld, loopTail:%ld, innerLoopNum:%ld, \
             innerLoopTail:%ld, tilingKey:%ld, epsilon:%f, activateSilu:%ld, parallelN:%ld, ubSize:%ld, dichotomyAddPower:%ld, \
