@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     &#10003;    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     x    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     x    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -155,7 +155,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>&#10003;</td>
     </tr>
       <tr>
       <td>groupIndexOptional（aclTensor*）</td>
@@ -165,7 +165,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>INT32</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>&#10003;</td>
     </tr>
       <tr>
       <td>activateLeft（bool）</td>
@@ -225,7 +225,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>&#10003;</td>
     </tr>
     <tr>
       <td>mxscale1Out（aclTensor*）</td>
@@ -235,7 +235,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>&#10003;</td>
     </tr>
     <tr>
       <td>y2Out（aclTensor*）</td>
@@ -245,7 +245,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>&#10003;</td>
     </tr>
     <tr>
       <td>mxscale2Out（aclTensor*）</td>
@@ -255,7 +255,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>&#10003;</td>
     </tr>
        <tr>
       <td>workspaceSize（uint64_t*）</td>
