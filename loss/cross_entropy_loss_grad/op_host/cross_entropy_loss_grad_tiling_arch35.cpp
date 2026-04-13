@@ -332,7 +332,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetTilingInput() {
     const gert::Shape& targetStrorageShape = EnsureNotScalar4CELoss(targetShape->GetStorageShape());
     OP_CHECK_IF((logProbStrorageShape.GetDimNum() != 2),
                     OP_LOGE_FOR_INVALID_SHAPEDIM(
-                        tilingContext, "log_prob",
+                        tilingContext->GetNodeName(), "log_prob",
                         std::to_string(logProbStrorageShape.GetDimNum()).c_str(), "2D"),
                     return ge::GRAPH_FAILED);
     if (ceLossGradTilingKey.reduction == TILING_KEY_NONE) {
@@ -340,7 +340,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetTilingInput() {
             (gradLossStrorageShape.GetDim(0) != logProbStrorageShape.GetDim(0) ||
              gradLossStrorageShape.GetDimNum() != 1),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                tilingContext, "log_prob and grad_loss",
+                tilingContext->GetNodeName(), "log_prob and grad_loss",
                 (std::to_string(logProbStrorageShape.GetDim(0)) + " and " + std::to_string(gradLossStrorageShape.GetDim(0))).c_str(),
                 "The dim 0 of log_prob should be equal to the size of grad_loss and "
                 "grad_loss dimNum should be equle to 1 when reduction is none."),
@@ -349,7 +349,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetTilingInput() {
         OP_CHECK_IF(
             (gradLossStrorageShape.GetDim(0) != 1 || gradLossStrorageShape.GetDimNum() != 1),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                tilingContext, "grad_loss",
+                tilingContext->GetNodeName(), "grad_loss",
                 std::to_string(gradLossStrorageShape.GetDim(0)).c_str(),
                 "grad_loss should be a scalar or shape should be equal to [1] when reduction is sum or mean."),
             return ge::GRAPH_FAILED);
@@ -357,7 +357,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetTilingInput() {
 
     OP_CHECK_IF((targetStrorageShape.GetDimNum() != 1 || targetStrorageShape.GetDim(0) != logProbStrorageShape.GetDim(0)),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                        tilingContext, "log_prob and target",
+                        tilingContext->GetNodeName(), "log_prob and target",
                         (std::to_string(logProbStrorageShape.GetDim(0)) + " and " + std::to_string(targetStrorageShape.GetDim(0))).c_str(),
                         "The dim 0 of target should be equal to the size of log_prob dim 1 and target dim num should be 1."),
                     return ge::GRAPH_FAILED);
@@ -368,12 +368,12 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetTilingInput() {
         auto weightShape = EnsureNotScalar4CELoss(weightTensor->GetStorageShape());
         OP_CHECK_IF((weightShape.GetDimNum() != 1),
                         OP_LOGE_FOR_INVALID_SHAPEDIM(
-                            tilingContext, "weight",
+                            tilingContext->GetNodeName(), "weight",
                             std::to_string(weightShape.GetDimNum()).c_str(), "1D"),
                         return ge::GRAPH_FAILED);
         OP_CHECK_IF((weightShape.GetDim(0) != logProbShape->GetStorageShape().GetDim(1)),
                         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                            tilingContext, "log_prob and weight",
+                            tilingContext->GetNodeName(), "log_prob and weight",
                             (std::to_string(logProbShape->GetStorageShape().GetDim(1)) + " and " + std::to_string(weightShape.GetDim(0))).c_str(),
                             "The dim 1 of logProb should be equal to the size of weight."),
                         return ge::GRAPH_FAILED);
@@ -399,7 +399,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetTilingAttr() {
         ceLossGradTilingKey.reduction = TILING_KEY_SUM;
     } else {
       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-          tilingContext, "reduction", reduction,
+          tilingContext->GetNodeName(), "reduction", reduction,
           "reduction is not in none, mean or sum.");
       return ge::GRAPH_FAILED;
     }
@@ -418,7 +418,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetTilingAttr() {
       ceLossGradRegbaseTiling->labelSmoothing = labelSmooth;
     } else {
       OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-          tilingContext, "label_smoothing", std::to_string(labelSmooth).c_str(),
+          tilingContext->GetNodeName(), "label_smoothing", std::to_string(labelSmooth).c_str(),
           "the value range of labelSmoothing needs to be within [0, 1].");
       return ge::GRAPH_FAILED;
     }
@@ -454,7 +454,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::CheckDtype() {
       dtypeSize = ge::GetSizeByDataType(dataType);
     } else {
       OP_LOGE_FOR_INVALID_DTYPE(
-          tilingContext, "log_prob",
+          tilingContext->GetNodeName(), "log_prob",
           ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
           "float32, float16, bfloat16");
       return ge::GRAPH_FAILED;
@@ -465,7 +465,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::CheckDtype() {
     auto gradLossDataType = gradLossDesc->GetDataType();
     OP_CHECK_IF(gradLossDataType != dataType,
                     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                        tilingContext, "log_prob and grad_loss",
+                        tilingContext->GetNodeName(), "log_prob and grad_loss",
                         (ge::TypeUtils::DataTypeToSerialString(dataType) + " and " + ge::TypeUtils::DataTypeToSerialString(gradLossDataType)).c_str(),
                         "input grad_loss and log_prob dtype should be same."),
                     return ge::GRAPH_FAILED);
@@ -475,7 +475,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::CheckDtype() {
         auto weightDtype = weightDesc->GetDataType();
         OP_CHECK_IF(weightDtype != ge::DT_FLOAT,
                         OP_LOGE_FOR_INVALID_DTYPE(
-                            tilingContext, "weight",
+                            tilingContext->GetNodeName(), "weight",
                             ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str(),
                             "float32"),
                         return ge::GRAPH_FAILED);
@@ -489,7 +489,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::CheckDtype() {
         targetDtypeSize = ge::GetSizeByDataType(targetDataType);
     } else {
       OP_LOGE_FOR_INVALID_DTYPE(
-          tilingContext, "target",
+          tilingContext->GetNodeName(), "target",
           ge::TypeUtils::DataTypeToSerialString(targetDataType).c_str(),
           "int32 or int64");
       return ge::GRAPH_FAILED;

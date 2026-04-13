@@ -20,6 +20,7 @@
 #include "util/math_util.h"
 #include "util/platform_util.h"
 #include "tiling/tiling_api.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace {
 inline uint32_t nextPowerOf2(uint32_t x)
