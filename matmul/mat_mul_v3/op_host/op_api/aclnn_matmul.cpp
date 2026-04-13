@@ -40,6 +40,13 @@
 using Ops::Base::CeilDiv;
 using namespace Ops::NN;
 using namespace op;
+namespace Ops {
+namespace NN {
+const aclTensor* ExecMmOpWithBiasAndOut(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
+    aclOpExecutor* executor, bool transposeX2 = false);
+} // namespace NN
+} // namespace Ops
 
 namespace {
 static constexpr size_t DIMS_TWO = 2;
@@ -66,6 +73,17 @@ static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+}
+
+static inline bool NeedEnable3510Fp32WeightNzOutput(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
+{
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    bool sameLowPrecisionInput =
+        (self->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
+        (self->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16);
+    return npuArch == NpuArch::DAV_3510 && out != nullptr && sameLowPrecisionInput &&
+        (out->GetDataType() == op::DataType::DT_FLOAT || cubeMathType == FORCE_GRP_ACC_FOR_FP32);
 }
 
 static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
@@ -490,12 +508,19 @@ static const aclTensor* BuildMatMulWeightNzGraph(
     CHECK_RET(mat2 != nullptr, nullptr);
 
     // 固定selt二维 mat2四维
-    matmulOut = ExecMmOpWithBias(self, mat2, nullptr, cubeMathType, executor, transposeX2);
+    matmulOut = NeedEnable3510Fp32WeightNzOutput(self, mat2, out, cubeMathType) ?
+        ExecMmOpWithBiasAndOut(self, mat2, nullptr, out, cubeMathType, executor, transposeX2) :
+        ExecMmOpWithBias(self, mat2, nullptr, cubeMathType, executor, transposeX2);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     // Reshape to out shape
     auto matReshape = l0op::Reshape(matmulOut, out->GetViewShape(), executor);
     CHECK_RET(matReshape != nullptr, nullptr);
+
+    if (matReshape->GetDataType() != out->GetDataType()) {
+        matReshape = l0op::Cast(matReshape, out->GetDataType(), executor);
+        CHECK_RET(matReshape != nullptr, nullptr);
+    }
 
     return matReshape;
 }

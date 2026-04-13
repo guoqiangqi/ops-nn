@@ -122,6 +122,24 @@ TEST_F(l2_matmulWeightNz_test, ascend950_test_aligned_fp16_out_weight_nz)
     MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
 }
 
+TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_FP16_FP16_FP32)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
+    TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, KEEP_DTYPE);
+}
+
+TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_BF16_BF16_CUBEMATHTYPE_4)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    TensorDesc a_desc = TensorDesc({32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 32}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
+    TensorDesc out_desc = TensorDesc({32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, FORCE_GRP_ACC_FOR_FP32);
+}
+
 TEST_F(l2_matmulWeightNz_test, ascend910B2_test_aligned_fp32_not_support_weight_nz)
 {
     TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT, ACL_FORMAT_ND);
