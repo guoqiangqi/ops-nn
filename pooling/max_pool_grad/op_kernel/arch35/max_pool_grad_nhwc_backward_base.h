@@ -247,7 +247,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     if constexpr (IS_CHECK_RANGE == 1) {
         int64_t tRelBoundDistance = hAxisIndex_ * hOutputInner_ * strideH_ - padH_;
         int64_t bRelBoundDistance = hAxisIndex_ * hOutputInner_ * strideH_ + (hInputActual_ - 1) * strideH_ + kernelH_ - hOutput_ - padH_;
-        int64_t lRelBoundDistance = wAxisIndex_ * wOutputInner_ * stridW_ - padW_;
+        int64_t lRelBoundDistance = wAxisIndex_ * wOutputInner_ * strideW_ - padW_;
         int64_t rRelBoundDistance = wAxisIndex_ * wOutputInner_ * strideW_ + (wInputActual_ - 1) * strideW_ + kernelW_ - wOutput_ - padW_;
         topOffsetToInputTop_ = tRelBoundDistance >= 0 ? 0 : -tRelBoundDistance;
         downOffsetToInputDown_ = bRelBoundDistance >= 0 ? bRelBoundDistance : 0;
