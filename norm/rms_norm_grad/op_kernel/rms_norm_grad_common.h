@@ -210,7 +210,7 @@ __aicore__ inline void InitGmZero(
     PipeBarrier<PIPE_ALL>();
 }
 
-__aicore__ inline void dCopyIn(int64_t colIndex, int64_t colSize, int64_t rowSize,int64_t colAlignV_, deterministic_struct& deterministicStruct) {
+__aicore__ inline void dCopyIn(int64_t colIndex, int64_t colSize, int64_t rowSize, int64_t colAlignV_, int64_t chunkSize, deterministic_struct& deterministicStruct) {
     uint8_t rightPad = 0;
     bool isPad = false;
     int64_t colSizeMod = colSize % FLOAT_ALIGN;
@@ -222,29 +222,31 @@ __aicore__ inline void dCopyIn(int64_t colIndex, int64_t colSize, int64_t rowSiz
 #if __CCE_AICORE__ == 220
     if ASCEND_IS_AIV {
 #endif
-    DataCopyParams intriParams;
-    intriParams.blockCount = rowSize;
-    intriParams.blockLen   = (colSize + FLOAT_ALIGN - 1) / FLOAT_ALIGN;
-    intriParams.srcStride  = (colAlignV_ - colSize) / FLOAT_ALIGN;
-    intriParams.dstStride  = (COL_TEMPLATE - (colSize + rightPad)) / FLOAT_ALIGN;
     TEventID eventID = GetTPipePtr()->AllocEventID<HardEvent::V_MTE2>();
     SetFlag<HardEvent::V_MTE2>(eventID);
     WaitFlag<HardEvent::V_MTE2>(eventID);
     GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(eventID);
     int64_t offset = colIndex * COL_TEMPLATE;
-    DataCopy(deterministicStruct.buffer1_, deterministicStruct.workspaceGmOri_[offset], intriParams);
+    DataCopyExtParams copyInParams{
+        static_cast<uint16_t>(rowSize),
+        (uint32_t)(colSize * sizeof(float)),
+        (uint32_t)((chunkSize - colSize) * sizeof(float)),
+        static_cast<uint32_t>((COL_TEMPLATE - colSize) / FLOAT_ALIGN),
+        0
+    };
+    DataCopyPadExtParams<float> padParams{
+        false,
+        0,
+        static_cast<uint8_t>(rightPad),
+        0
+    };
+    DataCopyPad(deterministicStruct.buffer1_, deterministicStruct.workspaceGmOri_[offset], copyInParams, padParams);
 #if __CCE_AICORE__ == 220
     }
 #endif
 }
 
 __aicore__ inline void dCompute(int64_t colIndex, int64_t rowIndex, int64_t colSize, int64_t rowSize, deterministic_struct& deterministicStruct) {
-    int64_t colSizeMod = colSize % FLOAT_ALIGN;
-    int64_t colSizeAlign = colSize;
-    // 尾核补齐对齐
-    if (colSizeMod != 0) {
-        colSizeAlign += FLOAT_ALIGN - colSizeMod;
-    } 
     TEventID eventId = GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>();
     SetFlag<HardEvent::MTE2_V>(eventId);
     WaitFlag<HardEvent::MTE2_V>(eventId);
@@ -274,7 +276,7 @@ __aicore__ inline void dCompute(int64_t colIndex, int64_t rowIndex, int64_t colS
     }
 }
 
-__aicore__ inline void dCopyOut(int64_t colIndex, int64_t colSize, deterministic_struct& deterministicStruct)
+__aicore__ inline void dCopyOut(int64_t colIndex, int64_t colSize, int64_t outOffset, deterministic_struct& deterministicStruct)
 {
     DataCopyParams intriParams;
     intriParams.blockCount = 1;
@@ -286,7 +288,7 @@ __aicore__ inline void dCopyOut(int64_t colIndex, int64_t colSize, deterministic
     WaitFlag<HardEvent::V_MTE3>(eventID);
     GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(eventID);
     int64_t offset = colIndex * COL_TEMPLATE;
-    DataCopyPad(deterministicStruct.dgammaGm_[offset], deterministicStruct.buffer2_, intriParams);
+    DataCopyPad(deterministicStruct.dgammaGm_[outOffset + offset], deterministicStruct.buffer2_, intriParams);
 }
 
 __aicore__ inline void FinalProcessDeterministic(int64_t tcolAlignV, int64_t tblockNum, int64_t tcol, deterministic_struct& deterministicStruct) {
@@ -296,7 +298,6 @@ __aicore__ inline void FinalProcessDeterministic(int64_t tcolAlignV, int64_t tbl
     uint32_t coreNum = tblockNum;
     int64_t colcycleCount = (colAlignV_ + COL_TEMPLATE - 1) / COL_TEMPLATE;
     int64_t colcyclePerBlockCount = (colcycleCount + coreNum - 1) / coreNum;
-    int64_t rowcycleCount = (row_ + ROW_TEMPLATE - 1) / ROW_TEMPLATE;
     int64_t colSize = COL_TEMPLATE;
     int64_t taskId = 0;
     for (int64_t blocktaskId = 0; blocktaskId < colcyclePerBlockCount; blocktaskId++) {
@@ -305,9 +306,33 @@ __aicore__ inline void FinalProcessDeterministic(int64_t tcolAlignV, int64_t tbl
             if (taskId == colcycleCount - 1) {
                 colSize = col_ - COL_TEMPLATE * taskId;
             }
-            dCopyIn(taskId,colSize,row_,colAlignV_,deterministicStruct);
-            dCompute(taskId,0,colSize,row_,deterministicStruct);
-            dCopyOut(taskId,colSize,deterministicStruct); 
+            dCopyIn(taskId, colSize, row_, colAlignV_, colAlignV_, deterministicStruct);
+            dCompute(taskId, 0, colSize, row_, deterministicStruct);
+            dCopyOut(taskId, colSize, 0, deterministicStruct); 
+        } else {
+            break;
+        }
+    }
+}
+
+__aicore__ inline void FinalProcessDeterministicMem(int64_t tcolAlignV, int64_t tblockNum, int64_t tcol, int64_t outOffset, int64_t chunkSize, deterministic_struct& deterministicStruct) {
+    int64_t colAlignV_ = tcolAlignV;
+    int64_t row_ = tblockNum;
+    int64_t col_ = tcol;
+    uint32_t coreNum = tblockNum;
+    int64_t colcycleCount = (colAlignV_ + COL_TEMPLATE - 1) / COL_TEMPLATE;
+    int64_t colcyclePerBlockCount = (colcycleCount + coreNum - 1) / coreNum;
+    int64_t colSize = COL_TEMPLATE;
+    int64_t taskId = 0;
+    for (int64_t blocktaskId = 0; blocktaskId < colcyclePerBlockCount; blocktaskId++) {
+        taskId = blocktaskId * coreNum + GetBlockIdx();
+        if (taskId < colcycleCount) {
+            if (taskId == colcycleCount - 1) {
+                colSize = col_ - COL_TEMPLATE * taskId;
+            }
+            dCopyIn(taskId, colSize, row_, colAlignV_, chunkSize, deterministicStruct);
+            dCompute(taskId, 0, colSize, row_, deterministicStruct);
+            dCopyOut(taskId, colSize, outOffset, deterministicStruct); 
         } else {
             break;
         }
