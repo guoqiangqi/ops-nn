@@ -585,12 +585,8 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
 template <class Intf>
 static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 {
-    if (!self->ctx.needComputeFlag_) {
+    if (!self->ctx.needComputeFlag_ && Intf::Config::eType::format == Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         // 其他方向要跳过计算，K可以不判断了
-        if (self->ctx.curDkIdx_ == 0 && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            self->ctx.needBiasOnlyCompute_ = true;
-            self->ctx.needComputeFlag_ = true;
-        }
         return;
     }
 
@@ -608,9 +604,11 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 
     // 当前块没有真实卷积贡献时，仍需执行一次零输入 mmad，将 bias 注入 L0C。
     self->ctx.needBiasOnlyCompute_ = false;
-    if (!isKNeedCompute && self->ctx.curDkIdx_ == 0 && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        self->ctx.needBiasOnlyCompute_ = true;
-        isKNeedCompute = true;
+    if (self->ctx.curDkIdx_ == 0 && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if ((isKNeedCompute && !self->ctx.needComputeFlag_) || !isKNeedCompute) {
+            self->ctx.needBiasOnlyCompute_ = true;
+            isKNeedCompute = true;
+        }
     }
 
     self->ctx.needComputeFlag_ = isKNeedCompute;
