@@ -443,7 +443,7 @@ static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<l
         fixPipeParams.quantPre = QuantMode_t::F322BF16;
     } else if constexpr((std::is_same<typename Intf::L0cT, int32_t>::value) &&
         (std::is_same<typename Intf::DstT, half>::value)) {
-        SetQuantInt32ToHalf(self, fixPipeParams);
+        SetQuantInt32ToHalf<Intf, layout>(self, fixPipeParams);
     } else if constexpr(std::is_same<typename Intf::DstT, half>::value) {
         fixPipeParams.quantPre = QuantMode_t::F322F16;
     } else if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value) {
@@ -453,7 +453,7 @@ static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<l
         fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     } else if constexpr(std::is_same<typename Intf::DstT, int8_t>::value) {
-        SetQuantInt8(self, fixPipeParams);
+        SetQuantInt8<Intf, layout>(self, fixPipeParams);
     }
 }
 
