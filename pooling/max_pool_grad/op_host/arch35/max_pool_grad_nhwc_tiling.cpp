@@ -494,7 +494,7 @@ uint64_t MaxPoolGradNHWCTiling::GetTilingKey() const
     uint32_t isChannelLast = 1;
     uint32_t isSimt = 0;
     uint32_t isBiggerThanInt32 = IsGreaterThanInt32MaxNHWC(inputData);
-    int64_t concurrentCount = Ops::Base::GetVRegSize(context) / baseData.inputBytes;
+    int64_t concurrentCount = base->GetBaseData().vRegSize / base->GetBaseData().inputBytes;
     uint32_t isBigKernel = DOUBLE * inputData.cX > concurrentCount ? 1 : 0;
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange, isBiggerThanInt32, isBigKernel);
 }
