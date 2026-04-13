@@ -22,6 +22,7 @@ using namespace Ops::NN::OpTiling;
 
 static const uint32_t ALIGN_32 = 8;
 static const uint32_t ALIGN_16 = 16;
+static const uint32_t ALIGN_4096 = 4096;
 static const uint64_t DTYPE_FP32 = 1;
 static const uint64_t DTYPE_FP16 = 2;
 static const uint64_t DTYPE_BF16 = 3;
@@ -299,29 +300,35 @@ static void SetTilingDataAndWorkspace(
     tiling.set_fixed_output(fixed_output_flag); // 0 is atomic add, 1 is fixed add output
     
     // Calculate chunk parameters for workspace optimization
-    const uint64_t WORKSPACE_LIMIT = 16 * 1024 * 1024;  // 16MB
+    uint64_t totalInputSize = row_val * col_val * 4;
+    const uint64_t WORKSPACE_LIMIT = 500 * 1024 * 1024;  // 16MB
+    const uint64_t WORKSPACE_ENABLE = static_cast<uint64_t>(totalInputSize * 0.05);  // 16MB
     const uint32_t sizeof_float = 4;
     uint32_t blockDim = tiling.get_block_dim();
+    uint32_t need_chunk = 0;
+    uint64_t block_factor = tiling.get_block_factor();
     
     if (fixed_output_flag == 1) {
         // Deterministic mode: calculate chunk parameters
         uint64_t currentWorkspace = (uint64_t)blockDim * col_val_align * sizeof_float;
-        
-        if (currentWorkspace <= WORKSPACE_LIMIT) {
+        auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+        platform_ascendc::SocVersion curSocVersion = ascendc_platform.GetSocVersion();
+        bool isSoc910bc = curSocVersion == platform_ascendc::SocVersion::ASCEND910B || curSocVersion == platform_ascendc::SocVersion::ASCEND910_93; 
+        if (currentWorkspace <= WORKSPACE_ENABLE || totalInputSize < WORKSPACE_LIMIT || !isSoc910bc) {
             // No need for chunk processing
-            tiling.set_need_chunk(0);
+            need_chunk = 0;
             tiling.set_chunk_size(col_val_align);
             tiling.set_chunk_num(1);
             tiling.set_chunk_tail(0);
         } else {
             // Need chunk processing to limit workspace within 16MB
-            tiling.set_need_chunk(1);
+            need_chunk = 1;
             // Calculate chunk_size to fit within workspace limit
-            uint32_t chunk_size = WORKSPACE_LIMIT / (blockDim * sizeof_float);
+            uint32_t chunk_size = (WORKSPACE_LIMIT - block_factor * 4) / (blockDim * sizeof_float);
             // Align chunk_size to ALIGN_32
-            chunk_size = (chunk_size / ALIGN_32) * ALIGN_32;
+            chunk_size = (chunk_size / ALIGN_4096) * ALIGN_4096;
             if (chunk_size == 0) {
-                chunk_size = ALIGN_32;  // Minimum chunk size
+                chunk_size = ALIGN_4096;  // Minimum chunk size
             }
             tiling.set_chunk_size(chunk_size);
             // Calculate chunk_num and chunk_tail
@@ -330,11 +337,12 @@ static void SetTilingDataAndWorkspace(
             tiling.set_chunk_num(chunk_num);
             tiling.set_chunk_tail(chunk_tail);
         }
+        tiling.set_need_chunk(need_chunk);
         OP_LOGI(context, "[RmsNormGrad] Chunk params: need_chunk=%u, chunk_size=%u, chunk_num=%u, chunk_tail=%u",
                 tiling.get_need_chunk(), tiling.get_chunk_size(), tiling.get_chunk_num(), tiling.get_chunk_tail());
     } else {
         // Non-deterministic mode: no chunk processing needed
-        tiling.set_need_chunk(0);
+        tiling.set_need_chunk(need_chunk);
         tiling.set_chunk_size(col_val_align);
         tiling.set_chunk_num(1);
         tiling.set_chunk_tail(0);
@@ -349,8 +357,12 @@ static void SetTilingDataAndWorkspace(
     size_t usr_workspace_size = 0;
     if (fixed_output_flag == 1) {
         // Deterministic mode: use chunk_size instead of col_val_align
-        uint32_t workspace_col_size = tiling.get_need_chunk() ? tiling.get_chunk_size() : col_val_align;
-        usr_workspace_size = (workspace_col_size + ALIGN_32) * tiling.get_block_dim() * 4;
+        if (need_chunk == 1) {
+            usr_workspace_size = (tiling.get_chunk_size() + ALIGN_32 + block_factor) * tiling.get_block_dim() * 4;
+        } else {
+            usr_workspace_size = (col_val_align + ALIGN_32) * tiling.get_block_dim() * 4;
+        }
+        
     } else {
         usr_workspace_size = ALIGN_32 * tiling.get_block_dim() * 4;
     }
