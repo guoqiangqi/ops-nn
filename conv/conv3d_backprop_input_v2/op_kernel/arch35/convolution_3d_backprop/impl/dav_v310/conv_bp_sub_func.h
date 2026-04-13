@@ -520,7 +520,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitHFixPipe(Intf *self, const
 }
 
 template <class Intf>
-static __aicore__ inline void LoadL0c2GmDNForKernelSplitH(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
+static __aicore__ inline void LoadL0c2GmDnForKernelSplitH(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
     // NZ (1, cin1, splithi, wi, cin0) -> DN (n, cin, di, splithi, wi)
@@ -583,7 +583,7 @@ static __aicore__ inline void LoadL0c2GmDNForKernelSplitH(Intf *self, const Glob
 }
 
 template <class Intf>
-static __aicore__ inline void LoadL0c2GmNDForKernelSplitH(
+static __aicore__ inline void LoadL0c2GmNdForKernelSplitH(
     Intf* self, const GlobalTensor<typename Intf::DstT>& output, LocalTensor<typename Intf::L0cT>& useC1Buf)
 {
     // NZ (1, cin1, splithi, wi, cin0) -> ND (n, di, splithi, wi, cin)
@@ -593,7 +593,7 @@ static __aicore__ inline void LoadL0c2GmNDForKernelSplitH(
     int64_t dstOffset = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN + // cin offset
                         self->ctx.curDinIdx_ * self->ctx.hiWi_ +
                         *self->ctx.tiling_->cin +                        // di offset
-                        (mSize + curSkipMSize) * self->ctx.tiling_->cin; // hi&wi offset
+                        mSize * self->ctx.tiling_->cin + curSkipMSize; // hi&wi offset
 
     uint64_t srcWi = (self->ctx.baseUseM_ < self->ctx.splitWi_) ? self->ctx.baseUseM_ : self->ctx.splitWi_;
     CalcCutInWIndexForOnlyH<Intf>(self);
@@ -760,9 +760,22 @@ static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         LoadL0c2OutForKernelSplitHW<Intf>(self, useC1Buf);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-        LoadL0c2GmDNForKernelSplitH<Intf>(self, output, useC1Buf);
+        LoadL0c2GmDnForKernelSplitH<Intf>(self, output, useC1Buf);
     } else {
         LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
+    }
+}
+
+template <class Intf>
+static __aicore__ inline void LoadL0c2OutForNz2Nd(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
+    LocalTensor<typename Intf::L0cT> &useC1Buf)
+{
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        LoadL0c2OutForKernelSplitHW<Intf>(self, useC1Buf);
+    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
+        LoadL0c2GmNdForKernelSplitH<Intf>(self, output, useC1Buf);
+    } else {
+        LoadL0c2GmForNz2Nd<Intf>(self, output, useC1Buf);
     }
 }
 
@@ -807,7 +820,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
     } else {
 #if (__NPU_ARCH__ != 5102)
         if (!enSequentialWrite) {
-            LoadL0c2GmForNz2Nd<Intf>(self, output, useC1Buf);
+            LoadL0c2OutForNz2Nd<Intf>(self, output, useC1Buf);
         } else {
             return;
         }
