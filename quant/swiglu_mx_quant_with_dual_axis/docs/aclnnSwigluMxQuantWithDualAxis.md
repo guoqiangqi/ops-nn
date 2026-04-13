@@ -99,21 +99,16 @@
 ```Cpp
 aclnnStatus aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(
   const aclTensor *x,
-  const aclTensor *groupIndex,
+  const aclTensor *groupIndexOptional,
   bool             activateLeft,
-  int64_t          dstType,
   char            *roundModeOptional,
   int64_t          scaleAlg,
-  int64_t          swigluMode,
-  double           clampLimit,
-  double           gluAlpha,
-  double           gluBias,
-  int64_t          groupMode,
+  int64_t          dst_type,
   double           maxDtypeValue,
-  const aclTensor *y1,
-  const aclTensor *mxscale1,
-  const aclTensor *y2,
-  const aclTensor *mxscale2,
+  const aclTensor *y1Out,
+  const aclTensor *mxscale1Out,
+  const aclTensor *y2Out,
+  const aclTensor *mxscale2Out,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
@@ -163,10 +158,10 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>√</td>
     </tr>
       <tr>
-      <td>groupIndex（aclTensor*）</td>
+      <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>MoE分组需要的group_index。</td>
-      <td><ul><li>shape支持1维的Tensor，shape为[groupNum]，groupNum大于等于1且小于等于256。</li><li>使用cumsum格式，每个值表示每个分组的结束行索引。</li><li>必需参数，不支持传空指针。</li></ul></td>
+      <td><ul><li>shape支持1维的Tensor，shape为[groupNum]，groupNum大于等于1且小于等于256。</li><li>可选参数，支持传空指针。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -176,17 +171,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>activateLeft（bool）</td>
       <td>输入</td>
       <td>表示是否对输入的左半部分做swiglu激活。</td>
-      <td><ul><li>当值为false时，对输入的右半部分做激活。如果swigluMode为1，默认对x的偶数块做激活。</li></ul></td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-      <tr>
-      <td>dstType（int64_t）</td>
-      <td>输入</td>
-      <td>表示指定输出y1和y2的数据类型。</td>
-      <td><ul><li>dstType的取值范围是:[35, 36]，分别对应FLOAT8_E5M2、FLOAT8_E4M3FN。</li></ul></td>
+      <td><ul><li>当值为false时，对输入的右半部分做激活。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -195,7 +180,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <tr>
       <td>roundModeOptional（char*）</td>
       <td>输入</td>
-      <td>表示对输出y1和y2结果的舍入模式。</td>
+      <td>表示对输出y1Out和y2Out结果的舍入模式。</td>
       <td><ul><li>取值范围是：["rint", "round", "floor"]。</li><li>仅支持"rint"模式。</li><li>支持传入空指针，传入空指针时，则表示使用"rint"。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -205,7 +190,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <tr>
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
-      <td>表示mxscale1和mxscale2的计算方法，对应公式中的scaleAlg。</td>
+      <td>表示mxscale1Out和mxscale2Out的计算方法，对应公式中的scaleAlg。</td>
       <td><ul><li>scaleAlg的取值范围是:[0, 1, 2]，仅支持取值为1（cuBLAS模式）。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -213,50 +198,10 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>-</td>
     </tr>
       <tr>
-      <td>swigluMode（int64_t）</td>
+      <td>dst_type（int64_t）</td>
       <td>输入</td>
-      <td>表示swiglu的计算模式。</td>
-      <td><ul><li>取值范围为：[0, 1]。</li><li>0：表示传统swiglu计算方式。</li><li>1：表示swiglu的变种，使用奇偶分块方式，并支持clampLimit、激活系数以及偏差。</li></ul></td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-      <tr>
-      <td>clampLimit（double）</td>
-      <td>输入</td>
-      <td>表示变体swiglu使用的门限值。</td>
-      <td><ul><li>该参数为可选参数。</li><li>用于对输入进行裁剪，其值需大于0且小于无穷，避免过大数值影响swiglu计算稳定性。</li></ul></td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-      <tr>
-      <td>gluAlpha（double）</td>
-      <td>输入</td>
-      <td>表示变体swiglu使用的缩放参数。</td>
-      <td><ul><li>该参数为可选参数。</li><li>用于调整glu激活函数中线性部分的缩放。</li></ul></td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-      <tr>
-      <td>gluBias（double）</td>
-      <td>输入</td>
-      <td>表示变体swiglu使用的偏差参数。</td>
-      <td><ul><li>该参数为可选参数。</li><li>用于在swiglu的线性计算中增加偏移。</li></ul></td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-      <tr>
-      <td>groupMode（int64_t）</td>
-      <td>输入</td>
-      <td>表示groupIndex对应的模式</td>
-      <td><ul><li>取值范围为：[0, 1]。</li><li>仅支持1：表示cumsum模式。</li></ul></td>
+      <td>表示指定输出y1Out和y2Out的数据类型。</td>
+      <td><ul><li>dst_type的取值范围是:[35, 36]，分别对应FLOAT8_E5M2、FLOAT8_E4M3FN。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -273,17 +218,17 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>-</td>
     </tr>
       <tr>
-      <td>y1（aclTensor*）</td>
+      <td>y1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入x在-1轴量化后的对应结果。</td>
-      <td><ul><li>shape为[M, H]。</li><li>y1的数据类型由dstType决定。</li></ul></td>
+      <td><ul><li>shape为[M, H]。</li><li>y1Out的数据类型由dst_type决定。</li></ul></td>
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>mxscale1（aclTensor*）</td>
+      <td>mxscale1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示-1轴每个分组对应的量化尺度</td>
       <td><ul><li>shape为[M, ceil(H/32), 2]，在-1轴上按32个元素分组。</li></ul></td>
@@ -293,17 +238,17 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>√</td>
     </tr>
     <tr>
-      <td>y2（aclTensor*）</td>
+      <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入x在-2轴量化后的对应结果。</td>
-      <td><ul><li>shape为[M, H]。</li><li>y2的数据类型由dstType决定。</li></ul></td>
+      <td><ul><li>shape为[M, H]。</li><li>y2Out的数据类型由dst_type决定。</li></ul></td>
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>mxscale2（aclTensor*）</td>
+      <td>mxscale2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示-2轴每个分组对应的量化尺度</td>
       <td><ul><li>shape为[ceil(M/64) + groupNum, H, 2]，在-2轴上按64个元素分组。</li><li>包含groupNum个额外的scale行用于MoE分组。</li></ul></td>
@@ -357,11 +302,11 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x、groupIndex、y1、mxscale1、y2或mxscale2是空指针。</td>
+      <td>传入的x、y1Out、mxscale1Out、y2Out或mxscale2Out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>输入或输出的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -371,22 +316,13 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>输入x不是2维Tensor。</td>
     </tr>
     <tr>
-      <td>swigluMode不在指定的取值范围内。</td>
-    </tr>
-    <tr>
-      <td>clampLimit不在指定的取值范围内。</td>
-    </tr>
-    <tr>
-      <td>dstType不在指定的取值范围内。</td>
+      <td>dst_type不在指定的取值范围内。</td>
     </tr>
     <tr>
       <td>roundModeOptional不在指定的取值范围内。</td>
     </tr>
     <tr>
       <td>scaleAlg不在指定的取值范围内。</td>
-    </tr>
-    <tr>
-      <td>groupMode不在指定的取值范围内。</td>
     </tr>
   </tbody></table>
 
@@ -438,15 +374,14 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
   - aclnnSwigluMxQuantWithDualAxis默认确定性实现。
 
 - 输入x必须是2维Tensor，shape为[M, 2H]，最后一维必须是2的倍数。
-- 输入groupIndex必须是1维Tensor，shape为[groupNum]，groupNum ≤ 256，使用cumsum格式。
-- groupIndex所有元素之和不能大于输入x的行数M，groupIndex的每个元素需要大于0。
-- dstType仅支持35（FLOAT8_E5M2）或36（FLOAT8_E4M3FN）。
+- 输入groupIndexOptional必须是1维Tensor，shape为[groupNum]，groupNum ≤ 256。
+- groupIndexOptional所有元素之和不能大于输入x的行数M，groupIndexOptional的每个元素需要大于0。
+- dst_type仅支持35（FLOAT8_E5M2）或36（FLOAT8_E4M3FN）。
 - roundModeOptional仅支持"rint"。
 - scaleAlg仅支持1（cuBLAS模式）。
-- groupMode仅支持1（cumsum模式）。
-- 输出y1和y2的shape均为[M, H]，数据类型由dstType决定。
-- 输出mxscale1的shape为[M, ceil(H/32), 2]，数据类型为FLOAT8_E8M0。
-- 输出mxscale2的shape为[ceil(M/64) + groupNum, H, 2]，数据类型为FLOAT8_E8M0。
+- 输出y1Out和y2Out的shape均为[M, H]，数据类型由dst_type决定。
+- 输出mxscale1Out的shape为[M, ceil(H/32), 2]，数据类型为FLOAT8_E8M0。
+- 输出mxscale2Out的shape为[ceil(M/64) + groupNum, H, 2]，数据类型为FLOAT8_E8M0。
 
 ## 调用示例
 
@@ -523,39 +458,34 @@ int main() {
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> xShape = {64, 128};
   std::vector<int64_t> groupIndexShape = {1};
-  std::vector<int64_t> y1Shape = {64, 64};
-  std::vector<int64_t> mxscale1Shape = {64, 2, 2};
-  std::vector<int64_t> y2Shape = {64, 64};
-  std::vector<int64_t> mxscale2Shape = {2, 64, 2};
+  std::vector<int64_t> y1OutShape = {64, 64};
+  std::vector<int64_t> mxscale1OutShape = {64, 2, 2};
+  std::vector<int64_t> y2OutShape = {64, 64};
+  std::vector<int64_t> mxscale2OutShape = {2, 64, 2};
 
   void* xDeviceAddr = nullptr;
   void* groupIndexDeviceAddr = nullptr;
-  void* y1DeviceAddr = nullptr;
-  void* mxscale1DeviceAddr = nullptr;
-  void* y2DeviceAddr = nullptr;
-  void* mxscale2DeviceAddr = nullptr;
+  void* y1OutDeviceAddr = nullptr;
+  void* mxscale1OutDeviceAddr = nullptr;
+  void* y2OutDeviceAddr = nullptr;
+  void* mxscale2OutDeviceAddr = nullptr;
 
   aclTensor* x = nullptr;
   aclTensor* groupIndex = nullptr;
-  aclTensor* y1 = nullptr;
-  aclTensor* mxscale1 = nullptr;
-  aclTensor* y2 = nullptr;
-  aclTensor* mxscale2 = nullptr;
+  aclTensor* y1Out = nullptr;
+  aclTensor* mxscale1Out = nullptr;
+  aclTensor* y2Out = nullptr;
+  aclTensor* mxscale2Out = nullptr;
 
   std::vector<uint16_t> xHostData(64 * 128, 1);
   std::vector<int32_t> groupIndexHostData = {64};
-  std::vector<uint8_t> y1HostData(64 * 64, 0);
-  std::vector<uint8_t> mxscale1HostData(64 * 2 * 2, 0);
-  std::vector<uint8_t> y2HostData(64 * 64, 0);
-  std::vector<uint8_t> mxscale2HostData(2 * 64 * 2, 0);
+  std::vector<uint8_t> y1OutHostData(64 * 64, 0);
+  std::vector<uint8_t> mxscale1OutHostData(64 * 2 * 2, 0);
+  std::vector<uint8_t> y2OutHostData(64 * 64, 0);
+  std::vector<uint8_t> mxscale2OutHostData(2 * 64 * 2, 0);
 
   bool activateLeft = true;
-  int64_t dstType = 36;  // FLOAT8_E4M3FN
-  int64_t swigluMode = 0;
-  float clampLimit = 7.0;
-  float gluAlpha = 1.702;
-  float gluBias = 1.0;
-  int64_t groupMode = 1;
+  int64_t dst_type = 36;  // FLOAT8_E4M3FN
   int64_t scaleAlg = 1;
   float maxDtypeValue = 0.0;
 
@@ -565,24 +495,24 @@ int main() {
   // 创建groupIndex aclTensor
   ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT32, &groupIndex);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建y1 aclTensor
-  ret = CreateAclTensor(y1HostData, y1Shape, &y1DeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &y1);
+  // 创建y1Out aclTensor
+  ret = CreateAclTensor(y1OutHostData, y1OutShape, &y1OutDeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &y1Out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建mxscale1 aclTensor
-  ret = CreateAclTensor(mxscale1HostData, mxscale1Shape, &mxscale1DeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale1);
+  // 创建mxscale1Out aclTensor
+  ret = CreateAclTensor(mxscale1OutHostData, mxscale1OutShape, &mxscale1OutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale1Out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建y2 aclTensor
-  ret = CreateAclTensor(y2HostData, y2Shape, &y2DeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &y2);
+  // 创建y2Out aclTensor
+  ret = CreateAclTensor(y2OutHostData, y2OutShape, &y2OutDeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &y2Out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建mxscale2 aclTensor
-  ret = CreateAclTensor(mxscale2HostData, mxscale2Shape, &mxscale2DeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale2);
+  // 创建mxscale2Out aclTensor
+  ret = CreateAclTensor(mxscale2OutHostData, mxscale2OutShape, &mxscale2OutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale2Out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnSwigluMxQuantWithDualAxis第一段接口
-  ret = aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, activateLeft, dstType, "rint", scaleAlg, swigluMode, clampLimit, gluAlpha, gluBias, groupMode, maxDtypeValue, y1, mxscale1, y2, mxscale2, &workspaceSize, &executor);
+  ret = aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, activateLeft, "rint", scaleAlg, dst_type, maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -599,9 +529,9 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  auto size = GetShapeSize(y1Shape);
+  auto size = GetShapeSize(y1OutShape);
   std::vector<uint8_t> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), y1DeviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), y1OutDeviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
@@ -609,17 +539,17 @@ int main() {
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
   aclDestroyTensor(groupIndex);
-  aclDestroyTensor(y1);
-  aclDestroyTensor(mxscale1);
-  aclDestroyTensor(y2);
-  aclDestroyTensor(mxscale2);
+  aclDestroyTensor(y1Out);
+  aclDestroyTensor(mxscale1Out);
+  aclDestroyTensor(y2Out);
+  aclDestroyTensor(mxscale2Out);
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(xDeviceAddr);
   aclrtFree(groupIndexDeviceAddr);
-  aclrtFree(y1DeviceAddr);
-  aclrtFree(mxscale1DeviceAddr);
-  aclrtFree(y2DeviceAddr);
-  aclrtFree(mxscale2DeviceAddr);
+  aclrtFree(y1OutDeviceAddr);
+  aclrtFree(mxscale1OutDeviceAddr);
+  aclrtFree(y2OutDeviceAddr);
+  aclrtFree(mxscale2OutDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }
