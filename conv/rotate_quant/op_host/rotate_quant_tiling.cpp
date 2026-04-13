@@ -39,6 +39,7 @@ constexpr int32_t N_MAX = 16000;
 constexpr int32_t N_MIN = 128;
 constexpr int32_t K_MAX = 1024;
 constexpr int32_t K_MIN = 16;
+constexpr uint32_t Com = 1;
 
 class RotateQuantTilingClass {
 public:
@@ -83,6 +84,7 @@ private:
     int64_t yDtype_ = ge::DataType::DT_INT8;
     int64_t xDtype_ = ge::DataType::DT_BF16;
     int32_t numBlocks_ = 0;
+    int32_t stepLoop_ = 0;
 
     size_t workspaceSize_ = 0;
 };
@@ -242,6 +244,7 @@ void RotateQuantTilingClass::CaclVecTilingData()
 {
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     uint32_t aivCoreNum = compileInfoPtr->aivNum;
+    uint32_t aicCoreNum = compileInfoPtr->aicNum;
     ub_size_ = static_cast<uint32_t>(compileInfoPtr->ubSize);
     // 根据UB的限制，计算出最小计算的行数maxHandleRowsPerUb_
     uint32_t maxUbLen = ub_size_ - RESERVED_LENGTH -
@@ -254,6 +257,7 @@ void RotateQuantTilingClass::CaclVecTilingData()
     // 根据Vector一次计算的最小行数，算出Cube和Vector每次执行的行数，以及每个核执行次数
     loopM_ = (maxHandleRowsPerUb_ == 0) ? 0 : CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb_);
     uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM_, aivCoreNum);
+    uint32_t loopPerHeadCubeCore = CeilDiv<uint32_t>(loopM_, aicCoreNum);
     rowPerHeadCore_ = loopPerHeadCore * maxHandleRowsPerUb_;
     uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM_, loopPerHeadCore);
     headCoreNum_ = usedCoreNum - 1;
@@ -270,6 +274,18 @@ void RotateQuantTilingClass::CaclVecTilingData()
         lastUbRows_ = maxHandleRowsPerUb_;
     } else {
         lastUbRows_ = tailMod;
+    }
+    if (K_ <= 384) {
+        if (loopPerHeadCubeCore <= 54) {
+            stepLoop_ = std::max((loopPerHeadCubeCore + 14) / 15, Com);
+        } else {
+            stepLoop_ = (loopPerHeadCubeCore + 59) / 60;
+        }
+    } else {
+        stepLoop_ = BASE_M / (numBlocks_ * maxHandleRowsPerUb_ * 2);
+        if (loopPerHeadCore / stepLoop_ >= 15) {
+            stepLoop_ = BASE_M / (numBlocks_ * maxHandleRowsPerUb_);
+        }
     }
 }
 void RotateQuantTilingClass::FillVecTilingData()
@@ -290,7 +306,7 @@ void RotateQuantTilingClass::FillVecTilingData()
     tilingData_.aicCoreNum = usedAicCoreNum_;
     tilingData_.aivCoreNum = usedAivCoreNum_;
     tilingData_.numBlocks = numBlocks_;
-    tilingData_.stepLoop = STEP_LOOP;
+    tilingData_.stepLoop = stepLoop_;
     tilingData_.lastUbRows = lastUbRows_;
     // workspace大小：用于存储matmul的中间结果
     workspaceSize_ = static_cast<size_t>(M_) * static_cast<size_t>(N_) * sizeof(float);

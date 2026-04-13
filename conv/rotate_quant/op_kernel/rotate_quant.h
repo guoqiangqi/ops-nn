@@ -220,7 +220,6 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams& p
             Duplicate<float>(constInvScale, float(1) / DYNAMIC_QUANT_INT8_SYM_SCALE, CONST_SCALE_ELEMENTS);
         }
     }
-    SyncAll();
 }
 
 template <typename xDtype, typename yDtype, typename MT>
