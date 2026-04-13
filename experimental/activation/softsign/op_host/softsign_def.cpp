@@ -37,16 +37,16 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        OpAICoreConfig aicoreConfig950;
-        aicoreConfig950.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConf;
+        aicoreConf.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "softsign_apt");
-        this->AICore().AddConfig("ascend910b", aicoreConfig950);
-        this->AICore().AddConfig("ascend950", aicoreConfig950);
+        this->AICore().AddConfig("ascend910b", aicoreConf);
+        this->AICore().AddConfig("ascend950", aicoreConf);
     }
 };
 OP_ADD(Softsign);
