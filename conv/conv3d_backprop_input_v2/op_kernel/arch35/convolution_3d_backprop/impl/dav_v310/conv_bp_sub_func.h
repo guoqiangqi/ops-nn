@@ -461,7 +461,6 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<
                     static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
 
     // NZ (1, cin1, hi, wi, cin0) -> ND (n, di, hi, wi, cin)
-    //
     FixpipeParamsC310<CO2Layout::ROW_MAJOR> fixPipeParams;
     fixPipeParams.params.ndNum = 1; // not use
     fixPipeParams.mSize = self->ctx.baseUseM_; // M: hi&wi
