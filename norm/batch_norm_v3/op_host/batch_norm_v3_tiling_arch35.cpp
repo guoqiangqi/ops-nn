@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <graph/utils/type_utils.h>
 #include "batch_norm_v3_tiling.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
 

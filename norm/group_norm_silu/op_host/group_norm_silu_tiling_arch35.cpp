@@ -14,6 +14,7 @@
  */
 #include "group_norm_silu_tiling.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 namespace optiling {
 static const uint64_t X_SHAPE_MIN_LEN = 2;
 static const uint64_t INPUT_IDX_X = 0;

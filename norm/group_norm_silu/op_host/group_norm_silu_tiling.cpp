@@ -15,6 +15,7 @@
 #include "group_norm_silu_tiling.h"
 #include "op_host/tiling_util.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;

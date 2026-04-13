@@ -24,6 +24,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "../op_kernel/arch35/cross_entropy_loss_tiling_data.h"
 #include "../op_kernel/arch35/cross_entropy_loss_tiling_key.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 constexpr uint32_t DIM_0 = 0;

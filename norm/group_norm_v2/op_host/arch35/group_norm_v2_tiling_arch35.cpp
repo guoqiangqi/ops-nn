@@ -17,6 +17,7 @@
 #include "error_util.h"
 #include <nlohmann/json.hpp>
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
 using namespace std;

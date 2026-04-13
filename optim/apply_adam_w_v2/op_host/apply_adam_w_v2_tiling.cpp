@@ -22,6 +22,7 @@
 #include "error_util.h"
 #include "apply_adam_w_v2_tiling.h"
 #include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace std;
 using namespace ge;
