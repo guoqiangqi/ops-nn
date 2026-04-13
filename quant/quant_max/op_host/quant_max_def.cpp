@@ -50,7 +50,7 @@ public:
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
+        this->Attr("round_mode").AttrType(OPTIONAL).String("Rint");
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_FLOAT8_E5M2);
 
         OpAICoreConfig aicoreConfig950;
