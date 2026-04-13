@@ -236,6 +236,14 @@ public:
             SetMMLayoutTransform(true); // copy out with nfirst, try to make cube and fixp pairing.
             blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_);
             int64_t tailSKTotalTileNum = static_cast<int64_t>(((mTileNum * nTileNum) % usedCoreNum_) * skKTileNum);
+            auto layoutA = MakeLayoutA{}(params.problemShape.m, params.problemShape.k);
+            auto layoutB = MakeLayoutB{}(params.problemShape.k, params.problemShape.n);
+            auto layoutC = AscendC::Te::MakeNDLayout<CType>(params.problemShape.m, params.problemShape.n);
+            auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, params.problemShape.n);
+            auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(aGmAddr_), layoutA);
+            auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(bGmAddr_), layoutB);
+            auto gmC = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(cGmAddr_), layoutC);
+            auto gmBias = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(biasGmAddr_), layoutBias);
             for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += usedCoreNum_) {
                 int64_t tmpTileIdx = tileIdx;
                 if (!bs.CheckIsSkScene(0)) { // SK Preload in DP+SK
@@ -254,10 +262,6 @@ public:
                 int64_t offsetWorkspace =
                     (((tmpTileIdx % usedCoreNum_) / skKTileNum) * skKTileNum + Get<MNK_K>(singleCoreCoord)) *
                     BLOCK_BASE_M * BLOCK_BASE_N;
-                auto layoutA = MakeLayoutA{}(params.problemShape.m, params.problemShape.k);
-                auto layoutB = MakeLayoutB{}(params.problemShape.k, params.problemShape.n);
-                auto layoutC = AscendC::Te::MakeNDLayout<CType>(params.problemShape.m, params.problemShape.n);
-                auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, params.problemShape.n);
                 auto workspaceStrideColumn0 =
                     BlockMmadBuilder::BlockMatmulPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2 ?
                         Cmct::Gemm::Align(Get<MNK_N>(singleCoreShape), 32) :
@@ -269,10 +273,6 @@ public:
                     AscendC::Te::MakeStride(
                         AscendC::Te::MakeStride(Std::Int<0>{}, workspaceStrideColumn0),
                         AscendC::Te::MakeStride(Std::Int<0>{}, Std::Int<1>{})));
-                auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(aGmAddr_), layoutA);
-                auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(bGmAddr_), layoutB);
-                auto gmC = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(cGmAddr_), layoutC);
-                auto gmBias = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(biasGmAddr_), layoutBias);
                 auto gmWorkSpace = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeGMmemPtr(workspaceGmAddr_ + offsetWorkspace), layoutWorkspace);
                 auto gmBlockA =
@@ -289,7 +289,7 @@ public:
                         AscendC::Te::MakeShape(Get<MNK_M>(singleCoreShape), Get<MNK_N>(singleCoreShape)));
                 auto gmBlockBias = gmBias(
                     AscendC::Te::MakeCoord(0L, Get<MNK_N>(singleCoreCoord) * nL1),
-                    AscendC::Te::MakeShape(1L, Get<MNK_N>(singleCoreCoord) * nL1));
+                    AscendC::Te::MakeShape(1L, Get<MNK_N>(singleCoreShape)));
                 blockMmadOp(
                     gmBlockC, gmBlockA, gmBlockB, gmBlockBias, gmWorkSpace, singleCoreShape,
                     Get<MNK_K>(singleCoreCoord), bs.CheckIsSkScene(tmpTileIdx),
