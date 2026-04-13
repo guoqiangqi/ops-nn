@@ -112,7 +112,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
     // 检查必选输入/输出是否为空指针
     CHECK_RET(CheckNotNull(x, gamma, yOut, mxscaleOut, outputRstd, rstdOut), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 校验x1除尾轴外的维度不能为0
+    // 校验x除尾轴外的维度不能为0
     auto xShape = x->GetViewShape();
     auto gammaDimNum = gamma->GetViewShape().GetDimNum();
     for (int64_t i = 0; i < static_cast<int64_t>(xShape.GetDimNum() - gammaDimNum); ++i) {
