@@ -34,6 +34,7 @@ template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 class MaxPoolGradNCHWBigKernel
     : public MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE> {
     using Base = MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>;
+    using computeType = typename Base::computeType;
 
 public:
     __aicore__ inline MaxPoolGradNCHWBigKernel() {}
@@ -57,6 +58,8 @@ public:
         const int64_t fullKernelCount = Base::kernelH_ * Base::kernelW_;
         maxCount_ = fullKernelCount > MAX_KERNEL_COUNT ? MAX_KERNEL_COUNT : fullKernelCount;
 
+        isOverlap_ = (tilingData.hProBatchSize > 1 || tilingData.wProBatchSize > 1);
+
         pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, tilingData.inputBufferSize);
         pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
         pipeIn.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
@@ -77,6 +80,11 @@ public:
                 Base::ProcessNoArgmaxBlock();
                 continue;
             }
+
+            // 适配新的 tiling：
+            // 1. no-overlap: 可能是 NC/H/W 任意切分
+            // 2. overlap   : host 侧保证整 HW tile，只在 NC 上切
+            // 当前 kernel 对两者统一按“当前 tile 全量生成 argmax，再做 backward scatter”处理
             ForwardComputeTile();
             Base::CopyInGrad();
             BackwardScatter();
@@ -88,15 +96,17 @@ private:
     TQue<QuePosition::VECIN, BK_BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> maxValBuf_;
     GlobalTensor<T1> xGm_;
+
     int64_t inHW_ = 1;
     int64_t maxCount_ = 1;
+    bool isOverlap_ = false;
 
     __aicore__ inline void ForwardComputeTile()
     {
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
         Duplicate(argmaxLocal, T2(0), Base::argmaxBufferSize_ / sizeof(T2));
 
-        int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
+        const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
         for (int64_t highIdx = 0; highIdx < Base::highAxisActual_; highIdx++) {
             for (int64_t hIdx = 0; hIdx < Base::hArgmaxActual_; hIdx++) {
                 for (int64_t wIdx = 0; wIdx < Base::wArgmaxActual_; wIdx++) {
@@ -119,7 +129,7 @@ private:
 
     __aicore__ inline void BackwardScatter()
     {
-        uint32_t calCount = Base::outputBufferSize_ / sizeof(computeType);
+        const uint32_t calCount = Base::outputBufferSize_ / sizeof(computeType);
         LocalTensor<computeType> yLocal = Base::outputQue_.template AllocTensor<computeType>();
         Duplicate(yLocal, computeType(0), calCount);
 
@@ -143,9 +153,9 @@ private:
         int64_t highIdx, int64_t hIdx, int64_t wIdx, int64_t& curkH, int64_t& curkW, int64_t& curInOffset,
         int64_t& curOriginIndex)
     {
-        int64_t ncOffset = Base::highAxisIndex_ * Base::highAxisInner_ + highIdx;
-        int64_t ho = Base::hArgmaxActualStart_ + hIdx;
-        int64_t wo = Base::wArgmaxActualStart_ + wIdx;
+        const int64_t ncOffset = Base::highAxisIndex_ * Base::highAxisInner_ + highIdx;
+        const int64_t ho = Base::hArgmaxActualStart_ + hIdx;
+        const int64_t wo = Base::wArgmaxActualStart_ + wIdx;
 
         int64_t curOriginH = ho * Base::strideH_ - Base::padH_;
         int64_t curOriginW = wo * Base::strideW_ - Base::padW_;
@@ -172,12 +182,14 @@ private:
     __aicore__ inline void CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
     {
         LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
+
         DataCopyPadExtParams<T1> padExtParams = {false, 0, 0, 0};
         DataCopyExtParams extParams;
         extParams.blockCount = static_cast<uint16_t>(blockCount);
         extParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(T1));
         extParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - blockLen) * sizeof(T1));
         extParams.dstStride = 0;
+
         DataCopyPad<T1, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
         inputQue_.EnQue(xLocal);
     }
@@ -185,12 +197,14 @@ private:
     __aicore__ inline void CopyInSingleRow(int64_t offset, int64_t blockLen)
     {
         LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
+
         DataCopyPadExtParams<T1> padExtParams = {false, 0, 0, 0};
         DataCopyExtParams extParams;
         extParams.blockCount = 1;
         extParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(T1));
         extParams.srcStride = 0;
         extParams.dstStride = 0;
+
         DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
         inputQue_.EnQue(xLocal);
     }
@@ -208,29 +222,29 @@ private:
         InitMergeBuffer(bufferOffset);
 
         if (curkW <= maxCount_) {
-            int64_t hFactor = maxCount_ / curkW;
-            int64_t hLoops = (curkH + hFactor - 1) / hFactor;
-            int64_t hTail = curkH - (hLoops - 1) * hFactor;
+            const int64_t hFactor = maxCount_ / curkW;
+            const int64_t hLoops = (curkH + hFactor - 1) / hFactor;
+            const int64_t hTail = curkH - (hLoops - 1) * hFactor;
+
             int64_t inputOffset = curInOffset;
             int64_t kernelOffset = curOriginIndex;
-
             for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
-                int64_t curhFactor = (hLoop == hLoops - 1) ? hTail : hFactor;
+                const int64_t curhFactor = (hLoop == hLoops - 1) ? hTail : hFactor;
                 CopyInMultiRows(inputOffset, curkW, curhFactor);
                 ComputeSingleArgmax<true, false>(curkW * curhFactor, curkW, kernelOffset, bufferOffset);
                 inputOffset += curhFactor * Base::wOutput_;
                 kernelOffset += curhFactor * Base::wOutput_;
             }
         } else {
-            int64_t wFactor = maxCount_;
-            int64_t wLoops = (curkW + wFactor - 1) / wFactor;
-            int64_t wTail = curkW - (wLoops - 1) * wFactor;
+            const int64_t wFactor = maxCount_;
+            const int64_t wLoops = (curkW + wFactor - 1) / wFactor;
+            const int64_t wTail = curkW - (wLoops - 1) * wFactor;
 
             for (int64_t hLoop = 0; hLoop < curkH; hLoop++) {
                 int64_t inputOffset = curInOffset + hLoop * Base::wOutput_;
                 int64_t kernelOffset = curOriginIndex + hLoop * Base::wOutput_;
                 for (int64_t wLoop = 0; wLoop < wLoops; wLoop++) {
-                    int64_t curFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
+                    const int64_t curFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
                     CopyInSingleRow(inputOffset, curFactor);
                     ComputeSingleArgmax<true, true>(curFactor, curkW, kernelOffset, bufferOffset);
                     inputOffset += curFactor;
@@ -281,9 +295,9 @@ private:
         minValue.i = FLOAT32_NEG_INF;
 
         constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float);
-        uint16_t repeatTimes = CeilDivision(adjustedCount, static_cast<int64_t>(repeatElm));
-        uint32_t num = repeatTimes * repeatElm;
-        uint32_t padNum = num - adjustedCount;
+        const uint16_t repeatTimes = CeilDivision(adjustedCount, static_cast<int64_t>(repeatElm));
+        const uint32_t num = repeatTimes * repeatElm;
+        const uint32_t padNum = num - adjustedCount;
         constexpr int32_t padIndex = -1;
 
         __VEC_SCOPE__ {

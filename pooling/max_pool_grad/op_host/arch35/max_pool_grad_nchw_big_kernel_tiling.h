@@ -95,7 +95,7 @@ public:
     bool IsCapable();
     void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
-
+    bool CheckUBSize();
     bool IsMeetTargetCoreNum() const;
     void DoBufferCalculate();
     bool IsMeetUBSize();
