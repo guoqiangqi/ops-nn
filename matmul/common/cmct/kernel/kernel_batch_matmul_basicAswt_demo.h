@@ -264,6 +264,40 @@ public:
             batchB1Offset += batchB2B3B4 * multiB1C1;
         }
     }
+
+    __aicore__ inline void AddBatchOffset (Params const &params)
+    {
+        ResetGmAddr(params);
+        aGmAddr_ += batchAOffset_ * params.problemShape.m * params.problemShape.k;
+        if constexpr (FormatB == CubeFormat::NZ) {
+            if constexpr (transB) {
+                bGmAddr_ += batchBOffset_ * Cmct::Gemm::CeilDiv(params.problemShape.k, C0_SIZE_B8) *
+                            Cmct::Gemm::CeilDiv(params.problemShape.n, AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE *
+                            C0_SIZE_B8;
+            } else {
+                bGmAddr_ += batchBOffset_ * Cmct::Gemm::CeilDiv(params.problemShape.n, C0_SIZE_B8) *
+                            Cmct::Gemm::CeilDiv(params.problemShape.k, AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE *
+                            C0_SIZE_B8;
+            }
+        } else {
+            bGmAddr_ += batchBOffset_ * params.problemShape.n * params.problemShape.k;
+        }
+        cGmAddr_ += batchCOffset_ * params.problemShape.m * params.problemShape.n;
+    }
+
+    __aicore__ inline void ResetGmAddr (Params const &params)
+    {
+        if ASCEND_IS_AIV {
+            return;
+        }
+
+        aGmAddr_ = reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr);
+        bGmAddr_ = reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr);
+        cGmAddr_ = reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr);
+        if (isBias_) {
+            biasGmAddr_ = reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr);
+        }
+    }
 };
 
 }  // namespace Kernel
