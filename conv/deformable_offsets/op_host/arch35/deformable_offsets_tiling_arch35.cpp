@@ -20,6 +20,7 @@
 #include "util/shape_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 static constexpr int32_t OUTPUT_Y_INDEX = 0;
@@ -231,17 +232,18 @@ ge::graphStatus CheckOffsetArgs(
     deformableOffsetsOffset.deformableGroups = offsetChannel /
         (deformableOffsetAttrInfo.dimKh * deformableOffsetAttrInfo.dimKw * deformableOffsetAttrInfo.offsetValueDim);
     OP_CHECK_IF(deformableOffsetsOffset.imgChannel % deformableOffsetsOffset.deformableGroups != 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
-            Ops::Base::ToString(inputXShape).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "deformableGroups",
+            std::to_string(deformableOffsetsOffset.deformableGroups).c_str(),
             "img channel must be divisible by deformable groups"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        deformableOffsetAttrInfo.deformableGroupsAttr != deformableOffsetsOffset.deformableGroups,
+    if(deformableOffsetAttrInfo.deformableGroupsAttr != deformableOffsetsOffset.deformableGroups){
+        std::string reasonMsg = "Deformable groups attr is " + std::to_string(deformableOffsetAttrInfo.deformableGroupsAttr)
+        + " is invalid when deformableGroups is " + std::to_string(deformableOffsetsOffset.deformableGroups);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "deformable_groups",
-            std::to_string(deformableOffsetAttrInfo.deformableGroupsAttr).c_str(),
-            "deformable_groups attr must match computed groups from offset channel"),
-        return ge::GRAPH_FAILED);
-
+            std::to_string(deformableOffsetAttrInfo.deformableGroups).c_str(),
+            reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
     int64_t outputHeight = outputShapeInfo.GetDim(LIST_INDEX_1);
     int64_t outputWidth = outputShapeInfo.GetDim(LIST_INDEX_2);
     deformableOffsetsOffset.outputBatchStride = outputHeight * outputWidth * deformableOffsetsOffset.imgChannel;

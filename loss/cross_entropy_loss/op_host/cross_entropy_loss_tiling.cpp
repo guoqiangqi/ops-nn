@@ -15,6 +15,7 @@
 #include "cross_entropy_loss_tiling.h"
 #include "op_host/tiling_util.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 constexpr uint32_t INPUT_DATA_IDX = 0;

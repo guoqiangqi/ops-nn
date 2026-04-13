@@ -15,6 +15,7 @@
 
 #include "batch_norm_grad_tiling.h"
 #include "batch_norm_grad_tiling_infer_base.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
 namespace optiling

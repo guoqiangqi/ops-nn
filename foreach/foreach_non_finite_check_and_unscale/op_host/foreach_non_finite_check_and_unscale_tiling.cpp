@@ -14,6 +14,7 @@
  */
 #include "foreach_non_finite_check_and_unscale_tiling.h"
 #include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;

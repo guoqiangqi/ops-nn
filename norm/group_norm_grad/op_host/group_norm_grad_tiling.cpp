@@ -17,6 +17,7 @@
 #include "group_norm_grad_tiling.h"
 #include "op_host/tiling_util.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 namespace {
 constexpr int64_t FP32_MODE = 0;

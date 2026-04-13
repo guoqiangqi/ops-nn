@@ -22,6 +22,7 @@
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
 using namespace ApplyFtrlOp;
