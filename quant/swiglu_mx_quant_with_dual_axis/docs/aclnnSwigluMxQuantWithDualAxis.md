@@ -14,7 +14,7 @@
 ## 功能说明
 
 - 接口功能：在Swish门控线性单元激活函数后，同时在-1轴和-2轴进行DynamicMxQuant操作，实现x的SwigluMxQuantWithDualAxis计算。
-- swigluMode为0时的计算公式：
+- 计算公式：
 
   $$
   swigluOut_i = Swiglu(x_i)=Swish(A_i)*B_i
@@ -33,38 +33,6 @@
   $$
 
   其中，A<sub>i</sub>表示x<sub>i</sub>的前半部分，B<sub>i</sub>表示x<sub>i</sub>的后半部分。
-
-- swigluMode为1时的计算公式：
-
-  $$
-  x\_glu = x\_glu.clamp(min=None, max=clampLimit)
-  $$
-
-  $$
-  x\_linear = x\_linear.clamp(min=-clampLimit, max=clampLimit)
-  $$
-
-  $$
-  out\_glu = x\_glu * sigmoid(gluAlpha * x\_glu)
-  $$
-
-  $$
-  swigluOut_i = out\_glu * (x\_linear + gluBias)
-  $$
-
-  -1轴量化：
-
-  $$
-  y1, mxscale1 = DynamicMxQuant_{axis=-1}(swigluOut_i)
-  $$
-
-  -2轴量化：
-
-  $$
-  y2, mxscale2 = DynamicMxQuant_{axis=-2}(swigluOut_i)
-  $$
-
-  其中，x\_glu表示x<sub>i</sub>的偶数索引部分，x\_linear表示x<sub>i</sub>的奇数索引部分。
 
 - 当scaleAlg为1时，DynamicMxQuant计算逻辑（FP8类型）：
   - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
