@@ -832,11 +832,12 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalBL1BoundSplitWo(
     }
 
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
-    auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "compileInfo is null"), return false);
-    OP_LOGD(context_, "socVersion = %s, core_num = %u", platformInfo_.socVersion.c_str(), platformInfo_.core_num);
+    auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();	 
+    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "compileInfo is null"), return false);	 
+    const std::string& socVersion = compileInfo->soc_version;
+    OP_LOGD(context_, "socVersion = %s, core_num = %u", socVersion.c_str(), platformInfo_.core_num);
     uint32_t ret = Ops::NN::QueryBank(
-        filterArgs.get(), filterArgsSize, "Conv3DBackpropFilterV2", platformInfo_.socVersion, platformInfo_.core_num, tuningTiling);
+        filterArgs.get(), filterArgsSize, "Conv3DBackpropFilterV2", socVersion, platformInfo_.core_num, tuningTiling);
     if (ret != 0) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropFilterV2 AscendC: get tiling from knowledge_tiling failed, ret = %u.", ret);
         return false;
