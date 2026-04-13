@@ -45,12 +45,6 @@ public:
             .Format(dataFormat)
             .UnknownShapeFormat(dataFormat)
             .AutoContiguous();
-        this->Input("lr")
-            .ParamType(REQUIRED)
-            .DataType(scalarDataType)
-            .Format(paraFormat)
-            .UnknownShapeFormat(paraFormat)
-            .AutoContiguous();
         this->Input("beta1")
             .ParamType(REQUIRED)
             .DataType(scalarDataType)
@@ -58,6 +52,12 @@ public:
             .UnknownShapeFormat(paraFormat)
             .AutoContiguous();
         this->Input("beta2")
+            .ParamType(REQUIRED)
+            .DataType(scalarDataType)
+            .Format(paraFormat)
+            .UnknownShapeFormat(paraFormat)
+            .AutoContiguous();
+        this->Input("lr")
             .ParamType(REQUIRED)
             .DataType(scalarDataType)
             .Format(paraFormat)
@@ -76,19 +76,19 @@ public:
             .UnknownShapeFormat(dataFormat)
             .AutoContiguous();
         this->Input("max_grad_norm")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType(scalarDataType)
             .Format(paraFormat)
             .UnknownShapeFormat(paraFormat)
             .AutoContiguous();
         this->Input("global_grad_norm")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType(scalarDataType)
             .Format(paraFormat)
             .UnknownShapeFormat(paraFormat)
             .AutoContiguous();
         this->Input("weight_decay")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType(scalarDataType)
             .Format(paraFormat)
             .UnknownShapeFormat(paraFormat)
@@ -118,7 +118,7 @@ public:
             .UnknownShapeFormat(dataFormat)
             .AutoContiguous();
 
-        this->Attr("adam_mode").AttrType(OPTIONAL).String("adam_null");
+        this->Attr("adam_mode").AttrType(OPTIONAL).String("");
 
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)

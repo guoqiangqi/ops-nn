@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef APPLY_ADAM_V2_TILING_STRUCT_H
-#define APPLY_ADAM_V2_TILING_STRUCT_H
+#ifndef APPLY_ADAM_V2_TILING_DATA_H
+#define APPLY_ADAM_V2_TILING_DATA_H
 
 #include "atvoss/elewise/elewise_base_struct.h"
 
@@ -17,5 +17,8 @@ using namespace Ops::Base;
 
 struct ApplyAdamV2TilingData {
     EleBaseTilingData baseTiling;
+    int64_t useGradClip;
+    int64_t useWeightDecay;
+    int64_t useMbartAdam;
 };
 #endif

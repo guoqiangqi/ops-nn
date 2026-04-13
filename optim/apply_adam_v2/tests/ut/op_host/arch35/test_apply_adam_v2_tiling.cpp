@@ -23,7 +23,7 @@
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 
 using namespace ut_util;
@@ -70,6 +70,7 @@ static void InitPlatForm(
                            "CORE_NUM": 64, "socVersion": "Ascend950"}})";
     GetPlatFormInfos(compile_info_string.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
 
+    // platform info
     platFormInfo.Init();
 }
 
@@ -77,8 +78,9 @@ struct ApplyAdamV2UtCompileInfo {};
 
 static void DoApplyAdamV2TilingCase(
     std::initializer_list<int64_t>& inputShape, ge::DataType tensorDtype, ge::Format inputFormat,
-    std::string adamMode, int64_t expectKey, std::string& expectStr)
+    int64_t expectKey, std::string& expectStr)
 {
+    // init platform
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -86,6 +88,7 @@ static void DoApplyAdamV2TilingCase(
     map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
+    // scalar inputs must be float32
     ge::DataType scalarDtype = ge::DT_FLOAT;
 
     std::string opType("ApplyAdamV2");
@@ -94,6 +97,7 @@ static void DoApplyAdamV2TilingCase(
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
 
+    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -105,11 +109,9 @@ static void DoApplyAdamV2TilingCase(
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
-                      .NodeIoNum(12, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&tensorShape, &tensorShape, &tensorShape, &oneShape, &oneShape, &oneShape, &oneShape,
-                           &tensorShape, &oneShape, &oneShape, &oneShape, &oneShape})
+                      .NodeIoNum(8, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &oneShape, &oneShape, &oneShape, &oneShape, &tensorShape})
                       .OutputShapes({&tensorShape, &tensorShape, &tensorShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
@@ -121,15 +123,10 @@ static void DoApplyAdamV2TilingCase(
                       .NodeInputTd(5, scalarDtype, inputFormat, inputFormat)
                       .NodeInputTd(6, scalarDtype, inputFormat, inputFormat)
                       .NodeInputTd(7, tensorDtype, inputFormat, inputFormat)
-                      .NodeInputTd(8, scalarDtype, inputFormat, inputFormat)
-                      .NodeInputTd(9, scalarDtype, inputFormat, inputFormat)
-                      .NodeInputTd(10, scalarDtype, inputFormat, inputFormat)
-                      .NodeInputTd(11, scalarDtype, inputFormat, inputFormat)
                       .NodeOutputTd(0, tensorDtype, inputFormat, inputFormat)
                       .NodeOutputTd(1, tensorDtype, inputFormat, inputFormat)
                       .NodeOutputTd(2, tensorDtype, inputFormat, inputFormat)
-                      .NodeAttrs(
-                          {{"adam_mode", Ops::NN::AnyValue::CreateFrom<const char*>(adamMode.c_str())}})
+                      .NodeAttrs({{"adam_mode", Ops::NN::AnyValue::CreateFrom<std::string>("")}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -137,10 +134,12 @@ static void DoApplyAdamV2TilingCase(
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socVersion);
 
+    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
@@ -148,68 +147,35 @@ static void DoApplyAdamV2TilingCase(
     ASSERT_EQ(tiling_key, expectKey);
 }
 
-TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float32_adam_null)
+TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float32)
 {
+    // FLOAT
     std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
     auto tensorDtype = ge::DT_FLOAT;
     auto inputFormat = ge::FORMAT_ND;
-    std::string adamMode = "adam_null";
     auto expectKey = 103;
     std::string expectStr = "";
-    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, adamMode, expectKey, expectStr);
+    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, expectKey, expectStr);
 }
 
-TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float16_adam_null)
+TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float16)
 {
+    // FLOAT16
     std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
     auto tensorDtype = ge::DT_FLOAT16;
     auto inputFormat = ge::FORMAT_ND;
-    std::string adamMode = "adam_null";
     auto expectKey = 101;
     std::string expectStr = "";
-    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, adamMode, expectKey, expectStr);
+    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, expectKey, expectStr);
 }
 
-TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_bfloat16_adam_null)
+TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_bfloat16)
 {
+    // BFLOAT16
     std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
     auto tensorDtype = ge::DT_BF16;
     auto inputFormat = ge::FORMAT_ND;
-    std::string adamMode = "adam_null";
     auto expectKey = 102;
     std::string expectStr = "";
-    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, adamMode, expectKey, expectStr);
-}
-
-TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float32_mbart_adam)
-{
-    std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
-    auto tensorDtype = ge::DT_FLOAT;
-    auto inputFormat = ge::FORMAT_ND;
-    std::string adamMode = "mbart_adam";
-    auto expectKey = 203;
-    std::string expectStr = "";
-    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, adamMode, expectKey, expectStr);
-}
-
-TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float16_mbart_adam)
-{
-    std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
-    auto tensorDtype = ge::DT_FLOAT16;
-    auto inputFormat = ge::FORMAT_ND;
-    std::string adamMode = "mbart_adam";
-    auto expectKey = 201;
-    std::string expectStr = "";
-    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, adamMode, expectKey, expectStr);
-}
-
-TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_bfloat16_mbart_adam)
-{
-    std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
-    auto tensorDtype = ge::DT_BF16;
-    auto inputFormat = ge::FORMAT_ND;
-    std::string adamMode = "mbart_adam";
-    auto expectKey = 202;
-    std::string expectStr = "";
-    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, adamMode, expectKey, expectStr);
+    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, expectKey, expectStr);
 }

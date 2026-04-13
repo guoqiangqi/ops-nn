@@ -35,22 +35,16 @@ TEST_F(ApplyAdamV2, ApplyAdamV2_infershape_case_0)
     gert::StorageShape varShape = {{96, 256}, {96, 256}};
     gert::StorageShape mShape = {{96, 256}, {96, 256}};
     gert::StorageShape vShape = {{96, 256}, {96, 256}};
-    gert::StorageShape lrShape = {{1}, {1}};
     gert::StorageShape beta1Shape = {{1}, {1}};
     gert::StorageShape beta2Shape = {{1}, {1}};
+    gert::StorageShape lrShape = {{1}, {1}};
     gert::StorageShape epsilonShape = {{1}, {1}};
     gert::StorageShape gradShape = {{96, 256}, {96, 256}};
-    gert::StorageShape maxGradNormShape = {{1}, {1}};
-    gert::StorageShape globalGradNormShape = {{1}, {1}};
-    gert::StorageShape weightDecayShape = {{1}, {1}};
-    gert::StorageShape stepSizeShape = {{1}, {1}};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(12, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&varShape, &mShape, &vShape, &lrShape, &beta1Shape, &beta2Shape, &epsilonShape,
-                           &gradShape, &maxGradNormShape, &globalGradNormShape, &weightDecayShape, &stepSizeShape})
+                      .NodeIoNum(8, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &mShape, &vShape, &beta1Shape, &beta2Shape, &lrShape, &epsilonShape, &gradShape})
                       .OutputShapes({&varShape, &mShape, &vShape})
                       .Build();
 
@@ -65,22 +59,16 @@ TEST_F(ApplyAdamV2, ApplyAdamV2_infershape_case_1)
     gert::StorageShape varShape = {{64, 10, 10, 32}, {64, 10, 10, 32}};
     gert::StorageShape mShape = {{64, 10, 10, 32}, {64, 10, 10, 32}};
     gert::StorageShape vShape = {{64, 10, 10, 32}, {64, 10, 10, 32}};
-    gert::StorageShape lrShape = {{1}, {1}};
     gert::StorageShape beta1Shape = {{1}, {1}};
     gert::StorageShape beta2Shape = {{1}, {1}};
+    gert::StorageShape lrShape = {{1}, {1}};
     gert::StorageShape epsilonShape = {{1}, {1}};
     gert::StorageShape gradShape = {{64, 10, 10, 32}, {64, 10, 10, 32}};
-    gert::StorageShape maxGradNormShape = {{1}, {1}};
-    gert::StorageShape globalGradNormShape = {{1}, {1}};
-    gert::StorageShape weightDecayShape = {{1}, {1}};
-    gert::StorageShape stepSizeShape = {{1}, {1}};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(12, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&varShape, &mShape, &vShape, &lrShape, &beta1Shape, &beta2Shape, &epsilonShape,
-                           &gradShape, &maxGradNormShape, &globalGradNormShape, &weightDecayShape, &stepSizeShape})
+                      .NodeIoNum(8, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &mShape, &vShape, &beta1Shape, &beta2Shape, &lrShape, &epsilonShape, &gradShape})
                       .OutputShapes({&varShape, &mShape, &vShape})
                       .Build();
 

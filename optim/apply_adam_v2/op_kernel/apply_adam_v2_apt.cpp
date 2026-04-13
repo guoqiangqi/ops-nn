@@ -17,12 +17,12 @@
 #include "arch35/apply_adam_v2_dag.h"
 #include "atvoss/elewise/elewise_sch.h"
 #include "atvoss/util/dfx.h"
-#include "arch35/apply_adam_v2_tiling_struct.h"
+#include "arch35/apply_adam_v2_tiling_data.h"
 
 using namespace AscendC;
 
 extern "C" __global__ __aicore__ void apply_adam_v2(
-    GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR lr, GM_ADDR beta1, GM_ADDR beta2, GM_ADDR epsilon, GM_ADDR grad,
+    GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR beta1, GM_ADDR beta2, GM_ADDR lr, GM_ADDR epsilon, GM_ADDR grad,
     GM_ADDR max_grad_norm, GM_ADDR global_grad_norm, GM_ADDR weight_decay, GM_ADDR step_size,
     GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -35,47 +35,24 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
 
-    // adam_null / adam_optional mode: tiling key 101/102/103
     if (TILING_KEY_IS(101UL)) {
         ElementwiseSch<0UL, ApplyAdamV2DagFusion<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
-                 step_size, var_out, m, v);
+        sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                 var_out, m_out, v_out);
         sch.Process();
     }
 
     if (TILING_KEY_IS(102UL)) {
         ElementwiseSch<0UL, ApplyAdamV2DagFusion<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
-                 step_size, var_out, m, v);
+        sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                 var_out, m_out, v_out);
         sch.Process();
     }
 
     if (TILING_KEY_IS(103UL)) {
         ElementwiseSch<0UL, ApplyAdamV2DagFusion<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
-                 step_size, var_out, m, v);
-        sch.Process();
-    }
-
-    // mbart_adam mode: tiling key 201/202/203
-    if (TILING_KEY_IS(201UL)) {
-        ElementwiseSch<0UL, ApplyAdamV2DagFusionMbart<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
-                 step_size, var_out, m, v);
-        sch.Process();
-    }
-
-    if (TILING_KEY_IS(202UL)) {
-        ElementwiseSch<0UL, ApplyAdamV2DagFusionMbart<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
-                 step_size, var_out, m, v);
-        sch.Process();
-    }
-
-    if (TILING_KEY_IS(203UL)) {
-        ElementwiseSch<0UL, ApplyAdamV2DagFusionMbart<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.Init(var, m, v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay,
-                 step_size, var_out, m, v);
+        sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                 var_out, m_out, v_out);
         sch.Process();
     }
 
