@@ -89,11 +89,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
     // Shape 校验：gradients 和 features 的 shape 必须一致
     OP_CHECK_IF(
-        gradientsShape.GetShapeSize() != featuresShape.GetShapeSize() ||
-            gradientsShape.GetShapeSize() != outputShape.GetShapeSize(),
+        gradientsShape != featuresShape || gradientsShape != outputShape,
         OP_LOGE(
-            context, "SoftsignGrad: shape mismatch: gradients=%ld, features=%ld, output=%ld",
-            gradientsShape.GetShapeSize(), featuresShape.GetShapeSize(), outputShape.GetShapeSize()),
+            context, "SoftsignGrad: shape mismatch: gradients=%s, features=%s, output=%s",
+            Ops::Base::ToString(gradientsShape).c_str(), Ops::Base::ToString(featuresShape).c_str(),
+	    Ops::Base::ToString(outputShape).c_str()),
         return ge::GRAPH_FAILED);
 
     totalNum = gradientsShape.GetShapeSize();
@@ -164,8 +164,6 @@ static ge::graphStatus SoftsignGradTilingFunc(gert::TilingContext* context)
     tiling->totalNum = totalNum;
     tiling->blockFactor = CeilDiv(totalNum, coreNum);
     int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
-
-    OP_LOGI(context, "andong test");
 
     // UB 切分：根据 dtype 和 buffer 模式计算
     // 以 FP32 大小为基准计算 ubFactor，保证任何 dtype 路径 UB 使用不超限
