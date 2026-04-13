@@ -50,7 +50,6 @@ void MaxPoolGradNHWCTilingHelper::DoBufferCalculate()
 
     int64_t tmpTotalBufferSize = splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
-    std::cout << "wsunmoon line54" << std::endl;
     PrintSplitData();
     OP_LOGD("MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxNHWCTilingCommon::DoBufferCalculate() %d %d %d %d", 
         inputData->hKernel, inputData->hStride, inputData->wKernel, inputData->wStride);
