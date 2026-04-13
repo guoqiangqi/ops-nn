@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 
 #include "../../../op_host/op_api/aclnn_batch_matmul.h"
+#include "op_api/op_api_def.h"
 #include "opdev/platform.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -1348,4 +1349,34 @@ TEST_F(l2_batch_matmul_test, batch_matmul_310_FP32_FP16_FP16FP32_KEEP_DTYPE)
         OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
     aclRet = ut_false_false.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_batch_matmul_test, batch_matmul_950_fp16_fp16_out_float_keep_dtype)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_1_desc = TensorDesc({2, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto tensor_2_desc = TensorDesc({2, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out_tensor_desc =
+        TensorDesc({2, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2).Precision(0.0001, 0.0001);
+    int8_t cube_math_type = KEEP_DTYPE;
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = 0;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, batch_matmul_950_bf16_bf16_out_float_force_grp_acc)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_1_desc = TensorDesc({2, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto tensor_2_desc = TensorDesc({2, 32, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out_tensor_desc =
+        TensorDesc({2, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2).Precision(0.0001, 0.0001);
+    int8_t cube_math_type = FORCE_GRP_ACC_FOR_FP32;
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = 0;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
