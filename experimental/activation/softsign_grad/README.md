@@ -96,4 +96,3 @@
 ## 参考资源
 
 * [aclnnSoftsignBackward接口文档](docs/aclnnSoftsignBackward.md)
-* [算子设计文档](docs/DESIGN.md)
