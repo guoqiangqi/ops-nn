@@ -37,22 +37,22 @@ public:
             return;
         }
 
-        hasOutputRstd_ = tilingData_->get_hasOutputRstd();
+        hasOutputRstd_ = tilingData_->hasOutputRstd;
         if (hasOutputRstd_ == 0) {
             return;
         }
 
-        perCoreElements_ = tilingData_->get_perCoreElements();
+        perCoreElements_ = tilingData_->perCoreElements;
         if (blockIdx_ < usedCoreNum_ - 1) {
-            curCoreElements_ = tilingData_->get_perCoreElements();
-            coreLoopsNum_ = tilingData_->get_perCoreLoops();
-            perLoopElements_ = tilingData_->get_perCorePerLoopElements();
-            lastLoopElements_ = tilingData_->get_perCoreLastLoopElements();
+            curCoreElements_ = tilingData_->perCoreElements;
+            coreLoopsNum_ = tilingData_->perCoreLoops;
+            perLoopElements_ = tilingData_->perCorePerLoopElements;
+            lastLoopElements_ = tilingData_->perCoreLastLoopElements;
         } else {
-            curCoreElements_ = tilingData_->get_lastCoreElements();
-            coreLoopsNum_ = tilingData_->get_lastCoreLoops();
-            perLoopElements_ = tilingData_->get_lastCorePerLoopElements();
-            lastLoopElements_ = tilingData_->get_lastCoreLastLoopElements();
+            curCoreElements_ = tilingData_->lastCoreElements;
+            coreLoopsNum_ = tilingData_->lastCoreLoops;
+            perLoopElements_ = tilingData_->lastCorePerLoopElements;
+            lastLoopElements_ = tilingData_->lastCoreLastLoopElements;
         }
 
         rstdGm_.SetGlobalBuffer(
