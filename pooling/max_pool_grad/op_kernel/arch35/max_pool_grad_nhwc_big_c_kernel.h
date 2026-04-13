@@ -173,15 +173,18 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Init(GM_ADDR o
     ParseTilingData(tilingData_);
     blockIdx_ = GetBlockIdx();
     gradPlaneSize_ = hGrad_ * wGrad_;
-    if (blockIdx_ >= usedCoreNum_)
+    if (blockIdx_ >= usedCoreNum_) {
         return;
+    }
+
     curCoreProcessNum_ = (blockIdx_ + 1 == usedCoreNum_) ? tailCoreProcessNum_ : normalCoreProcessNum_;
     xGm_.SetGlobalBuffer((__gm__ T1*)orig_x);
     gradGm_.SetGlobalBuffer((__gm__ T1*)grads);
     yGm_.SetGlobalBuffer((__gm__ T1*)y);
     pipe_.InitBuffer(inputQue_, BIGC_BUFFER_NUM, tilingData_.inputBufferSize);
-    if (IS_PAD)
+    if (IS_PAD) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+    }
     pipe_.InitBuffer(argmaxBuff_, argmaxBufferSize_);
     pipe_.InitBuffer(outputQue_, BIGC_BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(gradQue_, BIGC_BUFFER_NUM, gradBufferSize_);
@@ -401,8 +404,10 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ProcessNoArgma
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Process()
 {
-    if (blockIdx_ >= usedCoreNum_)
+    if (blockIdx_ >= usedCoreNum_) {
         return;
+    }
+
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
         ScalarCompute(loopNum);
         if (hGradActual_ <= 0 || wGradActual_ <= 0) {
@@ -578,8 +583,9 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
 
     for (uint16_t ci = 0; ci <= cRep; ++ci) {
         uint16_t curChunk = (ci < cRep) ? chunk : cRem;
-        if (curChunk == 0)
+        if (curChunk == 0) {
             break;
+        }
         uint32_t cOff = ci * chunk;
         for (uint16_t ni = 0; ni < nAct; ++ni) {
             uint32_t nInBase = ni * hInputActualPad_ * inRowStr;
