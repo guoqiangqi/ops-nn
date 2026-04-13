@@ -513,5 +513,5 @@ void MaxPoolGradNCHWBigTilingCommon::PrintSplitData() const
 
     OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
 }
-
+REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWBigTilingCommon, 0);
 } // namespace optiling
