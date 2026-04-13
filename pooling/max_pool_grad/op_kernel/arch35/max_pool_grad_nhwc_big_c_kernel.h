@@ -26,9 +26,6 @@ using PoolGradNameSpace::MaxPoolGradNHWCSmallKernelTilingData;
 
 constexpr uint32_t BIGC_BUFFER_NUM = 2;
 
-// ============================================================================
-// Class Definition
-// ============================================================================
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 class MaxPoolGradNHWCBigCKernel {
 public:
@@ -69,7 +66,6 @@ private:
         MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& wMaxReg,
         MicroAPI::RegTensor<int32_t>& hMaxReg, MicroAPI::RegTensor<T3>& wOutputConstReg);
 
-    // Members
     TPipe& pipe_;
     const MaxPoolGradNHWCSmallKernelTilingData& tilingData_;
     TQue<QuePosition::VECIN, BIGC_BUFFER_NUM> gradQue_;
@@ -89,7 +85,6 @@ private:
     int64_t padH_ = 0, padW_ = 0;
     int64_t dilationH_ = 1, dilationW_ = 1;
 
-    // Tiling axes: N -> C -> H -> W
     int64_t highAxisInner_ = 1, highAxisTail_ = 1, highAxisOuter_ = 1, highAxisActual_ = 1;
     int64_t cOutputInner_ = 1, cOutputTail_ = 1, cOutputOuter_ = 1, cOutputActual_ = 1;
     int64_t hOutputInner_ = 1, hOutputTail_ = 1, hOutputOuter_ = 1, hOutputActual_ = 1;
@@ -126,9 +121,6 @@ private:
     constexpr static uint16_t vlT1_ = V_REG_SIZE / sizeof(TYPE_ORIG_X);
 };
 
-// APPEND_METHODS_HERE
-
-// ==============================  ParseTilingData  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ParseTilingData(
     const MaxPoolGradNHWCSmallKernelTilingData& td)
@@ -175,7 +167,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ParseTilingDat
     IS_PAD = td.isPad != 0;
 }
 
-// ==============================  Init  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Init(GM_ADDR orig_x, GM_ADDR grads, GM_ADDR y)
 {
@@ -197,9 +188,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Init(GM_ADDR o
     pipe_.InitBuffer(helpBuf_, NHWC_HELP_BUFFER);
 }
 
-// APPEND_SCALAR_COMPUTE
-
-// ==============================  ScalarCompute  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ScalarCompute(int64_t loopNum)
 {
@@ -266,9 +254,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ScalarCompute(
     }
 }
 
-// APPEND_COMPUTE_COPYIN_COPYOUT
-
-// ==============================  Compute  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Compute()
 {
@@ -302,9 +287,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Compute()
     gradQue_.FreeTensor(gradLocal);
 }
 
-// APPEND_COPYIN
-
-// ==============================  CopyIn  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyIn()
 {
@@ -375,9 +357,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyIn()
     inputQue_.EnQue(xLocal);
 }
 
-// APPEND_COPYOUT_PROCESS
-
-// ==============================  CopyOut  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyOut()
 {
@@ -409,7 +388,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyOut()
     outputQue_.FreeTensor(yLocal);
 }
 
-// ==============================  ProcessNoArgmaxBlock  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ProcessNoArgmaxBlock()
 {
@@ -420,7 +398,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ProcessNoArgma
     CopyOut();
 }
 
-// ==============================  Process  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Process()
 {
@@ -438,9 +415,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Process()
     }
 }
 
-// APPEND_SCATTER_METHODS
-
-// ==============================  ConCProcVF  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ConCProcVF(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr)
@@ -507,9 +481,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ConCProcVF(
     }
 }
 
-// APPEND_DO_SINGLE_C_SCATTER
-
-// ==============================  DoSingleCScatter  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::DoSingleCScatter(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr, uint32_t argmaxOffset,
@@ -584,9 +555,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::DoSingleCScatt
     GradientAcc<T3>(yAddr, gradReg, argmaxReg, pregArgmax);
 }
 
-// APPEND_GATHER_METHODS
-
-// ==============================  ForwardGatherNHWC  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherNHWC(
     __local_mem__ T1* computeAddr, __local_mem__ T2* argmaxAddr)
@@ -669,9 +637,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
     }
 }
 
-// APPEND_PAD_HELPERS
-
-// ==============================  DupBufferNegInf  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::DupBufferNegInf(
     __local_mem__ T1* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail)
@@ -686,7 +651,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::DupBufferNegIn
     MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
 }
 
-// ==============================  CopyToCalcBuffer  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyToCalcBuffer(
     __local_mem__ T1* dstAddr, __local_mem__ T1* srcAddr, uint16_t batch, uint16_t rows, uint16_t loopCols,
@@ -710,7 +674,6 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyToCalcBuff
     }
 }
 
-// ==============================  DupAndCopyToCalcBuffer  ==============================
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::DupAndCopyToCalcBuffer(
     __local_mem__ T1* dstAddr, __local_mem__ T1* srcAddr)
