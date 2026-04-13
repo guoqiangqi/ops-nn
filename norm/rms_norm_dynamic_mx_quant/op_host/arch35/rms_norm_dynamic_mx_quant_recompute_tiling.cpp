@@ -65,52 +65,50 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     // 辅助：扩大 baseN 的 UB 消耗估算
     // 注：recompute 二分部分每次只处理 1 行的 baseN 片段，所以按 baseN 计算
     auto GetUbSize = [&](int64_t bn) -> int64_t {
-        // x 相关 buf（二分阶段，单行）
-        // xInQueue_ 和 xFoldInQueue_ 各一个双 buffer，x 仅支持 bf16/fp16，均占 FP16_BYTES
-        int64_t xBufSize = CONST_TWO * DOUBLE_BUFFER * Ops::Base::CeilAlign(bn * FP16_BYTES, ubBlockSize_);
-        int64_t xFp32TmpBufSize = Ops::Base::CeilAlign(bn * FP32_BYTES, ubBlockSize_);
-
-        // binaryAdd buf (两个向量寄存器长度的 FP32)
+        int64_t xBufSize = bn * FP16_BYTES * DOUBLE_BUFFER;
+        int64_t xFoldBufSize = xBufSize;
+        int64_t xFp32TmpBufSize = bn * FP32_BYTES;
         int64_t binaryAddBufSize = vlFp32_ * CONST_TWO * FP32_BYTES;
+
         // cache buf
         int64_t powerSplit = GetPowerSplit(bn, numN_);
         int64_t cacheId = GetCacheId(powerSplit - 1);
         int64_t cacheBufSize = Ops::Base::CeilAlign(static_cast<int64_t>((cacheId + 1) * ubBlockSize_), ubBlockSize_);
 
-        // gamma/beta
-        int64_t gammaAlignedSize = Ops::Base::CeilAlign(bn * gammaDtypeSize_, ubBlockSize_);
+        int64_t rstdOutBufSize = baseM_ * FP32_BYTES * DOUBLE_BUFFER;
+
+        int64_t gammaAlignedSize = bn * gammaDtypeSize_ * DOUBLE_BUFFER;
         int64_t gammaBetaUbSize = hasInputBeta_ ? gammaAlignedSize * CONST_TWO : gammaAlignedSize;
 
-        // rstd output buf
-        int64_t rstdOutBufSize =
-            DOUBLE_BUFFER * Ops::Base::CeilAlign(static_cast<int64_t>(baseM_ * FP32_BYTES), ubBlockSize_);
+        int64_t normOutBufSize = bn * FP16_BYTES;
 
-        // norm 中间结果 buf（N 分块 baseN 个元素）
-        int64_t normOutBufSize = Ops::Base::CeilAlign(bn * FP16_BYTES, ubBlockSize_);
         // mx quant scale buf（x 仅支持 bf16/fp16，均占 FP16_BYTES）
         int64_t scaleBufSize =
-            Ops::Base::CeilAlign(static_cast<int64_t>(bn / mxBlockSize), vlFp32_ / CONST_TWO) * FP16_BYTES;
+            Ops::Base::CeilAlign(static_cast<int64_t>(bn / mxBlockSize), vlFp32_ * CONST_TWO) * FP16_BYTES;
         int64_t maxExpBufSize = scaleBufSize;
         int64_t maxHalfScaleBufSize = scaleBufSize;
-
-        // scale out double buffer
-        int64_t scaleOutBufSize = DOUBLE_BUFFER * scaleBufSize;
+        int64_t scaleOutBufSize = scaleBufSize * DOUBLE_BUFFER;
 
         // y out buf（fp4 时按 baseN/2 计算）
-        int64_t yOutBufSize = 4 * DOUBLE_BUFFER * Ops::Base::CeilAlign(bn, ubBlockSize_);
+        int64_t yOutBufSize = 4 * bn * DOUBLE_BUFFER;
         if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-            yOutBufSize = DOUBLE_BUFFER * Ops::Base::CeilAlign(bn / CONST_TWO, ubBlockSize_);
+            yOutBufSize = Ops::Base::CeilAlign(bn / CONST_TWO, ubBlockSize_) * DOUBLE_BUFFER;
         }
 
-        return RESERVED_UB_SIZE + xBufSize + xFp32TmpBufSize + binaryAddBufSize + cacheBufSize + +gammaBetaUbSize +
-               rstdOutBufSize + normOutBufSize + scaleBufSize + maxExpBufSize + maxHalfScaleBufSize + scaleOutBufSize +
-               yOutBufSize;
+        return RESERVED_UB_SIZE + xBufSize + xFoldBufSize + xFp32TmpBufSize + binaryAddBufSize + cacheBufSize +
+               rstdOutBufSize + gammaBetaUbSize + +normOutBufSize + maxExpBufSize + maxHalfScaleBufSize +
+               scaleOutBufSize + yOutBufSize;
     };
 
     // 尽量扩大 baseN（保持 2 的幂次）
     while (baseN_ * CONST_TWO <= numN_ && GetUbSize(baseN_ * CONST_TWO) <= ubSize_) {
         baseN_ *= CONST_TWO;
+        OP_LOGI(
+            context_->GetNodeName(), "baseN*2: %ld, GetUbSize: %ld, ubSize_: %ld.", baseN_ * 2, GetUbSize(baseN_ * 2),
+            ubSize_);
     }
+
+    OP_LOGI(context_->GetNodeName(), "baseN: %ld, GetUbSize: %ld, ubSize_: %ld.", baseN_, GetUbSize(baseN_), ubSize_);
 
     OP_CHECK_IF(
         GetUbSize(baseN_) > ubSize_,
