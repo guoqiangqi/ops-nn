@@ -480,7 +480,7 @@ function(add_modules_sources)
       )
   endif()
 
-  add_tf_plugin_sources(${OP_DIR}/framework)
+  add_tf_plugin_sources()
 
   file(GLOB OPINFER_SRCS ${SOURCE_DIR}/*_infershape*.cpp)
   if(OPINFER_SRCS)
@@ -874,9 +874,17 @@ function(init_tf_plugin_modules)
   )
 endfunction()
 
-function(add_tf_plugin_sources FRAMEWORK_DIR)
+###################################################################################################
+# 算子遍历时自动编译算子framework目录下_tf_plugin.cpp文件及tf_plugin目录下所有代码，无需主动调用
+###################################################################################################
+function(add_tf_plugin_sources)
   if(NOT BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG OR ENABLE_TEST)
     return()
+  endif()
+  if(NOT "${OP_DIR}x" STREQUAL "x")
+    set(FRAMEWORK_DIR ${OP_DIR}/framework)
+  else()
+    set(FRAMEWORK_DIR ${CMAKE_CURRENT_SOURCE_DIR})
   endif()
   file(GLOB TF_PLUGIN_SRCS ${FRAMEWORK_DIR}/*_tf_plugin.cpp ${FRAMEWORK_DIR}/tf_plugin/*.cpp)
   if(TF_PLUGIN_SRCS)
