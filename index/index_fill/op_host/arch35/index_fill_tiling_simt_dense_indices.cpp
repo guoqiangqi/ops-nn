@@ -1,0 +1,73 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License")
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/* !
+ * \file index_fill_tiling_simt_dense_indices.cpp
+ * \brief
+ */
+
+#include "op_api/runtime2_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "op_host/util/math_util.h"
+#include "op_api/op_util.h"
+#include "log/log.h"
+#include "op_common/log/log.h"
+#include "op_host/tiling_templates_registry.h"
+#include "index_fill_tiling_simt_dense_indices.h"
+
+namespace optiling
+{
+using namespace IndexFill;
+
+constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
+constexpr uint64_t SIMD_THRESHOLD = 128;
+constexpr uint64_t INDICES_DENSE_THRESHOLD = 8;
+
+bool IndexFillSimtDenseIndicesTiling::IsCapable()
+{
+    if (inputData.numel == 0) {
+        return false;
+    }
+
+    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHOLD && inputData.N <= 2048 && inputData.indicesNum >= inputData.N * INDICES_DENSE_THRESHOLD) {
+        return true;
+    }
+    return false;
+}
+
+ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
+{
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = (inputData.N * sizeof(int8_t)) + sysWorkspaceSize_; // workspace上申请额外申请一片内存，用于存放索引位图
+
+    // 涉及到核间同步，需要设置该模式.
+    context_->SetScheduleMode(1);
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
+{
+    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES);
+    uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
+    uint64_t totalDataSize = inputData.numel;
+    if (inputData.numel == 0) {
+        templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_EMPTY);
+    }
+
+    if (totalDataSize > MAX_INT32) {
+        dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
+    }
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
+    return tilingKey;
+}
+
+REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimtDenseIndicesTiling, 6);
+}  // namespace optiling

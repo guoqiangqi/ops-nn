@@ -48,6 +48,7 @@ struct IndexFillInputInfo {
     uint64_t tilingKey = 0;
     ge::DataType dtype;
     uint64_t dtypeSize = 0;
+    uint64_t indicesDtypeSize = 0;
     int64_t frontCoreNum;           // 前frontCoreNum个核每个多处理一个block分片
     int64_t blockSize;              // 表示切分的一个block分片中有多少个元素
     int64_t tailBlockSize;          // 表示尾块中有多少个元素

@@ -25,6 +25,10 @@ constexpr uint64_t B16 = 2;
 constexpr uint64_t B32 = 4;
 constexpr uint64_t B64 = 8;
 
+constexpr int32_t MASK_THRESHPLD = 512;
+constexpr uint32_t THREAD_NUM = 2048;
+constexpr uint8_t DB_BUFFER = 2;
+
 template <typename T>
 struct ComputeTypeGet {
     using type = typename std::conditional<
