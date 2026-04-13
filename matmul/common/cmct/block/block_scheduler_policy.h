@@ -35,6 +35,7 @@ struct QuantBatchMatmulV3Scheduler {
     static constexpr uint64_t FULL_LOAD_MODE = fullLoadMode;
 };
 struct BuiltInMulScheduler {};
+struct BuiltInFlatQuantScheduler {};
 } // namespace Gemm
 } // namespace Cmct
 #endif
