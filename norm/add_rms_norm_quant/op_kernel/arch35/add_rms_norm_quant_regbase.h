@@ -72,54 +72,16 @@ public:
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
         GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x)
     {
-        uint64_t gmOffset = blockIdx_ * mPerCore_ * numN_;
-        uint64_t gmLen = mCore_ * numN_;
-        x1Gm_.SetGlobalBuffer((__gm__ T_X*)x1 + gmOffset, gmLen);
-        x2Gm_.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
-        gammaGm_.SetGlobalBuffer((__gm__ T_X*)gamma, numN_);
-        if constexpr (HAS_BETA) {
-            betaGm_.SetGlobalBuffer((__gm__ T_X*)beta, numN_);
-        }
-        scales1Gm_.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN_);
-        y1Gm_.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
-        y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
-        xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
-        if constexpr (HAS_SCALE2) {
-            scales2Gm_.SetGlobalBuffer((__gm__ T_SCALES*)scales2, numN_);
-        }
-        if constexpr (HAS_ZEROPOINTS1) {
-            zeroPoints1Gm_.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints1, numN_);
-        }
-        if constexpr (HAS_ZEROPOINTS2) {
-            zeroPoints2Gm_.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints2, numN_);
-        }
-
-        uint64_t ubFactorQuant = CeilAlign(numN_, BLOCK_SIZE / sizeof(T_SCALES));
+        SetQuantGlobalBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
+            x1Gm_, x2Gm_, gammaGm_, betaGm_, scales1Gm_, scales2Gm_, zeroPoints1Gm_, zeroPoints2Gm_,
+            y1Gm_, y2Gm_, xGm_, x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x,
+            blockIdx_, mPerCore_, mCore_, numN_);
+        
         uint64_t ubFactorRstd = CeilAlign(baseM_, B32_BLOCK_NUM);
-        pipe_->InitBuffer(inQueueX1_, 1, baseNReduceAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(inQueueX2_, 1, baseNReduceAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(outQueueX_, 1, baseNReduceAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(inQueueGamma_, 1, baseNDtypeAlign_ * sizeof(T_X));
-        if constexpr (HAS_BETA) {
-            pipe_->InitBuffer(inQueueBeta_, 1, baseNDtypeAlign_ * sizeof(T_X));
-        }
-        pipe_->InitBuffer(inQueueScales1_, 1, ubFactorQuant * sizeof(T_SCALES));
-        pipe_->InitBuffer(outQueueY1_, 1, baseNB8Align_ * sizeof(T_Y));
-        if constexpr (HAS_SCALE2) {
-            pipe_->InitBuffer(inQueueScales2_, 1, ubFactorQuant * sizeof(T_SCALES));
-        }
-        if constexpr (HAS_ZEROPOINTS1) {
-            pipe_->InitBuffer(inQueueZeroPoints1_, 1, ubFactorQuant * sizeof(T_ZEROPOINTS));
-        }
-        if constexpr (HAS_ZEROPOINTS2) {
-            pipe_->InitBuffer(inQueueZeroPoints2_, 1, ubFactorQuant * sizeof(T_ZEROPOINTS));
-        }
-        if constexpr (HAS_Y2) {
-            pipe_->InitBuffer(outQueueY2_, 1, baseNB8Align_ * sizeof(T_Y));
-        }
-
-        pipe_->InitBuffer(rstdBuf_, ubFactorRstd * sizeof(float));
-        pipe_->InitBuffer(reduceBuf_, reduceBufAlign_ * sizeof(float));
+        InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
+            pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_,
+            inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_,
+            rstdBuf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, numN_, reduceBufAlign_);
     }
 
     __aicore__ inline void Process()

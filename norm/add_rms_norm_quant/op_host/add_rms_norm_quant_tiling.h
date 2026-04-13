@@ -197,6 +197,14 @@ public:
     bool CheckShapeNull();
     void CheckOptionalInput();
     bool CheckInputShapeDim();
+    bool CheckMainInputShapes(
+        const gert::StorageShape* x1Shape, const gert::StorageShape* x2Shape,
+        const gert::StorageShape* y1Shape, const gert::StorageShape* y2Shape,
+        const gert::StorageShape* xShape);
+    bool CheckQuantParamShapes(
+        const gert::StorageShape* gammaShape, const gert::StorageShape* scales1Shape,
+        const gert::StorageShape* scales2Shape, const gert::StorageShape* zeroPoints1Shape,
+        const gert::StorageShape* zeroPoints2Shape);
     bool CheckInputShapeValue();
     bool CheckInputDtype();
     bool CheckOutputDtype();
