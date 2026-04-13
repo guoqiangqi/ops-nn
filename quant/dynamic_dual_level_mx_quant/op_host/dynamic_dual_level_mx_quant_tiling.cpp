@@ -19,6 +19,7 @@
 #include "util/math_util.h"
 #include "quant/dynamic_dual_level_mx_quant/op_kernel/arch35/dynamic_dual_level_mx_quant_struct.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 using namespace std;
 using namespace ge;

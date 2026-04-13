@@ -14,6 +14,7 @@
  */
 #include "foreach_non_finite_check_and_unscale_tiling.h"
 #include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -106,7 +107,7 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetShapeAttrsInfo(
     totalTensorCount_ = allTensorCount - NON_DYN_CNT;
     OP_CHECK_IF(
         totalTensorCount_ > MAX_TENSOR_COUNT || totalTensorCount_ <= 0,
-        OP_LOGE_FOR_INVALID_TENSERNUM(nodeName_, "inputTensors", std::to_string(totalTensorCount_).c_str(),
+        OP_LOGE_FOR_INVALID_TENSORNUM(nodeName_.c_str(), "inputTensors", std::to_string(totalTensorCount_).c_str(),
                                        std::to_string(MAX_TENSOR_COUNT).c_str()),
         return ge::GRAPH_FAILED);
 
@@ -126,7 +127,7 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetShapeAttrsInfo(
                 return ge::GRAPH_FAILED);
             elementsPerBlock_ = blockSize_ / dataTypeSize_;
         } else if (tempDtype != dataType_) {
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName_, "inputTensors",
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName_.c_str(), "inputTensors",
                 (std::string(ge::TypeUtils::DataTypeToSerialString(tempDtype).c_str()) + "," +
                  std::string(ge::TypeUtils::DataTypeToSerialString(dataType_).c_str())).c_str(),
                 "All tensor dtype must be consistent.");
@@ -217,7 +218,7 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::CheckParams() cons
         totalTensorCount_, totalDataCountAligned_);
     OP_CHECK_IF(
         dataType_ != ge::DT_FLOAT16 && dataType_ != ge::DT_BF16 && dataType_ != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(nodeName_, "inputTensors",
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "inputTensors",
             ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(), "float16, bfloat16, float"),
         return ge::GRAPH_FAILED);
     auto flagDescPtr = context_->GetInputDesc(totalTensorCount_);
@@ -226,7 +227,7 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::CheckParams() cons
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleDescPtr);
     OP_CHECK_IF(
         flagDescPtr->GetDataType() != ge::DT_FLOAT || scaleDescPtr->GetDataType() != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName_, "found_inf, inv_scale",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName_.c_str(), "found_inf, inv_scale",
             (std::string(ge::TypeUtils::DataTypeToSerialString(flagDescPtr->GetDataType()).c_str()) + "," +
              std::string(ge::TypeUtils::DataTypeToSerialString(scaleDescPtr->GetDataType()).c_str())).c_str(),
             "The input found_inf and inv_scale dtype must be float."),

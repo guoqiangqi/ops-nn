@@ -15,6 +15,7 @@
 #include "cross_entropy_loss_tiling.h"
 #include "op_host/tiling_util.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 constexpr uint32_t INPUT_DATA_IDX = 0;
@@ -256,7 +257,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
         reduction = REDUCTION_NONE;
     } else {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context, "reduction", reductionStr,
+            context->GetNodeName(), "reduction", reductionStr,
             "Reduction should be in ['none', 'mean', 'sum']");
         return ge::GRAPH_FAILED;
     }
@@ -277,7 +278,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
     labelSmoothing = labelSmoothingAttr == nullptr ? 0.0 : *labelSmoothingAttr;
     if (labelSmoothing < 0.0 || labelSmoothing > 1.0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context, "label_smoothing", std::to_string(labelSmoothing).c_str(),
+            context->GetNodeName(), "label_smoothing", std::to_string(labelSmoothing).c_str(),
             "labelSmoothing should be in [0.0, 1.0]");
         return ge::GRAPH_FAILED;
     }
@@ -302,7 +303,7 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
     OP_CHECK_IF(
         !validDtype,
         OP_LOGE_FOR_INVALID_DTYPE(
-            nodeName, "x",
+            context->GetNodeName(), "x",
             ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
             "BF16, FLOAT, FLOAT16"),
         return ge::GRAPH_FAILED);
@@ -310,7 +311,7 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
     OP_CHECK_IF(
         (targetDtype != ge::DT_INT64),
         OP_LOGE_FOR_INVALID_DTYPE(
-            nodeName, "target",
+            context->GetNodeName(), "target",
             ge::TypeUtils::DataTypeToSerialString(targetDtype).c_str(),
             "INT64"),
         return ge::GRAPH_FAILED);
@@ -321,7 +322,7 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
         OP_CHECK_IF(
             (weightDtype != ge::DT_FLOAT),
             OP_LOGE_FOR_INVALID_DTYPE(
-                nodeName, "weight",
+            context->GetNodeName(), "weight",
                 ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str(),
                 "FP32"),
             return ge::GRAPH_FAILED);
@@ -342,7 +343,7 @@ static ge::graphStatus CheckInputShape(gert::TilingContext* context)
     OP_CHECK_IF(
         (targetShape.GetDim(0) != inputShape.GetDim(DIM_0)),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            nodeName, "x and target",
+            context->GetNodeName(), "x and target",
             (std::to_string(inputShape.GetDim(DIM_0)) + " and " + std::to_string(targetShape.GetDim(0))).c_str(),
             "The dim 0 of input should be equal to the size of target."),
         return ge::GRAPH_FAILED);
@@ -353,7 +354,7 @@ static ge::graphStatus CheckInputShape(gert::TilingContext* context)
         OP_CHECK_IF(
             (weightShape.GetDim(0) != inputShape.GetDim(DIM_1)),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                nodeName, "x and weight",
+            context->GetNodeName(), "x and weight",
                 (std::to_string(inputShape.GetDim(DIM_1)) + " and " + std::to_string(weightShape.GetDim(0))).c_str(),
                 "The dim 1 of input should be equal to the size of weight."),
             return ge::GRAPH_FAILED);

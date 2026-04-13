@@ -15,6 +15,7 @@
 #include "group_norm_grad_empty_tiling_arch35.h"
 #include "group_norm_grad_tiling.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
