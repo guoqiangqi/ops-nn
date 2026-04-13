@@ -46,9 +46,9 @@ public:
         InitTilingData(tilingData);
         if (this->enableVecTrans_) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
-            workSpace += static_cast<uint64_t>(this->tiling_->cout) *
+            workSpace += static_cast<uint64_t>(this->tiling_->coutG) *
                 this->tiling_->dk * this->tiling_->hk * this->tiling_->wk *
-                (((this->tiling_->cin + BLOCK_CUBE - 1) >> 4) << 4) * sizeof(filterType); // 4 : 2的4次方
+                (((this->tiling_->cinG + BLOCK_CUBE - 1) >> 4) << 4) * sizeof(filterType); // 4 : 2的4次方
         } else {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
         }
@@ -113,7 +113,7 @@ protected:
         this->mCnt_ = DivCeil(this->kSM_, this->singleShapeM_);
         this->mCoreTail_ = this->kSM_ - (this->mCnt_ - 1) * this->singleShapeM_;
 
-        uint64_t n = this->tiling_->cin;
+        uint64_t n = this->tiling_->cinG;
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
 
