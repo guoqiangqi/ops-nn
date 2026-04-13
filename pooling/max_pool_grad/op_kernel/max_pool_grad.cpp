@@ -58,19 +58,19 @@ __global__ __aicore__ void max_pool_grad(
     else if constexpr (IS_SIMT == 0 && IS_CHANNEL_LAST == 1 && IS_BIG_KERNEL == 0) {
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradNHWCSmallKernelTilingData, tilingData, tiling);
         if constexpr (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 0) {
-            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int32_t, int32_t, 0> op(pipe, tilingData);
+            PoolGradNHWCSmallCKernel<DTYPE_X1, int32_t, int32_t, 0> op(pipe, tilingData);
             op.Init(orig_x, grads, y);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1) {
-            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int32_t, int32_t, 1> op(pipe, tilingData);
+            PoolGradNHWCSmallCKernel<DTYPE_X1, int32_t, int32_t, 1> op(pipe, tilingData);
             op.Init(orig_x, grads, y);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 0) {
-            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int64_t, int64_t, 0> op(pipe, tilingData);
+            PoolGradNHWCSmallCKernel<DTYPE_X1, int64_t, int64_t, 0> op(pipe, tilingData);
             op.Init(orig_x, grads, y);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 1) {
-            MaxPoolGradNHWCBigCKernel<DTYPE_X1, int64_t, int64_t, 1> op(pipe, tilingData);
+            PoolGradNHWCSmallCKernel<DTYPE_X1, int64_t, int64_t, 1> op(pipe, tilingData);
             op.Init(orig_x, grads, y);
             op.Process();
         }

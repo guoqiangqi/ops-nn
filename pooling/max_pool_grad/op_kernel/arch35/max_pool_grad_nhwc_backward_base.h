@@ -147,6 +147,9 @@ protected:
     int64_t downOffsetToInputDown_ = 0;
     int64_t leftOffsetToInputLeft_ = 0;
     int64_t rightOffsetToInputRight_ = 0;
+    
+    bool IS_PAD = false;
+    int64_t hInput_ = 1, wInput_ = 1, cInput_ = 1, cOutputAligned_ = 1;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -158,40 +161,48 @@ template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::ParseTilingData(
     const NHWCTilingData& tilingData)
 {
-    hArgmax_ = tilingData.hArgmax;
-    wArgmax_ = tilingData.wArgmax;
-    cOutput_ = tilingData.cOutput;
-    hOutput_ = tilingData.hOutput;
-    wOutput_ = tilingData.wOutput;
-    kernelH_ = tilingData.hKernel;
-    kernelW_ = tilingData.wKernel;
-    strideH_ = tilingData.hStride;
-    strideW_ = tilingData.wStride;
-    padH_ = tilingData.padH;
-    padW_ = tilingData.padW;
-    dilationH_ = tilingData.dilationH;
-    dilationW_ = tilingData.dilationW;
-    nOutputInner_ = tilingData.nOutputInner;
-    nOutputTail_ = tilingData.nOutputTail;
-    nOutputOuter_ = tilingData.nOutputOuter;
-    hOutputInner_ = tilingData.hOutputInner;
-    hOutputTail_ = tilingData.hOutputTail;
-    hOutputOuter_ = tilingData.hOutputOuter;
-    wOutputInner_ = tilingData.wOutputInner;
-    wOutputTail_ = tilingData.wOutputTail;
-    wOutputOuter_ = tilingData.wOutputOuter;
-    cOutputInner_ = tilingData.cOutputInner;
-    cOutputTail_ = tilingData.cOutputTail;
-    cOutputOuter_ = tilingData.cOutputOuter;
-    normalCoreProcessNum_ = tilingData.normalCoreProcessNum;
-    tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
-    usedCoreNum_ = tilingData.usedCoreNum;
-    outputBufferSize_ = tilingData.outputBufferSize;
-    gradBufferSize_ = tilingData.gradBufferSize;
-    argmaxBufferSize_ = tilingData.argmaxBufferSize;
-    hProBatchSize_ = tilingData.hProBatchSize;
-    wProBatchSize_ = tilingData.wProBatchSize;
+    const auto& c = tilingData.common;
+    hArgmax_ = c.hArgmax;
+    wArgmax_ = c.wArgmax;
+    cOutput_ = c.cOutput;
+    hOutput_ = c.hOutput;
+    wOutput_ = c.wOutput;
+    kernelH_ = c.hKernel;
+    kernelW_ = c.wKernel;
+    strideH_ = c.hStride;
+    strideW_ = c.wStride;
+    padH_ = c.padH;
+    padW_ = c.padW;
+    dilationH_ = 1;
+    dilationW_ = 1;
+    nOutputInner_ = c.nOutputInner;
+    nOutputTail_ = c.nOutputTail;
+    nOutputOuter_ = c.nOutputOuter;
+    cOutputInner_ = c.cOutputInner;
+    cOutputTail_ = c.cOutputTail;
+    cOutputOuter_ = c.cOutputOuter;
+    hOutputInner_ = c.hOutputInner;
+    hOutputTail_ = c.hOutputTail;
+    hOutputOuter_ = c.hOutputOuter;
+    wOutputInner_ = c.wOutputInner;
+    wOutputTail_ = c.wOutputTail;
+    wOutputOuter_ = c.wOutputOuter;
+    normalCoreProcessNum_ = c.normalCoreProcessNum;
+    tailCoreProcessNum_ = c.tailCoreProcessNum;
+    usedCoreNum_ = c.usedCoreNum;
+    outputBufferSize_ = c.outputBufferSize;
+    gradBufferSize_ = c.gradBufferSize;
+    argmaxBufferSize_ = c.argmaxBufferSize;
+    hProBatchSize_ = c.hProBatchSize;
+    wProBatchSize_ = c.wProBatchSize;
     argmaxPlaneSize_ = hArgmax_ * wArgmax_;
+
+    hInput_ = tilingData.hInput;
+    wInput_ = tilingData.wInput;
+    cInput_ = tilingData.cInput;
+    cOutputAligned_ =
+        (cOutput_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+    IS_PAD = tilingData.isPad != 0;
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
