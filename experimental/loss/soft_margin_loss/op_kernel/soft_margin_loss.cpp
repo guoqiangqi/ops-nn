@@ -13,10 +13,9 @@
  * technically reviewed for functional accuracy and security
  */
 
-
 /**
- * \file soft_margin_loss.cpp
- * \brief SoftMarginLoss kernel entry point
+ * \file soft_margin_loss_arch32.cpp
+ * \brief SoftMarginLoss kernel entry point (arch32 architecture - Ascend910B)
  *
  * Dispatches to template instantiations:
  *   SoftMarginLossNone<float/half>   - elementwise output
@@ -25,14 +24,6 @@
 
 #include "soft_margin_loss.h"
 
-enum class SoftMarginLossTilingKey : uint32_t
-{
-    TILING_KEY_FLOAT32_NONE = 0,    // float32 + reduction=none
-    TILING_KEY_FLOAT32_REDUCE = 1,  // float32 + reduction=mean/sum
-    TILING_KEY_FLOAT16_NONE = 2,    // float16 + reduction=none
-    TILING_KEY_FLOAT16_REDUCE = 3,  // float16 + reduction=mean/sum
-};
-
 template <uint32_t schMode>
 __global__ __aicore__ void soft_margin_loss(GM_ADDR selfInput, GM_ADDR targetInput,
                                              GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
@@ -40,22 +31,22 @@ __global__ __aicore__ void soft_margin_loss(GM_ADDR selfInput, GM_ADDR targetInp
     REGISTER_TILING_DEFAULT(SoftMarginLossTilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftMarginLossTilingData, tilingData, tiling);
 
-    if constexpr (schMode == static_cast<uint32_t>(SoftMarginLossTilingKey::TILING_KEY_FLOAT32_NONE)) {
+    if constexpr (schMode == SML_TPL_SCH_MODE_0) {
         NsSoftMarginLoss::SoftMarginLossNone<float> op;
         op.Init(selfInput, targetInput, output, &tilingData);
         op.Process();
     }
-    if constexpr (schMode == static_cast<uint32_t>(SoftMarginLossTilingKey::TILING_KEY_FLOAT32_REDUCE)) {
+    if constexpr (schMode == SML_TPL_SCH_MODE_1) {
         NsSoftMarginLoss::SoftMarginLossReduce<float> op;
         op.Init(selfInput, targetInput, output, workspace, &tilingData);
         op.Process();
     }
-    if constexpr (schMode == static_cast<uint32_t>(SoftMarginLossTilingKey::TILING_KEY_FLOAT16_NONE)) {
+    if constexpr (schMode == SML_TPL_SCH_MODE_2) {
         NsSoftMarginLoss::SoftMarginLossNone<half> op;
         op.Init(selfInput, targetInput, output, &tilingData);
         op.Process();
     }
-    if constexpr (schMode == static_cast<uint32_t>(SoftMarginLossTilingKey::TILING_KEY_FLOAT16_REDUCE)) {
+    if constexpr (schMode == SML_TPL_SCH_MODE_3) {
         NsSoftMarginLoss::SoftMarginLossReduce<half> op;
         op.Init(selfInput, targetInput, output, workspace, &tilingData);
         op.Process();

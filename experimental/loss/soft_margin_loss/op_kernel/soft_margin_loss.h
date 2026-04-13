@@ -15,7 +15,7 @@
 
 /**
  * \file soft_margin_loss.h
- * \brief SoftMarginLoss kernel class definition
+ * \brief SoftMarginLoss kernel class definition (arch32 - Ascend910B)
  *
  * Computes SoftMarginLoss: L[i] = max(0, -t*x) + log(1 + exp(-|t*x|))
  * where x = self[i], t = target[i]
@@ -462,7 +462,11 @@ __aicore__ inline void SoftMarginLossReduce<T>::CrossCoreReduce()
     }
 
     if (reductionMode_ == 1) {
-        globalSum *= invNumel_;
+        if (invNumel_ == 0.0f) {
+            globalSum = 0.0f / 0.0f;  // empty tensor + mean -> NaN (PyTorch compatible)
+        } else {
+            globalSum *= invNumel_;
+        }
     }
 
     WriteFinalScalar(globalSum);
@@ -485,7 +489,11 @@ __aicore__ inline void SoftMarginLossReduce<T>::Process()
 
     if (usedCoreNum_ == 1) {
         if (reductionMode_ == 1) {
-            localSum *= invNumel_;
+            if (invNumel_ == 0.0f) {
+                localSum = 0.0f / 0.0f;  // empty tensor + mean -> NaN (PyTorch compatible)
+            } else {
+                localSum *= invNumel_;
+            }
         }
         WriteFinalScalar(localSum);
     } else {
