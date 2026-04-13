@@ -586,7 +586,7 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2GmNDForKernelSplitH(
     Intf* self, const GlobalTensor<typename Intf::DstT>& output, LocalTensor<typename Intf::L0cT>& useC1Buf)
 {
-    // NZ (1, cin1, splithi, wi, cin0) -> DN (n, di, splithi, wi, cin)
+    // NZ (1, cin1, splithi, wi, cin0) -> ND (n, di, splithi, wi, cin)
     uint32_t mSize = self->ctx.curML0Idx_ * self->ctx.tiling_->baseM;
     int64_t skipDstOffset = self->ctx.tiling_->wi * (self->ctx.tiling_->strideH - 1) * self->ctx.tiling_->cin;
     uint32_t curSkipMSize = (mSize / self->ctx.tiling_->wi) * skipDstOffset;
