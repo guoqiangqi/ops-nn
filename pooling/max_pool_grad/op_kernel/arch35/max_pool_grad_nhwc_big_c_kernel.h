@@ -82,7 +82,7 @@ private:
     GlobalTensor<TYPE_ORIG_X> gradGm_, yGm_, xGm_;
     uint32_t blockIdx_ = 0;
 
-    int64_t hArgmax_ = 1, wArgmax_ = 1;
+    int64_t hGrad_ = 1, wGrad_ = 1;
     int64_t hOutput_ = 1, wOutput_ = 1, cOutput_ = 1;
     int64_t kernelH_ = 1, kernelW_ = 1;
     int64_t strideH_ = 1, strideW_ = 1;
@@ -100,9 +100,9 @@ private:
     int64_t outputBufferSize_ = 1, gradBufferSize_ = 1, argmaxBufferSize_ = 1;
 
     int64_t highAxisIndex_ = 0, cAxisIndex_ = 0, hAxisIndex_ = 0, wAxisIndex_ = 0;
-    int64_t hArgmaxActual_ = 0, wArgmaxActual_ = 0, wArgmaxAligned_ = 0;
-    int64_t highAxisArgmaxOffset_ = 0, hAxisArgmaxOffset_ = 0, wAxisArgmaxOffset_ = 0;
-    int64_t argmaxPlaneSize_ = 1;
+    int64_t hGradActual_ = 0, wGradActual_ = 0, wGradAligned_ = 0;
+    int64_t highAxisGradOffset_ = 0, hAxisGradOffset_ = 0, wAxisGradOffset_ = 0;
+    int64_t gradPlaneSize_ = 1;
     int64_t hProBatchSize_ = 1, wProBatchSize_ = 1, curHProBatchSize_ = 1, curWProBatchSize_ = 1;
 
     int64_t hInputActualPad_ = 0, wInputActualPad_ = 0, wInputActualAlignedPad_ = 0;
@@ -111,7 +111,7 @@ private:
     int64_t highInputOffset_ = 0, forwardhInputOffset_ = 0, forwardwInputOffset_ = 0;
     int64_t hInputActualNoPad_ = 0, wInputActualNoPad_ = 0, wOutputActualAligned_ = 0;
     int64_t hOutputReal_ = 0, wOutputReal_ = 0;
-    int64_t hArgmaxActualStart = 0, hArgmaxActualEnd = 0, wArgmaxActualStart = 0, wArgmaxActualEnd = 0;
+    int64_t hGradActualStart = 0, hGradActualEnd = 0, wGradActualStart = 0, wGradActualEnd = 0;
     bool IS_PAD = false;
 
     int64_t hInput_ = 1, wInput_ = 1, cInput_ = 1, cOutputAligned_ = 1;
@@ -134,8 +134,8 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ParseTilingDat
     const MaxPoolGradNHWCSmallKernelTilingData& td)
 {
     const auto& c = td.common;
-    hArgmax_ = c.hArgmax;
-    wArgmax_ = c.wArgmax;
+    hGrad_ = c.hArgmax;
+    wGrad_ = c.wArgmax;
     cOutput_ = c.cOutput;
     hOutput_ = c.hOutput;
     wOutput_ = c.wOutput;
@@ -181,7 +181,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Init(GM_ADDR o
 {
     ParseTilingData(tilingData_);
     blockIdx_ = GetBlockIdx();
-    argmaxPlaneSize_ = hArgmax_ * wArgmax_;
+    gradPlaneSize_ = hGrad_ * wGrad_;
     if (blockIdx_ >= usedCoreNum_)
         return;
     curCoreProcessNum_ = (blockIdx_ + 1 == usedCoreNum_) ? tailCoreProcessNum_ : normalCoreProcessNum_;
@@ -221,26 +221,26 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ScalarCompute(
 
     wOutputAligned_ =
         (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
-    // 输出梯度的值只会被传回前向传播中取得最大值的那个位置，故需要计算当前输出点(h, w)对应的前向池化窗口覆盖的输入区域
-    hArgmaxActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
-    hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);
-    wArgmaxActualStart = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
-    wArgmaxActualEnd = PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, padW_, strideW_, wArgmax_);
-    wArgmaxActual_ = wArgmaxActualEnd - wArgmaxActualStart;
-    wArgmaxAligned_ =
-        (wArgmaxActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
-    hArgmaxActual_ = hArgmaxActualEnd - hArgmaxActualStart;
 
-    curHProBatchSize_ = hProBatchSize_ > hArgmaxActual_ ? hArgmaxActual_ : hProBatchSize_;
-    curWProBatchSize_ = wProBatchSize_ > wArgmaxActual_ ? wArgmaxActual_ : wProBatchSize_;
+    hGradActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
+    hGradActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hGrad_);
+    wGradActualStart = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
+    wGradActualEnd = PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, padW_, strideW_, wGrad_);
+    wGradActual_ = wGradActualEnd - wGradActualStart;
+    wGradAligned_ =
+        (wGradActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+    hGradActual_ = hGradActualEnd - hGradActualStart;
+
+    curHProBatchSize_ = hProBatchSize_ > hGradActual_ ? hGradActual_ : hProBatchSize_;
+    curWProBatchSize_ = wProBatchSize_ > wGradActual_ ? wGradActual_ : wProBatchSize_;
 
     int64_t cAxisArgmaxOffset = cAxisIndex_ * cOutputInner_;
-    highAxisArgmaxOffset_ = highAxisIndex_ * highAxisInner_ * argmaxPlaneSize_ * cOutput_;
-    hAxisArgmaxOffset_ = hArgmaxActualStart * wArgmax_ * cOutput_;
-    wAxisArgmaxOffset_ = wArgmaxActualStart * cOutput_ + cAxisArgmaxOffset;
+    highAxisGradOffset_ = highAxisIndex_ * highAxisInner_ * gradPlaneSize_ * cOutput_;
+    hAxisGradOffset_ = hGradActualStart * wGrad_ * cOutput_;
+    wAxisGradOffset_ = wGradActualStart * cOutput_ + cAxisArgmaxOffset;
 
-    hOutputReal_ = hArgmaxActual_;
-    wOutputReal_ = wArgmaxActual_;
+    hOutputReal_ = hGradActual_;
+    wOutputReal_ = wGradActual_;
     wOutputActualAligned_ = CeilDivision(wOutputReal_, MAX_DATA_NUM_IN_ONE_BLOCK) * MAX_DATA_NUM_IN_ONE_BLOCK;
     hInputActualPad_ = (hOutputReal_ - 1) * strideH_ + (kernelH_ - 1) * dilationH_ + 1;
     wInputActualPad_ = (wOutputReal_ - 1) * strideW_ + (kernelW_ - 1) * dilationW_ + 1;
@@ -248,13 +248,13 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ScalarCompute(
 
     int64_t inputPlaneSize = hOutput_ * wOutput_ * cOutput_;
     highInputOffset_ = highAxisIndex_ * highAxisInner_ * inputPlaneSize;
-    forwardhInputOffset_ = hArgmaxActualStart * strideH_ * wOutput_ * cOutput_;
-    forwardwInputOffset_ = wArgmaxActualStart * strideW_ * cOutput_ + cGlobalOffset_;
+    forwardhInputOffset_ = hGradActualStart * strideH_ * wOutput_ * cOutput_;
+    forwardwInputOffset_ = wGradActualStart * strideW_ * cOutput_ + cGlobalOffset_;
     if (IS_PAD) {
-        int64_t tRel = hArgmaxActualStart * strideH_ - padH_;
-        int64_t dRel = hArgmaxActualStart * strideH_ + (hOutputReal_ - 1) * strideH_ + kernelH_ - hOutput_ - padH_;
-        int64_t lRel = wArgmaxActualStart * strideW_ - padW_;
-        int64_t rRel = wArgmaxActualStart * strideW_ + (wOutputReal_ - 1) * strideW_ + kernelW_ - wOutput_ - padW_;
+        int64_t tRel = hGradActualStart * strideH_ - padH_;
+        int64_t dRel = hGradActualStart * strideH_ + (hOutputReal_ - 1) * strideH_ + kernelH_ - hOutput_ - padH_;
+        int64_t lRel = wGradActualStart * strideW_ - padW_;
+        int64_t rRel = wGradActualStart * strideW_ + (wOutputReal_ - 1) * strideW_ + kernelW_ - wOutput_ - padW_;
         leftOffsetToInputLeft_ = lRel >= 0 ? 0 : -lRel;
         rightOffsetToInputRight_ = rRel >= 0 ? rRel : 0;
         topOffsetToInputTop_ = tRel >= 0 ? 0 : -tRel;
@@ -311,7 +311,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyIn()
     LocalTensor<T1> gradLocal = gradQue_.template AllocTensor<T1>();
     LocalTensor<T1> xLocal = inputQue_.template AllocTensor<T1>();
     int64_t xGmOffset = highInputOffset_ + forwardhInputOffset_ + forwardwInputOffset_;
-    int64_t argmaxGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
+    int64_t gradGmOffset = highAxisGradOffset_ + hAxisGradOffset_ + wAxisGradOffset_;
     int64_t cAl = cOutputAligned_;
     int64_t cAct = cOutputActual_;
 
@@ -320,18 +320,18 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyIn()
     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
     LoopModeParams lm1;
     lm1.loop1Size = highAxisActual_;
-    lm1.loop2Size = hArgmaxActual_;
-    lm1.loop1SrcStride = argmaxPlaneSize_ * cOutput_ * sizeof(T1);
-    lm1.loop2SrcStride = wArgmax_ * cOutput_ * sizeof(T1);
-    lm1.loop1DstStride = hArgmaxActual_ * wArgmaxActual_ * cAl * sizeof(T1);
-    lm1.loop2DstStride = wArgmaxActual_ * cAl * sizeof(T1);
+    lm1.loop2Size = hGradActual_;
+    lm1.loop1SrcStride = gradPlaneSize_ * cOutput_ * sizeof(T1);
+    lm1.loop2SrcStride = wGrad_ * cOutput_ * sizeof(T1);
+    lm1.loop1DstStride = hGradActual_ * wGradActual_ * cAl * sizeof(T1);
+    lm1.loop2DstStride = wGradActual_ * cAl * sizeof(T1);
     SetLoopModePara(lm1, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams cp1 = {
-        static_cast<uint16_t>(wArgmaxActual_),
+        static_cast<uint16_t>(wGradActual_),
         static_cast<uint32_t>(cAct * sizeof(T1)),
         static_cast<uint32_t>((cOutput_ - cAct) * sizeof(T1)),
         0, 0};
-    DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], cp1, paramsT1);
+    DataCopyPad(gradLocal, gradGm_[gradGmOffset], cp1, paramsT1);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
     // === Copy input (orig_x): only current C chunk per spatial position ===
@@ -428,7 +428,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Process()
         return;
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
         ScalarCompute(loopNum);
-        if (hArgmaxActual_ <= 0 || wArgmaxActual_ <= 0) {
+        if (hGradActual_ <= 0 || wGradActual_ <= 0) {
             ProcessNoArgmaxBlock();
             continue;
         }
@@ -452,8 +452,8 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ConCProcVF(
     int64_t wAct = wOutputActual_;
     int64_t curH = hAxisIndex_ * hOutputInner_;
     int64_t curW = wAxisIndex_ * wOutputInner_;
-    uint16_t hArg = static_cast<uint16_t>(hArgmaxActual_);
-    uint16_t wArg = static_cast<uint16_t>(wArgmaxActual_);
+    uint16_t hArg = static_cast<uint16_t>(hGradActual_);
+    uint16_t wArg = static_cast<uint16_t>(wGradActual_);
     uint16_t cAl = static_cast<uint16_t>(cOutputAligned_);
     uint16_t cAct = static_cast<uint16_t>(cOutputActual_);
     uint16_t compSize = V_REG_SIZE / sizeof(T2);
@@ -594,7 +594,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
     uint16_t kH = kernelH_, kW = kernelW_, hStr = strideH_, wStr = strideW_;
     int32_t wInVal = wInput_, cInVal = cInput_;
     uint16_t cAl = cOutputAligned_;
-    uint16_t hArg = hArgmaxActual_, wArg = wArgmaxActual_, nAct = highAxisActual_;
+    uint16_t hArg = hGradActual_, wArg = wGradActual_, nAct = highAxisActual_;
     int64_t cGOff = cGlobalOffset_;
 
     constexpr uint16_t epvT1 = V_REG_SIZE / sizeof(T1);
@@ -605,8 +605,8 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
 
     uint32_t inRowStr = wInputActualAlignedPad_ * cAl;
     uint32_t argRowStr = wArg * cAl;
-    int64_t hGBase = hArgmaxActualStart * strideH_ - padH_;
-    int64_t wGBase = wArgmaxActualStart * strideW_ - padW_;
+    int64_t hGBase = hGradActualStart * strideH_ - padH_;
+    int64_t wGBase = wGradActualStart * strideW_ - padW_;
 
     for (uint16_t ci = 0; ci <= cRep; ++ci) {
         uint16_t curChunk = (ci < cRep) ? chunk : cRem;
