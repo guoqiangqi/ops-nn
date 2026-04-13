@@ -20,6 +20,7 @@
 #include "op_host/tiling_util.h"
 #include "dequant_swiglu_quant_tiling.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 #define CHECK_FAIL(cont, cond, ...)                      \
     do {                                                 \

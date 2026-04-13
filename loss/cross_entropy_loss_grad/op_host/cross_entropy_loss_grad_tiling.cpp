@@ -229,7 +229,7 @@ static ge::graphStatus GetTilingInput(gert::TilingContext* context, uint64_t& we
 
   OP_CHECK_IF((targetShape->GetStorageShape().GetDim(0) != logProbShape->GetStorageShape().GetDim(0)),
                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                       context, "log_prob and target",
+                       context->GetNodeName(), "log_prob and target",
                        (std::to_string(logProbShape->GetStorageShape().GetDim(0)) + " and " + std::to_string(targetShape->GetStorageShape().GetDim(0))).c_str(),
                        "The dim 0 of logProb should be equal to the size of target."),
                    return ge::GRAPH_FAILED);
@@ -239,7 +239,7 @@ static ge::graphStatus GetTilingInput(gert::TilingContext* context, uint64_t& we
     auto weightShape = weightTensor->GetStorageShape();
     OP_CHECK_IF((weightShape.GetDim(0) != logProbShape->GetStorageShape().GetDim(1)),
                      OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                         context, "log_prob and weight",
+                         context->GetNodeName(), "log_prob and weight",
                          (std::to_string(logProbShape->GetStorageShape().GetDim(1)) + " and " + std::to_string(weightShape.GetDim(0))).c_str(),
                          "The dim 1 of logProb should be equal to the size of weight."),
                      return ge::GRAPH_FAILED);
