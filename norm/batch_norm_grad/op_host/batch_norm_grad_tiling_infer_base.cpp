@@ -15,6 +15,7 @@
 
 #include "batch_norm_grad_tiling.h"
 #include "batch_norm_grad_tiling_infer_base.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
 namespace optiling
@@ -141,7 +142,7 @@ ge::graphStatus BatchNormGradInferBase::CheckBigShapesFormatValid()
         std::string reasonMsg = "Input Dy dim size [" + std::to_string(dyDimNum) + "], x dim size [" +
                                 std::to_string(xDimNum) + "] and output dx dim size [" +
                                 std::to_string(dxDimNum) + "] should be same";
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_, "y_backprop, x and x_backprop",
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y_backprop, x and x_backprop",
             std::to_string(dyDimNum).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
@@ -151,7 +152,7 @@ ge::graphStatus BatchNormGradInferBase::CheckBigShapesFormatValid()
         std::string formatsStr = ge::TypeUtils::FormatToSerialString(dyFormat) + ", " +
                                  ge::TypeUtils::FormatToSerialString(xFormat) + " and " +
                                  ge::TypeUtils::FormatToSerialString(dxFormat);
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context_, "y_backprop, x and x_backprop",
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context_->GetNodeName(), "y_backprop, x and x_backprop",
             formatsStr.c_str(),
             "Input y_backprop format, x format and output x_backprop format should be same");
         return ge::GRAPH_FAILED;
@@ -160,19 +161,19 @@ ge::graphStatus BatchNormGradInferBase::CheckBigShapesFormatValid()
     if (dyFormat == FORMAT_NCHW || dyFormat == FORMAT_NHWC) {
         if (dyDimNum != DIM_NUM_4) {
             std::string correctDim = "4D with " + std::string(ge::TypeUtils::FormatToSerialString(dyFormat)) + " format";
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_, "y_backprop",
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y_backprop",
                 std::to_string(dyDimNum).c_str(), correctDim.c_str());
             return ge::GRAPH_FAILED;
         }
     } else if (dyFormat == FORMAT_NCDHW || dyFormat == FORMAT_NDHWC) {
         if (dyDimNum != DIM_NUM_5) {
             std::string correctDim = "5D with " + std::string(ge::TypeUtils::FormatToSerialString(dyFormat)) + " format";
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_, "y_backprop",
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y_backprop",
                 std::to_string(dyDimNum).c_str(), correctDim.c_str());
             return ge::GRAPH_FAILED;
         }
     } else {
-        OP_LOGE_FOR_INVALID_FORMAT(context_, "y_backprop",
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "y_backprop",
             ge::TypeUtils::FormatToSerialString(dyFormat).c_str(),
             "NCHW, NHWC, NCDHW and NDHWC");
         return ge::GRAPH_FAILED;
@@ -185,7 +186,7 @@ ge::graphStatus BatchNormGradInferBase::CheckBigShapesFormatValid()
                 std::to_string(dyStorageShape.GetDim(i)) + ", x dim[" + std::to_string(i) + "]: " +
                 std::to_string(xStorageShape.GetDim(i)) + " and output x_backprop dim[" + std::to_string(i) + "]: " +
                 std::to_string(dxStorageShape.GetDim(i)) + " should be same.";
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_, "y_backprop",
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y_backprop",
                 std::to_string(dyStorageShape.GetDim(i)).c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
@@ -212,7 +213,7 @@ ge::graphStatus BatchNormGradInferBase::CheckSmallShapesValid()
         auto storageShape = shape->GetStorageShape();
         if (storageShape.GetDimNum() != 1) {
             std::string paramName = "input " + std::to_string(i);
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_, paramName.c_str(),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), paramName.c_str(),
                 std::to_string(storageShape.GetDimNum()).c_str(), "1D");
             return ge::GRAPH_FAILED;
         }
@@ -222,7 +223,7 @@ ge::graphStatus BatchNormGradInferBase::CheckSmallShapesValid()
             std::string paramName = "input " + std::to_string(i);
             std::string reasonMsg = "Shape of " + paramName + " should be " + std::to_string(aDim) +
                                     ", actual " + std::to_string(a);
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_, paramName.c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), paramName.c_str(),
                 std::to_string(a).c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
@@ -235,7 +236,7 @@ ge::graphStatus BatchNormGradInferBase::CheckSmallShapesValid()
 
         if (storageShape.GetDimNum() != 1) {
             std::string paramName = "output " + std::to_string(i);
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_, paramName.c_str(),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), paramName.c_str(),
                 std::to_string(storageShape.GetDimNum()).c_str(), "1D");
             return ge::GRAPH_FAILED;
         }
@@ -244,7 +245,7 @@ ge::graphStatus BatchNormGradInferBase::CheckSmallShapesValid()
             std::string paramName = "output " + std::to_string(i);
             std::string reasonMsg = "Shape of " + paramName + " should be " + std::to_string(aDim) +
                                     ", actual " + std::to_string(a);
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_, paramName.c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), paramName.c_str(),
                 std::to_string(a).c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
@@ -273,7 +274,7 @@ ge::graphStatus BatchNormGradInferBase::CheckDtypeValid()
             break;
         }
     }
-    OP_CHECK_IF(invalid == true, OP_LOGE_FOR_INVALID_DTYPE(context_, "y_backprop, x, scale, reserve_space_1, reserve_space_2, reserve_space_3",
+    OP_CHECK_IF(invalid == true, OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y_backprop, x, scale, reserve_space_1, reserve_space_2, reserve_space_3",
         "please check", "DT_FLOAT, DT_FLOAT16, DT_BF16"), return ge::GRAPH_FAILED);
 
     auto weightDesc = context_->GetInputDesc(PARAM_INPUT_WEIGHT_INDEX);
@@ -296,21 +297,21 @@ ge::graphStatus BatchNormGradInferBase::CheckDtypeValid()
     if (dxDtype != dyDtype_) {
         std::string dtypesStr = ge::TypeUtils::DataTypeToSerialString(dxDtype) + " and " +
                                 ge::TypeUtils::DataTypeToSerialString(dyDtype_);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_, "x_backprop and y_backprop",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x_backprop and y_backprop",
             dtypesStr.c_str(), "dtype of x_backprop should be same as y_backprop");
         return ge::GRAPH_FAILED;
     }
     if (dweightDtype != weightDtype_) {
         std::string dtypesStr = ge::TypeUtils::DataTypeToSerialString(dweightDtype) + " and " +
                                 ge::TypeUtils::DataTypeToSerialString(weightDtype_);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_, "scale_backprop and scale",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "scale_backprop and scale",
             dtypesStr.c_str(), "dtype of scale_backprop should be same as scale");
         return ge::GRAPH_FAILED;
     }
     if (dbiasDtype != weightDtype_) {
         std::string dtypesStr = ge::TypeUtils::DataTypeToSerialString(dbiasDtype) + " and " +
                                 ge::TypeUtils::DataTypeToSerialString(weightDtype_);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_, "offset_backprop and scale",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "offset_backprop and scale",
             dtypesStr.c_str(), "dtype of offset_backprop should be same as scale");
         return ge::GRAPH_FAILED;
     }
@@ -340,7 +341,7 @@ ge::graphStatus BatchNormGradInferBase::GetShapeAttrsInfo()
         enableDgamma = false;
         enableDbeta = false;
     } else {
-        OP_CHECK_IF(outputMask->GetSize() != 3, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_, "output_mask",
+        OP_CHECK_IF(outputMask->GetSize() != 3, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "output_mask",
                     std::to_string(outputMask->GetSize()).c_str(), "output_mask's size should be three"),
                     return ge::GRAPH_PARAM_INVALID);
         auto outputMaskData = static_cast<const bool*>(outputMask->GetData());
@@ -381,7 +382,7 @@ ge::graphStatus BatchNormGradInferBase::GetDyInfo()
     dyFormat_ = dyDesc->GetFormat().GetStorageFormat();
     if (dyFormat_ == FORMAT_NHWC) {
         OP_CHECK_IF(dyDimNum_ != DIM_NUM_4,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_, "y_backprop",
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y_backprop",
                 std::to_string(dyDimNum_).c_str(), "4D with NHWC format"),
             return ge::GRAPH_FAILED);
         aDim = dyStorageShape.GetDim(DIM_3);
@@ -389,7 +390,7 @@ ge::graphStatus BatchNormGradInferBase::GetDyInfo()
         r0Dim = 1;
     } else if (dyFormat_ == FORMAT_NDHWC) {
         OP_CHECK_IF(dyDimNum_ != DIM_NUM_5,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_, "y_backprop",
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y_backprop",
                 std::to_string(dyDimNum_).c_str(), "5D with NDHWC format"),
             return ge::GRAPH_FAILED);
         aDim = dyStorageShape.GetDim(DIM_4);
@@ -398,7 +399,7 @@ ge::graphStatus BatchNormGradInferBase::GetDyInfo()
         r0Dim = 1;
     } else if (dyFormat_ == FORMAT_NCHW) {
         OP_CHECK_IF(dyDimNum_ != DIM_NUM_4,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_, "y_backprop",
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y_backprop",
                 std::to_string(dyDimNum_).c_str(), "4D with NCHW format"),
             return ge::GRAPH_FAILED);
         r1Dim = dyStorageShape.GetDim(DIM_0);
@@ -406,14 +407,14 @@ ge::graphStatus BatchNormGradInferBase::GetDyInfo()
         r0Dim = dyStorageShape.GetDim(DIM_2) * dyStorageShape.GetDim(DIM_3);
     } else if (dyFormat_ == FORMAT_NCDHW) {
         OP_CHECK_IF(dyDimNum_ != DIM_NUM_5,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_, "y_backprop",
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y_backprop",
                 std::to_string(dyDimNum_).c_str(), "5D with NCDHW format"),
             return ge::GRAPH_FAILED);
         r1Dim = dyStorageShape.GetDim(DIM_0);
         aDim = dyStorageShape.GetDim(DIM_1);
         r0Dim = dyStorageShape.GetDim(DIM_2) * dyStorageShape.GetDim(DIM_3) * dyStorageShape.GetDim(DIM_4);
     } else {
-        OP_LOGE_FOR_INVALID_FORMAT(context_, "y_backprop",
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "y_backprop",
             ge::TypeUtils::FormatToSerialString(dyFormat_).c_str(),
             "NCHW, NCDHW, NHWC and NDHWC");
         return ge::GRAPH_PARAM_INVALID;

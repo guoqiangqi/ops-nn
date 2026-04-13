@@ -19,6 +19,7 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace std;
 namespace optiling {
@@ -139,7 +140,7 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
     bool isDiffDtype =
         (gradDtype != varDtype) || (gradDtype != mDtype) || (gradDtype != vDtype) || (gradDtype != sDtype);
     OP_CHECK_IF(
-        isDiffDtype, OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName, "grad, var, m, v, s",
+        isDiffDtype, OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "grad, var, m, v, s",
             (ge::TypeUtils::DataTypeToSerialString(gradDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(varDtype) + ", " +
              ge::TypeUtils::DataTypeToSerialString(mDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(vDtype) + ", " +
              ge::TypeUtils::DataTypeToSerialString(sDtype)).c_str(),
@@ -147,12 +148,12 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
 
     bool isInvalidType = (gradDtype != ge::DT_FLOAT) && (gradDtype != ge::DT_BF16) && (gradDtype != ge::DT_FLOAT16);
     OP_CHECK_IF(
-        isInvalidType, OP_LOGE_FOR_INVALID_DTYPE(nodeName, "grad, var, m, v, s",
+        isInvalidType, OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "grad, var, m, v, s",
             ge::TypeUtils::DataTypeToSerialString(gradDtype).c_str(), "fp16, fp32, bf16"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        stepDtype != ge::DT_INT64, OP_LOGE_FOR_INVALID_DTYPE(nodeName, "step",
+        stepDtype != ge::DT_INT64, OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "step",
             ge::TypeUtils::DataTypeToSerialString(stepDtype).c_str(), "int64"), return ge::GRAPH_FAILED);
 
     uint32_t tilingKey = DTYPE_BF16_KEY;
@@ -192,7 +193,7 @@ static ge::graphStatus CheckInputShape(gert::TilingContext* context)
 
     bool isDiffSize = gradShape != varShape || gradShape != mShape || gradShape != vShape || gradShape != sShape;
     OP_CHECK_IF(
-        isDiffSize, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context, "grad, var, m, v, s",
+        isDiffSize, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "grad, var, m, v, s",
             (Ops::Base::ToString(gradShape) + " and " + Ops::Base::ToString(varShape) + " and " +
              Ops::Base::ToString(mShape) + " and " + Ops::Base::ToString(vShape) + " and " +
              Ops::Base::ToString(sShape)).c_str(),
