@@ -61,8 +61,10 @@ public:
             } else {
                 invScalarVal = INFINITY;
             }
-        } else if (scalarValue == INFINITY || scalarValue == -INFINITY) {
+        } else if (scalarValue == INFINITY) {
             invScalarVal = 0.0f;
+        } else if (scalarValue == -INFINITY) {
+            invScalarVal = -0.0f;
         } else {
             invScalarVal = 1.0f / scalarValue;
             invScalarVal = invScalarVal * (2 - scalarValue * invScalarVal);
