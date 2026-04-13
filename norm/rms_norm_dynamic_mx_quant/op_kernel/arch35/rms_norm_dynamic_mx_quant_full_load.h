@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -187,6 +187,16 @@ public:
         LocalTensor<float> xReduceOutTmpLocal = xReduceOutBuffer_.Get<float>();
         ComputeSquareReduceSum(xLocal, xReduceTmpLocal, xReduceOutTmpLocal, curM);
         ComputeRstd(xReduceOutTmpLocal, rstdLocal, curM, tilingData_->epsilon, tilingData_->avgFactor);
+        rstdOutQueue_.EnQue(rstdLocal);
+        rstdLocal = rstdOutQueue_.DeQue<float>();
+        if (tilingData_->hasOutputRstd) {
+            DataCopyExtParams copyOutParamsRstd;
+            copyOutParamsRstd.blockCount = 1;
+            copyOutParamsRstd.blockLen = curM * sizeof(float);
+            copyOutParamsRstd.srcStride = 0;
+            copyOutParamsRstd.dstStride = 0;
+            DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
+        }
 
         LocalTensor<T_X> yLocal = normOutBuffer_.Get<T_X>();
         if (tilingData_->needPadN) {
@@ -217,16 +227,6 @@ public:
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
 #endif
         xInQueue_.FreeTensor(xLocal);
-        rstdOutQueue_.EnQue(rstdLocal);
-        rstdLocal = rstdOutQueue_.DeQue<float>();
-        if (tilingData_->hasOutputRstd) {
-            DataCopyExtParams copyOutParamsRstd;
-            copyOutParamsRstd.blockCount = 1;
-            copyOutParamsRstd.blockLen = curM * sizeof(float);
-            copyOutParamsRstd.srcStride = 0;
-            copyOutParamsRstd.dstStride = 0;
-            DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
-        }
         rstdOutQueue_.FreeTensor(rstdLocal);
     }
 
@@ -577,6 +577,7 @@ public:
 
         auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
         auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
+        auto scaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(scaleOutLocal.GetPhyAddr());
         auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
 
         ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);

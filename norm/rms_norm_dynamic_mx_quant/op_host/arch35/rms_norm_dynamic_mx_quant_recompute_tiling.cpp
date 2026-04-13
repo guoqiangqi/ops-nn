@@ -56,11 +56,9 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
 
     // ---------- mx quant 常量 ----------
     int64_t mxBlockSize = MX_BLOCK_SIZE;
-    int64_t nMxblockAligned = Ops::Base::CeilAlign(numN_, MX_BLOCK_SIZE);
-    int64_t nMxblockNum = nMxblockAligned / MX_BLOCK_SIZE;
-    int64_t nMxblockNumAlignedTwo = Ops::Base::CeilAlign(nMxblockNum, CONST_TWO);
+    int64_t nMxblockAligned = Ops::Base::CeilAlign(numN_, MX_BLOCK_SIZE_DOUBLE);
+    int64_t nMxblockNumAlignedTwo = nMxblockAligned / MX_BLOCK_SIZE;
     int64_t needPadN = (nMxblockAligned == numN_) ? 0 : 1;
-    int64_t needPadScale = (nMxblockNumAlignedTwo == nMxblockNum) ? 0 : 1;
 
     constexpr int64_t RESERVED_UB_SIZE = 1024;
 
@@ -93,10 +91,6 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
         int64_t scaleBufSize = Ops::Base::CeilAlign(static_cast<int64_t>(bn / mxBlockSize * FP16_BYTES), ubBlockSize_);
         int64_t maxExpBufSize = scaleBufSize;
         int64_t maxHalfScaleBufSize = scaleBufSize;
-        int64_t scaleOutTmpBufSize = 0;
-        if (needPadScale) {
-            scaleOutTmpBufSize = scaleBufSize; // tmp buf for pad
-        }
 
         // scale out double buffer
         int64_t scaleOutBufSize = DOUBLE_BUFFER * scaleBufSize;
@@ -107,14 +101,9 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
             yOutBufSize = DOUBLE_BUFFER * Ops::Base::CeilAlign(bn / CONST_TWO, ubBlockSize_);
         }
 
-        int64_t yOutTmpBufSize = 0;
-        if (needPadN) {
-            yOutTmpBufSize = Ops::Base::CeilAlign(bn, ubBlockSize_);
-        }
-
         return RESERVED_UB_SIZE + xBufSize + xFp32TmpBufSize + binaryAddBufSize + cacheBufSize + +gammaBetaUbSize +
                rstdOutBufSize + normOutBufSize + scaleBufSize + maxExpBufSize + maxHalfScaleBufSize +
-               scaleOutTmpBufSize + scaleOutBufSize + yOutBufSize + yOutTmpBufSize;
+               scaleOutBufSize + yOutBufSize;
     };
 
     // 尽量扩大 baseN（保持 2 的幂次）
@@ -138,6 +127,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     // ---------- R 轴切分 ----------
     int64_t nUbLoops = Ops::Base::CeilDiv(numN_, baseN_);
     int64_t baseNTail = numN_ - (nUbLoops - 1) * baseN_;
+    int64_t baseNTailAligned = nMxblockAligned - (nUbLoops - 1) * baseN_; //64对齐
 
     // UB 内二分折叠点（小于 baseN 的最大 2 次幂）
     // constexpr int64_t ULONG_BIT_LEN = 64;
@@ -167,6 +157,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     tilingData_.set_baseM(baseM_);
     tilingData_.set_baseN(baseN_);
     tilingData_.set_baseNTail(baseNTail);
+    tilingData_.set_baseNTailAligned(baseNTailAligned);    
     tilingData_.set_nUbLoops(nUbLoops);
     tilingData_.set_binAddQuotient(binAddQuotient);
     tilingData_.set_powerSplit(powerSplit);
@@ -174,10 +165,8 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     tilingData_.set_foldTail(foldTail);
     tilingData_.set_resultCacheId(resultCacheId);
     tilingData_.set_mxBlockSize(mxBlockSize);
-
     tilingData_.set_nMxblockNumAlignedTwo(nMxblockNumAlignedTwo);
     tilingData_.set_needPadN(needPadN);
-    tilingData_.set_needPadScale(needPadScale);
     tilingData_.set_scaleAlg(scaleAlg_);
     tilingData_.set_roundMode(roundMode_);
     tilingData_.set_hasInputBeta(hasInputBeta_);
@@ -187,12 +176,11 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
 
     OP_LOGI(
         context_->GetNodeName(),
-        "Recompute Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, baseM: %ld, baseN: %ld, "
-        "mPerCore: %ld, mLastCore: %ld,  nUbLoops: %ld, "
-        "binAddQuotient: %ld, powerSplit: %ld, mainFoldCount: %ld, foldTail: %ld, "
-        "needPadN: %ld, needPadScale: %ld",
-        usedCoreNum_, numM_, numN_, baseM_, baseN_, mPerCore, mLastCore, nUbLoops, binAddQuotient, powerSplit,
-        mainFoldCount, foldTail, needPadN, needPadScale);
+        "Recompute Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, baseM: %ld, baseN: %ld, mPerCore: %ld, mLastCore: "
+        "%ld,  nUbLoops: %ld, binAddQuotient: %ld, powerSplit: %ld, mainFoldCount: %ld, foldTail: %ld, needPadN: "
+        "%ld, ", usedCoreNum_,
+        numM_, numN_, baseM_, baseN_, mPerCore, mLastCore, nUbLoops, binAddQuotient, powerSplit, mainFoldCount,
+        foldTail, needPadN);
 
     return ge::GRAPH_SUCCESS;
 }

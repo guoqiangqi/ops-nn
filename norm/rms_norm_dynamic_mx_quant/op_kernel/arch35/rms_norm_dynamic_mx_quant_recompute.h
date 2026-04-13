@@ -98,14 +98,11 @@ public:
 
         // 量化 scale 相关 buffer
         int64_t scaleBufSize =
-            ops::CeilAlign(static_cast<uint32_t>(tilingData_->baseN / tilingData_->mxBlockSize), VL_B16) * sizeof(T_X)*2;
+            ops::CeilAlign(static_cast<uint32_t>(tilingData_->baseN / tilingData_->mxBlockSize), VL_B16) * sizeof(T_X) *
+            2;
         pipe_->InitBuffer(scaleOutQueue_, DOUBLE_BUFFER, scaleBufSize);
         pipe_->InitBuffer(maxExpBuffer_, scaleBufSize);
-        pipe_->InitBuffer(maxhalfScaleBuffer_, scaleBufSize); // overflow todo 
-        if (tilingData_->needPadScale) {
-            pipe_->InitBuffer(scaleOutTmpBuffer_, scaleBufSize);
-        }
-
+        pipe_->InitBuffer(maxhalfScaleBuffer_, scaleBufSize);
 
         // y 输出 buffer（分块大小）
         int64_t yOutBufSize;
@@ -116,12 +113,6 @@ public:
             yOutBufSize = ops::CeilAlign(static_cast<int64_t>(tilingData_->baseN * sizeof(uint8_t)), UB_BLOCK_SIZE);
         }
         pipe_->InitBuffer(yOutQueue_, DOUBLE_BUFFER, yOutBufSize);
-
-        // needPadN 时需要临时 y buffer
-        if (tilingData_->needPadN) {
-            int64_t yOutTmpBufSize = tilingData_->baseN * sizeof(uint8_t);
-            pipe_->InitBuffer(yOutTmpBuffer_, yOutTmpBufSize);
-        }
 
         elementAfterReduce_ = Ops::Base::GetVRegSize() / UB_BLOCK_SIZE;
     }
@@ -575,8 +566,7 @@ private:
         // 计算 norm：y = x * rstd * gamma [+ beta]，结果放入 normOutBuffer_
         LocalTensor<T_X> normOutLocal = normOutBuffer_.Get<T_X>();
         if (tilingData_->needPadN && isLastN) {
-            uint32_t padN = static_cast<uint32_t>(
-                ops::CeilAlign(static_cast<int64_t>(curN), static_cast<int64_t>(tilingData_->mxBlockSize)) - curN);
+            uint32_t padN = static_cast<uint32_t>(tilingData_->baseNTailAligned - curN);
             if (tilingData_->hasInputBeta) {
                 ComputeYWithPad<true>(
                     xLocal, gammaLocal, betaLocal, rstdLocal, normOutLocal, static_cast<uint32_t>(rowIdx),
@@ -747,7 +737,6 @@ private:
     {
         LocalTensor<uint16_t> scaleOutLocal = scaleOutQueue_.AllocTensor<uint16_t>();
         LocalTensor<int8_t> yOutLocal = yOutQueue_.AllocTensor<int8_t>();
-  
 
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             ComputeFp4Mxquant<toBf16RoundMode, roundMode>(
@@ -768,8 +757,8 @@ private:
         LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, LocalTensor<uint16_t>& scaleOutLocal,
         LocalTensor<int8_t>& yOutLocal, int64_t curN, bool isLastN)
     {
-        // 当前N分块的mxblock数（向上取整）
-        int64_t curNMxblockNum = ops::CeilDiv(curN, static_cast<int64_t>(tilingData_->mxBlockSize));
+        int64_t curNAligned = isLastN ? tilingData_->baseNTailAligned : curN;
+        int64_t curNMxblockNum = ops::CeilDiv(curNAligned, static_cast<int64_t>(tilingData_->mxBlockSize));
         uint32_t totalScaleInUB = static_cast<uint32_t>(curM * curNMxblockNum);
         uint32_t totalCountInUB = static_cast<uint32_t>(curM * curNMxblockNum * tilingData_->mxBlockSize);
         uint16_t loopNum = static_cast<uint16_t>((totalCountInUB + VL_B16 * DIGIT_TWO - 1) / (VL_B16 * DIGIT_TWO));
@@ -777,49 +766,23 @@ private:
 
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
-        LocalTensor<uint16_t> padScaleLocal = scaleOutLocal;
-        if (tilingData_->needPadScale && isLastN) {
-            padScaleLocal = scaleOutTmpBuffer_.Get<uint16_t>();
-        }
 
         auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
         auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
         auto halfScaleAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
-        auto padScaleAddr = reinterpret_cast<__ubuf__ uint16_t*>(padScaleLocal.GetPhyAddr());
         auto scaleOutAddr = reinterpret_cast<__ubuf__ uint16_t*>(scaleOutLocal.GetPhyAddr());
 
         ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
-        ComputeScaleOCP<T_X, T_Y>(maxExpAddr, padScaleAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
-
-        if (tilingData_->needPadScale && isLastN) {
-            auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padScaleLocal.GetPhyAddr());
-            auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(scaleOutLocal.GetPhyAddr());
-            PadScaleData(dstLocal, tmpLocal, static_cast<uint32_t>(curM), static_cast<uint32_t>(curNMxblockNum));
-        }
+        ComputeScaleOCP<T_X, T_Y>(maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
 
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yOutLocal.GetPhyAddr());
 
-        if (tilingData_->needPadN && isLastN) {
-            LocalTensor<int8_t> outBufLocal = yOutTmpBuffer_.Get<int8_t>();
-            auto outBufAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufLocal.GetPhyAddr());
-            if constexpr (isOptimizeMode) {
-                ComputeDataMxfp4Optimize<toBf16RoundMode, roundMode>(
-                    srcAddr, halfScaleAddr, outBufAddr, totalCountInUB, loopNum);
-            } else {
-                ComputeDataMxfp4General<toBf16RoundMode, roundMode>(
-                    srcAddr, halfScaleAddr, outBufAddr, totalCountInUB, loopNum);
-            }
-            uint32_t inputStride = static_cast<uint32_t>(curNMxblockNum * tilingData_->mxBlockSize);
-            DeletePadData<T_Y>(
-                outLocalAddr, outBufAddr, static_cast<uint32_t>(curM), static_cast<uint32_t>(curN), inputStride);
+        if constexpr (isOptimizeMode) {
+            ComputeDataMxfp4Optimize<toBf16RoundMode, roundMode>(
+                srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
         } else {
-            if constexpr (isOptimizeMode) {
-                ComputeDataMxfp4Optimize<toBf16RoundMode, roundMode>(
-                    srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
-            } else {
-                ComputeDataMxfp4General<toBf16RoundMode, roundMode>(
-                    srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
-            }
+            ComputeDataMxfp4General<toBf16RoundMode, roundMode>(
+                srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
         }
     }
 
@@ -828,8 +791,8 @@ private:
         LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, LocalTensor<uint16_t>& scaleOutLocal,
         LocalTensor<int8_t>& yOutLocal, int64_t curN, bool isLastN)
     {
-        // 当前N分块的mxblock数（向上取整）
-        int64_t curNMxblockNum = ops::CeilDiv(curN, static_cast<int64_t>(tilingData_->mxBlockSize));
+        int64_t curNAligned = isLastN ? tilingData_->baseNTailAligned : curN;
+        int64_t curNMxblockNum = ops::CeilDiv(curNAligned, static_cast<int64_t>(tilingData_->mxBlockSize));
         uint32_t totalScaleInUB = static_cast<uint32_t>(curM * curNMxblockNum);
         uint32_t totalCountInUB = static_cast<uint32_t>(curM * curNMxblockNum * tilingData_->mxBlockSize);
         uint16_t loopNum = static_cast<uint16_t>((totalCountInUB + VL_B16 * DIGIT_TWO - 1) / (VL_B16 * DIGIT_TWO));
@@ -838,44 +801,23 @@ private:
 
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
-        LocalTensor<uint16_t> padScaleLocal = scaleOutLocal;
-        if (tilingData_->needPadScale && isLastN) {
-            padScaleLocal = scaleOutTmpBuffer_.Get<uint16_t>();
-        }
 
         auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
         auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
         auto halfScaleAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
-        auto padScaleAddr = reinterpret_cast<__ubuf__ uint16_t*>(padScaleLocal.GetPhyAddr());
+        auto scaleAddr = reinterpret_cast<__ubuf__ uint16_t*>(scaleOutLocal.GetPhyAddr());
 
         if (tilingData_->scaleAlg == 0) {
             ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
-            ComputeScaleOCP<T_X, T_Y>(maxExpAddr, padScaleAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
+            ComputeScaleOCP<T_X, T_Y>(maxExpAddr, scaleAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
         } else {
             ComputeMaxExpcuBLAS<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
-            ComputeScalecuBLAS<T_X, T_Y>(maxExpAddr, padScaleAddr, halfScaleAddr, totalScaleInUB, loopNumScale4NV);
-        }
-
-        if (tilingData_->needPadScale && isLastN) {
-            auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padScaleLocal.GetPhyAddr());
-            auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(scaleOutLocal.GetPhyAddr());
-            PadScaleData(dstLocal, tmpLocal, static_cast<uint32_t>(curM), static_cast<uint32_t>(curNMxblockNum));
+            ComputeScalecuBLAS<T_X, T_Y>(maxExpAddr, scaleAddr, halfScaleAddr, totalScaleInUB, loopNumScale4NV);
         }
 
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yOutLocal.GetPhyAddr());
-
-        if (tilingData_->needPadN && isLastN) {
-            LocalTensor<int8_t> outBufLocal = yOutTmpBuffer_.Get<int8_t>();
-            auto outBufAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufLocal.GetPhyAddr());
-            ComputeData<toBf16RoundMode, roundMode, T_X, T_Y>(
-                srcAddr, halfScaleAddr, outBufAddr, totalCountInUB, loopNum);
-            uint32_t inputStride = static_cast<uint32_t>(curNMxblockNum * tilingData_->mxBlockSize);
-            DeletePadData<T_Y>(
-                outLocalAddr, outBufAddr, static_cast<uint32_t>(curM), static_cast<uint32_t>(curN), inputStride);
-        } else {
-            ComputeData<toBf16RoundMode, roundMode, T_X, T_Y>(
-                srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
-        }
+        ComputeData<toBf16RoundMode, roundMode, T_X, T_Y>(
+            srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
     }
 
     // ============================================================
@@ -887,27 +829,37 @@ private:
         int64_t xOffset, int64_t scaleOutOffset, int64_t curM, int64_t curN, bool isLastN)
     {
         // y 输出：当前行、当前N分块
-        LocalTensor<uint8_t> outLocal = yOutQueue_.DeQue<uint8_t>();
-        DataCopyExtParams copyOutY = {0, 0, 0, 0, 0};
-        copyOutY.blockCount = 1;
-       copyOutY.blockLen = static_cast<uint32_t>(curM * curN);
+        DataCopyExtParams copyOutY;
+        copyOutY.blockCount = curM;
         int64_t yOffset = xOffset;
+        int64_t ySrcStride = isLastN ? (tilingData_->baseNTailAligned - curN) : 0;
+        int64_t yDstStride = tilingData_->numN - curN;
 
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
-            yOffset /= NUM_TWO;
-            copyOutY.blockLen /= static_cast<uint32_t>(NUM_TWO);
+            yOffset = xOffset / NUM_TWO;
+            copyOutY.blockLen = static_cast<uint32_t>(curN / NUM_TWO);
+            copyOutY.srcStride = ySrcStride / NUM_TWO / UB_BLOCK_SIZE;
+            copyOutY.dstStride = yDstStride / NUM_TWO;
+        } else {
+            copyOutY.blockLen = static_cast<uint32_t>(curN);
+            copyOutY.srcStride = ySrcStride / UB_BLOCK_SIZE;
+            copyOutY.dstStride = yDstStride;
         }
+
+        LocalTensor<uint8_t> outLocal = yOutQueue_.DeQue<uint8_t>();
         DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[yOffset], outLocal, copyOutY);
         yOutQueue_.FreeTensor(outLocal);
 
-        int64_t curNMxblockNum = ops::CeilDiv(curN, static_cast<int64_t>(tilingData_->mxBlockSize));
-        // 最后一个N分块且需要scale pad时，写回长度包含对齐补位（pad0已在UB PadScaleData中完成）
-        int64_t copyScaleNum = (tilingData_->needPadScale && isLastN) ? (curNMxblockNum + 1) : curNMxblockNum;
-        LocalTensor<uint8_t> scaleLocal = scaleOutQueue_.DeQue<uint8_t>();
-        DataCopyExtParams copyOutScale = {0, 0, 0, 0, 0};
-        copyOutScale.blockCount = 1;
-        copyOutScale.blockLen = static_cast<uint32_t>(curM * copyScaleNum);
+        int64_t curNAligned = isLastN ? tilingData_->baseNTailAligned : curN;
+        int64_t curNMxblockNum = curNAligned / tilingData_->mxBlockSize;
 
+        DataCopyExtParams copyOutScale;
+        copyOutScale.blockCount = curM;
+        copyOutScale.blockLen = curNMxblockNum;
+        copyOutScale.srcStride = 0;
+        copyOutScale.dstStride = tilingData_->nMxblockNumAlignedTwo - curNMxblockNum;
+
+        LocalTensor<uint8_t> scaleLocal = scaleOutQueue_.DeQue<uint8_t>();
         DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[scaleOutOffset], scaleLocal, copyOutScale);
         scaleOutQueue_.FreeTensor(scaleLocal);
     }
@@ -1142,8 +1094,6 @@ private:
     TBuf<TPosition::VECCALC> normOutBuffer_;
     TBuf<TPosition::VECCALC> maxExpBuffer_;
     TBuf<TPosition::VECCALC> maxhalfScaleBuffer_;
-    TBuf<TPosition::VECCALC> scaleOutTmpBuffer_;
-    TBuf<TPosition::VECCALC> yOutTmpBuffer_;
 
     uint32_t blockIdx_{0};
     uint16_t elementAfterReduce_{0};
