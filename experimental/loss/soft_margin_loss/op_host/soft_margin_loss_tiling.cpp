@@ -16,7 +16,7 @@
 
 /**
  * \file soft_margin_loss_tiling.cpp
- * \brief SoftMarginLoss Tiling implementation (arch32 - Ascend910B)
+ * \brief SoftMarginLoss Tiling implementation
  *
  * Computes tiling parameters for SoftMarginLoss operator:
  * - Multi-core splitting: totalNum divided evenly across AI Cores
