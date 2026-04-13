@@ -235,7 +235,7 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
             }
 
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
-                    vregFloatS, scaleLocalAddr);
+                    vregS, scaleLocalAddr);
                     
             // compute
             AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
