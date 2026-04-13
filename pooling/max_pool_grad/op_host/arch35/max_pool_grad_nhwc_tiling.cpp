@@ -489,12 +489,14 @@ bool MaxPoolGradNHWCTiling::IsCapable()
 
 uint64_t MaxPoolGradNHWCTiling::GetTilingKey() const
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
+    int64_t outDataCount = inputData.cX * inputData.hX * inputData.wX;
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 1;
     uint32_t isSimt = 0;
-    uint32_t isBigKernel = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange, isBigKernel, 0);
+    uint32_t isBiggerThanInt32 = IsGreaterThanInt32MaxNHWC(inputData);
+    int64_t concurrentCount = Ops::Base::GetVRegSize(context) / baseData.inputBytes;
+    uint32_t isBigKernel = DOUBLE * inputData.cX > concurrentCount ? 1 : 0;
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange, isBiggerThanInt32, isBigKernel);
 }
 
 ge::graphStatus MaxPoolGradNHWCTiling::DoOpTiling()
