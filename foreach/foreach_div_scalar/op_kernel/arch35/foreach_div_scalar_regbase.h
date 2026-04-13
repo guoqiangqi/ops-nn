@@ -55,7 +55,12 @@ public:
         float invScalarVal = 0.0f;
         scalarValue = float(inScalarGM_.GetValue(0));
         if (scalarValue == 0.0f) {
-            invScalarVal = INFINITY;
+            float reciprocalZero = 1.0f / scalarValue;
+            if (reciprocalZero < 0) {
+                invScalarVal = -INFINITY;
+            } else {
+                invScalarVal = INFINITY;
+            }
         } else if (scalarValue == INFINITY || scalarValue == -INFINITY) {
             invScalarVal = 0.0f;
         } else {
