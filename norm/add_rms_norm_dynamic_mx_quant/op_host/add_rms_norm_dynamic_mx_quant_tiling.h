@@ -211,7 +211,10 @@ public:
         : AddRmsNormDynamicMxQuantRegbaseTilingBase(context)
     {}
     ~AddRmsNormDynamicMxQuantReduceEmptyTiling() override = default;
-    void Reset(gert::TilingContext* context) override;
+    void Reset(gert::TilingContext* context) override
+    {
+        AddRmsNormDynamicMxQuantRegbaseTilingBase::Reset(context);
+    }
 protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
