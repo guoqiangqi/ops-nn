@@ -44,7 +44,6 @@ aclnnStatus aclnnSoftMarginLossBackward(
 
 - **参数说明**：
 
-    </style>
     <table class="tg" style="undefined;table-layout: fixed; width: 1547px"><colgroup>
     <col style="width: 217px">
     <col style="width: 120px">
@@ -81,7 +80,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
         <td class="tg-0pky">self（aclTensor*）</td>
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">输入张量。</td>
-        <td class="tg-0pky">shape需要与gradOutput、target满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。<br>数据类型与gradOut、target的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</td>
+        <td class="tg-0pky">shape需要与gradOutput、target满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。<br>数据类型与gradOutput、target的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</td>
         <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -91,7 +90,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
         <td class="tg-0pky">target（aclTensor*）</td>
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">真实的标签，公式中的输入y。</td>
-        <td class="tg-0pky">shape需要与gradOutput、self满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。<br>数据类型与gradOut、target的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</td>
+        <td class="tg-0pky">shape需要与gradOutput、self满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。<br>数据类型与gradOutput、target的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</td>
         <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -111,7 +110,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
         <td class="tg-0pky">out（aclTensor*）</td>
         <td class="tg-0pky">输出</td>
         <td class="tg-0pky">计算输出。</td>
-        <td class="tg-0pky">shape为gradOut，self，target的<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>结果。</td>
+        <td class="tg-0pky">shape为gradOutput，self，target的<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>结果。</td>
         <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -144,7 +143,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-    </style>
+
   <table class="tg" style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 269px">
   <col style="width: 135px">
@@ -215,7 +214,6 @@ aclnnStatus aclnnSoftMarginLossBackward(
       </tbody>
     </table>
 
-
 - **返回值**：
 
   **aclnnStatus**：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -226,7 +224,9 @@ aclnnStatus aclnnSoftMarginLossBackward(
   - aclnnSoftMarginLossBackward默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

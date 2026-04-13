@@ -8,7 +8,7 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
@@ -24,6 +24,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMatmulWeightNzGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmulWeightNz”接口执行计算。
+
 ```cpp
 aclnnStatus aclnnMatmulWeightNzGetWorkspaceSize(
   const aclTensor *self,
@@ -33,6 +34,7 @@ aclnnStatus aclnnMatmulWeightNzGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
+
 ```cpp
 aclnnStatus aclnnMatmulWeightNz(
   void           *workspace,
@@ -42,6 +44,7 @@ aclnnStatus aclnnMatmulWeightNz(
 ```
 
 ## aclnnMatmulWeightNzGetWorkspaceSize
+
 - **参数说明**
   <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
     <col style="width: 151px">
@@ -69,9 +72,9 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>self</td>
         <td>输入</td>
         <td>表示矩阵乘的第一个矩阵，公式中的self。</td>
-        <td>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</br>
-        - 在self不转置的情况下各个维度表示:（m，k）</br>
-        - 在self转置的情况下各个维度表示:（k，m）</br></td>
+        <td>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。<br>
+        - 在self不转置的情况下各个维度表示:（m，k）<br>
+        - 在self转置的情况下各个维度表示:（k，m）</td>
         <td>BFLOAT16、FLOAT16</td>
         <td>ND</td>
         <td>2</td>
@@ -81,10 +84,10 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>mat2</td>
         <td>输入</td>
         <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
-        <td>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</br>
-        mat2的Reduce维度需要与self的Reduce维度大小相等。</br>
-        当B矩阵不转置时， NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
-        当B矩阵转置时， NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
+        <td>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。<br>
+        mat2的Reduce维度需要与self的Reduce维度大小相等。<br>
+        当B矩阵不转置时， NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。<br>
+        当B矩阵转置时， NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。<br>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>NZ</td>
@@ -110,7 +113,7 @@ aclnnStatus aclnnMatmulWeightNz(
           <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。</li>
           <li>2：USE_FP16，支持将输入降精度至FLOAT16计算，当输入数据类型为BFLOAT16时不支持该选项。</li>
           <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。</li>
-          <li>4：FORCE_GRP_ACC_FOR_FP32，支持使用分组累加方式进行计算，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。</li></ul>
+          <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul>
         </td>
         <td>INT8</td>
         <td>-</td>
@@ -141,11 +144,12 @@ aclnnStatus aclnnMatmulWeightNz(
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - 调用此接口之前，必须使用aclnnTransMatmulWeight接口完成mat2的原始输入Format从ND到NZ格式的转换。
+    - cubeMathType=4，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。
   - <term>Ascend 950PR/Ascend 950DT</term>:
     - 调用此接口之前，必须使用aclnnNpuFormatCast接口完成mat2的原始输入Format从ND到NZ格式的转换。
     - 不支持 cubeMathType为1：ALLOW_FP32_DOWN_PRECISION 的选项
     - 不支持 cubeMathType为3：USE_HF32 的选项
-    - 不支持 cubeMathType为4：FORCE_GRP_ACC_FOR_FP32 的选项
+    - 不支持 cubeMathType为4：USE_FP32_ADD 的选项
 
 - **返回值**
 
@@ -177,16 +181,16 @@ aclnnStatus aclnnMatmulWeightNz(
     </tr>
     <tr>
       <td>self和mat2无法做数据类型推导。</td>
+    </tr>
     <tr>
       <td>推导出的数据类型无法转换为指定输出out的类型。</td>
-    <tr>
+    </tr>
   </tbody>
   </table>
 
 ## aclnnMatmulWeightNz
 
 - **参数说明**
-
 
   <div style="overflow-x: auto;">
   <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
@@ -225,12 +229,12 @@ aclnnStatus aclnnMatmulWeightNz(
   </table>
   </div>
 
-
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：aclnnMatmulWeightNz默认确定性实现。
 
@@ -249,6 +253,7 @@ aclnnStatus aclnnMatmulWeightNz(
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
   ```Cpp
   #include <iostream>
   #include <vector>
@@ -473,6 +478,7 @@ aclnnStatus aclnnMatmulWeightNz(
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
   self和mat2数据类型为bfloat16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+  
   ```Cpp
     #include <iostream>
     #include <vector>
@@ -500,7 +506,7 @@ aclnnStatus aclnnMatmulWeightNz(
       return shapeSize;
     }
 
-    // 将bloat16的uint16_t表示转换为float表示
+    // 将bfloat16的uint16_t表示转换为float表示
     float Bf16ToFloat(uint16_t h) {
       uint32_t sign = (h & 0x8000U) ? 0x80000000U : 0x00000000U;  // sign bit
       uint32_t exponent = (h >> 7) & 0x00FFU;                      // exponent bits
@@ -619,7 +625,7 @@ aclnnStatus aclnnMatmulWeightNz(
       int8_t cubeMathType = 1;
       aclOpExecutor* executor = nullptr;
 
-      // weight tensor ND转NZ，调用npu_foramt_cast接口
+      // weight tensor ND转NZ，调用npu_format_cast接口
       int64_t* dstShape = nullptr;
       uint64_t dstShapeSize = 0;
       int actualFormat;

@@ -8,7 +8,7 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>      |    ×    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>      |    ×    |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品 </term>                             |    ×    |
+| <term>Atlas 推理系列产品</term>                             |    ×    |
 | <term>Atlas 训练系列产品</term>                              |    ×    |
 
 ## 功能说明
@@ -85,16 +85,16 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         <th>描述</th>
         <th>使用说明</th>
         <th>数据类型</th>
-        <th><a href="../../../docs/zh/context/数据格式.md" target="_blank">数据格式</a></th>
+        <th>数据格式</th>
         <th style="white-space: nowrap">维度(shape)</th>
-        <th><a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a></th>
+        <th>非连续的Tensor</th>
       </tr>
     </thread>
     <tbody>
       <tr>
         <td>x</td>
         <td>输入</td>
-        <td>矩阵乘的左输入矩阵，公式中的输入<code>x</code>，device侧的aclTensor。</td>
+        <td>矩阵乘的左输入矩阵，公式中的输入<code>x</code>。</td>
         <td>不支持转置。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>weight</td>
         <td>输入</td>
-        <td>矩阵乘的右输入矩阵，公式中的输入<code>weight</code>，device侧的aclTensor。</td>
+        <td>矩阵乘的右输入矩阵，公式中的输入<code>weight</code>。</td>
         <td>支持转置、非转置。</td>
         <td>INT4、FLOAT4_E2M1、INT32、FLOAT、INT8</td>
         <td>FRACTAL_NZ</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>antiquantOffsetOptional</td>
         <td>可选输入</td>
-        <td>实现输入反量化计算的offset参数，公式中的<code>antiquantOffset</code>，device侧的aclTensor。</td>
+        <td>实现输入反量化计算的offset参数，公式中的<code>antiquantOffset</code>。</td>
         <td>连续性要求与weight一致。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
@@ -154,7 +154,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>biasOptional</td>
         <td>可选输入</td>
-        <td>偏置输入，公式中的<code>bias</code>，device侧的aclTensor。</td>
+        <td>偏置输入，公式中的<code>bias</code>。</td>
         <td>当不需要时传入空指针。</td>
         <td>FLOAT16、BFLOAT16、、FLOAT</td>
         <td>ND</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>y</td>
         <td>输出</td>
-        <td>计算输出，公式中的<code>y</code>，device侧的aclTensor。</td>
+        <td>计算输出，公式中的<code>y</code>。</td>
         <td>-</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
@@ -290,13 +290,13 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-
 ## 约束说明
 
   - 确定性说明：aclnnWeightQuantBatchMatmulNz默认确定性实现。
   - 支持的量化模式：perchannel[量化模式](../../../docs/zh/context/量化介绍.md)、pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和mx[量化模式](../../../docs/zh/context/量化介绍.md)。
   - 输入和输出支持以下数据类型和shape组合：
     - <term>Ascend 950PR/Ascend 950DT</term>：
+
       |[量化模式](../../../docs/zh/context/量化介绍.md)| x | weight | antiquantScale | antiquantOffsetOptional | biasOptional | y | antiquantScale shape | antiquantOffsetOptional shape     |
       |------------| ----     | ----------------- | ----------- | ------------- | --------------------- | -------- | ------------------------------- | ------------------------------------ |
       | perchannel | BFLOAT16 | INT32/INT4        | BFLOAT16    | null/BFLOAT16 | null/BFLOAT16/FLOAT32 | BFLOAT16 | (1, n)/(n,)                     | null/(1, n)/(n,)                     |
@@ -309,6 +309,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       |  pergroup  | FLOAT16  | FLOAT/FLOAT4_E2M1 | FLOAT16     | null          | null/FLOAT16          | FLOAT16  | (ceil(k/antiquantGroupSize), n) | null                                 |
       |     mx     | BFLOAT16 | FLOAT/FLOAT4_E2M1 | FLOAT8_E8M0 | null          | null/BFLOAT16         | BFLOAT16 | (ceil(k/32), n)                 | null                                 |
       |     mx     | FLOAT16  | FLOAT/FLOAT4_E2M1 | FLOAT8_E8M0 | null          | null/FLOAT16          | FLOAT16  | (ceil(k/32), n)                 | null                                 |
+
       - x的shape均为(m, k)，y的shape均为(m, n)，biasOptional的shape为null/(1, n)/(n,)。
       - weight的数据类型为INT32或FLOAT时，表示紧密排布的INT4或FLOAT4_E2M1，需要满足以下约束：
         - 原始ND矩阵的最后一维8对齐；
@@ -668,6 +669,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
   ```
 
 - x为FLOAT16，weight为INT8调用示例，需要调用 `aclnnTransMatmulWeight` 接口辅助完成调用：
+
   ```Cpp
   #include <cmath>
   #include <iostream>
@@ -925,3 +927,4 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       return 0;
   }
   ```
+  
