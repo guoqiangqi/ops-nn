@@ -68,48 +68,48 @@ protected:
     void DoBufferCalculate() override;
 };
 
-class MaxPoolGradNCHWTiling : public MaxPoolGradTilingBase {
-public:
-    explicit MaxPoolGradNCHWTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
-    {}
+// class MaxPoolGradNCHWTiling : public MaxPoolGradTilingBase {
+// public:
+//     explicit MaxPoolGradNCHWTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
+//     {}
 
-    ~MaxPoolGradNCHWTiling() override
-    {}
+//     ~MaxPoolGradNCHWTiling() override
+//     {}
 
-private:
-    MaxPoolGradNCHWTilingHelper commonTiling{&inputData};
-    MaxPoolGradWithArgmaxHardwareInfo hwInfo;
-    uint64_t GetTilingKey() const override;
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus PostTiling() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus GetPlatformInfo() override;
-};
+// private:
+//     MaxPoolGradNCHWTilingHelper commonTiling{&inputData};
+//     MaxPoolGradWithArgmaxHardwareInfo hwInfo;
+//     uint64_t GetTilingKey() const override;
+//     bool IsCapable() override;
+//     ge::graphStatus DoOpTiling() override;
+//     ge::graphStatus PostTiling() override;
+//     ge::graphStatus GetShapeAttrsInfo() override;
+//     ge::graphStatus GetWorkspaceSize() override;
+//     ge::graphStatus DoLibApiTiling() override;
+//     ge::graphStatus GetPlatformInfo() override;
+// };
 
-class MaxPoolGradNHWCTiling : public MaxPoolGradTilingBase {
-public:
-    explicit MaxPoolGradNHWCTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
-    {}
+// class MaxPoolGradNHWCTiling : public MaxPoolGradTilingBase {
+// public:
+//     explicit MaxPoolGradNHWCTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
+//     {}
 
-    ~MaxPoolGradNHWCTiling() override
-    {}
+//     ~MaxPoolGradNHWCTiling() override
+//     {}
 
-private:
-    MaxPoolGradWithArgmaxNHWCTilingCommon nhwcCommonTiling{&inputData};
-    MaxPoolGradWithArgmaxHardwareInfo nhwcHwInfo;
+// private:
+//     MaxPoolGradWithArgmaxNHWCTilingCommon nhwcCommonTiling{&inputData};
+//     MaxPoolGradWithArgmaxHardwareInfo nhwcHwInfo;
 
-    uint64_t GetTilingKey() const override;
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus PostTiling() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus GetPlatformInfo() override;
-};
+//     uint64_t GetTilingKey() const override;
+//     bool IsCapable() override;
+//     ge::graphStatus DoOpTiling() override;
+//     ge::graphStatus PostTiling() override;
+//     ge::graphStatus GetShapeAttrsInfo() override;
+//     ge::graphStatus GetWorkspaceSize() override;
+//     ge::graphStatus DoLibApiTiling() override;
+//     ge::graphStatus GetPlatformInfo() override;
+// };
 
 } // namespace optiling
 
