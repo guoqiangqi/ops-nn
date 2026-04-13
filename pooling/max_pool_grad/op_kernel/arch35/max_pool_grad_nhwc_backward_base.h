@@ -134,6 +134,8 @@ protected:
 
     int64_t hInputActual_ = 0;
     int64_t wInputActual_ = 0;
+    // int64_t hInputActualPad_ = 0;
+    // int64_t wInputActualPad_ = 0;
     int64_t cOutputActualAlign_ = 0;
     int64_t hInputActualNoPad_ = 0;
     int64_t wInputActualNoPad_ = 0;
@@ -150,7 +152,7 @@ protected:
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
-    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T1);
+    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T1);  // wsunmoon
     constexpr static uint16_t vlT2_ = platform::GetVRegSize() / sizeof(T2);
 };
 
@@ -219,7 +221,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     int64_t hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);
     wArgmaxActualStart_ = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
     int64_t wArgmaxActualEnd = PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, padW_, strideW_, wArgmax_);
-    hArgmaxActual_ = hArgmaxActualEnd - hArgmaxActualStart_;
+    hArgmaxActual_ = hArgmaxActualEnd - hArgmaxActualStart_; // 正向h轴的范围
     wArgmaxActual_ = wArgmaxActualEnd - wArgmaxActualStart_;
 
     curHProBatchSize_ = hProBatchSize_ > hArgmaxActual_ ? hArgmaxActual_ : hProBatchSize_;
@@ -234,18 +236,19 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     wInputActual_ = (wArgmaxActual_ - 1) * strideW_ + kernelW_;
     cOutputActualAlign_ = cOutputAligned_;
 
+    int64_t hInputStartIndex_ = hArgmaxActualStart_ * strideH_ <= padH_ ? 0 :  hArgmaxActualStart_ * strideH_ -padH_;
+    int64_t wInputStartIndex_ = wArgmaxActualStart_ * strideW_ <= padW_ ? 0 :  wArgmaxActualStart_ * strideW_ -padW_;
+
     nInputOffset_ = nAxisIndex_ * nOutputInner_ * hOutput_ * wOutput_ * cOutput_;
-    hInputOffset_ = hArgmaxActualStart_ * strideH_ * wOutput_ * cOutput_;
-    wInputOffset_ = wArgmaxActualStart_ * strideW_ * cOutput_;
+    hInputOffset_ = hInputStartIndex_ * wOutput_ * cOutput_;
+    wInputOffset_ = wInputStartIndex_ * cOutput_;
     cInputOffset_ = cAxisIndex_ * cOutputInner_;
 
     if constexpr (IS_CHECK_RANGE == 1) {
-        int64_t tRelBoundDistance = hArgmaxActualStart_ * strideH_ - padH_;
-        int64_t bRelBoundDistance =
-            hArgmaxActualStart_ * strideH_ + (hArgmaxActual_ - 1) * strideH_ + kernelH_ - hOutput_ - padH_;
-        int64_t lRelBoundDistance = wArgmaxActualStart_ * strideW_ - padW_;
-        int64_t rRelBoundDistance =
-            wArgmaxActualStart_ * strideW_ + (wArgmaxActual_ - 1) * strideW_ + kernelW_ - wOutput_ - padW_;
+        int64_t tRelBoundDistance = hAxisIndex_ * hOutputInner_ * strideH_ - padH_;
+        int64_t bRelBoundDistance = hAxisIndex_ * hOutputInner_ * strideH_ + (hInputActual_ - 1) * strideH_ + kernelH_ - hOutput_ - padH_;
+        int64_t lRelBoundDistance = wAxisIndex_ * wOutputInner_ * stridW_ - padW_;
+        int64_t rRelBoundDistance = wAxisIndex_ * wOutputInner_ * strideW_ + (wInputActual_ - 1) * strideW_ + kernelW_ - wOutput_ - padW_;
         topOffsetToInputTop_ = tRelBoundDistance >= 0 ? 0 : -tRelBoundDistance;
         downOffsetToInputDown_ = bRelBoundDistance >= 0 ? bRelBoundDistance : 0;
         leftOffsetToInputLeft_ = lRelBoundDistance >= 0 ? 0 : -lRelBoundDistance;

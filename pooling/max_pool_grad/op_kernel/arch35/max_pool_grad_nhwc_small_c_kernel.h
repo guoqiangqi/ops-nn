@@ -122,7 +122,8 @@ __aicore__ inline void NHWCForwardGatherImpl(
                 AscendC::MicroAPI::Select(argmaxWRes, argmaxUpdateWVreg, argmaxWRes, gtMaskT4);
             }
 
-            MicroAPI::Max(vd0, vd0, vd1, computeT1);
+            // MicroAPI::Max(vd0, vd0, vd1, computeT1);
+            MicroAPI::Max(vd0, vd1, vd0, computeT1); // wsunmoon
         }
     }
 
@@ -242,7 +243,6 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardCopyInSm
     cOutputActualAlign_ = BkBase::cOutputActualAlign_;
 
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-    int64_t cOutputActual = BkBase::cOutputActual_;
     int64_t nOutputActual = BkBase::nOutputActual_;
     int64_t cOutput = BkBase::cOutput_;
     int64_t xGmOffset = BkBase::nInputOffset_ + BkBase::hInputOffset_ + BkBase::wInputOffset_ + BkBase::cInputOffset_;
@@ -257,8 +257,8 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardCopyInSm
     loopParamsIn.loop1DstStride = wInputActual_ * cOutputActualAlign_ * sizeof(T1);
     SetLoopModePara(loopParamsIn, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyInParam = {
-        static_cast<uint16_t>(wInputActual_), static_cast<uint32_t>(cOutputActual * sizeof(T1)),
-        static_cast<uint32_t>((cOutput - cOutputActual) * sizeof(T1)), 0, 0};
+        static_cast<uint16_t>(wInputActual_), static_cast<uint32_t>(BkBase::cOutputActual_ * sizeof(T1)),
+        static_cast<uint32_t>((cOutput - BkBase::cOutputActual_) * sizeof(T1)), 0, 0};
     DataCopyPad(xLocal, xGm_[xGmOffset], copyInParam, paramsT1);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
@@ -805,7 +805,7 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardComputeS
 
     uint16_t repeatElm = platform::GetVRegSize() / sizeof(T2);
     if (repeatElm >=
-        DOUBLE * BkBase::nOutputActual_ * BkBase::hArgmaxActual_ * BkBase::wArgmaxActual_ * BkBase::cOutputActual_) {
+        DOUBLE * BkBase::hArgmaxActual_ * BkBase::wArgmaxActual_ * BkBase::cOutputActual_) {
         ForwardComputeMultiBatch(xAddr, argmaxAddr);
     } else if (repeatElm >= DOUBLE * BkBase::wArgmaxActual_ * BkBase::cOutputActual_) {
         ForwardComputeMultiRow(xAddr, argmaxAddr);
