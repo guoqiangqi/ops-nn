@@ -158,7 +158,17 @@ public:
         SetMMLayoutTransform(true);
         blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
             problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetNonContinuousParams());
+        
+        if (params.problemShape.b == 1) {
+            ProcessSingleBatch(params, bs, 0, true, curBlockIdx, blockNum, tileNum);
+            return;
+        }
+        ProcessMultiBatch(params, bs);
+    }
 
+    __aicore__ inline void ProcessSingleBatch(
+        Params const &params, BlockSchedulerOp &bs, uint64_t restBatch, bool isTailRound, unint64 curBlockIdx, unint64 blockNum, unint64 tileNum)
+    {
         int64_t m = Get<MNK_M>(problemShape_);
         int64_t n = Get<MNK_N>(problemShape_);
         int64_t k = Get<MNK_K>(problemShape_);
@@ -195,6 +205,64 @@ public:
         }
         SetMMLayoutTransform(false);
         UnsetHf32(isHf32);
+    }
+
+    __aicore__ inline void ProcessMultiBatch(Params const &params, BlockSchedulerOp &bs)
+    {
+        uint64_t batchC3C4 = static_cast<uint64_t>(params.schParams.batchC3) * params.schParams.batchC4;
+        uint64_t batchC2C3C4 = params.schParams.batchC2 * batchC3C4;
+        uint64_t batchB3B4 = static_cast<uint64_t>(params.schParams.batchB3) * params.schParams.batchB4;
+        uint64_t batchB2B3B4 = params.schParams.batchB2 * batchB3B4;
+        uint64_t batchA3A4 = static_cast<uint64_t>(params.schParams.batchA3) * params.schParams.batchA4;
+        uint64_t batchA2A3A4 = params.schParams.batchA2 * batchA3A4;
+        uint32_t multiA1C1 = params.schParams.batchA1 / params.schParams.batchC1;
+        uint32_t multiA2C2 = params.schParams.batchA2 / params.schParams.batchC2;
+        uint32_t multiA3C3 = params.schParams.batchA3 / params.schParams.batchC3;
+        uint32_t multiA4C4 = params.schParams.batchA4 / params.schParams.batchC4;
+        uint32_t multiB1C1 = params.schParams.batchB1 / params.schParams.batchC1;
+        uint32_t multiB2C2 = params.schParams.batchB2 / params.schParams.batchC2;
+        uint32_t multiB3C3 = params.schParams.batchB3 / params.schParams.batchC3;
+        uint32_t multiB4C4 = params.schParams.batchB4 / params.schParams.batchC4;
+
+        uint64_t batchC1Offset = 0;
+        uint64_t batchA1Offset = 0;
+        uint64_t batchB1Offset = 0;
+        uint64_t curBatchC = 1UL;
+        uint64_t totalCnt = bs.GetTotalCnt() * params.problemShape.b;
+        for (uint64_t b1Index = 0; b1Index < params.schParams.batchC1; ++b1Index) {
+            uint64_t batchC2Offset = batchC1Offset;
+            uint64_t batchA2Offset = batchA1Offset;
+            uint64_t batchB2Offset = batchB1Offset;
+            for (uint64_t b2Index = 0; b2Index < params.schParams.batchC2; ++b2Index) {
+                uint64_t batchC3Offset = batchC2Offset;
+                uint64_t batchA3Offset = batchA2Offset;
+                uint64_t batchB3Offset = batchB2Offset;
+                for (uint64_t b3Index = 0; b3Index < params.schParams.batchC3; ++b3Index) {
+                    batchCOffset_ = batchC3Offset;
+                    batchAOffset_ = batchA3Offset;
+                    batchBOffset_ = batchB3Offset;
+                    for (uint64_t b4Index = 0; b4Index < params.schParams.batchC4; ++b4Index) {
+                        bool isTailRound =
+                            curBatchC * bs.GetTotalCnt() > (totalCnt / AscendC::GetBlockNum()) * AscendC::GetBlockNum();
+                        AddBatchOffset(params);
+                        ProcessSingleBatch(params, bs, (params.problemShape.b - curBatchC), isTailRound);
+                        curBatchC++;
+                        batchCOffset_ += 1;
+                        batchAOffset_ += multiA4C4;
+                        batchBOffset_ += multiB4C4;
+                    }
+                    batchC3Offset += params.schParams.batchC4;
+                    batchA3Offset += params.schParams.batchA4 * static_cast<uint64_t>(multiA3C3);
+                    batchB3Offset += params.schParams.batchB4 * static_cast<uint64_t>(multiB3C3);
+                }
+                batchC2Offset += batchC3C4;
+                batchA2Offset += batchA3A4 * multiA2C2;
+                batchB2Offset += batchB3B4 * multiB2C2;
+            }
+            batchC1Offset += batchC2C3C4;
+            batchA1Offset += batchA2A3A4 * multiA1C1;
+            batchB1Offset += batchB2B3B4 * multiB1C1;
+        }
     }
 };
 
