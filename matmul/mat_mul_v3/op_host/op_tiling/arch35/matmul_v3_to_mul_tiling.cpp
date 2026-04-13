@@ -32,9 +32,9 @@ bool MatMulV3ToMulTiling::IsCapable()
         return false;
     }
     // m=1 || n=1
-    if (args_.mValue != 1UL && args_.nValue != 1UL) {
-        return false;
-    }
+    // if (args_.mValue != 1UL && args_.nValue != 1UL) {
+    //     return false;
+    // }
     if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
         return false;
     }
@@ -46,7 +46,8 @@ bool MatMulV3ToMulTiling::IsCapable()
 
 ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
 {
-    uint64_t m = args_.mValue;
+    uint64_t m = 1;
+    // uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
     uint64_t shapeMN = n * m;
@@ -77,8 +78,8 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     // 每个核K方向尾次处理的个数
     uint64_t tailK = k % baseK;
     uint64_t loopK = ops::CeilDiv(k, baseK);
+    uint64_t tileNum = ops::CeilDiv(shapeMN, baseMN) * args_.mValue;
     // 计算实际核数
-    uint64_t tileNum = ops::CeilDiv(shapeMN, baseMN);
     uint64_t useCoreNum = tileNum >= compileInfo_.aivNum ? compileInfo_.aivNum : tileNum;
 
     runInfo_.mmToMulInfo.baseMN = baseMN;

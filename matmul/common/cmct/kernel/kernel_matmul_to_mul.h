@@ -92,6 +92,7 @@ public:
 
     // Shape
     TupleShape problemShape_{};
+    uint64_t loopM_{0};
     uint64_t m_{0};
     uint64_t n_{0};
     uint64_t k_{0};
@@ -123,7 +124,9 @@ public:
     {
         problemShape_ = ToShapeTuple(params.problemShape);
         BlockMmadParams blockMmadParams_ = params.mmadParams;
-        m_ = Get<MNK_M>(problemShape_);
+        loopM_ = Get<MNK_M>(problemShape_);
+        // m_ = Get<MNK_M>(problemShape_);
+        m_ = 1;
         n_ = Get<MNK_N>(problemShape_);
         k_ = Get<MNK_K>(problemShape_);
         b_ = Get<MNK_B>(problemShape_);
@@ -175,10 +178,10 @@ public:
             loopOffsetA = baseMN * k_;
         }
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-            if (tileIdx == tileNum - 1) {
-                blockMmadOp.SetTailMN(tailMN);
-            }
-            int64_t offsetA = m_ == 1 ? 0 : tileIdx * loopOffsetA;
+            // if (tileIdx == tileNum - 1) {
+            //     blockMmadOp.SetTailMN(tailMN);
+            // }
+            int64_t offsetA = m_ == 1 ? 0 + tileIdx / loopM_ * k_: tileIdx * loopOffsetA;
             int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
             int64_t offsetC = tileIdx * baseMN;
             int64_t offsetBias = m_ == 1 ? tileIdx * baseMN : 0;
