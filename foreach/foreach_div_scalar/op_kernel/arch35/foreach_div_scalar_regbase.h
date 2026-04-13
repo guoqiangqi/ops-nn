@@ -21,6 +21,10 @@
 #include "kernel_operator.h"
 #include "../inc/load_store_utils.h"
 
+#ifndef INFINITY
+#define INFINITY (__builtin_inff())
+#endif
+
 namespace ForeachDivScalar {
 using namespace AscendC;
 constexpr int32_t VL_SIZE = platform::GetVRegSize();
@@ -50,8 +54,14 @@ public:
         float scalarValue = 0.0f;
         float invScalarVal = 0.0f;
         scalarValue = float(inScalarGM_.GetValue(0));
-        invScalarVal = 1.0f / scalarValue;
-        invScalarVal = invScalarVal * (2 - scalarValue * invScalarVal);
+        if (scalarValue == 0.0f) {
+            invScalarVal = INFINITY;
+        } else if (scalarValue == INFINITY || scalarValue == -INFINITY) {
+            invScalarVal = 0.0f;
+        } else {
+            invScalarVal = 1.0f / scalarValue;
+            invScalarVal = invScalarVal * (2 - scalarValue * invScalarVal);
+        }
 
         __VEC_SCOPE__
         {
