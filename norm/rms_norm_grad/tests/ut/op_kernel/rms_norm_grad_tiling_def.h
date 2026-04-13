@@ -37,6 +37,11 @@ struct RmsNormGradTilingData {
     uint32_t ub_calc_tail_tail;
     uint32_t ub_calc_tail_loop;
     uint32_t fixed_output;
+    // Workspace optimization fields for chunk processing
+    uint32_t chunk_size;      // 单次处理的列维度大小
+    uint32_t chunk_num;       // chunk 总数
+    uint32_t chunk_tail;      // 最后一个 chunk 的大小
+    uint32_t need_chunk;      // 是否需要分块处理标志
 };
 
 #pragma pack()
@@ -67,7 +72,11 @@ struct RmsNormGradTilingData {
     (tilingData).ub_calc_tail_num = tilingDataPointer->ub_calc_tail_num;       \
     (tilingData).ub_calc_tail_tail = tilingDataPointer->ub_calc_tail_tail;     \
     (tilingData).ub_calc_tail_loop = tilingDataPointer->ub_calc_tail_loop;     \
-    (tilingData).fixed_output = tilingDataPointer->fixed_output;
+    (tilingData).fixed_output = tilingDataPointer->fixed_output;               \
+    (tilingData).chunk_size = tilingDataPointer->chunk_size;                   \
+    (tilingData).chunk_num = tilingDataPointer->chunk_num;                     \
+    (tilingData).chunk_tail = tilingDataPointer->chunk_tail;                   \
+    (tilingData).need_chunk = tilingDataPointer->need_chunk;
 
 #define DTYPE_DY half
 #define DTYPE_GAMMA half

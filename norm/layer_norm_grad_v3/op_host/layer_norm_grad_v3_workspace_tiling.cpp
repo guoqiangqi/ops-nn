@@ -86,6 +86,37 @@ ge::graphStatus LayerNormGradV3WorkspaceTiling::DoOpTiling()
     td_.set_ubFormer(ubFormer);
     td_.set_ubLoop(ubLoop);
     td_.set_ubTail(ubTail);
+    
+    // Calculate chunk parameters for workspace optimization
+    // Workspace limit: 64MB
+    const int64_t WORKSPACE_LIMIT = 64 * 1024 * 1024;
+    const int64_t WORKSPACE_NUM = 4;  // Number of workspace buffers per block
+    int64_t currentWorkspace = blockNum * colAlignV * LNG_B32_DTYPE_SIZE * WORKSPACE_NUM;
+    
+    if (currentWorkspace <= WORKSPACE_LIMIT) {
+        // No need for chunk processing
+        td_.set_need_chunk(0);
+        td_.set_chunk_size(colAlignV);
+        td_.set_chunk_num(1);
+        td_.set_chunk_tail(0);
+    } else {
+        // Need chunk processing to limit workspace within 64MB
+        td_.set_need_chunk(1);
+        // Calculate chunk_size to fit within workspace limit
+        // workspace_size = blockNum * chunk_size * 4 * WORKSPACE_NUM
+        int64_t chunk_size = WORKSPACE_LIMIT / (blockNum * LNG_B32_DTYPE_SIZE * WORKSPACE_NUM);
+        // Align chunk_size to LNG_B16_ALIGN_FACTOR
+        chunk_size = (chunk_size / LNG_B16_ALIGN_FACTOR) * LNG_B16_ALIGN_FACTOR;
+        if (chunk_size == 0) {
+            chunk_size = LNG_B16_ALIGN_FACTOR;  // Minimum chunk size
+        }
+        td_.set_chunk_size(chunk_size);
+        // Calculate chunk_num and chunk_tail
+        int64_t chunk_num = CeilDiv(colAlignV, chunk_size);
+        int64_t chunk_tail = colAlignV - (chunk_num - 1) * chunk_size;
+        td_.set_chunk_num(chunk_num);
+        td_.set_chunk_tail(chunk_tail);
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -93,8 +124,10 @@ ge::graphStatus LayerNormGradV3WorkspaceTiling::DoOpTiling()
 ge::graphStatus LayerNormGradV3WorkspaceTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    // workspace size is coreNum * colAlignV * 4 * 2
-    workspaces[0] = td_.get_blockNum() * td_.get_colAlignV() * LNG_B32_DTYPE_SIZE * 4 + LNG_WORKSPACE_RESERVED;
+    // workspace size calculation with chunk optimization
+    // Use chunk_size instead of colAlignV when chunk processing is needed
+    int64_t workspaceColSize = td_.get_need_chunk() ? td_.get_chunk_size() : td_.get_colAlignV();
+    workspaces[0] = td_.get_blockNum() * workspaceColSize * LNG_B32_DTYPE_SIZE * 4 + LNG_WORKSPACE_RESERVED;
 
     return ge::GRAPH_SUCCESS;
 }
