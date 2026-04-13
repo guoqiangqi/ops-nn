@@ -818,17 +818,13 @@ void Conv3DBackpropInputV2TilingArch35::CalTbeBlockTiling(TilingValueDavid& tili
     tilingParams.al1Pbuffer = static_cast<uint32_t>(tbeTiling_.db_al1);
     tilingParams.bl1Pbuffer = static_cast<uint32_t>(tbeTiling_.db_bl1);
     tbeTiling_.k_al1 = (tbeTiling_.k_al1 > static_cast<int32_t>(tilingParams.singleCoreCout1)) ?
-                           static_cast<int32_t>(tilingParams.singleCoreCout1) :
-                           tbeTiling_.k_al1;
+                           static_cast<int32_t>(tilingParams.singleCoreCout1) : tbeTiling_.k_al1;
     tbeTiling_.k_bl1 = (tbeTiling_.k_bl1 > static_cast<int32_t>(tilingParams.singleCoreCout1)) ?
-                           static_cast<int32_t>(tilingParams.singleCoreCout1) :
-                           tbeTiling_.k_bl1;
+                           static_cast<int32_t>(tilingParams.singleCoreCout1) : tbeTiling_.k_bl1;
     tilingParams.stepKa = Ops::Base::CeilDiv(
-        static_cast<uint64_t>(tbeTiling_.k_al1) * runInfo_.kernel_h * runInfo_.kernel_w,
-        static_cast<uint64_t>(baseK / blockSize_));
+        static_cast<uint64_t>(tbeTiling_.k_al1) * runInfo_.kernel_h * runInfo_.kernel_w, static_cast<uint64_t>(baseK / blockSize_));
     tilingParams.stepKb = Ops::Base::CeilDiv(
-        static_cast<uint64_t>(tbeTiling_.k_bl1) * runInfo_.kernel_h * runInfo_.kernel_w,
-        static_cast<uint64_t>(baseK / blockSize_));
+        static_cast<uint64_t>(tbeTiling_.k_bl1) * runInfo_.kernel_h * runInfo_.kernel_w, static_cast<uint64_t>(baseK / blockSize_));
     tilingParams.stepBatch = 1;
     tilingParams.stepGroup = 1;
     tilingParams.iterateOrder = static_cast<uint32_t>(IterateOrder::ORDER_N);
