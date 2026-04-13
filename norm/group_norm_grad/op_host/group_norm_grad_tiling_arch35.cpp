@@ -13,6 +13,7 @@
  */
 #include "group_norm_grad_tiling_arch35.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 static constexpr uint16_t INPUT_IDX_DY = 0;

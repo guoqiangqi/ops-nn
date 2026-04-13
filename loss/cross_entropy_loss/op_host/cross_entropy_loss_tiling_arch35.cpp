@@ -24,6 +24,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "../op_kernel/arch35/cross_entropy_loss_tiling_data.h"
 #include "../op_kernel/arch35/cross_entropy_loss_tiling_key.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 constexpr uint32_t DIM_0 = 0;
@@ -158,7 +159,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputDtype()
     OP_CHECK_IF(
         !validDtype,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_, "x",
+            context_->GetNodeName(), "x",
             ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
             "BF16, FLOAT, FLOAT16"),
         return ge::GRAPH_FAILED);
@@ -166,7 +167,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputDtype()
     OP_CHECK_IF(
         (targetDtype != ge::DT_INT64 && targetDtype != ge::DT_INT32),
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_, "target",
+            context_->GetNodeName(), "target",
             ge::TypeUtils::DataTypeToSerialString(targetDtype).c_str(),
             "INT64 or INT32"),
         return ge::GRAPH_FAILED);
@@ -179,7 +180,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputDtype()
         OP_CHECK_IF(
             (weightDtype != ge::DT_FLOAT),
             OP_LOGE_FOR_INVALID_DTYPE(
-                context_, "weight",
+            context_->GetNodeName(), "weight",
                 ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str(),
                 "FP32"),
             return ge::GRAPH_FAILED);
@@ -256,14 +257,14 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputShape()
     OP_CHECK_IF(
         inputShape.GetDimNum() != DIM_2,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_, "x",
+            context_->GetNodeName(), "x",
             std::to_string(inputShape.GetDimNum()).c_str(),
             "2D"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         inputShape.GetDim(DIM_0) != 0 && inputShape.GetDim(DIM_1) == 0,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_, "x",
+            context_->GetNodeName(), "x",
             (std::to_string(inputShape.GetDim(DIM_0)) + ", " + std::to_string(inputShape.GetDim(DIM_1))).c_str(),
             "When N is not empty, C is empty, not support."),
         return ge::GRAPH_FAILED);
@@ -273,14 +274,14 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputShape()
     OP_CHECK_IF(
         targetShape.GetDimNum() != DIM_1,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_, "target",
+            context_->GetNodeName(), "target",
             std::to_string(targetShape.GetDimNum()).c_str(),
             "1D"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (targetShape.GetDim(0) != inputShape.GetDim(DIM_0)),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context_, "x and target",
+            context_->GetNodeName(), "x and target",
             (std::to_string(inputShape.GetDim(DIM_0)) + " and " + std::to_string(targetShape.GetDim(0))).c_str(),
             "The dim 0 of input0 should be equal to the size of target."),
         return ge::GRAPH_FAILED);
@@ -291,7 +292,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputShape()
         OP_CHECK_IF(
             (weightShape.GetDim(0) != inputShape.GetDim(DIM_1)),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                context_, "x and weight",
+            context_->GetNodeName(), "x and weight",
                 (std::to_string(inputShape.GetDim(DIM_1)) + " and " + std::to_string(weightShape.GetDim(0))).c_str(),
                 "The dim 1 of input should be equal to the size of weight."),
             return ge::GRAPH_FAILED);
@@ -312,7 +313,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::GetAttrTilingData()
         reduction = REDUCTION_NONE;
     } else {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context_, "reduction", reductionStr,
+            context_->GetNodeName(), "reduction", reductionStr,
             "Reduction should be in ['none', 'mean', 'sum']");
         return ge::GRAPH_FAILED;
     }
@@ -326,7 +327,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::GetAttrTilingData()
     labelSmoothing = labelSmoothingAttr == nullptr ? 0.0 : *labelSmoothingAttr;
     if (labelSmoothing < 0.0 || labelSmoothing > 1.0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context_, "label_smoothing", std::to_string(labelSmoothing).c_str(),
+            context_->GetNodeName(), "label_smoothing", std::to_string(labelSmoothing).c_str(),
             "labelSmoothing should be in [0.0, 1.0]");
         return ge::GRAPH_FAILED;
     }

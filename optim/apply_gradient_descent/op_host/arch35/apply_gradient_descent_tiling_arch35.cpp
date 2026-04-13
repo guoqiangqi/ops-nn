@@ -26,6 +26,7 @@
 #include "../../op_kernel/arch35/apply_gradient_descent_tiling_key.h"
 
 #include <iostream>
+#include "op_host/tiling_templates_registry.h"
 namespace optiling {
 using namespace ApplyGradientDescentOp;
 const size_t ASCEND_WORKSPACE = 16777216; // 16 * 1024 * 1024
