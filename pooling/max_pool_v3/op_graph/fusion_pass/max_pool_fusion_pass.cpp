@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "common/inc/error_util.h"
+#include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
@@ -99,59 +100,6 @@ es::EsTensorHolder CreatePatternPool(es::EsGraphBuilder &graph_builder, const ch
         es::EsTensorHolder(), kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed.");
 
     auto *y_holder = graph_builder.GetCGraphBuilder()->GetTensorHolderFromNode(pool, 0);
-    return es::EsTensorHolder(y_holder);
-}
-
-es::EsTensorHolder CreateReplacementPoolV3(es::EsGraphBuilder &graph_builder, const es::EsTensorHolder &x,
-    const TensorDesc &y_desc, const std::vector<int64_t> &ksize, const std::vector<int64_t> &strides,
-    const AscendString &padding_mode, const std::vector<int64_t> &pads, const AscendString &data_format)
-{
-    auto *graph = graph_builder.GetCGraphBuilder()->GetGraph();
-    auto pool_v3 = es::CompliantNodeBuilder(graph)
-                       .OpType(kTargetOpType.c_str())
-                       .Name("max_pool_v3")
-                       .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                       .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                       .IrDefAttrs({{"ksize", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                           {"strides", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                           {"padding_mode", es::CompliantNodeBuilder::kEsAttrOptional, "VT_STRING", AttrValue()},
-                           {"pads", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                           {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "VT_STRING", AttrValue()},
-                           {"global_pooling", es::CompliantNodeBuilder::kEsAttrOptional, "VT_BOOL", AttrValue()},
-                           {"ceil_mode", es::CompliantNodeBuilder::kEsAttrOptional, "VT_BOOL", AttrValue()}})
-                       .InstanceOutputDataType("y", y_desc.GetDataType())
-                       .InstanceOutputShape("y", y_desc.GetShape().GetDims())
-                       .InstanceOutputFormat("y", y_desc.GetFormat())
-                       .Build();
-
-    OP_LOGE_IF(
-        es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), pool_v3, 0) != GRAPH_SUCCESS,
-        es::EsTensorHolder(), kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed.");
-
-    std::vector<int64_t> ksize_attr = ksize;
-    std::vector<int64_t> strides_attr = strides;
-    std::vector<int64_t> pads_attr = pads;
-    AscendString padding_mode_attr = padding_mode;
-    AscendString data_format_attr = data_format;
-    bool global_pooling = false;
-    bool ceil_mode = false;
-
-    OP_LOGE_IF(pool_v3.SetAttr("ksize", ksize_attr) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr ksize failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("strides", strides_attr) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr strides failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("padding_mode", padding_mode_attr) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr padding_mode failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("pads", pads_attr) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr pads failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("data_format", data_format_attr) != SUCCESS,
-        es::EsTensorHolder(), kPassName.c_str(), "Set attr data_format failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("global_pooling", global_pooling) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr global_pooling failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("ceil_mode", ceil_mode) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr ceil_mode failed.");
-
-    auto *y_holder = graph_builder.GetCGraphBuilder()->GetTensorHolderFromNode(pool_v3, 0);
     return es::EsTensorHolder(y_holder);
 }
 } // namespace
@@ -238,27 +186,21 @@ GraphUniqPtr MaxPoolFusionPass::Replacement(const std::unique_ptr<MatchResult>& 
     AscendString padding_mode;
     OP_LOGE_IF(source_node.GetAttr("padding", padding_mode) != SUCCESS, nullptr, kPassName.c_str(),
         "Get padding failed.");
-    const std::string padding = padding_mode.GetString();
 
     std::vector<int64_t> pads = {0, 0, 0, 0};
-    AscendString data_format;
+    const char *data_format = "NCHW";
     if (input_desc.GetFormat() == FORMAT_NHWC) {
         data_format = "NHWC";
-    } else {
-        data_format = "NCHW";
     }
-
-    TensorDesc y_desc;
-    source_node.GetOutputDesc(0, y_desc);
 
     auto graph_builder = es::EsGraphBuilder("replacement");
     auto r_x = graph_builder.CreateInput(0, "x", input_desc.GetDataType(), input_desc.GetFormat(),
         input_desc.GetShape().GetDims());
-    auto r_y = CreateReplacementPoolV3(graph_builder, r_x, y_desc, ksize, strides,
-        AscendString(padding.c_str()), pads, data_format);
+    auto r_y = es::MaxPoolV3(r_x, ksize, strides, padding_mode.GetString(), pads, data_format, false, false);
     auto replace_graph = graph_builder.BuildAndReset({r_y});
     return replace_graph;
 }
+
 REG_FUSION_PASS(MaxPoolFusionPass).Stage(CustomPassStage::kCompatibleInheritedStage);
 
 } // namespace ops
