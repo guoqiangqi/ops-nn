@@ -33,7 +33,7 @@ using MaxPoolGradWithArgmaxNHWCNameSpace::GenInitial3DIndices;
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
 constexpr int64_t DOUBLE = 2;
-constexpr int64_t BIG_KERNEL_THRESHOLD = 512;
+constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
 
 constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
     AscendC::MicroAPI::RegLayout::ZERO,
@@ -921,7 +921,7 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::Process()
         wInputActual_ = BkBase::wInputActual_;
         cOutputActualAlign_ = BkBase::cOutputActualAlign_;
 
-        int64_t kernelSize = BkBase::kernelH_ * BkBase::kernelW_ * BkBase::cOutputActual_;
+        int64_t kernelSize = BkBase::kernelH_ * BkBase::kernelW_;
         if (kernelSize > BIG_KERNEL_THRESHOLD) {
             BigKernelForward();
         } else {

@@ -342,15 +342,16 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint16_t computeSizeT2 = V_REG_SIZE / sizeof(T2);
     uint32_t wConcurrentCount = wArgmaxActual_ / curWProBatchSize_;
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
-    if (wConcurrentCount * cOutputActual_ > computeSizeT2) {
-        singleLineProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if (wConcurrentCount * hConcurrentCount * cOutputActual_ > computeSizeT2) {
-        multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else {
-        LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
-        __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
-        multipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
-    }
+    
+    // if (wConcurrentCount * cOutputActual_ > computeSizeT2) {
+    //     singleLineProcessVF(yAddr, gradAddr, argmaxAddr);
+    // } else if (wConcurrentCount * hConcurrentCount * cOutputActual_ > computeSizeT2) {
+    //     multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
+    // } else {
+    //     LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
+    //     __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
+    //     multipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
+    // }
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
