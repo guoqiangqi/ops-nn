@@ -14,6 +14,7 @@
  */
 
 #include "batch_norm_v3_tiling.h"
+#include "op_host/tiling_templates_registry.h"
 
 static constexpr int64_t NCHW_DIM_NUM = 4;
 static constexpr int64_t NCDHW_DIM_NUM = 5;
@@ -68,32 +69,32 @@ bool BatchNormV3TilingBase::CheckInputDtype()
 
     auto varDtype = context_->GetInputDesc(VAR_INPUT_IDX)->GetDataType();
     OP_CHECK_IF(
-        !IsDtypeSupported(xDtype), OP_LOGE_FOR_INVALID_DTYPE("BatchNormV3TilingBase", "x",
+        !IsDtypeSupported(xDtype), OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
             ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(), "DT_FLOAT, DT_FLOAT16, DT_BF16"),
         return false);
     OP_CHECK_IF(
         (!IsDtypeSupported(weightDtype)),
-        OP_LOGE_FOR_INVALID_DTYPE("BatchNormV3TilingBase", "weight",
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "weight",
             ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str(), "DT_FLOAT, DT_FLOAT16, DT_BF16"), return false);
     OP_CHECK_IF(
         (xDtype != weightDtype) && (weightDtype != ge::DT_FLOAT),
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON("BatchNormV3TilingBase", "weight",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "weight",
             ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str(),
             "when weight dtype not same as x dtype, weight dtype must be DT_FLOAT"),
         return false);
     if (weightDtype != biasDtype) {
         std::string dtypesStr = ge::TypeUtils::DataTypeToSerialString(weightDtype) + " and " +
                                 ge::TypeUtils::DataTypeToSerialString(biasDtype);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON("BatchNormV3TilingBase", "weight and bias",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "weight and bias",
             dtypesStr.c_str(), "bias dtype must be same as weight dtype");
         return false;
     }
     OP_CHECK_IF(
-        (meanDtype != ge::DT_FLOAT), OP_LOGE_FOR_INVALID_DTYPE("BatchNormV3TilingBase", "running_mean",
+        (meanDtype != ge::DT_FLOAT), OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "running_mean",
             ge::TypeUtils::DataTypeToSerialString(meanDtype).c_str(), "DT_FLOAT"),
         return false);
     OP_CHECK_IF(
-        (varDtype != ge::DT_FLOAT), OP_LOGE_FOR_INVALID_DTYPE("BatchNormV3TilingBase", "running_var",
+        (varDtype != ge::DT_FLOAT), OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "running_var",
             ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(), "DT_FLOAT"),
         return false);
     commonParams.xDtype = xDtype;
@@ -122,7 +123,7 @@ bool BatchNormV3TilingBase::CheckInputShape()
     if (format == FORMAT_NCHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NCHW_DIM_NUM,
-            OP_LOGE_FOR_INVALID_SHAPEDIM("BatchNormV3TilingBase", "x",
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
                 std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NCHW format"), return false);
         commonParams.patternR1 = xStorageShape.GetDim(DIM_0);
         commonParams.patternA = xStorageShape.GetDim(DIM_1);
@@ -130,57 +131,57 @@ bool BatchNormV3TilingBase::CheckInputShape()
     } else if (format == FORMAT_NCDHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NCDHW_DIM_NUM,
-            OP_LOGE_FOR_INVALID_SHAPEDIM("BatchNormV3TilingBase", "x",
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
                 std::to_string(xStorageShape.GetDimNum()).c_str(), "5D with NCDHW format"), return false);
         commonParams.patternR1 = xStorageShape.GetDim(DIM_0);
         commonParams.patternA = xStorageShape.GetDim(DIM_1);
         commonParams.patternR0 =
             xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3) * xStorageShape.GetDim(DIM_4);
     } else {
-        OP_LOGE_FOR_INVALID_FORMAT("BatchNormV3TilingBase", "x",
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x",
             ge::TypeUtils::FormatToSerialString(format).c_str(), "NCHW and NCDHW");
         return false;
     }
     OP_CHECK_IF(
         commonParams.patternR1 <= 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(commonParams.nodeName, "x",
-            std::to_string(commonParams.patternR1).c_str(), "x shape dim 0 should be more than zero."),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
+            Ops::Base::ToString(xStorageShape).c_str(), "x shape dim 0 should be more than zero."),
         return false);
     OP_CHECK_IF(
         commonParams.patternA <= 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(commonParams.nodeName, "x",
-            std::to_string(commonParams.patternA).c_str(), "x shape dim 1 should be more than zero."),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
+            Ops::Base::ToString(xStorageShape).c_str(), "x shape dim 1 should be more than zero."),
         return false);
     OP_CHECK_IF(
         commonParams.patternR0 <= 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(commonParams.nodeName, "x",
-            std::to_string(commonParams.patternR0).c_str(), "x shape dim_2 * dim_3 should be more than zero."),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
+            Ops::Base::ToString(xStorageShape).c_str(), "x shape dim_2 * dim_3 should be more than zero."),
         return false);
     if (bnWeightStorageShape.GetShapeSize() != commonParams.patternA) {
         std::string reasonMsg = "weight ShapeSize: " + std::to_string(bnWeightStorageShape.GetShapeSize()) +
                                 " should equal x shape C dim: " + std::to_string(commonParams.patternA);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(commonParams.nodeName, "weight",
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "weight",
             std::to_string(bnWeightStorageShape.GetShapeSize()).c_str(), reasonMsg.c_str());
         return false;
     }
     if (bnBiasStorageShape.GetShapeSize() != commonParams.patternA) {
         std::string reasonMsg = "bias ShapeSize: " + std::to_string(bnBiasStorageShape.GetShapeSize()) +
                                 " should equal x shape C dim: " + std::to_string(commonParams.patternA);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(commonParams.nodeName, "bias",
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "bias",
             std::to_string(bnBiasStorageShape.GetShapeSize()).c_str(), reasonMsg.c_str());
         return false;
     }
     if (bnMeanStorageShape.GetShapeSize() != commonParams.patternA) {
         std::string reasonMsg = "running_mean ShapeSize: " + std::to_string(bnMeanStorageShape.GetShapeSize()) +
                                 " should equal x shape C dim: " + std::to_string(commonParams.patternA);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(commonParams.nodeName, "running_mean",
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "running_mean",
             std::to_string(bnMeanStorageShape.GetShapeSize()).c_str(), reasonMsg.c_str());
         return false;
     }
     if (bnVarStorageShape.GetShapeSize() != commonParams.patternA) {
         std::string reasonMsg = "running_var ShapeSize: " + std::to_string(bnVarStorageShape.GetShapeSize()) +
                                 " should equal x shape C dim: " + std::to_string(commonParams.patternA);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(commonParams.nodeName, "running_var",
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "running_var",
             std::to_string(bnVarStorageShape.GetShapeSize()).c_str(), reasonMsg.c_str());
         return false;
     }
@@ -191,7 +192,7 @@ bool BatchNormV3TilingBase::CheckInputParam()
 {
     OP_CHECK_IF(
         isTrainingValue == false,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(commonParams.nodeName, "is_training",
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "is_training",
             "false", "Attr is_training false is not supported."),
         return false);
     // check输入dtype

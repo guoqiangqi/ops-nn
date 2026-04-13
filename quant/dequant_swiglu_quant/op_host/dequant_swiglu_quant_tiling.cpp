@@ -17,6 +17,7 @@
 #include "op_host/tiling_util.h"
 #include "swi_glu_tiling.h"
 #include <graph/utils/type_utils.h>
+#include "op_host/tiling_templates_registry.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 // using namespace AscendC;

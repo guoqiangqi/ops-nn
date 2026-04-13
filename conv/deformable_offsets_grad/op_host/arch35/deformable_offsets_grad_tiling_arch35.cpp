@@ -18,6 +18,7 @@
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
 #include "register/op_impl_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace std;
 
@@ -118,6 +119,8 @@ private:
     int64_t dataTypeKey_ = SCH_KEY;
     bool isModulated_ = false;
 
+    gert::Shape inputGradShape_;
+    gert::Shape outputGradOffsetsShape_;
     gert::TilingContext* context_ = nullptr;
     DeformableOffsetsGradTilingData tilingData_;
 };
@@ -186,8 +189,8 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetinputInfoAndCheck()
     auto inputGrad = context_->GetInputShape(INPUT_GRAD_INDEX);
     OP_CHECK_IF(
         inputGrad == nullptr, OP_LOGE(context_->GetNodeName(), "Get input grad failed"), return ge::GRAPH_FAILED);
-    const gert::Shape& inputGradShape = inputGrad->GetStorageShape();
-    int64_t inputGradShapeDims = inputGradShape.GetDimNum();
+    inputGradShape_ = inputGrad->GetStorageShape();
+    int64_t inputGradShapeDims = inputGradShape_.GetDimNum();
     // get input x shape info
     auto inputX = context_->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_IF(inputX == nullptr, OP_LOGE(context_->GetNodeName(), "Get input x failed"), return ge::GRAPH_FAILED);
@@ -218,7 +221,7 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetinputInfoAndCheck()
              std::to_string(inputOffsetShapeDims) + "D").c_str(),
             "shape dim of grad, x and offsets must be 4D"),
         return ge::GRAPH_FAILED);
-    gradSize_ = inputGradShape.GetShapeSize();
+    gradSize_ = inputGradShape_.GetShapeSize();
     xSize_ = inputXShape.GetShapeSize();
     offsetSize_ = inputOffsetShape.GetShapeSize();
     OP_CHECK_IF(
@@ -228,9 +231,9 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetinputInfoAndCheck()
             "grad, x and offsets not support empty tensor"),
         return ge::GRAPH_FAILED);
     // input x info
-    gradBatchNum_ = inputGradShape.GetDim(LIST_INDEX_0);
-    gradHeight_ = inputGradShape.GetDim(LIST_INDEX_1);
-    gradWidth_ = inputGradShape.GetDim(LIST_INDEX_2);
+    gradBatchNum_ = inputGradShape_.GetDim(LIST_INDEX_0);
+    gradHeight_ = inputGradShape_.GetDim(LIST_INDEX_1);
+    gradWidth_ = inputGradShape_.GetDim(LIST_INDEX_2);
     // input x info
     imgBatchNum_ = inputXShape.GetDim(LIST_INDEX_0);
     imgChannel_ = inputXShape.GetDim(LIST_INDEX_3);
@@ -257,7 +260,7 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetOutputInfoAndCheck(
     auto outGradOffsetsType = outputGradOffsetDescPtr->GetDataType();
     auto outputGradOffsetsShapeInfoPtr = context_->GetOutputShape(OUTPUT_GRAD_OFFSETS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputGradOffsetsShapeInfoPtr);
-    auto outputGradOffsetsShapeInfo = outputGradOffsetsShapeInfoPtr->GetStorageShape();
+    outputGradOffsetsShape_ = outputGradOffsetsShapeInfoPtr->GetStorageShape();
     OP_CHECK_IF(
         (outGradOffsetsType != ge::DT_FLOAT) &&
             (outGradOffsetsType != ge::DT_FLOAT16) && (outGradOffsetsType != ge::DT_BF16),
@@ -270,9 +273,9 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetOutputInfoAndCheck(
              ge::TypeUtils::DataTypeToSerialString(outputGradXDataType)).c_str(),
             "dtype of grad_offsets and grad_x must be same"),
         return ge::GRAPH_FAILED);
-    deformableOffsetsGradOffset.gradOffsetsBatchNum = outputGradOffsetsShapeInfo.GetDim(LIST_INDEX_0);
-    deformableOffsetsGradOffset.gradOffsetsImgOutHeight = outputGradOffsetsShapeInfo.GetDim(LIST_INDEX_1);
-    deformableOffsetsGradOffset.gradOffsetsImgOutWidth = outputGradOffsetsShapeInfo.GetDim(LIST_INDEX_2);
+    deformableOffsetsGradOffset.gradOffsetsBatchNum = outputGradOffsetsShape_.GetDim(LIST_INDEX_0);
+    deformableOffsetsGradOffset.gradOffsetsImgOutHeight = outputGradOffsetsShape_.GetDim(LIST_INDEX_1);
+    deformableOffsetsGradOffset.gradOffsetsImgOutWidth = outputGradOffsetsShape_.GetDim(LIST_INDEX_2);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -370,15 +373,15 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::UpdateStrideAndDilationB
     OP_CHECK_IF(
         gradHeight_ != offsetHeightSame,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "grad",
-            Ops::Base::ToString(inputGradShape).c_str(),
-            "grad height must equal to offset height * kernel height"),
+            Ops::Base::ToString(inputGradShape_).c_str(),
+            "Input grad height not equal to offsetHeight muti ksizesH"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         gradWidth_ != offsetWidthSame,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "grad",
-            Ops::Base::ToString(inputGradShape).c_str(),
-            "grad width must equal to offset width * kernel width"),
+            Ops::Base::ToString(inputGradShape_).c_str(),
+            "Input grad width not equal to offsetWidth muti ksizesW"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -407,13 +410,13 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetParameterAndCheck(
     OP_CHECK_IF(
         deformableOffsetsGradOffset.gradOffsetsImgOutHeight != offsetHeight_,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "grad_offsets",
-            Ops::Base::ToString(outputGradOffsetsShapeInfo).c_str(),
+            Ops::Base::ToString(outputGradOffsetsShape_).c_str(),
             "grad_offsets height must equal to offset height"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         deformableOffsetsGradOffset.gradOffsetsImgOutWidth != offsetWidth_,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "grad_offsets",
-            Ops::Base::ToString(outputGradOffsetsShapeInfo).c_str(),
+            Ops::Base::ToString(outputGradOffsetsShape_).c_str(),
             "grad_offsets width must equal to offset width"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
@@ -427,7 +430,7 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetParameterAndCheck(
     OP_CHECK_IF(
         imgBatchNum_ != deformableOffsetsGradOffset.gradOffsetsBatchNum,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "grad_offsets",
-            Ops::Base::ToString(outputGradOffsetsShapeInfo).c_str(),
+            Ops::Base::ToString(outputGradOffsetsShape_).c_str(),
             "grad_offsets batch num must equal to input x batch num"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
