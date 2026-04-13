@@ -38,11 +38,12 @@ protected:
     uint64_t GetTilingKey() const override;
     void DumpTilingInfo() override;
 
-private:
+protected:
     void DoUBTiling();
+private:
     int64_t CalcSimtUsedCoreNum();
 
-private:
+protected:
     int64_t simdUsedCoreNum_ = 0;
     int64_t simtUsedCoreNum_ = 0;
 };
