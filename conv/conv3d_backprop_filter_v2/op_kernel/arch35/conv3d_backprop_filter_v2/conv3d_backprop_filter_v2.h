@@ -36,7 +36,7 @@ __aicore__ inline constexpr ConvolutionBackprop::CubeFormat GetFormat(int format
 }
 
 template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-    bool isSplitKernelHW, uint32_t l0cCondition>
+    bool isSplitKernelHW, uint32_t l0cCondition = TPL_STREAM_DFL>
 class Conv3dDw {
 public:
     __aicore__ inline Conv3dDw()
@@ -67,7 +67,6 @@ protected:
     GlobalTensor<yType> yGm_;
     GlobalTensor<float> workspaceGm_;
     const conv_bp_v2_kernel::TConv3DDwTiling* tiling_;
- 	const conv_bp_v2_kernel::TConv3DDwBasicBlockTiling* blockTiling_;
     uint64_t offsetA_ = 0;
     uint64_t offsetB_ = 0;
     uint64_t offsetC_ = 0;
@@ -81,22 +80,21 @@ protected:
     uint64_t singleShapeNInCurrentHo_ = 0;
     uint64_t singleShapeMInCurrentHo_ = 0;
     uint32_t singleShapeCin_ = 0;
+    uint64_t singleShapeM_ = 0;
+    uint64_t singleShapeN_ = 0;
     uint32_t cinCoreIndx_ = 0;
     uint32_t tailCinG_ = 0;
     uint32_t tailCoutG_ = 0;
     bool groupFlag_ = 0;
     bool seperateDk_ = true;
     uint64_t offsetCubeWorkSpaceC_ = 0;
-    static constexpr uint64_t SYNC_MODE0 = 0;
-    static constexpr uint64_t SYNC_MODE2 = 2;
-    static constexpr uint16_t SYNC_AIC_ONLY_ALL_DET_FLAG = 4;
-    static constexpr uint16_t SYNC_AIC_AIV_DET_FLAG = 8;
-    static constexpr uint64_t CUBE_WORKSPACE = AscendC::TOTAL_L0C_SIZE >> 2;
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
     {
         tiling_ = &(tilingData->dwTiling);
-        blockTiling_ = &(tilingData->basicBlockTiling);
+        singleShapeM_ = tilingData->basicBlockTiling.singleCoreM;
+        singleShapeN_ = tilingData->basicBlockTiling.singleCoreN;
+
         k_ = static_cast<uint64_t>(tiling_->ho) * tiling_->wo;
         groupFlag_ = tiling_->group > 1;
 
@@ -247,11 +245,6 @@ protected:
         }
     }
 
-    __aicore__ inline void CalcOffset(uint64_t batchIdx, uint64_t doutIdx, uint32_t groupIdx, uint32_t dkIdx)
-    {
-        CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx, (kCoreIndx_ * blockTiling_->singleCoreK) / tiling_->wo);
-    }
-
     __aicore__ inline void CalcOffset(uint64_t batchIdx, uint64_t doutIdx, uint32_t groupIdx, uint32_t dkIdx, uint64_t hoCal)
     {
         CalcBlockOffsetA(batchIdx, doutIdx, groupIdx, hoCal);
@@ -274,8 +267,8 @@ protected:
 
     __aicore__ inline void ReCalDkCinSingleCoreShape(uint64_t doutIdx, uint32_t groupIdx, uint32_t dkIdx)
     {
-        singleShapeNInCurrentHo_ = blockTiling_->singleCoreN;
-        singleShapeMInCurrentHo_ = blockTiling_->singleCoreM;
+        singleShapeNInCurrentHo_ = singleShapeN_;
+        singleShapeMInCurrentHo_ = singleShapeM_;
         uint64_t dinIdx = doutIdx * tiling_->strideD;
 
         if (seperateDk_) {
@@ -370,7 +363,7 @@ protected:
         SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
 
-        int32_t clearSize = dw_.ctx.tiling_->baseM * dw_.ctx.tiling_->baseN;
+        int32_t clearSize = tiling_->baseM * tiling_->baseN;
         LocalTensor<float> tempBuf = dw_.ctx.vecBuf_.template Get<float>();
         Duplicate(tempBuf, 0.0f, clearSize);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -385,39 +378,6 @@ protected:
         event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
         WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
-    }
-
-    __aicore__ inline void CubeNotifyVector()
-    {
-#ifndef __CCE_KT_TEST__
-        CrossCoreSetFlag<SYNC_MODE0, PIPE_FIX>(SYNC_AIC_ONLY_ALL_DET_FLAG);
-        CrossCoreWaitFlag(SYNC_AIC_ONLY_ALL_DET_FLAG);
-        CrossCoreSetFlag<SYNC_MODE2, PIPE_FIX>(SYNC_AIC_AIV_DET_FLAG);
-#endif
-    }
-
-    __aicore__ inline void VecWaitCube()
-    {
-#ifndef __CCE_KT_TEST__
-        CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(SYNC_AIC_AIV_DET_FLAG);
-#endif
-    }
-
-    __aicore__ inline void CubeWaitVector()
-    {
-#ifndef __CCE_KT_TEST__
-        CrossCoreWaitFlag<SYNC_MODE2, PIPE_M>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG);
-#endif
-    }
-
-    static __aicore__ inline void VecNotifyCube()
-    {
-#ifndef __CCE_KT_TEST__
-        static constexpr uint16_t SYNC_AIV_ONLY_ALL_DET_FLAG = 2;
-        CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL_DET_FLAG);
-        CrossCoreWaitFlag(SYNC_AIV_ONLY_ALL_DET_FLAG);
-        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG);
-#endif
     }
 };
 }
