@@ -1083,9 +1083,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
     conv_bp_v2_kernel::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
     std::stringstream ss;
     // 删除shape stride dilation 相关打印 pads下移
-    ss << "batchDim: " << params.batchDim << " groupDim: " << params.groupDim
-       << " mDim: " << params.mDim << " kDim: " << params.kDim << " nDim: " << params.nDim
-       << " dDim: " << params.dDim << " coreNum: " << params.coreNum
+    ss << " coreNum: " << params.coreNum
        << " al0Pbuffer: " << static_cast<uint32_t>(tiling.al0Pbuffer)
        << " bl0Pbuffer: " << static_cast<uint32_t>(tiling.bl0Pbuffer)
        << " cl0Pbuffer: " << static_cast<uint32_t>(tiling.cl0Pbuffer)
@@ -1098,7 +1096,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " hf32Flag: " << static_cast<uint32_t>(tiling.hf32Flag)
        << " initOutputFlag: " << static_cast<uint32_t>(tiling.initOutputFlag)
        << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad)
-       << " cin: " << tiling.cin << " cout: " << tiling.cout << " cinG: " << tiling.cinG
+       << " cinG: " << tiling.cinG
        << " coutG: " << tiling.coutG << " cout1: " << tiling.cout1 << " cin1: " << tiling.cin1
        << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G  
        << " group: " << tiling.group << " oriGroup: " << tiling.oriGroup

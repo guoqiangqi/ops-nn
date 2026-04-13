@@ -258,6 +258,7 @@ protected:
     bool isDeterSupportDType_ = false;
     bool deterNotSupportFormat_ = false;
     bool enableSplitW = false;
+    bool isGetTilingFromRepo = false;
 };
 }
 }

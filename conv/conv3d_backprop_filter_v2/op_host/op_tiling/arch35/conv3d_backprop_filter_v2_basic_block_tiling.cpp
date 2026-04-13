@@ -849,12 +849,11 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalBL1BoundSplitWo(
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
     auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
     OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "compileInfo is null"), return false);
-    const std::string& socVersion = compileInfo->soc_version;
-    OP_LOGD(context_, "socVersion = %s, core_num = %u", socVersion.c_str(), platformInfo_.core_num);
+    OP_LOGD(context_, "socVersion = %s, core_num = %u", platformInfo_.socVersion.c_str(), platformInfo_.core_num);
     uint32_t ret = Ops::NN::QueryBank(
-        filterArgs.get(), filterArgsSize, "Conv3DBackpropFilterV2", socVersion, platformInfo_.core_num, tuningTiling);
+        filterArgs.get(), filterArgsSize, "Conv3DBackpropFilterV2", platformInfo_.socVersion, platformInfo_.core_num, tuningTiling);
     if (ret != 0) {
-        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropFilterV2 AscendC: get tiling from knowledge_tiling failed, ret = %d.", ret);
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropFilterV2 AscendC: get tiling from knowledge_tiling failed, ret = %u.", ret);
         return false;
     }
     if (tuningTiling == nullptr) {
@@ -870,7 +869,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFilterArgs(std::shared_ptr<void>
     try {
         conv3DBackpropFilter = std::make_shared<tuningtiling::Conv3DBackpropFilterArgs>();
     } catch (const std::bad_alloc& e) {
-        OP_LOGD(context_, "Failed to allocate memory for Conv3DBackpropFilterArgs, error: %s", e.what());
+        OP_LOGE(context_, "Failed to allocate memory for Conv3DBackpropFilterArgs, error: %s", e.what());
         return false;
     }
 
@@ -996,7 +995,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::TranslateTunerTiling(tuningtiling::Tuning
     dwt.singleCoreCout = tunerTiling->singleCoreCout;
     dwt.singleCoreHo = tunerTiling->singleCoreHo;
     dwt.splitWo = tunerTiling->splitWo;
-    dwt.isSplitKernelHW = tunerTiling->isSplitKernelHW;
     dwt.singleCoreBatch = tunerTiling->singleCoreBatch;
     dwt.singleCoreCin = tunerTiling->singleCoreCin;
     // basic block tiling
@@ -1006,6 +1004,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::TranslateTunerTiling(tuningtiling::Tuning
     tilingData_.basicBlockTiling.singleCoreM = tunerTiling->singleCoreM;
     tilingData_.basicBlockTiling.singleCoreN = tunerTiling->singleCoreN;
     tilingData_.basicBlockTiling.singleCoreK = tunerTiling->singleCoreK;
+    blockTiling_.coreBindDirection = tunerTiling->coreBindDirection;
 }
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoOpTiling()
@@ -1016,9 +1015,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoOpTiling()
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
 {
-    if (Conv3DDWV2BasicBlockTilingArch35::GetTilingFromRepo()) {
-        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropFilterV2 AscendC: get tiling from knowledge_tiling success.");
-        PrintBasickBlockTilingData();
+    if (isGetTilingFromRepo) {
         return ge::GRAPH_SUCCESS;
     }
     conv_bp_v2_kernel::TConv3DDwTiling& dwt = tilingData_.dwTiling;
@@ -1337,9 +1334,9 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
 void Conv3DDWV2BasicBlockTilingArch35::PrintFormatData()
 {
     std::stringstream ss;
-    ss << " format_.fmapFormat: " << static_cast<int>(format_.fmapFormat) 
-    << " format_.dedyFormat: " << static_cast<int>(format_.dedyFormat) 
-    << " format_.filterFormat: " << static_cast<int>(format_.filterFormat);
+    ss << " fmapFormat: " << static_cast<int>(format_.fmapFormat) 
+    << " dedyFormat: " << static_cast<int>(format_.dedyFormat) 
+    << " filterFormat: " << static_cast<int>(format_.filterFormat);
     OP_LOGD(opName_, "format data: %s", ss.str().c_str());
 }
 

@@ -83,7 +83,6 @@ TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreCout);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreHo);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, splitWo);
-TUNING_TILING_DATA_FIELD_DEF(uint32_t, isSplitKernelHW);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreBatch);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreCin);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreBatchDout);
@@ -92,6 +91,7 @@ TUNING_TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreM);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreN);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreK);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, coreBindDirection);
 END_TUNING_TILING_DEF
 
 DECLARE_SCHEMA(Conv3DBackpropFilterTunerTiling,
@@ -122,7 +122,6 @@ DECLARE_SCHEMA(Conv3DBackpropFilterTunerTiling,
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreCout),
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreHo),
   FIELD(Conv3DBackpropFilterTunerTiling, splitWo),
-  FIELD(Conv3DBackpropFilterTunerTiling, isSplitKernelHW),
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreBatch),
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreCin),
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreBatchDout),
@@ -130,6 +129,7 @@ DECLARE_SCHEMA(Conv3DBackpropFilterTunerTiling,
   FIELD(Conv3DBackpropFilterTunerTiling, usedCoreNum),
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreM),
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreN),
-  FIELD(Conv3DBackpropFilterTunerTiling, singleCoreK));
+  FIELD(Conv3DBackpropFilterTunerTiling, singleCoreK),
+  FIELD(Conv3DBackpropFilterTunerTiling, coreBindDirection));
 }  // namespace tuningtiling
 #endif
