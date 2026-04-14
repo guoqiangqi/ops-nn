@@ -23,9 +23,9 @@ namespace optiling {
 
 class AdaptiveSlidingWindowCubeBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
-    explicit AdaptiveSlidingWindowCubeBasicAPITiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowCubeBasicAPITiling(gert::TilingContext *context,
-                                            DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
+    explicit AdaptiveSlidingWindowCubeBasicAPITiling(gert::TilingContext* context);
+    AdaptiveSlidingWindowCubeBasicAPITiling(
+        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
     ~AdaptiveSlidingWindowCubeBasicAPITiling() override = default;
 
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -40,19 +40,17 @@ protected:
     bool IsCapable() override;
     uint64_t GetBatchCoreCnt() const override;
     bool CheckDtype() const override;
-    bool CheckShape(const std::vector<gert::Shape *>& mandtoryShape, const gert::StorageShape* biasShape,
-                    const gert::StorageShape* pertokenShape,
-                    const std::vector<int64_t> &dimValueOfMKN) const override;
+    bool CheckShape(
+        const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
+        const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
     bool AnalyseSlidingWinInfo() override;
     bool CalcBasicBlock() override;
     void IsAFullLoad() override;
     void CalL1Tiling() override;
     void SetTilingData() override;
-    void CalL1TilingDepthAfullload(uint64_t leftL1Size);
-    void CalL1TilingDepthNotfullload(uint64_t leftL1Size);
     void CalculateNBufferNum4Cube();
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData &tilingData_;
+    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
 };
-}
+} // namespace optiling
