@@ -14,6 +14,22 @@
  */
 #include "register/op_def_registry.h"
 
+namespace {
+    static const std::vector<ge::DataType> valueType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64,
+                                                        ge::DT_BOOL, ge::DT_UINT8, ge::DT_INT8, ge::DT_BF16,
+                                                        ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64,
+                                                        ge::DT_BOOL, ge::DT_UINT8, ge::DT_INT8, ge::DT_BF16};
+
+    static const std::vector<ge::Format> format = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                   ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                   ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                   ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+
+    static const std::vector<ge::DataType> indicesType = {ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
+                                                        ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
+                                                        ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+                                                        ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32};
+}
 namespace ops {
 class IndexCheck : public OpDef
 {
@@ -22,47 +38,17 @@ public:
     {
         this->Input("self")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64, ge::DT_BOOL, ge::DT_UINT8,
-                       ge::DT_INT8, ge::DT_UINT16, ge::DT_INT16, ge::DT_UINT32, ge::DT_UINT64, ge::DT_DOUBLE,
-                       ge::DT_BF16, ge::DT_COMPLEX64, ge::DT_COMPLEX128})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(valueType)
+            .Format(format)
+            .UnknownShapeFormat(format);
         this->Input("indices_list")
             .ParamType(DYNAMIC)
-            .DataType({ge::DT_INT32, ge::DT_INT64})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(indicesType)
+            .Format(format)
+            .UnknownShapeFormat(format);
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.Input("self")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64, ge::DT_BOOL, ge::DT_UINT8,
-                       ge::DT_INT8, ge::DT_UINT16, ge::DT_INT16, ge::DT_UINT32, ge::DT_UINT64, ge::DT_DOUBLE,
-                       ge::DT_BF16, ge::DT_COMPLEX64, ge::DT_COMPLEX128})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        aicoreConfig.Input("indices_list")
-            .ParamType(DYNAMIC)
-            .DataType({ge::DT_INT32, ge::DT_INT64})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "index_check_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 
