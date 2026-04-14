@@ -40,14 +40,14 @@ ge::graphStatus AddRmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
 
     if (rstdFlag_ == 0 || numRow_ == 0) {
         usedCoreNum_ = 1;
-        td_.perCoreElements(DEFAULT_NUM);
-        td_.lastCoreElements(DEFAULT_NUM);
-        td_.perCoreLoops(DEFAULT_NUM);
-        td_.perCorePerLoopElements(DEFAULT_NUM);
-        td_.perCoreLastLoopElements(DEFAULT_NUM);
-        td_.lastCoreLoops(DEFAULT_NUM);
-        td_.lastCorePerLoopElements(DEFAULT_NUM);
-        td_.lastCoreLastLoopElements(DEFAULT_NUM);
+        td_.perCoreElements = DEFAULT_NUM;
+        td_.lastCoreElements = DEFAULT_NUM;
+        td_.perCoreLoops = DEFAULT_NUM;
+        td_.perCorePerLoopElements = DEFAULT_NUM;
+        td_.perCoreLastLoopElements = DEFAULT_NUM;
+        td_.lastCoreLoops = DEFAULT_NUM;
+        td_.lastCorePerLoopElements = DEFAULT_NUM;
+        td_.lastCoreLastLoopElements = DEFAULT_NUM;
         return ge::GRAPH_SUCCESS;
     }
 

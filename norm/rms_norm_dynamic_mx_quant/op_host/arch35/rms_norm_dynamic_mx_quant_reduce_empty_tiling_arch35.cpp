@@ -38,7 +38,7 @@ ge::graphStatus RmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Enter ReduceEmpty DoOpTiling.");
 
     td_.set_hasOutputRstd(static_cast<uint64_t>(hasOutputRstd_));
-    td_.set_numM(static_cast<uint64_t>(numM_))
+    td_.set_numM(static_cast<uint64_t>(numM_));
 
     if (hasOutputRstd_ == 0 || numM_ == 0) {
         usedCoreNum_ = 1;
