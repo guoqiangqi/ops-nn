@@ -79,16 +79,16 @@ void MaxPoolGradNHWCScatterCommonTiling::DoBufferCalculate()
     int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
-    int64_t wInputAligned = Ops::Base::CeilAlign(
-        splitData.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
-        baseData.maxDataNumInOneBlock);
+    int64_t hInputField =
+        (splitData.hOutputInner - 1) * inputData->hStride + (inputData->hKernel - 1) * inputData->hDilation + 1;
+    int64_t wInputField =
+        (splitData.wOutputInner - 1) * inputData->wStride + (inputData->wKernel - 1) * inputData->wDilation + 1;
+    int64_t wInputAligned = Ops::Base::CeilAlign(wInputField, baseData.maxDataNumInOneBlock);
 
     int64_t ncPlaneAligned = cOutputAligned * splitData.highAxisInner;
 
     splitData.inputBufferSize =
-        ncPlaneAligned *
-        (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
-        wInputAligned * baseData.inputBytes;
+        ncPlaneAligned * hInputField * wInputAligned * baseData.inputBytes;
     splitData.gradBufferSize = ncPlaneAligned * hInputInner * wInputInnerAligned * baseData.inputBytes;
     splitData.argmaxBufferSize =
         ncPlaneAligned * hInputInner * wInputInner * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
