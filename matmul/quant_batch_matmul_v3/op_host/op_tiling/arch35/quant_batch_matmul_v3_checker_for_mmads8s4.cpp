@@ -126,12 +126,13 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckOffset(const gert::StorageShape *o
     if (offsetShape != nullptr) {
         // 当outDtype不为INT8时，offset不存在
         OP_TILING_CHECK(inputParams_.cDtype != ge::DT_INT8,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When outputDtype is not INT8, offset must be null"),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "When outputDtype is not INT8, offset must be null."),
                         return false);
         // offset维数只能是1维
         OP_TILING_CHECK(
             offsetShape->GetStorageShape().GetDimNum() != 1,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "The offset shape should be 1 dimension, but it is %zu",
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "The offset shape should be 1 dimension, but it is %zu.",
                                   offsetShape->GetStorageShape().GetDimNum()),
             return false);
     }
@@ -175,7 +176,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::ExtraInputCheck() const
     // 当x1为INT4, transA必须为false
     OP_TILING_CHECK(
         inputParams_.aDtype == ge::DT_INT4 && inputParams_.transA,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When input dtype is INT4, trans_a should be false, actual [%s]",
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When input dtype is INT4, transA should be false, actual is %s.",
                               inputParams_.transA ? "true" : "false"),
         return false);
 
@@ -209,8 +210,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape &scaleS
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "The size of k dimension of x1[%lu] is not equal to \
-the size of k dimension of x2[%lu]",
+                                          "The K dimension of x1[%lu] is not equal to \
+the K dimension of x2[%lu].",
                                           inputParams_.kSize, kBSize),
                     return false);
     // bias shape必须等于shapeN
@@ -230,19 +231,19 @@ the size of k dimension of x2[%lu]",
         return false);
     // scale维数必须是1维
     OP_TILING_CHECK(scaleShape.GetDimNum() != 1,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Scale's dimension must be 1, actually is : %zu",
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Scale dimension must be 1, but it is %zu.",
                                           scaleShape.GetDimNum()),
                     return false);
     // 当x1为INT8时，支持pertensor和perchannel量化模式
     OP_TILING_CHECK(
         inputParams_.aDtype == ge::DT_INT8 && !(inputParams_.isPerTensor || inputParams_.isPerChannel),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When x1 dtype is INT8, the only supported quant modes are Pertensor/PerChannel"),
+                              "When x1 dtype is INT8, the only supported quant modes are PerTensor/PerChannel."),
         return false);
     // 当x1为INT4时，支持perchannel量化模式
     OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT4 && !inputParams_.isPerChannel,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "When x1 dtype is INT4, the only supported quant modes are PerChannel"),
+                                          "When x1 dtype is INT4, the only supported quant mode is PerChannel."),
                     return false);
     // 当x1为int4时，x1内轴必须是偶数
     OP_TILING_CHECK(
