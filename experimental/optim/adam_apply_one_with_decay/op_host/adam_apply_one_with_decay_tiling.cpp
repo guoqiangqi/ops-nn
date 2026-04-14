@@ -77,9 +77,8 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
         memset_s(tiling, sizeof(AdamApplyOneWithDecayTilingData), 0, sizeof(AdamApplyOneWithDecayTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     context->SetBlockDim(1);
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
     uint64_t useDoubleBuffer = 0;
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = 0;
@@ -139,8 +138,7 @@ static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* cont
     tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElement), ubBlockSize);
     context->SetBlockDim(usedCoreNum);
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
