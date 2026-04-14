@@ -38,7 +38,7 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
         return false;
     }
 
-    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD && inputData.indicesNum >= inputData.N * INDICES_DENSE_THRESHPLD) {
+    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD && inputData.N <= 2048 && inputData.indicesNum >= inputData.N * INDICES_DENSE_THRESHPLD) {
         return true;
     }
     return false;
