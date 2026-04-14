@@ -116,6 +116,31 @@ static bool CheckDeterministic(const int64_t deterministicValue, int groups) {
     return true;
 }
 
+static bool IsPaddingValidFor3D(const aclTensor *weight, const ConvolutionBackwardParams &params) {
+    auto weightShape = weight->GetViewShape();
+    int64_t kernelH = weightShape.GetDim(kHDimNCHWIdx);
+    int64_t kernelW = weightShape.GetDim(kWDimNCHWIdx);
+    
+    int64_t padH = 0;
+    int64_t padW = 0;
+    
+    if (params.padding->Size() == 4) {
+        padH = std::max((*params.padding)[kPadding4UpIdx], (*params.padding)[kPadding4DownIdx]);
+        padW = std::max((*params.padding)[kPadding4LeftIdx], (*params.padding)[kPadding4RightIdx]);
+    } else if (params.padding->Size() == 2) {
+        padH = (*params.padding)[kPADDINGUPIdx];
+        padW = (*params.padding)[kPADDINGLEFTIdx];
+    }
+    
+    if (padH >= kernelH || padW >= kernelW) {
+        OP_LOGD("Padding is too large for 3D branch: padH=%ld, padW=%ld, kernelH=%ld, kernelW=%ld",
+                padH, padW, kernelH, kernelW);
+        return false;
+    }
+    
+    return true;
+}
+
 static bool ConvBackGoHf32(const ConvolutionBackwardInputTensor& inputTensor, int8_t cubeMathType) {
   auto promoteType = op::PromoteType(inputTensor.input->GetDataType(), inputTensor.weight->GetDataType());
   if (inputTensor.gradOutput != nullptr) {
@@ -247,65 +272,120 @@ static const aclTensor *View5Das4D(const aclTensor *input, aclOpExecutor *execut
     return reformatInput;
 }
 
+static int64_t GetDeterministicValue()
+{
+    int64_t deterministicValue = 0;
+    aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    if (aclRet != ACL_SUCCESS) {
+        return 0;
+    }
+    return deterministicValue;
+}
+
+static const aclTensor *CallConv2DBackpropFilter(
+    const aclTensor *input,
+    const aclTensor *weight,
+    const aclTensor *gradOutput,
+    const aclIntArray *stride,
+    const aclIntArray *padding,
+    const aclIntArray *dilation,
+    int64_t groups,
+    bool useHf32,
+    DataType inputDtype,
+    aclOpExecutor *executor)
+{
+    if (useHf32) {
+        return l0op::Conv2DBackpropFilterHf32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+    } else if (inputDtype == DataType::DT_FLOAT) {
+        return l0op::Conv2DBackpropFilterFp322Fp32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+    } else if (inputDtype == DataType::DT_BF16) {
+        return l0op::Conv2DBackpropFilterBf162Fp32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+    } else {
+        return l0op::Conv2DBackpropFilterFp162Fp32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+    }
+}
+
+static const aclTensor *CallConv3DBackpropFilter(
+    const aclTensor *input,
+    const aclTensor *weight,
+    const aclTensor *gradOutput,
+    const aclIntArray *stride,
+    const aclIntArray *padding,
+    const aclIntArray *dilation,
+    int64_t groups,
+    bool useHf32,
+    DataType inputDtype,
+    aclOpExecutor *executor)
+{
+    if (useHf32) {
+        return l0op::Conv3DBackpropFilterHf32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+    } else if (inputDtype == DataType::DT_FLOAT) {
+        return l0op::Conv3DBackpropFilterFp322Fp32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+    } else if (inputDtype == DataType::DT_BF16) {
+        return l0op::Conv3DBackpropFilterBf162Fp32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+    } else {
+        return l0op::Conv3DBackpropFilterFp162Fp32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+    }
+}
+
+static const aclTensor *CreateTensorView(
+    const aclTensor *input,
+    const op::Shape &newOriginalShape,
+    const op::Shape &newStorageShape,
+    const op::Strides &newViewStride,
+    Format viewFormat,
+    Format originalFormat,
+    Format storageFormat,
+    aclOpExecutor *executor)
+{
+    auto newTensor = executor->CreateView(input, newOriginalShape, newStorageShape, newViewStride, input->GetViewOffset());
+    CHECK_RET(newTensor != nullptr, nullptr);
+    
+    newTensor->SetStorageShape(newStorageShape);
+    newTensor->SetViewFormat(viewFormat);
+    newTensor->SetOriginalFormat(originalFormat);
+    newTensor->SetStorageFormat(storageFormat);
+    return newTensor;
+}
+
 static const aclTensor *View5hdas6hd(const aclTensor *input, aclOpExecutor *executor)
 {
-    // NC1HWC0 -> NDC1HWC0
     auto originalShape = input->GetOriginalShape();
-    auto viewShape = input->GetViewShape();
-    auto storageShape = input->GetStorageShape();
     auto viewStride = input->GetViewStrides();
+    auto storageShape = input->GetStorageShape();
+    
     op::Strides newViewStride = op::Strides({viewStride[0], viewStride[1], viewStride[1], viewStride[2], viewStride[3]});
     op::Shape newOriginalShape = op::Shape({originalShape[0], originalShape[1], 1, originalShape[2], originalShape[3]});
     op::Shape newStorageShape = op::Shape({storageShape[0], 1, storageShape[1], storageShape[2], storageShape[3], storageShape[4]});
-    auto newTensor = executor->CreateView(input, newOriginalShape, newStorageShape, newViewStride, input->GetViewOffset());
-    CHECK_RET(newTensor != nullptr, nullptr);
-
-    newTensor->SetStorageShape(newStorageShape);
-
-    newTensor->SetViewFormat(Format::FORMAT_NCDHW);
-    newTensor->SetOriginalFormat(Format::FORMAT_NCDHW);
-    newTensor->SetStorageFormat(Format::FORMAT_NDC1HWC0);
-    return newTensor;
+    
+    return CreateTensorView(input, newOriginalShape, newStorageShape, newViewStride,
+                           Format::FORMAT_NCDHW, Format::FORMAT_NCDHW, Format::FORMAT_NDC1HWC0, executor);
 }
 
 static const aclTensor *ViewFZasFZ3D(const aclTensor *input, aclOpExecutor *executor)
 {
-    // FRACTAL_Z -> FRACTAL_Z_3D
     auto originalShape = input->GetOriginalShape();
-    auto viewShape = input->GetViewShape();
-    auto storageShape = input->GetStorageShape();
     auto viewStride = input->GetViewStrides();
+    auto storageShape = input->GetStorageShape();
+    
     op::Strides newViewStride = op::Strides({viewStride[0], viewStride[1], viewStride[1], viewStride[2], viewStride[3]});
     op::Shape newOriginalShape = op::Shape({originalShape[0], originalShape[1], 1, originalShape[2], originalShape[3]});
-    auto newTensor = executor->CreateView(input, newOriginalShape, storageShape, newViewStride, input->GetViewOffset());
-    CHECK_RET(newTensor != nullptr, nullptr);
-
-    newTensor->SetStorageShape(storageShape);
-
-    newTensor->SetViewFormat(Format::FORMAT_NCDHW);
-    newTensor->SetOriginalFormat(Format::FORMAT_NCDHW);
-    newTensor->SetStorageFormat(Format::FORMAT_FRACTAL_Z_3D);
-    return newTensor;
+    
+    return CreateTensorView(input, newOriginalShape, storageShape, newViewStride,
+                           Format::FORMAT_NCDHW, Format::FORMAT_NCDHW, Format::FORMAT_FRACTAL_Z_3D, executor);
 }
 
 static const aclTensor *ViewFZ3DasFZ(const aclTensor *input, aclOpExecutor *executor)
 {
-    // FRACTAL_Z_3D -> FRACTAL_Z
     auto originalShape = input->GetOriginalShape();
-    auto viewShape = input->GetViewShape();
-    auto storageShape = input->GetStorageShape();
     auto viewStride = input->GetViewStrides();
+    auto storageShape = input->GetStorageShape();
+    
     op::Strides newViewStride = op::Strides({viewStride[0], viewStride[1], viewStride[3], viewStride[4]});
     op::Shape newOriginalShape = op::Shape({originalShape[0], originalShape[1], originalShape[3], originalShape[4]});
-    auto newTensor = executor->CreateView(input, newOriginalShape, storageShape, newViewStride, input->GetViewOffset());
-    CHECK_RET(newTensor != nullptr, nullptr);
-
-    newTensor->SetStorageShape(storageShape);
-
-    newTensor->SetViewFormat(Format::FORMAT_NCHW);
-    newTensor->SetOriginalFormat(Format::FORMAT_NCHW);
-    newTensor->SetStorageFormat(Format::FORMAT_FRACTAL_Z);
-    return newTensor;
+    
+    return CreateTensorView(input, newOriginalShape, storageShape, newViewStride,
+                           Format::FORMAT_NCHW, Format::FORMAT_NCHW, Format::FORMAT_FRACTAL_Z, executor);
 }
 }
 
@@ -1231,13 +1311,7 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
     bool useHf32 = ConvBackGoHf32(inputTensor, params.cubeMathType);
     auto inputDtype = inputTensor.input->GetDataType();
 
-
-
-    int64_t deterministicValue = 0;
-    aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
-    if (aclRet != ACL_SUCCESS) {
-      deterministicValue = 0;
-    }
+    int64_t deterministicValue = GetDeterministicValue();
 
     if (deterministicValue && params.groups == 1) {
       FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
@@ -1261,39 +1335,13 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
       OP_CHECK(newWeight != nullptr, OP_LOGD("Failed to allocate memory for newWeight"), return ACLNN_ERR_INNER_NULLPTR);
 
       const aclTensor *gradWeightFZ3D = nullptr;
-      if (useHf32) {
-        gradWeightFZ3D =
-            l0op::Conv3DBackpropFilterHf32(newInput, newWeight, newGradOutput, stride3d, padding3d,
-                                                dilation3d, params.groups, executor);
-      } else if (inputDtype == DataType::DT_FLOAT) {
-        gradWeightFZ3D = l0op::Conv3DBackpropFilterFp322Fp32(newInput, newWeight, newGradOutput, stride3d, padding3d,
-                                                dilation3d, params.groups, executor);
-      } else if (inputDtype == DataType::DT_BF16) {
-        gradWeightFZ3D = l0op::Conv3DBackpropFilterBf162Fp32(newInput, newWeight, newGradOutput, stride3d, padding3d,
-                                                dilation3d, params.groups, executor);
-      } else {
-        gradWeightFZ3D = l0op::Conv3DBackpropFilterFp162Fp32(newInput, newWeight, newGradOutput, stride3d, padding3d,
-                                                dilation3d, params.groups, executor);
-      }
+      gradWeightFZ3D = CallConv3DBackpropFilter(newInput, newWeight, newGradOutput, stride3d, padding3d,
+                                                dilation3d, params.groups, useHf32, inputDtype, executor);
       gradWeightFZ = ViewFZ3DasFZ(gradWeightFZ3D, executor);
     } else {
-      if (useHf32) {
-        gradWeightFZ =
-            l0op::Conv2DBackpropFilterHf32(inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride,
-                                            params.padding, params.dilation, params.groups, executor);
-      } else if (inputDtype == DataType::DT_FLOAT) {
-        gradWeightFZ = l0op::Conv2DBackpropFilterFp322Fp32(inputTensor.input, inputTensor.weight,
-                                                            inputTensor.gradOutput, params.stride, params.padding,
-                                                            params.dilation, params.groups, executor);
-      } else if (inputDtype == DataType::DT_BF16) {
-        gradWeightFZ = l0op::Conv2DBackpropFilterBf162Fp32(inputTensor.input, inputTensor.weight,
-                                                            inputTensor.gradOutput, params.stride, params.padding,
-                                                            params.dilation, params.groups, executor);
-      } else {
-        gradWeightFZ = l0op::Conv2DBackpropFilterFp162Fp32(inputTensor.input, inputTensor.weight,
-                                                            inputTensor.gradOutput, params.stride, params.padding,
-                                                            params.dilation, params.groups, executor);
-      }
+      gradWeightFZ = CallConv2DBackpropFilter(inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
+                                              params.stride, params.padding, params.dilation, params.groups,
+                                              useHf32, inputDtype, executor);
     }
     OP_CHECK(gradWeightFZ != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
@@ -1375,23 +1423,9 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
   if ((*params.outputMask)[1]) {
     OP_LOGD("Enter dw Calculate");
     const aclTensor *gradWeightFZ = nullptr;
-    if (useHf32) {
-      gradWeightFZ =
-          l0op::Conv2DBackpropFilterHf32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input, params.stride,
-                                        params.padding, params.dilation, params.groups, executor);
-    } else if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
-      gradWeightFZ =
-          l0op::Conv2DBackpropFilterFp322Fp32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
-                                        params.stride, params.padding, params.dilation, params.groups, executor);
-    } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
-      gradWeightFZ =
-          l0op::Conv2DBackpropFilterBf162Fp32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
-                                        params.stride, params.padding, params.dilation, params.groups, executor);
-    } else {
-      gradWeightFZ =
-          l0op::Conv2DBackpropFilterFp162Fp32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
-                                      params.stride, params.padding, params.dilation, params.groups, executor);
-    }
+    gradWeightFZ = CallConv2DBackpropFilter(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
+                                            params.stride, params.padding, params.dilation, params.groups,
+                                            useHf32, inputTensor.input->GetDataType(), executor);
 
     OP_CHECK(gradWeightFZ != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
@@ -2591,12 +2625,12 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
     return true;
   }
   if (curArch == NpuArch::DAV_2201) {
-    int64_t deterministicValue = 0;
-    aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
-    if (aclRet != ACL_SUCCESS) {
-      deterministicValue = 0;
-    }
+    int64_t deterministicValue = GetDeterministicValue();
     if (deterministicValue && (*params.outputMask)[1] && (!(*params.outputMask)[0] || params.groups > 1)) {
+      if (!IsPaddingValidFor3D(inputTensor.weight, params)) {
+        OP_LOGD("Padding is too large, skip 3D branch");
+        return false;
+      }
       return true;
     }
     // 满足白名单时2D->3D
