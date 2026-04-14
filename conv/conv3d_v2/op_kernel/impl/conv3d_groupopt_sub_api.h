@@ -46,7 +46,7 @@ public:
         if (specialGroupDimTial()) {
             return;
         }
-        if (currentNBL1 >= self_->ctx.convTilingData->convApiTiling.orgCo) {
+        if (currentNBL1 >= self_->ctx.orgCo) {
             ASC_OP_LOGD("[LoadBL1WithGroupOptTools] Process single instruction weight \n");
             uint64_t repeatTimes = (currentKBL1 * self_->ctx.conv3dTiling->nBL1) / (BLOCK_L0_N * self_->ctx.cin0);
             if (repeatTimes > LOAD2D_MAX_REPEAT_TIMES) {
@@ -65,7 +65,7 @@ public:
             dataCopyParams.srcStride = self_->ctx.orgCoAlignN0 - currentNBL1;
             DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.bgm[bL1GmOffset], dataCopyParams);
         }
-        ASC_OP_LOGD("[LoadBL1WithGroupOptTools] bL1GmOffset %d self_->ctx.convTilingData->convApiTiling.orgCo %d.\n", bL1GmOffset, self_->ctx.convTilingData->convApiTiling.orgCo);
+        ASC_OP_LOGD("[LoadBL1WithGroupOptTools] bL1GmOffset %d self_->ctx.orgCo %d.\n", bL1GmOffset, self_->ctx.orgCo);
     }
 
 private:
@@ -118,7 +118,7 @@ private:
     __aicore__ inline bool specialGroupDimTial()
     {
         if (self_->ctx.isGroupOptDimTail && self_->ctx.groupOptIter >= self_->ctx.maxGroupOptIter - 1 &&
-            AlignB(self_->ctx.convTilingData->convApiTiling.orgCi, self_->ctx.cin0) * self_->ctx.conv3dTiling->groupOpt >
+            AlignB(self_->ctx.orgCi, self_->ctx.cin0) * self_->ctx.conv3dTiling->groupOpt >
                 AlignB(self_->ctx.conv3dTiling->orgCi, self_->ctx.cin0)) {
         } else {
             return false;
@@ -135,20 +135,20 @@ private:
             cin1xKhxKw = currentKBL1 / self_->ctx.cin0;
             uint64_t skipCinRepeats =
                 (self_->ctx.kBL1Iter * self_->ctx.groupKBL1) / (self_->ctx.cin1 * cin0xKhxKw);
-            uint64_t skipCinOffset = (AlignB(self_->ctx.convTilingData->convApiTiling.orgCi, self_->ctx.cin0) - self_->ctx.cin1 * self_->ctx.cin0) *
+            uint64_t skipCinOffset = (AlignB(self_->ctx.orgCi, self_->ctx.cin0) - self_->ctx.cin1 * self_->ctx.cin0) *
                                      self_->ctx.kernelHxkernelW * self_->ctx.orgCoAlignN0;
             if (skipCinRepeats > 0) {
                 bL1GmOffset += (skipCinOffset * skipCinRepeats);
             }
         } else {
             bL1GmOffset = self_->ctx.kBL1Iter * (self_->ctx.groupKBL1 / (self_->ctx.cin0 * self_->ctx.cin1)) *
-                              self_->ctx.convTilingData->convApiTiling.orgCi * self_->ctx.orgCoAlignN0 +
+                              self_->ctx.orgCi * self_->ctx.orgCoAlignN0 +
                           self_->ctx.nBL1Iter * self_->ctx.conv3dTiling->nBL1 * self_->ctx.cin0;
         }
         ASC_OP_LOGD("[LoadBL1WithGroupOptTools] currentKd %d cin1xKhxKw %d\n", currentKd, cin1xKhxKw);
         for (uint64_t i = 0; i < currentKd; i++) {
-            bL1GmOffsetTmp = bL1GmOffset + i * AlignB(self_->ctx.convTilingData->convApiTiling.orgCi, self_->ctx.cin0) *
-                                               AlignB(self_->ctx.convTilingData->convApiTiling.orgCo, self_->ctx.cin0) * self_->ctx.kernelHxkernelW;
+            bL1GmOffsetTmp = bL1GmOffset + i * AlignB(self_->ctx.orgCi, self_->ctx.cin0) *
+                                               AlignB(self_->ctx.orgCo, self_->ctx.cin0) * self_->ctx.kernelHxkernelW;
             for (uint64_t j = 0; j < cin1xKhxKw; j++) {
                 ASC_OP_LOGD("[LoadBL1WithGroupOptTools] bL1GmOffsetTmp, bl1Offset %d %d \n", bL1GmOffsetTmp, bl1Offset);
                 if (repeatTimes > LOAD2D_MAX_REPEAT_TIMES) {
@@ -230,7 +230,7 @@ public:
             if (specialGroupDimTial()) {
                 return;
             }
-            if (currentNL0_ >= self_->ctx.convTilingData->convApiTiling.orgCo) {
+            if (currentNL0_ >= self_->ctx.orgCo) {
                 ASC_OP_LOGD("[LoadBL0WithGroupOptTools] Process single instruction weight \n");
                 SetLoadData2DParams(loadData2dParams, numNL0Block_ * (currentKL0 / k0_));
                 LoadData<typename Intf::WeightT>(self_->ctx.bl0, self_->ctx.bgm[load2dSrcOffset], loadData2dParams);
@@ -259,7 +259,7 @@ private:
     __aicore__ inline bool specialGroupDimTial()
     {
         if (self_->ctx.isGroupOptDimTail && self_->ctx.groupOptIter >= self_->ctx.maxGroupOptIter - 1 &&
-            AlignB(self_->ctx.convTilingData->convApiTiling.orgCi, self_->ctx.cin0) * self_->ctx.conv3dTiling->groupOpt >
+            AlignB(self_->ctx.orgCi, self_->ctx.cin0) * self_->ctx.conv3dTiling->groupOpt >
                 AlignB(self_->ctx.conv3dTiling->orgCi, self_->ctx.cin0)) {
         } else {
             return false;
@@ -278,20 +278,20 @@ private:
             cin1xKhxKw = currentKL0 / self_->ctx.cin0;
             uint64_t skipCinRepeats =
                 (self_->ctx.kBL0Iter * self_->ctx.conv3dTiling->kL0) / (self_->ctx.cin1 * cin0xKhxKw);
-            uint64_t skipCinOffset = (AlignB(self_->ctx.convTilingData->convApiTiling.orgCi, self_->ctx.cin0) - self_->ctx.cin1 * self_->ctx.cin0) *
+            uint64_t skipCinOffset = (AlignB(self_->ctx.orgCi, self_->ctx.cin0) - self_->ctx.cin1 * self_->ctx.cin0) *
                                      self_->ctx.kernelHxkernelW * tilingNBSrc_;
             if (skipCinRepeats > 0) {
                 load2dSrcOffset += (skipCinOffset * skipCinRepeats);
             }
         } else {
             load2dSrcOffset = self_->ctx.kBL0Iter * (self_->ctx.conv3dTiling->kL0 / (k0_ * self_->ctx.cin1)) *
-                                  self_->ctx.convTilingData->convApiTiling.orgCi * tilingNBSrc_ +
+                                  self_->ctx.orgCi * tilingNBSrc_ +
                               self_->ctx.nBL0Iter * self_->ctx.conv3dTiling->nL0 * k0_;
         }
         ASC_OP_LOGD("[LoadBL0WithGroupOptTools] currentKd %d cin1xKhxKw %d\n", currentKd, cin1xKhxKw);
         for (uint32_t copy_part = 0; copy_part < currentKd; copy_part++) {
-            bgmOffset = load2dSrcOffset + copy_part * AlignB(self_->ctx.convTilingData->convApiTiling.orgCi, self_->ctx.cin0) *
-                                              AlignB(self_->ctx.convTilingData->convApiTiling.orgCo, self_->ctx.cin0) * self_->ctx.kernelHxkernelW;
+            bgmOffset = load2dSrcOffset + copy_part * AlignB(self_->ctx.orgCi, self_->ctx.cin0) *
+                                              AlignB(self_->ctx.orgCo, self_->ctx.cin0) * self_->ctx.kernelHxkernelW;
             for (uint64_t j = 0; j < cin1xKhxKw; j++) {
                 LoadData<typename Intf::WeightT>(
                     self_->ctx.bl0[bl0Offset], self_->ctx.bgm[bgmOffset], loadData2dParams);
