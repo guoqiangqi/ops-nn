@@ -25,7 +25,6 @@
 #include "ge_api.h"
 #include "ge_ir_build.h"
 
-#include "experiment_ops.h"
 #include "nn_other.h"
 #include "../op_graph/where_proto.h"
 
