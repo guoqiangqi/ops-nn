@@ -73,7 +73,6 @@ protected:
     void IsBFullLoad() override;
     void CalcTailBasicBlockAfullLoad() override;
     void CalcTailBasicBlock() override;
-    bool IsCalL1TilingDepth4MmadS8S4() const override;
     void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size) override;
     bool Is4BitInput(ge::DataType dtype, bool isLut = false) const;
     bool Is8BitInput(ge::DataType dtype, bool isLut = false) const;

@@ -49,11 +49,6 @@ protected:
     void IsAFullLoad() override;
     void CalL1Tiling() override;
     void SetTilingData() override;
-    void CalL1TilingDepthAfullload(uint64_t leftL1Size);
-    void CalL1TilingDepthNotfullload(uint64_t leftL1Size);
-    void CalStepKs();
-    uint64_t GetDepthB1AfullLoad(uint64_t leftSize);
-    uint64_t GetScaleFactorBAfullLoad(uint64_t leftSize);
     void CalculateNBufferNum4MX();
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
