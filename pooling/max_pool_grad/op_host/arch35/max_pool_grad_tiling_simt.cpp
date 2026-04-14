@@ -26,6 +26,7 @@ static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 
 bool MaxPoolGradTiling::IsCapable()
 {
+    std::cout<<"进入到Simt模板"<<std::endl;
     return true;
 }
 
