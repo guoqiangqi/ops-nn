@@ -516,10 +516,11 @@ bool MaxPoolGradNHWCTiling::IsCapable()
     if (base->GetBaseData().hProBatchSize == 1 && base->GetBaseData().wProBatchSize == 1) {
         ksizeCheck = inputData.hKernel * inputData.wKernel < KSIZE_THRESHOLD;
     }
-    // Minimum UB check: highAxisInner=1, hOutputInner=1, wOutputInner=min(wX, proDataNumInOneBeatT2)
+    // Minimum UB check
     base->GetSplitData().highAxisInner = 1;
     base->GetSplitData().hOutputInner = 1;
-    base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
+    base->GetSplitData().wOutputInner = 1;
+    base->GetSplitData().cOutputInner = std::min(inputData.cX, base->GetBaseData().maxDataNumInOneBlock);
     base->DoBufferCalculate();
     OP_LOGI(
         "IsCapable", "ksizeCheck:%d, totalBufferSize:%ld, availableUb:%ld", ksizeCheck,
