@@ -136,7 +136,7 @@ static bool CheckPermLimit(const aclIntArray* perm_x1, const aclIntArray* perm_x
                              ((*perm_x1)[0] == 0 && (*perm_x1)[1] == 1 && (*perm_x1)[2] == 2);
     auto x2_need_transpose = ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 1 && (*perm_x2)[2] == 2);
     auto y_need_transpose = ((*perm_y)[0] == 1 && (*perm_y)[1] == 0 && (*perm_y)[2] == 2);
-    string permX2ErrorInfo = "[0, 1, 2].";
+    std::string permX2ErrorInfo = "[0, 1, 2].";
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         x2_need_transpose = x2_need_transpose || ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 2 && (*perm_x2)[2] == 1);
         permX2ErrorInfo = "[0, 1, 2] or [0, 2, 1].";
@@ -146,7 +146,7 @@ static bool CheckPermLimit(const aclIntArray* perm_x1, const aclIntArray* perm_x
         return false;
     }
     if (!x2_need_transpose) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 should be %s", permX2ErrorInfo);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 should be %s", permX2ErrorInfo.c_str());
         return false;
     }
     if (!y_need_transpose) {
