@@ -50,7 +50,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1) {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
@@ -105,6 +105,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1) {
     gert::StorageShape inputs = {{3, 6, 5}, {3, 6, 5}};
     gert::StorageShape scalar = {{1}, {1}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&inputs, &scalar})
@@ -124,6 +125,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1) {
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
@@ -137,6 +139,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float32_2) {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
 
     string compile_info_string = R"({
                                         "hardware_info": {
@@ -192,6 +195,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float32_2) {
     gert::StorageShape inputs = {{3, 6, 5}, {3, 6, 5}};
     gert::StorageShape scalar = {{1}, {1}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&inputs, &scalar})
@@ -211,7 +215,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float32_2) {
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
@@ -224,6 +228,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3) {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
 
     string compile_info_string = R"({
                                         "hardware_info": {
@@ -279,6 +284,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3) {
     gert::StorageShape inputs = {{3, 6, 5}, {3, 6, 5}};
     gert::StorageShape scalar = {{1}, {1}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&inputs, &scalar})
@@ -298,6 +304,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3) {
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
