@@ -136,14 +136,14 @@ inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, in
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x2ScaleDim != 4");
             return false;
         }
-        std::vector<int64_t> dims(batch, numGroup, n, NUM_TWO);
+        std::vector<int64_t> dims = {batch, numGroup, n, NUM_TWO};
         if (x2Scale->GetViewShape().GetDim(0) != batch || scaleN != n || scaleGroupNum != numGroup ||
             x2Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "The x2scale shape must be [%ld, %d, %ld, 2], which are [%ld, %ld, %d ,%d]", batch,
-                    dims[(*permX2)[NUM_ONE]], dims[(*permX2)[NUM_TWO]], x1Scale->GetViewShape().GetDim(0),
-                    x1Scale->GetViewShape().GetDim(1), x1Scale->GetViewShape().GetDim(NUM_TWO),
-                    x1Scale->GetViewShape().GetDim(NUM_THREE));
+                    dims[(*permX2)[1]], dims[(*permX2)[NUM_TWO]], x2Scale->GetViewShape().GetDim(0),
+                    x2Scale->GetViewShape().GetDim(1), x2Scale->GetViewShape().GetDim(NUM_TWO),
+                    x2Scale->GetViewShape().GetDim(NUM_THREE));
             return false;
         }
     } else {
@@ -225,9 +225,9 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     }
     if (!isMxFp) {
         // Check shape k n
-        if (x1KDim != TQBMM_VALID_K || N != TQBMM_VALID_N) {
+        if (x1KDim != TQBMM_VALID_K || n != TQBMM_VALID_N) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of the x2 is not supported, now K are %ld, and N are %ld",
-                    x1KDim, N);
+                    x1KDim, n);
             return false;
         }
     } else {
