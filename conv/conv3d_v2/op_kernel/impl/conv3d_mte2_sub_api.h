@@ -432,7 +432,7 @@ public:
     __aicore__ inline void LoadBL1()
     {
         PreProcess();
-        if (self_->ctx.conv3dTiling->nBL1 >= self_->ctx.convTilingData->convApiTiling.orgCo) {
+        if (self_->ctx.conv3dTiling->nBL1 >= self_->ctx.orgCo) {
             uint64_t repeatTimes = (currentKBL1 * self_->ctx.conv3dTiling->nBL1) / (BLOCK_L0_N * self_->ctx.cin0);
             if (repeatTimes > LOAD2D_MAX_REPEAT_TIMES) {
                 dataCopyParams.blockCount = 1;
@@ -449,7 +449,7 @@ public:
             dataCopyParams.srcStride = self_->ctx.orgCoAlignN0 - currentNBL1;
             DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.bgm[bL1GmOffset], dataCopyParams);
         }
-        ASC_OP_LOGD("[LoadBL1] bL1GmOffset %d self_->ctx.convTilingData->convApiTiling.orgCo %d.\n", bL1GmOffset, self_->ctx.convTilingData->convApiTiling.orgCo);
+        ASC_OP_LOGD("[LoadBL1] bL1GmOffset %d self_->ctx.orgCo %d.\n", bL1GmOffset, self_->ctx.orgCo);
     }
 
 private:
