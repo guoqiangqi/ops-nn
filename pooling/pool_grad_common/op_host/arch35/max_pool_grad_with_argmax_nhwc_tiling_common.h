@@ -75,14 +75,14 @@ struct MaxPoolGradWithArgmaxNHWCSplitInfo {
 class MaxPoolGradWithArgmaxNHWCTilingCommon
 {
 public:
-    MaxPoolGradWithArgmaxNHWCTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input)
+    MaxPoolGradWithArgmaxNHWCTilingCommon(PoolGradInputInfoCommon* input)
         :inputData(input)
     {
     }
     void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
     ge::graphStatus PostTiling(gert::TilingContext* context_);
-    MaxPoolGradWithArgmaxNHWCSplitInfo GetSplitData();
+    MaxPoolGradWithArgmaxNHWCSplitInfo GetSplitData() const;
     MaxPoolGradWithArgmaxNHWCBaseInfo GetBaseData();
     bool CheckUBSize();
 
@@ -105,7 +105,7 @@ private:
 
     MaxPoolGradWithArgmaxNHWCBaseInfo baseData;
     MaxPoolGradWithArgmaxNHWCSplitInfo splitData;
-    MaxPoolGradWithArgmaxInputInfoCommon* inputData;
+    PoolGradInputInfoCommon* inputData;
 };
 
 }  // namespace optiling
