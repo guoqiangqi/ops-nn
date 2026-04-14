@@ -292,7 +292,9 @@ static void SetChunkWorkspace(
     gert::TilingContext* context, RmsNormGradTilingData& tiling, uint32_t row_val, uint32_t col_val,
     uint32_t col_val_align, uint64_t tiling_key, uint64_t block_factor)
 {
-    uint64_t totalInputSize = row_val * col_val * 4;
+    uint32_t dtype_key = tiling.get_data_type() + 1;
+    uint32_t dtype_size = dtype_key == DTYPE_FP32 ? 4 : 2;
+    uint64_t totalInputSize = row_val * col_val * dtype_size * 2 + row_val * 4 + col_val * dtype_size;
     const uint64_t WORKSPACE_LIMIT = 500 * 1024 * 1024;  // 16MB
     const uint64_t WORKSPACE_ENABLE = static_cast<uint64_t>(totalInputSize * 0.05);  // 16MB
     const uint32_t sizeof_float = 4;
