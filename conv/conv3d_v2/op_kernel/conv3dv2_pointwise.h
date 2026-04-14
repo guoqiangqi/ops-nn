@@ -47,18 +47,18 @@ public:
 protected:
     __aicore__ inline void InitBuffer(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y)
     {
-        this->fmapOneBatchSize = this->convRunInfo->cin * this->convRunInfo->din *
-                                this->convRunInfo->hin * this->convRunInfo->win;
-        this->outputOneBatchSize = this->convRunInfo->cout * this->convRunInfo->dout *
-                                    this->convRunInfo->hout * this->convRunInfo->wout;
+        this->fmapOneBatchSize = this->conv3dRunInfo->cin * this->conv3dRunInfo->din *
+                                this->conv3dRunInfo->hin * this->conv3dRunInfo->win;
+        this->outputOneBatchSize = this->conv3dRunInfo->cout * this->conv3dRunInfo->dout *
+                                    this->conv3dRunInfo->hout * this->conv3dRunInfo->wout;
 
         uint64_t fmStartAddr = this->batchIdxStart * this->fmapOneBatchSize +
-                                this->doIdxStart * this->convRunInfo->hin * this->convRunInfo->win +
+                                this->doIdxStart * this->conv3dRunInfo->hin * this->conv3dRunInfo->win +
                                 this->mIdxStart;
-        uint64_t weightStartAddr = this->nIdxStart * this->convRunInfo->cin;
+        uint64_t weightStartAddr = this->nIdxStart * this->conv3dRunInfo->cin;
         uint64_t outputStartAddr = this->batchIdxStart * this->outputOneBatchSize + this->nIdxStart *
-                                this->convRunInfo->dout * this->convRunInfo->hout * this->convRunInfo->wout +
-                                this->doIdxStart * this->convRunInfo->hout * this->convRunInfo->wout +
+                                this->conv3dRunInfo->dout * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
+                                this->doIdxStart * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
                                 this->mIdxStart;
         ASC_OP_LOGD("[Conv3DV2PointWise] fmStartAddr %d weightStartAddr %d outputStartAddr %d.\n",
             fmStartAddr,
@@ -68,7 +68,7 @@ protected:
         this->fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ A_T *>(x + fmStartAddr * sizeof(A_T)));
         this->filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ B_T *>(filter + weightStartAddr * sizeof(B_T)));
         this->outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ C_T *>(y + outputStartAddr * sizeof(C_T)));
-        if (this->convRunInfo->hasBias) {
+        if (this->conv3dRunInfo->hasBias) {
             ASC_OP_LOGD("[Conv3DV2PointWise] biasStartAddr %d.\n", this->nIdxStart);
             this->biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BIAS_T *>(bias + this->nIdxStart * sizeof(BIAS_T)));
         }

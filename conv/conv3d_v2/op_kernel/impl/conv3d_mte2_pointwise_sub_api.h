@@ -230,11 +230,11 @@ public:
             AscendC::PipeBarrier<PIPE_MTE2>();
         }
 
-        uint64_t bL1GmOffset = self_->ctx.nBL1Iter * self_->ctx.conv3dTiling->nBL1 * self_->ctx.convTilingData->convApiTiling.orgCi +
+        uint64_t bL1GmOffset = self_->ctx.nBL1Iter * self_->ctx.conv3dTiling->nBL1 * self_->ctx.orgCi +
                                 self_->ctx.kBL1Iter * self_->ctx.conv3dTiling->kBL1;
         ASC_OP_LOGD("[LoadBL1WithPointWise] bL1GmOffset %u\n", bL1GmOffset);
         SetNd2NzParams();
-        if (self_->ctx.convTilingData->convApiTiling.orgCi > MAX_UINT16) {
+        if (self_->ctx.orgCi > MAX_UINT16) {
             nd2NzParams.srcDValue = currentKBL1;
             nd2NzParams.nValue = 1;
             ASC_OP_LOGD("[LoadBL1WithPointWise] srcDValue Beyond MAX_UINT16. LoopTimes %d nd2NzParams.nValue %d "
@@ -243,7 +243,7 @@ public:
                         nd2NzParams.srcDValue, nd2NzParams.dstNzC0Stride);
             for (uint64_t i = 0; i < currentNBL1; ++i) {
                 DataCopy<typename Intf::WeightT>(self_->ctx.bl1[i * bl1BlockNum],
-                                                self_->ctx.bgm[bL1GmOffset + self_->ctx.convTilingData->convApiTiling.orgCi * i], nd2NzParams);
+                                                self_->ctx.bgm[bL1GmOffset + self_->ctx.orgCi * i], nd2NzParams);
             }
         } else {
             ASC_OP_LOGD("[LoadBL1WithPointWise] nd2NzParams.nValue %d "
@@ -303,7 +303,7 @@ private:
         nd2NzParams.nValue = currentNBL1;
         nd2NzParams.dValue = currentKBL1;
         nd2NzParams.srcNdMatrixStride = 0;
-        nd2NzParams.srcDValue = self_->ctx.convTilingData->convApiTiling.orgCi;
+        nd2NzParams.srcDValue = self_->ctx.orgCi;
         nd2NzParams.dstNzC0Stride = alignCurrentNBL1;
         nd2NzParams.dstNzNStride = 1;
         nd2NzParams.dstNzMatrixStride = 1;

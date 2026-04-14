@@ -152,7 +152,7 @@ public:
                 }
             }
         } else {
-            if (self_->ctx.conv3dTiling->nL0 >= self_->ctx.convTilingData->convApiTiling.orgCo) {
+            if (self_->ctx.conv3dTiling->nL0 >= self_->ctx.orgCo) {
                 SetLoadData2DParams(loadData2dParams, numNL0Block_ * (currentKL0 / k0_));
                 LoadData<typename Intf::WeightT>(self_->ctx.bl0, self_->ctx.bgm[load2dSrcOffset], loadData2dParams);
             } else {

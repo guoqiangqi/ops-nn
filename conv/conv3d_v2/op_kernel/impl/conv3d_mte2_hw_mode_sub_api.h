@@ -459,7 +459,7 @@ public:
     __aicore__ inline void LoadBL1()
     {
         PreProcess();
-        if (self_->ctx.conv3dTiling->nBL1 >= self_->ctx.convTilingData->convApiTiling.orgCo) {
+        if (self_->ctx.conv3dTiling->nBL1 >= self_->ctx.orgCo) {
             dataCopyParams.blockCount = 1;
             dataCopyParams.srcStride = 0;
             dataCopyParams.blockLen = CeilDIV(currentKBL1 * self_->ctx.conv3dTiling->nBL1, self_->ctx.cin0);
@@ -469,7 +469,7 @@ public:
             dataCopyParams.srcStride = self_->ctx.orgCoAlignN0 - currentNBL1;
         }
         DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.bgm[bL1GmOffset], dataCopyParams);
-        ASC_OP_LOGD("[LoadBL1WithHwModeTools] bL1GmOffset %d self_->ctx.convTilingData->convApiTiling.orgCo %d.\n", bL1GmOffset, self_->ctx.convTilingData->convApiTiling.orgCo);
+        ASC_OP_LOGD("[LoadBL1WithHwModeTools] bL1GmOffset %d self_->ctx.orgCo %d.\n", bL1GmOffset, self_->ctx.orgCo);
     }
 
 private:
