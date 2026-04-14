@@ -75,7 +75,7 @@ struct MaxPoolGradWithArgmaxNHWCSplitInfo {
 class MaxPoolGradWithArgmaxNHWCTilingCommon
 {
 public:
-    MaxPoolGradWithArgmaxNHWCTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input)
+    MaxPoolGradWithArgmaxNHWCTilingCommon(PoolGradInputInfoCommon* input)
         :inputData(input)
     {
     }
@@ -105,7 +105,7 @@ private:
 
     MaxPoolGradWithArgmaxNHWCBaseInfo baseData;
     MaxPoolGradWithArgmaxNHWCSplitInfo splitData;
-    MaxPoolGradWithArgmaxInputInfoCommon* inputData;
+    PoolGradInputInfoCommon* inputData;
 };
 
 }  // namespace optiling
