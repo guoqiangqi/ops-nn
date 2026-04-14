@@ -168,8 +168,6 @@ static bool CheckDtypeValid(
     return true;
 }
 
-
-
 static void Set3510Fp32OutputInfo(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo)
 {
@@ -796,7 +794,7 @@ namespace NN {
 bool NeedEnable3510Fp32Output(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
-    if (out == nullptr || op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;
     }
     bool sameLowPrecisionInput =
