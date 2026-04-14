@@ -1,0 +1,485 @@
+{
+    "op_type": "RmsNormGradDynamicMxQuantWithDualAxis",
+    "op_list": [
+        {
+            "bin_filename": "RmsNormGradDynamicMxQuantWithDualAxis_fp16_fp32_toe1m2",
+            "inputs": [
+                {
+                    "name": "dy",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "x",
+                    "index": 1,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "rstd",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "gamma",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "dgamma",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx1",
+                    "index": 1,
+                    "dtype": "float4_e1m2",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale1",
+                    "index": 2,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx2",
+                    "index": 3,
+                    "dtype": "float4_e1m2",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale2",
+                    "index": 4,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "round_mode",
+                    "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "dst_type",
+                    "dtype": "int",
+                    "value": null
+                },
+                {
+                    "name": "scale_alg",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "RmsNormGradDynamicMxQuantWithDualAxis_bf16_fp32_toe4m3",
+            "inputs": [
+                {
+                    "name": "dy",
+                    "index": 0,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "x",
+                    "index": 1,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "rstd",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "gamma",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "dgamma",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx1",
+                    "index": 1,
+                    "dtype": "float8_e4m3fn",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale1",
+                    "index": 2,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx2",
+                    "index": 3,
+                    "dtype": "float8_e4m3fn",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale2",
+                    "index": 4,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "round_mode",
+                    "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "dst_type",
+                    "dtype": "int",
+                    "value": null
+                },
+                {
+                    "name": "scale_alg",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "RmsNormGradDynamicMxQuantWithDualAxis_fp16_fp16_toe4m3",
+            "inputs": [
+                {
+                    "name": "dy",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "x",
+                    "index": 1,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "rstd",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "gamma",
+                    "index": 3,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "dgamma",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx1",
+                    "index": 1,
+                    "dtype": "float8_e4m3fn",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale1",
+                    "index": 2,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx2",
+                    "index": 3,
+                    "dtype": "float8_e4m3fn",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale2",
+                    "index": 4,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "round_mode",
+                    "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "dst_type",
+                    "dtype": "int",
+                    "value": null
+                },
+                {
+                    "name": "scale_alg",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "RmsNormGradDynamicMxQuantWithDualAxis_fp32_fp32_toe5m2",
+            "inputs": [
+                {
+                    "name": "dy",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "x",
+                    "index": 1,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "rstd",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "gamma",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "dgamma",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx1",
+                    "index": 1,
+                    "dtype": "float8_e5m2",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale1",
+                    "index": 2,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx2",
+                    "index": 3,
+                    "dtype": "float8_e5m2",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale2",
+                    "index": 4,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "round_mode",
+                    "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "dst_type",
+                    "dtype": "int",
+                    "value": null
+                },
+                {
+                    "name": "scale_alg",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "RmsNormGradDynamicMxQuantWithDualAxis_bf16_bf16_toe5m2",
+            "inputs": [
+                {
+                    "name": "dy",
+                    "index": 0,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "x",
+                    "index": 1,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "rstd",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "gamma",
+                    "index": 3,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "dgamma",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx1",
+                    "index": 1,
+                    "dtype": "float8_e5m2",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale1",
+                    "index": 2,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dx2",
+                    "index": 3,
+                    "dtype": "float8_e5m2",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "mxscale2",
+                    "index": 4,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "round_mode",
+                    "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "dst_type",
+                    "dtype": "int",
+                    "value": null
+                },
+                {
+                    "name": "scale_alg",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        }
+    ]
+}

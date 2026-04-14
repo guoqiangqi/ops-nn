@@ -10,7 +10,7 @@
 
 /*!
  * \file rms_norm_grad_regbase_dx_full_load.h
- * \brief RmsNormGrad Regbase DX Full Load kernel File
+ * \brief RmsNormGradDynamicMxQuantWithDualAxis Regbase DX Full Load kernel File
  */
 
 #ifndef RMS_NORM_GRAD_REGBASE_DX_FULL_LOAD_H
@@ -25,13 +25,15 @@ using namespace AscendC;
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DGAMMA>
 class RegbaseDxFullLoad {
 public:
-     __aicore__ inline RegbaseDxFullLoad(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
+     __aicore__ inline RegbaseDxFullLoad(
+        TPipe* pipe, const RmsNormGradDynamicMxQuantWithDualAxisRegbaseDxTilingData* tilingData)
         : Ppipe_(pipe), tiling_(tilingData)
     {}
 
     __aicore__ inline void Init(
-        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* dx,
-        __gm__ uint8_t* dgamma)
+        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma,
+        __gm__ uint8_t* dgamma, __gm__ uint8_t* dx1, __gm__ uint8_t* mxscale1,
+        __gm__ uint8_t* dx2, __gm__ uint8_t* mxscale2)
     {
         usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
@@ -55,12 +57,12 @@ public:
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + coreIdx * blockFactor_ * cols_);
         rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + coreIdx * blockFactor_);
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
-        dxGm_.SetGlobalBuffer((__gm__ T_X*)dx + coreIdx * blockFactor_ * cols_);
+        dx1Gm_.SetGlobalBuffer((__gm__ T_X*)dx1 + coreIdx * blockFactor_ * cols_);
 
         Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactor_ * sizeof(float));
         Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * sizeof(float));
         Ppipe_->InitBuffer(inQueueRstd_, DB_NUM, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));
-        Ppipe_->InitBuffer(outQueueDx_, DB_NUM, ubFactor_ * sizeof(float));
+        Ppipe_->InitBuffer(outQueueDx1_, DB_NUM, ubFactor_ * sizeof(float));
         Ppipe_->InitBuffer(gammaBuf_, ubFactor_ * sizeof(float));
         Ppipe_->InitBuffer(reduceBuf_, ubFactorN_ * colsAlign2VL_ * sizeof(float));
         Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));
@@ -126,12 +128,12 @@ public:
 
         MultiReduceSum(tmpSumLocal, reduceLocal, calcRowNumSub);
 
-        LocalTensor<float> dxLocal = outQueueDx_.AllocTensor<float>();
+        LocalTensor<float> dx1Local = outQueueDx1_.AllocTensor<float>();
         __local_mem__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
-        __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
+        __local_mem__ T_X* dx1Addr = (__ubuf__ T_X*)dx1Local.GetPhyAddr();
         __VEC_SCOPE__
         {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, meanReg, dxReg, mulReg0, mulReg2, mulReg4, subReg;
+            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, meanReg, dx1Reg, mulReg0, mulReg2, mulReg4, subReg;
             for (uint16_t r = 0; r < loopRow; r++) {
                 uint32_t sreg = cols_;
                 int64_t cols = colsAlignBlock_;
@@ -150,13 +152,13 @@ public:
                     Mul(mulReg0, xReg, rstdReg, maskReg);
                     Mul(mulReg4, mulReg0, meanReg, maskReg);
                     Sub(subReg, mulReg2, mulReg4, maskReg);
-                    Mul(dxReg, subReg, rstdReg, maskReg);
+                    Mul(dx1Reg, subReg, rstdReg, maskReg);
                     if constexpr (IsSameType<T_X, float>::value) {
-                        DataCopy(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
+                        DataCopy(dx1Addr + static_cast<uint32_t>(r * cols + i * oneRepeat), dx1Reg, maskReg);
                     } else {
-                        RegTensor<T_X> dxRegB16;
-                        Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-                        DataCopy<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
+                        RegTensor<T_X> dx1RegB16;
+                        Cast<T_X, float, castTraitB322B16>(dx1RegB16, dx1Reg, maskReg);
+                        DataCopy<T_X, StoreDist::DIST_PACK_B32>(dx1Addr + static_cast<uint32_t>(r * cols + i * oneRepeat), dx1RegB16, maskReg);
                     }
                 }
             }
@@ -164,8 +166,8 @@ public:
         inQueueDy_.FreeTensor(dyLocal);
         inQueueX_.FreeTensor(xLocal);
         inQueueRstd_.FreeTensor(rstdLocal);
-        outQueueDx_.EnQue(dxLocal);
-        CopyOutDx(rowIdx, calcRowNumSub);
+        outQueueDx1_.EnQue(dx1Local);
+        CopyOutDx1(rowIdx, calcRowNumSub);
     }
 
     __aicore__ inline void CopyInRstd(int64_t rowIdx, int64_t count)
@@ -252,9 +254,9 @@ public:
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstLocal, srcLocal, srcShape, false);
     }
 
-    __aicore__ inline void CopyOutDx(int64_t rowIdx, int64_t calcRow)
+    __aicore__ inline void CopyOutDx1(int64_t rowIdx, int64_t calcRow)
     {
-        LocalTensor<T_X> dxLocal = outQueueDx_.DeQue<T_X>();
+        LocalTensor<T_X> dx1Local = outQueueDx1_.DeQue<T_X>();
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(calcRow),             // blockCount
             static_cast<uint32_t>(cols_ * sizeof(T_X)), // blockLen
@@ -262,22 +264,22 @@ public:
             0,                                          // dstStride
             0                                           // rsv
         };
-        DataCopyPad(dxGm_[rowIdx * cols_], dxLocal, copyParams);
-        outQueueDx_.FreeTensor(dxLocal);
+        DataCopyPad(dx1Gm_[rowIdx * cols_], dx1Local, copyParams);
+        outQueueDx1_.FreeTensor(dx1Local);
     }
 
 private:
     TPipe* Ppipe_;
-    const RmsNormGradRegbaseDxTilingData* tiling_;
+    const RmsNormGradDynamicMxQuantWithDualAxisRegbaseDxTilingData* tiling_;
     GlobalTensor<T_DY> dyGm_;
     GlobalTensor<T_X> xGm_;
     GlobalTensor<T_GAMMA> gammaGm_;
     GlobalTensor<float> rstdGm_;
-    GlobalTensor<T_X> dxGm_;
+    GlobalTensor<T_X> dx1Gm_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueDy_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueRstd_;
-    TQue<QuePosition::VECOUT, DEPTH_TWO> outQueueDx_;
+    TQue<QuePosition::VECOUT, DEPTH_TWO> outQueueDx1_;
     TBuf<TPosition::VECCALC> gammaBuf_;
     TBuf<TPosition::VECCALC> reduceBuf_;
     TBuf<TPosition::VECCALC> tmpSumBuf_;

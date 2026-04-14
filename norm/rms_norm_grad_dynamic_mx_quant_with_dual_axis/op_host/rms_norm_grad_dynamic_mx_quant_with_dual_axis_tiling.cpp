@@ -82,7 +82,7 @@ static uint32_t CalcSmallDBufferSize(uint32_t colValAlign)
 }
 
 static void LargeNSmallD(
-    gert::TilingContext* context, RmsNormGradTilingData& tiling, uint32_t buffer_size, uint32_t row_val,
+    gert::TilingContext* context, RmsNormGradDynamicMxQuantWithDualAxisTilingData& tiling, uint32_t buffer_size, uint32_t row_val,
     uint32_t col_val, uint32_t core_num)
 {
     if (core_num == 0 || col_val == 0) {
@@ -126,7 +126,7 @@ static void LargeNSmallD(
 }
 
 static void LargeNLargeD(
-    gert::TilingContext* context, RmsNormGradTilingData& tiling, uint32_t buffer_size, uint32_t row_val,
+    gert::TilingContext* context, RmsNormGradDynamicMxQuantWithDualAxisTilingData& tiling, uint32_t buffer_size, uint32_t row_val,
     uint32_t col_val, uint32_t core_num)
 {
     // block split
@@ -288,7 +288,7 @@ static bool CheckInputShape4RmsNormGrad(const gert::TilingContext* context)
 }
 
 static void SetTilingDataAndWorkspace(
-    gert::TilingContext* context, RmsNormGradTilingData& tiling, uint32_t row_val, uint32_t col_val,
+    gert::TilingContext* context, RmsNormGradDynamicMxQuantWithDualAxisTilingData& tiling, uint32_t row_val, uint32_t col_val,
     uint32_t col_val_align, float avg_factor_val, uint64_t tiling_key)
 {
     tiling.set_row(row_val);
@@ -331,7 +331,7 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
     OP_CHECK_IF(
         !CheckInputShape4RmsNormGrad(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
     context->SetScheduleMode(SCHEDULE_MODE);
-    RmsNormGradTilingData tiling;
+    RmsNormGradDynamicMxQuantWithDualAxisTilingData tiling;
     uint32_t col_val = 1;
     uint32_t row_val = 1;
     uint32_t rstd_shape = 1;
@@ -356,7 +356,7 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
     if (isRegbase_) {
         if (isEmptyTensor) {
             OP_LOGD(context, "RmsNormGrad Empty tiling start");
-            RmsNormGradEmptyTiling rmsNormGradTiling(context);
+            RmsNormGradDynamicMxQuantWithDualAxisEmptyTiling rmsNormGradTiling(context);
             return rmsNormGradTiling.DoTiling();
         }
         OP_LOGD(context, "RmsNormGrad Regbase tiling start");
@@ -404,6 +404,6 @@ static ge::graphStatus TilingPrepare4RmsNormGrad(gert::TilingParseContext* conte
 }
 
 struct RmsNormGradDynamicMxQuantWithDualAxisCompileInfo {};
-IMPL_OP_OPTILING(RmsNormGradDynamicMxQuantWithDualAxis).Tiling(Tiling4RmsNormGrad).TilingParse<RmsNormCompileInfo>(TilingPrepare4RmsNormGrad);
+IMPL_OP_OPTILING(RmsNormGradDynamicMxQuantWithDualAxis).Tiling(Tiling4RmsNormGrad).TilingParse<RmsNormGradDynamicMxQuantWithDualAxisCompileInfo>(TilingPrepare4RmsNormGrad);
 
 } // namespace optiling

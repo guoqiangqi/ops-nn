@@ -14,9 +14,12 @@
  * \brief RmsNormGradDynamicMxQuantWithDualAxis cpp file
  */
 
+#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {
+static constexpr int32_t DEFAULT_DST_TYPE = 40;
+static constexpr int32_t DEFAULT_SCALE_ALG = 0;
 class RmsNormGradDynamicMxQuantWithDualAxis : public OpDef {
 public:
     explicit RmsNormGradDynamicMxQuantWithDualAxis(const char* name) : OpDef(name)
@@ -63,12 +66,12 @@ public:
                 {ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("dy2")
+        this->Output("dx2")
             .ParamType(REQUIRED)
             .DataType(
                 {ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,
                  ge::DT_FLOAT8_E5M2})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("mxscale2")
             .ParamType(REQUIRED)

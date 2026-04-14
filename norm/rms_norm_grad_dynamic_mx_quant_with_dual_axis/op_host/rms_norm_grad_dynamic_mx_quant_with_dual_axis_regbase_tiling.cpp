@@ -206,24 +206,13 @@ ge::graphStatus RmsNormGradDynamicMxQuantWithDualAxisRegbaseTiling::CheckInputsD
             ge::TypeUtils::DataTypeToSerialString(dyDtype_).c_str()),
         return ge::GRAPH_FAILED);
 
-    auto dxDesc = context_->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dxDesc);
-    auto dxDtype = dxDesc->GetDataType();
-    OP_CHECK_IF(
-        (dyDtype_ != dxDtype),
-        OP_LOGE(
-            context_->GetNodeName(), "Input dxDtype [%s] does not match dyDtype [%s].",
-            ge::TypeUtils::DataTypeToSerialString(dxDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(dyDtype_).c_str()),
-        return ge::GRAPH_FAILED);
-
-    auto dgammaDesc = context_->GetOutputDesc(1);
+    auto dgammaDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dgammaDesc);
     auto dgammaDtype = dgammaDesc->GetDataType();
     OP_CHECK_IF(
         (dgammaDtype != ge::DataType::DT_FLOAT),
         OP_LOGE(
-            context_->GetNodeName(), "Input dgammaDtype [%s] not support, only supports float32.",
+            context_->GetNodeName(), "Output dgammaDtype [%s] not support, only supports float32.",
             ge::TypeUtils::DataTypeToSerialString(dgammaDtype).c_str()),
         return ge::GRAPH_FAILED);
 
