@@ -471,8 +471,7 @@ static const aclTensor* GetMatMulOp(
         (mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16 &&
          mmOpInfo.support_info.self_dtype == DataType::DT_BF16);
     bool enableFp32Output = mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
-        sameLowPrecisionInput && mmOpInfo.enableFp16Bf16InFp32Out &&
-        (bias == nullptr || npuArch == NpuArch::DAV_3510);
+        sameLowPrecisionInput && (bias == nullptr || npuArch == NpuArch::DAV_3510);
     if (CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
         (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo))) {
         OP_LOGI("Hit matmul_v3 scenario.");
@@ -778,7 +777,7 @@ namespace NN {
 bool NeedEnable3510Fp32Output(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (out == nullptr || op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;
     }
     bool sameLowPrecisionInput =
@@ -1045,14 +1044,6 @@ static MmOpInfo GetMatmulOpInfo(
     // fp16 fp32 选择，910 vector支持fp32
     SetMatmulOpSupportInfo(self, mat2, mmOpInfo, cubeMathType);
     Set3510Fp32OutputInfo(self, mat2, out, cubeMathType, mmOpInfo);
-    bool sameLowPrecisionInput =
-        (mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 &&
-         mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16) ||
-        (mmOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
-         mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16);
-    mmOpInfo.enableFp16Bf16InFp32Out = sameLowPrecisionInput &&
-        mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
-        NeedEnableLowPrecisionFp32Output(self, mat2, out, cubeMathType);
 
     // 获取aicore数目
     mmOpInfo.aiCoreCnt = GetCurrentPlatformInfo().GetCubeCoreNum();
@@ -1129,14 +1120,6 @@ aclnnStatus CreateMatmulOpInfo(
     // 1980 1951 shape是否对齐
     // fp16 fp32 选择，1980 vector支持fp32
     SetMatmulOpSupportFormat(self, mat2, mmOpInfo);
-    bool sameLowPrecisionInput =
-        (mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 &&
-         mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16) ||
-        (mmOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
-         mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16);
-    mmOpInfo.enableFp16Bf16InFp32Out = sameLowPrecisionInput &&
-        mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
-        NeedEnableLowPrecisionFp32Output(self, mat2, out, cubeMathType);
 
     // 获取aicore数目
     mmOpInfo.aiCoreCnt = GetCurrentPlatformInfo().GetCubeCoreNum();
