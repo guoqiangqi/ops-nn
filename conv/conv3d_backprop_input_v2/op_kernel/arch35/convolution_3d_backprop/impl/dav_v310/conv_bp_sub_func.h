@@ -629,7 +629,7 @@ static __aicore__ inline void LoadL0c2GmNdForKernelSplitH(
         fixPipeParams.params.dstNdStride = 0; // loop3_dst_stride
 
         fixPipeParams.mSize = self->ctx.headWi_; // M: 首块的长度
-        LoadL0c2GmRowForKernelSplitHFixPipe<Intf, CO2Layout::ROW_MAJOR>(
+        LoadL0c2GmRowForKernelSplitHFixPipe(
             self, srcOffset, dstOffset, output, useC1Buf, fixPipeParams);
         // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
         srcOffset += self->ctx.headWi_ * BLOCK_CUBE; // headWi_/2是一个子kernel首块w的长度
@@ -643,7 +643,7 @@ static __aicore__ inline void LoadL0c2GmNdForKernelSplitH(
             skipDstOffset + self->ctx.tiling_->wi * self->ctx.tiling_->cin; // loop3_dst_stride
 
         fixPipeParams.mSize = srcWi; // M: 中间块一行的长度
-        LoadL0c2GmRowForKernelSplitHFixPipe<Intf, CO2Layout::ROW_MAJOR>(
+        LoadL0c2GmRowForKernelSplitHFixPipe(
             self, srcOffset, dstOffset, output, useC1Buf, fixPipeParams);
         // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
         srcOffset += self->ctx.midHi_ * srcWi * BLOCK_CUBE; // srcWi是一个子kernel中间块w的长度
@@ -656,7 +656,7 @@ static __aicore__ inline void LoadL0c2GmNdForKernelSplitH(
         fixPipeParams.params.dstNdStride = 0; // loop3_dst_stride
 
         fixPipeParams.mSize = self->ctx.tailWi_; // M: 尾块的长度
-        LoadL0c2GmRowForKernelSplitHFixPipe<Intf, CO2Layout::ROW_MAJOR>(
+        LoadL0c2GmRowForKernelSplitHFixPipe(
             self, srcOffset, dstOffset, output, useC1Buf, fixPipeParams);
     }
 }
