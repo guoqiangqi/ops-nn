@@ -1,12 +1,12 @@
- /**
-  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
-  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-  * CANN Open Software License Agreement Version 2.0 (the "License").
-  * Please refer to the License for details. You may not use this file except in compliance with the License.
-  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-  * See LICENSE in the root of the software repository for the full text of the License.
-  */
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 /*!
  * \file max_pool_grad_with_argmax_tiling_common.h
@@ -36,8 +36,20 @@ namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 static const gert::Shape g_vec_1_shape = {1};
 static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
+constexpr int64_t MAX_INT32 = 2147483647;
 
-struct MaxPoolGradWithArgmaxInputInfoCommon {
+struct MaxPoolGradWithArgmaxHardwareInfo {
+    int64_t coreNum{0};
+    int64_t ubSize{0};
+};
+
+struct MaxPoolGradWithArgmaxCompileInfo {
+    platform_ascendc::SocVersion socVersion;
+    uint64_t coreNum;
+    uint64_t ubSize;
+};
+
+struct PoolGradInputInfoCommon {
     int64_t hPad{0};
     int64_t wPad{0};
     int64_t hStride{1};
@@ -62,23 +74,15 @@ struct MaxPoolGradWithArgmaxInputInfoCommon {
     ge::Format inputFormat{ge::Format::FORMAT_NHWC};
 };
 
-struct MaxPoolGradWithArgmaxHardwareInfo {
-    int64_t coreNum{0};
-    int64_t ubSize{0};
-};
-
-struct MaxPoolGradWithArgmaxCompileInfo {
-    uint64_t coreNum;
-    uint64_t ubSize;
-};
+using MaxPoolGradWithArgmaxInputInfoCommon = PoolGradInputInfoCommon;
 
 class MaxPoolGradWithArgmaxTilingCommon : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit MaxPoolGradWithArgmaxTilingCommon(gert::TilingContext* context) : TilingBaseClass(context) {
-    }
+    explicit MaxPoolGradWithArgmaxTilingCommon(gert::TilingContext* context) : TilingBaseClass(context)
+    {}
 
-    ~MaxPoolGradWithArgmaxTilingCommon() override {
-    }
+    ~MaxPoolGradWithArgmaxTilingCommon() override
+    {}
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -91,37 +95,44 @@ protected:
     uint64_t GetTilingKey() const override;
     void PrintInputData() const;
 
-public : 
-    MaxPoolGradWithArgmaxInputInfoCommon inputData;
+public:
+    PoolGradInputInfoCommon inputData;
     MaxPoolGradWithArgmaxHardwareInfo hardwareData;
 };
- 
-static inline bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData,const std::string padModeStr)
- {
-    int64_t tmpHGrad, tmpWGrad;
+
+static inline bool CheckGradShape(const PoolGradInputInfoCommon& inputData, const std::string padModeStr)
+{
+    int64_t tmpHGrad = 0, tmpWGrad = 0;
     if (padModeStr == "VALID") {
-      tmpHGrad = (inputData.hX - inputData.hKernel + inputData.hStride) / inputData.hStride;
-      tmpWGrad = (inputData.wX - inputData.wKernel + inputData.wStride) / inputData.wStride;
+        tmpHGrad = (inputData.hX - inputData.hKernel + inputData.hStride) / inputData.hStride;
+        tmpWGrad = (inputData.wX - inputData.wKernel + inputData.wStride) / inputData.wStride;
     } else if (padModeStr == "SAME") {
-      tmpHGrad = (inputData.hX + inputData.hStride -1) / inputData.hStride;
-      tmpWGrad = (inputData.wX + inputData.wStride -1) / inputData.wStride;
+        tmpHGrad = (inputData.hX + inputData.hStride - 1) / inputData.hStride;
+        tmpWGrad = (inputData.wX + inputData.wStride - 1) / inputData.wStride;
     }
 
     if (tmpHGrad != inputData.hGrad || tmpWGrad != inputData.wGrad || inputData.nX != inputData.nGrad ||
         inputData.cX != inputData.cGrad) {
         std::string s = "MaxPoolGradWithArgmax";
-        OP_LOGE(s, "grad shape expected n:[%ld], c:[%ld], h:[%ld], w:[%ld], but got n:[%ld], c:[%ld], h:[%ld], w:[%ld]",
-                inputData.nX, inputData.cX, tmpHGrad, tmpWGrad, inputData.nGrad, inputData.cGrad, inputData.hGrad,
-                inputData.wGrad);
+        OP_LOGE(
+            s, "grad shape expected n:[%ld], c:[%ld], h:[%ld], w:[%ld], but got n:[%ld], c:[%ld], h:[%ld], w:[%ld]",
+            inputData.nX, inputData.cX, tmpHGrad, tmpWGrad, inputData.nGrad, inputData.cGrad, inputData.hGrad,
+            inputData.wGrad);
         return false;
     }
     return true;
- }
+}
 
-static inline bool IsGreaterThanInt32MaxNHWC(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
- {
-     int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
-     return planeSize > static_cast<int64_t>(INT32_MAX);
- }
-}  // namespace optiling
+static inline bool IsGreaterThanInt32MaxNHWC(const PoolGradInputInfoCommon& inputData)
+{
+    int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
+    return planeSize > static_cast<int64_t>(INT32_MAX);
+}
+
+static inline bool IsGreaterThanInt32MaxNCHW(const PoolGradInputInfoCommon& inputData)
+{
+    int64_t cubeSize = inputData.hX * inputData.wX;
+    return cubeSize > static_cast<int64_t>(INT32_MAX);
+}
+} // namespace optiling
 #endif
