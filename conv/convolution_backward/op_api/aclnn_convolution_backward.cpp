@@ -350,6 +350,7 @@ static const aclTensor *CreateTensorView(
 
 static const aclTensor *View5hdas6hd(const aclTensor *input, aclOpExecutor *executor)
 {
+    CHECK_RET(newTensor != nullptr, nullptr);
     auto originalShape = input->GetOriginalShape();
     auto viewStride = input->GetViewStrides();
     auto storageShape = input->GetStorageShape();
@@ -364,6 +365,7 @@ static const aclTensor *View5hdas6hd(const aclTensor *input, aclOpExecutor *exec
 
 static const aclTensor *ViewFZasFZ3D(const aclTensor *input, aclOpExecutor *executor)
 {
+    CHECK_RET(input != nullptr, nullptr);
     auto originalShape = input->GetOriginalShape();
     auto viewStride = input->GetViewStrides();
     auto storageShape = input->GetStorageShape();
@@ -377,6 +379,7 @@ static const aclTensor *ViewFZasFZ3D(const aclTensor *input, aclOpExecutor *exec
 
 static const aclTensor *ViewFZ3DasFZ(const aclTensor *input, aclOpExecutor *executor)
 {
+    CHECK_RET(input != nullptr, nullptr);
     auto originalShape = input->GetOriginalShape();
     auto viewStride = input->GetViewStrides();
     auto storageShape = input->GetStorageShape();
@@ -1423,9 +1426,40 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
   if ((*params.outputMask)[1]) {
     OP_LOGD("Enter dw Calculate");
     const aclTensor *gradWeightFZ = nullptr;
-    gradWeightFZ = CallConv2DBackpropFilter(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
+    
+    int64_t deterministicValue = GetDeterministicValue();
+    if (deterministicValue && params.groups == 1) {
+      FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
+      FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
+      FVector<int64_t> newPadding = {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
+      if (params.padding->Size() == 4) {
+        newPadding = {0, 0, (*params.padding)[0], (*params.padding)[1], (*params.padding)[2], (*params.padding)[3]};
+      }
+      auto stride3d = executor->AllocIntArray(newStride.data(), newStride.size());
+      OP_CHECK(stride3d != nullptr, OP_LOGD("Failed to allocate memory for stride3d"), return ACLNN_ERR_INNER_NULLPTR);
+      auto dilation3d = executor->AllocIntArray(newDilation.data(), newDilation.size());
+      OP_CHECK(dilation3d != nullptr, OP_LOGD("Failed to allocate memory for dilation3d"), return ACLNN_ERR_INNER_NULLPTR);
+      auto padding3d = executor->AllocIntArray(newPadding.data(), newPadding.size());
+      OP_CHECK(padding3d != nullptr, OP_LOGD("Failed to allocate memory for padding3d"), return ACLNN_ERR_INNER_NULLPTR);
+
+      auto newInput = View5hdas6hd(inputTensor.gradOutput, executor);
+      OP_CHECK(newInput != nullptr, OP_LOGD("Failed to allocate memory for newInput"), return ACLNN_ERR_INNER_NULLPTR);
+      auto newGradOutput = View5hdas6hd(inputTensor.weight, executor);
+      OP_CHECK(newGradOutput != nullptr, OP_LOGD("Failed to allocate memory for newGradOutput"), return ACLNN_ERR_INNER_NULLPTR);
+      auto newWeight = ViewFZasFZ3D(inputTensor.input, executor);
+      OP_CHECK(newWeight != nullptr, OP_LOGD("Failed to allocate memory for newWeight"), return ACLNN_ERR_INNER_NULLPTR);
+
+      const aclTensor *gradWeightFZ3D = nullptr;
+      gradWeightFZ3D = CallConv3DBackpropFilter(newInput, newWeight, newGradOutput, stride3d, padding3d,
+                                              dilation3d, params.groups, useHf32, inputTensor.input->GetDataType(), executor);
+      gradWeightFZ = ViewFZ3DasFZ(gradWeightFZ3D, executor);
+    }
+    
+    if (gradWeightFZ == nullptr) {
+      gradWeightFZ = CallConv2DBackpropFilter(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
                                             params.stride, params.padding, params.dilation, params.groups,
                                             useHf32, inputTensor.input->GetDataType(), executor);
+    }
 
     OP_CHECK(gradWeightFZ != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
