@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #include <ATen/Operators.h>
 #include <torch/all.h>
 #include <torch/library.h>
@@ -285,6 +295,8 @@ namespace ascend_ops
             TORCH_CHECK(gamma.scalar_type() == at::kBFloat16 || gamma.scalar_type() == at::kHalf, "dtype of gamma tensor is invalid, only BF16 or FP16 is supported.");
             TORCH_CHECK(beta.scalar_type() == at::kBFloat16 || beta.scalar_type() == at::kHalf, "dtype of beta tensor is invalid, only BF16 or FP16 is supported.");
             TORCH_CHECK(out.scalar_type() == at::kBFloat16 || out.scalar_type() == at::kHalf, "dtype of output tensor is invalid, only BF16 or FP16 is supported.");
+            TORCH_CHECK(blockDim > 0, "blockDim must be greater than 0")
+            TORCH_CHECK(hiddenDim > 0, "hiddenDim must be greater than 0")
 
             auto stream = c10_npu::getCurrentNPUStream().stream(false);
             int launchStatus = 0;
@@ -298,7 +310,12 @@ namespace ascend_ops
             return launchStatus;
         }
 
-        TORCH_LIBRARY_IMPL(ascend_ops, PrivateUse1, m)
+        TORCH_LIBRARY_FRAGMENT(EXTENSION_MODULE_NAME, m)
+        {
+            m.def("layernorm_stride(int blockDim, int hiddenDim, double epsilon, Tensor input, Tensor gamma, Tensor beta, Tensor output) -> int")
+        }
+
+        TORCH_LIBRARY_IMPL(EXTENSION_MODULE_NAME, PrivateUse1, m)
         {
             m.impl("layernorm_stride", layernorm_stride_npu);
         }
