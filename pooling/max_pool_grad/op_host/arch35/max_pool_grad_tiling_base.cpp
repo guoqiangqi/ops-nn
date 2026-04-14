@@ -59,12 +59,10 @@ bool MaxPoolGradTilingBase::CheckInputShape()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, data_format);
     std::string data_formatStr = data_format;
 
-    // data_format should be NCHW
     OP_CHECK_IF(!(data_formatStr == "NCHW" || data_formatStr == "NHWC"),
                 OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NHWC] or [NCHW].", data_format),
                 return false);
 
-    // X1DimNum should be 4
     OP_CHECK_IF(((X1DimNum != NCHW_DIM_NUM) || (X2DimNum != NCHW_DIM_NUM) || (gradDimNum != NCHW_DIM_NUM)),
                 OP_LOGE(context_->GetNodeName(),
                         "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu, argmaxDim: %lu.",
@@ -75,7 +73,6 @@ bool MaxPoolGradTilingBase::CheckInputShape()
                     OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."), return false);
     }
 
-    // x2Shape&gradShape's shape should be equal
     for (size_t i = 0; i < X1DimNum; i++) {
         uint64_t x2DimValue = x2Shape->GetStorageShape().GetDim(i);
         uint64_t gradDimValue = gradShape->GetStorageShape().GetDim(i);
@@ -86,7 +83,6 @@ bool MaxPoolGradTilingBase::CheckInputShape()
                     return false);
     }
 
-    // Input NCDim should be equal
     uint32_t cPosIdx = (data_formatStr == "NHWC") ? X1DimNum - 1 : X1DimNum - 4;
     uint64_t xNDim = (X1DimNum == CHW_DIM_NUM) ? 1 : x1Shape->GetStorageShape().GetDim(0);
     uint64_t gradNDim = (X2DimNum == CHW_DIM_NUM) ? 1 : x2Shape->GetStorageShape().GetDim(0);
@@ -174,13 +170,12 @@ ge::graphStatus MaxPoolGradTilingBase::CheckAttrShape()
     int32_t stridesDimNum = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetSize();
     const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, padMode);
-        std::string padModeStr = padMode;
-        OP_TILING_CHECK(
-            IsInvalidPaddingModeWithCalculated(padModeStr),
-            VECTOR_INNER_ERR_REPORT_TILIING(context_, "MaxPoolGradTilingBase: not support padmode %s", padModeStr.c_str()),
-            return ge::GRAPH_FAILED);
+    std::string padModeStr = padMode;
+    OP_TILING_CHECK(
+        IsInvalidPaddingModeWithCalculated(padModeStr),
+        VECTOR_INNER_ERR_REPORT_TILIING(context_, "MaxPoolGradTilingBase: not support padmode %s", padModeStr.c_str()),
+        return ge::GRAPH_FAILED);
 
-    // Check attr dim num
     OP_CHECK_IF((kSizeDimNum != NCHW_DIM_NUM),
                 OP_LOGE(context_->GetNodeName(), "Attr kSize dim num invalid, dim num should equal 5."),
                 return ge::GRAPH_FAILED);
@@ -257,7 +252,6 @@ ge::graphStatus MaxPoolGradTilingBase::SetAttrParams()
             inputData.hStride = stridesVector[H_ATTR_INDEX_NCHW];
             inputData.wStride = (stridesDimNum == 1) ? inputData.hStride : stridesVector[W_ATTR_INDEX_NCHW];
         }
-
     }
 
     const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
@@ -286,18 +280,15 @@ ge::graphStatus MaxPoolGradTilingBase::CheckInputValid()
     const uint64_t dilationH = inputData.hDilation;
     const uint64_t dilationW = inputData.wDilation;
 
-    // check 1
     OP_CHECK_IF((pHTop > (kh / 2)) || (pWTop > (kw / 2)),
                 OP_LOGE(context_->GetNodeName(), "Attr size invalid, padSize should smaller than kernelSize div 2"),
                 return ge::GRAPH_FAILED);
-    // check 2
     OP_CHECK_IF((pHTop > ((kh - 1) * dilationH + 1) / 2) ||
                     (pWTop > ((kw - 1) * dilationW + 1) / 2),
                 OP_LOGE(context_->GetNodeName(),
                         "Attr size invalid, padSize should smaller than ((kernelSize - 1) * dilation + 1) / 2."),
                 return ge::GRAPH_FAILED);
-    // check 3
-    // Check outerDim invaild
+
     auto attrs = context_->GetAttrs();
     const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
     std::string padModeStr = padMode;
@@ -322,8 +313,20 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
-        // Skip the current template
         return ge::GRAPH_PARAM_INVALID;
+    }
+
+    auto compileInfoPtr = context_->GetCompiledInfo<MaxPoolGradWithArgmaxCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+
+    coreNum_ = static_cast<int64_t>(compileInfoPtr->coreNum);
+    ubSize_ = static_cast<int64_t>(compileInfoPtr->ubSize);
+
+    if (coreNum_ <= 0) {
+        coreNum_ = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
+    }
+    if (ubSize_ <= 0) {
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
     }
 
     OP_LOGD(context_->GetNodeName(), "Enter MaxPoolGradTilingBase GetShapeAttrsInfo.");
