@@ -13,7 +13,7 @@
  * \brief
  */
 #include "quant_matmul_checker.h"
-
+#include<iostream>
 using namespace op;
 using namespace ge;
 
@@ -627,6 +627,8 @@ bool QuantMatmulChecker::InferGroupSizeN(
     auto x2ScaleDimNum = x2Scale->GetViewShape().GetDimNum();
     auto inputSizeN =
         transX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) : x2->GetViewShape().GetDim(x2DimNum - 1);
+    std::cout<<"zslzslzsl"<<std::endl;
+    std::cout<<"-------inputSizeN : "<<inputSizeN<<std::endl;
     auto scaleSizeN = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         scaleSizeN = x2Scale->GetViewShape().GetDim(transX2 ? 0 : 1);
