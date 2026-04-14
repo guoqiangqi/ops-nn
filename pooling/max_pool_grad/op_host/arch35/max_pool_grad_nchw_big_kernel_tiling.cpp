@@ -79,32 +79,6 @@ bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
-{
-    splitData.highAxisInner = 1;
-
-    if (baseData.isOverlap != 0) {
-        const int64_t wGradAligned =
-            Ops::Base::CeilAlign(inputData.wGrad, baseData.maxDataNumInOneBlock);
-        const int64_t gradIndexPlaneBytes =
-            inputData.hGrad * wGradAligned * (baseData.inputBytes + baseData.indexBytes);
-
-        if (gradIndexPlaneBytes > (baseData.availableUb / 2)) {
-            return false;
-        }
-
-        splitData.hOutputInner = inputData.hX;
-        splitData.wOutputInner = inputData.wX;
-        DoBufferCalculate();
-        return splitData.totalBufferSize <= baseData.availableUb;
-    }
-
-    splitData.hOutputInner = 1;
-    splitData.wOutputInner = std::min<int64_t>(inputData.wX, baseData.proDataNumInOneBeatT2);
-    DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
-}
-
 ge::graphStatus MaxPoolGradNCHWBigTilingCommon::DoOpTiling()
 {
     DoUBTiling();
