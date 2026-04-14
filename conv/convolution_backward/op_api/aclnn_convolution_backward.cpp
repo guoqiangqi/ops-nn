@@ -1442,15 +1442,15 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
       auto padding3d = executor->AllocIntArray(newPadding.data(), newPadding.size());
       OP_CHECK(padding3d != nullptr, OP_LOGD("Failed to allocate memory for padding3d"), return ACLNN_ERR_INNER_NULLPTR);
 
-      auto newInput = View5hdas6hd(inputTensor.gradOutput, executor);
-      OP_CHECK(newInput != nullptr, OP_LOGD("Failed to allocate memory for newInput"), return ACLNN_ERR_INNER_NULLPTR);
-      auto newGradOutput = View5hdas6hd(inputTensor.weight, executor);
+      auto newGradOutput = View5hdas6hd(inputTensor.gradOutput, executor);
       OP_CHECK(newGradOutput != nullptr, OP_LOGD("Failed to allocate memory for newGradOutput"), return ACLNN_ERR_INNER_NULLPTR);
-      auto newWeight = ViewFZasFZ3D(inputTensor.input, executor);
+      auto newWeight = ViewFZasFZ3D(inputTensor.weight, executor);
       OP_CHECK(newWeight != nullptr, OP_LOGD("Failed to allocate memory for newWeight"), return ACLNN_ERR_INNER_NULLPTR);
+      auto newInput = View5hdas6hd(inputTensor.input, executor);
+      OP_CHECK(newInput != nullptr, OP_LOGD("Failed to allocate memory for newInput"), return ACLNN_ERR_INNER_NULLPTR);
 
       const aclTensor *gradWeightFZ3D = nullptr;
-      gradWeightFZ3D = CallConv3DBackpropFilter(newInput, newWeight, newGradOutput, stride3d, padding3d,
+      gradWeightFZ3D = CallConv3DBackpropFilter(newGradOutput, newWeight, newInput, stride3d, padding3d,
                                               dilation3d, params.groups, useHf32, inputTensor.input->GetDataType(), executor);
       gradWeightFZ = ViewFZ3DasFZ(gradWeightFZ3D, executor);
     }
