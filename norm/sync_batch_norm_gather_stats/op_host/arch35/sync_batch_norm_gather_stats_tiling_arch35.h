@@ -101,7 +101,17 @@ private:
     const char *opName = "SyncBatchNormGatherStats";
     SyncBatchNormGatherStatsTilingData tilingData;
     SyncBatchNormGatherStatsNNotFullLoadTilingData nNotFullLoadTilingData;
-    
+
+    gert::Shape totalSumShape_;
+    gert::Shape totalSquareSumShape_;
+    gert::Shape sampleCountShape_;
+    gert::Shape meanShape_;
+    gert::Shape varShape_;
+    gert::Shape batchMeanShape_;
+    gert::Shape batchInvStdShape_;
+    gert::Shape runningMeanShape_;
+    gert::Shape runningVarShape_;
+
     uint64_t totalSumDim0_ = 0;
     uint64_t totalSumDim1_ = 0;
     uint64_t totalSquareSumDim0_ = 0;
