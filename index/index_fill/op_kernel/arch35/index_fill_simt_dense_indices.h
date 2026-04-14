@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "index_fill_common.h"
 #include "index_fill_struct.h"
 
 namespace IndexFill {
@@ -43,13 +44,12 @@ private:
     __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
     __aicore__ inline void DeduplicateIndicesMask();
-    __aicore__ inline void InitMask(uint64_t length);
 
 private:
     TPipe *pipe_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> dataQueue_;
     TQue<QuePosition::VECIN, DB_BUFFER> indicesQueue_;
-    TQue<QuePosition::VECIN, DB_BUFFER> maskQueue_;
+    TBuf<TPosition::VECCALC> maskBuff_;
 
     AscendC::GlobalTensor<T> xGm_;
     AscendC::GlobalTensor<T> yGm_;
@@ -63,43 +63,6 @@ private:
     uint32_t blockNum_ = 0;
     T fillValue;
 };
-
-template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::InitMask(uint64_t length)
-{
-    __gm__ int8_t* basePtr = (__gm__ int8_t*)maskGm_.GetPhyAddr();
-
-    int8_t zero = 0;
-    if (length <= MASK_THRESHPLD) {
-        AscendC::Fill(maskGm_, length, zero);
-        return;
-    }
-
-    uint64_t usedCoreNum = blockNum_;
-    uint64_t numelPerCore = length / usedCoreNum;
-    uint64_t tailBlockNum = length - numelPerCore * usedCoreNum;
-    if (numelPerCore <= 0) {
-        usedCoreNum = tailBlockNum;
-    }
-
-    if (blockIdx_ >= usedCoreNum) {
-        return;
-    }
-
-    uint64_t offset = 0;
-    uint64_t len = 0;
-    GlobalTensor<int8_t> subMask;
-    if (blockIdx_ < tailBlockNum) {
-        len = numelPerCore + 1;
-        offset = blockIdx_ * (numelPerCore + 1);
-    } else {
-        len = numelPerCore;
-        offset = tailBlockNum * (numelPerCore + 1) + (blockIdx_ - tailBlockNum) * numelPerCore;
-    }
-
-    subMask.SetGlobalBuffer(basePtr + offset, len);
-    AscendC::Fill(subMask, len, zero);
-}
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyInIndices(int64_t offset, int64_t dataLen)
@@ -118,15 +81,22 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyOutIndices(int64_t indicesNum, int64_t offset, int64_t size)
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskUb(int64_t indicesNum, LocalTensor<int8_t>& maskUb)
 {
-    LocalTensor<int8_t> maskUb = maskQueue_.AllocTensor<int8_t>();
     LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
     for (int32_t i = 0; i < indicesNum; i++) {
         INDEX_TYPE index = indicesLocal.GetValue(i);
-        maskUb.SetValue(index, 1);
+        indicesValue = (indicesValue < 0 ? indicesValue + tilingData_->n : indicesValue);
+        if (indicesValue >= 0 && indicesValue < tilingData_->n) {
+            maskUb.SetValue(index, 1);
+        }
     }
+    indicesQueue_.FreeTensor(indicesLocal);
+}
 
+template <typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyOutMask(LocalTensor<int8_t>& maskUb, int64_t offset, int64_t size)
+{
     SetAtomicAdd<int8_t>();
     DataCopyExtParams outParams = {
         static_cast<uint16_t>(1),
@@ -137,7 +107,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
     };
     DataCopyPad(maskGm_[offset], maskUb, outParams);
     SetAtomicNone();
-    dataQueue_.FreeTensor(maskUb);
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
@@ -162,7 +131,11 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
 
     pipe_->Reset();
     pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
-    pipe_->InitBuffer(maskQueue_, 1, maskUbFactor * sizeof(int8_t));
+    pipe_->InitBuffer(maskBuff_, 1, maskUbFactor * sizeof(int8_t));
+
+    LocalTensor<int8_t> maskUb = maskBuff_.Get<int8_t>();
+    Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(maskUbFactor));
+    PIPE_V_S();
 
     int64_t indicesNumForCurrentCore = (blockIdx_ == (blockNum_ - 1)) ? tailIndicesCore : indicesPerCore;
     int64_t indicesBaseOffset = (blockIdx_ < frontCoreNum) ? blockIdx_ * indicesPerCore : (frontCoreNum * indicesPerCore) + ((blockIdx_ - frontCoreNum) * tailIndicesCore);
@@ -172,14 +145,17 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
         offset += i * indicesUbFactor;
         CopyInIndices(offset, indicesUbFactor);
         Unique(); // 索引去重
-        CopyOutIndices(indicesUbFactor, 0, maskUbFactor);
+        FillMaskUb(indicesUbFactor, maskUb);
     }
 
     offset = indicesBaseOffset + (loop - 1) * indicesUbFactor;
     int64_t tailIndicesUbFactor = indicesNumForCurrentCore - (loop - 1) * indicesUbFactor;
     CopyInIndices(offset, tailIndicesUbFactor);
     Unique(); // 索引去重
-    CopyOutIndices(tailIndicesUbFactor, 0, maskUbFactor);
+    FillMaskUb(tailIndicesUbFactor, maskUb);
+
+    // mask搬出到GM
+    CopyOutMask(maskUb, 0, maskUbFactor);
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
@@ -189,7 +165,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Init
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
     fillValue = valueGm_.GetValue(0);
-    InitMask(tilingData_->n);
 
     // 只有当前核的id位于[0, simdUsedCoreNum)内时，才需下面搬运相关的初始化逻辑.
     if (blockIdx_ >= tilingData_->simdUsedCoreNum) {
