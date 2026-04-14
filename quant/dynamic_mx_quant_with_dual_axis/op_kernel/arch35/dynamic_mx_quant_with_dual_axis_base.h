@@ -1011,9 +1011,9 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
                               ubRowCountTail_ :
                               ubRowCount_;
         // 单batch偏移+单行偏移+单列偏移
-        int64_t xUbOffset = (blockOffset_ + i) / blockCountPerPage_ * tilingData_->dimNeg1 * tilingData_->dimNeg2 +
+        int64_t xUbOffset = (blockOffset_ + i) / blockCountPerPage_ * tilingData_->dimNeg1 * tilingData_->dimNeg2 + // 单batch偏移
                             (blockOffset_ + i) % blockCountPerPage_ / tilingData_->dimNeg1BlockNum * ubRowCount_ *
-                                tilingData_->dimNeg1 +
+                                tilingData_->dimNeg1 + // (blockOffset_ + i) % blockCountPerPage_  = 当前batch有几个block,/ tilingData_->dimNeg1BlockNum 表示有几个dimNeg2BLock
                             (blockOffset_ + i) % blockCountPerPage_ % tilingData_->dimNeg1BlockNum * ubRowLen_;
         // -2轴偏移
         int64_t scale2Offset =
