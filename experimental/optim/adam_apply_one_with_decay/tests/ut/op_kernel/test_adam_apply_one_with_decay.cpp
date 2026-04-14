@@ -87,6 +87,13 @@ TEST_F(adam_apply_one_with_decay_test, test_case_float32)
     tilingData->totalNum = totalNum;
     tilingData->blockFactor = totalNum;
     tilingData->ubFactor = totalNum;
+    tilingData->scalar_input4 = val_input4;
+    tilingData->scalar_mul0_x = val_mul0_x;
+    tilingData->scalar_mul1_x = val_mul1_x;
+    tilingData->scalar_mul2_x = val_mul2_x;
+    tilingData->scalar_mul3_x = val_mul3_x;
+    tilingData->scalar_mul4_x = val_mul4_x;
+    tilingData->scalar_add2_y = val_add2_y;
 
     auto AdamKernel = [](GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3,
                          GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
