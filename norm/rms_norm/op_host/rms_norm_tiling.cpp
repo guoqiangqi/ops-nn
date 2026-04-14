@@ -13,8 +13,12 @@
  * \brief RmsNorm tiling file
  */
 #include <iostream>
+#include <string>
 #include "op_host/tiling_util.h"
 #include "rms_norm_tiling.h"
+#include "log/log.h"
+
+using namespace Ops::Base;
 
 namespace optiling {
 namespace {
@@ -122,46 +126,65 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
 
     OP_TILING_CHECK(
         xDimNum > MAX_DIM_NUM || xDimNum < MIN_DIM_X,
-        OP_LOGE(context, "Input x's dim num should not greater than 8 or smaller than 1."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xDimNum).c_str(), "1~8D"),
         return false);
     OP_TILING_CHECK(
         gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-        OP_LOGE(context, "Input gamma's dim num should not greater than 8 or smaller than 1."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(), "1~8D"),
         return false);
     OP_TILING_CHECK(
         gammaDimNum > xDimNum,
-        OP_LOGE(context, "Input gamma's dim num should not greater than input x's."), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "gamma",
+            std::to_string(gammaDimNum).c_str(),"Input gamma's dim num should not greater than input x's"),
+        return false);
     OP_TILING_CHECK(
-        xDimNum != yDimNum, OP_LOGE(context, "Input x's dim num must equal to output y's dim num."),
+        xDimNum != yDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "y", std::to_string(yDimNum).c_str(),
+            "Input x's dim num must equal to output y's dim num"),
         return false);
     for (uint32_t i = 0; i < gammaDimNum; i++) {
         OP_TILING_CHECK(
             gammaShape->GetStorageShape().GetDim(i) == 0,
-            OP_LOGE(context, "Input gamma shape can not be 0."), return false);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "gamma",
+                ToString(gammaShape->GetStorageShape()).c_str(), "Input gamma shape can not be 0"),
+            return false);
         OP_TILING_CHECK(
             gammaShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(xDimNum - gammaDimNum + i),
-            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal dy last few dim."),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "gamma",
+                ToString(gammaShape->GetStorageShape()).c_str(), 
+            "Input gamma shape invaild, gamma shape is not equal dy last few dim"),
             return false);
     }
     for (uint32_t i = 0; i < xDimNum; i++) {
         OP_TILING_CHECK(
-            xShape->GetStorageShape().GetDim(i) == 0, OP_LOGE(context, "Input x shape can not be 0."),
+            xShape->GetStorageShape().GetDim(i) == 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
+                ToString(xShape->GetStorageShape()).c_str(), "Input x shape can not be 0"),
             return false);
         OP_TILING_CHECK(
-            yShape->GetStorageShape().GetDim(i) == 0, OP_LOGE(context, "Output y shape can not be 0."),
+            yShape->GetStorageShape().GetDim(i) == 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y",
+                ToString(yShape->GetStorageShape()).c_str(), "Output y shape can not be 0"),
             return false);
         OP_TILING_CHECK(
             xShape->GetStorageShape().GetDim(i) != yShape->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Output y shape must equal to input x."), return false);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y",
+                ToString(yShape->GetStorageShape()).c_str(),
+                "Output y shape must equal to input x"),
+            return false);
     }
     for (uint32_t i = 0; i < rstdDimNum; i++) {
         OP_TILING_CHECK(
-            rstdShape->GetStorageShape().GetDim(i) == 0, OP_LOGE(context, "rstdShape can not be 0."),
+            rstdShape->GetStorageShape().GetDim(i) == 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd",
+                ToString(rstdShape->GetStorageShape()).c_str(), "rstdShape can not be 0"),
             return false);
         OP_TILING_CHECK(
             rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i) &&
                 rstdShape->GetStorageShape().GetDim(i) != 1,
-            OP_LOGE(context, "Input rstd shape invaild, shape is not equal to xshape first few dim."),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd",
+                ToString(rstdShape->GetStorageShape()).c_str(),
+                "Input rstd shape invaild, shape is not equal to xshape first few dim"),
             return false);
     }
     return true;

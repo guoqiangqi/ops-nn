@@ -15,6 +15,7 @@
 
 #include "rms_norm_quant_v2_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
+#include "log/log.h"
 
 namespace optiling {
 using namespace NormCheck;
@@ -304,7 +305,8 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
         size_t xDimNum = xShape.GetDimNum();
         int64_t xlastDimValue = xShape.GetDim(xDimNum - 1);
         if (xlastDimValue % 2 != 0) {
-            OP_LOGE(context_->GetNodeName(), " Output dtype is int4, last dimension of x must be even.");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xShape).c_str(),
+                "Output dtype is int4, last dimension of x must be even.");
             return false;
         }
     }
@@ -387,25 +389,30 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
         betaDtype = context_->GetOptionalInputTensor(BETA_INDEX)->GetDataType();
     }
     if (xDtype != gammaDtype) {
-        OP_LOGE(context_->GetNodeName(), "Input x/gamma dtype should be equal.");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", 
+            ToString(gammaDtype).c_str(), "Input x/gamma dtype should be equal.");
         return false;
     }
     if ((tilingParams.hasBeta) && (xDtype != betaDtype)) {
-        OP_LOGE(context_->GetNodeName(), "Input x/beta dtype should be equal.");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "beta", 
+            ToString(betaDtype).c_str(), "Input x/beta dtype should be equal.");
         return false;
     }
     if (tilingParams.hasScales2 && (scales1Dtype != scales2Dtype)) {
-        OP_LOGE(context_->GetNodeName(), "Input scales1/scales2 dtype should be equal.");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales2",
+            ToString(scales2Dtype).c_str(), "Input scales1/scales2 dtype should be equal.");
         return false;
     }
     if (tilingParams.hasZeroPoints1 && tilingParams.hasZeroPoints2 && (zeroPoints1Dtype != zeroPointsDtype)) {
-        OP_LOGE(context_->GetNodeName(), "Input zeropoints1/zeropoints2 dtype should be equal.");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "zero_points1",
+            ToString(zeroPoints1Dtype).c_str(), "Input zeropoints1/zeropoints2 dtype should be equal.");
         return false;
     }
     //check support dtypes 
     if(xDtype == ge::DataType::DT_FLOAT){
         if(scales1Dtype != ge::DataType::DT_FLOAT){
-            OP_LOGE(context_->GetNodeName(), "Input x dtype is fp32, scales1 dtype should be fp32.");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1", 
+                ToString(scales1Dtype).c_str(), "Input x dtype is fp32, scales1 dtype should be fp32.");
             return false;
         }
         if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT){
@@ -424,7 +431,8 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
                 return false;
             }
         }else {
-            OP_LOGE(context_->GetNodeName(), "Input x dtype is fp16, scales1 dtype should be fp32 or fp16.");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1",
+                ToString(scales1Dtype).c_str(), "Input x dtype is fp16, scales1 dtype should be fp32 or fp16.");
             return false;
         }
     }else if(xDtype == ge::DataType::DT_BF16){
@@ -439,7 +447,8 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
                 return false;
             }
         }else {
-            OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16, scales1 dtype should be fp32 or bf16.");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1",
+                ToString(scales1Dtype).c_str(), "Input x dtype is bf16, scales1 dtype should be fp32 or bf16.");
             return false;
         }
     }

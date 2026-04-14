@@ -14,11 +14,14 @@
  */
 
 #include "op_common/log/log.h"
+#include "log/log.h"
+#include <string>
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
 #include "rms_norm_grad_tiling.h"
 
 namespace optiling {
+using namespace Ops::Base;
 constexpr int64_t MIN_DATANUM_PER_CORE = 1024;
 constexpr int64_t UB_RESERVED_SIZE = 256;
 constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
@@ -152,13 +155,14 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
 
 ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
 {
+    const std::vector<std::string> inputNames = {"dy", "x", "rstd", "gamma"};
     for (int i = 0; i < INPUT_NUM; i++) {
         auto inputDesc = context_->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
         // check format
         auto format = inputDesc->GetFormat().GetStorageFormat();
         if (format != ge::FORMAT_ND) {
-            OP_LOGE(context_->GetNodeName(), "Input %d only supports ND format.", i);
+            OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), inputNames[i].c_str(), ToString(format).c_str(), "ND");
             return ge::GRAPH_FAILED;
         }
     }
@@ -169,9 +173,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     OP_CHECK_IF(
         (dyDtype_ != ge::DataType::DT_FLOAT16 && dyDtype_ != ge::DataType::DT_BF16 &&
          dyDtype_ != ge::DataType::DT_FLOAT),
-        OP_LOGE(
-            context_->GetNodeName(), "Input dyDtype [%s] not support, only supports float16, bfloat16, float32.",
-            ge::TypeUtils::DataTypeToSerialString(dyDtype_).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dy", ToString(dyDtype_).c_str(), "FLOAT, FLOAT16, BF16"),
         return ge::GRAPH_FAILED);
 
     auto xDesc = context_->GetInputDesc(1);
@@ -179,10 +181,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     auto xDtype = xDesc->GetDataType();
     OP_CHECK_IF(
         (dyDtype_ != xDtype),
-        OP_LOGE(
-            context_->GetNodeName(), "Input xDtype [%s] does not match dyDtype [%s].",
-            ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(dyDtype_).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xDtype).c_str(),
+            "The dtype of input x should be the same as the dtype of input dy"),
         return ge::GRAPH_FAILED);
 
     auto rstdDesc = context_->GetInputDesc(2);
@@ -190,9 +190,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     auto rstdDtype = rstdDesc->GetDataType();
     OP_CHECK_IF(
         (rstdDtype != ge::DataType::DT_FLOAT),
-        OP_LOGE(
-            context_->GetNodeName(), "Input rstdDtype [%s] not support, only supports float32.",
-            ge::TypeUtils::DataTypeToSerialString(rstdDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "rstd", ToString(rstdDtype).c_str(), "FLOAT"),
         return ge::GRAPH_FAILED);
 
     auto gammaDesc = context_->GetInputDesc(3);
@@ -200,10 +198,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     auto gammaDtype = gammaDesc->GetDataType();
     OP_CHECK_IF(
         (gammaDtype != ge::DataType::DT_FLOAT && gammaDtype != dyDtype_),
-        OP_LOGE(
-            context_->GetNodeName(), "Input gammaDtype [%s] does not match dyDtype [%s] or match float32.",
-            ge::TypeUtils::DataTypeToSerialString(gammaDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(dyDtype_).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", ToString(gammaDtype).c_str(),
+            "The dtype of input gamma should be FLOAT or the same as the dtype of input dy"),
         return ge::GRAPH_FAILED);
 
     auto dxDesc = context_->GetOutputDesc(0);
@@ -211,10 +207,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     auto dxDtype = dxDesc->GetDataType();
     OP_CHECK_IF(
         (dyDtype_ != dxDtype),
-        OP_LOGE(
-            context_->GetNodeName(), "Input dxDtype [%s] does not match dyDtype [%s].",
-            ge::TypeUtils::DataTypeToSerialString(dxDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(dyDtype_).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "dx", ToString(dxDtype).c_str(),
+            "The dtype of output dx should be the same as the dtype of input dy"),
         return ge::GRAPH_FAILED);
 
     auto dgammaDesc = context_->GetOutputDesc(1);
@@ -222,9 +216,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     auto dgammaDtype = dgammaDesc->GetDataType();
     OP_CHECK_IF(
         (dgammaDtype != ge::DataType::DT_FLOAT),
-        OP_LOGE(
-            context_->GetNodeName(), "Input dgammaDtype [%s] not support, only supports float32.",
-            ge::TypeUtils::DataTypeToSerialString(dgammaDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dgamma", ToString(dgammaDtype).c_str(), "FLOAT"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
