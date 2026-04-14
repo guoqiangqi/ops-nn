@@ -76,16 +76,6 @@ struct TConv3DDwTiling {
     uint64_t singleCoreCin = 1;
 };
 
-struct Conv3DBackpropFilterV2Params {
-    uint64_t batchDim = 1;
-    uint32_t groupDim = 1;
-    uint32_t mDim = 1;
-    uint32_t kDim = 1;
-    uint32_t nDim = 1;
-    uint32_t dkDim = 1;
-    uint32_t totalL1Size = 1;
-};
-
 struct TConv3DDwBasicBlockTiling {
     uint64_t singleCoreBatchDout = 1;
     uint32_t streamkType = 1;
@@ -97,7 +87,6 @@ struct TConv3DDwBasicBlockTiling {
 };
 
 struct Conv3DBackpropFilterV2TilingData {
-    Conv3DBackpropFilterV2Params params;
     TConv3DDwTiling dwTiling;
     TConv3DDwBasicBlockTiling basicBlockTiling;
 };

@@ -133,11 +133,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     }
     dtypeByte_ = runInfo_.a_dtype_bytes;
     bool splitWSupportedDType = (dtypeByte_ == ge::GetSizeByDataType(ge::DT_BF16)) ||
-                                (dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT16)) || (
-                                    dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT));
+                                (dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT16)) ||
+                                (dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT));
     enableSplitW = enableSplitW && splitWSupportedDType;
     tilingData_.dwTiling.channelSize = runInfo_.k0;
-    tilingData_.params.totalL1Size = platformInfo_.l1_size;
     tilingData_.dwTiling.m0 = BLOCK_CUBE;
     tilingData_.dwTiling.k0 = runInfo_.k0;
     tilingData_.dwTiling.n0 = BLOCK_CUBE;
@@ -539,9 +538,8 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalculateL1SizeGap()
 {
     uint64_t al1LoadSize = CalAL1Bound(blockTiling_) * static_cast<uint64_t>(dtypeByte_);
     uint64_t bl1LoadSize = CalBL1Bound(blockTiling_) * static_cast<uint64_t>(dtypeByte_);
-    uint64_t deltaL1LoadSize = (al1LoadSize + bl1LoadSize > tilingData_.params.totalL1Size) ?
-                                   al1LoadSize + bl1LoadSize - tilingData_.params.totalL1Size :
-                                   0;
+    uint64_t deltaL1LoadSize = (al1LoadSize + bl1LoadSize > platformInfo_.l1_size) ?
+        al1LoadSize + bl1LoadSize - platformInfo_.l1_size : 0;
     return deltaL1LoadSize;
 }
 
@@ -665,7 +663,7 @@ void Conv3DDWV2BasicBlockTilingArch35::ShrinkBaseBlock()
     uint64_t fractalSize0 = BLOCK_CUBE;
     uint64_t al1LoadSize = CalAL1Bound(blockTiling_) * static_cast<uint64_t>(dtypeByte_) * blockTiling_.dbL1A;
     uint64_t bl1LoadSize = CalBL1Bound(blockTiling_) * static_cast<uint64_t>(dtypeByte_) * blockTiling_.dbL1B;
-    uint64_t deltaL1LoadSize = static_cast<uint64_t>(tilingData_.params.totalL1Size) - al1LoadSize - bl1LoadSize;
+    uint64_t deltaL1LoadSize = platformInfo_.l1_size - al1LoadSize - bl1LoadSize;
     uint64_t deltaAl1PerC0M = blockTiling_.blockBaseK * BLOCK_CUBE * dtypeByte_;
     uint64_t c0compensateCountM = deltaL1LoadSize / deltaAl1PerC0M;
     uint64_t cL0Max = platformInfo_.l0c_size / dtypeByte_ / DB_ON;
@@ -710,7 +708,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::IsCurBlockL1Invalid(const BasicBlockT
 {
     uint64_t al1LoadSize = CalAL1Bound(blockTiling) * static_cast<uint64_t>(dtypeByte_) * blockTiling.dbL1A;
     uint64_t bl1LoadSize = CalBL1Bound(blockTiling) * static_cast<uint64_t>(dtypeByte_) * blockTiling.dbL1B;
-    bool invalidL1LoadSize = al1LoadSize + bl1LoadSize > tilingData_.params.totalL1Size;
+    bool invalidL1LoadSize = al1LoadSize + bl1LoadSize > platformInfo_.l1_size;
 
     return invalidL1LoadSize;
 }
@@ -1194,14 +1192,10 @@ void Conv3DDWV2BasicBlockTilingArch35::InitTilingValue(TilingValueDwArch35& tili
     // singleCore
     tilingParams.singleCoreBatch = 1U;
     tilingParams.singleCoreGroup = 1U;
+
     // InitTilingValue_1982_diff_1971可能需要修改baseN
     tilingParams.baseN = BLOCK_CUBE;
-
     tilingParams.singleCoreHo = static_cast<uint32_t>(runInfo_.ho);
-    // core alloc
-    tilingParams.batchDim = 1ULL;
-    tilingParams.groupDim = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.real_g), tilingParams.singleCoreGroup);
-    tilingParams.kDim = Ops::Base::CeilDiv(runInfo_.ho, static_cast<int32_t>(tilingParams.singleCoreHo));
 
     // 由于format差异和随路转换1982和1971对于tilingParams中参数不同处理函数
     const auto fmapDesc = context_->GetInputDesc(0);
@@ -1216,14 +1210,8 @@ void Conv3DDWV2BasicBlockTilingArch35::InitTilingValue(TilingValueDwArch35& tili
     }
     tilingData_.dwTiling.cin1G = static_cast<uint32_t>(ciPerRealGroup);
     tilingData_.dwTiling.cout1G = static_cast<uint32_t>(coPerRealGroup);
-
     tilingParams.singleCoreDk = 1U;
     tilingParams.stepN = 1U;
-    // dimension parameters delete later
-    tilingParams.mDim = 1U;
-    tilingParams.nDim = 1U;
-    tilingParams.dkDim = 1U;
-
     InitCalTilingValue(tilingParams);
 }
 
@@ -1258,12 +1246,6 @@ void Conv3DDWV2BasicBlockTilingArch35::InitCalTilingValue(TilingValueDwArch35& t
 void Conv3DDWV2BasicBlockTilingArch35::SetTilingValue(
     conv_bp_v2_kernel::TConv3DDwTiling& dwt, const TilingValueDwArch35& tilingParams)
 {
-    tilingData_.params.batchDim = tilingParams.batchDim;
-    tilingData_.params.groupDim = tilingParams.groupDim;
-    tilingData_.params.mDim = tilingParams.mDim;
-    tilingData_.params.kDim = tilingParams.kDim;
-    tilingData_.params.nDim = tilingParams.nDim;
-    tilingData_.params.dkDim = tilingParams.dkDim;
     // singleCore
     dwt.singleCoreBatch = tilingParams.singleCoreBatch;
     dwt.singleCoreGroup = tilingParams.singleCoreGroup;
