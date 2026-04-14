@@ -34,7 +34,7 @@ template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 class MaxPoolGradNCHWBigKernel
     : public MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE> {
     using Base = MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>;
-    using computeType = typename Base::computeType;
+    using computeType = float;
 
 public:
     __aicore__ inline MaxPoolGradNCHWBigKernel() {}
@@ -81,10 +81,6 @@ public:
                 continue;
             }
 
-            // 适配新的 tiling：
-            // 1. no-overlap: 可能是 NC/H/W 任意切分
-            // 2. overlap   : host 侧保证整 HW tile，只在 NC 上切
-            // 当前 kernel 对两者统一按“当前 tile 全量生成 argmax，再做 backward scatter”处理
             ForwardComputeTile();
             Base::CopyInGrad();
             BackwardScatter();
@@ -143,7 +139,7 @@ private:
         Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
         if constexpr (std::negation<std::is_same<T1, float>>::value) {
-            Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
+            Cast(yLocal.template ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
         }
         Base::outputQue_.EnQue(yLocal);
         Base::gradQue_.FreeTensor(gradLocal);
@@ -297,7 +293,7 @@ private:
         constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float);
         const uint16_t repeatTimes = CeilDivision(adjustedCount, static_cast<int64_t>(repeatElm));
         const uint32_t num = repeatTimes * repeatElm;
-        const uint32_t padNum = num - adjustedCount;
+        const uint32_t padNum = num - static_cast<uint32_t>(adjustedCount);
         constexpr int32_t padIndex = -1;
 
         __VEC_SCOPE__ {
@@ -316,7 +312,11 @@ private:
             MicroAPI::Arange(index, 0);
 
             for (uint16_t i = 0; i < repeatTimes; i++) {
-                MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<float>(num);
+                uint32_t maskCount = repeatElm;
+                if ((i + 1 == repeatTimes) && (padNum > 0)) {
+                    maskCount = repeatElm - padNum;
+                }
+                MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<uint32_t>(maskCount);
                 MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
                 LoadOneTensor<T1>(xLocalAddr, vd0, p0, offset);
                 MicroAPI::Compare<float, CMPMODE::NE>(cmpMaskNanReg, vd0, vd0, maskAll);
