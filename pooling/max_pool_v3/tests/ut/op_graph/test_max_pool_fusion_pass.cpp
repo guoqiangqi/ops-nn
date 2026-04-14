@@ -27,19 +27,19 @@ using namespace ops;
 namespace {
 void SetPlatform(const std::string &soc)
 {
-    fe::PlatformInfo platform_info;
-    fe::OptionalInfo optional_info;
-    platform_info.soc_info.ai_core_cnt = 64;
-    platform_info.str_info.short_soc_version = soc;
-    optional_info.soc_version = soc;
-    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platform_info;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optional_info);
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = soc;
+    optionalInfo.soc_version = soc;
+    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-es::EsTensorHolder CreatePoolNode(es::EsGraphBuilder &graph_builder, const char *op_type,
+es::EsTensorHolder CreatePoolNode(es::EsGraphBuilder &graphBuilder, const char *opType,
     const es::EsTensorHolder &x, const std::vector<int64_t> &ksize,
     const std::vector<int64_t> &strides, const std::string &padding,
-    const std::string &data_format)
+    const std::string &dataFormat)
 {
     auto CheckGraphSuccess = [](graphStatus status, const char *expr)
     {
@@ -50,10 +50,10 @@ es::EsTensorHolder CreatePoolNode(es::EsGraphBuilder &graph_builder, const char 
         return true;
     };
 
-    auto *graph = graph_builder.GetCGraphBuilder()->GetGraph();
+    auto *graph = graphBuilder.GetCGraphBuilder()->GetGraph();
     auto node = es::CompliantNodeBuilder(graph)
-                    .OpType(op_type)
-                    .Name(op_type)
+                    .OpType(opType)
+                    .Name(opType)
                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .IrDefAttrs({
@@ -73,40 +73,40 @@ es::EsTensorHolder CreatePoolNode(es::EsGraphBuilder &graph_builder, const char 
     }
 
     if (!ksize.empty()) {
-        std::vector<int64_t> ksize_attr = ksize;
-        if (!CheckGraphSuccess(node.SetAttr("ksize", ksize_attr), "node.SetAttr(\"ksize\", ksize_attr)")) {
+        std::vector<int64_t> ksizeAttr = ksize;
+        if (!CheckGraphSuccess(node.SetAttr("ksize", ksizeAttr), "node.SetAttr(\"ksize\", ksizeAttr)")) {
             return {};
         }
     }
     if (!strides.empty()) {
-        std::vector<int64_t> strides_attr = strides;
-        if (!CheckGraphSuccess(node.SetAttr("strides", strides_attr), "node.SetAttr(\"strides\", strides_attr)")) {
+        std::vector<int64_t> stridesAttr = strides;
+        if (!CheckGraphSuccess(node.SetAttr("strides", stridesAttr), "node.SetAttr(\"strides\", stridesAttr)")) {
             return {};
         }
     }
     if (!padding.empty()) {
-        AscendString padding_attr = padding.c_str();
-        if (!CheckGraphSuccess(node.SetAttr("padding", padding_attr), "node.SetAttr(\"padding\", padding_attr)")) {
+        AscendString paddingAttr = padding.c_str();
+        if (!CheckGraphSuccess(node.SetAttr("padding", paddingAttr), "node.SetAttr(\"padding\", paddingAttr)")) {
             return {};
         }
     }
-    if (!data_format.empty()) {
-        AscendString data_format_attr = data_format.c_str();
-        if (!CheckGraphSuccess(node.SetAttr("data_format", data_format_attr), "node.SetAttr(\"data_format\", data_format_attr)")) {
+    if (!dataFormat.empty()) {
+        AscendString dataFormatAttr = dataFormat.c_str();
+        if (!CheckGraphSuccess(node.SetAttr("data_format", dataFormatAttr), "node.SetAttr(\"data_format\", dataFormatAttr)")) {
             return {};
         }
     }
 
-    auto *y_holder = graph_builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0);
-    return es::EsTensorHolder(y_holder);
+    auto *yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0);
+    return es::EsTensorHolder(yHolder);
 }
 
 GNode FindNodeByType(const std::shared_ptr<Graph> &graph, const char *type)
 {
     for (auto node : graph->GetAllNodes()) {
-        AscendString node_type;
-        node.GetType(node_type);
-        if (node_type == type) {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        if (nodeType == type) {
             return node;
         }
     }
@@ -116,22 +116,22 @@ GNode FindNodeByType(const std::shared_ptr<Graph> &graph, const char *type)
 void ExpectNodeTypeNotFound(const std::shared_ptr<Graph> &graph, const char *type)
 {
     GNode node = FindNodeByType(graph, type);
-    AscendString node_type;
-    EXPECT_NE(node.GetType(node_type), GRAPH_SUCCESS);
+    AscendString nodeType;
+    EXPECT_NE(node.GetType(nodeType), GRAPH_SUCCESS);
 }
 
-void CheckFusedNodeExists(const std::shared_ptr<Graph> &graph, bool expect_found)
+void CheckFusedNodeExists(const std::shared_ptr<Graph> &graph, bool expectFound)
 {
     bool found = false;
     for (auto node : graph->GetAllNodes()) {
-        AscendString node_type;
-        node.GetType(node_type);
-        if (node_type == "MaxPoolV3") {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        if (nodeType == "MaxPoolV3") {
             found = true;
             break;
         }
     }
-    EXPECT_EQ(found, expect_found);
+    EXPECT_EQ(found, expectFound);
 }
 } // namespace
 
@@ -148,75 +148,75 @@ protected:
 // test1: MaxPool NHWC SAME -> 融合成功
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_test1)
 {
-    auto graph_builder = es::EsGraphBuilder("max_pool_fusion_pass_test1");
-    auto x = graph_builder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
-    auto y = CreatePoolNode(graph_builder, "MaxPool", x,
+    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_test1");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
+    auto y = CreatePoolNode(graphBuilder, "MaxPool", x,
         {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC");
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({y});
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
-    CustomPassContext pass_context;
+    CustomPassContext passContext;
     MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, pass_context), SUCCESS);
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
     CheckFusedNodeExists(graph, true);
 }
 
 // test2: MaxPool missing ksize -> 融合失败
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_missing_ksize)
 {
-    auto graph_builder = es::EsGraphBuilder("max_pool_fusion_pass_missing_ksize");
-    auto x = graph_builder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
-    auto y = CreatePoolNode(graph_builder, "MaxPool", x,
+    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_missing_ksize");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
+    auto y = CreatePoolNode(graphBuilder, "MaxPool", x,
         {}, {1, 2, 2, 1}, "SAME", "NHWC");
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({y});
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
-    CustomPassContext pass_context;
+    CustomPassContext passContext;
     MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, pass_context), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
     CheckFusedNodeExists(graph, false);
 }
 
 // test3: MaxPool missing strides -> 融合失败
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_missing_strides)
 {
-    auto graph_builder = es::EsGraphBuilder("max_pool_fusion_pass_missing_strides");
-    auto x = graph_builder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
-    auto y = CreatePoolNode(graph_builder, "MaxPool", x,
+    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_missing_strides");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
+    auto y = CreatePoolNode(graphBuilder, "MaxPool", x,
         {1, 2, 2, 1}, {}, "SAME", "NHWC");
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({y});
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
-    CustomPassContext pass_context;
+    CustomPassContext passContext;
     MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, pass_context), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
     CheckFusedNodeExists(graph, false);
 }
 
 // test4: MaxPool missing padding -> 融合失败
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_missing_padding)
 {
-    auto graph_builder = es::EsGraphBuilder("max_pool_fusion_pass_missing_padding");
-    auto x = graph_builder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
-    auto y = CreatePoolNode(graph_builder, "MaxPool", x,
+    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_missing_padding");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
+    auto y = CreatePoolNode(graphBuilder, "MaxPool", x,
         {1, 2, 2, 1}, {1, 2, 2, 1}, "", "NHWC");
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({y});
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
-    CustomPassContext pass_context;
+    CustomPassContext passContext;
     MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, pass_context), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
     CheckFusedNodeExists(graph, false);
 }
 
 // test5: MaxPool NCHW SAME -> 融合成功
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_test_nchw)
 {
-    auto graph_builder = es::EsGraphBuilder("max_pool_fusion_pass_test_nchw");
-    auto x = graph_builder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCHW, {1, 3, 8, 8});
-    auto y = CreatePoolNode(graph_builder, "MaxPool", x,
+    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_test_nchw");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCHW, {1, 3, 8, 8});
+    auto y = CreatePoolNode(graphBuilder, "MaxPool", x,
         {1, 1, 2, 2}, {1, 1, 2, 2}, "SAME", "NCHW");
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({y});
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
-    CustomPassContext pass_context;
+    CustomPassContext passContext;
     MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, pass_context), SUCCESS);
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
     CheckFusedNodeExists(graph, true);
 }
 
@@ -224,44 +224,44 @@ TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_test_nchw)
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_unsupported_soc)
 {
     SetPlatform("Ascend310");
-    auto graph_builder = es::EsGraphBuilder("max_pool_fusion_pass_unsupported_soc");
-    auto x = graph_builder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
-    auto y = CreatePoolNode(graph_builder, "MaxPool", x,
+    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_unsupported_soc");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
+    auto y = CreatePoolNode(graphBuilder, "MaxPool", x,
         {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC");
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({y});
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
-    CustomPassContext pass_context;
+    CustomPassContext passContext;
     MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, pass_context), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
     CheckFusedNodeExists(graph, false);
 }
 
 // test7: unsupported dtype DT_BOOL -> 融合失败
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_unsupported_dtype)
 {
-    auto graph_builder = es::EsGraphBuilder("max_pool_fusion_pass_unsupported_dtype");
-    auto x = graph_builder.CreateInput(0, "x", DT_BOOL, FORMAT_NHWC, {1, 8, 8, 3});
-    auto y = CreatePoolNode(graph_builder, "MaxPool", x,
+    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_unsupported_dtype");
+    auto x = graphBuilder.CreateInput(0, "x", DT_BOOL, FORMAT_NHWC, {1, 8, 8, 3});
+    auto y = CreatePoolNode(graphBuilder, "MaxPool", x,
         {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC");
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({y});
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
-    CustomPassContext pass_context;
+    CustomPassContext passContext;
     MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, pass_context), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
     CheckFusedNodeExists(graph, false);
 }
 
 // test8: invalid ksize size=3 -> 融合失败
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_invalid_ksize)
 {
-    auto graph_builder = es::EsGraphBuilder("max_pool_fusion_pass_invalid_ksize");
-    auto x = graph_builder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
-    auto y = CreatePoolNode(graph_builder, "MaxPool", x,
+    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_invalid_ksize");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
+    auto y = CreatePoolNode(graphBuilder, "MaxPool", x,
         {1, 2, 2}, {1, 2, 2, 1}, "SAME", "NHWC");
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({y});
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
-    CustomPassContext pass_context;
+    CustomPassContext passContext;
     MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, pass_context), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
     CheckFusedNodeExists(graph, false);
 }
