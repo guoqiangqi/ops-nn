@@ -19,6 +19,8 @@
 #include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "adaptive_sliding_window_perblock_basic_api_tiling.h"
+#include "base_block_calculator.h"
+#include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 
 using namespace QuantBatchMatmulV3Arch35TilingKey;
@@ -26,13 +28,8 @@ using Ops::NN::MathUtil;
 
 namespace {
 constexpr uint64_t CUBE_BLOCK = 16UL;
-constexpr uint64_t L1_ALIGN_SIZE = 32UL;
 constexpr uint64_t L2_ALIGN_SIZE = 128UL;
-constexpr uint64_t BASEM_BASEN_RATIO = 2UL;
-constexpr uint64_t PER_BLOCK_SIZE = 128UL;
-constexpr uint64_t PER_BLOCK_BASE_SIZE_256 = 256UL;
 constexpr uint32_t DB_SIZE = 2;
-constexpr uint32_t NUM_HALF = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 
 constexpr uint8_t L1_TWO_BUFFER = 2;
@@ -40,18 +37,18 @@ constexpr uint8_t L1_FOUR_BUFFER = 4;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::PERBLOCK_BASIC_API_ASW;
-}
+} // namespace
 
 namespace optiling {
 
-AdaptiveSlidingWindowPerblockBasicAPITiling::AdaptiveSlidingWindowPerblockBasicAPITiling(gert::TilingContext *context)
+AdaptiveSlidingWindowPerblockBasicAPITiling::AdaptiveSlidingWindowPerblockBasicAPITiling(gert::TilingContext* context)
     : AdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
 }
 
 AdaptiveSlidingWindowPerblockBasicAPITiling::AdaptiveSlidingWindowPerblockBasicAPITiling(
-    gert::TilingContext *context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out)
+    gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out)
     : AdaptiveSlidingWindowTiling(context, nullptr), tilingData_(*out)
 {
     Reset();
@@ -63,9 +60,11 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
 {
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
-        OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                                 0, context_->GetRawTilingData()->GetCapacity()) != EOK,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
+        OP_TILING_CHECK(
+            memset_s(
+                context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
+                context_->GetRawTilingData()->GetCapacity()) != EOK,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
     }
 }
 
@@ -104,8 +103,9 @@ bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckShape(
     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const
 {
     auto* qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker(context_, inputParams_);
-    OP_TILING_CHECK(qmmV3Checker == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"), return false);
+    OP_TILING_CHECK(
+        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"),
+        return false);
     bool res = qmmV3Checker->CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
     delete qmmV3Checker;
     OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape fail"), return false);
@@ -114,98 +114,16 @@ bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckShape(
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CalcBasicBlock()
 {
-    if (inputParams_.mSize <= PER_BLOCK_SIZE || inputParams_.mSize % PER_BLOCK_SIZE != 0UL) {
-        adaptiveWin_.baseM =
-            inputParams_.groupSizeM == 1UL && inputParams_.mSize < PER_BLOCK_SIZE ?
-                (!inputParams_.transA ?
-                     ops::CeilAlign(inputParams_.mSize, CUBE_BLOCK) :
-                     ops::CeilAlign(inputParams_.mSize, GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype))) :
-                PER_BLOCK_SIZE;
-        if (inputParams_.nSize % PER_BLOCK_SIZE == 0UL) {
-            adaptiveWin_.baseN = PER_BLOCK_BASE_SIZE_256;
-        } else {
-            adaptiveWin_.baseN = PER_BLOCK_SIZE;
-        }
-    } else {
-        adaptiveWin_.baseM = PER_BLOCK_BASE_SIZE_256;
-        adaptiveWin_.baseN = PER_BLOCK_SIZE;
+    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
+    if (!calculator.Compute(BaseBlockMode::PERBLOCK)) {
+        return false;
     }
-    adaptiveWin_.baseK = PER_BLOCK_SIZE;
-
-    uint64_t oriBlock = GetBatchCoreCnt() * ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM) *
-                        ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
-    if (oriBlock < aicoreParams_.aicNum) {
-        AdjustPerblockBasicBlock();
-    }
-    OP_TILING_CHECK(
-        adaptiveWin_.baseM == 0UL || adaptiveWin_.baseN == 0UL || adaptiveWin_.baseK == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu,",
-            adaptiveWin_.baseM, adaptiveWin_.baseN, adaptiveWin_.baseK),
-        return false);
+    const BaseBlockRes& baseBlockRes = calculator.GetOutput();
+    adaptiveWin_.baseM = baseBlockRes.baseM;
+    adaptiveWin_.baseN = baseBlockRes.baseN;
+    adaptiveWin_.baseK = baseBlockRes.baseK;
+    adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
     return true;
-}
-
-void AdaptiveSlidingWindowPerblockBasicAPITiling::AdjustPertileBasicBlock(uint64_t coreNumMN)
-{
-    uint64_t baseMAlignNum =
-        inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
-    uint64_t baseNAlignNum =
-        !inputParams_.transB ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype) : CUBE_BLOCK;
-    uint64_t adjustBaseM = adaptiveWin_.baseM;
-    uint64_t adjustBaseN = adaptiveWin_.baseN;
-    uint64_t adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);
-    uint64_t adjustNCore = MathUtil::CeilDivision(inputParams_.nSize, adjustBaseN);
-
-    adjustMCore = coreNumMN / adjustNCore;
-    adjustBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, adjustMCore), baseMAlignNum);
-    adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);
-
-    while (adjustBaseN / NUM_HALF >= baseNAlignNum &&
-           adjustMCore * MathUtil::CeilDivision(inputParams_.nSize, adjustBaseN / NUM_HALF) <= coreNumMN) {
-        adjustBaseN = adjustBaseN / NUM_HALF;
-        adjustNCore = MathUtil::CeilDivision(inputParams_.nSize, adjustBaseN);
-    }
-
-    while (adjustBaseN > adjustBaseM * BASEM_BASEN_RATIO && adjustBaseN / NUM_HALF >= baseNAlignNum) {
-        uint64_t tempBaseN = adjustBaseN / NUM_HALF;
-        uint64_t tempNCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
-        uint64_t tempMCore = coreNumMN / tempNCore;
-        uint64_t tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, tempMCore), baseMAlignNum);
-        tempMCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
-        uint64_t tempUsedCoreNum = tempMCore * tempNCore;
-
-        if (tempUsedCoreNum > coreNumMN) {
-            break;
-        }
-        adjustBaseM = tempBaseM;
-        adjustBaseN = tempBaseN;
-        adjustMCore = tempMCore;
-        adjustNCore = tempNCore;
-    }
-
-    adaptiveWin_.baseM = adjustBaseM;
-    adaptiveWin_.baseN = adjustBaseN;
-}
-
-void AdaptiveSlidingWindowPerblockBasicAPITiling::AdjustPerblockBasicBlock()
-{
-    uint64_t coreNumMN = aicoreParams_.aicNum / GetBatchCoreCnt();
-    if (inputParams_.groupSizeM == 1UL) {
-        AdjustPertileBasicBlock(coreNumMN);
-    } else {
-        if (adaptiveWin_.baseM == PER_BLOCK_BASE_SIZE_256 &&
-            ops::CeilDiv(inputParams_.mSize, PER_BLOCK_SIZE) * ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN) <=
-                coreNumMN) {
-            adaptiveWin_.baseM = PER_BLOCK_SIZE;
-        } else if (
-            adaptiveWin_.baseN == PER_BLOCK_BASE_SIZE_256 &&
-            ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM) * ops::CeilDiv(inputParams_.nSize, PER_BLOCK_SIZE) <=
-                coreNumMN) {
-            adaptiveWin_.baseN = PER_BLOCK_SIZE;
-        }
-    }
 }
 
 void AdaptiveSlidingWindowPerblockBasicAPITiling::CalL1Tiling()
@@ -221,63 +139,23 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::CalL1Tiling()
     basicTiling_.singleCoreN = std::min(inputParams_.nSize, static_cast<uint64_t>(basicTiling_.baseN));
     basicTiling_.singleCoreK = inputParams_.kSize;
 
-    uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
-    uint64_t scaleDtypeSize = ge::GetSizeByDataType(inputParams_.scaleDtype);
-    if (inputParams_.cDtype == ge::DT_INT32) {
-        scaleDtypeSize = 0;
-    }
-    uint64_t totalL1Size = aicoreParams_.l1Size;
-
     basicTiling_.iterateOrder = 0U;
     basicTiling_.dbL0c =
         ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <= aicoreParams_.l0cSize) &&
          CheckBiasAndScale(basicTiling_.baseN, DB_SIZE)) ?
             DB_SIZE :
             1U;
-    uint64_t singleCoreBiasSize = inputParams_.hasBias ? basicTiling_.baseN * biasDtypeSize : 0UL;
-    uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? basicTiling_.baseN * scaleDtypeSize : 0UL;
-    uint64_t leftL1Size = totalL1Size - singleCoreBiasSize - singleCoreScaleSize;
-    CalL1TilingDepthNotfullload(leftL1Size);
-}
 
-void AdaptiveSlidingWindowPerblockBasicAPITiling::CalL1TilingDepthNotfullload(uint64_t leftL1Size)
-{
-    basicTiling_.depthA1 =
-        leftL1Size / NUM_HALF /
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM * basicTiling_.baseK), inputParams_.aDtype);
-    basicTiling_.depthB1 =
-        leftL1Size / NUM_HALF /
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN * basicTiling_.baseK), inputParams_.bDtype);
-    CalStepKs();
-}
-
-void AdaptiveSlidingWindowPerblockBasicAPITiling::CalStepKs()
-{
-    basicTiling_.stepKa = basicTiling_.depthA1 / DB_SIZE;
-    basicTiling_.stepKb = basicTiling_.depthB1 / DB_SIZE;
-
-    if (basicTiling_.stepKa * basicTiling_.baseK > inputParams_.kSize) {
-        basicTiling_.stepKa = ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK));
+    L1TilingDataCalculator l1Calculator(
+        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK);
+    if (!l1Calculator.Compute(L1TilingMode::DEFAULT)) {
+        return;
     }
-
-    if (basicTiling_.stepKb * basicTiling_.baseK > inputParams_.kSize) {
-        basicTiling_.stepKb = ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK));
-    }
-
-    if (basicTiling_.stepKa > basicTiling_.stepKb) {
-        basicTiling_.stepKa = basicTiling_.stepKa / basicTiling_.stepKb * basicTiling_.stepKb;
-    }
-    if (basicTiling_.stepKb > basicTiling_.stepKa) {
-        basicTiling_.stepKb = basicTiling_.stepKb / basicTiling_.stepKa * basicTiling_.stepKa;
-    }
-    basicTiling_.stepKa = std::min(basicTiling_.stepKa, static_cast<uint32_t>(4));
-    basicTiling_.stepKb = std::min(basicTiling_.stepKb, static_cast<uint32_t>(4));
-    if (inputParams_.hasBias) {
-        basicTiling_.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-        basicTiling_.stepKb = basicTiling_.stepKa;
-    }
-    basicTiling_.depthA1 = basicTiling_.stepKa * DB_SIZE;
-    basicTiling_.depthB1 = basicTiling_.stepKb * DB_SIZE;
+    const L1TilingData& l1TilingData = l1Calculator.GetOutput();
+    basicTiling_.depthA1 = static_cast<uint32_t>(l1TilingData.depthKa_);
+    basicTiling_.depthB1 = static_cast<uint32_t>(l1TilingData.depthKb_);
+    basicTiling_.stepKa = static_cast<uint32_t>(l1TilingData.stepKa_);
+    basicTiling_.stepKb = static_cast<uint32_t>(l1TilingData.stepKb_);
 }
 
 void AdaptiveSlidingWindowPerblockBasicAPITiling::CalcTailBasicBlock()
@@ -372,8 +250,9 @@ ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::PostTiling()
         OP_LOGE(inputParams_.opName, "Call AdaptiveSlidingWindowTiling PostTiling failed!");
         return ge::GRAPH_FAILED;
     }
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), tilingDataSize_);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -433,6 +312,5 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::SetTilingData()
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(
-    QuantBatchMatmulV3, AdaptiveSlidingWindowPerblockBasicAPITiling, supportedNpuArch,
-    TILING_PRIORITY);
-}  // namespace optiling
+    QuantBatchMatmulV3, AdaptiveSlidingWindowPerblockBasicAPITiling, supportedNpuArch, TILING_PRIORITY);
+} // namespace optiling
