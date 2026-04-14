@@ -70,8 +70,13 @@ bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
     if (fullKernelCount <= BIG_KERNEL_THRESHOLD) {
         return false;
     }
-    std::cout<<"进入big kernel模板"<<std::endl;
-    return CheckUBSize();
+    std::cout<<"进入big kernel模板--修正后"<<std::endl;
+    splitData.highAxisInner = 1;
+    splitData.hOutputInner = 1;
+
+    splitData.wOutputInner = std::min(gradOutputW, baseData.proDataNumInOneBeatT2);
+    DoBufferCalculate();
+    return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
