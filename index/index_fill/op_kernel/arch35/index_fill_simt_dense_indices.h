@@ -118,15 +118,16 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyOutIndices(int64_t offset, int64_t size)
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyOutIndices(int64_t indicesNum, int64_t offset, int64_t size)
 {
     LocalTensor<int8_t> maskUb = maskQueue_.AllocTensor<int8_t>();
     LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
-    for (int32_t i = 0; i < size; i++) {
+    for (int32_t i = 0; i < indicesNum; i++) {
         INDEX_TYPE index = indicesLocal.GetValue(i);
         maskUb.SetValue(index, 1);
     }
 
+    SetAtomicAdd<int8_t>();
     DataCopyExtParams outParams = {
         static_cast<uint16_t>(1),
         static_cast<uint32_t>(size * sizeof(int8_t)),
@@ -135,37 +136,29 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
         static_cast<uint32_t>(0)
     };
     DataCopyPad(maskGm_[offset], maskUb, outParams);
+    SetAtomicNone();
     dataQueue_.FreeTensor(maskUb);
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Unique(int64_t size)
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Unique()
 {
-    LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
 
-    AscendC::Sort<IDX_T, true, sortConfig>(shiftSortLocal, updatesOriginIdexLocal, indicesLocal, static_cast<uint32_t>(size));
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesMask()
 {
-    // 索引分给所有核，每个核对分到的索引去重，去重后的结果写入mask
-    int64_t indicesPerCore = (tilingData_->indicesNum + blockNum_ - 1) / blockNum_; // 得到每个核要处理的indices数
-    int64_t tailIndicesCore = tilingData_->indicesNum / blockNum_;
-    int64_t frontCoreNum = tilingData_->indicesNum % blockNum_;
-
-    // 默认n全载场景
+    // n全载场景
     int64_t maskUbFactor = tilingData_->n;
     int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - DCACHE_SIZE_SIMT - maskUbFactor * sizeof(int8_t)), 32);
     int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / N_BUFFER / sizeof(INDEX_TYPE), oneBlockNum);
     int64_t indicesUbFactor = maxUbIndicesNum;
-    if (indicesProcessMode == 1) {
-        // n切分场景
-        maskUbFactor = 2048;
-        maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - DCACHE_SIZE_SIMT - maskUbFactor * sizeof(int8_t)), 32);
-        maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / N_BUFFER / sizeof(INDEX_TYPE), oneBlockNum);
-        indicesUbFactor = maxUbIndicesNum;
-    }
+
+    // 索引分给所有核，每个核对分到的索引去重，去重后的结果写入mask
+    int64_t indicesPerCore = (tilingData_->indicesNum + blockNum_ - 1) / blockNum_; // 得到每个核要处理的indices数
+    int64_t tailIndicesCore = tilingData_->indicesNum / blockNum_;
+    int64_t frontCoreNum = tilingData_->indicesNum % blockNum_;
 
     pipe_->Reset();
     pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
@@ -178,15 +171,15 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
     for (int64_t i = 0; i < loop - 1; i++) {
         offset += i * indicesUbFactor;
         CopyInIndices(offset, indicesUbFactor);
-        Unique(indicesLocal); // 索引去重
-        CopyOutIndices(indicesUbFactor);
+        Unique(); // 索引去重
+        CopyOutIndices(indicesUbFactor, 0, maskUbFactor);
     }
 
     offset = indicesBaseOffset + (loop - 1) * indicesUbFactor;
     int64_t tailIndicesUbFactor = indicesNumForCurrentCore - (loop - 1) * indicesUbFactor;
-    LocalTensor& indicesLocal = CopyInIndices(offset, tailIndicesUbFactor);
-    Unique(indicesLocal); // 索引去重
-    CopyOutIndices(tailIndicesUbFactor);
+    CopyInIndices(offset, tailIndicesUbFactor);
+    Unique(); // 索引去重
+    CopyOutIndices(tailIndicesUbFactor, 0, maskUbFactor);
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
