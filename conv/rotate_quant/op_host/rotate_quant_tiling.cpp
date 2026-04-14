@@ -39,7 +39,13 @@ constexpr int32_t N_MAX = 16000;
 constexpr int32_t N_MIN = 128;
 constexpr int32_t K_MAX = 1024;
 constexpr int32_t K_MIN = 16;
-constexpr uint32_t Com = 1;
+// stepLoop 计算相关常量
+constexpr uint32_t STEP_LOOP_SMALL_K_THRESHOLD = 384;
+constexpr uint32_t STEP_LOOP_SMALL_GROUP_SIZE = 15;
+constexpr uint32_t STEP_LOOP_LARGE_GROUP_SIZE = 60;
+constexpr uint32_t STEP_LOOP_CUBE_CORE_THRESHOLD = 54;
+constexpr uint32_t STEP_LOOP_UB_COEFF = 2;
+constexpr uint32_t STEP_LOOP_MIN_ITERS_PER_CORE = 15;
 
 class RotateQuantTilingClass {
 public:
@@ -275,15 +281,14 @@ void RotateQuantTilingClass::CaclVecTilingData()
     } else {
         lastUbRows_ = tailMod;
     }
-    if (K_ <= 384) {
-        if (loopPerHeadCubeCore <= 54) {
-            stepLoop_ = std::max((loopPerHeadCubeCore + 14) / 15, Com);
-        } else {
-            stepLoop_ = (loopPerHeadCubeCore + 59) / 60;
-        }
+    if (K_ <= STEP_LOOP_SMALL_K_THRESHOLD) {
+        uint32_t groupSize = (loopPerHeadCubeCore <= STEP_LOOP_CUBE_CORE_THRESHOLD)
+            ? STEP_LOOP_SMALL_GROUP_SIZE
+            : STEP_LOOP_LARGE_GROUP_SIZE;
+        stepLoop_ = std::max(CeilDiv<uint32_t>(loopPerHeadCubeCore, groupSize), 1U);
     } else {
-        stepLoop_ = BASE_M / (numBlocks_ * maxHandleRowsPerUb_ * 2);
-        if (loopPerHeadCore / stepLoop_ >= 15) {
+        stepLoop_ = BASE_M / (numBlocks_ * maxHandleRowsPerUb_ * STEP_LOOP_UB_COEFF);
+        if (loopPerHeadCore / stepLoop_ >= STEP_LOOP_MIN_ITERS_PER_CORE) {
             stepLoop_ = BASE_M / (numBlocks_ * maxHandleRowsPerUb_);
         }
     }
