@@ -35,51 +35,62 @@
 namespace optiling {
 
 using Ops::Base::CeilDiv;
-using Ops::Base::FloorDiv;
 using Ops::Base::FloorAlign;
-using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
 
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape) {
-    if (in_shape.GetDimNum() == 0) {
+static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape) {
+    if (inShape.GetDimNum() == 0) {
         return g_vec_1_shape;
     }
-    return in_shape;
+    return inShape;
 }
 
-static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
+struct HardShrinkPlatInfo {
+    int64_t coreNum;
+    uint64_t ubSize;
+};
+
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, HardShrinkPlatInfo& info)
 {
-    // 1. 获取平台信息
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    int64_t coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    uint64_t ubSize = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    info.coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(info.coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubSize);
+    OP_CHECK_IF(info.ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 2. 获取输入信息
+struct HardShrinkInputInfo {
+    int64_t totalNum;
+    ge::DataType dataType;
+};
+
+static ge::graphStatus GetInputInfo(gert::TilingContext* context, HardShrinkInputInfo& info)
+{
     auto inputSelf = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputSelf);
     auto inputShape = EnsureNotScalar(inputSelf->GetStorageShape());
-    int64_t totalNum = inputShape.GetShapeSize();
-
+    info.totalNum = inputShape.GetShapeSize();
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
-    if (dataType != ge::DT_FLOAT16 && dataType != ge::DT_FLOAT && dataType != ge::DT_BF16) {
+    info.dataType = inputDesc->GetDataType();
+    if (info.dataType != ge::DT_FLOAT16 && info.dataType != ge::DT_FLOAT && info.dataType != ge::DT_BF16) {
         OP_LOGE(context, "HardShrink: unsupported dtype=%d, expected FLOAT16/FLOAT/BF16",
-                static_cast<int>(dataType));
+                static_cast<int>(info.dataType));
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 3. 获取 lambd 标量值（通过 Attr 机制，index=0 对应 def 中第一个 Attr("lambd")）
-    float lambd = 0.5f;  // 默认值
+static float GetLambdAttr(gert::TilingContext* context)
+{
+    float lambd = 0.5f;
     auto attrs = context->GetAttrs();
     if (attrs != nullptr) {
         const float* lambdPtr = attrs->GetFloat(0);
@@ -87,94 +98,102 @@ static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
             lambd = *lambdPtr;
         }
     }
-    // 特殊值防御性检查（WARNING 级别，不阻断执行，与 PyTorch 行为一致）
     if (std::isnan(lambd) || std::isinf(lambd)) {
         OP_LOGW(context, "lambd is special value (nan/inf): %f, output may be all zeros", lambd);
     }
+    return lambd;
+}
 
-    // 4. 空 Tensor 处理
-    if (totalNum == 0) {
-        context->SetBlockDim(1);
-        HardShrinkTilingData* tiling = context->GetTilingData<HardShrinkTilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-        auto msRet = memset_s(tiling, sizeof(HardShrinkTilingData), 0, sizeof(HardShrinkTilingData));
-        OP_CHECK_IF(msRet != EOK, OP_LOGE(context, "memset_s failed, ret=%d", msRet), return ge::GRAPH_FAILED);
-        size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-        OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-        currentWorkspace[0] = WS_SYS_SIZE;
-        uint32_t dType = static_cast<uint32_t>(dataType);
-        uint32_t bufferMode = 0;
-        uint32_t isBf16 = (dataType == ge::DT_BF16) ? 1 : 0;
-        ASCENDC_TPL_SEL_PARAM(context, dType, bufferMode, isBf16);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // 5. Workspace
+static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataType dataType)
+{
+    context->SetBlockDim(1);
+    HardShrinkTilingData* tiling = context->GetTilingData<HardShrinkTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(HardShrinkTilingData), 0, sizeof(HardShrinkTilingData)) != EOK,
+        OP_LOGE(context, "memset_s failed"),
+        return ge::GRAPH_FAILED);
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
+    uint32_t dType = static_cast<uint32_t>(dataType);
+    uint32_t bufferMode = 0;
+    uint32_t isBf16 = (dataType == ge::DT_BF16) ? 1 : 0;
+    ASCENDC_TPL_SEL_PARAM(context, dType, bufferMode, isBf16);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 6. 计算 Tiling 参数
-    bool isBf16 = (dataType == ge::DT_BF16);
-    int64_t computeTypeSize = (isBf16 || dataType == ge::DT_FLOAT) ? 4 : 2;
-
-    // 多核切分
-    HardShrinkTilingData* tiling = context->GetTilingData<HardShrinkTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    auto msRet2 = memset_s(tiling, sizeof(HardShrinkTilingData), 0, sizeof(HardShrinkTilingData));
-    OP_CHECK_IF(msRet2 != EOK, OP_LOGE(context, "memset_s failed, ret=%d", msRet2), return ge::GRAPH_FAILED);
-
-    tiling->totalNum = totalNum;
-    tiling->blockFactor = CeilDiv(totalNum, coreNum);
-    int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
-
-    // UB 切分
-    // Buffer 规划:
-    //   非bf16: inputQueue(BM) + outputQueue(BM) + lambdBuf(1) + negLambdBuf(1) + tmpBuf(1) + cmpMask
-    //   bf16:   inputQueue(BM,bf16) + outputQueue(BM,bf16) + lambdBuf(1) + negLambdBuf(1) + tmpBuf(1) + cmpMask
-    // cmpMask 大小 = CeilAlign(ubFactor / 8, 32) 字节，需预留
-    uint32_t bufferMode = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
-    int64_t BM = bufferMode ? 2 : 1;
-    int64_t alignElems = 256 / computeTypeSize;  // fp32: 64, fp16: 128
-
-    // 先用主 buffer 数估算 ubFactor，再扣除 cmpMaskBuf 的实际开销
-    // 主 buffer 总字节 = ubFactor * (ioSize * 2 * BM + computeTypeSize * 3)
-    // cmpMask 字节 ≈ ubFactor / 8 + 32（向上 32B 对齐）
-    // 总字节 ≤ ubSize
-    // → ubFactor * (ioSize * 2 * BM + computeTypeSize * 3) + ubFactor / 8 + 32 ≤ ubSize
-    // → ubFactor ≤ (ubSize - 32) / (ioSize * 2 * BM + computeTypeSize * 3 + 1.0/8)
+static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSize,
+                                     bool isBf16, int64_t computeTypeSize,
+                                     int64_t BM, int64_t alignElems, int64_t& ubFactor)
+{
     int64_t mainBufBytesPerElem;
     if (isBf16) {
-        // io: bf16(2B) * 2 sides * BM, compute: float(4B) * 3
         mainBufBytesPerElem = 2 * 2 * BM + computeTypeSize * 3;
     } else {
-        // io: computeType * 2 sides * BM, compute: computeType * 3
         mainBufBytesPerElem = computeTypeSize * 2 * BM + computeTypeSize * 3;
     }
-    // 用整数近似：ubFactor * (mainBufBytesPerElem * 8 + 1) / 8 + 32 ≤ ubSize
-    // → ubFactor ≤ (ubSize - 32) * 8 / (mainBufBytesPerElem * 8 + 1)
-    // 预留安全余量给 pipe InitBuffer 的内部管理开销
-    // TQue 每个 slot 有管理 header，TBuf 也有
-    // 实测需要较大余量（UB 使用接近上限时 pipe 内部管理可能溢出）
     int64_t pipeOverhead = 8192;
-    // ISSUE-004: ubSize 上限防御，防止 * 8 溢出 int64_t
-    constexpr uint64_t MAX_UB_SIZE = 512 * 1024 * 1024ULL;  // 512MB 上限防御
+    constexpr uint64_t MAX_UB_SIZE = 512 * 1024 * 1024ULL;
     OP_CHECK_IF(ubSize > MAX_UB_SIZE,
         OP_LOGE(context, "ubSize=%lu exceeds max expected size %lu", ubSize, MAX_UB_SIZE),
         return ge::GRAPH_FAILED);
     int64_t ubFactorRaw = ((static_cast<int64_t>(ubSize) - pipeOverhead) * 8) / (mainBufBytesPerElem * 8 + 1);
-    tiling->ubFactor = FloorAlign(ubFactorRaw, alignElems);
-    // ISSUE-002: ubFactor 有效性校验，防止 Kernel 侧除零
-    OP_CHECK_IF(tiling->ubFactor <= 0,
+    ubFactor = FloorAlign(ubFactorRaw, alignElems);
+    OP_CHECK_IF(ubFactor <= 0,
         OP_LOGE(context, "ubFactor is %ld, invalid (ubSize=%lu, pipeOverhead=%ld)",
-                tiling->ubFactor, ubSize, pipeOverhead),
+                ubFactor, ubSize, pipeOverhead),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
+{
+    HardShrinkPlatInfo platInfo;
+    auto ret = GetPlatformInfo(context, platInfo);
+    if (ret != ge::GRAPH_SUCCESS) { return ret; }
+
+    HardShrinkInputInfo inputInfo;
+    ret = GetInputInfo(context, inputInfo);
+    if (ret != ge::GRAPH_SUCCESS) { return ret; }
+
+    float lambd = GetLambdAttr(context);
+
+    if (inputInfo.totalNum == 0) {
+        return HandleEmptyTensor(context, inputInfo.dataType);
+    }
+
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = WS_SYS_SIZE;
+
+    bool isBf16 = (inputInfo.dataType == ge::DT_BF16);
+    int64_t computeTypeSize = (isBf16 || inputInfo.dataType == ge::DT_FLOAT) ? 4 : 2;
+
+    HardShrinkTilingData* tiling = context->GetTilingData<HardShrinkTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(HardShrinkTilingData), 0, sizeof(HardShrinkTilingData)) != EOK,
+        OP_LOGE(context, "memset_s failed"),
+        return ge::GRAPH_FAILED);
+
+    tiling->totalNum = inputInfo.totalNum;
+    tiling->blockFactor = CeilDiv(inputInfo.totalNum, platInfo.coreNum);
+    int64_t usedCoreNum = CeilDiv(inputInfo.totalNum, tiling->blockFactor);
+
+    uint32_t bufferMode = (inputInfo.totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
+    int64_t BM = bufferMode ? 2 : 1;
+    int64_t alignElems = 256 / computeTypeSize;
+
+    int64_t ubFactor;
+    ret = CalcUbFactor(context, platInfo.ubSize, isBf16, computeTypeSize, BM, alignElems, ubFactor);
+    if (ret != ge::GRAPH_SUCCESS) { return ret; }
+    tiling->ubFactor = ubFactor;
     tiling->lambd = lambd;
 
     context->SetBlockDim(usedCoreNum);
 
-    // 7. 设置 TilingKey
-    uint32_t dType = static_cast<uint32_t>(dataType);
+    uint32_t dType = static_cast<uint32_t>(inputInfo.dataType);
     uint32_t isBf16Flag = isBf16 ? 1 : 0;
     ASCENDC_TPL_SEL_PARAM(context, dType, bufferMode, isBf16Flag);
 
