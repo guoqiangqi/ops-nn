@@ -205,12 +205,12 @@ uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
 AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略：
 
 1. **float32（直接计算路径 AdamApplyOneWithDecayKernel）**：
-   - 标量输入通过 `GetValue` 直接从GlobalTensor读取到float变量
+   - 标量输入通过 tiling data 传递（host侧读取并转为float32，kernel直接从tiling获取）
    - 广播张量输入通过 `DataCopyPad` 拷贝到UB
    - 所有计算直接在float精度下进行：`Mul`、`Muls`、`Add`、`Sub`、`Sqrt`、`Div`
 
 2. **float16/bfloat16（Cast计算路径 AdamApplyOneWithDecayCastKernel）**：
-   - 标量输入通过 `GetValue` 读取后调用 `ToFloat()` 转为float
+   - 标量输入通过 tiling data 传递（host侧读取并转为float32，kernel直接从tiling获取）
    - 广播张量输入先通过 `DataCopyPad` 拷贝TIn类型到UB，再 `Cast` 到float
    - 所有中间计算在float精度下进行
    - 最终通过 `Cast` 将float结果转回TIn类型
@@ -222,7 +222,7 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
                          │        Init()           │
                          │  读取tiling数据          │
                          │  设置GM buffer offset   │
-                         │  读取7个标量到float变量  │
+                         │  从tiling获取7个float标量│
                          │  初始化UB buffer        │
                          └────────────┬────────────┘
                                       │
@@ -401,7 +401,7 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
 | **标量处理** | `Vec::Duplicate` 自动广播 | `Muls` 直接乘标量 | 原生API更高效 |
 | **广播处理** | `Vec::CopyInBrc` 自动广播 | `DataCopyPad` 手动拷贝 | input0-input3同shape场景无需广播 |
 | **类型转换** | DAG `Vec::Cast` 自动 | 手动 `Cast` + `PipeBarrier` | 需要显式同步 |
-| **标量读取** | DAG自动处理 | `GetValue`→`ToFloat` | AscendC原生scalar接口直接类型转换 |
+| **标量读取** | DAG自动处理 | tiling data传递 | host侧转float存入tiling，kernel直接获取 |
 | **Tiling** | `BroadcastBaseTiling` 自动 | 手动计算 `blockFactor`/`ubFactor` | 更简单的分核策略 |
 | **双缓冲** | DAG框架管理 | 模板参数 `BUFFER_MODE` | 手动控制 |
 

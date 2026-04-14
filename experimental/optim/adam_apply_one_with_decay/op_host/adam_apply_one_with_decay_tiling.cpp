@@ -34,6 +34,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_host/util/fp16.h"
 #include "../op_kernel/adam_apply_one_with_decay_tiling_data.h"
 #include "../op_kernel/adam_apply_one_with_decay_tiling_key.h"
 
@@ -132,6 +133,34 @@ static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* cont
     tiling->blockFactor = CeilDiv(totalNum, coreNum);
     int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
 
+    // Read scalar inputs and store as float32 in tiling data
+    // input4(idx=4), mul0_x(idx=5), mul1_x(idx=6), mul2_x(idx=7), mul3_x(idx=8), mul4_x(idx=9), add2_y(idx=10)
+    auto ReadScalarAsFloat = [&](int32_t idx) -> float {
+        const gert::Tensor* tensor = context->GetInputTensor(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, tensor);
+        if (dataType == ge::DT_FLOAT) {
+            const float* data = tensor->GetData<float>();
+            OP_CHECK_NULL_WITH_CONTEXT(context, data);
+            return data[0];
+        } else if (dataType == ge::DT_FLOAT16) {
+            const Ops::Base::fp16_t* data = tensor->GetData<Ops::Base::fp16_t>();
+            OP_CHECK_NULL_WITH_CONTEXT(context, data);
+            return static_cast<float>(data[0]);
+        } else { // DT_BF16
+            const int16_t* data = tensor->GetData<int16_t>();
+            OP_CHECK_NULL_WITH_CONTEXT(context, data);
+            int32_t f32hex = static_cast<int32_t>(*data) << 16;
+            return reinterpret_cast<float&>(f32hex);
+        }
+    };
+    tiling->scalar_input4 = ReadScalarAsFloat(4);
+    tiling->scalar_mul0_x = ReadScalarAsFloat(5);
+    tiling->scalar_mul1_x = ReadScalarAsFloat(6);
+    tiling->scalar_mul2_x = ReadScalarAsFloat(7);
+    tiling->scalar_mul3_x = ReadScalarAsFloat(8);
+    tiling->scalar_mul4_x = ReadScalarAsFloat(9);
+    tiling->scalar_add2_y = ReadScalarAsFloat(10);
+
     uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
     int64_t ubBlockSize = GetUbBlockSize(context);
     int64_t bytesPerElement = CalcBytesPerElement(dataType, useDoubleBuffer);
@@ -156,6 +185,7 @@ struct AdamApplyOneWithDecayCompileInfo {};
 
 IMPL_OP_OPTILING(AdamApplyOneWithDecay)
     .Tiling(AdamApplyOneWithDecayTilingFunc)
+    .TilingInputsDataDependency({4, 5, 6, 7, 8, 9, 10})
     .TilingParse<AdamApplyOneWithDecayCompileInfo>(TilingParseForAdamApplyOneWithDecay);
 
 } // namespace optiling

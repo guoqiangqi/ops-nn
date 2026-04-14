@@ -73,18 +73,17 @@ private:
     TBuf<QuePosition::VECCALC> tmpBuf3;
 
     GlobalTensor<T> input0GM, input1GM, input2GM, input3GM;
-    GlobalTensor<T> input4GM, mul0XGM, mul1XGM, mul2XGM, mul3XGM, mul4XGM, add2YGM;
     GlobalTensor<T> output0GM, output1GM, output2GM;
 
     int64_t blockLength_ = 0;
     int64_t ubLength_ = 0;
-    T scalar_input4_ = 0;
-    T scalar_mul0_x_ = 0;
-    T scalar_mul1_x_ = 0;
-    T scalar_mul2_x_ = 0;
-    T scalar_mul3_x_ = 0;
-    T scalar_mul4_x_ = 0;
-    T scalar_add2_y_ = 0;
+    float scalar_input4_ = 0;
+    float scalar_mul0_x_ = 0;
+    float scalar_mul1_x_ = 0;
+    float scalar_mul2_x_ = 0;
+    float scalar_mul3_x_ = 0;
+    float scalar_mul4_x_ = 0;
+    float scalar_add2_y_ = 0;
 };
 
 template <typename T, int BUFFER_MODE>
@@ -109,26 +108,14 @@ __aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::Init(
     output1GM.SetGlobalBuffer((__gm__ T*)output1 + offset, blockLength_);
     output2GM.SetGlobalBuffer((__gm__ T*)output2 + offset, blockLength_);
 
-    // Scalar inputs: read the single element from global memory
-    input4GM.SetGlobalBuffer((__gm__ T*)input4, 1);
-    mul0XGM.SetGlobalBuffer((__gm__ T*)mul0_x, 1);
-    mul1XGM.SetGlobalBuffer((__gm__ T*)mul1_x, 1);
-    mul2XGM.SetGlobalBuffer((__gm__ T*)mul2_x, 1);
-    mul3XGM.SetGlobalBuffer((__gm__ T*)mul3_x, 1);
-    mul4XGM.SetGlobalBuffer((__gm__ T*)mul4_x, 1);
-    add2YGM.SetGlobalBuffer((__gm__ T*)add2_y, 1);
-
-    // Read scalar values once during Init
-    // Use a small local tensor to read 1 element from GM
-    LocalTensor<T> scalarTmp;
-    // Note: We use GetValue to read single scalars from GM
-    scalar_input4_ = input4GM.GetValue(0);
-    scalar_mul0_x_ = mul0XGM.GetValue(0);
-    scalar_mul1_x_ = mul1XGM.GetValue(0);
-    scalar_mul2_x_ = mul2XGM.GetValue(0);
-    scalar_mul3_x_ = mul3XGM.GetValue(0);
-    scalar_mul4_x_ = mul4XGM.GetValue(0);
-    scalar_add2_y_ = add2YGM.GetValue(0);
+    // Read scalar values from tiling data (already converted to float on host side)
+    scalar_input4_ = tilingData->scalar_input4;
+    scalar_mul0_x_ = tilingData->scalar_mul0_x;
+    scalar_mul1_x_ = tilingData->scalar_mul1_x;
+    scalar_mul2_x_ = tilingData->scalar_mul2_x;
+    scalar_mul3_x_ = tilingData->scalar_mul3_x;
+    scalar_mul4_x_ = tilingData->scalar_mul4_x;
+    scalar_add2_y_ = tilingData->scalar_add2_y;
 
     pipe.InitBuffer(input0Queue, BUFFER_NUM, ubLength_ * sizeof(T));
     pipe.InitBuffer(input1Queue, BUFFER_NUM, ubLength_ * sizeof(T));
@@ -301,7 +288,6 @@ private:
     TBuf<QuePosition::VECCALC> calcOut1Buf;
     TBuf<QuePosition::VECCALC> calcOut2Buf;
     GlobalTensor<TIn> input0GM, input1GM, input2GM, input3GM;
-    GlobalTensor<TIn> input4GM, mul0XGM, mul1XGM, mul2XGM, mul3XGM, mul4XGM, add2YGM;
     GlobalTensor<TIn> output0GM, output1GM, output2GM;
 
     int64_t blockLength_ = 0;
@@ -337,23 +323,14 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::Init(
     output1GM.SetGlobalBuffer((__gm__ TIn*)output1 + offset, blockLength_);
     output2GM.SetGlobalBuffer((__gm__ TIn*)output2 + offset, blockLength_);
 
-    // Scalar inputs
-    input4GM.SetGlobalBuffer((__gm__ TIn*)input4, 1);
-    mul0XGM.SetGlobalBuffer((__gm__ TIn*)mul0_x, 1);
-    mul1XGM.SetGlobalBuffer((__gm__ TIn*)mul1_x, 1);
-    mul2XGM.SetGlobalBuffer((__gm__ TIn*)mul2_x, 1);
-    mul3XGM.SetGlobalBuffer((__gm__ TIn*)mul3_x, 1);
-    mul4XGM.SetGlobalBuffer((__gm__ TIn*)mul4_x, 1);
-    add2YGM.SetGlobalBuffer((__gm__ TIn*)add2_y, 1);
-
-    // Read scalar values directly via GetValue + ToFloat
-    scalar_input4_ = input4GM.GetValue(0).ToFloat();
-    scalar_mul0_x_ = mul0XGM.GetValue(0).ToFloat();
-    scalar_mul1_x_ = mul1XGM.GetValue(0).ToFloat();
-    scalar_mul2_x_ = mul2XGM.GetValue(0).ToFloat();
-    scalar_mul3_x_ = mul3XGM.GetValue(0).ToFloat();
-    scalar_mul4_x_ = mul4XGM.GetValue(0).ToFloat();
-    scalar_add2_y_ = add2YGM.GetValue(0).ToFloat();
+    // Read scalar values from tiling data (already converted to float on host side)
+    scalar_input4_ = tilingData->scalar_input4;
+    scalar_mul0_x_ = tilingData->scalar_mul0_x;
+    scalar_mul1_x_ = tilingData->scalar_mul1_x;
+    scalar_mul2_x_ = tilingData->scalar_mul2_x;
+    scalar_mul3_x_ = tilingData->scalar_mul3_x;
+    scalar_mul4_x_ = tilingData->scalar_mul4_x;
+    scalar_add2_y_ = tilingData->scalar_add2_y;
 
     // TIn-sized queues
     pipe.InitBuffer(input0Queue, BUFFER_NUM, ubLength_ * sizeof(TIn));
