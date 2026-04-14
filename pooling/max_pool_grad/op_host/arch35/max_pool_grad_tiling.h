@@ -125,12 +125,20 @@ public:
     };
 
 public:
-    MaxPoolGradNCHWBigTilingCommon() = default;
+    explicit MaxPoolGradNCHWBigTilingCommon(gert::TilingContext* context = nullptr)
+        : TilingBaseClass(context), context_(context)
+    {}
+
     ~MaxPoolGradNCHWBigTilingCommon() override = default;
 
     bool IsCapable() override;
     void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
-    ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key) override;
+
+    // 这里不能加 override，基类签名不一致
+    ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
+
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
 
     bool CheckUBSize();
     bool IsMeetTargetCoreNum() const;
@@ -155,8 +163,6 @@ public:
     void DoBlockTiling();
 
     void SetTilingData(gert::TilingContext* context_);
-    ge::graphStatus PostTiling(gert::TilingContext* context_) override;
-
     void PrintBaseData() const;
     void PrintSplitData() const;
 
@@ -168,13 +174,12 @@ public:
     MaxPoolGradNCHWBigSplitInfo splitData{};
 };
 
-
 class MaxPoolGradTilingBase : public MaxPoolGradWithArgmaxTilingCommon {
 public:
-    explicit MaxPoolGradTilingBase(gert::TilingContext* context) : MaxPoolGradWithArgmaxTilingCommon(context)
+    explicit MaxPoolGradTilingBase(gert::TilingContext* context)
+        : MaxPoolGradWithArgmaxTilingCommon(context)
     {}
-    ~MaxPoolGradTilingBase() override
-    {}
+    ~MaxPoolGradTilingBase() override = default;
 
     const std::string nodeName = "MaxPoolGrad";
     MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ =
@@ -198,7 +203,8 @@ protected:
 
 class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
 public:
-    explicit MaxPoolGradNCHWTilingHelper(PoolGradInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
+    explicit MaxPoolGradNCHWTilingHelper(PoolGradInputInfoCommon* input)
+        : MaxPoolGradNCHWTilingCommon(input)
     {}
 
 protected:
@@ -208,13 +214,13 @@ protected:
 class MaxPoolGradNCHWBigTilingHelper : public MaxPoolGradNCHWBigTilingCommon {
 public:
     explicit MaxPoolGradNCHWBigTilingHelper(MaxPoolGradNCHWBigTilingCommon::InputData* input)
+        : MaxPoolGradNCHWBigTilingCommon(nullptr)
     {
         inputData = input;
     }
 
     ~MaxPoolGradNCHWBigTilingHelper() override = default;
 };
-
 
 } // namespace optiling
 

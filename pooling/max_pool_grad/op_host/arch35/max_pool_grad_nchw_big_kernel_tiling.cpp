@@ -14,26 +14,19 @@
 #include <algorithm>
 #include <cstdint>
 #include <sstream>
-#include <iostream>
 
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
 #include "max_pool_grad_tiling.h"
 
 namespace optiling {
-static constexpr int64_t FLOAT16_SIZE = 2;
-static constexpr int64_t FLOAT32_SIZE = 4;
-static constexpr int64_t INT32_SIZE = 4;
-static constexpr int64_t INT64_SIZE = 8;
-static constexpr int64_t UB_RESERVED_SIZE = 1024;
-static constexpr int64_t DOUBLE_BUFFER = 2;
-
-static constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
-static constexpr int64_t MAX_KERNEL_COUNT = 512;
-static constexpr int64_t MERGE_BUF_ALIGN = 32;
 
 bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
 {
+    if (inputData == nullptr) {
+        return false;
+    }
+
     if (inputData->inputFormat != ge::Format::FORMAT_NCHW) {
         return false;
     }
@@ -43,8 +36,8 @@ bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
         return false;
     }
 
-    // big kernel 同时支持 overlap / no-overlap；
-    // 真正的 UB 可行性由 CheckUBSize() 决定。
+    // big kernel 同时支持 overlap / no-overlap
+    // 真实 UB 可行性由 CheckUBSize() 决定
     return true;
 }
 
@@ -56,9 +49,9 @@ void MaxPoolGradNCHWBigTilingCommon::InitializationVars(
 
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
-    baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
-    baseData.indexBytes = inputData->indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE;
-    baseData.availableUb = hardwareData->ubSize - UB_RESERVED_SIZE;
+    baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? BIG_FLOAT32_SIZE : BIG_FLOAT16_SIZE;
+    baseData.indexBytes = inputData->indexDtype == ge::DT_INT32 ? BIG_INT32_SIZE : BIG_INT64_SIZE;
+    baseData.availableUb = hardwareData->ubSize - BIG_UB_RESERVED_SIZE;
     baseData.totalCoreNum = hardwareData->coreNum;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
@@ -92,8 +85,8 @@ bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
     splitData.highAxisInner = 1;
 
     if (baseData.isOverlap != 0) {
-        // overlap 场景：按设计文档，big kernel 需要整 HW 面处理，
-        // 并且至少要保证一个 HW 面的 grad + index footprint 满足 UB 约束。
+        // overlap 场景：按设计，big kernel 需要整 HW 面处理，
+        // 并且至少保证一个 HW 面的 grad + index footprint 满足 UB 约束
         const int64_t wGradAligned =
             Ops::Base::CeilAlign(inputData->wGrad, baseData.maxDataNumInOneBlock);
         const int64_t gradIndexPlaneBytes =
@@ -109,21 +102,35 @@ bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
         return splitData.totalBufferSize <= baseData.availableUb;
     }
 
-    // no-overlap 场景：参照通用模板，先用最小切块判断是否存在可行解。
+    // no-overlap 场景：先用最小切块判断是否存在可行解
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min<int64_t>(inputData->wX, baseData.proDataNumInOneBeatT2);
     DoBufferCalculate();
-    std::cout<<"进入到大kernel模板中"<<std::endl;
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 ge::graphStatus MaxPoolGradNCHWBigTilingCommon::DoOpTiling(gert::TilingContext* context, uint64_t)
 {
+    context_ = context;
     DoUBTiling();
     DoBlockTiling();
-    SetTilingData(context);
+    SetTilingData(context_);
     PrintBaseData();
     PrintSplitData();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MaxPoolGradNCHWBigTilingCommon::GetWorkspaceSize()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MaxPoolGradNCHWBigTilingCommon::PostTiling()
+{
+    auto* tilingData =
+        context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
+    context_->SetTilingKey(GetTilingKey());
+    context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -151,24 +158,20 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
     const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
     const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
-    // 保留当前 big kernel 的正向输入队列模型：只容纳一个 split chunk。
     const int64_t fullKernelCount = inputData->hKernel * inputData->wKernel;
-    const int64_t maxCount = std::min<int64_t>(fullKernelCount, MAX_KERNEL_COUNT);
+    const int64_t maxCount = std::min<int64_t>(fullKernelCount, BIG_MAX_KERNEL_COUNT);
     splitData.inputBufferSize = maxCount * baseData.inputBytes;
 
-    // 对 overlap 场景，由于 SearchBestTiling 会固定为整 HW 面，
-    // 此处计算出来的 argmax / grad / output footprint 自然就是整面大小；
-    // 对 no-overlap 场景，则仍是当前 tile footprint。
     splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
+    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * BIG_FLOAT32_SIZE;
 
     splitData.totalBufferSize =
-        splitData.inputBufferSize * DOUBLE_BUFFER +
-        splitData.gradBufferSize * DOUBLE_BUFFER +
-        splitData.outputBufferSize * DOUBLE_BUFFER +
+        splitData.inputBufferSize * BIG_DOUBLE_BUFFER +
+        splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
+        splitData.outputBufferSize * BIG_DOUBLE_BUFFER +
         splitData.argmaxBufferSize +
-        MERGE_BUF_ALIGN;
+        BIG_MERGE_BUF_ALIGN;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsMeetUBSize()
@@ -321,7 +324,6 @@ void MaxPoolGradNCHWBigTilingCommon::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
 
-    // overlap：按设计文档，big kernel 需要整 HW 面，不能再按 HW 切。
     if (baseData.isOverlap != 0) {
         splitData.isCheckRange = 1;
         splitData.hOutputInner = inputData->hX;
@@ -346,7 +348,6 @@ void MaxPoolGradNCHWBigTilingCommon::SearchBestTiling()
         return;
     }
 
-    // no-overlap：保留当前原始搜索策略
     if (TrySplitNC()) {
         return;
     }
@@ -438,28 +439,6 @@ void MaxPoolGradNCHWBigTilingCommon::SetTilingData(gert::TilingContext* contextI
 
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
-
-}
-
-uint64_t MaxPoolGradNCHWTiling::GetTilingKey() const
-{
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
-    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    uint32_t isChannelLast = 0;
-    uint32_t isSimt = 0;
-    uint32_t isCheckRange = commonTiling.GetSplitData().isCheckRange;
-    uint32_t useINT64Index = inputData.isInt32Meet;
-    uint32_t isBigKernel = inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD ? 1 : 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, useINT64Index, isBigKernel);
-}
-
-ge::graphStatus MaxPoolGradNCHWBigTilingCommon::PostTiling(gert::TilingContext* contextIn)
-{
-    auto* tilingData =
-        contextIn->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
-    contextIn->SetTilingKey(tilingData->tilingKey);
-    contextIn->SetBlockDim(tilingData->usedCoreNum);
-    return ge::GRAPH_SUCCESS;
 }
 
 void MaxPoolGradNCHWBigTilingCommon::PrintBaseData() const
@@ -517,5 +496,6 @@ void MaxPoolGradNCHWBigTilingCommon::PrintSplitData() const
 
     OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
 }
+
 REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWBigTilingCommon, 0);
 } // namespace optiling

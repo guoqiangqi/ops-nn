@@ -272,7 +272,7 @@ void MaxPoolGradNCHWTilingCommon::SearchBestTiling()
             return;
         }
 
-        if (TrySplitAlignW()) {`
+        if (TrySplitAlignW()) {
             return;
         }
     }
