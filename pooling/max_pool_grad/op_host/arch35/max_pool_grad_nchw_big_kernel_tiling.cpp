@@ -74,7 +74,7 @@ bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
     splitData.highAxisInner = 1;
     splitData.hOutputInner = 1;
 
-    splitData.wOutputInner = std::min(gradOutputW, baseData.proDataNumInOneBeatT2);
+    splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }

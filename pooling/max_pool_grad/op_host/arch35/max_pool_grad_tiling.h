@@ -141,6 +141,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
     void InitializationVars();
+
     bool IsMeetTargetCoreNum() const;
     void DoBufferCalculate();
     bool IsMeetUBSize();
