@@ -20,7 +20,7 @@
 
 namespace MaxPoolGradNHWCBackwardBaseNameSpace {
 using namespace AscendC;
-using NHWCTilingData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData;
+using NHWCTilingData = PoolGradNameSpace::MaxPoolGradNHWCSmallKernelTilingData;
 
 using ::PEnd;
 using ::PStart;
@@ -149,7 +149,7 @@ protected:
     int64_t rightOffsetToInputRight_ = 0;
     
     bool IS_PAD = false;
-    int64_t hInput_ = 1, wInput_ = 1, cInput_ = 1, cOutputAligned_ = 1;
+    int64_t hInput_ = 1, wInput_ = 1, cInput_ = 1;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -201,7 +201,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     wInput_ = tilingData.wInput;
     cInput_ = tilingData.cInput;
     cOutputAligned_ =
-        (cOutput_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+        (static_cast<int32_t>(cOutput_) + static_cast<int32_t>(MAX_DATA_NUM_IN_ONE_BLOCK) - 1) / static_cast<int32_t>(MAX_DATA_NUM_IN_ONE_BLOCK) * MAX_DATA_NUM_IN_ONE_BLOCK;
     IS_PAD = tilingData.isPad != 0;
 }
 
@@ -210,20 +210,24 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 {
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
 
-    nAxisIndex_ = baseBlockIdx / (hOutputOuter_ * wOutputOuter_ * cOutputOuter_);
+    int32_t hwcOuter = static_cast<int32_t>(hOutputOuter_ * wOutputOuter_ * cOutputOuter_);
+    int32_t hwOuter = static_cast<int32_t>(hOutputOuter_ * wOutputOuter_);
+    int32_t baseBlockIdx32 = static_cast<int32_t>(baseBlockIdx);
+
+    nAxisIndex_ = baseBlockIdx32 / hwcOuter;
     nOutputActual_ = nAxisIndex_ == (nOutputOuter_ - 1) ? nOutputTail_ : nOutputInner_;
 
-    int64_t tempNTail = baseBlockIdx % (hOutputOuter_ * wOutputOuter_ * cOutputOuter_);
-    cAxisIndex_ = tempNTail / (hOutputOuter_ * wOutputOuter_);
+    int64_t tempNTail = baseBlockIdx32 % hwcOuter;
+    cAxisIndex_ = static_cast<int32_t>(tempNTail) / hwOuter;
     cOutputActual_ = cAxisIndex_ == (cOutputOuter_ - 1) ? cOutputTail_ : cOutputInner_;
     cOutputAligned_ =
-        (cOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+        (static_cast<int32_t>(cOutputActual_) + static_cast<int32_t>(MAX_DATA_NUM_IN_ONE_BLOCK) - 1) / static_cast<int32_t>(MAX_DATA_NUM_IN_ONE_BLOCK) * MAX_DATA_NUM_IN_ONE_BLOCK;
 
-    int64_t tempCTail = tempNTail % (hOutputOuter_ * wOutputOuter_);
-    hAxisIndex_ = tempCTail / wOutputOuter_;
+    int64_t tempCTail = static_cast<int32_t>(tempNTail) % hwOuter;
+    hAxisIndex_ = static_cast<int32_t>(tempCTail) / static_cast<int32_t>(wOutputOuter_);
     hOutputActual_ = hAxisIndex_ == (hOutputOuter_ - 1) ? hOutputTail_ : hOutputInner_;
 
-    wAxisIndex_ = tempCTail % wOutputOuter_;
+    wAxisIndex_ = static_cast<int32_t>(tempCTail) % static_cast<int32_t>(wOutputOuter_);
     wOutputActual_ = wAxisIndex_ == (wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
 
     hArgmaxActualStart_ = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
@@ -298,7 +302,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     loopModeParamsT2.loop2SrcStride = argmaxPlaneSize_ * cOutput_ * sizeof(T2);
     loopModeParamsT2.loop1DstStride = wArgmaxActual_ * cOutputAligned_ * sizeof(T2);
     loopModeParamsT2.loop2DstStride = hArgmaxActual_ * wArgmaxActual_ * cOutputAligned_ * sizeof(T2);
-    uint32_t dstStrideT2 = (cOutputAligned_ - cOutputActual_) * sizeof(T2) / BLOCK_SIZE;
+    uint32_t dstStrideT2 = static_cast<uint32_t>((cOutputAligned_ - cOutputActual_) * sizeof(T2)) / static_cast<uint32_t>(BLOCK_SIZE);
     SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyParamT2 = {
         static_cast<uint16_t>(wArgmaxActual_), static_cast<uint32_t>(cOutputActual_ * sizeof(T2)),
@@ -339,7 +343,7 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
 {
-    uint32_t calcCount = static_cast<uint32_t>(outputBufferSize_) / sizeof(T1);
+    uint32_t calcCount = static_cast<uint32_t>(outputBufferSize_) / static_cast<uint32_t>(sizeof(T1));
     LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
     Duplicate(yLocal, T1(0), calcCount);
     outputQue_.EnQue(yLocal);

@@ -23,7 +23,7 @@
 
 namespace MaxPoolGradNHWCSmallCKernelNameSpace {
 using namespace AscendC;
-using NHWCTilingData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData;
+using NHWCTilingData = PoolGradNameSpace::MaxPoolGradNHWCSmallKernelTilingData;
 using MaxPoolGradNHWCBackwardBaseNameSpace::HELP_BUFFER;
 using MaxPoolGradWithArgmaxNHWCNameSpace::DoMulCNhwc;
 using MaxPoolGradWithArgmaxNHWCNameSpace::DoSingleCNhwc;
@@ -223,7 +223,7 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::Init(
     BkBase::yGm_.SetGlobalBuffer((__gm__ T1*)y);
 
     int64_t cOutputInnerAligned =
-        (BkBase::cOutputInner_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+        (static_cast<int32_t>(BkBase::cOutputInner_) + static_cast<int32_t>(MAX_DATA_NUM_IN_ONE_BLOCK) - 1) / static_cast<int32_t>(MAX_DATA_NUM_IN_ONE_BLOCK) * MAX_DATA_NUM_IN_ONE_BLOCK;
     int64_t hInputInner = (BkBase::hOutputInner_ - 1) * BkBase::strideH_ + BkBase::kernelH_;
     int64_t wInputInner = (BkBase::wOutputInner_ - 1) * BkBase::strideW_ + BkBase::kernelW_;
 
@@ -232,8 +232,8 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::Init(
     inputBufferSize_ = (bigKernelBufSize > smallKernelBufSize) ? bigKernelBufSize : smallKernelBufSize;
 
     constexpr int64_t VREG_BYTES = platform::GetVRegSize();
-    mergeMaxBytes_ = ((cOutputInnerAligned * sizeof(T1) + VREG_BYTES - 1) / VREG_BYTES) * VREG_BYTES;
-    mergeIndexBytes_ = ((cOutputInnerAligned * sizeof(T2) + VREG_BYTES - 1) / VREG_BYTES) * VREG_BYTES;
+    mergeMaxBytes_ = (static_cast<int32_t>(cOutputInnerAligned * sizeof(T1) + VREG_BYTES - 1) / static_cast<int32_t>(VREG_BYTES)) * VREG_BYTES;
+    mergeIndexBytes_ = (static_cast<int32_t>(cOutputInnerAligned * sizeof(T2) + VREG_BYTES - 1) / static_cast<int32_t>(VREG_BYTES)) * VREG_BYTES;
 
     pipe_.InitBuffer(inputQue_, BK_BUFFER_NUM, inputBufferSize_);
     pipe_.InitBuffer(mergeBuf_, mergeMaxBytes_ + mergeIndexBytes_);
@@ -653,8 +653,9 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ComputeSingle(
         }
 
         for (uint16_t pos = 0; pos < static_cast<uint16_t>(dataCount); ++pos) {
-            int64_t localH = static_cast<int64_t>(pos) / curkW;
-            int64_t localW = static_cast<int64_t>(pos) % curkW;
+            int32_t curkW32 = static_cast<int32_t>(curkW);
+            int64_t localH = static_cast<int32_t>(pos) / curkW32;
+            int64_t localW = static_cast<int32_t>(pos) % curkW32;
             int64_t globalH = hOrigin + localH;
             int64_t globalW = wOrigin + localW;
 
@@ -718,8 +719,8 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::SplitKernelProc
     __local_mem__ T1* mergeMaxAddr, __local_mem__ T2* mergeIndexAddr)
 {
     if (curkW <= maxChunkHW) {
-        int64_t hFactor = maxChunkHW / curkW;
-        int64_t hLoops = (curkH + hFactor - 1) / hFactor;
+        int64_t hFactor = static_cast<int32_t>(maxChunkHW) / static_cast<int32_t>(curkW);
+        int64_t hLoops = static_cast<int32_t>(curkH + hFactor - 1) / static_cast<int32_t>(hFactor);
         int64_t hTail = curkH - (hLoops - 1) * hFactor;
 
         for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
@@ -731,7 +732,7 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::SplitKernelProc
     } else {
         for (int64_t hLoop = 0; hLoop < curkH; hLoop++) {
             int64_t wFactor = maxChunkHW;
-            int64_t wLoops = (curkW + wFactor - 1) / wFactor;
+            int64_t wLoops = static_cast<int32_t>(curkW + wFactor - 1) / static_cast<int32_t>(wFactor);
             int64_t wTail = curkW - (wLoops - 1) * wFactor;
 
             for (int64_t wLoop = 0; wLoop < wLoops; wLoop++) {
@@ -762,8 +763,8 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardComputeB
     int64_t padH = BkBase::padH_;
     int64_t padW = BkBase::padW_;
 
-    int64_t inUbElements = inputBufferSize_ / sizeof(T1);
-    int64_t maxChunkHW = inUbElements / cAlign;
+    int64_t inUbElements = static_cast<int32_t>(inputBufferSize_) / static_cast<int32_t>(sizeof(T1));
+    int64_t maxChunkHW = static_cast<int32_t>(inUbElements) / static_cast<int32_t>(cAlign);
 
     LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.template Get<T2>();
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
@@ -842,7 +843,7 @@ template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardComputeSmallKernel()
 {
     LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.template Get<T2>();
-    Duplicate(argmaxLocal, T2(0), BkBase::argmaxBufferSize_ / sizeof(T2));
+    Duplicate(argmaxLocal, T2(0), static_cast<int32_t>(BkBase::argmaxBufferSize_) / static_cast<int32_t>(sizeof(T2)));
 
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
     __local_mem__ T1* xAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
@@ -872,7 +873,7 @@ template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::BigKernelForward()
 {
     LocalTensor<T2> argmaxLocal = BkBase::argmaxBuf_.template Get<T2>();
-    Duplicate(argmaxLocal, T2(0), BkBase::argmaxBufferSize_ / sizeof(T2));
+    Duplicate(argmaxLocal, T2(0), static_cast<int32_t>(BkBase::argmaxBufferSize_) / static_cast<int32_t>(sizeof(T2)));
     ForwardComputeBigKernel();
 }
 
@@ -887,7 +888,7 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::Backward()
     __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
-    uint32_t calCount = BkBase::outputBufferSize_ / sizeof(computeType);
+    uint32_t calCount = static_cast<int32_t>(BkBase::outputBufferSize_) / static_cast<int32_t>(sizeof(computeType));
     LocalTensor<computeType> yLocal = BkBase::outputQue_.template AllocTensor<computeType>();
     Duplicate(yLocal, computeType(0), calCount);
     __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
