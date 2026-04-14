@@ -169,7 +169,6 @@ TEST_F(MaxPoolGradInfer, max_pool_grad_infershape_k3_valid)
 TEST_F(MaxPoolGradInfer, max_pool_grad_inferdatatype_fp32)
 {
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolGrad")->infer_datatype;
-
     if (data_type_func != nullptr) {
         ge::DataType input_ref = ge::DT_FLOAT;
         ge::DataType output_ref = ge::DT_FLOAT;
@@ -198,7 +197,6 @@ TEST_F(MaxPoolGradInfer, max_pool_grad_inferdatatype_fp32)
 TEST_F(MaxPoolGradInfer, max_pool_grad_inferdatatype_fp16)
 {
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolGrad")->infer_datatype;
-
     if (data_type_func != nullptr) {
         ge::DataType input_ref = ge::DT_FLOAT16;
         ge::DataType output_ref = ge::DT_FLOAT16;

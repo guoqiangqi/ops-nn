@@ -103,7 +103,6 @@ bool MaxPoolGradTilingBase::CheckInputShape()
             context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x1(%lu,%lu), not equal.", gradNDim,
             gradCDim, xNDim, xCDim),
         return false);
-
     return true;
 }
 
@@ -144,43 +143,37 @@ ge::graphStatus MaxPoolGradTilingBase::CheckAttrVal()
     if (data_formatStr == "NHWC") {
         OP_CHECK_IF(
             (kSizeVector[0] != 1 || kSizeVector[C_DIM_OFFSET] != 1),
-            OP_LOGE(
-                context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[%u] is %ld-%ld, should equle to 1.",
+            OP_LOGE(context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[%u] is %ld-%ld, should equle to 1.",
                 C_DIM_OFFSET, kSizeVector[0], kSizeVector[C_DIM_OFFSET]),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             (stridesVector[0] != 1 || stridesVector[C_DIM_OFFSET] != 1),
-            OP_LOGE(
-                context_->GetNodeName(), "Attr value invalid, strides[0]-strides[%u] is %ld-%ld, should equle to 1.",
+            OP_LOGE(context_->GetNodeName(), "Attr value invalid, strides[0]-strides[%u] is %ld-%ld, should equle to 1.",
                 C_DIM_OFFSET, stridesVector[0], stridesVector[C_DIM_OFFSET]),
             return ge::GRAPH_FAILED);
     } else {
         OP_CHECK_IF(
             (kSizeVector[0] != 1 || kSizeVector[1] != 1),
-            OP_LOGE(
-                context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[1] is %ld-%ld, should equle to 1.",
+            OP_LOGE(context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[1] is %ld-%ld, should equle to 1.",
                 kSizeVector[0], kSizeVector[1]),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             (stridesVector[0] != 1 || stridesVector[1] != 1),
-            OP_LOGE(
-                context_->GetNodeName(), "Attr value invalid, strides[0]-strides[1] is %ld-%ld, should equle to 1.",
+            OP_LOGE(context_->GetNodeName(), "Attr value invalid, strides[0]-strides[1] is %ld-%ld, should equle to 1.",
                 stridesVector[0], stridesVector[1]),
             return ge::GRAPH_FAILED);
     }
     for (uint32_t i = 0; i < (uint32_t)kSizeDimNum; i++) {
         OP_CHECK_IF(
             (kSizeVector[i] <= 0),
-            OP_LOGE(
-                context_->GetNodeName(), "Attr value invalid, kSize[%u] is %ld, should bigger than 0.", i,
+            OP_LOGE(context_->GetNodeName(), "Attr value invalid, kSize[%u] is %ld, should bigger than 0.", i,
                 kSizeVector[i]),
             return ge::GRAPH_FAILED);
     }
     for (uint32_t i = 0; i < (uint32_t)stridesDimNum; i++) {
         OP_CHECK_IF(
             (stridesVector[i] <= 0),
-            OP_LOGE(
-                context_->GetNodeName(), "Attr value invalid, strides[%u] is %ld, should bigger than 0.", i,
+            OP_LOGE(context_->GetNodeName(), "Attr value invalid, strides[%u] is %ld, should bigger than 0.", i,
                 stridesVector[i]),
             return ge::GRAPH_FAILED);
     }

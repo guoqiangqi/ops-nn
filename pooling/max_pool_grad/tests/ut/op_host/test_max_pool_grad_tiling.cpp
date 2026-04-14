@@ -45,10 +45,17 @@ protected:
     }
 };
 
-static void ExecuteTilingTestCase(
-    gert::StorageShape x1Shape, gert::StorageShape x2Shape, gert::StorageShape gradShape, gert::StorageShape yShape,
-    std::vector<int64_t> ksize, std::vector<int64_t> strides, std::string padding, std::string data_format,
-    ge::DataType dtype, ge::graphStatus expect_status)
+struct TestPlatformEnv {
+    fe::PlatFormInfos platform_info;
+    optiling::MaxPoolGradWithArgmaxCompileInfo compile_info;
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version_infos;
+    map<string, string> npuarchs;
+};
+
+static void InitPlatformEnv(TestPlatformEnv& env)
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -60,41 +67,58 @@ static void ExecuteTilingTestCase(
                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                            "CORE_NUM": 64}
                            })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
-    map<string, string> npuarchs = {{"NpuArch", "3510"}};
+    GetPlatFormInfos(compile_info_string.c_str(), env.soc_infos, env.aicore_spec, env.intrinsics);
+    env.soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    env.npuarchs = {{"NpuArch", "3510"}};
+    env.platform_info.Init();
+}
 
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
+static void SetPlatformRes(gert::PlatformInfo* platform_info, const TestPlatformEnv& env)
+{
+    platform_info->SetPlatformRes("SoCInfo", env.soc_infos);
+    platform_info->SetPlatformRes("AICoreSpec", env.aicore_spec);
+    platform_info->SetCoreNumByCoreType("AICore");
+    platform_info->SetPlatformRes("AICoreintrinsicDtypeMap", env.intrinsics);
+    platform_info->SetPlatformRes("version", env.soc_version_infos);
+    platform_info->SetPlatformRes("version", env.npuarchs);
+}
 
-    optiling::MaxPoolGradWithArgmaxCompileInfo compile_info;
-
+static void ExecuteTilingParse(TestPlatformEnv& env)
+{
     std::string op_type("MaxPoolGrad");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
+    string compile_info_string = R"({
+         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                           "Intrinsic_fix_pipe_l0c2out": false,
+                           "Intrinsic_data_move_l12ub": true,
+                           "Intrinsic_data_move_l0c2ub": true,
+                           "Intrinsic_data_move_out2l1_nd2nz": false,
+                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                           "CORE_NUM": 64}
+                           })";
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs(std::vector<void*>{&compile_info})
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&env.platform_info)})
+            .Outputs(std::vector<void*>{&env.compile_info})
             .Build();
-
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    SetPlatformRes(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo(), env);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+}
 
+static void ExecuteTilingTestCase(
+    gert::StorageShape x1Shape, gert::StorageShape x2Shape, gert::StorageShape gradShape, gert::StorageShape yShape,
+    std::vector<int64_t> ksize, std::vector<int64_t> strides, std::string padding, std::string data_format,
+    ge::DataType dtype, ge::graphStatus expect_status)
+{
+    TestPlatformEnv env;
+    InitPlatformEnv(env);
+    ExecuteTilingParse(env);
+
+    std::string op_type("MaxPoolGrad");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -108,8 +132,8 @@ static void ExecuteTilingTestCase(
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, &gradShape})
                       .OutputShapes({&yShape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
                       .NodeInputTd(0, dtype, format, format)
                       .NodeInputTd(1, dtype, format, format)
                       .NodeInputTd(2, dtype, format, format)
@@ -125,11 +149,7 @@ static void ExecuteTilingTestCase(
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    SetPlatformRes(holder.GetContext<gert::TilingContext>()->GetPlatformInfo(), env);
 
     EXPECT_EQ(tiling_func(tiling_context), expect_status);
 }
