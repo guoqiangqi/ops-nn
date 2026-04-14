@@ -54,6 +54,7 @@ struct TConv3DTiling {
     uint64_t oriWixk0 = 0;
     uint64_t orgHixWi = 0;
     uint64_t orgHoxWo = 0;
+    uint64_t unionDataXt = 0;
     uint32_t orgCi = 0;
     uint32_t kernelD = 0;
     uint32_t kernelH = 0;
@@ -155,8 +156,8 @@ struct Conv3DRunInfo {
 };
 
 struct Conv3DV2TilingData {
-    TConv3DTiling conv3dApiTiling;
-    Conv3DRunInfo conv3dRunInfo;
+    TConv3DTiling convApiTiling;
+    Conv3DRunInfo convRunInfo;
 };
 
 #pragma pack(pop)
