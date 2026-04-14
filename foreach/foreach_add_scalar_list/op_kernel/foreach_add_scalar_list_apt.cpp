@@ -24,6 +24,7 @@ __aicore__ inline void ForeachAddScalarListImpl(
     const ForeachSoloTilingDataRegbase* __restrict tilingData = &tiling_data_in;
     ForeachAddScalarListRegbase<T, ScalarT, ForeachSoloTilingDataRegbase> op;
     op.Init(tensor1, scalars, outputs, workspace, tilingData, tPipe);
+    printf("this is scalar apt");
     op.Process();
 }
 
@@ -32,12 +33,16 @@ extern "C" __global__ __aicore__ void foreach_add_scalar_list(
 {
     TPipe pipeOp;
     if (TILING_KEY_IS(FOREACH_TILING_KEY_HALF)) {
+        printf("this is half!");
         ForeachAddScalarListImpl<half, DTYPE_SCALARS>(tensor1, scalars, outputs, workspace, tiling, &pipeOp);
     } else if (TILING_KEY_IS(FOREACH_TILING_KEY_FLOAT)) {
+         printf("this is float!");
         ForeachAddScalarListImpl<float, DTYPE_SCALARS>(tensor1, scalars, outputs, workspace, tiling, &pipeOp);
     } else if (TILING_KEY_IS(FOREACH_TILING_KEY_BF16)) {
+        printf("this is bf16!");
         ForeachAddScalarListImpl<bfloat16_t, DTYPE_SCALARS>(tensor1, scalars, outputs, workspace, tiling, &pipeOp);
     } else if (TILING_KEY_IS(FOREACH_TILING_KEY_INT)) {
+        printf("this is int!")
         ForeachAddScalarListImpl<int32_t, DTYPE_SCALARS>(tensor1, scalars, outputs, workspace, tiling, &pipeOp);
     }
     pipeOp.Destroy();

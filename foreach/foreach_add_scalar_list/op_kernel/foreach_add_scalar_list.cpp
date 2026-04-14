@@ -33,26 +33,30 @@ extern "C" __global__ __aicore__ void foreach_add_scalar_list(
     GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
-
+    printf("this is scalar list");
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
     if (TILING_KEY_IS(1)) {
+        printf("this is 111!");
         ForeachOneScalarListBinary<half, half, AddsAdapter<half>, 1, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
+        printf("this is 22222!");
         ForeachOneScalarListBinary<float, float, AddsAdapter<float>, 1, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
 #if __CCE_AICORE__ >= 220
     else if (TILING_KEY_IS(3)) {
+        printf("this is 3333!");
         ForeachOneScalarListBinary<int, int, AddsAdapter<int>, 1, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     } else if (TILING_KEY_IS(4)) {
+        printf("this is 44444!");
         ForeachOneScalarListBinary<bfloat16_t, float, AddsAdapter<float>, 1, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
