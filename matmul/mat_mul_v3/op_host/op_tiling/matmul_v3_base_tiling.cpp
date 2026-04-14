@@ -2749,10 +2749,8 @@ void MatmulV3BaseTiling::DoTilingKey()
 
 uint64_t MatmulV3BaseTiling::GetDeterministicSplitKWorkspaceSize(uint64_t alignedM, uint64_t alignedN)
 {
-    uint64_t singleSize = tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE ?
-                              (static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN) *
-                               static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM)) :
-                              (alignedM * alignedN);
+    uint64_t singleSize = static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN) *
+                          static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM);
 
     OP_LOGI(args_.opName, "singleSize is %lu (in GetDeterministicSplitKWorkspaceSize)", singleSize);
     return static_cast<uint64_t>(tilingData_.matmulTiling.usedCoreNum) * singleSize * DB_SIZE * DATA_SIZE_FP32 +
