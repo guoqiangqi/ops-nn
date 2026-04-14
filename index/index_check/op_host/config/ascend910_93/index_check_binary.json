@@ -7,7 +7,7 @@
         {
           "name": "self",
           "index": 0,
-          "dtype": "float",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -35,7 +35,7 @@
         {
           "name": "self",
           "index": 0,
-          "dtype": "float",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -51,7 +51,7 @@
             "paramType": "dynamic",
             "shape": [
               -2
-            ]
+          ]
           }
         ]
       ],
