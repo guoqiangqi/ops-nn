@@ -19,6 +19,7 @@ namespace optiling {
 constexpr uint64_t TILING_KEY_REDUCE_EMPTY = 300;
 constexpr static int64_t BUFFER_NUM = 1;
 constexpr static int64_t SINGLE_AIV_CORE_THRESHOLD_BYTES = 32L * 1024L;
+constexpr static uint64_t DEFAULT_NUM = 0;
 
 bool AddRmsNormDynamicMxQuantReduceEmptyTiling::IsCapable()
 {
@@ -35,9 +36,18 @@ ge::graphStatus AddRmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Enter ReduceEmpty DoOpTiling.");
 
     td_.rstdFlag = rstdFlag_;
+    td_.numRow = numRow_;
 
     if (rstdFlag_ == 0 || numRow_ == 0) {
         usedCoreNum_ = 1;
+        td_.perCoreElements(DEFAULT_NUM);
+        td_.lastCoreElements(DEFAULT_NUM);
+        td_.perCoreLoops(DEFAULT_NUM);
+        td_.perCorePerLoopElements(DEFAULT_NUM);
+        td_.perCoreLastLoopElements(DEFAULT_NUM);
+        td_.lastCoreLoops(DEFAULT_NUM);
+        td_.lastCorePerLoopElements(DEFAULT_NUM);
+        td_.lastCoreLastLoopElements(DEFAULT_NUM);
         return ge::GRAPH_SUCCESS;
     }
 

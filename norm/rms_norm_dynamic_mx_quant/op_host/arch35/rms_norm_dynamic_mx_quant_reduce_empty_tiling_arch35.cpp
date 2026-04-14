@@ -21,6 +21,7 @@ namespace optiling {
 
 constexpr static int64_t BUFFER_NUM = 1;
 constexpr static int64_t SINGLE_AIV_CORE_THRESHOLD_BYTES = 32L * 1024L;
+constexpr static uint64_t DEFAULT_NUM = 0;
 
 bool RmsNormDynamicMxQuantReduceEmptyTiling::IsCapable()
 {
@@ -37,9 +38,18 @@ ge::graphStatus RmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Enter ReduceEmpty DoOpTiling.");
 
     td_.set_hasOutputRstd(static_cast<uint64_t>(hasOutputRstd_));
+    td_.set_numM(static_cast<uint64_t>(numM_))
 
     if (hasOutputRstd_ == 0 || numM_ == 0) {
         usedCoreNum_ = 1;
+        td_.set_perCoreElements(DEFAULT_NUM);
+        td_.set_lastCoreElements(DEFAULT_NUM);
+        td_.set_perCoreLoops(DEFAULT_NUM);
+        td_.set_perCorePerLoopElements(DEFAULT_NUM);
+        td_.set_perCoreLastLoopElements(DEFAULT_NUM);
+        td_.set_lastCoreLoops(DEFAULT_NUM);
+        td_.set_lastCorePerLoopElements(DEFAULT_NUM);
+        td_.set_lastCoreLastLoopElements(DEFAULT_NUM);
         return ge::GRAPH_SUCCESS;
     }
 

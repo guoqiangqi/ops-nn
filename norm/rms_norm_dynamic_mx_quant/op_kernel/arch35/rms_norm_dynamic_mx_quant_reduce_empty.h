@@ -38,7 +38,8 @@ public:
         }
 
         hasOutputRstd_ = tilingData_->hasOutputRstd;
-        if (hasOutputRstd_ == 0) {
+        numM_ = tilingData_->numM;
+        if (hasOutputRstd_ == 0 || numM_ == 0) {
             return;
         }
 
@@ -63,7 +64,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_ || hasOutputRstd_ == 0) {
+        if (blockIdx_ >= usedCoreNum_ || hasOutputRstd_ == 0 || numM_ == 0) {
             return;
         }
 
@@ -100,6 +101,7 @@ private:
     uint64_t usedCoreNum_{0};
     uint64_t blockIdx_{0};
     uint64_t hasOutputRstd_{0};
+    uint64_t numM_{0};
     uint64_t perCoreElements_{0};
     uint64_t curCoreElements_{0};
     uint64_t coreLoopsNum_{0};

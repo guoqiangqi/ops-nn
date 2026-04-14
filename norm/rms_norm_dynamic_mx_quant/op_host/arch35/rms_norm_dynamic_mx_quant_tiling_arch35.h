@@ -124,6 +124,7 @@ TILING_DATA_FIELD_DEF(uint64_t, lastCoreLoops);
 TILING_DATA_FIELD_DEF(uint64_t, lastCorePerLoopElements);
 TILING_DATA_FIELD_DEF(uint64_t, lastCoreLastLoopElements);
 TILING_DATA_FIELD_DEF(uint64_t, hasOutputRstd);
+TILING_DATA_FIELD_DEF(uint64_t, numM);
 END_TILING_DATA_DEF;
 
 // ============== Register TilingData ==============

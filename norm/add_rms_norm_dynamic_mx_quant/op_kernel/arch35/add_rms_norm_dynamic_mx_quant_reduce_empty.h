@@ -38,7 +38,8 @@ public:
         }
 
         rstdFlag_ = tilingData_->rstdFlag;
-        if (rstdFlag_ == 0) {
+        numRow_ = tilingData_->numRow;
+        if (rstdFlag_ == 0 || numRow == 0) {
             return;
         }
 
@@ -63,7 +64,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_ || rstdFlag_ == 0) {
+        if (blockIdx_ >= usedCoreNum_ || rstdFlag_ == 0 || numRow == 0) {
             return;
         }
 
@@ -100,6 +101,7 @@ private:
     uint64_t usedCoreNum_{0};
     uint64_t blockIdx_{0};
     uint32_t rstdFlag_{0};
+    uint64_t numRow_{0};
     uint64_t perCoreElements_{0};
     uint64_t curCoreElements_{0};
     uint64_t coreLoopsNum_{0};

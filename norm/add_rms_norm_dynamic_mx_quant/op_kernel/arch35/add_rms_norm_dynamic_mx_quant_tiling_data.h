@@ -44,6 +44,7 @@ struct AddRmsNormDynamicMxQuantReduceEmptyTilingData {
     uint64_t lastCorePerLoopElements;  // elements per loop (last core, non-last loop)
     uint64_t lastCoreLastLoopElements; // elements for last loop (last core)
     uint32_t rstdFlag;                 // whether rstd output is needed
+    uint64_t numRow;
 };
 
 #endif
