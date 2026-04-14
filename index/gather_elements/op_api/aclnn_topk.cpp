@@ -408,10 +408,10 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue) {
  * 是否Sort单独处理
  */
 static bool IsSort(int64_t sortDimValue, int64_t k, const aclTensor* target) {
-    bool kCondition = sortDimValue == k;
-    bool regBaseCondition = Ops::NN::AclnnUtil::IsRegbase(); 
-    bool sortDealWithCondition = CanDealWith(target, k) && IsSortEnable(target);
-    return kCondition && regBaseCondition && sortDealWithCondition;
+    bool isFullSort = sortDimValue == k;
+    bool isRegBase = Ops::NN::AclnnUtil::IsRegbase(); 
+    bool isSortCanDealWith = CanDealWith(target, k) && IsSortEnable(target);
+    return isFullSort && isRegBase && isSortCanDealWith;
 }
 
 /**
@@ -465,7 +465,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   auto indicesDType = indicesOut->GetDataType();
-  auto xDType = valuesOut->GetDataType();
+  auto xDType = self->GetDataType();
   bool isHasCasted = false;
   if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
     TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor.get());
@@ -487,7 +487,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     // 进行top计算
     // sort不支持double，double不能走sort的任何处理，topk的aicore也不支持double，aicpu支持double
     std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
-    if (IsSort(sortDimValue, k selfTranspose) && !IsDataTypeDouble(xDType)) {
+    if (IsSort(sortDimValue, k, selfTranspose) && !IsDataTypeDouble(xDType)) {
       OP_LOGD("sort, positiveDim not equal lastDim.");
       topkOut = l0op::Sort(selfTranspose, -1, largest, true, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
@@ -522,7 +522,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       indicesCastInt32 = l0op::GatherElements(indicesCastFirst, positiveDim, indicesCast, uniqueExecutor.get());
     } else {
       std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
-      if (IsSort(sortDimValue, k selfCast) && !IsDataTypeDouble(xDType)) {
+      if (IsSort(sortDimValue, k, selfCast) && !IsDataTypeDouble(xDType)) {
         OP_LOGD("sort, positiveDim equal lastDim.");
         topkOut = l0op::Sort(selfCast, -1, largest, true, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
