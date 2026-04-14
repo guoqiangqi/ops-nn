@@ -44,6 +44,10 @@ private:
     __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
     __aicore__ inline void DeduplicateIndicesMask();
+    __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
+    __aicore__ inline void Unique();
+    __aicore__ inline void FillMaskUb(int64_t indicesNum, LocalTensor<int8_t>& maskUb);
+    __aicore__ inline void CopyOutMask(LocalTensor<int8_t>& maskUb, int64_t offset, int64_t size);
 
 private:
     TPipe *pipe_;
