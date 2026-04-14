@@ -81,7 +81,7 @@ public:
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .PrecisionReduceFlag(false)
+            .PrecisionReduceFlag(false);
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
