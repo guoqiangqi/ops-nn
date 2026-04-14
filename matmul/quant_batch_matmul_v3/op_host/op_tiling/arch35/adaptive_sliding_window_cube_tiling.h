@@ -35,11 +35,7 @@ protected:
     void IsAFullLoad() override;
     void IsBFullLoad() override;
     void IsABFullLoad() override;
-    void CalL1TilingDepthAfullload(uint64_t leftL1Size);
-    void CalL1TilingDepthNotfullload(uint64_t leftL1Size);
     void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size) override;
-    void CalStepKs();
-    uint64_t GetDepthB1AfullLoad(uint64_t leftSize);
 };
 
 } // namespace optiling

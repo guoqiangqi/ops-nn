@@ -36,8 +36,6 @@ protected:
     bool AnalyseSlidingWinInfo() override;
     bool CalcBasicBlock() override;
     void CalL1Tiling() override;
-    void CalL1TilingDepthAfullload(uint64_t leftL1Size);
-    void CalL1TilingDepthNotfullload(uint64_t leftL1Size);
 };
 
 } // namespace optiling
