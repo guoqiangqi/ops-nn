@@ -14,6 +14,7 @@
  */
 
 #include "lp_norm_v2_tiling_arch35.h"
+#include <string>
 #include "tiling/tiling_api.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
@@ -302,9 +303,8 @@ ge::graphStatus LpNormV2Tiling::GetAndCheckDtypes()
     dypeXEqualY = xDtype_ == yDtype;
 
     OP_CHECK_IF(xDtype_ != ge::DT_FLOAT && xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_BF16,
-                    OP_LOGE(tilingContext_->GetNodeName(),
-                                                    "input dtype [%s] not support, only support [fp16, fp32, bf16]",
-                                                    ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "x",
+                        ToString(xDtype_).c_str(), "FLOAT, FLOAT16, BF16"),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -334,10 +334,10 @@ ge::graphStatus LpNormV2Tiling::GetAndCheckReduceAxis()
     for (int i = 0; i < static_cast<int>(axisListPtr->GetSize()); i++) {
         int64_t dim = axisListPtr->GetData()[i];
         OP_CHECK_IF((dim < -xShapeDimNum || dim > xShapeDimNum),
-                        OP_LOGE(tilingContext_->GetNodeName(),
-                                                        "Dimension is: %ld, out of range [-%ld, %ld]", dim,
-                                                        xShapeDimNum, xShapeDimNum - 1),
-                        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "axes",
+                        std::to_string(dim).c_str(),
+                        "Each axis in attr axes should be in the range of [-dimNum, dimNum) for the shape of input x"),
+                    return ge::GRAPH_FAILED);
 
         dim = (dim < 0) ? (dim + xShapeDimNum) : dim;
         if (dimSet.find(dim) != dimSet.end()) {
