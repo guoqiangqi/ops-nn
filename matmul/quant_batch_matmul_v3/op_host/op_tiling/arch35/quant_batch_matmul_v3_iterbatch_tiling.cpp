@@ -59,7 +59,7 @@ void QuantBatchMatmulV3IterbatchTiling::Reset()
         tilingData_ = DequantBmm::QuantBatchMatmulV3TilingDataParams();
         OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                                  0, context_->GetRawTilingData()->GetCapacity()) != EOK,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."), return);
     }
 }
 
@@ -188,10 +188,10 @@ bool QuantBatchMatmulV3IterbatchTiling::CheckDtype() const
     qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
 
     OP_TILING_CHECK(qmmV3Checker == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"), return false);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker."), return false);
     bool res = qmmV3Checker->CheckDtype();
     delete qmmV3Checker;
-    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype fail"), return false);
+    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype failed."), return false);
     return true;
 }
 
@@ -203,18 +203,18 @@ bool QuantBatchMatmulV3IterbatchTiling::CheckShape(const std::vector<gert::Shape
     QuantBatchMatmulV3CheckerBase *qmmV3Checker = nullptr;
     qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
     OP_TILING_CHECK(qmmV3Checker == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"), return false);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker."), return false);
     bool res = qmmV3Checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
     delete qmmV3Checker;
-    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape fail"), return false);
+    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape failed."), return false);
     return true;
 }
 
 ge::graphStatus QuantBatchMatmulV3IterbatchTiling::GetPlatformInfo()
 {
-    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo fail");
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo failed.");
     if (aicoreParams_.aicNum == 0 || aicoreParams_.l1Size == 0 || aicoreParams_.l0cSize == 0) {
-        OP_LOGE(inputParams_.opName, "coreNum/L1Size/L0cSize should not be 0. coreNum: %lu, L1Size: %lu, L0cSize: %lu",
+        OP_LOGE(inputParams_.opName, "CoreNum/L1Size/L0cSize should not be 0. CoreNum: %lu, L1Size: %lu, L0cSize: %lu.",
                 aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize);
         return ge::GRAPH_FAILED;
     }
@@ -333,7 +333,7 @@ ge::graphStatus QuantBatchMatmulV3IterbatchTiling::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            reinterpret_cast<void *>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        OP_LOGE(context_->GetNodeName(), "Failed to copy memory with memcpy_s, ret=%d.", ret);
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(basicTiling_.usedCoreNum);

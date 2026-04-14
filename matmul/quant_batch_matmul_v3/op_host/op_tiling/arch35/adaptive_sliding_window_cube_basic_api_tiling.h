@@ -13,46 +13,37 @@
  * \brief
  */
 #pragma once
-#include "util/math_util.h"
-#include "../quant_batch_matmul_v3_tiling_base.h"
+
 #include "adaptive_sliding_window_tiling.h"
-#include "../../../op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
-#include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 namespace optiling {
 
 class AdaptiveSlidingWindowCubeBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
-    explicit AdaptiveSlidingWindowCubeBasicAPITiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowCubeBasicAPITiling(gert::TilingContext *context,
-                                            DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
+    explicit AdaptiveSlidingWindowCubeBasicAPITiling(gert::TilingContext* context);
+    AdaptiveSlidingWindowCubeBasicAPITiling(
+        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
     ~AdaptiveSlidingWindowCubeBasicAPITiling() override = default;
 
-    ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus PostTiling() override;
 
 private:
     void Reset();
+    void CalculateNBufferNum4Cube();
+    void IsAFullLoad();
 
 protected:
     bool IsCapable() override;
     uint64_t GetBatchCoreCnt() const override;
-    bool CheckDtype() const override;
-    bool CheckShape(const std::vector<gert::Shape *>& mandtoryShape, const gert::StorageShape* biasShape,
-                    const gert::StorageShape* pertokenShape,
-                    const std::vector<int64_t> &dimValueOfMKN) const override;
-    bool AnalyseSlidingWinInfo() override;
+    const void* GetTilingData() const override;
     bool CalcBasicBlock() override;
-    void IsAFullLoad() override;
+    void AnalyseFullLoadInfo() override;
+    void CalcTailRoundBasicBlockSplit() override;
     void CalL1Tiling() override;
     void SetTilingData() override;
-    void CalL1TilingDepthAfullload(uint64_t leftL1Size);
-    void CalL1TilingDepthNotfullload(uint64_t leftL1Size);
-    void CalculateNBufferNum4Cube();
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData &tilingData_;
+    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
 };
-}
+} // namespace optiling

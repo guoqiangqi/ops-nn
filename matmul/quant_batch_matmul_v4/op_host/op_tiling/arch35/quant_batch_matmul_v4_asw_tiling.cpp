@@ -286,12 +286,6 @@ void AdaptiveSlidingWindowTilingV4::CalcTailBasicBlock()
     adaptiveWin_.nTailTile = nTile;
 }
 
-bool AdaptiveSlidingWindowTilingV4::IsCalL1TilingDepth4MmadS8S4() const
-{
-    // LUT场景 L1 depth计算逻辑由CalL1TilingDepth4MmadS8S4函数确定
-    return true;
-}
-
 void AdaptiveSlidingWindowTilingV4::CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size)
 {
     // LUT 场景采用mm api Norm模板，stepK无意义，默认1
@@ -310,6 +304,13 @@ void AdaptiveSlidingWindowTilingV4::CalL1TilingDepth4MmadS8S4(uint64_t leftL1Siz
         static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.baseK, inputParams_.bDtype, inputParams_.isLut);
 
     if (isAFullLoad_) {
+        OP_TILING_CHECK(
+            leftL1Size < singleCoreASizeWithFullLoad_,
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName,
+                "L1 size is insufficient after reserving A full-load data. LeftL1Size: %lu, ASize: %lu.",
+                leftL1Size, singleCoreASizeWithFullLoad_),
+            return);
         basicTiling_.depthB1 =
             std::min(ops::FloorDiv(leftL1Size - singleCoreASizeWithFullLoad_, oneBaseBDataSize), maxDepth);
     } else {
