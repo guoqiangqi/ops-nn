@@ -62,11 +62,11 @@ inline static bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, co
     return true;
 }
 
-static inline bool CheckNpuArchIsSupportBf16(void)
-{
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
-}
+static inline bool CheckNpuArchIsSupportBf16(void)	 
+{	 
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();	 
+    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);	 
+}	 
 
 static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
 {
@@ -497,11 +497,6 @@ static const aclTensor* BuildMatMulWeightNzGraph(
     // Reshape to out shape
     auto matReshape = l0op::Reshape(matmulOut, out->GetViewShape(), executor);
     CHECK_RET(matReshape != nullptr, nullptr);
-
-    if (matReshape->GetDataType() != out->GetDataType()) {
-        matReshape = l0op::Cast(matReshape, out->GetDataType(), executor);
-        CHECK_RET(matReshape != nullptr, nullptr);
-    }
 
     return matReshape;
 }
