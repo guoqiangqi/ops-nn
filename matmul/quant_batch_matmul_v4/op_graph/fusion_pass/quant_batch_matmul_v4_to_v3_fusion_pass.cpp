@@ -23,7 +23,7 @@ namespace ops {
 
 const std::string quantBatchMatmulV4ToV3FusionPassName = "QuantBatchMatmulV4ToV3FusionPass";
 const int64_t quantBatchMatmulV4ToV3CaptureTensorIdx = 0l;
-
+namespace {
 static void GetInputsInfo(
     const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
     std::vector<DataType>& inputDtpyes, std::vector<Format>& inputFormats)
@@ -38,6 +38,7 @@ static void GetInputsInfo(
         inputDtpyes.emplace_back(tensorDesc.GetDataType());
         inputFormats.emplace_back(tensorDesc.GetFormat());
     }
+}
 }
 
 std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
@@ -123,7 +124,7 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
         return false;
     }
 
-    if (x1ScaleResult == true && x2ScaleResult == true) {
+    if (x1ScaleResult == SUCCESS && x2ScaleResult == SUCCESS) {
         bool isA8W8GBDtype = (x1Dtype == DT_INT8 && x2Dtype == DT_INT8 &&
                               x1ScaleDesc.GetDataType() == DT_FLOAT && x2ScaleDesc.GetDataType() == DT_FLOAT &&
                               yDtype == DT_BF16);
