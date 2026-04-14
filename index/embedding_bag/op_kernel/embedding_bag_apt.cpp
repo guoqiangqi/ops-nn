@@ -12,39 +12,8 @@
  * \brief
  */
 
-#if __CCE_AICORE__ == 310 && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
-#include "./arch35/embedding_bag_regbase_1d_sum.h"
-#include "./arch35/embedding_bag_regbase_1d_mean.h"
-#include "./arch35/embedding_bag_regbase_1d_max.h"
-#include "./arch35/embedding_bag_regbase_2d.h"
-#include "./arch35/embedding_bag_regbase_1d_simt.h"
-#include "./arch35/embedding_bag_regbase_2d_simt.h"
-#include "./arch35/embedding_bag_regbase_empty_simt.h"
-
-#define TILING_KEY_INDICES_1D_SAME         100
-#define TILING_KEY_INDICES_1D_PROMOTE      101
-#define TILING_KEY_INDICES_2D_SAME         200
-#define TILING_KEY_INDICES_2D_PROMOTE      201
-#define TILING_KEY_SIMT_1D_SAME_INT32         300  
-#define TILING_KEY_SIMT_1D_SAME_INT64         301  
-#define TILING_KEY_SIMT_1D_PROMOTE_INT32         302  
-#define TILING_KEY_SIMT_1D_PROMOTE_INT64         303  
-#define TILING_KEY_SIMT_2D_SAME_INT32         400  
-#define TILING_KEY_SIMT_2D_SAME_INT64         401  
-#define TILING_KEY_SIMT_2D_PROMOTE_INT32         402
-#define TILING_KEY_SIMT_2D_PROMOTE_INT64         403
-#define TILING_KEY_SIMT_EMPTY_SAME_INT32         500
-#define TILING_KEY_SIMT_EMPTY_SAME_INT64         501
-#define TILING_KEY_SIMT_EMPTY_PROMOTE_INT32      502
-#define TILING_KEY_SIMT_EMPTY_PROMOTE_INT64      503
-
-#define MODE_SUM         0
-#define MODE_MEAN        1
-#define MODE_MAX         2
-#else
 #include "embedding_bag.h"
 #include "embedding_bag_fp16.h"
-#endif
 
 using namespace AscendC;
 // kernel function
@@ -58,112 +27,8 @@ extern "C" __global__ __aicore__ void embedding_bag(
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
 
-#if __CCE_AICORE__ == 310 && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
-    GM_ADDR gmParam[TENSOR_COUNT] = {weight, indices, offsets, per_sample_weights, y, offset2bag, bag_size, max_indices};
-    if (TILING_KEY_IS(TILING_KEY_INDICES_1D_SAME)) {
-        if (tilingData.mode == MODE_SUM) {
-            EmbeddingBag::EmbeddingBagRegBaseIndx1dSum<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(gmParam);
-            op.Process();
-        } else if (tilingData.mode == MODE_MEAN) {
-            EmbeddingBag::EmbeddingBagRegBaseIndx1dMean<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(gmParam);
-            op.Process();
-        } else if (tilingData.mode == MODE_MAX) {
-            EmbeddingBag::EmbeddingBagRegBaseIndx1dMax<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(gmParam);
-            op.Process();
-        } else {
-            return;
-        }
-    } else if (TILING_KEY_IS(TILING_KEY_INDICES_1D_PROMOTE)) {
-        if (tilingData.mode == MODE_SUM) {
-            EmbeddingBag::EmbeddingBagRegBaseIndx1dSum<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t> op(tilingData, pipe);
-            op.Init(gmParam);
-            op.Process();
-        } else if (tilingData.mode == MODE_MEAN) {
-            EmbeddingBag::EmbeddingBagRegBaseIndx1dMean<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t> op(tilingData, pipe);
-            op.Init(gmParam);
-            op.Process();
-        } else if (tilingData.mode == MODE_MAX) {
-            EmbeddingBag::EmbeddingBagRegBaseIndx1dMax<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t> op(tilingData, pipe);
-            op.Init(gmParam);
-            op.Process();
-        } else {
-            return;
-        }
-    } else if (TILING_KEY_IS(TILING_KEY_INDICES_2D_SAME)) {
-        EmbeddingBag::EmbeddingBagRegBaseIndx2d<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_INDICES> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_INDICES_2D_PROMOTE)) {
-        EmbeddingBag::EmbeddingBagRegBaseIndx2d<DTYPE_WEIGHT, DTYPE_INDICES, int64_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_1D_SAME_INT32)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_1D_SAME_INT64)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_1D_PROMOTE_INT32)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t, uint32_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_1D_PROMOTE_INT64)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimt1D<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t, uint64_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_2D_SAME_INT32)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_2D_SAME_INT64)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_2D_PROMOTE_INT32)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t, uint32_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_2D_PROMOTE_INT64)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimt2D<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t, uint64_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_EMPTY_SAME_INT32)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimtEmpty<DTYPE_INDICES, uint32_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_EMPTY_SAME_INT64)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimtEmpty<DTYPE_INDICES, uint64_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_EMPTY_PROMOTE_INT32)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimtEmpty<int64_t, uint32_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SIMT_EMPTY_PROMOTE_INT64)) {
-        EmbeddingBag::EmbeddingBagRegBaseSimtEmpty<int64_t, uint64_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    }
-#else
-    GM_ADDR gmTensor[8] = {weight, indices, offsets, per_sample_weights, y, offset2bag, bag_size, max_indices};
-    if (TILING_KEY_IS(1)) {
-        EmbeddingBag<float, int> op(gmTensor, tilingData, pipe);
-        op.Process();
-    }
-    if (TILING_KEY_IS(2)) {
-        EmbeddingBagFP16<half, int> op(gmTensor, tilingData, pipe);
-        op.Process();
-    }
-#if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     if (TILING_KEY_IS(3)) {
         EmbeddingBagFP16<bfloat16_t, int> op(gmTensor, tilingData, pipe);
         op.Process();
     }
-#endif
-#endif
 }

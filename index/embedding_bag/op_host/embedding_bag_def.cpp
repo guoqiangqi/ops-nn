@@ -143,7 +143,7 @@ public:
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "embedding_bag");
+            .ExtendCfgInfo("opFile.value", "embedding_bag_apt");
         this->AICore().AddConfig("ascend950", config_950);
 
         OpAICoreConfig config_n;
