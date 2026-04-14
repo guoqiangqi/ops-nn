@@ -86,6 +86,7 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK_MAX_DIM(self, ACLNN_MAX_SHAPE_RANK, return false);
     OP_CHECK_MAX_DIM(out, ACLNN_MAX_SHAPE_RANK, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
     return true;
 }
 
