@@ -644,8 +644,6 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 {
     // 等价于调用 MaxPoolGradWithArgmaxKernelNHWCMergeWCBase::ProcessPerLoop() 的计算核心
     // ProcessPerLoop() -> Compute() -> ConCMergeWProcVF()
-    LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
-    __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
 
     int64_t wOutput = wOutput_;
     uint16_t cOutputActual = static_cast<uint16_t>(cOutputActual_);
