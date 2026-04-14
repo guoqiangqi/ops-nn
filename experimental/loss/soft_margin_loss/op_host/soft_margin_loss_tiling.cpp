@@ -190,8 +190,8 @@ static ge::graphStatus SoftMarginLossTilingFunc(gert::TilingContext* context)
     constexpr int64_t typeSize = 4;
     size_t usrWorkspaceSize = 0;
 
-    OP_LOGI(context, "SoftMarginLoss: dtype=%d, reduction=%ld, isReduce=%d, totalNum=%ld, coreNum=%ld, usedCoreNum=%ld",
-            dtype, reduction, isReduce, totalNum, coreNum, usedCoreNum);
+    OP_LOGI(context, "SoftMarginLoss: dtype=%d, reduction=%ld, isReduce=%s, totalNum=%ld, coreNum=%ld, usedCoreNum=%ld",
+        dtype, reduction, isReduce ? "true" : "false", totalNum, coreNum, usedCoreNum);
 
     if (dtype == ge::DT_FLOAT) {
         if (!isReduce) {
