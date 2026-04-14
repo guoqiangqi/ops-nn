@@ -51,7 +51,8 @@ void MaxPoolGradNHWCScatterCommonTiling::InitializationVars(
     baseData.inputNSize = inputData->nX;
 
     baseData.isPad = 0;
-    if (inputData->hPad != 0 || inputData->wPad != 0) {
+    if ((inputData->hGrad - 1) * inputData->hStride + inputData->hKernel > inputData->hX ||
+        (inputData->wGrad - 1) * inputData->wStride + inputData->wKernel > inputData->wX) {
         baseData.isPad = 1;
     }
 
@@ -83,12 +84,20 @@ void MaxPoolGradNHWCScatterCommonTiling::DoBufferCalculate()
         (splitData.hOutputInner - 1) * inputData->hStride + (inputData->hKernel - 1) * inputData->hDilation + 1;
     int64_t wInputField =
         (splitData.wOutputInner - 1) * inputData->wStride + (inputData->wKernel - 1) * inputData->wDilation + 1;
-    int64_t wInputAligned = Ops::Base::CeilAlign(wInputField, baseData.maxDataNumInOneBlock);
+    // When overlap exists (stride < kernel), the grad tile covers hInputInner grad rows,
+    // whose receptive field in input space is larger than hInputField (output tile's receptive field).
+    // Use the max to ensure the input buffer can hold all rows accessed by the kernel.
+    int64_t hInputFieldForGrad =
+        (hInputInner - 1) * inputData->hStride + (inputData->hKernel - 1) * inputData->hDilation + 1;
+    int64_t wInputFieldForGrad =
+        (wInputInner - 1) * inputData->wStride + (inputData->wKernel - 1) * inputData->wDilation + 1;
+    int64_t hInputFieldMax = std::max(hInputField, hInputFieldForGrad);
+    int64_t wInputFieldMax = std::max(wInputField, wInputFieldForGrad);
+    int64_t wInputAligned = Ops::Base::CeilAlign(wInputFieldMax, baseData.maxDataNumInOneBlock);
 
     int64_t ncPlaneAligned = cOutputAligned * splitData.highAxisInner;
 
-    splitData.inputBufferSize =
-        ncPlaneAligned * hInputField * wInputAligned * baseData.inputBytes;
+    splitData.inputBufferSize = ncPlaneAligned * hInputFieldMax * wInputAligned * baseData.inputBytes;
     splitData.gradBufferSize = ncPlaneAligned * hInputInner * wInputInnerAligned * baseData.inputBytes;
     splitData.argmaxBufferSize =
         ncPlaneAligned * hInputInner * wInputInner * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
@@ -323,7 +332,6 @@ void MaxPoolGradNHWCScatterCommonTiling::SplitUnalignHWC()
         }
         splitData.cOutputInner = cBest * baseData.maxDataNumInOneBlock;
     }
-
 }
 
 void MaxPoolGradNHWCScatterCommonTiling::DynamicAdjustmentHW()
@@ -529,7 +537,8 @@ uint64_t MaxPoolGradNHWCTiling::GetTilingKey() const
     uint32_t isBiggerThanInt32 = IsGreaterThanInt32MaxNHWC(inputData);
     int64_t concurrentCount = base->GetBaseData().vRegSize / base->GetBaseData().inputBytes;
     uint32_t isBigKernel = DOUBLE * inputData.cX > concurrentCount ? 1 : 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange, isBiggerThanInt32, isBigKernel);
+    return GET_TPL_TILING_KEY(
+        idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange, isBiggerThanInt32, isBigKernel);
 }
 
 ge::graphStatus MaxPoolGradNHWCTiling::DoOpTiling()
