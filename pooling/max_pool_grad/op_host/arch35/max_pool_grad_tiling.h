@@ -96,84 +96,6 @@ struct MaxPoolGradNCHWBigSplitInfo {
     int64_t totalBufferSize{0};
 };
 
-class MaxPoolGradNCHWBigTilingCommon : public TilingBaseClass {
-public:
-    struct InputData {
-        ge::Format inputFormat{ge::FORMAT_RESERVED};
-        ge::DataType inputDtype{ge::DT_UNDEFINED};
-        ge::DataType indexDtype{ge::DT_UNDEFINED};
-
-        int64_t nX{0};
-        int64_t cX{0};
-        int64_t hX{0};
-        int64_t wX{0};
-
-        int64_t hGrad{0};
-        int64_t wGrad{0};
-
-        int64_t hKernel{0};
-        int64_t wKernel{0};
-
-        int64_t hStride{0};
-        int64_t wStride{0};
-
-        int64_t hPad{0};
-        int64_t wPad{0};
-
-        int64_t hDilation{1};
-        int64_t wDilation{1};
-    };
-
-public:
-    explicit MaxPoolGradNCHWBigTilingCommon(gert::TilingContext* context = nullptr)
-        : TilingBaseClass(context), context_(context)
-    {}
-
-    ~MaxPoolGradNCHWBigTilingCommon() override = default;
-
-    bool IsCapable() override;
-    void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
-
-    // 这里不能加 override，基类签名不一致
-    ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
-
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus PostTiling() override;
-
-    bool CheckUBSize();
-    bool IsMeetTargetCoreNum() const;
-    void DoBufferCalculate();
-    bool IsMeetUBSize();
-
-    bool TrySplitNC();
-    bool TrySplitAlignH();
-    bool TrySplitAlignW();
-
-    void DynamicAdjustmentWH();
-    void SplitUnalignHW();
-    void SearchBestTiling();
-
-    uint64_t GetTilingKey() const override
-    {
-        return splitData.isCheckRange ? BIG_NO_OVERLAP_TILING_KEY_NCHW_CHECK
-                                      : BIG_NO_OVERLAP_TILING_KEY_NCHW_NO_CHECK;
-    }
-
-    void DoUBTiling();
-    void DoBlockTiling();
-
-    void SetTilingData(gert::TilingContext* context_);
-    void PrintBaseData() const;
-    void PrintSplitData() const;
-
-public:
-    gert::TilingContext* context_{nullptr};
-    InputData* inputData{nullptr};
-    MaxPoolGradWithArgmaxHardwareInfo hardwareData_{};
-    MaxPoolGradNCHWBigBaseInfo baseData{};
-    MaxPoolGradNCHWBigSplitInfo splitData{};
-};
-
 class MaxPoolGradTilingBase : public MaxPoolGradWithArgmaxTilingCommon {
 public:
     explicit MaxPoolGradTilingBase(gert::TilingContext* context)
@@ -201,6 +123,48 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
 };
 
+class MaxPoolGradNCHWBigTilingCommon : public MaxPoolGradTilingBase {
+public:
+    explicit MaxPoolGradNCHWBigTilingCommon(gert::TilingContext* context)
+        : MaxPoolGradTilingBase(context)
+    {}
+
+    ~MaxPoolGradNCHWBigTilingCommon() override = default;
+
+protected:
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+
+    bool IsCapable() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+
+    void InitializationVars();
+    bool CheckUBSize();
+    bool IsMeetTargetCoreNum() const;
+    void DoBufferCalculate();
+    bool IsMeetUBSize();
+
+    bool TrySplitNC();
+    bool TrySplitAlignH();
+    bool TrySplitAlignW();
+
+    void DynamicAdjustmentWH();
+    void SplitUnalignHW();
+    void SearchBestTiling();
+    void DoUBTiling();
+    void DoBlockTiling();
+    ge::graphStatus SetTilingData();
+
+    void PrintBaseData() const;
+    void PrintSplitData() const;
+
+protected:
+    MaxPoolGradNCHWBigBaseInfo baseData{};
+    MaxPoolGradNCHWBigSplitInfo splitData{};
+};
+
 class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
 public:
     explicit MaxPoolGradNCHWTilingHelper(PoolGradInputInfoCommon* input)
@@ -213,11 +177,9 @@ protected:
 
 class MaxPoolGradNCHWBigTilingHelper : public MaxPoolGradNCHWBigTilingCommon {
 public:
-    explicit MaxPoolGradNCHWBigTilingHelper(MaxPoolGradNCHWBigTilingCommon::InputData* input)
-        : MaxPoolGradNCHWBigTilingCommon(nullptr)
-    {
-        inputData = input;
-    }
+    explicit MaxPoolGradNCHWBigTilingHelper(gert::TilingContext* context)
+        : MaxPoolGradNCHWBigTilingCommon(context)
+    {}
 
     ~MaxPoolGradNCHWBigTilingHelper() override = default;
 };
