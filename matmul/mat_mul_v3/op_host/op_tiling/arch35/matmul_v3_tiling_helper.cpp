@@ -163,26 +163,25 @@ const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
 // ----------------------- GetRebalanceBlock relate func ---------------------------------//
 uint64_t GetMaxBaseWithLimit(
     const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, const MatMulV3RunInfo& runInfo,
-    uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMaatrix)
+    uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix)
 {
-    uint64_t shapeValue = isRightMaatrix ? args.nValue : args.mValue;
-    //
-    uint64_t kAlignValue = MathUtil::CeilDivision(args.kValue, BASIC_BLOCK_SIZE_16);
+    uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
+    // baseK限制
+    uint64_t kAlignValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
     uint64_t minKL0 = std::min(BASIC_BLOCK_SIZE_64, kAlignValue) * args.aDtypeSize;
     // buffer限制
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseBlock = std::min(compileInfo.l0ASize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
-    if (isRightMaatrix && args.hasBias) {
+    if (isRightMatrix && args.hasBias) {
         maxBaseBlock = std::min(maxBaseBlock, compileInfo.btSize / DB_SIZE / DATA_SIZE_FP32);
     }
-    uint64_t totalL1Size =
-        compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DB_SIZE * GetSizeByDataType(args.biasType) : 0UL);
     // K内轴限制
-    uint64_t maxBaseMNWithKInner = totalL1Size / NUM_TWO / DB_SIZE / std::min(BASIC_BLOCK_K_256_BYTE, kAlignValue);
+    uint64_t maxBaseMNWithKInner =
+        compileInfo.l1Size / NUM_TWO / DB_SIZE / std::min(BASIC_BLOCK_K_256_BYTE, kAlignValue);
     maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
     // 输入shape约束
     maxBaseBlock =
-        std::min(MathUtil::CeilDivision(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+        std::min(ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
     return maxBaseBlock;
 }
 
@@ -267,7 +266,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
 {
     double hbmBW = GetHbmBW(compileInfo, args);
     double l2BW = GetL2BW(compileInfo, args);
-    double singleCoreComputePower = GetCoreFreq(compileInfo, args) * 16 * 16 * 32 / args.aDtypeSize / 1024;
+    double singleCoreComputePower = GetCoreFreq(compileInfo, args) * 2 * 16 * 16 * 32 / args.aDtypeSize / 1024;
     double balanceRateEdge = 0.9;
     uint64_t baseMNBufferLimit = runInfo.usedCoreNum == compileInfo.aicNum ?
                                      compileInfo.l0CSize :
@@ -300,8 +299,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
             }
             bool cubeBoundCond = curCubeBoundParam <= runInfo.cubeBoundEdge && curBalanceRate > balanceRate;
             bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundParam / balanceRate)) ||
-                               ((curCubeBoundParam / curBalanceRate == runInfo.cubeBoundParam / balanceRate)) &&
-                                   (curBalanceRate > balanceRate);
+                               ((curCubeBoundParam / curBalanceRate == runInfo.cubeBoundParam / balanceRate) &&
+                                curBalanceRate > balanceRate);
             if (cubeBoundCond || balanceCond) {
                 runInfo.baseM = curBaseM;
                 runInfo.baseN = curBaseN;
