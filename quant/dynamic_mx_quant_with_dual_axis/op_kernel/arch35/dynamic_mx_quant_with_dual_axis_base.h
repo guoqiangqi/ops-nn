@@ -152,6 +152,16 @@ protected:
         MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
     static constexpr MicroAPI::CastTrait castTraitFp32toYdtype = {
         MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    // FP32→FP8 四路RegLayout Cast (参考DynamicMxQuant ComputeData优化模式)
+    // 将4组64个FP32值分别Cast到FP8的不同字节位置，通过Add合并后一次Store输出
+    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout0 = {
+        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout1 = {
+        MicroAPI::RegLayout::ONE, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout2 = {
+        MicroAPI::RegLayout::TWO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    static constexpr MicroAPI::CastTrait castTraitFp32toFP8Layout3 = {
+        MicroAPI::RegLayout::THREE, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
 
 private:
     // tiling data
@@ -1513,6 +1523,9 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     return;
 }
 
+// 优化后的ComputeY1ToFP8: 参考DynamicMxQuant ComputeData的4路RegLayout Cast+Add模式
+// 消除多次Interleave操作，使用ZERO/ONE/TWO/THREE四个RegLayout将FP32→FP8的结果
+// 分别放到uint32的4个字节位置，通过Add合并后一次StoreAlign输出
 template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeY1ToFP8(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
@@ -1521,69 +1534,75 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     __VEC_SCOPE__
     {
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskFP8 = MicroAPI::CreateMask<y1Dtype>();
         MicroAPI::RegTensor<uint16_t> scaleForMulFP16;
         MicroAPI::RegTensor<float> scaleForMulFP32;
         MicroAPI::RegTensor<xDtype> x0;
         MicroAPI::RegTensor<xDtype> x1;
-        MicroAPI::RegTensor<bfloat16_t> x0BF16;
-        MicroAPI::RegTensor<bfloat16_t> x1BF16;
         MicroAPI::RegTensor<float> x0ZeroFP32;
         MicroAPI::RegTensor<float> x0OneFP32;
         MicroAPI::RegTensor<float> x1ZeroFP32;
         MicroAPI::RegTensor<float> x1OneFP32;
-        MicroAPI::RegTensor<y1Dtype> x0ZeroFP8;
-        MicroAPI::RegTensor<y1Dtype> x0OneFP8;
-        MicroAPI::RegTensor<y1Dtype> x1ZeroFP8;
-        MicroAPI::RegTensor<y1Dtype> x1OneFP8;
+        // 4路FP8寄存器，分别对应uint32中的4个字节位置
+        MicroAPI::RegTensor<y1Dtype> fp8Layout0;  // x0 Zero → byte 0
+        MicroAPI::RegTensor<y1Dtype> fp8Layout1;  // x1 Zero → byte 1
+        MicroAPI::RegTensor<y1Dtype> fp8Layout2;  // x0 One  → byte 2
+        MicroAPI::RegTensor<y1Dtype> fp8Layout3;  // x1 One  → byte 3
 
         for (uint16_t i = 0; i < blockCount; i++) {
+            // 交织搬运: 256个xDtype按偶奇拆分为x0(偶128), x1(奇128)
             MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 x0, x1, xAddr, vlForHalfNumber_ * DIGIT_TWO);
+            // 搬运1/scale: 8个scale广播到128个位置
             MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
                 scaleForMulFP16, mxScale1ReciprocalAddr, oneBlockCountB16_);
             if constexpr (IsSameType<xDtype, half>::value) {
-                MicroAPI::Cast<float, xDtype, DynamicMxQuantWithDualAxisBase::castTraitXdtypetoFp32Zero>(
-                    x0ZeroFP32, x0, maskAll);
+                // half输入: 先Cast到FP32再乘scale (避免half精度损失)
+                MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(x0ZeroFP32, x0, maskAll);
                 MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(x0OneFP32, x0, maskAll);
                 MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
                     scaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)scaleForMulFP16, maskAll);
                 MicroAPI::Mul(x0ZeroFP32, x0ZeroFP32, scaleForMulFP32, maskAll);
                 MicroAPI::Mul(x0OneFP32, x0OneFP32, scaleForMulFP32, maskAll);
-                MicroAPI::Interleave(x0ZeroFP32, x0OneFP32, x0ZeroFP32, x0OneFP32);
                 MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(x1ZeroFP32, x1, maskAll);
                 MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(x1OneFP32, x1, maskAll);
                 MicroAPI::Mul(x1ZeroFP32, x1ZeroFP32, scaleForMulFP32, maskAll);
                 MicroAPI::Mul(x1OneFP32, x1OneFP32, scaleForMulFP32, maskAll);
-                MicroAPI::Interleave(x1ZeroFP32, x1OneFP32, x1ZeroFP32, x1OneFP32);
-                MicroAPI::Interleave(x0ZeroFP32, x1ZeroFP32, x0ZeroFP32, x1ZeroFP32);
-                MicroAPI::Interleave(x0OneFP32, x1OneFP32, x0OneFP32, x1OneFP32);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0ZeroFP8, x0ZeroFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0OneFP8, x1ZeroFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1ZeroFP8, x0OneFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1OneFP8, x1OneFP32, maskAll);
             } else {
+                // bf16输入: 直接在bf16域乘scale，再Cast到FP32
                 MicroAPI::Mul(x0, x0, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
                 MicroAPI::Mul(x1, x1, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
-                MicroAPI::Interleave(x0, x1, x0, x1);
                 MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(x0ZeroFP32, x0, maskAll);
                 MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(x0OneFP32, x0, maskAll);
-                MicroAPI::Interleave(x0ZeroFP32, x0OneFP32, x0ZeroFP32, x0OneFP32);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0ZeroFP8, x0ZeroFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0OneFP8, x0OneFP32, maskAll);
                 MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(x1ZeroFP32, x1, maskAll);
                 MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(x1OneFP32, x1, maskAll);
-                MicroAPI::Interleave(x1ZeroFP32, x1OneFP32, x1ZeroFP32, x1OneFP32);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1ZeroFP8, x1ZeroFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1OneFP8, x1OneFP32, maskAll);
             }
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8, OUT_ELE_NUM_ONE_BLK, maskAll);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x0OneFP8, OUT_ELE_NUM_ONE_BLK, maskAll);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x1ZeroFP8, OUT_ELE_NUM_ONE_BLK, maskAll);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x1OneFP8, OUT_ELE_NUM_ONE_BLK, maskAll);
+            // 4路RegLayout Cast: 将4组64个FP32值分别Cast到FP8的不同字节位置
+            // Layout0(byte0): x0 Zero (偶数列偶数位)
+            // Layout2(byte2): x0 One  (偶数列奇数位)
+            // Layout1(byte1): x1 Zero (奇数列偶数位)
+            // Layout3(byte3): x1 One  (奇数列奇数位)
+            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout0>(fp8Layout0, x0ZeroFP32, maskAll);
+            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout2>(fp8Layout2, x0OneFP32, maskAll);
+            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout1>(fp8Layout1, x1ZeroFP32, maskAll);
+            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout3>(fp8Layout3, x1OneFP32, maskAll);
+            // Add合并: 4个字节位置的FP8值合并到一个寄存器
+            MicroAPI::Add(
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout0,
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout0,
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout2, maskFP8);
+            MicroAPI::Add(
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout1,
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout1,
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout3, maskFP8);
+            MicroAPI::Add(
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout0,
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout0,
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout1, maskFP8);
+            // 一次性输出256个FP8值
+            MicroAPI::DataCopy<int8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_NORM_B8>(
+                (__ubuf__ int8_t*)y1Addr, (MicroAPI::RegTensor<int8_t>&)fp8Layout0,
+                vlForHalfNumber_ * DIGIT_TWO, maskFP8);
         }
     }
     return;
@@ -1662,6 +1681,9 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     }
 }
 
+// 优化后的ComputeY2ToFP8: 参考DynamicMxQuant ComputeData的RegLayout优化模式
+// 使用ZERO/ONE两个RegLayout将FP32→FP8的结果分别放到uint32的byte0和byte1位置
+// 通过Add合并后Pack+DataCopy输出，消除Interleave和多余的Pack操作
 template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ComputeY2ToFP8(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
@@ -1675,12 +1697,14 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         MicroAPI::RegTensor<uint16_t> reversedShareExp;
         MicroAPI::RegTensor<float> reversedShareExp0FP32;
         MicroAPI::RegTensor<float> reversedShareExp1FP32;
-        MicroAPI::RegTensor<y1Dtype> yZeroFP8;
-        MicroAPI::RegTensor<y1Dtype> yOneFP8;
+        // 2路FP8寄存器，分别对应uint32中的byte0和byte1位置
+        MicroAPI::RegTensor<y1Dtype> fp8Layout0;  // x0 (偶数位) → byte 0
+        MicroAPI::RegTensor<y1Dtype> fp8Layout1;  // x1 (奇数位) → byte 1
 
         MicroAPI::MaskReg pregAll8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg pregAll16 = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg pregAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskFP8 = MicroAPI::CreateMask<y1Dtype>();
 
         MicroAPI::DataCopy<uint16_t, MicroAPI::LoadDist::DIST_NORM>(reversedShareExp, mxScale2ReciprocalAddr);
         MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
@@ -1695,24 +1719,21 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             MicroAPI::Mul(x0FP32, x0FP32, reversedShareExp0FP32, pregAll32);
             MicroAPI::Mul(x1FP32, x1FP32, reversedShareExp1FP32, pregAll32);
 
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(
-                yZeroFP8, (MicroAPI::RegTensor<float>&)x0FP32, pregAll32);
+            // 2路RegLayout Cast: 将2组64个FP32值分别Cast到FP8的不同字节位置
+            // Layout0(byte0): x0 (偶数位元素)
+            // Layout1(byte1): x1 (奇数位元素)
+            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout0>(fp8Layout0, x0FP32, pregAll32);
+            MicroAPI::Cast<y1Dtype, float, castTraitFp32toFP8Layout1>(fp8Layout1, x1FP32, pregAll32);
+            // Add合并: byte0和byte1位置的FP8值合并到一个寄存器
+            MicroAPI::Add(
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout0,
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout0,
+                (MicroAPI::RegTensor<uint8_t>&)fp8Layout1, maskFP8);
+            // Pack: 提取每个uint32的低16位(包含2个FP8值)，紧凑为128个FP8
             MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                (MicroAPI::RegTensor<uint16_t>&)yZeroFP8, (MicroAPI::RegTensor<uint32_t>&)yZeroFP8);
+                (MicroAPI::RegTensor<uint16_t>&)fp8Layout0, (MicroAPI::RegTensor<uint32_t>&)fp8Layout0);
 
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(
-                yOneFP8, (MicroAPI::RegTensor<float>&)x1FP32, pregAll32);
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                (MicroAPI::RegTensor<uint16_t>&)yOneFP8, (MicroAPI::RegTensor<uint32_t>&)yOneFP8);
-
-            MicroAPI::Interleave(
-                (MicroAPI::RegTensor<uint16_t>&)yZeroFP8, (MicroAPI::RegTensor<uint16_t>&)yOneFP8,
-                (MicroAPI::RegTensor<uint16_t>&)yZeroFP8, (MicroAPI::RegTensor<uint16_t>&)yOneFP8);
-
-            MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(
-                (MicroAPI::RegTensor<uint8_t>&)yZeroFP8, (MicroAPI::RegTensor<uint16_t>&)yZeroFP8);
-
-            DataCopy(y2Addr + (j * ubRowLen_), (MicroAPI::RegTensor<uint8_t>&)yZeroFP8, pregAll8);
+            DataCopy(y2Addr + (j * ubRowLen_), (MicroAPI::RegTensor<uint8_t>&)fp8Layout0, pregAll8);
         }
     }
 }
