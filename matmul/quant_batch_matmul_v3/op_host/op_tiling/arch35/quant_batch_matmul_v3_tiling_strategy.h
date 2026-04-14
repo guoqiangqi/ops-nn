@@ -12,8 +12,7 @@
  * \file quant_batch_matmul_v3_tiling_strategy.h
  * \brief
  */
-#ifndef __OP_HOST_QUANT_BATCH_MATMUL_V3_STRATEGY_H__
-#define __OP_HOST_QUANT_BATCH_MATMUL_V3_STRATEGY_H__
+#pragma once
 
 #include <cstdint>
 #include <map>
@@ -47,5 +46,3 @@ inline std::vector<int32_t> GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 }
 } // namespace strategy
 } // namespace optiling
-
-#endif // __OP_HOST_QUANT_BATCH_MATMUL_V3_STRATEGY_H__

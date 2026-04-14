@@ -12,8 +12,7 @@
  * \file adaptive_sliding_window_perblock_basic_api_tiling.h
  * \brief
  */
-#ifndef ADAPTIVE_SLIDING_WINDOW_PERBLOCK_BASIC_API_TILING_H
-#define ADAPTIVE_SLIDING_WINDOW_PERBLOCK_BASIC_API_TILING_H
+#pragma once
 #include "util/math_util.h"
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "adaptive_sliding_window_tiling.h"
@@ -24,9 +23,9 @@ namespace optiling {
 
 class AdaptiveSlidingWindowPerblockBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
-    explicit AdaptiveSlidingWindowPerblockBasicAPITiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowPerblockBasicAPITiling(gert::TilingContext *context,
-                                                DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
+    explicit AdaptiveSlidingWindowPerblockBasicAPITiling(gert::TilingContext* context);
+    AdaptiveSlidingWindowPerblockBasicAPITiling(
+        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
     ~AdaptiveSlidingWindowPerblockBasicAPITiling() override = default;
 
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -41,22 +40,17 @@ protected:
     bool IsCapable() override;
     uint64_t GetBatchCoreCnt() const override;
     bool CheckDtype() const override;
-    bool CheckShape(const std::vector<gert::Shape *>& mandtoryShape, const gert::StorageShape* biasShape,
-                    const gert::StorageShape* pertokenShape,
-                    const std::vector<int64_t> &dimValueOfMKN) const override;
+    bool CheckShape(
+        const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
+        const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
     bool AnalyseSlidingWinInfo() override;
     bool CalcBasicBlock() override;
-    void AdjustPertileBasicBlock(uint64_t coreNumMN);
-    void AdjustPerblockBasicBlock();
     void CalcTailBasicBlock() override;
     void CalL1Tiling() override;
     void SetTilingData() override;
-    void CalL1TilingDepthNotfullload(uint64_t leftL1Size);
-    void CalStepKs();
     void CalculateNBufferNum4Perblock();
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData &tilingData_;
+    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
 };
-}
-#endif  // ADAPTIVE_SLIDING_WINDOW_PERBLOCK_BASIC_API_TILING_H
+} // namespace optiling
