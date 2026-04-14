@@ -45,7 +45,7 @@ constexpr uint16_t FP4_E2M1_BF16_MAX_EXP = 0x0100;
 constexpr uint16_t FP4_E1M2_MAX_EXP = 0x0000;
 constexpr uint16_t BF16_EXP_BIAS = 0x7f00;        // 0111 1111 0000 0000
 constexpr uint32_t FP4_E2M1_MAX = 0x3e2aaaab;     // 1/6的float32表示 6是E2M1所能表示的最大值
-constexpr uint32_t FP4_E1M2_MAX = 0x3e600000;     // 1/1.75的float32表示 1.75是E1M2所能表示的最大值
+constexpr uint32_t FP4_E1M2_MAX = 0x3f124924;     // 1/1.75的float32表示 1.75是E1M2所能表示的最大值
 constexpr uint16_t INF_FOR_BF16 = 0x7f80;         // 0111 1111 1000 0000
 constexpr uint16_t INF_FOR_FP16 = 0x7c00;         // 0111 1100 0000 0000
 constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;     // BF16最大指数掩码
@@ -538,8 +538,11 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
     MicroAPI::MaskReg maskAll16 = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg maskAll32 = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
     MicroAPI::UnalignRegForStore ureg;
-
-    MicroAPI::Duplicate(yMaxExp, FP4_E2M1_MAX);
+    if constexpr (dstType == TPL_DST_TYPE_FP4E2M1) {
+        MicroAPI::Duplicate(yMaxExp, FP4_E2M1_MAX);
+    } else {
+        MicroAPI::Duplicate(yMaxExp, FP4_E1M2_MAX);
+    }
     MicroAPI::Duplicate(absForX, ABS_FOR_UINT16);
     MicroAPI::Duplicate(infForX, INF_FOR_BF16);
     MicroAPI::Duplicate(invalidData, INVALID_FOR_FP32);
