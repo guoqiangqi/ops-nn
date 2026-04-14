@@ -481,9 +481,6 @@ static TilingTestParam ascend950_cases_params[] = {
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})", 
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, true, {2400, 1, 976}, {2400, 4, 976}, {2400, 1, 4}, false, 0, 0, 32, 833UL, 
     "1 4 976 2400 8 8 8 256 64 1 0 "
-
-
-    
   },
   // {
   //   "BatchMatMulV3_950_test_basiciterbatch_02", "BatchMatMulV3", R"({"_pattern": "MatMul", "attrs":{"adj_x1":true,"adj_x2":false, "offset_x":0, "enable_hf32":true},
