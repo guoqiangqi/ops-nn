@@ -46,13 +46,9 @@ protected:
                     const std::vector<int64_t> &dimValueOfMKN) const override;
     bool AnalyseSlidingWinInfo() override;
     bool CalcBasicBlock() override;
-    void AdjustPertileBasicBlock(uint64_t coreNumMN);
-    void AdjustPerblockBasicBlock();
     void CalcTailBasicBlock() override;
     void CalL1Tiling() override;
     void SetTilingData() override;
-    void CalL1TilingDepthNotfullload(uint64_t leftL1Size);
-    void CalStepKs();
     void CalculateNBufferNum4Perblock();
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
