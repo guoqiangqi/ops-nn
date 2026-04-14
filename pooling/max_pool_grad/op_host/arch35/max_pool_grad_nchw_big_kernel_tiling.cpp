@@ -22,6 +22,7 @@
 namespace optiling {
 using namespace ge;
 using namespace PoolGradNameSpace;
+
 void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
@@ -69,7 +70,7 @@ bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
     if (fullKernelCount <= BIG_KERNEL_THRESHOLD) {
         return false;
     }
-    std::cout<<"进入到大kernel模板"<<std::endl;
+
     return CheckUBSize();
 }
 
@@ -119,11 +120,14 @@ uint64_t MaxPoolGradNCHWBigTilingCommon::GetTilingKey() const
                             inputData.cX * inputData.hX * inputData.wX :
                             inputData.hX * inputData.wX;
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
+
     uint32_t idxDtype = planeSize <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    uint32_t isBiggerThanInt32 = outDataCount > static_cast<int64_t>(MAX_INT32) ? 1 : 0;
-    uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ? 1 : 0;
-    uint32_t isSimt = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, 0, isBiggerThanInt32, 1);
+    uint32_t isBiggerThanInt32 = outDataCount > static_cast<int64_t>(MAX_INT32) ? 1U : 0U;
+    uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ? 1U : 0U;
+    uint32_t isSimt = 0U;
+    uint32_t isCheckRange = (splitData.isCheckRange != 0) ? 1U : 0U;
+
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, isBiggerThanInt32, 1);
 }
 
 ge::graphStatus MaxPoolGradNCHWBigTilingCommon::PostTiling()
