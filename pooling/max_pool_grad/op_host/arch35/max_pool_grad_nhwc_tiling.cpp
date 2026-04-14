@@ -275,30 +275,29 @@ void MaxPoolGradNHWCScatterCommonTiling::SplitUnalignHWC()
     if (IsMeetUBSize()) {
         return;
     }
-    if (inputData->cX <= baseData.proDataNumInOneBeatT2) {
-        return;
-    }
-    splitData.cOutputInner = baseData.proDataNumInOneBeatT2;
-    if (IsMeetUBSize()) {
-        return;
-    }
-    int64_t left = 1;
-    int64_t right = Ops::Base::CeilDiv(inputData->cX / 2, baseData.proDataNumInOneBeatT2);
-    int64_t bestSplit = 1;
-    while (left <= right) {
-        int64_t mid = left + (right - left) / 2;
-        splitData.cOutputInner = mid * baseData.proDataNumInOneBeatT2;
-        if (IsMeetUBSize()) {
-            bestSplit = mid;
-            left = mid + 1;
-        } else {
-            right = mid - 1;
-        }
-    }
-    splitData.cOutputInner = bestSplit * baseData.proDataNumInOneBeatT2;
 
-    // When stride >> kernel, even w=proDataNumInOneBeatT2 creates a huge input receptive field.
-    // Further reduce W and C to fit in UB.
+    if (inputData->cX > baseData.proDataNumInOneBeatT2) {
+        splitData.cOutputInner = baseData.proDataNumInOneBeatT2;
+        if (IsMeetUBSize()) {
+            return;
+        }
+        int64_t left = 1;
+        int64_t right = Ops::Base::CeilDiv(inputData->cX / 2, baseData.proDataNumInOneBeatT2);
+        int64_t bestSplit = 1;
+        while (left <= right) {
+            int64_t mid = left + (right - left) / 2;
+            splitData.cOutputInner = mid * baseData.proDataNumInOneBeatT2;
+            if (IsMeetUBSize()) {
+                bestSplit = mid;
+                left = mid + 1;
+            } else {
+                right = mid - 1;
+            }
+        }
+        splitData.cOutputInner = bestSplit * baseData.proDataNumInOneBeatT2;
+    }
+
+    // When C is small or C reduction alone is insufficient, further reduce W and C to fit in UB.
     if (!IsMeetUBSize()) {
         splitData.cOutputInner = baseData.maxDataNumInOneBlock;
         // Binary search on W: find largest w that fits
@@ -331,7 +330,7 @@ void MaxPoolGradNHWCScatterCommonTiling::SplitUnalignHWC()
             }
         }
         splitData.cOutputInner = cBest * baseData.maxDataNumInOneBlock;
-    }
+    } 
 }
 
 void MaxPoolGradNHWCScatterCommonTiling::DynamicAdjustmentHW()
