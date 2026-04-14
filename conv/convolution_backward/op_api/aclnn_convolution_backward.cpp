@@ -350,7 +350,7 @@ static const aclTensor *CreateTensorView(
 
 static const aclTensor *View5hdas6hd(const aclTensor *input, aclOpExecutor *executor)
 {
-    CHECK_RET(newTensor != nullptr, nullptr);
+    CHECK_RET(input != nullptr, nullptr);
     auto originalShape = input->GetOriginalShape();
     auto viewStride = input->GetViewStrides();
     auto storageShape = input->GetStorageShape();
