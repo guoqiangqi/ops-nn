@@ -59,7 +59,7 @@ void QuantBatchMatmulV3IterbatchTiling::Reset()
         tilingData_ = DequantBmm::QuantBatchMatmulV3TilingDataParams();
         OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                                  0, context_->GetRawTilingData()->GetCapacity()) != EOK,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."), return);
     }
 }
 
@@ -94,8 +94,7 @@ void QuantBatchMatmulV3IterbatchTiling::GetBroadCastInfo(
 
 bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
 {
-    // 在QuantBatchMatmulV3TilingBase::InferOutBatchDim函数
-    // 已经约束了A B矩阵的每对batch轴不能是非1且不相等的，无需重复校验。
+    // InferOutBatchDim has already rejected incompatible non-1 batch pairs, so no extra validation is needed here.
     if (inputParams_.batchB == 1UL && !inputParams_.transA) {
         OP_LOGI(inputParams_.opName, "When transA = False and batchB = 1, batchA can be co-axial with M");
         return false;
@@ -108,18 +107,18 @@ bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
 
     uint64_t broadcastNum = 0UL;
     uint64_t innerBatchNum = 1UL;
-    bool isBroadcastA = false; // 矩阵A broadcast
-    bool isBroadcastB = false; // 矩阵B broadcast
+    bool isBroadcastA = false; // Whether matrix A is broadcast along batch axes.
+    bool isBroadcastB = false; // Whether matrix B is broadcast along batch axes.
     GetBroadCastInfo(broadcastNum, innerBatchNum, isBroadcastA, isBroadcastB);
 
-    // 当前模板只支持A或B单个矩阵broadcast, 例如 batchA 1 1 2 2, batchB 2 2 1 1不能进行broadcast
+    // This template only supports one operand being broadcast, not mixed-axis broadcasting on both operands.
     if (isBroadcastA && isBroadcastB) {
         OP_LOGI(
             inputParams_.opName, "The multi-batch optimization currently only supports one matrix being broadcasted");
         return false;
     }
 
-    if (!(broadcastNum == 0 || broadcastNum == 1 || broadcastNum == 4)) { // 当前支持1个轴/4个轴进行broadcast
+    if (!(broadcastNum == 0 || broadcastNum == 1 || broadcastNum == 4)) { // Only 1-axis or 4-axis broadcast is supported.
         OP_LOGI(
             inputParams_.opName,
             "The multi-batch optimization currently only supports 1 or 4 batch axis being broadcasted, but it is %lu",
@@ -145,9 +144,7 @@ bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
         uint64_t perCoreBatch = ops::CeilDiv(inputParams_.batchC, aicoreParams_.aicNum);
         iterBatch = std::max(std::min(static_cast<uint64_t>(iterBatch), perCoreBatch), 1UL);
         if (broadcastNum == 1UL) {
-            // broadcast场景下，为了保证不出现计算的batch包含broadcast维度的多个batch，batchNum需要满足如下条件：
-            // 1. 不能大于broadcast的内轴
-            // 2. 需要能整除broadcast的内轴
+            // In broadcast mode, iterBatch must stay within the innermost broadcast span and divide it exactly.
             iterBatch = std::min(static_cast<uint32_t>(innerBatchNum), iterBatch);
             iterBatch = std::__gcd(static_cast<uint32_t>(innerBatchNum), iterBatch);
         }
@@ -188,10 +185,10 @@ bool QuantBatchMatmulV3IterbatchTiling::CheckDtype() const
     qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
 
     OP_TILING_CHECK(qmmV3Checker == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"), return false);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker."), return false);
     bool res = qmmV3Checker->CheckDtype();
     delete qmmV3Checker;
-    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype fail"), return false);
+    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype failed."), return false);
     return true;
 }
 
@@ -203,18 +200,18 @@ bool QuantBatchMatmulV3IterbatchTiling::CheckShape(const std::vector<gert::Shape
     QuantBatchMatmulV3CheckerBase *qmmV3Checker = nullptr;
     qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
     OP_TILING_CHECK(qmmV3Checker == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker"), return false);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to instantiate qmmV3Checker."), return false);
     bool res = qmmV3Checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
     delete qmmV3Checker;
-    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape fail"), return false);
+    OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape failed."), return false);
     return true;
 }
 
 ge::graphStatus QuantBatchMatmulV3IterbatchTiling::GetPlatformInfo()
 {
-    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo fail");
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo failed.");
     if (aicoreParams_.aicNum == 0 || aicoreParams_.l1Size == 0 || aicoreParams_.l0cSize == 0) {
-        OP_LOGE(inputParams_.opName, "coreNum/L1Size/L0cSize should not be 0. coreNum: %lu, L1Size: %lu, L0cSize: %lu",
+        OP_LOGE(inputParams_.opName, "CoreNum/L1Size/L0cSize should not be 0. CoreNum: %lu, L1Size: %lu, L0cSize: %lu.",
                 aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize);
         return ge::GRAPH_FAILED;
     }
@@ -333,7 +330,7 @@ ge::graphStatus QuantBatchMatmulV3IterbatchTiling::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            reinterpret_cast<void *>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        OP_LOGE(context_->GetNodeName(), "Failed to copy memory with memcpy_s, ret=%d.", ret);
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(basicTiling_.usedCoreNum);
