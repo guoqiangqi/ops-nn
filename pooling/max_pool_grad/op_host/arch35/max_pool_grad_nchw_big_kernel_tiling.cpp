@@ -70,7 +70,7 @@ bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
     if (fullKernelCount <= BIG_KERNEL_THRESHOLD) {
         return false;
     }
-
+    std::cout<<"进入big kernel模板"<<std::endl;
     return CheckUBSize();
 }
 
