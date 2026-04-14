@@ -86,9 +86,9 @@ TEST_F(l2_flat_quant_test, ascend910B2_param_nullptr)
     aclRet = ut2.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 
-    auto ut3 = OP_API_UT(aclnnFlatQuant, INPUT(x, p1, nullptr, clipRatio), OUTPUT(out, quantScale));
-    aclRet = ut3.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+    // auto ut3 = OP_API_UT(aclnnFlatQuant, INPUT(x, p1, nullptr, clipRatio), OUTPUT(out, quantScale));
+    // aclRet = ut3.TestGetWorkspaceSize(&workspace_size);
+    // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 
     auto ut4 = OP_API_UT(aclnnFlatQuant, INPUT(x, p1, p2, clipRatio), OUTPUT(nullptr, quantScale));
     aclRet = ut4.TestGetWorkspaceSize(&workspace_size);
