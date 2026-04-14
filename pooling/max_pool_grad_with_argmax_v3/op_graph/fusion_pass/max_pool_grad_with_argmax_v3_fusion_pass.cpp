@@ -10,8 +10,8 @@
 
 /*!
  * \file max_pool_grad_with_argmax_v3_fusion_pass.cpp
- * \brief maxpoolgradwithargmaxv3 fusion pass
- *   (MaxPoolGradWithArgmax V0/V1/V2 --> MaxPoolGradWithArgmaxV3)
+ * \brief MaxPoolGradWithArgmax V0/V1/V2 fusion into MaxPoolGradWithArgmaxV3 pass
+ *   (MaxPoolGradWithArgmax/MaxPoolGradWithArgmaxV1/MaxPoolGradWithArgmaxV2 --> MaxPoolGradWithArgmaxV3)
  *
  * case1:
  *    x    grad  argmax              x    grad  argmax
@@ -43,6 +43,7 @@
 #include <vector>
 
 #include "common/inc/error_util.h"
+#include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
@@ -57,23 +58,22 @@ namespace {
 const std::string kPassName = "MaxPoolGradWithArgmaxV3FusionPass";
 const std::array<const char *, 3> kSourceOpTypes = {"MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxV1",
     "MaxPoolGradWithArgmaxV2"};
-const std::string kTargetOpType = "MaxPoolGradWithArgmaxV3";
-const int64_t kCaptureX = 0l;
-const int64_t kCaptureGrad = 1l;
-const int64_t kCapturePool = 2l;
+const int64_t kCaptureInput = 0L;
+const int64_t kCaptureGrad = 1L;
+const int64_t kCapturePool = 2L;
 const size_t kShapeAttrSize = 4U;
 
 bool IsTargetPlatform()
 {
-    PlatformInfo platform_info;
-    OptionalInfo optional_info;
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
     OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         false, kPassName.c_str(), "Get platform_info failed.");
-    const std::string soc = platform_info.str_info.short_soc_version;
-    const bool is_platform910_93 = (soc == "Ascend910_93");
-    const bool is_platform950 = (soc == "Ascend950");
-    if (!is_platform910_93 && !is_platform950) {
+    const std::string soc = platformInfo.str_info.short_soc_version;
+    const bool isPlatform91093 = (soc == "Ascend910_93");
+    const bool isPlatform950 = (soc == "Ascend950");
+    if (!isPlatform91093 && !isPlatform950) {
         OPS_LOG_D(kPassName.c_str(), "Platform %s is not supported.", soc.c_str());
         return false;
     }
@@ -86,96 +86,96 @@ bool IsSupportedDtype(const DataType dtype)
     return std::find(kSupportedDtypes.begin(), kSupportedDtypes.end(), dtype) != kSupportedDtypes.end();
 }
 
-bool GetAttrVector4(const GNode &node, const char *attr_name, std::vector<int64_t> &values)
+bool GetAttrVector4(const GNode &node, const char *attrName, std::vector<int64_t> &values)
 {
-    if (node.GetAttr(attr_name, values) != SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "Get attr %s failed.", attr_name);
+    if (node.GetAttr(attrName, values) != SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Get attr %s failed.", attrName);
         return false;
     }
     if (values.size() != kShapeAttrSize) {
-        OPS_LOG_D(kPassName.c_str(), "Attr %s size %zu is invalid.", attr_name, values.size());
+        OPS_LOG_D(kPassName.c_str(), "Attr %s size %zu is invalid.", attrName, values.size());
         return false;
     }
     return true;
 }
 
-bool BuildV3Attrs(const GNode &source_node, const Format input_format, const bool is_v0, const bool is_v2,
-    std::vector<int64_t> &ksize_v3, std::vector<int64_t> &strides_v3, std::vector<int64_t> &pads_v3,
-    std::vector<int64_t> &dilation_v3, AscendString &data_format, bool &has_dilation)
+bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool isV0, const bool isV2,
+    std::vector<int64_t> &ksizeV3, std::vector<int64_t> &stridesV3, std::vector<int64_t> &padsV3,
+    std::vector<int64_t> &dilationV3, AscendString &dataFormat, bool &hasDilation)
 {
     std::vector<int64_t> ksize;
-    if (!GetAttrVector4(source_node, "ksize", ksize)) {
+    if (!GetAttrVector4(sourceNode, "ksize", ksize)) {
         return false;
     }
     std::vector<int64_t> strides;
-    if (!GetAttrVector4(source_node, "strides", strides)) {
+    if (!GetAttrVector4(sourceNode, "strides", strides)) {
         return false;
     }
 
-    if ((input_format == FORMAT_NCHW) && is_v2) {
-        ksize_v3 = {ksize[2], ksize[3]};
-        strides_v3 = {strides[2], strides[3]};
+    if ((inputFormat == FORMAT_NCHW) && isV2) {
+        ksizeV3 = {ksize[2], ksize[3]};
+        stridesV3 = {strides[2], strides[3]};
     } else {
-        ksize_v3 = {ksize[1], ksize[2]};
-        strides_v3 = {strides[1], strides[2]};
+        ksizeV3 = {ksize[1], ksize[2]};
+        stridesV3 = {strides[1], strides[2]};
     }
 
-    if (is_v0) {
-        AscendString padding_mode;
-        if (source_node.GetAttr("padding", padding_mode) != SUCCESS) {
+    if (isV0) {
+        AscendString paddingMode;
+        if (sourceNode.GetAttr("padding", paddingMode) != SUCCESS) {
             OPS_LOG_D(kPassName.c_str(), "Get attr padding failed.");
             return false;
         }
-        const std::string padding = padding_mode.GetString();
+        const std::string padding = paddingMode.GetString();
         if (padding == "VALID") {
-            pads_v3 = {0, 0};
+            padsV3 = {0, 0};
         } else if (padding == "SAME") {
-            pads_v3 = {0, 0};
+            padsV3 = {0, 0};
         } else {
             OPS_LOG_D(kPassName.c_str(), "Padding mode %s is not supported.", padding.c_str());
             return false;
         }
     } else {
         std::vector<int64_t> pads;
-        if (!GetAttrVector4(source_node, "pads", pads)) {
+        if (!GetAttrVector4(sourceNode, "pads", pads)) {
             return false;
         }
-        pads_v3 = {pads[1], pads[2]};
+        padsV3 = {pads[1], pads[2]};
     }
 
     std::vector<int64_t> dilation;
-    has_dilation = (source_node.GetAttr("dilation", dilation) == SUCCESS);
-    if (has_dilation) {
+    hasDilation = (sourceNode.GetAttr("dilation", dilation) == SUCCESS);
+    if (hasDilation) {
         if (dilation.size() != kShapeAttrSize) {
             OPS_LOG_D(kPassName.c_str(), "Attr dilation size %zu is invalid.", dilation.size());
             return false;
         }
-        if ((input_format == FORMAT_NCHW) && is_v2) {
-            dilation_v3 = {dilation[2], dilation[3]};
+        if ((inputFormat == FORMAT_NCHW) && isV2) {
+            dilationV3 = {dilation[2], dilation[3]};
         } else {
-            dilation_v3 = {dilation[1], dilation[2]};
+            dilationV3 = {dilation[1], dilation[2]};
         }
     }
 
-    if (input_format == FORMAT_NHWC) {
-        data_format = "NHWC";
-    } else if (input_format == FORMAT_NCHW) {
-        data_format = "NCHW";
+    if (inputFormat == FORMAT_NHWC) {
+        dataFormat = "NHWC";
+    } else if (inputFormat == FORMAT_NCHW) {
+        dataFormat = "NCHW";
     } else {
-        OPS_LOG_D(kPassName.c_str(), "Format %d is not supported.", input_format);
+        OPS_LOG_D(kPassName.c_str(), "Format %d is not supported.", inputFormat);
         return false;
     }
     return true;
 }
 
-es::EsTensorHolder CreatePatternPoolGrad(es::EsGraphBuilder &graph_builder, const char *op_type,
-    const std::string &node_name, const es::EsTensorHolder &x, const es::EsTensorHolder &grad,
+es::EsTensorHolder CreatePatternPoolGrad(es::EsGraphBuilder &graphBuilder, const char *opType,
+    const std::string &nodeName, const es::EsTensorHolder &x, const es::EsTensorHolder &grad,
     const es::EsTensorHolder &argmax)
 {
-    auto *graph = graph_builder.GetCGraphBuilder()->GetGraph();
+    auto *graph = graphBuilder.GetCGraphBuilder()->GetGraph();
     auto pool = es::CompliantNodeBuilder(graph)
-                    .OpType(op_type)
-                    .Name(node_name.c_str())
+                    .OpType(opType)
+                    .Name(nodeName.c_str())
                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
                         {"grad", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
                         {"argmax", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
@@ -192,85 +192,30 @@ es::EsTensorHolder CreatePatternPoolGrad(es::EsGraphBuilder &graph_builder, cons
                    GRAPH_SUCCESS,
         es::EsTensorHolder(), kPassName.c_str(), "AddEdgeAndUpdatePeerDesc for argmax failed.");
 
-    auto *y_holder = graph_builder.GetCGraphBuilder()->GetTensorHolderFromNode(pool, 0);
-    return es::EsTensorHolder(y_holder);
-}
-
-es::EsTensorHolder CreateReplacementPoolGradV3(es::EsGraphBuilder &graph_builder, const es::EsTensorHolder &x,
-    const es::EsTensorHolder &grad, const es::EsTensorHolder &argmax, const TensorDesc &y_desc,
-    const std::vector<int64_t> &ksize, const std::vector<int64_t> &strides, const std::vector<int64_t> &pads,
-    const std::vector<int64_t> &dilation, const bool has_dilation, const bool ceil_mode, const int64_t dtype,
-    const AscendString &data_format)
-{
-    auto *graph = graph_builder.GetCGraphBuilder()->GetGraph();
-    auto pool_v3 = es::CompliantNodeBuilder(graph)
-                       .OpType(kTargetOpType.c_str())
-                       .Name("max_pool_grad_with_argmax_v3")
-                       .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                           {"grad", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                           {"argmax", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                       .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                       .IrDefAttrs({{"ksize", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                           {"strides", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                           {"pads", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                           {"dilation", es::CompliantNodeBuilder::kEsAttrOptional, "VT_LIST_INT", AttrValue()},
-                           {"ceil_mode", es::CompliantNodeBuilder::kEsAttrOptional, "VT_BOOL", AttrValue()},
-                           {"dtype", es::CompliantNodeBuilder::kEsAttrOptional, "VT_INT", AttrValue()},
-                           {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "VT_STRING", AttrValue()}})
-                       .InstanceOutputDataType("y", y_desc.GetDataType())
-                       .InstanceOutputShape("y", y_desc.GetShape().GetDims())
-                       .InstanceOutputFormat("y", y_desc.GetFormat())
-                       .Build();
-
-    OP_LOGE_IF(
-        es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), pool_v3, 0) != GRAPH_SUCCESS,
-        es::EsTensorHolder(), kPassName.c_str(), "AddEdgeAndUpdatePeerDesc for x failed.");
-    OP_LOGE_IF(es::AddEdgeAndUpdatePeerDesc(*graph, *grad.GetProducer(), grad.GetProducerOutIndex(), pool_v3, 1) !=
-                   GRAPH_SUCCESS,
-        es::EsTensorHolder(), kPassName.c_str(), "AddEdgeAndUpdatePeerDesc for grad failed.");
-    OP_LOGE_IF(es::AddEdgeAndUpdatePeerDesc(*graph, *argmax.GetProducer(), argmax.GetProducerOutIndex(), pool_v3, 2) !=
-                   GRAPH_SUCCESS,
-        es::EsTensorHolder(), kPassName.c_str(), "AddEdgeAndUpdatePeerDesc for argmax failed.");
-
-    std::vector<int64_t> ksize_attr = ksize;
-    std::vector<int64_t> strides_attr = strides;
-    std::vector<int64_t> pads_attr = pads;
-    std::vector<int64_t> dilation_attr = dilation;
-    bool ceil_mode_attr = ceil_mode;
-    int64_t dtype_attr = dtype;
-    AscendString data_format_attr = data_format;
-    OP_LOGE_IF(pool_v3.SetAttr("ksize", ksize_attr) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr ksize failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("strides", strides_attr) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr strides failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("pads", pads_attr) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr pads failed.");
-    if (has_dilation) {
-        OP_LOGE_IF(pool_v3.SetAttr("dilation", dilation_attr) != SUCCESS, es::EsTensorHolder(),
-            kPassName.c_str(), "Set attr dilation failed.");
-    }
-    OP_LOGE_IF(pool_v3.SetAttr("ceil_mode", ceil_mode_attr) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr ceil_mode failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("dtype", dtype_attr) != SUCCESS, es::EsTensorHolder(),
-        kPassName.c_str(), "Set attr dtype failed.");
-    OP_LOGE_IF(pool_v3.SetAttr("data_format", data_format_attr) != SUCCESS,
-        es::EsTensorHolder(), kPassName.c_str(), "Set attr data_format failed.");
-
-    auto *y_holder = graph_builder.GetCGraphBuilder()->GetTensorHolderFromNode(pool_v3, 0);
-    return es::EsTensorHolder(y_holder);
+    auto *yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(pool, 0);
+    return es::EsTensorHolder(yHolder);
 }
 } // namespace
 
 std::vector<PatternUniqPtr> MaxPoolGradWithArgmaxV3FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patterns;
-    for (const char *op_type : kSourceOpTypes) {
-        auto graph_builder = es::EsGraphBuilder(op_type);
-        auto x = graph_builder.CreateInput(0, "x");
-        auto grad = graph_builder.CreateInput(1, "grad");
-        auto argmax = graph_builder.CreateInput(2, "argmax");
-        auto y = CreatePatternPoolGrad(graph_builder, op_type, std::string(op_type) + "Pattern", x, grad, argmax);
-        auto graph = graph_builder.BuildAndReset({y});
+    for (const char *opType : kSourceOpTypes) {
+        auto graphBuilder = es::EsGraphBuilder(opType);
+        auto x = graphBuilder.CreateInput(0, "x");
+        auto grad = graphBuilder.CreateInput(1, "grad");
+        auto argmax = graphBuilder.CreateInput(2, "argmax");
+        es::EsTensorHolder y;
+
+        if (std::string(opType) == "MaxPoolGradWithArgmax") {
+            // V0: 有 ES API，直接用 es::MaxPoolGradWithArgmax()
+            y = es::MaxPoolGradWithArgmax(x, grad, argmax, {1, 1, 1, 1}, {1, 1, 1, 1}, "VALID");
+        } else {
+            // V1/V2: 无 ES API，用 CompliantNodeBuilder
+            y = CreatePatternPoolGrad(graphBuilder, opType, std::string(opType) + "Pattern", x, grad, argmax);
+        }
+
+        auto graph = graphBuilder.BuildAndReset({y});
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
         pattern->CaptureTensor({*x.GetProducer(), 0})
             .CaptureTensor({*grad.GetProducer(), 0})
@@ -280,104 +225,101 @@ std::vector<PatternUniqPtr> MaxPoolGradWithArgmaxV3FusionPass::Patterns()
     return patterns;
 }
 
-bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
+bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     if (!IsTargetPlatform()) {
         return false;
     }
 
-    NodeIo x_io;
-    OP_LOGE_IF(match_result->GetCapturedTensor(kCaptureX, x_io) != SUCCESS, false, kPassName.c_str(),
-        "Get captured x failed.");
-    TensorDesc x_desc;
-    OP_LOGE_IF(x_io.node.GetOutputDesc(x_io.index, x_desc) != SUCCESS, false, kPassName.c_str(),
-        "Get x desc failed.");
-    if (!IsSupportedDtype(x_desc.GetDataType())) {
+    NodeIo inputIo;
+    OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, false, kPassName.c_str(),
+        "Get captured input failed.");
+    TensorDesc inputDesc;
+    OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, false, kPassName.c_str(),
+        "Get input desc failed.");
+    if (!IsSupportedDtype(inputDesc.GetDataType())) {
         return false;
     }
 
-    NodeIo pool_io;
-    OP_LOGE_IF(match_result->GetCapturedTensor(kCapturePool, pool_io) != SUCCESS, false, kPassName.c_str(),
+    NodeIo poolIo;
+    OP_LOGE_IF(matchResult->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, false, kPassName.c_str(),
         "Get captured pool failed.");
-    GNode source_node = pool_io.node;
+    GNode sourceNode = poolIo.node;
 
     AscendString type;
-    source_node.GetType(type);
-    const bool is_v0 = (type == "MaxPoolGradWithArgmax");
-    const bool is_v2 = (type == "MaxPoolGradWithArgmaxV2");
+    sourceNode.GetType(type);
+    const bool isV0 = (type == "MaxPoolGradWithArgmax");
+    const bool isV2 = (type == "MaxPoolGradWithArgmaxV2");
 
-    std::vector<int64_t> dummy_ksize;
-    std::vector<int64_t> dummy_strides;
-    std::vector<int64_t> dummy_pads;
-    std::vector<int64_t> dummy_dilation;
-    AscendString data_format;
-    bool has_dilation = false;
-    if (!BuildV3Attrs(source_node, x_desc.GetFormat(), is_v0, is_v2, dummy_ksize, dummy_strides, dummy_pads,
-            dummy_dilation, data_format, has_dilation)) {
+    std::vector<int64_t> dummyKsize;
+    std::vector<int64_t> dummyStrides;
+    std::vector<int64_t> dummyPads;
+    std::vector<int64_t> dummyDilation;
+    AscendString dataFormat;
+    bool hasDilation = false;
+    if (!BuildV3Attrs(sourceNode, inputDesc.GetFormat(), isV0, isV2, dummyKsize, dummyStrides, dummyPads,
+            dummyDilation, dataFormat, hasDilation)) {
         return false;
     }
     return true;
 }
 
-GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
+GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
-    NodeIo x_io;
-    OP_LOGE_IF(match_result->GetCapturedTensor(kCaptureX, x_io) != SUCCESS, nullptr, kPassName.c_str(),
-        "Get captured x failed.");
-    TensorDesc x_desc;
-    OP_LOGE_IF(x_io.node.GetOutputDesc(x_io.index, x_desc) != SUCCESS, nullptr, kPassName.c_str(),
-        "Get x desc failed.");
+    NodeIo inputIo;
+    OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get captured input failed.");
+    TensorDesc inputDesc;
+    OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(),
+        "Get input desc failed.");
 
-    NodeIo grad_io;
-    OP_LOGE_IF(match_result->GetCapturedTensor(kCaptureGrad, grad_io) != SUCCESS, nullptr, kPassName.c_str(),
+    NodeIo gradIo;
+    OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureGrad, gradIo) != SUCCESS, nullptr, kPassName.c_str(),
         "Get captured grad failed.");
-    TensorDesc grad_desc;
-    OP_LOGE_IF(grad_io.node.GetOutputDesc(grad_io.index, grad_desc) != SUCCESS, nullptr, kPassName.c_str(),
+    TensorDesc gradDesc;
+    OP_LOGE_IF(gradIo.node.GetOutputDesc(gradIo.index, gradDesc) != SUCCESS, nullptr, kPassName.c_str(),
         "Get grad desc failed.");
 
-    NodeIo pool_io;
-    OP_LOGE_IF(match_result->GetCapturedTensor(kCapturePool, pool_io) != SUCCESS, nullptr, kPassName.c_str(),
+    NodeIo poolIo;
+    OP_LOGE_IF(matchResult->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, nullptr, kPassName.c_str(),
         "Get captured pool failed.");
-    GNode source_node = pool_io.node;
+    GNode sourceNode = poolIo.node;
 
-    AscendString source_type;
-    source_node.GetType(source_type);
-    const bool is_v0 = (source_type == "MaxPoolGradWithArgmax");
-    const bool is_v2 = (source_type == "MaxPoolGradWithArgmaxV2");
+    AscendString sourceType;
+    sourceNode.GetType(sourceType);
+    const bool isV0 = (sourceType == "MaxPoolGradWithArgmax");
+    const bool isV2 = (sourceType == "MaxPoolGradWithArgmaxV2");
 
     std::vector<int64_t> ksize;
     std::vector<int64_t> strides;
     std::vector<int64_t> pads;
     std::vector<int64_t> dilation;
-    AscendString data_format;
-    bool has_dilation = false;
-    if (!BuildV3Attrs(source_node, x_desc.GetFormat(), is_v0, is_v2, ksize, strides, pads, dilation, data_format,
-            has_dilation)) {
+    AscendString dataFormat;
+    bool hasDilation = false;
+    if (!BuildV3Attrs(sourceNode, inputDesc.GetFormat(), isV0, isV2, ksize, strides, pads, dilation, dataFormat,
+            hasDilation)) {
         return nullptr;
     }
 
-    bool ceil_mode = false;
-    (void)source_node.GetAttr("ceil_mode", ceil_mode);
-    int32_t dtype_i32 = 3;
-    if (source_node.GetAttr("dtype", dtype_i32) != SUCCESS) {
-        dtype_i32 = 3;
+    bool ceilMode = false;
+    (void)sourceNode.GetAttr("ceil_mode", ceilMode);
+    int32_t dtypeI32 = 3;
+    if (sourceNode.GetAttr("dtype", dtypeI32) != SUCCESS) {
+        dtypeI32 = 3;
     }
-    int64_t dtype = static_cast<int64_t>(dtype_i32);
+    int64_t dtype = static_cast<int64_t>(dtypeI32);
 
-    TensorDesc y_desc;
-    source_node.GetOutputDesc(0, y_desc);
-
-    auto graph_builder = es::EsGraphBuilder("replacement");
-    auto r_x = graph_builder.CreateInput(0, "x", x_desc.GetDataType(), x_desc.GetFormat(),
-        x_desc.GetShape().GetDims());
-    auto r_grad = graph_builder.CreateInput(1, "grad", grad_desc.GetDataType(), grad_desc.GetFormat(),
-        grad_desc.GetShape().GetDims());
-    auto r_argmax = graph_builder.CreateInput(2, "argmax", DT_INT32, grad_desc.GetFormat(),
-        grad_desc.GetShape().GetDims());
-    auto r_y = CreateReplacementPoolGradV3(graph_builder, r_x, r_grad, r_argmax, y_desc, ksize, strides, pads,
-        dilation, has_dilation, ceil_mode, dtype, data_format);
-    auto replace_graph = graph_builder.BuildAndReset({r_y});
-    return replace_graph;
+    auto graphBuilder = es::EsGraphBuilder("replacement");
+    auto repX = graphBuilder.CreateInput(0, "x", inputDesc.GetDataType(), inputDesc.GetFormat(),
+        inputDesc.GetShape().GetDims());
+    auto repGrad = graphBuilder.CreateInput(1, "grad", gradDesc.GetDataType(), gradDesc.GetFormat(),
+        gradDesc.GetShape().GetDims());
+    auto repArgmax = graphBuilder.CreateInput(2, "argmax", DT_INT32, gradDesc.GetFormat(),
+        gradDesc.GetShape().GetDims());
+    auto repY = es::MaxPoolGradWithArgmaxV3(repX, repGrad, repArgmax, ksize, strides, pads, dtype,
+        hasDilation ? dilation : std::vector<int64_t>{1, 1}, ceilMode, dataFormat.GetString());
+    auto replaceGraph = graphBuilder.BuildAndReset({repY});
+    return replaceGraph;
 }
 
 REG_FUSION_PASS(MaxPoolGradWithArgmaxV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
