@@ -178,22 +178,6 @@ static void Set3510Fp32OutputInfo(
     mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
 }
 
-static void SetLowPrecisionFp32OutputFlag(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo)
-{
-    bool sameLowPrecisionInput =
-        (mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 &&
-         mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16) ||
-        (mmOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
-         mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16);
-    bool requestFp32Output = out != nullptr ?
-        NeedEnableLowPrecisionFp32Output(self, mat2, out, cubeMathType) :
-        (cubeMathType == FP16FP32_KEEP_DTYPE);
-    mmOpInfo.enableFp16Bf16InFp32Out = sameLowPrecisionInput &&
-        mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
-        requestFp32Output;
-}
-
 static bool CheckShapeValid(
     const aclTensor* self, const aclTensor* mat2, bool transposeX2 = false, bool isSlice = false)
 {
