@@ -69,7 +69,7 @@ struct RmsNormSDmqRegbaseTilingParams {
     int64_t quantRowLen{0};
     int64_t headDimAligned{0};
     int64_t nMxBlock{0};
-    int64_t nMxBlockAligned{0};  // = (nMxBlock + 1) / 2 * 2，永远偶数
+    int64_t nMxBlockAligned{0};  // = CeilAlign(nMxBlock, 2)，匹配 infershape 的 ceil(nMx/2)*2
 
     // Dtype
     int64_t xDtypeSize{0};
@@ -83,7 +83,6 @@ struct RmsNormSDmqRegbaseTilingParams {
     int64_t blockFactor{0};
     int64_t usedCoreNum{0};
     int64_t rowFactor{1};
-    int64_t rowFactorMin{1};
     int64_t rowFactorMaxByUb{1};
     int64_t mUbFactor{1};  // 每次 Process 迭代处理的 quant 行数
 

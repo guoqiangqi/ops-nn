@@ -25,7 +25,6 @@ namespace optiling {
 
 namespace {
 constexpr int64_t HEAD_DIM_MAX     = 16384;
-constexpr int64_t MIN_COPY_BYTES   = 4;
 constexpr int64_t MX_BLK           = 32;
 constexpr int64_t DB_NUM           = 2;
 constexpr int64_t BLOCK_BYTES      = 32;
@@ -97,18 +96,25 @@ bool RmsNormSDmqRegbaseTilingFullLoad::IsCapable()
 
     int64_t avail = static_cast<int64_t>(tilingParams.maxUbSize) - fixedUbSize;
     OP_CHECK_IF(avail <= 0,
-        OP_LOGI(nodeName.c_str(), "FullLoad not capable: fixed UB %ld > maxUb %lu",
-                fixedUbSize, tilingParams.maxUbSize),
+        OP_LOGE(nodeName.c_str(),
+                "RmsNormSDynamicMxQuant: shape not supported. headNum=%ld headDim=%ld: "
+                "fixed buffers (gamma+smooth+work=%ld B) already exceed UB (%lu B). "
+                "Reduce headDim or disable smooth_scale.",
+                headNum, hd, fixedUbSize, tilingParams.maxUbSize),
         return false);
 
     int64_t rowFactorMaxByUb = (perRowUbSize > 0) ? (avail / perRowUbSize) : 0;
-    int64_t rowFactorMin = (nMx >= MIN_COPY_BYTES) ? 1 : ((MIN_COPY_BYTES + nMx - 1) / nMx);
-    OP_CHECK_IF(rowFactorMaxByUb < rowFactorMin,
-        OP_LOGI(nodeName.c_str(), "FullLoad not capable: rowFactorMax=%ld < min=%ld",
-                rowFactorMaxByUb, rowFactorMin),
+    OP_CHECK_IF(rowFactorMaxByUb < 1,
+        OP_LOGE(nodeName.c_str(),
+                "RmsNormSDynamicMxQuant: shape not supported. headNum=%ld headDim=%ld "
+                "quantRowLen=%ld xElemSize=%ld: per-row UB need %ld B, avail %ld B "
+                "(maxUb %lu - fixedUb %ld). FullLoad template requires the entire "
+                "quant-row to fit in UB; column-axis split is not implemented. "
+                "Please reduce headNum*headDim.",
+                headNum, hd, qrl, xElem, perRowUbSize, avail,
+                tilingParams.maxUbSize, fixedUbSize),
         return false);
 
-    tilingParams.rowFactorMin     = rowFactorMin;
     tilingParams.rowFactorMaxByUb = rowFactorMaxByUb;
     return true;
 }
@@ -119,16 +125,15 @@ ge::graphStatus RmsNormSDmqRegbaseTilingFullLoad::DoOpTiling()
     tilingParams.blockFactor = CeilDiv(tilingParams.batchSize, coreNum);
     tilingParams.usedCoreNum = CeilDiv(tilingParams.batchSize, tilingParams.blockFactor);
 
-    int64_t rfMax = std::min(static_cast<int64_t>(tilingParams.blockFactor),
-                             tilingParams.rowFactorMaxByUb);
-    int64_t rf = std::max(tilingParams.rowFactorMin, rfMax);
+    int64_t rf = std::min(static_cast<int64_t>(tilingParams.blockFactor),
+                          tilingParams.rowFactorMaxByUb);
+    if (rf < 1) {
+        rf = 1;
+    }
     if (rf > 1 && tilingParams.blockFactor % rf != 0) {
-        while (rf > tilingParams.rowFactorMin && tilingParams.blockFactor % rf != 0) {
+        while (rf > 1 && tilingParams.blockFactor % rf != 0) {
             rf--;
         }
-    }
-    if (rf < tilingParams.rowFactorMin) {
-        rf = tilingParams.rowFactorMin;
     }
     tilingParams.rowFactor = rf;
     // mUbFactor 与 rowFactor 当前语义一致（UB 批量化一次处理的 quant 行数），
@@ -143,6 +148,31 @@ ge::graphStatus RmsNormSDmqRegbaseTilingFullLoad::DoOpTiling()
 ge::graphStatus RmsNormSDmqRegbaseTilingFullLoad::PostTiling()
 {
     context_->SetBlockDim(static_cast<uint32_t>(tilingParams.usedCoreNum));
+
+    // Workspace allocation.
+    // Ascend 950 requires a 16MB reserved "system workspace" tail for runtime
+    // lib-API scratch (profiling / DMA tracking). See reference
+    // norm/rms_norm/op_host/rms_norm_tiling.cpp:53 (SYS_WORKSPACE_SIZE).
+    // Our kernel's per-core scratch is laid out at workspace[0 .. realBytes);
+    // the system uses [realBytes .. realBytes + 16MB).
+    constexpr size_t kSysWorkspaceSize = 16ULL * 1024ULL * 1024ULL;
+    size_t* ws = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ws);
+    {
+        int64_t mUbFactor = tilingParams.mUbFactor > 0 ? tilingParams.mUbFactor : 1;
+        int64_t headNum = tilingParams.headNum > 0 ? tilingParams.headNum : 1;
+        int64_t headDimAligned = tilingParams.headDimAligned > 0 ? tilingParams.headDimAligned : 1;
+        int64_t xElemSize = tilingParams.xElemSize > 0 ? tilingParams.xElemSize : 1;
+        size_t perCoreBytes = static_cast<size_t>(mUbFactor) *
+                              static_cast<size_t>(headNum) *
+                              static_cast<size_t>(headDimAligned) *
+                              static_cast<size_t>(xElemSize);
+        perCoreBytes = (perCoreBytes + 31) / 32 * 32;
+        int64_t cores = tilingParams.usedCoreNum > 0 ? tilingParams.usedCoreNum : 1;
+        size_t realBytes = perCoreBytes * static_cast<size_t>(cores);
+        ws[0] = realBytes + kSysWorkspaceSize;
+    }
+
     auto* raw = context_->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(context_, raw);
     tilingData.SaveToBuffer(raw->GetData(), raw->GetCapacity());

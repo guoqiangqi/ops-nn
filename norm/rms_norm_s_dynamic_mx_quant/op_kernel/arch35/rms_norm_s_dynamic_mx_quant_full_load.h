@@ -25,6 +25,51 @@ namespace RmsNormSDynMxQ {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
+// Byte-level UB→UB compaction using DataCopyUnAlign MicroAPI.
+// Copies `rowNum` rows from padded-stride source to tight destination.
+// Source row i: [inAddr + i*colStride, inAddr + i*colStride + colNum)
+// Dest row i:   [outAddr + i*colNum,   outAddr + (i+1)*colNum)
+// Adapted from rms_norm_dynamic_mx_quant_common.h::DeletePadData.
+__aicore__ inline void DeletePadDataBytes(
+    __ubuf__ int8_t* outAddr, __ubuf__ int8_t* inAddr,
+    uint16_t rowNum, uint32_t colNum, uint32_t colStride)
+{
+    constexpr uint32_t vl_b8 = 256;  // Ascend950 vector register = 256 bytes
+    if (colNum == 0 || rowNum == 0) return;
+    uint16_t nloops = static_cast<uint16_t>((colNum + vl_b8 - 1) / vl_b8);
+    uint32_t remain = colNum - (nloops - 1) * vl_b8;
+
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::UnalignReg uIn;
+        AscendC::MicroAPI::UnalignReg uOut;
+        AscendC::MicroAPI::RegTensor<int8_t> inputRegTensor;
+
+        for (uint16_t i = 0; i < rowNum; i++) {
+            __ubuf__ int8_t* currInAddr = inAddr + i * colStride;
+            __ubuf__ int8_t* currOutAddr = outAddr + i * colNum;
+            for (uint16_t j = 0; j < static_cast<uint16_t>(nloops - 1); j++) {
+                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
+                AscendC::MicroAPI::DataCopyUnAlign<int8_t,
+                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    inputRegTensor, uIn, currInAddr, vl_b8);
+                AscendC::MicroAPI::DataCopyUnAlign<int8_t,
+                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    currOutAddr, inputRegTensor, uOut, vl_b8);
+                AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
+            }
+            AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
+            AscendC::MicroAPI::DataCopyUnAlign<int8_t,
+                AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                inputRegTensor, uIn, currInAddr, remain);
+            AscendC::MicroAPI::DataCopyUnAlign<int8_t,
+                AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                currOutAddr, inputRegTensor, uOut, remain);
+            AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
+        }
+    }
+}
+
 constexpr uint32_t BLOCK_SIZE_BYTES = 32;
 constexpr uint32_t DB_NUM = 2;
 constexpr uint32_t ONCE_VEC_SIZE = 256;
@@ -173,7 +218,7 @@ private:
     uint64_t headDimAligned;
     uint64_t quantRowLen;
     uint64_t nMxBlock;
-    uint64_t nMxBlockAligned;   // NEW: 2-aligned MX block count per quant-row
+    uint64_t nMxBlockAligned;   // = CeilAlign(nMxBlock, 2)，匹配 infershape GM 每行容量
     uint64_t mUbFactor;         // NEW: rows processed per Process iteration
     uint32_t blockFactor;
     uint32_t usedCoreNum;
@@ -253,8 +298,9 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
     uint64_t yOffset = static_cast<uint64_t>(blockIdx) * blockFactor * yBytesPerRow;
     yGm.SetGlobalBuffer((__gm__ uint8_t*)y + yOffset, rowWork * yBytesPerRow);
 
-    uint64_t scaleOffset = static_cast<uint64_t>(blockIdx) * blockFactor * nMxBlock;
-    mxScaleGm.SetGlobalBuffer((__gm__ uint8_t*)mxscale + scaleOffset, rowWork * nMxBlock);
+    // mxscale GM 每行容量 = nMxBlockAligned 字节（匹配 infershape [..., ceil(n/2), 2]）
+    uint64_t scaleOffset = static_cast<uint64_t>(blockIdx) * blockFactor * nMxBlockAligned;
+    mxScaleGm.SetGlobalBuffer((__gm__ uint8_t*)mxscale + scaleOffset, rowWork * nMxBlockAligned);
 
     // Buffer sizes (batched by mUbFactor rows per Process iteration)
     quantRowFp32Aligned = nMxBlockAligned * MX_BLOCK_SIZE;  // 2-block aligned, even count
@@ -429,28 +475,23 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::CopyOutY(
 }
 
 // ======================== CopyOutMxScale ========================
-// Writes curM rows worth of E8M0 scale bytes. In UB (after Pack in ComputeScale*),
-// each row's low-byte packed scale has length nMxBlockAligned bytes; on GM each row
-// has nMxBlock bytes (the extra byte from the 2-align is tail padding that we drop
-// by specifying GM blockLen = nMxBlock and UB srcStride = (nMxBlockAligned - nMxBlock).
+// UB scaleLocal: curM rows tight-packed, each row = nMxBlockAligned bytes.
+//                由 ComputeScale* 用 StoreAlign + POST_MODE_UPDATE 顺序写入。
+// GM mxscale:    每行容量 = nMxBlockAligned 字节（匹配 infershape [..., ceil(n/2), 2]）。
+// 由于 UB 和 GM 的行布局完全一致（都是 nMxBlockAligned 字节 per row，无 gap），
+// 使用单次 DMA 平铺 curM * nMxBlockAligned 字节即可。这样避免 per-m 索引进 UB 触发
+// 非 32B 对齐的 VEC 访问异常。
 template <typename DX, typename DG, typename DY>
 __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::CopyOutMxScale(
     uint64_t batchOffset, int64_t curM)
 {
     LocalTensor<uint8_t> scaleLocal = outQueueScale.DeQue<uint8_t>();
-    // srcStride here is in bytes for Compact-mode non-32B blocks; 0 means tight.
-    // Each UB row spans nMxBlockAligned bytes; GM row spans nMxBlock bytes.
-    // Since nMxBlockAligned - nMxBlock is 0 or 1 byte (always <32B), we cannot use
-    // a 32B-block srcStride. Instead loop curM times.
-    uint32_t scaleBytes = static_cast<uint32_t>(nMxBlock);
-    uint64_t ubStride = nMxBlockAligned;  // element stride (uint8) in UB between rows
-    for (int64_t m = 0; m < curM; m++) {
-        DataCopyExtParams extParams{1, scaleBytes, 0, 0, 0};
-        DataCopyPad<uint8_t, PaddingMode::Compact>(
-            mxScaleGm[batchOffset + m * scaleBytes],
-            scaleLocal[m * ubStride],
-            extParams);
-    }
+    uint32_t totalBytes = static_cast<uint32_t>(curM * nMxBlockAligned);
+    DataCopyExtParams extParams{1, totalBytes, 0, 0, 0};
+    DataCopyPad<uint8_t, PaddingMode::Compact>(
+        mxScaleGm[batchOffset],
+        scaleLocal,
+        extParams);
     outQueueScale.FreeTensor(scaleLocal);
 }
 
@@ -541,84 +582,77 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::CompactAndTailP
         return;
     }
 
-    if (headDim == headDimAligned) {
-        // Align case with per-row gap (quantRowFp32Aligned > quantRowLen).
-        // ComputeY output is [curM * quantRowLen] contiguous. We need to:
-        //  (1) move each row into offset m * quantRowFp32Aligned (expand per-row stride),
-        //  (2) zero the [quantRowLen, quantRowFp32Aligned) tail for each row.
-        // Strategy: round-trip through workspace with DataCopyPad dstStride to expand.
-        // Step 1: UB → WS, one tight DMA.
-        DataCopyExtParams outP;
-        outP.blockCount = 1;
-        outP.blockLen   = static_cast<uint32_t>(curM * quantRowLen * sizeof(DX));
-        outP.srcStride  = 0;
-        outP.dstStride  = 0;
-        outP.rsv        = 0;
-        DataCopyPad<DX, PaddingMode::Compact>(workspaceGm, normOutLocal, outP);
+    // Approach follows rms_norm_dynamic_mx_quant::DeletePadData: use
+    // MicroAPI::DataCopyUnAlign to compact per-head-padded UB data into a
+    // tight per-row UB layout. This is a pure UB→UB vector op; no workspace
+    // round-trip needed.
+    //
+    // Source layout (normOutLocal): curM * headNum * headDimAligned DX elements
+    // Dest layout (normOutLocal in-place starting from row m's tight slot):
+    //   curM rows, each row = quantRowLen real DX elems followed by zero tail.
+    //
+    // In-place is safe because for any row m, the tight destination region
+    // [m*perRowElems, m*perRowElems + quantRowLen) is always <= the source
+    // region [m*srcRowElems, m*srcRowElems + curM*srcRowElems) when processed
+    // in increasing m order — BUT per-head, dst may overlap src for later
+    // heads of the same row. To keep it simple, use xTmpBuf (already sized
+    // per row) as the tight destination, then copy back.
+    //
+    // Simpler: call DeletePadData per-row with per-head blockCount inside —
+    // this is what reference does. Pre-zero the target region for tails.
 
-        auto evt1 = pipe.FetchEventID(HardEvent::MTE3_MTE2);
-        SetFlag<HardEvent::MTE3_MTE2>(evt1);
-        WaitFlag<HardEvent::MTE3_MTE2>(evt1);
+    // Reuse xTmpBuf as the scratch compact buffer. xTmpBuf is curM * headNum *
+    // firstVcaddNumCeilAlign floats which is larger than curM * perRowElems * DX
+    // for typical cases (firstVcaddNumCeilAlign is VL-aligned ≥ 8).
+    LocalTensor<float> xTmpLocal = xTmpBuf.Get<float>();
+    LocalTensor<DX>    compactLocal = xTmpLocal.template ReinterpretCast<DX>();
 
-        // Step 2: WS → UB, curM individual reads to expand per-row stride.
-        for (int64_t m = 0; m < curM; m++) {
-            DataCopyExtParams inP;
-            inP.blockCount = 1;
-            inP.blockLen   = static_cast<uint32_t>(quantRowLen * sizeof(DX));
-            inP.srcStride  = 0;
-            inP.dstStride  = 0;
-            inP.rsv        = 0;
-            DataCopyPadExtParams<DX> padP{false, 0, 0, static_cast<DX>(0)};
-            DataCopyPad<DX, PaddingMode::Compact>(
-                normOutLocal[m * perRowElems],
-                workspaceGm[m * quantRowLen],
-                inP, padP);
+    // Pre-zero compactLocal[0 .. curM*perRowElems) so tails stay zero.
+    {
+        uint32_t zeroCount = static_cast<uint32_t>(curM * perRowElems);
+        if constexpr (IsSameType<DX, float>::value) {
+            Duplicate(compactLocal, 0.0f, zeroCount);
+        } else {
+            auto u16View = compactLocal.template ReinterpretCast<uint16_t>();
+            Duplicate(u16View, static_cast<uint16_t>(0), zeroCount);
         }
-
-        auto evt2 = pipe.FetchEventID(HardEvent::MTE2_V);
-        SetFlag<HardEvent::MTE2_V>(evt2);
-        WaitFlag<HardEvent::MTE2_V>(evt2);
-    } else {
-        // Unalign path: per-head pad must be dropped. Workspace round-trip.
-        // Step 1: UB → WS, one big DMA of the (padded) ComputeY output.
-        DataCopyExtParams outP;
-        outP.blockCount = 1;
-        outP.blockLen   = static_cast<uint32_t>(curM * srcRowElems * sizeof(DX));
-        outP.srcStride  = 0;
-        outP.dstStride  = 0;
-        outP.rsv        = 0;
-        DataCopyPad<DX, PaddingMode::Compact>(workspaceGm, normOutLocal, outP);
-
-        auto evt1 = pipe.FetchEventID(HardEvent::MTE3_MTE2);
-        SetFlag<HardEvent::MTE3_MTE2>(evt1);
-        WaitFlag<HardEvent::MTE3_MTE2>(evt1);
-
-        // Step 2: WS → UB, curM DataCopyPads. Each reads headNum blocks of headDim
-        // real DX elements with srcStride dropping the per-head pad. Each lands at
-        // UB offset m * perRowElems so rows get spread to per-row-aligned slots.
-        uint32_t headDimBytes = static_cast<uint32_t>(headDim * sizeof(DX));
-        uint32_t padBytes     = static_cast<uint32_t>((headDimAligned - headDim) * sizeof(DX));
-        for (int64_t m = 0; m < curM; m++) {
-            DataCopyExtParams inP;
-            inP.blockCount = static_cast<uint16_t>(headNum);
-            inP.blockLen   = headDimBytes;
-            inP.srcStride  = padBytes;   // GM side (workspace) skips per-head pad
-            inP.dstStride  = 0;          // UB side tight (Compact mode)
-            inP.rsv        = 0;
-            DataCopyPadExtParams<DX> padP{false, 0, 0, static_cast<DX>(0)};
-            DataCopyPad<DX, PaddingMode::Compact>(
-                normOutLocal[m * perRowElems],
-                workspaceGm[m * srcRowElems],
-                inP, padP);
-        }
-
-        auto evt2 = pipe.FetchEventID(HardEvent::MTE2_V);
-        SetFlag<HardEvent::MTE2_V>(evt2);
-        WaitFlag<HardEvent::MTE2_V>(evt2);
+        PipeBarrier<PIPE_V>();
     }
 
-    // Step 3: vector Duplicate per-row tail-pad zeros (only when there's slack).
-    PrepareQuantInputTailPad(normOutLocal, curM);
+    // Compact each row: copy headNum heads from padded stride to tight stride.
+    // Byte-level copy via DataCopyUnAlign (inside DeletePadData helper).
+    __ubuf__ int8_t* srcAddr =
+        reinterpret_cast<__ubuf__ int8_t*>(normOutLocal.GetPhyAddr());
+    __ubuf__ int8_t* dstAddr =
+        reinterpret_cast<__ubuf__ int8_t*>(compactLocal.GetPhyAddr());
+    uint32_t headDimBytes      = static_cast<uint32_t>(headDim * sizeof(DX));
+    uint32_t headDimAlignedBytes = static_cast<uint32_t>(headDimAligned * sizeof(DX));
+    uint32_t perRowElemBytes   = static_cast<uint32_t>(perRowElems * sizeof(DX));
+    uint32_t srcRowBytes       = static_cast<uint32_t>(srcRowElems * sizeof(DX));
+
+    for (int64_t m = 0; m < curM; m++) {
+        DeletePadDataBytes(
+            dstAddr + m * perRowElemBytes,
+            srcAddr + m * srcRowBytes,
+            static_cast<uint16_t>(headNum),
+            headDimBytes,
+            headDimAlignedBytes);
+    }
+    PipeBarrier<PIPE_V>();
+
+    // Copy the compacted data back into normOutLocal[0..curM*perRowElems)
+    // so downstream MxQuantize can read from normOutLocal as before.
+    {
+        uint32_t copyCount = static_cast<uint32_t>(curM * perRowElems);
+        if constexpr (IsSameType<DX, float>::value) {
+            DataCopy(normOutLocal, compactLocal, copyCount);
+        } else {
+            auto srcU16 = compactLocal.template ReinterpretCast<uint16_t>();
+            auto dstU16 = normOutLocal.template ReinterpretCast<uint16_t>();
+            DataCopy(dstU16, srcU16, copyCount);
+        }
+        PipeBarrier<PIPE_V>();
+    }
 }
 
 // ======================== ComputeSquareReduceSum (dispatcher) ========================
@@ -862,31 +896,13 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeY(
 }
 
 // ======================== PrepareQuantInputTailPad ========================
-// Vector-only zero-pad for each of curM rows' tail region
-// [m*quantRowFp32Aligned + quantRowLen .. (m+1)*quantRowFp32Aligned).
-// No scalar SetValue — uses Duplicate (vector) for all dtypes, reinterpreting bf16/fp16
-// through a uint16 view when needed (writing all-zero bit pattern is bit-identical).
+// Deprecated: tail zeros are now produced by full-buffer Duplicate inside
+// CompactAndTailPad (Step 2, before restoring real data from workspace).
+// Kept for ABI compatibility — body is intentionally empty.
 template <typename DX, typename DG, typename DY>
 __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::PrepareQuantInputTailPad(
-    LocalTensor<DX>& normOutLocal, int64_t curM)
+    LocalTensor<DX>& /*normOutLocal*/, int64_t /*curM*/)
 {
-    if (quantRowFp32Aligned <= quantRowLen) {
-        return;  // No tail pad needed.
-    }
-    uint32_t padLen = static_cast<uint32_t>(quantRowFp32Aligned - quantRowLen);
-    uint32_t rowStride = static_cast<uint32_t>(quantRowFp32Aligned);
-    for (int64_t m = 0; m < curM; m++) {
-        uint32_t padStart = static_cast<uint32_t>(m) * rowStride + static_cast<uint32_t>(quantRowLen);
-        if constexpr (IsSameType<DX, float>::value) {
-            Duplicate(normOutLocal[padStart], 0.0f, padLen);
-        } else {
-            // bf16/fp16 all-zero bit pattern is the same as uint16 zero; use Duplicate
-            // on a reinterpreted view to stay within the vector pipeline.
-            auto u16View = normOutLocal.template ReinterpretCast<uint16_t>();
-            Duplicate(u16View[padStart], static_cast<uint16_t>(0), padLen);
-        }
-    }
-    PipeBarrier<PIPE_V>();
 }
 
 // ======================== ComputeMaxExpOCP ========================
@@ -1329,7 +1345,7 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Process()
                         : static_cast<int64_t>(mUbFactor);
         uint64_t xOffset     = static_cast<uint64_t>(i) * mUbFactor * quantRowLen;
         uint64_t yOffset     = static_cast<uint64_t>(i) * mUbFactor * yBytesPerRow;
-        uint64_t scaleOffset = static_cast<uint64_t>(i) * mUbFactor * nMxBlock;
+        uint64_t scaleOffset = static_cast<uint64_t>(i) * mUbFactor * nMxBlockAligned;
         CopyInX(xOffset, curM);
         ComputeNorm(curM);                                    // writes normOutBuf
         LocalTensor<DX> normOutLocal = normOutBuf.Get<DX>();
