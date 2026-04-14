@@ -9,19 +9,17 @@
  */
 
 /*!
- * \file adam_apply_one_with_decay_tiling_key.h
- * \brief adam_apply_one_with_decay_tiling_key head file
+ * \file adam_apply_one_with_decay_tiling_data.h
+ * \brief AdamApplyOneWithDecay TilingData structure definition
  */
 
-#ifndef ADAM_APPLY_ONE_WITH_DECAY_TILING_KEY_H
-#define ADAM_APPLY_ONE_WITH_DECAY_TILING_KEY_H
+#ifndef _ADAM_APPLY_ONE_WITH_DECAY_TILING_DATA_H_
+#define _ADAM_APPLY_ONE_WITH_DECAY_TILING_DATA_H_
 
-#include "atvoss/broadcast/broadcast_base_struct.h"
+struct AdamApplyOneWithDecayTilingData {
+    int64_t totalNum = 0;
+    int64_t blockFactor = 0;
+    int64_t ubFactor = 0;
+};
 
-using namespace Ops::Base;
-// 算子自定义的tiling key字段
-ASCENDC_TPL_ARGS_DECL(AdamApplyOneWithDecay, BRC_NDDMA_SCH_MODE_KEY_DECL(schMode));
-
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(BRC_NDDMA_SCH_MODE_KEY_SEL(schMode)));
-
-#endif // ADAM_APPLY_ONE_WITH_DECAY_TILING_KEY_H
+#endif // _ADAM_APPLY_ONE_WITH_DECAY_TILING_DATA_H_

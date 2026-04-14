@@ -82,7 +82,6 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "adam_apply_one_with_decay_apt");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
