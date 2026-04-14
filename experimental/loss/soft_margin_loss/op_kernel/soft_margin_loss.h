@@ -462,11 +462,7 @@ __aicore__ inline void SoftMarginLossReduce<T>::CrossCoreReduce()
     }
 
     if (reductionMode_ == 1) {
-        if (invNumel_ == 0.0f) {
-            globalSum = 0.0f / 0.0f;  // empty tensor + mean -> NaN (PyTorch compatible)
-        } else {
-            globalSum *= invNumel_;
-        }
+        globalSum *= invNumel_;
     }
 
     WriteFinalScalar(globalSum);
@@ -489,11 +485,7 @@ __aicore__ inline void SoftMarginLossReduce<T>::Process()
 
     if (usedCoreNum_ == 1) {
         if (reductionMode_ == 1) {
-            if (invNumel_ == 0.0f) {
-                localSum = 0.0f / 0.0f;  // empty tensor + mean -> NaN (PyTorch compatible)
-            } else {
-                localSum *= invNumel_;
-            }
+            localSum *= invNumel_;
         }
         WriteFinalScalar(localSum);
     } else {

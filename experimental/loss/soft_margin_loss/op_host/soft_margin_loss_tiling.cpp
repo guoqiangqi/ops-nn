@@ -27,6 +27,7 @@
  */
 
 #include <cstring>
+#include <cmath>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -150,10 +151,15 @@ static ge::graphStatus SoftMarginLossTilingFunc(gert::TilingContext* context)
         tiling->blockFactor = 0;
         tiling->ubFactor = 0;
         tiling->reductionMode = static_cast<int32_t>(reduction);
-        tiling->invNumel = 0.0f;
+        tiling->invNumel = (reduction == 1) ? std::nanf("") : 0.0f;
         tiling->usedCoreNum = 1;
         context->SetBlockDim(1);
-        context->SetTilingKey(GET_TPL_TILING_KEY(SML_TPL_SCH_MODE_0));
+        // Select TilingKey based on dtype and reduction mode
+        if (dtype == ge::DT_FLOAT) {
+            context->SetTilingKey(GET_TPL_TILING_KEY(reduction == 0 ? SML_TPL_SCH_MODE_0 : SML_TPL_SCH_MODE_1));
+        } else {
+            context->SetTilingKey(GET_TPL_TILING_KEY(reduction == 0 ? SML_TPL_SCH_MODE_2 : SML_TPL_SCH_MODE_3));
+        }
         OP_CHECK_IF(
             GetWorkspaceSize(context, 0) != ge::GRAPH_SUCCESS,
             OP_LOGE(context, "GetWorkspaceSize error"),
@@ -191,7 +197,7 @@ static ge::graphStatus SoftMarginLossTilingFunc(gert::TilingContext* context)
     size_t usrWorkspaceSize = 0;
 
     OP_LOGI(context, "SoftMarginLoss: dtype=%d, reduction=%ld, isReduce=%s, totalNum=%ld, coreNum=%ld, usedCoreNum=%ld",
-        dtype, reduction, isReduce ? "true" : "false", totalNum, coreNum, usedCoreNum);
+            dtype, reduction, isReduce ? "true" : "false", totalNum, coreNum, usedCoreNum);
 
     if (dtype == ge::DT_FLOAT) {
         if (!isReduce) {
