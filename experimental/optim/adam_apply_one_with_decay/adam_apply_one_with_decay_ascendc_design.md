@@ -10,32 +10,66 @@
 
 #### 1.2.1 AdamApplyOneWithDecay算子实现优化
 
-基于AdamApplyOneWithDecay算子950芯片版本（atvoss DAG框架）使用AscendC编程语言为910B芯片进行优化适配
-AdamApplyOneWithDecay算子950版本实现路径和相关文件：
+基于AdamApplyOneWithDecay算子历史TBE版本使用AscendC编程语言在910B芯片上进行优化替换
+AdamApplyOneWithDecay算子（TBE）实现路径和相关API路径
 
-- 算子定义路径: `ops-nn/optim/adam_apply_one_with_decay/op_host/adam_apply_one_with_decay_def.cpp`
-- DAG实现路径: `ops-nn/optim/adam_apply_one_with_decay/op_kernel/arch35/adam_apply_one_with_decay_dag.h`
-- Tiling路径: `ops-nn/optim/adam_apply_one_with_decay/op_host/arch35/adam_apply_one_with_decay_tiling_arch35.cpp`
-
-910B芯片不支持atvoss DAG框架（`atvoss/util/vec.h`中的`SqrtConfig`、`DivConfig`等类型在910B AscendC命名空间中不存在），因此需要使用原生AscendC API重写kernel实现。
+- TBE实现路径（910B芯片原版）: `/home/developer/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/adam_apply_one_with_decay.py`
+- 950芯片AscendC实现路径（atvoss DAG框架）: `ops-nn/optim/adam_apply_one_with_decay/op_kernel/arch35/adam_apply_one_with_decay_dag.h`
+- 950芯片AscendC编译入口: `/home/developer/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/impl/ops_nn/dynamic/adam_apply_one_with_decay_apt.py`
 
 #### 1.2.2 AdamApplyOneWithDecay算子现状分析
 
-通过对AdamApplyOneWithDecay算子950版本的功能分析，当前支持的能力如下：
+通过对AdamApplyOneWithDecay算子910B芯片TBE版本的功能分析，当前支持的能力如下：
 
-- 支持3种数据类型：float16、bfloat16、float32
-- 11个输入（input0-input3为广播张量，input4/mul0_x-mul4_x/add2_y为标量）
-- 3个输出（output0-output2），与广播张量shape一致
-- 使用BroadcastBaseTiling进行tiling，KERNEL_TYPE_NDDMA模式
-- 使用DAG计算图定义计算流程
-- 数学公式：
-  ```
-  output0 = input0^2 * mul3_x + input1 * mul2_x
-  output1 = input2 * mul0_x + input0 * mul1_x
-  output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
-  ```
+- 使用Python DSL定义计算，通过`tvm.placeholder`创建输入占位符
+- `adam_apply_one_with_decay_compute`函数中组合基础算子：`vmul`(平方)、`vmul`(乘)、`vadd`(加)、`vsqrt`(开方)、`vdiv`(除)、`vsub`(减)
+- fp16输入时，sqrt_compute中通过`cast_to`提升精度到float32再计算`vsqrt`，之后cast回float16
+- 使用`classify`自动分类输入shape模式（`ELEWISE_WITH_BROADCAST`）
+- 使用`auto_schedule`自动调优，框架自动处理分核、UB切分、双缓冲
+- 通过`broadcast_shapes` + `tbe.broadcast`处理输入间的广播
 
-950版本（DAG框架）整体流程：通过BroadcastBaseTiling自动处理分核和数据分块，DAG定义计算节点（CopyInBrc/Duplicate/Cast/Mul/Add/Sub/Sqrt/Div/CopyOut），框架自动调度执行。
+TBE算子的整体流程图如下图所示:
+
+```
+┌───────────────────┐
+│  adam_apply_one_  │
+│  with_decay()     │
+│  入口函数         │
+└────────┬──────────┘
+         │
+         ▼
+┌───────────────────┐     ┌───────────────────┐
+│ _check_broadcast_ │     │   classify()      │
+│ shape()           │     │ ELEWISE_WITH_     │
+│ 检查广播合法性     │     │ BROADCAST         │
+└────────┬──────────┘     └────────┬──────────┘
+         │                         │
+         └──────────┬──────────────┘
+                    ▼
+         ┌───────────────────┐
+         │ tbe.compute()     │
+         │ tvm.placeholder   │
+         │ 创建输入tensor    │
+         └────────┬──────────┘
+                  ▼
+         ┌───────────────────┐
+         │ adam_apply_one_   │
+         │ with_decay_       │
+         │ compute()         │
+         │ vmul/vadd/vsqrt/  │
+         │ vdiv/vsub         │
+         └────────┬──────────┘
+                  ▼
+         ┌───────────────────┐
+         │ tbe.auto_schedule │
+         │ 自动调优          │
+         └────────┬──────────┘
+                  ▼
+         ┌───────────────────┐
+         │ tbe.build()       │
+         │ 编译生成二进制    │
+         └───────────────────┘
+```
 
 ## 二、 需求分析
 
@@ -244,7 +278,9 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
                          └─────────────────────────┘
 ```
 
-##### 3.2.2.3 950 DAG与910B原生AscendC实现流程图存在的差异点和原因
+##### 3.2.2.3 910B芯片TBE与AscendC实现流程图存在的差异点和原因
+
+本节对比910B芯片上同一算子的两种实现：原有的TBE（Python DSL）实现与新的AscendC（C++）实现。
 
 **整体架构对比：**
 
@@ -253,81 +289,123 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 │                          实现架构对比                                       │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                                                                             │
-│  950 DAG架构:                     910B 原生AscendC架构:                     │
+│  TBE架构:                         910B AscendC架构:                         │
 │  ┌──────────┐                    ┌──────────┐                               │
-│  │ Tiling   │                    │ Tiling   │                               │
-│  │Broadcast │                    │ 手动计算  │                               │
-│  │BaseTiling│                    │ blockFactor│                              │
-│  └────┬─────┘                    │ ubFactor  │                               │
-│       │                          └────┬─────┘                               │
-│       ▼                               │                                     │
-│  ┌──────────┐                         ▼                                     │
-│  │ DAG定义  │                    ┌──────────┐                               │
-│  │ 计算图   │                    │Kernel类  │                               │
-│  │ CopyInBrc│                    │CopyIn    │                               │
-│  │ Duplicate│                    │Compute   │                               │
-│  │ Cast/Mul │                    │CopyOut   │                               │
-│  │ Add/Sqrt │                    │ 手动管理  │                               │
-│  │ Div/Sub  │                    │ TPipe    │                               │
-│  │ CopyOut  │                    │ TQue/TBuf│                               │
+│  │ 用户代码  │                    │ 用户代码  │                               │
+│  │(Python)  │                    │  (C++)   │                               │
 │  └────┬─────┘                    └────┬─────┘                               │
 │       │                               │                                     │
 │       ▼                               ▼                                     │
 │  ┌──────────┐                    ┌──────────┐                               │
-│  │ DAG框架  │                    │ 直接调用  │                               │
-│  │ 自动调度 │                    │ AscendC  │                               │
-│  │ 执行     │                    │ API      │                               │
-│  └──────────┘                    └──────────┘                               │
+│  │TBE DSL   │                    │AscendC   │                               │
+│  │ vmul/    │                    │API调用   │                               │
+│  │ vadd/    │                    │Mul/Muls/ │                               │
+│  │ vsqrt/   │                    │Add/Sub/  │                               │
+│  │ vdiv/    │                    │Sqrt/Div  │                               │
+│  │ vsub     │                    │          │                               │
+│  └────┬─────┘                    └────┬─────┘                               │
+│       │                               │                                     │
+│       ▼                               ▼                                     │
+│  ┌──────────┐                    ┌──────────┐                               │
+│  │  TVM     │                    │ 编译器   │                               │
+│  │IR生成    │                    │直接编译  │                               │
+│  └────┬─────┘                    └────┬─────┘                               │
+│       │                               │                                     │
+│       ▼                               ▼                                     │
+│  ┌──────────┐                    ┌──────────┐                               │
+│  │自动调度  │                    │手动调度  │                               │
+│  │auto_     │                    │TilingData│                               │
+│  │schedule  │                    │驱动      │                               │
+│  └────┬─────┘                    └────┬─────┘                               │
+│       │                               │                                     │
+│       └──────────┬────────────────────┘                                     │
+│                  ▼                                                          │
+│          ┌──────────────┐                                                   │
+│          │ CCE向量指令  │                                                   │
+│          │ vmul/vadd/   │                                                   │
+│          │ vsqrt/vdiv/  │                                                   │
+│          │ vsub         │                                                   │
+│          └──────────────┘                                                   │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 **详细对比表：**
 
-| 对比维度 | 950 DAG实现 | 910B 原生AscendC实现 | 说明 |
-|---------|------------|---------------------|------|
-| **框架依赖** | atvoss DAG框架 | 无外部框架 | 910B不支持atvoss |
-| **计算定义** | DAG模板类型别名 | Kernel类方法 | 原生C++更直观 |
-| **标量处理** | `Vec::Duplicate` 自动广播 | `Muls` 直接乘标量 | 原生API更高效 |
-| **广播处理** | `Vec::CopyInBrc` 自动广播 | `DataCopyPad` 手动拷贝 | 910B算子中input0-input3同shape |
-| **类型转换** | DAG `Vec::Cast` 自动 | 手动 `Cast` + `PipeBarrier` | 需要显式同步 |
-| **标量读取** | DAG自动处理 | `DataCopyPad`→`Cast`→`GetValue` | bf16需要通过Cast到float |
-| **中间buffer** | DAG自动分配 | 手动分配 `TBuf` | 4个tmpBuf |
-| **Tiling** | `BroadcastBaseTiling` | 手动计算 `blockFactor`/`ubFactor` | 更简单的分核策略 |
-| **双缓冲** | DAG框架管理 | 模板参数 `BUFFER_MODE` | 手动控制 |
-| **指令映射** | DAG节点→硬件指令 | 直接API调用→硬件指令 | 最终相同 |
+| 对比维度 | TBE实现 | AscendC实现 | 说明 |
+|---------|---------|------------|------|
+| **编程语言** | Python DSL | C++ Template | TBE更简洁，AscendC更底层 |
+| **调用入口** | `adam_apply_one_with_decay.py` | `adam_apply_one_with_decay.cpp` | 算子注册入口 |
+| **计算定义** | `adam_apply_one_with_decay_compute()` | `AdamApplyOneWithDecayKernel::Compute()` | 计算逻辑定义 |
+| **乘法API** | `tbe.vmul(x1, x2)` | `AscendC::Mul(dst, src1, src2, count)` | TBE更高层 |
+| **标量乘法** | `tbe.vmul(data, broadcast(scalar))` | `AscendC::Muls(dst, src, scalar, count)` | AscendC有专用标量API |
+| **加法API** | `tbe.vadd(x1, x2)` | `AscendC::Add(dst, src1, src2, count)` | 对应 |
+| **开方API** | `tbe.vsqrt(x)` | `AscendC::Sqrt(dst, src, count)` | 对应 |
+| **除法API** | `tbe.vdiv(x1, x2)` | `AscendC::Div(dst, src1, src2, count)` | 对应 |
+| **减法API** | `tbe.vsub(x1, x2)` | `AscendC::Sub(dst, src1, src2, count)` | 对应 |
+| **精度提升** | `tbe.cast_to(x, "float32")` | `AscendC::Cast(dst, src, CAST_NONE, n)` | 对应 |
+| **中间表示** | TVM IR | 无中间层 | TBE通过TVM IR |
+| **类型分发** | 运行时 dtype判断 + `cast_to` | 编译期 `constexpr if` | AscendC编译期优化 |
+| **广播处理** | `tbe.broadcast(x, shape_max)` | `Muls`直接乘标量 | TBE需要显式广播 |
+| **形状分类** | `classify()` 自动 | 无需分类 | TBE支持多shape自动处理 |
+| **多核切分** | `auto_schedule()` 自动 | 手动计算 `blockFactor` | TBE自动，AscendC手动 |
+| **UB切分** | `auto_schedule()` 自动 | 手动计算 `ubFactor` | TBE自动，AscendC手动 |
+| **双缓冲** | 框架自动管理 | 模板参数 `BUFFER_MODE` | TBE自动，AscendC手动 |
+| **编译产物** | `.o` / `.json` / `.bin` | `.o` / `.bin` | 构建产物略有差异 |
 
 **数据流对比：**
 
 ```
-950 DAG数据流:                    910B AscendC数据流:
-────────────────                 ────────────────
-DAG自动调度:                      手动调度:
-  CopyInBrc(input0-3)              DataCopyPad(input0-3)
-  Duplicate(scalar 4-10)           DataCopyPad+Cast(标量)
-  Cast(TIn→float)                  Cast(TIn→float)
-  Mul/Add/Sqrt/Div/Sub            Mul/Muls/Add/Sub/Sqrt/Div
-  Cast(float→TIn)                  Cast(float→TIn)
-  CopyOut(output0-2)               DataCopyPad(output0-2)
+TBE数据流:                         AscendC数据流:
+────────────                       ────────────
+GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
+  ↑      ↑       ↑      ↑          ↑      ↑      ↑      ↑
+  │      │       │      │          │      │      │      │
+ auto   auto    auto   auto       手动   手动   手动   手动
 ```
 
 **关键差异原因：**
 
-1. **框架兼容性**：
-   - 950: atvoss DAG框架的`vec.h`使用了910B不支持的类型（`SqrtConfig`、`DivConfig`等）
-   - 910B: 必须使用原生AscendC API，无中间抽象层
+1. **设计理念不同**：
+   - TBE：声明式编程，描述"做什么"，框架自动优化"怎么做"
+   - AscendC：命令式编程，明确指定"怎么做"
 
-2. **标量读取差异**：
-   - 950 DAG: `Vec::Duplicate` + `Placeholder::ScalarAttr<true>` 自动处理
-   - 910B: bf16标量不能直接`static_cast<float>`，需通过`DataCopyPad`→`Cast`→`GetValue`
+2. **自动化程度不同**：
+   - TBE：高度自动化（`classify`分类、`broadcast`广播、`auto_schedule`分核/UB切分/双缓冲）
+   - AscendC：手动控制所有细节
 
-3. **复杂度差异**：
-   - 950 DAG: 声明式，只需定义计算图节点关系
-   - 910B: 命令式，需手动管理所有buffer、拷贝和同步
+3. **灵活性不同**：
+   - TBE：快速开发，但优化空间受限
+   - AscendC：开发复杂，但优化空间更大
 
-4. **底层实现相同**：
-   - 两者最终都调用相同的CCE向量指令
-   - 计算精度完全一致：fp16/bf16路径都先Cast到float32再计算
+4. **标量处理差异**：
+   - TBE: 通过`tbe.broadcast`将标量广播为与张量相同shape后再`vmul`
+   - AscendC: 使用`Muls`直接乘标量，避免了广播带来的额外内存和计算开销
+
+5. **精度提升方式**：
+   - TBE: `sqrt_compute`中对fp16输入，通过`cast_to`提升到fp32计算`vsqrt`，再cast回fp16
+   - AscendC: fp16/bf16路径统一通过Cast路径，在float32精度下执行全部计算
+   - 底层精度行为一致：都先提升到float32再计算
+
+6. **底层实现相同**：
+   - 两者最终都调用相同的CCE向量指令（vmul/vadd/vsqrt/vdiv/vsub）
+
+差异的原因，TBE实现分核逻辑是框架`auto_schedule`自动调优的，910B芯片上原有的算子即为TBE实现。AscendC实现参考的库上softsign算子，目的是在910B芯片上用AscendC替代TBE实现。
+
+##### 3.2.2.4 950芯片AscendC（DAG框架）与910B AscendC（原生API）实现差异补充
+
+950芯片上已有该算子的AscendC实现（基于atvoss DAG框架），910B芯片因不支持atvoss框架需使用原生AscendC API。两者的对比如下：
+
+| 对比维度 | 950 DAG实现 | 910B 原生AscendC实现 | 说明 |
+|---------|------------|---------------------|------|
+| **框架依赖** | atvoss DAG框架 | 无外部框架 | 910B不支持atvoss（`SqrtConfig`等类型不存在） |
+| **计算定义** | DAG模板类型别名 | Kernel类方法 | 原生C++更直观 |
+| **标量处理** | `Vec::Duplicate` 自动广播 | `Muls` 直接乘标量 | 原生API更高效 |
+| **广播处理** | `Vec::CopyInBrc` 自动广播 | `DataCopyPad` 手动拷贝 | input0-input3同shape场景无需广播 |
+| **类型转换** | DAG `Vec::Cast` 自动 | 手动 `Cast` + `PipeBarrier` | 需要显式同步 |
+| **标量读取** | DAG自动处理 | `DataCopyPad`→`Cast`→`GetValue` | bf16需通过硬件Cast到float |
+| **Tiling** | `BroadcastBaseTiling` 自动 | 手动计算 `blockFactor`/`ubFactor` | 更简单的分核策略 |
+| **双缓冲** | DAG框架管理 | 模板参数 `BUFFER_MODE` | 手动控制 |
 
 ### 3.3 支持硬件
 
@@ -353,11 +431,15 @@ DAG自动调度:                      手动调度:
 
 ### 5.1 精度标准/性能标准
 
-精度与950版本DAG实现保持完全一致。所有fp16/bf16路径均先Cast到float32进行计算，再Cast回原始类型。
+精度与910B芯片TBE实现保持完全一致。所有fp16/bf16路径均先Cast到float32进行计算，再Cast回原始类型，与TBE的`cast_to` + `vsqrt` + `cast_to`行为一致。
+
+性能参考AdamApplyOneWithDecay算子任务书，有如下要求：
+- 算子整体性能需与910B芯片原TBE实现持平
+- 暂仅要求所有核参与计算场景下，性能不低于原TBE算子的 95%
 
 ### 5.2 兼容性分析
 
-- 算子原型与950版本完全一致（11输入3输出，相同名称和数据类型）
-- InferShape逻辑与950版本一致（基于BroadcastShape推导）
-- 数学公式完全一致
-- 该910B版本位于experimental目录，不影响950版本的已有功能
+- 算子原型与910B芯片TBE版本完全一致（11输入3输出，相同名称和数据类型）
+- InferShape逻辑与TBE版本一致（基于BroadcastShape推导，对应TBE的`_check_broadcast_shape`）
+- 数学公式完全一致（TBE的`adam_apply_one_with_decay_compute`组合的算子序列与AscendC的Compute步骤一一对应）
+- 该910B AscendC版本位于experimental目录，不影响910B TBE版本和950 DAG版本的已有功能
