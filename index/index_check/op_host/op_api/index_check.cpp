@@ -14,11 +14,12 @@
  */
 
 #include "index_check.h"
+#include "opdev/op_log.h"
+#include "opdev/op_executor.h"
+#include "opdev/make_op_executor.h"
+#include "opdev/shape_utils.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
-#include "opdev/op_executor.h"
-#include "opdev/shape_utils.h"
-#include "opdev/op_log.h"
 
 using namespace op;
 
@@ -36,11 +37,9 @@ void IndexCheck(
         OP_INPUT(self, indices)
     );
     
-    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(
-        ret != ACLNN_SUCCESS, 
-        return,
-        "IndexCheck add to aicore launch list failed."
-    );
+    OP_CHECK(
+        ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexCheckAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+        return nullptr);
 }
 
 } // namespace l0op
