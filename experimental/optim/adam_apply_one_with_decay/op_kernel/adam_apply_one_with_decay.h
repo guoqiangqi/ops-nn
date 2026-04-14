@@ -300,9 +300,6 @@ private:
     TBuf<QuePosition::VECCALC> calcOut0Buf;
     TBuf<QuePosition::VECCALC> calcOut1Buf;
     TBuf<QuePosition::VECCALC> calcOut2Buf;
-    TBuf<QuePosition::VECCALC> scalarInBuf;
-    TBuf<QuePosition::VECCALC> scalarFloatBuf;
-
     GlobalTensor<TIn> input0GM, input1GM, input2GM, input3GM;
     GlobalTensor<TIn> input4GM, mul0XGM, mul1XGM, mul2XGM, mul3XGM, mul4XGM, add2YGM;
     GlobalTensor<TIn> output0GM, output1GM, output2GM;
@@ -349,48 +346,14 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::Init(
     mul4XGM.SetGlobalBuffer((__gm__ TIn*)mul4_x, 1);
     add2YGM.SetGlobalBuffer((__gm__ TIn*)add2_y, 1);
 
-    // Read scalar values using DataCopy + Cast to float
-    pipe.InitBuffer(scalarInBuf, sizeof(TIn));
-    pipe.InitBuffer(scalarFloatBuf, sizeof(float));
-
-    AscendC::DataCopyParams scalarCopyParams = {1, static_cast<uint16_t>(sizeof(TIn)), 0, 0};
-    LocalTensor<TIn> tinLocal = scalarInBuf.Get<TIn>();
-    LocalTensor<float> fLocal = scalarFloatBuf.Get<float>();
-
-    AscendC::DataCopyPad(tinLocal, input4GM, scalarCopyParams, {false, 0, 0, 0});
-    AscendC::Cast(fLocal, tinLocal, RoundMode::CAST_NONE, 1);
-    AscendC::PipeBarrier<PIPE_V>();
-    scalar_input4_ = fLocal.GetValue(0);
-
-    AscendC::DataCopyPad(tinLocal, mul0XGM, scalarCopyParams, {false, 0, 0, 0});
-    AscendC::Cast(fLocal, tinLocal, RoundMode::CAST_NONE, 1);
-    AscendC::PipeBarrier<PIPE_V>();
-    scalar_mul0_x_ = fLocal.GetValue(0);
-
-    AscendC::DataCopyPad(tinLocal, mul1XGM, scalarCopyParams, {false, 0, 0, 0});
-    AscendC::Cast(fLocal, tinLocal, RoundMode::CAST_NONE, 1);
-    AscendC::PipeBarrier<PIPE_V>();
-    scalar_mul1_x_ = fLocal.GetValue(0);
-
-    AscendC::DataCopyPad(tinLocal, mul2XGM, scalarCopyParams, {false, 0, 0, 0});
-    AscendC::Cast(fLocal, tinLocal, RoundMode::CAST_NONE, 1);
-    AscendC::PipeBarrier<PIPE_V>();
-    scalar_mul2_x_ = fLocal.GetValue(0);
-
-    AscendC::DataCopyPad(tinLocal, mul3XGM, scalarCopyParams, {false, 0, 0, 0});
-    AscendC::Cast(fLocal, tinLocal, RoundMode::CAST_NONE, 1);
-    AscendC::PipeBarrier<PIPE_V>();
-    scalar_mul3_x_ = fLocal.GetValue(0);
-
-    AscendC::DataCopyPad(tinLocal, mul4XGM, scalarCopyParams, {false, 0, 0, 0});
-    AscendC::Cast(fLocal, tinLocal, RoundMode::CAST_NONE, 1);
-    AscendC::PipeBarrier<PIPE_V>();
-    scalar_mul4_x_ = fLocal.GetValue(0);
-
-    AscendC::DataCopyPad(tinLocal, add2YGM, scalarCopyParams, {false, 0, 0, 0});
-    AscendC::Cast(fLocal, tinLocal, RoundMode::CAST_NONE, 1);
-    AscendC::PipeBarrier<PIPE_V>();
-    scalar_add2_y_ = fLocal.GetValue(0);
+    // Read scalar values directly via GetValue + ToFloat
+    scalar_input4_ = input4GM.GetValue(0).ToFloat();
+    scalar_mul0_x_ = mul0XGM.GetValue(0).ToFloat();
+    scalar_mul1_x_ = mul1XGM.GetValue(0).ToFloat();
+    scalar_mul2_x_ = mul2XGM.GetValue(0).ToFloat();
+    scalar_mul3_x_ = mul3XGM.GetValue(0).ToFloat();
+    scalar_mul4_x_ = mul4XGM.GetValue(0).ToFloat();
+    scalar_add2_y_ = add2YGM.GetValue(0).ToFloat();
 
     // TIn-sized queues
     pipe.InitBuffer(input0Queue, BUFFER_NUM, ubLength_ * sizeof(TIn));
