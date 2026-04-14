@@ -61,11 +61,11 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
     // CoutThreshold: 每个K段能容纳的Cout数量
     // 计算公式: CoutThreshold = 65536 / HkWkK0
     // 当HkWkK0 >= 65536时，CoutThreshold = dedy_cout（不分段，按照原始的策略）
-    uint32_t coutThreshold = (hkWkK0 >= MAX_K_VALUE_SPLIT_K) ? runInfo_.dedy_cout_g : Ops::Base::CeilDiv(MAX_K_VALUE_SPLIT_K, hkWkK0);
+    uint32_t coutThreshold = (hkWkK0 >= MAX_K_VALUE_SPLIT_K) ? runInfo_.dedy_cout_g : Ops::Base::FloorDiv(MAX_K_VALUE_SPLIT_K, hkWkK0);
 
     // CoutSegmentCount: Cout方向的分段数量
     // 计算公式: CoutSegmentCount = ceil(Cout / CoutThreshold)
-    uint32_t coutSegmentCount = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout_g), coutThreshold);
+    uint32_t coutSegmentCount = std::max(Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout_g), coutThreshold), ONE_U32);
 
     // kSegment: 每个段的 Cout 数量
     tilingRunInfo_.kSegment = static_cast<uint64_t>(coutThreshold);
