@@ -84,7 +84,7 @@ public:
         this->Attr("indices_dtype").AttrType(OPTIONAL).Int(DTYPE_INT32);
         aicore_config_950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
+            .DynamicShapeSupportFlag(true);
 
         this->AICore().AddConfig("ascend950", aicore_config_950);
     }
