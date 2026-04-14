@@ -176,21 +176,28 @@ public:
         for (uint32_t chunkId = 0; chunkId < chunkNum_; chunkId++) {
             uint32_t chunkStart, currentChunkLen;
             GetChunkRange(chunkId, chunkStart, currentChunkLen);
-            ProcessChunkPart1(chunkId, chunkStart, currentChunkLen, loopMainOuter, tailOuter);
-            SyncAll();
-            // For other architectures, all cores participate in parallel reduction
-            LocalTensor<float> buffer1_ = inQueX_.AllocTensor<float>();
-            LocalTensor<float> buffer2_ = inQueDY_.AllocTensor<float>();
-            deterministic_struct deterministicStruct = {buffer1_, buffer2_, workspaceGmOri_, dgammaGm_};
+            uint32_t loopMainColChunk = currentChunkLen / ubFactor_;
+            uint32_t tailColChunk = currentChunkLen % ubFactor_;
+            ProcessChunkPart1(chunkId, chunkStart, currentChunkLen, loopMainOuter, tailOuter, loopMainColChunk, tailColChunk);
             uint32_t currentChunkLenAlign_ = (currentChunkLen + alignLen_ - 1) / alignLen_ * alignLen_;
-            FinalProcessDeterministic(currentChunkLenAlign_, blockDim_, currentChunkLen, chunkStart, chunkSize_, deterministicStruct);
-            inQueX_.FreeTensor(buffer1_);
-            inQueDY_.FreeTensor(buffer2_);
+            doDeterminCompute(chunkStart, currentChunkLen, currentChunkLenAlign_, chunkSize_);
             SyncAll();
             InitOutput<float>(workspaceGm_, chunkSize_, 0);
             SyncAll();
         }
         ProcessChunkPart2(0, 0, colVal_, loopMainOuter, tailOuter);
+    }
+
+    // Get chunk range (start position and length)
+    __aicore__ inline void doDeterminCompute(uint32_t offset, uint32_t calcLen uint32_t calcLenAlign, uint32_t calcBlockSize)
+    {
+        SyncAll();
+        LocalTensor<float> buffer1_ = inQueX_.AllocTensor<float>();
+        LocalTensor<float> buffer2_ = inQueDY_.AllocTensor<float>();
+        deterministic_struct deterministicStruct = {buffer1_, buffer2_, workspaceGmOri_, dgammaGm_};
+        FinalProcessDeterministic(calcLenAlign, blockDim_, calcLen, offset, calcBlockSize, deterministicStruct);
+        inQueX_.FreeTensor(buffer1_);
+        inQueDY_.FreeTensor(buffer2_);
     }
     
     // Get chunk range (start position and length)
@@ -201,44 +208,63 @@ public:
     }
     
     // Process a single chunk
-    __aicore__ inline void ProcessChunkPart1(uint32_t chunkId, uint32_t chunkStart, uint32_t currentChunkLen, uint32_t loopMainOuter, uint32_t tailOuter)
+    __aicore__ inline void ProcessChunkPart1(uint32_t chunkId, uint32_t chunkStart, uint32_t currentChunkLen, 
+        uint32_t loopMainOuter, uint32_t tailOuter, uint32_t loopMainColChunk, uint32_t tailColChunk)
     {
         for (uint32_t iOuter = 0; iOuter < loopMainOuter; iOuter++) {
-            SubProcessChunkPart1(iOuter, rowFactor_, chunkStart, currentChunkLen);
+            SubProcessChunkPart1(iOuter, rowFactor_, chunkStart, loopMainColChunk, tailColChunk);
         }
         if (tailOuter > 0) {
-            SubProcessChunkPart1(loopMainOuter, tailOuter, chunkStart, currentChunkLen);
+            SubProcessChunkPart1(loopMainOuter, tailOuter, chunkStart, loopMainColChunk, tailColChunk);
         }
     }
 
-    __aicore__ inline void ProcessChunkPart2(uint32_t chunkId, uint32_t chunkStart, uint32_t currentChunkLen, uint32_t loopMainOuter, uint32_t tailOuter)
+    __aicore__ inline void ProcessChunkPart2(uint32_t chunkId, uint32_t chunkStart, uint32_t currentChunkLen, uint32_t loopMainOuter, uint32_t tailOuter, uint32_t loopMainColChunk, uint32_t tailColChunk)
     {
         for (uint32_t iOuter = 0; iOuter < loopMainOuter; iOuter++) {
-            SubProcessChunkPart2(iOuter, rowFactor_, chunkStart, currentChunkLen);
+            SubProcessChunkPart2(iOuter, rowFactor_, chunkStart, loopMainColChunk, tailColChunk);
         }
         if (tailOuter > 0) {
-            SubProcessChunkPart2(loopMainOuter, tailOuter, chunkStart, currentChunkLen);
+            SubProcessChunkPart2(loopMainOuter, tailOuter, chunkStart, loopMainColChunk, tailColChunk);
         }
     }
 
-    __aicore__ inline void SubProcessChunkPart1(uint32_t iOuter, uint32_t calcRow, uint32_t chunkStart, uint32_t currentChunkLen)
+    __aicore__ inline void calcBeforeLoop(uint32_t iOuter, uint32_t calcRow, uint32_t chunkStart, 
+        uint32_t loopMainColChunk, uint32_t tailColChunk, LocalTensor<float>& rstdLocal)
+    {
+        for (uint32_t j = 0; j < loopMainColChunk; j++) {
+            loopColProcessBeforeReduce(iOuter, j, calcRow, ubFactor_, rstdLocal, chunkStart);
+        }
+        if (tailColChunk > 0) {
+            loopColProcessBeforeReduce(iOuter, loopMainColChunk, calcRow, tailColChunk, rstdLocal, chunkStart);
+        }
+    }
+
+    __aicore__ inline void SubProcessChunkPart1(uint32_t iOuter, uint32_t calcRow, uint32_t chunkStart, uint32_t loopMainColChunk, uint32_t tailColChunk)
     {
         CopyRstdIn(iOuter, calcRow);
         LocalTensor<float> rstdLocal = inQueRstd_.DeQue<float>();
-        uint32_t loopMainColChunk = currentChunkLen / ubFactor_;
-        uint32_t tailColChunk = currentChunkLen % ubFactor_;
-        
+        calcBeforeLoop(iOuter, calcRow, chunkStart, loopMainColChunk, tailColChunk, rstdLocal);
+        inQueRstd_.FreeTensor(rstdLocal);
+    }
+
+    __aicore__ inline void calcAfterLoop(uint32_t iOuter, uint32_t calcRow, uint32_t chunkStart, 
+        uint32_t loopMainColChunk, uint32_t tailColChunk,
+        LocalTensor<float>& rstdLocal, LocalTensor<float>& meanLocal)
+    {
+        Muls(meanLocal, meanLocal, avgFactor_, calcRow);
+        PipeBarrier<PIPE_V>();
         for (uint32_t j = 0; j < loopMainColChunk; j++) {
-            loopColProcessBeforeReduceChunk(iOuter, j, calcRow, ubFactor_, rstdLocal, chunkStart);
+            loopColProcessAfterReduce(iOuter, j, calcRow, ubFactor_, rstdLocal, chunkStart);
         }
         if (tailColChunk > 0) {
-            loopColProcessBeforeReduceChunk(iOuter, loopMainColChunk, calcRow, tailColChunk, rstdLocal, chunkStart);
+            loopColProcessAfterReduce(iOuter, loopMainColChunk, calcRow, tailColChunk, rstdLocal, chunkStart);
         }
-        inQueRstd_.FreeTensor(rstdLocal);
     }
     
     // SubProcess for chunk processing
-    __aicore__ inline void SubProcessChunkPart2(uint32_t iOuter, uint32_t calcRow, uint32_t chunkStart, uint32_t currentChunkLen)
+    __aicore__ inline void SubProcessChunkPart2(uint32_t iOuter, uint32_t calcRow, uint32_t chunkStart, 
+        uint32_t loopMainColChunk, uint32_t tailColChunk)
     {
         CopyRstdIn(iOuter, calcRow);
         CopyMeanIn(iOuter, calcRow);
@@ -247,77 +273,10 @@ public:
         LocalTensor<float> rstdLocal = inQueRstd_.DeQue<float>();
         WaitFlag<HardEvent::MTE2_V>(eventMte2V1);
         LocalTensor<float> meanLocal = meanBuf_.Get<float>();
-
-        uint32_t loopMainColChunk = currentChunkLen / ubFactor_;
-        uint32_t tailColChunk = currentChunkLen % ubFactor_;
-        Muls(meanLocal, meanLocal, avgFactor_, calcRow);
-        PipeBarrier<PIPE_V>();
-        
-        for (uint32_t j = 0; j < loopMainColChunk; j++) {
-            loopColProcessAfterReduceChunk(iOuter, j, calcRow, ubFactor_, rstdLocal, chunkStart);
-        }
-        if (tailColChunk > 0) {
-            loopColProcessAfterReduceChunk(iOuter, loopMainColChunk, calcRow, tailColChunk, rstdLocal, chunkStart);
-        }
+        calcAfterLoop(iOuter, calcRow, chunkStart, loopMainColChunk, tailColChunk, rstdLocal, meanLocal);
         inQueRstd_.FreeTensor(rstdLocal);
     }
-    
-    // Column processing before reduce for chunk
-    __aicore__ inline void loopColProcessBeforeReduceChunk(
-        uint32_t iOuter, uint32_t j, uint32_t calcRow, uint32_t calcCol, 
-        LocalTensor<float>& rstdLocal, uint32_t chunkStart)
-    {
-        CopyGammaIn(j, calcCol, chunkStart);
-        LocalTensor<float> gammaLocal = inQueGamma_.DeQue<float>();
-        Cast2FloatIf<T_GAMMA>(gammaLocal, ubFactor_, calcCol);
-        LocalTensor<float> dgamma = outQueDgamma_.AllocTensor<float>();
-        Duplicate(dgamma, 0.0f, calcCol);
-        PipeBarrier<PIPE_V>();
-        
-        for (uint32_t iInner = 0; iInner < calcRow; iInner++) {
-            CopyIn(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
-            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventVS);
-            WaitFlag<HardEvent::V_S>(eventVS);
-            float rstdValue = rstdLocal.GetValue(iInner);
-            event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-            SetFlag<HardEvent::S_V>(eventSV);
-            WaitFlag<HardEvent::S_V>(eventSV);
-            ComputeFormer(iInner, rstdValue, calcCol, gammaLocal, dgamma);
-        }
-        
-        inQueGamma_.FreeTensor(gammaLocal);
-        outQueDgamma_.EnQue(dgamma);
-        CopyDgammaOut(j, calcCol, workspaceGm_);
-        CopyMeanOutChunk(iOuter, calcRow);
-    }
-    
-    // Column processing after reduce for chunk
-    __aicore__ inline void loopColProcessAfterReduceChunk(
-        uint32_t iOuter, uint32_t j, uint32_t calcRow, uint32_t calcCol, 
-        LocalTensor<float>& rstdLocal, uint32_t chunkStart)
-    {
-        CopyGammaIn(j, calcCol, chunkStart);
-        LocalTensor<float> gammaLocal = inQueGamma_.DeQue<float>();
-        Cast2FloatIf<T_GAMMA>(gammaLocal, ubFactor_, calcCol);
-        LocalTensor<float> meanLocal = meanBuf_.Get<float>();
-        
-        for (uint32_t iInner = 0; iInner < calcRow; iInner++) {
-            CopyIn(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
-            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventVS);
-            WaitFlag<HardEvent::V_S>(eventVS);
-            float rstdValue = rstdLocal.GetValue(iInner);
-            float meanValue = meanLocal.GetValue(iInner);
-            event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-            SetFlag<HardEvent::S_V>(eventSV);
-            WaitFlag<HardEvent::S_V>(eventSV);
-            ComputeLatter(rstdValue, meanValue, calcCol, gammaLocal);
-            CopyDxOut(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
-        }
-        
-        inQueGamma_.FreeTensor(gammaLocal);
-    }
+
     __aicore__ inline void CopyMeanOutChunk(uint32_t iOuter, uint32_t calcRow)
     {
         LocalTensor<float> meanTmpLocal = meanTmpBuf_.Get<float>();
@@ -355,13 +314,7 @@ public:
                 AddDgamma(loopMainCol_, tailCol_);
             }
 #else
-            SyncAll();
-            LocalTensor<float> buffer1_ = inQueX_.AllocTensor<float>();
-            LocalTensor<float> buffer2_ = inQueDY_.AllocTensor<float>();
-            deterministic_struct deterministicStruct = {buffer1_, buffer2_, workspaceGmOri_, dgammaGm_};
-            FinalProcessDeterministic(colValAlign_, blockDim_, colVal_, 0, colValAlign_, deterministicStruct);
-            inQueX_.FreeTensor(buffer1_);
-            inQueDY_.FreeTensor(buffer2_);
+            doDeterminCompute(0, colVal_, colValAlign_, colValAlign_);
 #endif
         }
     }
@@ -374,34 +327,23 @@ public:
         LocalTensor<float> meanLocal = meanBuf_.Get<float>();
         Duplicate(meanLocal, 0.0f, calcRow);
         PipeBarrier<PIPE_V>();
-        for (uint32_t j = 0; j < loopMainCol_; j++) {
-            loopColProcessBeforeReduce(iOuter, j, calcRow, ubFactor_, rstdLocal);
-        }
-        if (tailCol_ > 0) {
-            loopColProcessBeforeReduce(iOuter, loopMainCol_, calcRow, tailCol_, rstdLocal);
-        }
-        Muls(meanLocal, meanLocal, avgFactor_, calcRow);
-        PipeBarrier<PIPE_V>();
-        for (uint32_t j = 0; j < loopMainCol_; j++) {
-            loopColProcessAfterReduce(iOuter, j, calcRow, ubFactor_, rstdLocal);
-        }
-        if (tailCol_ > 0) {
-            loopColProcessAfterReduce(iOuter, loopMainCol_, calcRow, tailCol_, rstdLocal);
-        }
+        calcBeforeLoop(iOuter, calcRow, 0, loopMainCol_, tailCol_)
+        calcAfterLoop(iOuter, calcRow, 0, loopMainCol_, tailCol_, rstdLocal, meanLocal);
         inQueRstd_.FreeTensor(rstdLocal);
     }
 
     __aicore__ inline void loopColProcessBeforeReduce(
-        uint32_t iOuter, uint32_t j, uint32_t calcRow, uint32_t calcCol, LocalTensor<float>& rstdLocal)
+        uint32_t iOuter, uint32_t j, uint32_t calcRow, uint32_t calcCol, 
+        LocalTensor<float>& rstdLocal, uint32_t chunkStart)
     {
-        CopyGammaIn(j, calcCol, 0);
+        CopyGammaIn(j, calcCol, chunkStart);
         LocalTensor<float> gammaLocal = inQueGamma_.DeQue<float>();
         Cast2FloatIf<T_GAMMA>(gammaLocal, ubFactor_, calcCol);
         LocalTensor<float> dgamma = outQueDgamma_.AllocTensor<float>();
         Duplicate(dgamma, 0.0f, calcCol);
         PipeBarrier<PIPE_V>();
         for (uint32_t iInner = 0; iInner < calcRow; iInner++) {
-            CopyIn(iOuter * rowFactor_ + iInner, j, calcCol, 0);
+            CopyIn(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
             event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventVS);
             WaitFlag<HardEvent::V_S>(eventVS);
@@ -413,26 +355,32 @@ public:
         }
         inQueGamma_.FreeTensor(gammaLocal);
         outQueDgamma_.EnQue(dgamma);
-        if (isDeterministic_) {
+        if(needChunk_) {
             CopyDgammaOut(j, calcCol, workspaceGm_);
+            CopyMeanOutChunk(iOuter, calcRow);
         } else {
-            CopyDgammaOut(j, calcCol, dgammaGm_);
+            if (isDeterministic_) {
+                CopyDgammaOut(j, calcCol, workspaceGm_);
+            } else {
+                CopyDgammaOut(j, calcCol, dgammaGm_);
+            }
+            LocalTensor<float> meanTmpLocal = meanTmpBuf_.Get<float>();
+            LocalTensor<float> meanLocal = meanBuf_.Get<float>();
+            Add(meanLocal, meanLocal, meanTmpLocal, calcRow);
+            PipeBarrier<PIPE_V>();
         }
-        LocalTensor<float> meanTmpLocal = meanTmpBuf_.Get<float>();
-        LocalTensor<float> meanLocal = meanBuf_.Get<float>();
-        Add(meanLocal, meanLocal, meanTmpLocal, calcRow);
-        PipeBarrier<PIPE_V>();
     }
 
     __aicore__ inline void loopColProcessAfterReduce(
-        uint32_t iOuter, uint32_t j, uint32_t calcRow, uint32_t calcCol, LocalTensor<float>& rstdLocal)
+        uint32_t iOuter, uint32_t j, uint32_t calcRow, uint32_t calcCol, 
+        LocalTensor<float>& rstdLocal, uint32_t chunkStart)
     {
-        CopyGammaIn(j, calcCol, 0);
+        CopyGammaIn(j, calcCol, chunkStart);
         LocalTensor<float> gammaLocal = inQueGamma_.DeQue<float>();
         Cast2FloatIf<T_GAMMA>(gammaLocal, ubFactor_, calcCol);
         LocalTensor<float> meanLocal = meanBuf_.Get<float>();
         for (uint32_t iInner = 0; iInner < calcRow; iInner++) {
-            CopyIn(iOuter * rowFactor_ + iInner, j, calcCol, 0);
+            CopyIn(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
             event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventVS);
             WaitFlag<HardEvent::V_S>(eventVS);
@@ -442,7 +390,7 @@ public:
             SetFlag<HardEvent::S_V>(eventSV);
             WaitFlag<HardEvent::S_V>(eventSV);
             ComputeLatter(rstdValue, meanValue, calcCol, gammaLocal);
-            CopyDxOut(iOuter * rowFactor_ + iInner, j, calcCol, 0);
+            CopyDxOut(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
         }
         inQueGamma_.FreeTensor(gammaLocal);
     }
