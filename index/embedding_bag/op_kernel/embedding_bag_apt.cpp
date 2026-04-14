@@ -27,6 +27,15 @@ extern "C" __global__ __aicore__ void embedding_bag(
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
 
+    GM_ADDR gmTensor[8] = {weight, indices, offsets, per_sample_weights, y, offset2bag, bag_size, max_indices};
+    if (TILING_KEY_IS(1)) {
+        EmbeddingBag<float, int> op(gmTensor, tilingData, pipe);
+        op.Process();
+    }
+    if (TILING_KEY_IS(2)) {
+        EmbeddingBagFP16<half, int> op(gmTensor, tilingData, pipe);
+        op.Process();
+    }
     if (TILING_KEY_IS(3)) {
         EmbeddingBagFP16<bfloat16_t, int> op(gmTensor, tilingData, pipe);
         op.Process();
