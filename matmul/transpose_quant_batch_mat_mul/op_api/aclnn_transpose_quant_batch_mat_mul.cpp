@@ -104,7 +104,7 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
     auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
     if (isMxFp) {
         if (dimTensorScale != EXPECTED_MX_SCALE_DIM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x1ScaleDim != 4");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x1Scale must be 4, which is %d", dimTensorScale);
             return false;
         }
         if (x1Scale->GetViewShape().GetDim(0) != m || x1Scale->GetViewShape().GetDim(1) != batch ||
@@ -122,6 +122,7 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
             return false;
         }
     }
+    return true;
 }
 
 inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, int64_t n, int64_t numGroup,
@@ -133,7 +134,7 @@ inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, in
         int64_t scaleN = x2Scale->GetViewShape().GetDim((*permX2)[NUM_TWO]);
         int64_t scaleGroupNum = x2Scale->GetViewShape().GetDim((*permX2)[1]);
         if (dimTensorScale != EXPECTED_MX_SCALE_DIM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x2ScaleDim != 4");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x2Scale must be 4, which is %d", dimTensorScale);
             return false;
         }
         std::vector<int64_t> dims = {batch, numGroup, n, NUM_TWO};
@@ -153,6 +154,7 @@ inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, in
             return false;
         }
     }
+    return true;
 }
 
 inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t m,
@@ -160,12 +162,12 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
 {
     int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
     // 对x1Scale的维度和shape信息进行校验
-    if (x1Scale != nullptr && CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp)) {
+    if (x1Scale != nullptr && !CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1Scale is invalid");
         return false;
     }
     // 对x2Scale的维度和shape信息进行校验
-    if (x2Scale != nullptr && CheckScalex2Valid(x2Scale, batch, n, numGroup, permX2, isMxFp)) {
+    if (x2Scale != nullptr && !CheckScalex2Valid(x2Scale, batch, n, numGroup, permX2, isMxFp)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2Scale is invalid");
         return false;
     }
