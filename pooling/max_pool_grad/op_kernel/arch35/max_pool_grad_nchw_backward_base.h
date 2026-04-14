@@ -160,6 +160,39 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     hProBatchSize_ = tilingData.hProBatchSize;
     wProBatchSize_ = tilingData.wProBatchSize;
     argmaxPlaneSize_ = hArgmax_ * wArgmax_;
+
+    uint32_t dbgBlockIdx = GetBlockIdx();
+    if (dbgBlockIdx < 2) {
+        AscendC::printf(
+            "[BK_PARSE] block=%u hArgmax=%lld wArgmax=%lld hOutput=%lld wOutput=%lld "
+            "kernelH=%lld kernelW=%lld strideH=%lld strideW=%lld padH=%lld padW=%lld "
+            "dilationH=%lld dilationW=%lld\n",
+            dbgBlockIdx,
+            (long long)hArgmax_, (long long)wArgmax_,
+            (long long)hOutput_, (long long)wOutput_,
+            (long long)kernelH_, (long long)kernelW_,
+            (long long)strideH_, (long long)strideW_,
+            (long long)padH_, (long long)padW_,
+            (long long)dilationH_, (long long)dilationW_);
+
+        AscendC::printf(
+            "[BK_PARSE] block=%u highAxisInner=%lld highAxisTail=%lld highAxisOuter=%lld "
+            "hOutputInner=%lld hOutputTail=%lld hOutputOuter=%lld "
+            "wOutputInner=%lld wOutputTail=%lld wOutputOuter=%lld\n",
+            dbgBlockIdx,
+            (long long)highAxisInner_, (long long)highAxisTail_, (long long)highAxisOuter_,
+            (long long)hOutputInner_, (long long)hOutputTail_, (long long)hOutputOuter_,
+            (long long)wOutputInner_, (long long)wOutputTail_, (long long)wOutputOuter_);
+
+        AscendC::printf(
+            "[BK_PARSE] block=%u normalCoreProcessNum=%lld tailCoreProcessNum=%lld usedCoreNum=%lld "
+            "outputBufferSize=%lld gradBufferSize=%lld argmaxBufferSize=%lld "
+            "hProBatchSize=%lld wProBatchSize=%lld argmaxPlaneSize=%lld\n",
+            dbgBlockIdx,
+            (long long)normalCoreProcessNum_, (long long)tailCoreProcessNum_, (long long)usedCoreNum_,
+            (long long)outputBufferSize_, (long long)gradBufferSize_, (long long)argmaxBufferSize_,
+            (long long)hProBatchSize_, (long long)wProBatchSize_, (long long)argmaxPlaneSize_);
+    }
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -191,6 +224,35 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     highAxisArgmaxOffset_ = highAxisIndex_ * highAxisInner_ * argmaxPlaneSize_;
     hAxisArgmaxOffset_ = hArgmaxActualStart * wArgmax_;
     wAxisArgmaxOffset_ = wArgmaxActualStart;
+
+    if (blockIdx_ < 2 && loopNum < 4) {
+        AscendC::printf(
+            "[BK_LOOP] block=%u loop=%lld baseBlockIdx=%lld "
+            "highAxisIndex=%lld highAxisActual=%lld hAxisIndex=%lld hOutputActual=%lld "
+            "wAxisIndex=%lld wOutputActual=%lld wOutputAligned=%lld\n",
+            blockIdx_, (long long)loopNum, (long long)baseBlockIdx,
+            (long long)highAxisIndex_, (long long)highAxisActual_,
+            (long long)hAxisIndex_, (long long)hOutputActual_,
+            (long long)wAxisIndex_, (long long)wOutputActual_,
+            (long long)wOutputAligned_);
+
+        AscendC::printf(
+            "[BK_LOOP] block=%u loop=%lld hArgmaxActualStart=%lld wArgmaxActualStart=%lld "
+            "hArgmaxActual=%lld wArgmaxActual=%lld wArgmaxAligned=%lld "
+            "curHProBatchSize=%lld curWProBatchSize=%lld\n",
+            blockIdx_, (long long)loopNum,
+            (long long)hArgmaxActualStart_, (long long)wArgmaxActualStart_,
+            (long long)hArgmaxActual_, (long long)wArgmaxActual_,
+            (long long)wArgmaxAligned_,
+            (long long)curHProBatchSize_, (long long)curWProBatchSize_);
+
+        AscendC::printf(
+            "[BK_LOOP] block=%u loop=%lld highAxisArgmaxOffset=%lld hAxisArgmaxOffset=%lld "
+            "wAxisArgmaxOffset=%lld\n",
+            blockIdx_, (long long)loopNum,
+            (long long)highAxisArgmaxOffset_, (long long)hAxisArgmaxOffset_,
+            (long long)wAxisArgmaxOffset_);
+    }
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -207,6 +269,21 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     DataCopyExtParams copyOutParamT1 = {
         static_cast<uint16_t>(hArgmaxActual_), static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
         static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)), 0, 0};
+
+    if (blockIdx_ < 2) {
+        AscendC::printf(
+            "[BK_COPYIN_GRAD] block=%u argmaxGmOffset=%lld loop1Size=%lld "
+            "loop1SrcStride=%lld loop1DstStride=%lld hArgmaxActual=%lld wArgmaxActual=%lld "
+            "wArgmax=%lld wArgmaxAligned=%lld\n",
+            blockIdx_,
+            (long long)argmaxGmOffset,
+            (long long)loopModeParamsT1.loop1Size,
+            (long long)loopModeParamsT1.loop1SrcStride,
+            (long long)loopModeParamsT1.loop1DstStride,
+            (long long)hArgmaxActual_, (long long)wArgmaxActual_,
+            (long long)wArgmax_, (long long)wArgmaxAligned_);
+    }
+
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     gradQue_.EnQue(gradLocal);
@@ -230,6 +307,21 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     DataCopyExtParams copyOutParamT1 = {
         static_cast<uint16_t>(hOutputActual_), static_cast<uint32_t>(wOutputActual_ * sizeof(T1)), 0,
         static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)), 0};
+
+    if (blockIdx_ < 2) {
+        AscendC::printf(
+            "[BK_COPYOUT] block=%u outputGmOffset=%lld outputPlaneSize=%lld "
+            "highOutputAxisOffset=%lld hOutputAxisOffset=%lld wOutputAxisOffset=%lld "
+            "loop1Size=%lld loop1SrcStride=%lld loop1DstStride=%lld\n",
+            blockIdx_,
+            (long long)outputGmOffset, (long long)outputPlaneSize,
+            (long long)highOutputAxisOffset, (long long)hOutputAxisOffset,
+            (long long)wOutputAxisOffset,
+            (long long)loopModeParamsT1.loop1Size,
+            (long long)loopModeParamsT1.loop1SrcStride,
+            (long long)loopModeParamsT1.loop1DstStride);
+    }
+
     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
@@ -239,6 +331,15 @@ template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
 {
     uint32_t calcCount = static_cast<uint32_t>(outputBufferSize_) / sizeof(T1);
+
+    if (blockIdx_ < 2) {
+        AscendC::printf(
+            "[BK_NO_ARGMAX] block=%u calcCount=%u outputBufferSize=%lld "
+            "highAxisIndex=%lld hAxisIndex=%lld wAxisIndex=%lld\n",
+            blockIdx_, calcCount, (long long)outputBufferSize_,
+            (long long)highAxisIndex_, (long long)hAxisIndex_, (long long)wAxisIndex_);
+    }
+
     LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
     Duplicate(yLocal, T1(0), calcCount);
     outputQue_.EnQue(yLocal);
