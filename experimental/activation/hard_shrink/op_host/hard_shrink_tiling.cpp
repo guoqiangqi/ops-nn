@@ -62,6 +62,11 @@ static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
+    if (dataType != ge::DT_FLOAT16 && dataType != ge::DT_FLOAT && dataType != ge::DT_BF16) {
+        OP_LOGE(context, "HardShrink: unsupported dtype=%d, expected FLOAT16/FLOAT/BF16",
+                static_cast<int>(dataType));
+        return ge::GRAPH_FAILED;
+    }
 
     // 3. 获取 lambd 标量值（通过 Attr 机制，index=0 对应 def 中第一个 Attr("lambd")）
     float lambd = 0.5f;  // 默认值
