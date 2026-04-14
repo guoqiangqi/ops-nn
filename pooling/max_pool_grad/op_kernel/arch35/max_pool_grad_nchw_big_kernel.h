@@ -22,34 +22,6 @@ using PoolBigKernelUtils::LoadOneTensor;
 using PoolBigKernelUtils::ReduceMaxWithIndex;
 using PoolBigKernelUtils::StoreOneElement;
 
-static constexpr uint64_t BIG_TILING_KEY_NCHW_INT32_NO_CHECK =
-    GET_TPL_TILING_KEY(TPL_INT32, 0, 0, 0, 0, 1);
-static constexpr uint64_t BIG_TILING_KEY_NCHW_INT32_CHECK =
-    GET_TPL_TILING_KEY(TPL_INT32, 0, 0, 1, 0, 1);
-
-static constexpr uint64_t BIG_TILING_KEY_NCHW_INT32_NO_CHECK_OUT_GT_INT32 =
-    GET_TPL_TILING_KEY(TPL_INT32, 0, 0, 0, 1, 1);
-static constexpr uint64_t BIG_TILING_KEY_NCHW_INT32_CHECK_OUT_GT_INT32 =
-    GET_TPL_TILING_KEY(TPL_INT32, 0, 0, 1, 1, 1);
-
-static constexpr uint64_t BIG_TILING_KEY_NCHW_INT64_NO_CHECK =
-    GET_TPL_TILING_KEY(TPL_INT64, 0, 0, 0, 0, 1);
-static constexpr uint64_t BIG_TILING_KEY_NCHW_INT64_CHECK =
-    GET_TPL_TILING_KEY(TPL_INT64, 0, 0, 1, 0, 1);
-
-static constexpr uint64_t BIG_TILING_KEY_NCHW_INT64_NO_CHECK_OUT_GT_INT32 =
-    GET_TPL_TILING_KEY(TPL_INT64, 0, 0, 0, 1, 1);
-static constexpr uint64_t BIG_TILING_KEY_NCHW_INT64_CHECK_OUT_GT_INT32 =
-    GET_TPL_TILING_KEY(TPL_INT64, 0, 0, 1, 1, 1);
-
-__aicore__ inline bool IsBigKernelCheckTilingKey(uint64_t tilingKey)
-{
-    return tilingKey == BIG_TILING_KEY_NCHW_INT32_CHECK ||
-           tilingKey == BIG_TILING_KEY_NCHW_INT32_CHECK_OUT_GT_INT32 ||
-           tilingKey == BIG_TILING_KEY_NCHW_INT64_CHECK ||
-           tilingKey == BIG_TILING_KEY_NCHW_INT64_CHECK_OUT_GT_INT32;
-}
-
 constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int32_t MAX_KERNEL_COUNT = 512;
@@ -384,21 +356,6 @@ private:
         inputQue_.FreeTensor(xLocal);
     }
 };
-
-template <typename T1, typename T2, typename T3>
-__aicore__ inline void RunMaxPoolGradNCHWBigKernel(
-    GM_ADDR x, GM_ADDR grad, GM_ADDR y, TPipe& pipe, const MaxPoolGradNCHWTilingCommonData& tilingData)
-{
-    if (IsBigKernelCheckTilingKey(tilingData.tilingKey)) {
-        MaxPoolGradNCHWBigKernel<T1, T2, T3, 1> kernel;
-        kernel.Init(x, grad, y, pipe, tilingData);
-        kernel.Process();
-    } else {
-        MaxPoolGradNCHWBigKernel<T1, T2, T3, 0> kernel;
-        kernel.Init(x, grad, y, pipe, tilingData);
-        kernel.Process();
-    }
-}
 
 } // namespace MaxPoolGradNCHWBigKernelNameSpace
 #endif // MAX_POOL_GRAD_BIG_KERNEL_H_
