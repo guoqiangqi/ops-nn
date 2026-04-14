@@ -12,8 +12,7 @@
  * \file adaptive_sliding_window_cube_tiling.h
  * \brief
  */
-#ifndef ADAPTIVE_SLIDING_WINDOW_CUBE_TILING_H
-#define ADAPTIVE_SLIDING_WINDOW_CUBE_TILING_H
+#pragma once
 
 #include "adaptive_sliding_window_tiling.h"
 
@@ -21,9 +20,8 @@ namespace optiling {
 
 class AdaptiveSlidingWindowCubeTiling : public AdaptiveSlidingWindowTiling {
 public:
-    explicit AdaptiveSlidingWindowCubeTiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowCubeTiling(gert::TilingContext *context,
-                                    DequantBmm::QuantBatchMatmulV3TilingDataParams *out);
+    explicit AdaptiveSlidingWindowCubeTiling(gert::TilingContext* context);
+    AdaptiveSlidingWindowCubeTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
     ~AdaptiveSlidingWindowCubeTiling() override = default;
     ge::graphStatus DoOpTiling() override;
 
@@ -32,15 +30,20 @@ protected:
     bool AnalyseSlidingWinInfo() override;
     bool CalcBasicBlock() override;
     void CalL1Tiling() override;
-    void IsAFullLoad() override;
-    void IsBFullLoad() override;
-    void IsABFullLoad() override;
-    void CalL1TilingDepthAfullload(uint64_t leftL1Size);
-    void CalL1TilingDepthNotfullload(uint64_t leftL1Size);
-    void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size) override;
-    void CalStepKs();
-    uint64_t GetDepthB1AfullLoad(uint64_t leftSize);
+    virtual void IsBFullLoad();
+    virtual void IsABFullLoad();
+    void CalcTailBasicBlockBfullLoad();
+    void CalcTailBasicBlock4MmadS8S4();
+    virtual void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size);
+
+    bool CheckL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb) const;
+    void AdjustStepK(uint64_t leftL1Size, uint64_t& tempStepKa, uint64_t& tempStepKb, bool isStepKa) const;
+    void CarryDataSizePass(uint64_t leftL1Size, uint64_t maxStepK);
+    void BalanceStepKPass(uint64_t leftL1Size);
+    void PostCacheLinePass(uint64_t leftL1Size, uint64_t maxStepK);
+    void L1FullLoadCacheLinePass(uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine);
+    void NONL1FullLoadCacheLinePass(
+        uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine);
 };
 
 } // namespace optiling
-#endif // ADAPTIVE_SLIDING_WINDOW_CUBE_TILING_H
