@@ -62,21 +62,176 @@ bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
 {
     InitializationVars();
 
+    {
+        std::ostringstream info;
+        info << "[MaxPoolGradNCHWBigKernel][IsCapable] begin"
+             << ", format=" << static_cast<int64_t>(inputData.inputFormat)
+             << ", hX=" << inputData.hX
+             << ", wX=" << inputData.wX
+             << ", hGrad=" << inputData.hGrad
+             << ", wGrad=" << inputData.wGrad
+             << ", hKernel=" << inputData.hKernel
+             << ", wKernel=" << inputData.wKernel
+             << ", hStride=" << inputData.hStride
+             << ", wStride=" << inputData.wStride
+             << ", inputBytes=" << baseData.inputBytes
+             << ", indexBytes=" << baseData.indexBytes
+             << ", availableUb=" << baseData.availableUb
+             << ", maxDataNumInOneBlock=" << baseData.maxDataNumInOneBlock
+             << ", proDataNumInOneBeatT2=" << baseData.proDataNumInOneBeatT2
+             << ", hProBatchSize=" << baseData.hProBatchSize
+             << ", wProBatchSize=" << baseData.wProBatchSize
+             << ", isOverlap=" << baseData.isOverlap;
+        OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+    }
+
     if (inputData.inputFormat != ge::Format::FORMAT_NCHW) {
+        std::ostringstream info;
+        info << "[MaxPoolGradNCHWBigKernel][IsCapable] return false: format is not NCHW"
+             << ", inputFormat=" << static_cast<int64_t>(inputData.inputFormat);
+        OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
         return false;
     }
 
     const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
     if (fullKernelCount <= BIG_KERNEL_THRESHOLD) {
+        std::ostringstream info;
+        info << "[MaxPoolGradNCHWBigKernel][IsCapable] return false: kernel too small"
+             << ", fullKernelCount=" << fullKernelCount
+             << ", BIG_KERNEL_THRESHOLD=" << BIG_KERNEL_THRESHOLD;
+        OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
         return false;
     }
-    std::cout<<"进入big kernel模板--修正后"<<std::endl;
-    splitData.highAxisInner = 1;
-    splitData.hOutputInner = 1;
 
-    splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
+    const bool checkRet = CheckUBSize();
+    {
+        std::ostringstream info;
+        info << "[MaxPoolGradNCHWBigKernel][IsCapable] CheckUBSize result=" << checkRet
+             << ", highAxisInner=" << splitData.highAxisInner
+             << ", hOutputInner=" << splitData.hOutputInner
+             << ", wOutputInner=" << splitData.wOutputInner
+             << ", inputBufferSize=" << splitData.inputBufferSize
+             << ", gradBufferSize=" << splitData.gradBufferSize
+             << ", argmaxBufferSize=" << splitData.argmaxBufferSize
+             << ", outputBufferSize=" << splitData.outputBufferSize
+             << ", totalBufferSize=" << splitData.totalBufferSize
+             << ", availableUb=" << baseData.availableUb;
+        OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+    }
+    return checkRet;
+}
+
+bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
+{
+    splitData.highAxisInner = 1;
+
+    {
+        std::ostringstream info;
+        info << "[MaxPoolGradNCHWBigKernel][CheckUBSize] begin"
+             << ", isOverlap=" << baseData.isOverlap
+             << ", hX=" << inputData.hX
+             << ", wX=" << inputData.wX
+             << ", hGrad=" << inputData.hGrad
+             << ", wGrad=" << inputData.wGrad
+             << ", hKernel=" << inputData.hKernel
+             << ", wKernel=" << inputData.wKernel
+             << ", hStride=" << inputData.hStride
+             << ", wStride=" << inputData.wStride
+             << ", availableUb=" << baseData.availableUb
+             << ", inputBytes=" << baseData.inputBytes
+             << ", indexBytes=" << baseData.indexBytes
+             << ", maxDataNumInOneBlock=" << baseData.maxDataNumInOneBlock
+             << ", proDataNumInOneBeatT2=" << baseData.proDataNumInOneBeatT2;
+        OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+    }
+
+    if (baseData.isOverlap != 0) {
+        const int64_t wGradAligned =
+            Ops::Base::CeilAlign(inputData.wGrad, baseData.maxDataNumInOneBlock);
+        const int64_t gradIndexPlaneBytes =
+            inputData.hGrad * wGradAligned * (baseData.inputBytes + baseData.indexBytes);
+
+        {
+            std::ostringstream info;
+            info << "[MaxPoolGradNCHWBigKernel][CheckUBSize] overlap precheck"
+                 << ", wGradAligned=" << wGradAligned
+                 << ", gradIndexPlaneBytes=" << gradIndexPlaneBytes
+                 << ", availableUbHalf=" << (baseData.availableUb / 2);
+            OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+        }
+
+        if (gradIndexPlaneBytes > (baseData.availableUb / 2)) {
+            std::ostringstream info;
+            info << "[MaxPoolGradNCHWBigKernel][CheckUBSize] return false: overlap grad+index plane too large"
+                 << ", hGrad=" << inputData.hGrad
+                 << ", wGrad=" << inputData.wGrad
+                 << ", wGradAligned=" << wGradAligned
+                 << ", inputBytes=" << baseData.inputBytes
+                 << ", indexBytes=" << baseData.indexBytes
+                 << ", gradIndexPlaneBytes=" << gradIndexPlaneBytes
+                 << ", availableUbHalf=" << (baseData.availableUb / 2);
+            OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+            return false;
+        }
+
+        splitData.hOutputInner = inputData.hX;
+        splitData.wOutputInner = inputData.wX;
+        DoBufferCalculate();
+
+        {
+            std::ostringstream info;
+            info << "[MaxPoolGradNCHWBigKernel][CheckUBSize] overlap full-HW check"
+                 << ", highAxisInner=" << splitData.highAxisInner
+                 << ", hOutputInner=" << splitData.hOutputInner
+                 << ", wOutputInner=" << splitData.wOutputInner
+                 << ", inputBufferSize=" << splitData.inputBufferSize
+                 << ", gradBufferSize=" << splitData.gradBufferSize
+                 << ", argmaxBufferSize=" << splitData.argmaxBufferSize
+                 << ", outputBufferSize=" << splitData.outputBufferSize
+                 << ", totalBufferSize=" << splitData.totalBufferSize
+                 << ", availableUb=" << baseData.availableUb;
+            OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+        }
+
+        const bool ret = splitData.totalBufferSize <= baseData.availableUb;
+        if (!ret) {
+            std::ostringstream info;
+            info << "[MaxPoolGradNCHWBigKernel][CheckUBSize] return false: overlap totalBufferSize > availableUb"
+                 << ", totalBufferSize=" << splitData.totalBufferSize
+                 << ", availableUb=" << baseData.availableUb;
+            OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+        }
+        return ret;
+    }
+
+    splitData.hOutputInner = 1;
+    splitData.wOutputInner = std::min<int64_t>(inputData.wX, baseData.proDataNumInOneBeatT2);
     DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
+
+    {
+        std::ostringstream info;
+        info << "[MaxPoolGradNCHWBigKernel][CheckUBSize] non-overlap precheck"
+             << ", highAxisInner=" << splitData.highAxisInner
+             << ", hOutputInner=" << splitData.hOutputInner
+             << ", wOutputInner=" << splitData.wOutputInner
+             << ", inputBufferSize=" << splitData.inputBufferSize
+             << ", gradBufferSize=" << splitData.gradBufferSize
+             << ", argmaxBufferSize=" << splitData.argmaxBufferSize
+             << ", outputBufferSize=" << splitData.outputBufferSize
+             << ", totalBufferSize=" << splitData.totalBufferSize
+             << ", availableUb=" << baseData.availableUb;
+        OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+    }
+
+    const bool ret = splitData.totalBufferSize <= baseData.availableUb;
+    if (!ret) {
+        std::ostringstream info;
+        info << "[MaxPoolGradNCHWBigKernel][CheckUBSize] return false: non-overlap totalBufferSize > availableUb"
+             << ", totalBufferSize=" << splitData.totalBufferSize
+             << ", availableUb=" << baseData.availableUb;
+        OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+    }
+    return ret;
 }
 
 ge::graphStatus MaxPoolGradNCHWBigTilingCommon::DoOpTiling()
