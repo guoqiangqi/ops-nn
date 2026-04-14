@@ -98,7 +98,7 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     }
     Conv3DDXV2InnerProductTiling::SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
-    PrintTilingData();
+    Conv3DDXV2InnerProductTiling::PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
