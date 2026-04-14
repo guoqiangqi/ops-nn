@@ -2754,6 +2754,7 @@ uint64_t MatmulV3BaseTiling::GetDeterministicSplitKWorkspaceSize(uint64_t aligne
                                static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM)) :
                               (alignedM * alignedN);
 
+    OP_LOGI(args_.opName, "singleSize is %lu (in GetDeterministicSplitKWorkspaceSize)", singleSize);
     return static_cast<uint64_t>(tilingData_.matmulTiling.usedCoreNum) * singleSize * DB_SIZE * DATA_SIZE_FP32 +
            RPC_WORKSIZE * MB_SIZE;
 }
@@ -2764,33 +2765,49 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
     uint64_t alignedM = ops::CeilAlign(tilingData_.matmulTiling.M, 16);
     uint64_t alignedN = ops::CeilAlign(tilingData_.matmulTiling.N, 16);
 
+    OP_LOGI(args_.opName, "aDtypeSize_ is %lu", aDtypeSize_);
+    OP_LOGI(args_.opName, "bDtypeSize_ is %lu", bDtypeSize_);
+    OP_LOGI(args_.opName, "cDtypeSize_ is %lu", cDtypeSize_);
+
+    OP_LOGI(args_.opName, "alignedM is %lu", alignedM);
+    OP_LOGI(args_.opName, "alignedN is %lu", alignedN);
     alignedM = std::max(alignedM, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM));
     alignedN = std::max(alignedN, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN));
+    OP_LOGI(args_.opName, "alignedM is %lu, after std::max", alignedM);
+    OP_LOGI(args_.opName, "alignedN is %lu, after std::max", alignedN);
 
     workspaceSize_ = RPC_WORKSIZE * MB_SIZE; // 20MB reserve > 16MB for rpc
+    OP_LOGI(args_.opName, "workspaceSize_ is %lu (RPC_WORKSIZE * MB_SIZE)", workspaceSize_);
     if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K || tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K ||
         tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K_GM_TO_L1) {
         workspaceSize_ = args_.mValue * ops::CeilAlign(args_.nValue, align256Byte) * DATA_SIZE_FP32 +
             RPC_WORKSIZE * MB_SIZE; // 20 means 20MB
+        OP_LOGI(args_.opName, "workspaceSize_ is %lu (single_core condition)", workspaceSize_);
     }
      OP_LOGI(args_.opName, "if tiling enable is deterministic splitk, workspace size is %lu", workspaceSize_);
     if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::DETERMINISTIC_SPLIT_K) {
         workspaceSize_ = GetDeterministicSplitKWorkspaceSize(alignedM, alignedN);
+        OP_LOGI(args_.opName, "workspaceSize_ is %lu (DETERMINISTIC_SPLIT_K condition)", workspaceSize_);
     }
     if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE_ENABLE_ALIGNOUT) {
         workspaceSize_ += ops::CeilAlign(args_.nValue, CACHELINE / cDtypeSize_) * tilingData_.matmulTiling.baseM *
            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+        OP_LOGI(args_.opName, "workspaceSize_ is %lu (BASE_ENABLE_ALIGNOUT condition)", workspaceSize_);
     }
     if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT) {
         workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * tilingData_.matmulTiling.baseM *
            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+        OP_LOGI(args_.opName, "workspaceSize_ is %lu (VEC_NZ2ND_UNALIGNOUT condition)", workspaceSize_);
     }
     if (!compileInfo_.supportL0c2out) {
         return ge::GRAPH_SUCCESS;
     }
     uint64_t c0Size = BLOCK_BYTE_SIZE / aDtypeSize_;
+    OP_LOGI(args_.opName, "c0Size is %lu", c0Size);
     uint64_t kALignForC0 = ops::CeilAlign(args_.kValue, c0Size);
+    OP_LOGI(args_.opName, "kALignForC0 is %lu", kALignForC0);
     uint64_t kALignForN = ops::CeilAlign(args_.kValue, N_ALIGNED);
+    OP_LOGI(args_.opName, "kALignForN is %lu", kALignForN);
     // 非对齐场景需要预留一些workspace
     if (args_.nd2nzA) {
         if (args_.isATrans) {
@@ -2798,13 +2815,17 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
         } else {
             workspaceSize_ += ops::CeilAlign(args_.mValue, N_ALIGNED) * kALignForC0 * aDtypeSize_;
         }
+        OP_LOGI(args_.opName, "workspaceSize_ is %lu (if nd2nzA)", workspaceSize_);
     }
     if (args_.nd2nzB) {
         if (args_.isBTrans) {
+            OP_LOGI(args_.opName, "isBTrans True.\n");
             workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * kALignForC0 * bDtypeSize_;
         } else {
+            OP_LOGI(args_.opName, "isBTrans False.\n");
             workspaceSize_ += ops::CeilAlign(args_.nValue, c0Size) * kALignForN * bDtypeSize_;
         }
+        OP_LOGI(args_.opName, "workspaceSize_ is %lu (if nd2nzB)", workspaceSize_);
     }
     OP_LOGI(args_.opName, "final workspace size is %lu", workspaceSize_);
     return ge::GRAPH_SUCCESS;
