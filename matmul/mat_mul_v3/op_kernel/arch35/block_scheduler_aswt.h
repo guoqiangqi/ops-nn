@@ -141,8 +141,8 @@ public:
         srcNdStride_ = params.tilingData->srcNdStride;
         isSlice_ = srcNdStride_ != 1 && sliceM_ != 0;
         blkK_ = k_;
-        // 连续且非全载场景切K
-        if (!isSlice_ && isFp32_ && !isHf32_ && isNdFormat_ && k_ > FP32_SPLIT_K_THRESHOLD && FullLoadMode_ == 0) {
+        // 连续且非全载场景才支持切K
+        if (!isSlice_ && params.tilingData->isSplitK) {
             isSplitSingleK_ = true;
             splitSingleK_ = FP32_SPLIT_K_THRESHOLD;
             if (k_ % FP32_SPLIT_K_THRESHOLD == 0) {

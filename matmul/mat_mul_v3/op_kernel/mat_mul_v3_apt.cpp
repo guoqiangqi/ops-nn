@@ -23,13 +23,12 @@
 #include "arch35/mat_mul_stream_k_kernel.h"
 #include "arch35/mat_mul_fixpipe_opti.h"
 #include "arch35/mat_mul_input_k_eq_zero_clear_output.h"
-//#include "arch35/mat_mul_pingpong_basic_cmct.h"
+#include "arch35/mat_mul_pingpong_basic_cmct.h"
 #include "arch35/mat_mul_pingpong_basic_demo.h"
 #include "arch35/mat_mul_streamk_basic_cmct.h"
 #include "arch35/mat_mul_fixpipe_opti_basic_cmct.h"
 #endif
 
-#include "arch35/mat_mul_pingpong_basic_cmct.h"
 #include "arch35/mat_mul_mn_equal_one_cmct.h"
 
 using namespace Cmct;
@@ -99,32 +98,39 @@ __global__ __aicore__ void mat_mul_v3(
     if constexpr (
         API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
+        MMV3_IMPL_CLASS_TRANS( // 非全载高阶API
             tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernel,
             MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
     } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // 非全载
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // 非全载基础API
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
     } else if constexpr (
+        API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // 非全载TensorAPI
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatmulV3Advanced::MatMulTensorApiActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
+            aGM, bGM, biasGM, cGM, nullptr, tilingData);
+    } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // B全载
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // B全载基础API
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulActKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
     } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // A全载模板切换基础API kernel实现
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // A全载基础API
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulActKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, A_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
     } else if constexpr (
         API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_AB_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // AB全载高阶API
         MMV3_IMPL_CLASS_TRANS(
             tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
             MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
