@@ -256,7 +256,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
         ubSize = ptrCompileInfo->totalUbSize;
         curSocVersion = ptrCompileInfo->curSocVersion;
     }
-    bool isSoc910B = (curSocVersion == platform_ascendc::SocVersion::ASCEND910B);
+    bool isSoc910B = (curSocVersion == platform_ascendc::SocVersion::ASCEND910B || curSocVersion == platform_ascendc::SocVersion::ASCEND950);
     const gert::Shape x_shape = context->GetInputShape(X_INDEX)->GetStorageShape();
 
     const gert::Shape gamma_shape = context->GetInputShape(GAMMA_INDEX)->GetStorageShape();
