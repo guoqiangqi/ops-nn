@@ -123,7 +123,7 @@ uint64_t MaxPoolGradNCHWBigTilingCommon::GetTilingKey() const
     uint32_t isBiggerThanInt32 = outDataCount > static_cast<int64_t>(MAX_INT32) ? 1 : 0;
     uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ? 1 : 0;
     uint32_t isSimt = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, 0, isBiggerThanInt32, 0);
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, 0, isBiggerThanInt32, 1);
 }
 
 ge::graphStatus MaxPoolGradNCHWBigTilingCommon::PostTiling()
