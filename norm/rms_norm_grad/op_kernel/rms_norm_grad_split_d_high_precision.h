@@ -178,9 +178,7 @@ public:
             InitOutput<float>(workspaceGm_, chunkSize_, 0);
             SyncAll();
         }
-        uint32_t loopMainColFinal = colVal_ / ubFactor_;
-        uint32_t tailColFinal = colVal_ % ubFactor_;
-        ProcessChunkPart2(0, 0, colVal_, loopMainOuter, tailOuter, loopMainColFinal, tailColFinal);
+        ProcessChunkPart2(0, 0, colVal_, loopMainOuter, tailOuter, loopMainCol_, tailCol_);
     }
 
     // Deterministic compute for chunk processing
