@@ -17,8 +17,6 @@
 
 namespace optiling {
 
-constexpr int64_t STEP_LOOP = 16;
-
 struct RotateQuantCompileInfo {
     uint64_t aicNum{0UL};
     uint64_t aivNum{0UL};
