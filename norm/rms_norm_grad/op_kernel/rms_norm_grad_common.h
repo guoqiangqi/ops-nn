@@ -291,31 +291,7 @@ __aicore__ inline void dCopyOut(int64_t colIndex, int64_t colSize, int64_t outOf
     DataCopyPad(deterministicStruct.dgammaGm_[outOffset + offset], deterministicStruct.buffer2_, intriParams);
 }
 
-__aicore__ inline void FinalProcessDeterministic(int64_t tcolAlignV, int64_t tblockNum, int64_t tcol, deterministic_struct& deterministicStruct) {
-    int64_t colAlignV_ = tcolAlignV;
-    int64_t row_ = tblockNum;
-    int64_t col_ = tcol;
-    uint32_t coreNum = tblockNum;
-    int64_t colcycleCount = (colAlignV_ + COL_TEMPLATE - 1) / COL_TEMPLATE;
-    int64_t colcyclePerBlockCount = (colcycleCount + coreNum - 1) / coreNum;
-    int64_t colSize = COL_TEMPLATE;
-    int64_t taskId = 0;
-    for (int64_t blocktaskId = 0; blocktaskId < colcyclePerBlockCount; blocktaskId++) {
-        taskId = blocktaskId * coreNum + GetBlockIdx();
-        if (taskId < colcycleCount) {
-            if (taskId == colcycleCount - 1) {
-                colSize = col_ - COL_TEMPLATE * taskId;
-            }
-            dCopyIn(taskId, colSize, row_, colAlignV_, colAlignV_, deterministicStruct);
-            dCompute(taskId, 0, colSize, row_, deterministicStruct);
-            dCopyOut(taskId, colSize, 0, deterministicStruct); 
-        } else {
-            break;
-        }
-    }
-}
-
-__aicore__ inline void FinalProcessDeterministicMem(int64_t tcolAlignV, int64_t tblockNum, int64_t tcol, int64_t outOffset, int64_t chunkSize, deterministic_struct& deterministicStruct) {
+__aicore__ inline void FinalProcessDeterministic(int64_t tcolAlignV, int64_t tblockNum, int64_t tcol, int64_t outOffset, int64_t chunkSize, deterministic_struct& deterministicStruct) {
     int64_t colAlignV_ = tcolAlignV;
     int64_t row_ = tblockNum;
     int64_t col_ = tcol;
