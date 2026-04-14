@@ -13,7 +13,8 @@
  * \brief AdamApplyOneWithDecay kernel entry point
  */
 
-#include "adam_apply_one_with_decay.h"
+#include "adam_apply_one_with_decay_float.h"
+#include "adam_apply_one_with_decay_cast.h"
 
 template <uint32_t schMode>
 __global__ __aicore__ void adam_apply_one_with_decay(
