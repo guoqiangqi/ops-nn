@@ -144,14 +144,9 @@ public:
         // 连续且非全载场景切K
         if (!isSlice_ && isFp32_ && !isHf32_ && isNdFormat_ && k_ > FP32_SPLIT_K_THRESHOLD && FullLoadMode_ == 0) {
             isSplitSingleK_ = true;
-            splitSingleK_ = FP32_SPLIT_K_THRESHOLD;
-            if (k_ % FP32_SPLIT_K_THRESHOLD == 0) {
-                splitSingleKRound_ = k_ / FP32_SPLIT_K_THRESHOLD;
-                splitSingleKTail_ = FP32_SPLIT_K_THRESHOLD;
-            } else {
-                splitSingleKRound_ = CeilDiv(k_, FP32_SPLIT_K_THRESHOLD) - 1;
-                splitSingleKTail_ = k_ % splitSingleK_ + splitSingleK_;
-            }
+            splitSingleK_ = fp32SplitKThreshold;
+            splitSingleKRound_ = k_ / fp32SplitKThreshold;
+            splitSingleKTail_ = k_ % splitSingleK_ + splitSingleK_;
         }
         if (batch_ == 1) {
             mTailCnt_ = params.tilingData->mTailCnt;
