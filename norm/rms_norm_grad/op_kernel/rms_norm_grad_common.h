@@ -315,4 +315,147 @@ __aicore__ inline void FinalProcessDeterministic(int64_t tcolAlignV, int64_t tbl
     }
 }
 
+// Get chunk range (start position and length) for workspace optimization
+__aicore__ inline void GetChunkRange(uint32_t chunkId, uint32_t chunkSize, uint32_t chunkNum, 
+    uint32_t chunkTail, uint32_t& chunkStart, uint32_t& currentChunkLen)
+{
+    chunkStart = chunkId * chunkSize;
+    currentChunkLen = (chunkId == chunkNum - 1) ? chunkTail : chunkSize;
+}
+
+// Helper function for event synchronization
+__aicore__ inline void SyncEventV_S()
+{
+    event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventVS);
+    WaitFlag<HardEvent::V_S>(eventVS);
+}
+
+__aicore__ inline void SyncEventS_V()
+{
+    event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventSV);
+    WaitFlag<HardEvent::S_V>(eventSV);
+}
+
+__aicore__ inline void SyncEventMTE2_V()
+{
+    event_t eventMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(eventMte2V);
+    WaitFlag<HardEvent::MTE2_V>(eventMte2V);
+}
+
+__aicore__ inline void SyncEventMTE3_V()
+{
+    event_t eventMte3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventMte3V);
+    WaitFlag<HardEvent::MTE3_V>(eventMte3V);
+}
+
+__aicore__ inline void SyncEventS_MTE3()
+{
+    SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+    WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+}
+
+__aicore__ inline void SyncEventMTE3_S()
+{
+    SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+}
+
+// Helper function to pad tensor for small length
+template<typename T>
+__aicore__ inline void PadTensorForSmallLength(LocalTensor<T>& tensor, uint32_t calcLen, uint32_t alignLen)
+{
+    if (calcLen < alignLen) {
+        for (uint32_t i = 0; i < alignLen; i++) {
+            if (i >= calcLen) {
+                tensor.SetValue(i, (T)0.0f);
+            }
+        }
+    }
+}
+
+// Helper function to handle tail data copy for dgamma
+__aicore__ inline void HandleDgammaTailCopy(
+    LocalTensor<float>& dgamma_out, uint32_t calcLen, uint32_t calcLenAlign, uint32_t calcLenTail, uint32_t alignLen)
+{
+    if (calcLenTail > 0) {
+        for (uint32_t i = 0; i < alignLen; i++) {
+            if (i < (alignLen - calcLenTail)) {
+                dgamma_out.SetValue(i, 0.0f);
+            } else {
+                uint32_t tailOffset = calcLenAlign + i - (alignLen - calcLenTail);
+                dgamma_out.SetValue(i, dgamma_out.GetValue(tailOffset));
+            }
+        }
+    }
+}
+
+// Helper function to copy tail data for dx output
+template<typename T>
+__aicore__ inline void CopyTailDataToGm(
+    GlobalTensor<T>& gmTensor, LocalTensor<T>& localTensor, 
+    uint32_t gmOffset, uint32_t calcLenAlign, uint32_t calcLenTail)
+{
+    if (calcLenTail > 0) {
+        SyncEventMTE3_S();
+        for (uint32_t i = 0; i < calcLenTail; i++) {
+            gmTensor.SetValue(gmOffset + calcLenAlign + i, localTensor.GetValue(calcLenAlign + i));
+        }
+        DataCacheCleanAndInvalid<T, CacheLine::ENTIRE_DATA_CACHE>(gmTensor);
+        PipeBarrier<PIPE_ALL>();
+        SyncEventS_MTE3();
+    }
+}
+
+// Helper function to process loop with main and tail
+template<typename Func>
+__aicore__ inline void ProcessLoopWithTail(uint32_t loopMain, uint32_t tail, Func func)
+{
+    for (uint32_t i = 0; i < loopMain; i++) {
+        func(i, false);
+    }
+    if (tail > 0) {
+        func(loopMain, true);
+    }
+}
+
+// Helper function to cast and prepare dx output
+template<typename T>
+__aicore__ inline void CastAndPrepareDxOutput(
+    LocalTensor<float>& dxLocal, LocalTensor<T>& dxLocalB16, uint32_t calcLen)
+{
+    if constexpr (is_same<T, half>::value) {
+        dxLocalB16 = dxLocal.ReinterpretCast<T>();
+        Cast(dxLocalB16, dxLocal, RoundMode::CAST_NONE, calcLen);
+        PipeBarrier<PIPE_V>();
+    }
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+    else if constexpr (is_same<T, bfloat16_t>::value) {
+        dxLocalB16 = dxLocal.ReinterpretCast<T>();
+        Cast(dxLocalB16, dxLocal, RoundMode::CAST_RINT, calcLen);
+        PipeBarrier<PIPE_V>();
+    }
+#endif
+}
+
+// Helper function to initialize workspace buffers
+__aicore__ inline void InitWorkspaceBuffers(
+    GlobalTensor<float>& workspaceGm, GlobalTensor<float>& workspaceBlockFactorGm, 
+    GlobalTensor<float>& workspaceGmOri, GM_ADDR usrWorkspace,
+    uint32_t blockIdx, uint32_t blockDim, uint32_t workspaceColSize, 
+    uint32_t blockFactor, bool needChunk)
+{
+    workspaceGm.SetGlobalBuffer((__gm__ float*)usrWorkspace + blockIdx * workspaceColSize);
+    InitOutput<float>(workspaceGm, workspaceColSize, 0);
+    if(needChunk) {
+        workspaceBlockFactorGm.SetGlobalBuffer(
+            (__gm__ float*)usrWorkspace + blockDim * workspaceColSize + blockIdx * blockFactor, blockFactor);
+        InitOutput<float>(workspaceBlockFactorGm, blockFactor, 0);
+    }
+    workspaceGmOri.SetGlobalBuffer((__gm__ float*)usrWorkspace);
+}
+
 #endif // RMS_NORM_GRAD_BASE_H

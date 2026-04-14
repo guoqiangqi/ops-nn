@@ -35,19 +35,12 @@ public:
             InitOutput<float>(dgammaGm_, colVal_, 0);
         }
         if (isDeterministic_) {
-            // Use chunk_size for workspace allocation when chunk processing is needed
             uint32_t workspaceColSize = needChunk_ ? chunkSize_ : colValAlign_;
-            workspaceGm_.SetGlobalBuffer((__gm__ float*)usrWorkspace + GetBlockIdx() * workspaceColSize);
-            InitOutput<float>(workspaceGm_, workspaceColSize, 0);
-            if(needChunk_) {
-                workspaceBlockFactorGm_.SetGlobalBuffer((__gm__ float*)usrWorkspace + blockDim_ * workspaceColSize + GetBlockIdx() * blockFactor_, blockFactor_);
-                InitOutput<float>(workspaceBlockFactorGm_, blockFactor_, 0);
-            }
-            workspaceGmOri_.SetGlobalBuffer((__gm__ float*)usrWorkspace);
+            InitWorkspaceBuffers(workspaceGm_, workspaceBlockFactorGm_, workspaceGmOri_, usrWorkspace,
+                GetBlockIdx(), blockDim_, workspaceColSize, blockFactor_, needChunk_);
         }
         SyncAll();
-#endif
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 200)
+#else
         InitGammaFor310(gamma, dgamma, usrWorkspace);
 #endif
         InitGmBuffer(dy, x, rstd, gamma, dx);
@@ -175,7 +168,7 @@ public:
 
         for (uint32_t chunkId = 0; chunkId < chunkNum_; chunkId++) {
             uint32_t chunkStart, currentChunkLen;
-            GetChunkRange(chunkId, chunkStart, currentChunkLen);
+            GetChunkRange(chunkId, chunkSize_, chunkNum_, chunkTail_, chunkStart, currentChunkLen);
             uint32_t loopMainColChunk = currentChunkLen / ubFactor_;
             uint32_t tailColChunk = currentChunkLen % ubFactor_;
             ProcessChunkPart1(chunkId, chunkStart, currentChunkLen, loopMainOuter, tailOuter, loopMainColChunk, tailColChunk);
@@ -185,11 +178,13 @@ public:
             InitOutput<float>(workspaceGm_, chunkSize_, 0);
             SyncAll();
         }
-        ProcessChunkPart2(0, 0, colVal_, loopMainOuter, tailOuter);
+        uint32_t loopMainColFinal = colVal_ / ubFactor_;
+        uint32_t tailColFinal = colVal_ % ubFactor_;
+        ProcessChunkPart2(0, 0, colVal_, loopMainOuter, tailOuter, loopMainColFinal, tailColFinal);
     }
 
-    // Get chunk range (start position and length)
-    __aicore__ inline void doDeterminCompute(uint32_t offset, uint32_t calcLen uint32_t calcLenAlign, uint32_t calcBlockSize)
+    // Deterministic compute for chunk processing
+    __aicore__ inline void doDeterminCompute(uint32_t offset, uint32_t calcLen, uint32_t calcLenAlign, uint32_t calcBlockSize)
     {
         SyncAll();
         LocalTensor<float> buffer1_ = inQueX_.AllocTensor<float>();
@@ -200,12 +195,7 @@ public:
         inQueDY_.FreeTensor(buffer2_);
     }
     
-    // Get chunk range (start position and length)
-    __aicore__ inline void GetChunkRange(uint32_t chunkId, uint32_t& chunkStart, uint32_t& currentChunkLen)
-    {
-        chunkStart = chunkId * chunkSize_;
-        currentChunkLen = (chunkId == chunkNum_ - 1) ? chunkTail_ : chunkSize_;
-    }
+
     
     // Process a single chunk
     __aicore__ inline void ProcessChunkPart1(uint32_t chunkId, uint32_t chunkStart, uint32_t currentChunkLen, 
@@ -268,10 +258,8 @@ public:
     {
         CopyRstdIn(iOuter, calcRow);
         CopyMeanIn(iOuter, calcRow);
-        event_t eventMte2V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventMte2V1);
+        SyncEventMTE2_V();
         LocalTensor<float> rstdLocal = inQueRstd_.DeQue<float>();
-        WaitFlag<HardEvent::MTE2_V>(eventMte2V1);
         LocalTensor<float> meanLocal = meanBuf_.Get<float>();
         calcAfterLoop(iOuter, calcRow, chunkStart, loopMainColChunk, tailColChunk, rstdLocal, meanLocal);
         inQueRstd_.FreeTensor(rstdLocal);
@@ -285,9 +273,7 @@ public:
         DataCopyExtParams dataCopyParams{1, (uint32_t)(calcRow * sizeof(float)), 0, 0, 0};
         DataCopyPad(workspaceBlockFactorGm_[gmOffset], meanTmpLocal, dataCopyParams);
         SetAtomicNone();
-        event_t eventMte3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        SetFlag<HardEvent::MTE3_V>(eventMte3V);
-        WaitFlag<HardEvent::MTE3_V>(eventMte3V);
+        SyncEventMTE3_V();
     }
 
     __aicore__ inline void ProcessMain(uint32_t loop_len)
@@ -327,7 +313,7 @@ public:
         LocalTensor<float> meanLocal = meanBuf_.Get<float>();
         Duplicate(meanLocal, 0.0f, calcRow);
         PipeBarrier<PIPE_V>();
-        calcBeforeLoop(iOuter, calcRow, 0, loopMainCol_, tailCol_)
+        calcBeforeLoop(iOuter, calcRow, 0, loopMainCol_, tailCol_, rstdLocal);
         calcAfterLoop(iOuter, calcRow, 0, loopMainCol_, tailCol_, rstdLocal, meanLocal);
         inQueRstd_.FreeTensor(rstdLocal);
     }
@@ -344,13 +330,9 @@ public:
         PipeBarrier<PIPE_V>();
         for (uint32_t iInner = 0; iInner < calcRow; iInner++) {
             CopyIn(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
-            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventVS);
-            WaitFlag<HardEvent::V_S>(eventVS);
+            SyncEventV_S();
             float rstdValue = rstdLocal.GetValue(iInner);
-            event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-            SetFlag<HardEvent::S_V>(eventSV);
-            WaitFlag<HardEvent::S_V>(eventSV);
+            SyncEventS_V();
             ComputeFormer(iInner, rstdValue, calcCol, gammaLocal, dgamma);
         }
         inQueGamma_.FreeTensor(gammaLocal);
@@ -381,14 +363,10 @@ public:
         LocalTensor<float> meanLocal = meanBuf_.Get<float>();
         for (uint32_t iInner = 0; iInner < calcRow; iInner++) {
             CopyIn(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
-            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventVS);
-            WaitFlag<HardEvent::V_S>(eventVS);
+            SyncEventV_S();
             float rstdValue = rstdLocal.GetValue(iInner);
             float meanValue = meanLocal.GetValue(iInner);
-            event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-            SetFlag<HardEvent::S_V>(eventSV);
-            WaitFlag<HardEvent::S_V>(eventSV);
+            SyncEventS_V();
             ComputeLatter(rstdValue, meanValue, calcCol, gammaLocal);
             CopyDxOut(iOuter * rowFactor_ + iInner, j, calcCol, chunkStart);
         }
@@ -450,32 +428,18 @@ public:
         DataCopyPad(outGm[gmOffset], dgamma_out, dataCopyParams);
 #else
         if (calcLen < ALIGN_32) {
-            for (uint32_t i = 0; i < ALIGN_32; i++) {
-                if (i >= calcLen) {
-                    dgamma_out.SetValue(i, 0.0f);
-                }
-            }
+            PadTensorForSmallLength(dgamma_out, calcLen, ALIGN_32);
             DataCopy(outGm[gmOffset], dgamma_out, ALIGN_32);
-            SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
-            WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+            SyncEventS_MTE3();
         } else {
             uint32_t calcLenAlign = (calcLen / ALIGN_32) * ALIGN_32;
             uint32_t calcLenTail = calcLen - calcLenAlign;
             DataCopy(outGm[gmOffset], dgamma_out, calcLenAlign);
             if (calcLenTail > 0) {
-                SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
-                WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
-                for (uint32_t i = 0; i < ALIGN_32; i++) {
-                    if (i < (ALIGN_32 - calcLenTail)) {
-                        dgamma_out.SetValue(i, 0.0f);
-                    } else {
-                        uint32_t tailOffset = calcLenAlign + i - (ALIGN_32 - calcLenTail);
-                        dgamma_out.SetValue(i, dgamma_out.GetValue(tailOffset));
-                    }
-                }
+                SyncEventMTE3_S();
+                HandleDgammaTailCopy(dgamma_out, calcLen, calcLenAlign, calcLenTail, ALIGN_32);
                 DataCopy(outGm[gmOffset + calcLen - ALIGN_32], dgamma_out, ALIGN_32);
-                SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
-                WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+                SyncEventS_MTE3();
             }
         }
 #endif
@@ -538,9 +502,7 @@ public:
         float sumValue = ReduceSumHalfInterval(xLocal, calcLen);
         LocalTensor<float> meanTmpLocal = meanTmpBuf_.Get<float>();
         meanTmpLocal.SetValue(iInner, sumValue);
-        event_t eventSV2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(eventSV2);
-        WaitFlag<HardEvent::S_V>(eventSV2);
+        SyncEventS_V();
         inQueX_.FreeTensor(xLocal);
         inQueDY_.FreeTensor(dyLocal);
     }
@@ -562,18 +524,8 @@ public:
         PipeBarrier<PIPE_V>();
         Muls(dxLocal, dxLocal, rstdValue, calcLen);
         PipeBarrier<PIPE_V>();
-        if constexpr (is_same<T_DY, half>::value) {
-            LocalTensor<T_DY> dxLocalB16 = dxLocal.ReinterpretCast<T_DY>();
-            Cast(dxLocalB16, dxLocal, RoundMode::CAST_NONE, calcLen);
-            PipeBarrier<PIPE_V>();
-        }
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
-        else if constexpr (is_same<T_DY, bfloat16_t>::value) {
-            LocalTensor<T_DY> dxLocalB16 = dxLocal.ReinterpretCast<T_DY>();
-            Cast(dxLocalB16, dxLocal, RoundMode::CAST_RINT, calcLen);
-            PipeBarrier<PIPE_V>();
-        }
-#endif
+        LocalTensor<T_DY> dxLocalB16 = dxLocal.ReinterpretCast<T_DY>();
+        CastAndPrepareDxOutput<T_DY>(dxLocal, dxLocalB16, calcLen);
         inQueX_.FreeTensor(xLocal);
         inQueDY_.FreeTensor(dyLocal);
         outQueDX_.EnQue(dxLocal);
@@ -592,18 +544,7 @@ public:
             DataCopy(dxGm_[gmOffset], dx, calcLenAlign32);
         }
         uint32_t calcLenTail32 = calcLen % alignLen_;
-
-        if (calcLenTail32 > 0) {
-            SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
-            for (uint32_t i = 0; i < calcLenTail32; i++) {
-                dxGm_.SetValue(gmOffset + calcLenAlign32 + i, dx.GetValue(calcLenAlign32 + i));
-            }
-            DataCacheCleanAndInvalid<T_DY, CacheLine::ENTIRE_DATA_CACHE>(dxGm_);
-            PipeBarrier<PIPE_ALL>();
-            SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
-            WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
-        }
+        CopyTailDataToGm(dxGm_, dx, gmOffset, calcLenAlign32, calcLenTail32);
 #endif
         outQueDX_.FreeTensor(dx);
     }
