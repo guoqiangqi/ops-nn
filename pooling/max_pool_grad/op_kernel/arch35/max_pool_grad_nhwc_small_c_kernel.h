@@ -180,6 +180,8 @@ public:
     __aicore__ inline void ForwardComputeSingleRow(__local_mem__ T1* xAddr, __local_mem__ T2* argmaxAddr);
     __aicore__ inline void ForwardComputeMultiRow(__local_mem__ T1* xAddr, __local_mem__ T2* argmaxAddr);
     __aicore__ inline void ForwardComputeMultiBatch(__local_mem__ T1* xAddr, __local_mem__ T2* argmaxAddr);
+    __aicore__ inline void ForwardComputeMultiRowForInt64(__local_mem__ T1* xAddr, __local_mem__ T2* argmaxAddr,  __local_mem__ uint32_t* helpAddr);
+    __aicore__ inline void ForwardComputeMultiBatchForInt64(__local_mem__ T1* xAddr, __local_mem__ T2* argmaxAddr,  __local_mem__ uint32_t* helpAddr);
 
     TPipe& pipe_;
     const NHWCTilingData& tilingData_;
@@ -548,6 +550,247 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardComputeM
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardComputeMultiBatchForInt64(
+    __local_mem__ T1* xAddr, __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
+{
+    uint16_t kH = static_cast<uint16_t>(BkBase::kernelH_);
+    uint16_t kW = static_cast<uint16_t>(BkBase::kernelW_);
+    uint16_t hStride = static_cast<uint16_t>(BkBase::strideH_);
+    int32_t wInput = static_cast<int32_t>(BkBase::wOutput_);
+    uint16_t wArgmaxActual = static_cast<uint16_t>(BkBase::wArgmaxActual_);
+    uint16_t hArgmaxActual = static_cast<uint16_t>(BkBase::hArgmaxActual_);
+    uint16_t alignedC = static_cast<uint16_t>(cOutputActualAlign_);
+
+    constexpr uint16_t repeatElm = platform::GetVRegSize() / sizeof(T2);
+    uint16_t nFactor =
+        static_cast<uint16_t>(repeatElm / (hArgmaxActual * wArgmaxActual * BkBase::cOutputActual_));
+    nFactor = nFactor > BkBase::nOutputActual_ ? BkBase::nOutputActual_ : nFactor;
+    uint16_t loopN = static_cast<uint16_t>(BkBase::nOutputActual_ / nFactor);
+    uint16_t tailN = static_cast<uint16_t>(BkBase::nOutputActual_ - loopN * nFactor);
+
+    int32_t ubNumHWC = static_cast<int32_t>(hInputActual_ * wInputActual_ * cOutputActualAlign_);
+
+    int64_t wBlockArgmaxOffset = BkBase::wArgmaxActualStart_ * BkBase::strideW_;
+    int64_t hBlockArgmaxOffset = BkBase::hArgmaxActualStart_ * BkBase::strideH_;
+
+    uint32_t oneLoopElements =
+        static_cast<uint32_t>(nFactor * hArgmaxActual * wArgmaxActual * BkBase::cOutputActual_);
+    uint32_t tailLoopElements =
+        static_cast<uint32_t>(tailN * hArgmaxActual * wArgmaxActual * BkBase::cOutputActual_);
+    uint32_t rowStrideInUb = static_cast<uint32_t>(wInputActual_ * cOutputActualAlign_);
+    uint32_t oneNOutScatterElements = static_cast<uint32_t>(hArgmaxActual * wArgmaxActual * cOutputActualAlign_);
+
+    int32_t num1D = BkBase::cOutputActual_;
+    int32_t rate2D = BkBase::strideW_ * cOutputActualAlign_;
+    int32_t num2D = wArgmaxActual * BkBase::cOutputActual_;
+    int32_t rate3D = BkBase::strideH_ * wInputActual_ * cOutputActualAlign_;
+    int32_t num3D = hArgmaxActual * wArgmaxActual * BkBase::cOutputActual_;
+    int32_t rate4D = hInputActual_ * wInputActual_ * cOutputActualAlign_;
+
+    T2 argNum1D = BkBase::cOutputActual_;
+    T2 argRate2D = BkBase::strideW_;
+    T2 argNum2D = wArgmaxActual * BkBase::cOutputActual_;
+    T2 argNum3D = hArgmaxActual * wArgmaxActual * BkBase::cOutputActual_;
+    int32_t scatterIdxNum1D = BkBase::cOutputActual_;
+    int32_t scatterIdxRate2D = cOutputActualAlign_;
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<uint32_t> gatterStartIdx;
+        MicroAPI::RegTensor<T2> argmaxHStart;
+        MicroAPI::MaskReg maskAllU32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+
+        GenGatterIndex4D<int32_t>(
+            (MicroAPI::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D, num2D, rate2D, num1D);
+        GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, static_cast<T2>(hStride), argNum2D, 0);
+
+        AscendC::MicroAPI::DataCopy(helpAddr, gatterStartIdx, maskAllU32);
+        AscendC::MicroAPI::DataCopy(
+            helpAddr + V_REG_SIZE / sizeof(uint32_t), (MicroAPI::RegTensor<uint32_t>&)argmaxHStart, maskAllU32);
+    }
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<T2> argmaxWStart;
+        MicroAPI::RegTensor<uint32_t> scatterStartIdx;
+        MicroAPI::MaskReg maskAllU32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+
+        GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0);
+        GenGatterIndex2D<int32_t>((MicroAPI::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D, scatterIdxNum1D);
+
+        AscendC::MicroAPI::DataCopy(
+            helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE, (MicroAPI::RegTensor<uint32_t>&)argmaxWStart,
+            maskAllU32);
+        AscendC::MicroAPI::DataCopy(helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE, scatterStartIdx, maskAllU32);
+    }
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<uint32_t> gatterStartIdx;
+        MicroAPI::RegTensor<uint32_t> gatterNStartIdx;
+        MicroAPI::RegTensor<T2> argmaxHStart;
+        MicroAPI::RegTensor<T2> argmaxWStart;
+        MicroAPI::RegTensor<uint32_t> scatterStartIdx;
+        MicroAPI::RegTensor<uint32_t> scatterNStartIdx;
+        MicroAPI::MaskReg maskAllU32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskAllT2 = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALL>();
+
+        AscendC::MicroAPI::DataCopy(gatterStartIdx, helpAddr);
+        AscendC::MicroAPI::DataCopy(
+            (MicroAPI::RegTensor<uint32_t>&)argmaxHStart, helpAddr + V_REG_SIZE / sizeof(uint32_t));
+        AscendC::MicroAPI::DataCopy(
+            (MicroAPI::RegTensor<uint32_t>&)argmaxWStart, helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
+        AscendC::MicroAPI::DataCopy(scatterStartIdx, helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE);
+
+        for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
+            MicroAPI::Adds(gatterNStartIdx, gatterStartIdx, nIdex * nFactor * ubNumHWC, maskAllU32);
+            MicroAPI::Adds(scatterNStartIdx, scatterStartIdx, nIdex * nFactor * oneNOutScatterElements, maskAllU32);
+
+            int32_t gatterIndexOffset = 0;
+            T2 argmaxHOffset = hBlockArgmaxOffset;
+            T2 argmaxWOffset = wBlockArgmaxOffset;
+            int32_t scatterOffset = 0;
+
+            NHWCForwardGatherImpl<T1, T2, IS_PAD>(
+                xAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
+                oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
+                scatterOffset, 0, 0, wInput);
+        }
+
+        MicroAPI::Adds(gatterNStartIdx, gatterStartIdx, loopN * nFactor * ubNumHWC, maskAllU32);
+        MicroAPI::Adds(scatterNStartIdx, scatterStartIdx, loopN * nFactor * oneNOutScatterElements, maskAllU32);
+
+        int32_t gatterIndexOffset = 0;
+        T2 argmaxHOffset = hBlockArgmaxOffset;
+        T2 argmaxWOffset = wBlockArgmaxOffset;
+        int32_t scatterOffset = 0;
+
+        NHWCForwardGatherImpl<T1, T2, IS_PAD>(
+            xAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx, tailLoopElements,
+            argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx, scatterOffset, 0, 0, wInput);
+    }
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardComputeMultiRowForInt64(
+    __local_mem__ T1* xAddr, __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
+{
+    uint16_t kH = static_cast<uint16_t>(BkBase::kernelH_);
+    uint16_t kW = static_cast<uint16_t>(BkBase::kernelW_);
+    uint16_t hStride = static_cast<uint16_t>(BkBase::strideH_);
+    int32_t wInput = static_cast<int32_t>(BkBase::wOutput_);
+    uint16_t wArgmaxActual = static_cast<uint16_t>(BkBase::wArgmaxActual_);
+    uint16_t alignedC = static_cast<uint16_t>(cOutputActualAlign_);
+
+    uint16_t loopN = static_cast<uint16_t>(BkBase::nOutputActual_);
+    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T2);
+    uint16_t hFactor = static_cast<uint16_t>(repeatElm / (wArgmaxActual * BkBase::cOutputActual_));
+    hFactor = hFactor > BkBase::hArgmaxActual_ ? BkBase::hArgmaxActual_ : hFactor;
+    uint16_t loopH = static_cast<uint16_t>(BkBase::hArgmaxActual_ / hFactor);
+    uint16_t tailH = static_cast<uint16_t>(BkBase::hArgmaxActual_ - loopH * hFactor);
+
+    int32_t ubNumHWC = static_cast<int32_t>(hInputActual_ * wInputActual_ * cOutputActualAlign_);
+
+    int64_t wBlockArgmaxOffset = BkBase::wArgmaxActualStart_ * BkBase::strideW_;
+    int64_t hBlockArgmaxOffset = BkBase::hArgmaxActualStart_ * BkBase::strideH_;
+
+    uint32_t oneLoopStrideH =
+        static_cast<uint32_t>(hFactor * BkBase::strideH_ * wInputActual_ * cOutputActualAlign_);
+    uint32_t oneLoopElements = static_cast<uint32_t>(hFactor * wArgmaxActual * BkBase::cOutputActual_);
+    uint32_t tailLoopElements = static_cast<uint32_t>(tailH * wArgmaxActual * BkBase::cOutputActual_);
+    uint32_t rowStrideInUb = static_cast<uint32_t>(wInputActual_ * cOutputActualAlign_);
+    uint32_t oneNOutScatterElements =
+        static_cast<uint32_t>(BkBase::hArgmaxActual_ * wArgmaxActual * cOutputActualAlign_);
+
+    int32_t num1D = BkBase::cOutputActual_;
+    int32_t rate2D = BkBase::strideW_ * cOutputActualAlign_;
+    int32_t num2D = wArgmaxActual * BkBase::cOutputActual_;
+    int32_t rate3D = BkBase::strideH_ * wInputActual_ * cOutputActualAlign_;
+    T2 argmaxNum1D = BkBase::cOutputActual_;
+    T2 argMaxRate2D = BkBase::strideW_;
+    T2 argMaxNum2D = wArgmaxActual * BkBase::cOutputActual_;
+    T2 argHRate3D = BkBase::strideH_;
+    int32_t scatterIdxNum1D = BkBase::cOutputActual_;
+    int32_t scatterIdxRate2D = cOutputActualAlign_;
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<uint32_t> gatterStartIdx;
+        MicroAPI::RegTensor<uint32_t> scatterStartIdx;
+        MicroAPI::MaskReg maskAllU32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+
+        GenGatterIndex3D<int32_t>((MicroAPI::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D, num1D);
+        GenGatterIndex2D<int32_t>((MicroAPI::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D, scatterIdxNum1D);
+
+        AscendC::MicroAPI::DataCopy(helpAddr, gatterStartIdx, maskAllU32);
+        AscendC::MicroAPI::DataCopy(helpAddr + V_REG_SIZE / sizeof(uint32_t), scatterStartIdx, maskAllU32);
+    }
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<T2> argmaxHStart;
+        MicroAPI::RegTensor<T2> argmaxWStart;
+        MicroAPI::MaskReg maskAllU32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+
+        GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
+        GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
+
+        AscendC::MicroAPI::DataCopy(
+            helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE, (MicroAPI::RegTensor<uint32_t>&)argmaxHStart,
+            maskAllU32);
+        AscendC::MicroAPI::DataCopy(
+            helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE, (MicroAPI::RegTensor<uint32_t>&)argmaxWStart, maskAllU32);
+    }
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<uint32_t> gatterStartIdx;
+        MicroAPI::RegTensor<uint32_t> gatterNStartIdx;
+        MicroAPI::RegTensor<T2> argmaxHStart;
+        MicroAPI::RegTensor<T2> argmaxWStart;
+        MicroAPI::RegTensor<uint32_t> scatterStartIdx;
+        MicroAPI::RegTensor<uint32_t> scatterNStartIdx;
+        MicroAPI::MaskReg maskAllU32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskAllT2 = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALL>();
+
+        AscendC::MicroAPI::DataCopy(gatterStartIdx, helpAddr);
+        AscendC::MicroAPI::DataCopy(scatterStartIdx, helpAddr + V_REG_SIZE / sizeof(uint32_t));
+        AscendC::MicroAPI::DataCopy(
+            (MicroAPI::RegTensor<uint32_t>&)argmaxHStart, helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
+        AscendC::MicroAPI::DataCopy(
+            (MicroAPI::RegTensor<uint32_t>&)argmaxWStart, helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE);
+
+        for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
+            MicroAPI::Adds(gatterNStartIdx, gatterStartIdx, nIdex * ubNumHWC, maskAllU32);
+            MicroAPI::Adds(scatterNStartIdx, scatterStartIdx, nIdex * oneNOutScatterElements, maskAllU32);
+
+            for (uint16_t j = 0; j < loopH; j++) {
+                int32_t gatterIndexOffset = j * oneLoopStrideH;
+                T2 argmaxHOffset = j * hStride * hFactor + hBlockArgmaxOffset;
+                T2 argmaxWOffset = wBlockArgmaxOffset;
+                int32_t scatterOffset = j * hFactor * wArgmaxActual * alignedC;
+
+                NHWCForwardGatherImpl<T1, T2, IS_PAD>(
+                    xAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
+                    oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
+                    scatterOffset, 0, 0, wInput);
+            }
+
+            int32_t gatterIndexOffset = loopH * oneLoopStrideH;
+            T2 argmaxHOffset = loopH * hStride * hFactor + hBlockArgmaxOffset;
+            T2 argmaxWOffset = wBlockArgmaxOffset;
+            int32_t scatterOffset = loopH * hFactor * wArgmaxActual * alignedC;
+
+            NHWCForwardGatherImpl<T1, T2, IS_PAD>(
+                xAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
+                tailLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
+                scatterOffset, 0, 0, wInput);
+        }
+    }
+}
+
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardCopyInBigKernel(
     int64_t nIndex, int64_t hOrigin, int64_t wOrigin, int64_t curkH, int64_t curkW)
 {
@@ -806,12 +1049,27 @@ __aicore__ inline void PoolGradNHWCSmallCKernel<T1, T2, IS_PAD>::ForwardComputeS
     uint16_t repeatElm = platform::GetVRegSize() / sizeof(T2);
     if (repeatElm >=
         DOUBLE * BkBase::hArgmaxActual_ * BkBase::wArgmaxActual_ * BkBase::cOutputActual_) {
-        ForwardComputeMultiBatch(xAddr, argmaxAddr);
+        if constexpr (std::is_same<T2, int64_t>::value) {
+            LocalTensor<uint32_t> helpTensor = BkBase::helpBuf_.template Get<uint32_t>();
+            __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
+            ForwardComputeMultiBatchForInt64(xAddr, argmaxAddr, helpAddr);
+            BkBase::helpBuf_.template FreeTensor(helpTensor);
+        } else {
+            ForwardComputeMultiBatch(xAddr, argmaxAddr);
+        }
     } else if (repeatElm >= DOUBLE * BkBase::wArgmaxActual_ * BkBase::cOutputActual_) {
-        ForwardComputeMultiRow(xAddr, argmaxAddr);
+        if constexpr (std::is_same<T2, int64_t>::value) {
+            LocalTensor<uint32_t> helpTensor = BkBase::helpBuf_.template Get<uint32_t>();
+            __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
+            ForwardComputeMultiRowForInt64(xAddr, argmaxAddr, helpAddr);
+            BkBase::helpBuf_.template FreeTensor(helpTensor);
+        } else {
+            ForwardComputeMultiRow(xAddr, argmaxAddr);
+        }
     } else {
         ForwardComputeSingleRow(xAddr, argmaxAddr);
     }
+
 
     inputQue_.FreeTensor(xLocal);
 }
