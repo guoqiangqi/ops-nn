@@ -48,7 +48,7 @@ constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t SLIDING_WINOW_SHORTER_EDGE = 4;
 constexpr uint32_t SLIDING_WINOW_LONGER_EDGE = 8;
 constexpr uint32_t UB_ALIGN_SIZE = 32;
-constexpr uint64_t MTE2_MIN_LOAD_SIZE_ARCH3510 = 32768;
+constexpr uint64_t MTE2_MIN_LOAD_SIZE = 32768;
 constexpr uint64_t L2_ALIGN_SIZE = 128;
 
 constexpr uint32_t SCALER_FACTOR_MAX = 127;
@@ -651,43 +651,9 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthAfullload(uint64_t leftL1Size)
     basicTiling_.stepKb = basicTiling_.depthB1 == 1U ? basicTiling_.depthB1 : basicTiling_.depthB1 / DB_SIZE;
 }
 
-bool AdaptiveSlidingWindowTiling::isA8W8GB() const
-{
-    if (context_ == nullptr) {
-        OP_LOGE(inputParams_.opName, "context_ is nullptr.");
-        return false;
-    }
-    auto* platformInfoPtr = context_->GetPlatformInfo();
-    if (platformInfoPtr == nullptr) {
-        OP_LOGE(inputParams_.opName, "platformInfoPtr is nullptr.");
-        return false;
-    }
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-
-    auto x1Shape = context_->GetInputShape(GetX1Idx());
-    auto x2Shape = context_->GetInputShape(GetX2Idx());
-    auto x1ScaleShape = context_->GetOptionalInputShape(GetPertokenIdx());
-    auto x2ScaleShape = context_->GetOptionalInputShape(GetScaleIdx());
-    if (x1ScaleShape == nullptr || x2ScaleShape == nullptr) {
-        OP_LOGD(inputParams_.opName, "x1ScaleShape or x2ScaleShape is nullptr.");
-        return false;
-    }
-    auto x1OriginShapeLen = x1Shape->GetOriginShape().GetDimNum();
-    auto x2OriginShapeLen = x2Shape->GetOriginShape().GetDimNum();
-    auto x1ScaleOriginShapeLen = x1ScaleShape->GetOriginShape().GetDimNum();
-    auto x2ScaleOriginShapeLen = x2ScaleShape->GetOriginShape().GetDimNum();
-    // 检查是否符合A8W8GB量化场景
-    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510 &&
-           inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
-           inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.scaleDtype == ge::DT_FLOAT &&
-           inputParams_.cDtype == ge::DT_BF16 &&
-           ((inputParams_.hasBias && inputParams_.biasDtype == ge::DT_FLOAT) || !inputParams_.hasBias) &&
-           x1OriginShapeLen == x1ScaleOriginShapeLen && x2OriginShapeLen == x2ScaleOriginShapeLen;
-}
-
 void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Size)
 {
-    if (inputParams_.isMxPerGroup || isA8W8GB()) {
+    if (inputParams_.isMxPerGroup) {
         uint64_t baseASize = GetSizeWithDataType(basicTiling_.baseM * basicTiling_.baseK, inputParams_.aDtype);
         uint64_t baseBSize = GetSizeWithDataType(basicTiling_.baseN * basicTiling_.baseK, inputParams_.bDtype);
 
@@ -770,9 +736,9 @@ void AdaptiveSlidingWindowTiling::CalScaleFactors(uint64_t baseASize, uint64_t b
     // 计算scaleFactorA, scaleFactorB
     // 来自K轴的约束
     uint32_t scaleFactorAMax =
-        std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_ARCH3510 / baseScaleASize), SCALER_FACTOR_MAX);
+        std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE / baseScaleASize), SCALER_FACTOR_MAX);
     uint32_t scaleFactorBMax =
-        std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_ARCH3510 / baseScaleBSize), SCALER_FACTOR_MAX);
+        std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE / baseScaleBSize), SCALER_FACTOR_MAX);
     uint32_t scaleFactorA = static_cast<uint32_t>(inputParams_.kSize) / (basicTiling_.stepKa * basicTiling_.baseK);
     uint32_t scaleFactorB = static_cast<uint32_t>(inputParams_.kSize) / (basicTiling_.stepKb * basicTiling_.baseK);
     basicTiling_.scaleFactorA = std::max(SCALER_FACTOR_MIN, scaleFactorA);
@@ -810,7 +776,7 @@ void AdaptiveSlidingWindowTiling::CalScaleFactors(uint64_t baseASize, uint64_t b
 
 uint64_t AdaptiveSlidingWindowTiling::GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit)
 {
-    if (depthInit > 1UL && perDepthSize > DB_SIZE * MTE2_MIN_LOAD_SIZE_ARCH3510) {
+    if (depthInit > 1UL && perDepthSize > DB_SIZE * MTE2_MIN_LOAD_SIZE) {
         return depthInit;
     }
     uint64_t depthScale = leftSize / perDepthSize;
@@ -857,8 +823,8 @@ uint64_t AdaptiveSlidingWindowTiling::GetDepthB1AfullLoad(uint64_t leftSize)
     uint64_t basebSize =
         GetSizeWithDataType(basicTiling_.baseN * (basicTiling_.baseK + scaleBBaseK) * stepKbBase, inputParams_.bDtype);
     uint64_t stepKbBaseScale = 1UL;
-    if (leftSize >= MTE2_MIN_LOAD_SIZE_ARCH3510 * DB_SIZE) {
-        stepKbBaseScale = ops::CeilDiv(MTE2_MIN_LOAD_SIZE_ARCH3510, basebSize);
+    if (leftSize >= MTE2_MIN_LOAD_SIZE * DB_SIZE) {
+        stepKbBaseScale = ops::CeilDiv(MTE2_MIN_LOAD_SIZE, basebSize);
     } else {
         stepKbBaseScale = ops::CeilDiv(leftSize / DB_SIZE, basebSize);
     }
@@ -899,7 +865,7 @@ uint64_t AdaptiveSlidingWindowTiling::GetScaleFactorBAfullLoad(uint64_t leftSize
 
     uint64_t scaleFactorB = 1;
     uint64_t scaleFactorBMax =
-        std::min(MTE2_MIN_LOAD_SIZE_ARCH3510 * DB_SIZE, leftSize) / (baseScaleBSize * basicTiling_.depthB1);
+        std::min(MTE2_MIN_LOAD_SIZE * DB_SIZE, leftSize) / (baseScaleBSize * basicTiling_.depthB1);
     if (scaleFactorBMax != 0 && scaleFactorBBase != 0) {
         if (scaleFactorBBase <= scaleFactorBMaxFromK && scaleFactorBMax >= scaleFactorBBase) {
             // 在内轴128对齐的基础上，同时确保搬运量不小于32， 且不超L1 内存
