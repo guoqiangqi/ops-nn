@@ -178,9 +178,6 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams& p
     pipe_ = params.pipe;
     coreIdx_ = GetBlockIdx();
     nN_ = static_cast<uint32_t>(N_);
-    if (nN_ >= SPEED_N) {
-        stepLoop_ = SPEED_STEP_LOOP;
-    }
     if ASCEND_IS_AIC {
         startRow = coreIdx_ * rowPerCubeHeadCore_;
         if (coreIdx_ < aicCoreNum_ - 1) {
