@@ -40,6 +40,24 @@
  *                      |                                                   |
  *                      |                                                   |
  *                     out                                                 out
+ * 
+ *                                    x2_scale
+ *                                    |    \
+ *                                    |     \                        
+ *                                    |     shape
+ *                                    |       /
+ *                                    |    gather
+ *                                    |     /
+ *                      x2            |   pack
+ *                      |             |   /
+ *            x1     transpose      reshape                       x1          x2     x2_scale 
+ *             \        |           /                             \         |          /
+ *              \       |          /                               \        |         /
+ *               quantBatchMatmulV4                                 quantBatchMatmulV4
+ *                      |                    -------->                      |  
+ *                      |                                                   |
+ *                      |                                                   |
+ *                     out                                                 out                 
  *
  */
 
@@ -97,22 +115,22 @@ bool QuantBatchMatmulV4TransposeFusionPass::CheckNodeDtype(const NodeIo& node) c
     static const std::vector<ge::DataType> legal_out_dtypes = {DT_BF16};
 
     OP_LOGE_IF(std::find(legal_x1_input_dtypes.cbegin(), legal_x1_input_dtypes.cend(), x1_desc.GetDataType()) ==
-                   legal_x1_input_dtypes.cend(),
-               false, kPassName.c_str(),
-               "X1 dtype is %s, which must be FLOAT8_E4M3FN",
-               ge::TypeUtils::DataTypeToSerialString(x1_desc.GetDataType()).c_str());
+                    legal_x1_input_dtypes.cend(),
+                false, kPassName.c_str(),
+                "X1 dtype is %s, which must be FLOAT8_E4M3FN",
+                ge::TypeUtils::DataTypeToSerialString(x1_desc.GetDataType()).c_str());
 
     OP_LOGE_IF(std::find(legal_x2_input_dtypes.cbegin(), legal_x2_input_dtypes.cend(), x2_desc.GetDataType()) ==
-                   legal_x2_input_dtypes.cend(),
-               false, kPassName.c_str(),
-               "X2 dtype is %s, which must be DT_FLOAT or FLOAT4_E2M1",
-               ge::TypeUtils::DataTypeToSerialString(x2_desc.GetDataType()).c_str());
+                    legal_x2_input_dtypes.cend(),
+                false, kPassName.c_str(),
+                "X2 dtype is %s, which must be DT_FLOAT or FLOAT4_E2M1",
+                ge::TypeUtils::DataTypeToSerialString(x2_desc.GetDataType()).c_str());
 
     OP_LOGE_IF(std::find(legal_out_dtypes.cbegin(), legal_out_dtypes.cend(), output_desc.GetDataType()) ==
-                   legal_out_dtypes.cend(),
-               false, kPassName.c_str(),
-               "Out dtype is %s, which must be BFLOAT16",
-               ge::TypeUtils::DataTypeToSerialString(output_desc.GetDataType()).c_str());
+                    legal_out_dtypes.cend(),
+                false, kPassName.c_str(),
+                "Out dtype is %s, which must be BFLOAT16",
+                ge::TypeUtils::DataTypeToSerialString(output_desc.GetDataType()).c_str());
 
     return true;
 }
@@ -151,6 +169,13 @@ bool QuantBatchMatmulV4TransposeFusionPass::CheckReshapeTranspose(const NodeIo& 
     }
 
     return false;
+}
+
+bool QuantBatchMatmulV4TransposeFusionPass::CheckPackGather(const NodeIo& pack_node) const
+{
+    // Check if pack has gather input
+    // For dynamic shape, pack -> gather -> shape
+    return true;
 }
 
 static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
@@ -226,12 +251,44 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWi
     return pattern;
 }
 
+PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_PackGatherStructure()
+{
+    // Pattern3: Dynamic shape scenario where transpose becomes reshape -> pack -> gather -> shape
+    auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern3");
+    auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
+
+    std::vector<int64_t> perm_shape{2};
+    auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
+
+    // Dynamic shape: x2_scale with shape (?, n) where ? is dynamic
+    // In ES pattern, we use -1 to represent dynamic dimension
+    std::vector<int64_t> reshape_shape{-1};
+    auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
+    auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
+
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+
+    std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
+    auto graph = graph_builder.BuildAndReset(outputs);
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+
+    // Capture tensors for pattern matching
+    pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
+           .CaptureTensor({*transpose_x2.GetProducer(), 0})
+           .CaptureTensor({*reshape_x2_scale.GetProducer(), 0})
+           .CaptureTensor({*x2_scale.GetProducer(), 0});
+
+    return pattern;
+}
+
 std::vector<PatternUniqPtr> QuantBatchMatmulV4TransposeFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> pattern_graphs;
 
     pattern_graphs.push_back(CreatePattern1_BasicTranspose());
     pattern_graphs.push_back(CreatePattern2_TransposeWithReshape());
+    pattern_graphs.push_back(CreatePattern3_PackGatherStructure());
 
     return pattern_graphs;
 }

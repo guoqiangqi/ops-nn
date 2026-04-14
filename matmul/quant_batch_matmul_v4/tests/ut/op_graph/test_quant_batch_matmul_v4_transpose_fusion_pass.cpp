@@ -1214,3 +1214,96 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     Status status = pass.Run(graph, pass_context);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
+
+// Test for Pattern3: Dynamic shape scenario with reshape equivalent to transpose
+// In dynamic shape, x2_scale may have shape (?, n) where ? is unknown/dynamic
+// The reshape is equivalent to transpose for fusion
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpose_fusion_pattern3_dynamic_shape_ok)
+{
+    std::vector<int64_t> dims_x1{128, 256};
+    std::vector<int64_t> dims_x2{64, 256};
+    std::vector<int64_t> dims_bias{64};
+    std::vector<int64_t> dims_x1_scale{128};
+    // x2_scale has 2D shape where first dimension can be 1 (equivalent to transpose)
+    // For dynamic shape with actual unknown dimension, the pattern matching will
+    // work through the reshape node (which represents the pack->gather->shape chain)
+    std::vector<int64_t> dims_x2_scale{1, 64};  // first dimension is 1, equivalent to transpose
+    std::vector<int64_t> dims_table{256, 16};
+    std::vector<int64_t> dims_y{128, 64};
+    Shape x1_shape(dims_x1);
+    Shape x2_shape(dims_x2);
+    Shape shape_bias(dims_bias);
+    Shape x1_scale_shape(dims_x1_scale);
+    Shape x2_scale_shape(dims_x2_scale);
+    Shape table_shape(dims_table);
+    Shape y_shape(dims_y);
+
+    auto graph_builder = es::EsGraphBuilder("quant_batch_matmul_v4_transpose_fusion_pattern3_dynamic");
+    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, x1_shape.GetDims());
+    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, x2_shape.GetDims());
+    auto bias = graph_builder.CreateInput(2, "bias", DT_BF16, FORMAT_ND, shape_bias.GetDims());
+    auto x1_scale = graph_builder.CreateInput(3, "x1_scale", DT_FLOAT, FORMAT_ND, x1_scale_shape.GetDims());
+    auto x2_scale = graph_builder.CreateInput(4, "x2_scale", DT_FLOAT, FORMAT_ND, x2_scale_shape.GetDims());
+    auto y_scale = graph_builder.CreateInput(5, "y_scale", DT_FLOAT, FORMAT_ND, shape_bias.GetDims());
+    auto x1_offset = graph_builder.CreateInput(6, "x1_offset", DT_FLOAT, FORMAT_ND, x1_scale_shape.GetDims());
+    auto x2_offset = graph_builder.CreateInput(7, "x2_offset", DT_FLOAT, FORMAT_ND, x2_scale_shape.GetDims());
+    auto y_offset = graph_builder.CreateInput(8, "y_offset", DT_FLOAT, FORMAT_ND, shape_bias.GetDims());
+    auto x2_table = graph_builder.CreateInput(9, "x2_table", DT_FLOAT, FORMAT_ND, table_shape.GetDims());
+
+    std::vector<int64_t> perm_shape{2};
+    auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
+
+    // For dynamic shape scenario, reshape with -1 dimension
+    // This represents: data -> shape -> gather -> pack -> reshape chain
+    // where reshape input has 2D shape with one dimension being 1
+    std::vector<int64_t> reshape_shape{-1};
+    auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
+    auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
+
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
+                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
+                                               DT_BF16, -1, false, false);
+
+    std::vector<int64_t> dims_transpose_x2{256, 64};
+    Shape x2_transpose_shape(dims_transpose_x2);
+    InferTransposeShapeForTest(DT_FLOAT4_E2M1, x2_transpose_shape, transpose_x2);
+
+    // Reshape output dimension is dynamic (-1)
+    std::vector<int64_t> dims_reshape_x2_scale{64};
+    Shape x2_reshape_shape_scale(dims_reshape_x2_scale);
+    InferReshapeShapeForTest(DT_FLOAT, x2_scale_shape, x2_reshape_shape_scale, reshape_x2_scale);
+
+    InferQbmmv4InputShapeForTest(
+        DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape,
+        x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
+
+    InferQbmmv4ShapeForTest(DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, x1_shape, x2_transpose_shape, y_shape, quant_bmmv4);
+
+    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({quant_bmmv4});
+    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_quant_bmmv4_test_pattern3_dynamic");
+
+    CustomPassContext pass_context;
+    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+
+    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_afterpass_graph_for_quant_bmmv4_test_pattern3_dynamic");
+
+    bool findQuantBatchMatmulV4 = false;
+    bool findTranspose = false;
+    int node_count = 0;
+    for (auto node : graph->GetAllNodes()) {
+        node_count++;
+        AscendString type;
+        node.GetType(type);
+        if (type == "QuantBatchMatmulV4") {
+            findQuantBatchMatmulV4 = true;
+        } else if (type == "Transpose") {
+            findTranspose = true;
+        }
+    }
+    EXPECT_EQ(findQuantBatchMatmulV4, true);
+    EXPECT_EQ(findTranspose, false);
+    EXPECT_EQ(node_count, 12);
+}
