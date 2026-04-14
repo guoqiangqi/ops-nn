@@ -397,22 +397,7 @@ public:
     {
         LocalTensor<T_GAMMA> gammaLocal = inQueGamma_.AllocTensor<T_GAMMA>();
         uint32_t gmOffset = chunkStart + dIdx * ubFactor_;
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
-        DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T_GAMMA)), 0, 0, 0};
-        DataCopyPadExtParams<T_GAMMA> padParams{false, 0, 0, 0};
-        if constexpr (!is_same<T_GAMMA, float>::value) {
-            DataCopyPad(gammaLocal[ubFactor_], gammaGm_[gmOffset], dataCopyParams, padParams);
-        } else {
-            DataCopyPad(gammaLocal, gammaGm_[gmOffset], dataCopyParams, padParams);
-        }
-#else
-        uint32_t calcLen_align = ROUND_UP(calcLen, alignLen_);
-        if constexpr (!is_same<T_GAMMA, float>::value) {
-            DataCopy(gammaLocal[ubFactor_], gammaGm_[gmOffset], calcLen_align);
-        } else {
-            DataCopy(gammaLocal, gammaGm_[gmOffset], calcLen_align);
-        }
-#endif
+        DataCopyWithOffset(gammaLocal, gammaGm_, gmOffset, calcLen, ubFactor_, alignLen_);
         inQueGamma_.EnQue(gammaLocal);
     }
 
@@ -447,36 +432,11 @@ public:
 
     __aicore__ inline void CopyIn(uint32_t nIdx, uint32_t dIdx, uint32_t calcLen, uint32_t chunkStart)
     {
-        // x dy, rstd
         LocalTensor<T_DY> xLocal = inQueX_.AllocTensor<T_DY>();
         LocalTensor<T_DY> dyLocal = inQueDY_.AllocTensor<T_DY>();
         uint32_t gmOffset = nIdx * colVal_ + chunkStart + dIdx * ubFactor_;
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
-        DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T_DY)), 0, 0, 0};
-        DataCopyPadExtParams<T_DY> padParams{true, 0, 0, 0};
-        if constexpr (!is_same<T_DY, float>::value) {
-            DataCopyPad(xLocal[ubFactor_], xGm_[gmOffset], dataCopyParams, padParams);
-        } else {
-            DataCopyPad(xLocal, xGm_[gmOffset], dataCopyParams, padParams);
-        }
-        if constexpr (!is_same<T_DY, float>::value) {
-            DataCopyPad(dyLocal[ubFactor_], dyGm_[gmOffset], dataCopyParams, padParams);
-        } else {
-            DataCopyPad(dyLocal, dyGm_[gmOffset], dataCopyParams, padParams);
-        }
-#else
-        uint32_t calcLen_align = ROUND_UP(calcLen, alignLen_);
-        if constexpr (!is_same<T_DY, float>::value) {
-            DataCopy(xLocal[ubFactor_], xGm_[gmOffset], calcLen_align);
-        } else {
-            DataCopy(xLocal, xGm_[gmOffset], calcLen_align);
-        }
-        if constexpr (!is_same<T_DY, float>::value) {
-            DataCopy(dyLocal[ubFactor_], dyGm_[gmOffset], calcLen_align);
-        } else {
-            DataCopy(dyLocal, dyGm_[gmOffset], calcLen_align);
-        }
-#endif
+        DataCopyWithOffset(xLocal, xGm_, gmOffset, calcLen, ubFactor_, alignLen_);
+        DataCopyWithOffset(dyLocal, dyGm_, gmOffset, calcLen, ubFactor_, alignLen_);
         inQueX_.EnQue(xLocal);
         inQueDY_.EnQue(dyLocal);
     }

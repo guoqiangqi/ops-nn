@@ -458,4 +458,28 @@ __aicore__ inline void InitWorkspaceBuffers(
     workspaceGmOri.SetGlobalBuffer((__gm__ float*)usrWorkspace);
 }
 
+// Helper function to copy data with conditional offset
+template<typename T>
+__aicore__ inline void DataCopyWithOffset(
+    LocalTensor<T>& dst, GlobalTensor<T>& src, uint32_t offset, 
+    uint32_t calcLen, uint32_t ubFactor, uint32_t alignLen)
+{
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+    DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+    if constexpr (!is_same<T, float>::value) {
+        DataCopyPad(dst[ubFactor], src[offset], dataCopyParams, padParams);
+    } else {
+        DataCopyPad(dst, src[offset], dataCopyParams, padParams);
+    }
+#else
+    uint32_t calcLen_align = ROUND_UP(calcLen, alignLen);
+    if constexpr (!is_same<T, float>::value) {
+        DataCopy(dst[ubFactor], src[offset], calcLen_align);
+    } else {
+        DataCopy(dst, src[offset], calcLen_align);
+    }
+#endif
+}
+
 #endif // RMS_NORM_GRAD_BASE_H
