@@ -108,7 +108,7 @@ static ge::graphStatus SoftMarginLossTilingFunc(gert::TilingContext* context)
     // while the UT framework stores them as raw int64. We try int64 first, and if the value is
     // out of valid range [0,2], fall back to reading as string.
     const auto* attrs = context->GetAttrs();
-    int64_t reduction = 1;  // default: mean
+    int64_t reduction = -1;  // -1 means not yet determined
     if (attrs != nullptr) {
         const int64_t* intPtr = attrs->GetInt(0);
         if (intPtr != nullptr && *intPtr >= 0 && *intPtr <= 2) {
@@ -125,16 +125,19 @@ static ge::graphStatus SoftMarginLossTilingFunc(gert::TilingContext* context)
                 } else if (strcmp(reductionStr, "sum") == 0) {
                     reduction = 2;
                 } else {
-                    OP_LOGW(context, "SoftMarginLoss: unknown reduction string, using default mean");
-                    reduction = 1;
+                    OP_LOGE(context, "SoftMarginLoss: invalid reduction string '%s', expected 0/1/2 or none/mean/sum", reductionStr);
+                    return ge::GRAPH_FAILED;
                 }
                 OP_LOGI(context, "SoftMarginLoss: got reduction='%s' -> %ld", reductionStr, reduction);
-            } else {
-                OP_LOGW(context, "SoftMarginLoss: could not read reduction attr, using default=1");
+            } else if (intPtr == nullptr || *intPtr < 0 || *intPtr > 2) {
+                // Neither valid int64 nor valid string found
+                OP_LOGE(context, "SoftMarginLoss: could not read valid reduction attr");
+                return ge::GRAPH_FAILED;
             }
         }
     } else {
-        OP_LOGW(context, "SoftMarginLoss: context->GetAttrs() returned nullptr, using default reduction=1");
+        OP_LOGE(context, "SoftMarginLoss: context->GetAttrs() returned nullptr");
+        return ge::GRAPH_FAILED;
     }
 
     // 4. Set TilingData
