@@ -14,6 +14,9 @@
  */
 #pragma once
 
+#include <map>
+#include <vector>
+
 #include "tiling/platform/platform_ascendc.h"
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
@@ -73,9 +76,16 @@ public:
                                    DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData);
     static void SetBasicLibApiTiling(const QuantBatchMatmulInfo &inputParams, const BasicRunInfoTiling &basicTiling,
                                      DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData);
+    static bool CheckDtype(
+        gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams,
+        const QuantBatchMatmulV3CompileInfo &compileInfo);
+    static bool CheckShape(
+        gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams,
+        const QuantBatchMatmulV3CompileInfo &compileInfo, const std::vector<gert::Shape *> &mandatoryShape,
+        const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
+        const std::vector<int64_t> &dimValueOfMKN);
     static uint64_t GetKernelType(const QuantBatchMatmulInfo &inputParams, const BasicRunInfoTiling &basicTiling,
                                   bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
     static uint64_t GetBiasMode(const QuantBatchMatmulInfo &inputParams);
 };
 } // namespace optiling
-
