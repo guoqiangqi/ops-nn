@@ -207,8 +207,9 @@ uint64_t GetStepSmallKDav3510(const MatMulV3Args& args, const MatMulV3RunInfo& r
     return stepSmallK;
 }
 
-uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, const MatMulV3RunInfo &runInfo,
-                              uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMaatrix)
+uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
+                             const MatMulV3RunInfo &runInfo,
+                             uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMaatrix)
 {
     uint64_t shapeValue = isRightMaatrix ? args.nValue : args.mValue;
     uint64_t minKL0 = BASIC_BLOCK_SIZE_16 * args.aDtypeSize;
@@ -221,7 +222,8 @@ uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMu
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
     uint64_t maxBaseMNWithKInner = totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE;
     maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
-    maxBaseBlock = std::min(MathUtil::CeilDivision(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+    maxBaseBlock = std::min(MathUtil::CeilDivision(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock,
+        baseAlignUnit));
     return maxBaseBlock;
 }
 
