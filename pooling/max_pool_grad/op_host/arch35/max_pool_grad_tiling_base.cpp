@@ -60,22 +60,18 @@ bool MaxPoolGradTilingBase::CheckInputShape()
     std::string data_formatStr = data_format;
 
     // data_format should be NCHW
-    OP_CHECK_IF(
-        !(data_formatStr == "NCHW" || data_formatStr == "NHWC"),
+    OP_CHECK_IF(!(data_formatStr == "NCHW" || data_formatStr == "NHWC"),
         OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NHWC] or [NCHW].", data_format),
         return false);
 
     // X1DimNum should be 4
-    OP_CHECK_IF(
-        ((X1DimNum != NCHW_DIM_NUM) || (X2DimNum != NCHW_DIM_NUM) || (gradDimNum != NCHW_DIM_NUM)),
-        OP_LOGE(
-            context_->GetNodeName(),
+    OP_CHECK_IF(((X1DimNum != NCHW_DIM_NUM) || (X2DimNum != NCHW_DIM_NUM) || (gradDimNum != NCHW_DIM_NUM)),
+        OP_LOGE(context_->GetNodeName(),
             "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu, argmaxDim: %lu.", NCHW_DIM_NUM,
             CHW_DIM_NUM, X1DimNum, X2DimNum, gradDimNum),
         return false);
     for (uint32_t i = 0; i < X1DimNum; i++) {
-        OP_CHECK_IF(
-            x1Shape->GetStorageShape().GetDim(i) == 0, OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."),
+        OP_CHECK_IF(x1Shape->GetStorageShape().GetDim(i) == 0, OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."),
             return false);
     }
 
@@ -83,10 +79,8 @@ bool MaxPoolGradTilingBase::CheckInputShape()
     for (size_t i = 0; i < X1DimNum; i++) {
         uint64_t x2DimValue = x2Shape->GetStorageShape().GetDim(i);
         uint64_t gradDimValue = gradShape->GetStorageShape().GetDim(i);
-        OP_CHECK_IF(
-            x2DimValue != gradDimValue,
-            OP_LOGE(
-                context_->GetNodeName(), "Input dim check invalid, x2[%lu] is %lu, grad[%lu] is %lu, not equal.", i,
+        OP_CHECK_IF(x2DimValue != gradDimValue,
+            OP_LOGE(context_->GetNodeName(), "Input dim check invalid, x2[%lu] is %lu, grad[%lu] is %lu, not equal.", i,
                 x2DimValue, i, gradDimValue),
             return false);
     }
@@ -97,10 +91,8 @@ bool MaxPoolGradTilingBase::CheckInputShape()
     uint64_t gradNDim = (X2DimNum == CHW_DIM_NUM) ? 1 : x2Shape->GetStorageShape().GetDim(0);
     uint64_t xCDim = x1Shape->GetStorageShape().GetDim(cPosIdx);
     uint64_t gradCDim = x2Shape->GetStorageShape().GetDim(cPosIdx);
-    OP_CHECK_IF(
-        (xNDim != gradNDim) || (xCDim != gradCDim),
-        OP_LOGE(
-            context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x1(%lu,%lu), not equal.", gradNDim,
+    OP_CHECK_IF((xNDim != gradNDim) || (xCDim != gradCDim),
+        OP_LOGE(context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x1(%lu,%lu), not equal.", gradNDim,
             gradCDim, xNDim, xCDim),
         return false);
     return true;
