@@ -399,7 +399,9 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     // 计算满足CubeBound的边界
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = singleCoreComputePower * compileInfo.aicNum;
-    runInfo.cubeBoundEdge = (l2Bw / computePower) + (1 - l2Bw / hbmBw) * cmr;
+    uint64_t l2CacheUsage =
+        MathUtil::CeilDivision((args.mValue + args.nValue) * args.kValue * args.aDtypeSize, compileInfo.l2Size);
+    runInfo.cubeBoundEdge = (l2Bw / computePower) + l2CacheUsage * (1 - l2Bw / hbmBw) * cmr;
 
     // 计算当前基本块的cubeBound参数，负载均衡率；期望cubeBound参数小，负载均衡率大
     runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
@@ -423,8 +425,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
             }
             bool cubeBoundCond = curCubeBoundParam <= runInfo.cubeBoundEdge && curBalanceRate > balanceRate;
             bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundParam / balanceRate)) ||
-                                ((curCubeBoundParam / curBalanceRate == runInfo.cubeBoundParam / balanceRate) &&
-                                    curBalanceRate > balanceRate);
+                               ((curCubeBoundParam / curBalanceRate == runInfo.cubeBoundParam / balanceRate) &&
+                                curBalanceRate > balanceRate);
             if (cubeBoundCond || balanceCond) {
                 runInfo.baseM = curBaseM;
                 runInfo.baseN = curBaseN;
