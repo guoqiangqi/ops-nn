@@ -1,0 +1,451 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file swiglu_mx_quant_with_dual_axis_tiling_arch35.cpp
+ * \brief Tiling implementation for SwigluMxQuantWithDualAxis
+ */
+
+#include "swiglu_mx_quant_with_dual_axis_tiling_arch35.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "error_util.h"
+#include "util/math_util.h"
+#include "quant/swiglu_mx_quant_with_dual_axis/op_kernel/arch35/swiglu_mx_quant_with_dual_axis_tiling_key.h"
+
+using namespace std;
+using namespace ge;
+using namespace AscendC;
+using namespace SwigluMxQuantWithDualAxisOp;
+
+namespace optiling {
+
+// Attribute index constants (must match _def.cpp Attr declaration order)
+constexpr int64_t INDEX_ATTR_DST_TYPE = 3;
+constexpr int64_t INDEX_ATTR_SCALE_ALG = 2;
+constexpr int64_t INDEX_ATTR_ROUND_MODE = 1;
+constexpr int64_t INDEX_ATTR_ACTIVATE_LEFT = 0;
+
+// Input/Output index constants
+constexpr int64_t INDEX_INPUT_X = 0;
+constexpr int64_t INDEX_INPUT_GROUP_INDEX = 1;
+constexpr int64_t INDEX_OUTPUT_Y1 = 0;
+constexpr int64_t INDEX_OUTPUT_MX_SCALE1 = 1;
+constexpr int64_t INDEX_OUTPUT_Y2 = 2;
+constexpr int64_t INDEX_OUTPUT_MX_SCALE2 = 3;
+
+// Numeric constants
+constexpr int64_t DIGIT_TWO = 2;
+constexpr int64_t DIGIT_FOUR = 4;
+constexpr int64_t DIGIT_256 = 256;
+constexpr int64_t BLOCK_SIZE = 32;
+constexpr int64_t SPLIT_BLOCK_H = 64;
+
+const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
+const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {
+    ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
+const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
+const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
+const std::set<ge::DataType> OUTPUT_SCALE_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
+const std::set<ge::DataType> GROUP_INDEX_DTYPE_SET = {ge::DT_INT64};
+
+RoundModeList SwigluMxQuantWithDualAxisTiling::GetRoundMode(const std::string& roundMode)
+{
+    if (roundMode == "rint") {
+        return RoundModeList::MODE_RINT;
+    } else if (roundMode == "round") {
+        return RoundModeList::MODE_ROUND;
+    } else if (roundMode == "floor") {
+        return RoundModeList::MODE_FLOOR;
+    }
+    return RoundModeList::MODE_UNDEFINED;
+}
+
+// Read attributes: dst_type (pos=0), scale_alg (pos=1), round_mode (pos=2), activate_left (pos=3)
+ge::graphStatus SwigluMxQuantWithDualAxisTiling::GetAttr()
+{
+    auto* attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    // activate_left: Bool attribute at position0
+    auto* attrActivateLeft = attrs->GetAttrPointer<bool>(INDEX_ATTR_ACTIVATE_LEFT);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrActivateLeft);
+    tilingParams_.activateLeft = *attrActivateLeft ? 1 : 0;
+    // round_mode: String attribute at position 1
+    auto* attrRoundMode = attrs->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrRoundMode);
+    std::string roundModeStr = attrRoundMode;
+    RoundModeList roundMode = GetRoundMode(roundModeStr);
+    OP_CHECK_IF(
+        (roundMode == RoundModeList::MODE_UNDEFINED),
+        OP_LOGE(
+            context_->GetNodeName(),
+            "invalid round_mode:%s; round_mode should be one of {rint, floor, round}",
+            attrRoundMode),
+        return ge::GRAPH_FAILED);
+
+    // FP8 round_mode validation: FP8 only supports rint on Ascend950
+    OP_CHECK_IF(
+        (Y_SUPPORT_DTYPE_FP8_SET.count(tilingParams_.yDtype) != 0 && roundMode != RoundModeList::MODE_RINT),
+        OP_LOGE(
+            context_->GetNodeName(),
+            "When output y's data type is FLOAT8_E4M3FN/FLOAT8_E5M2, round_mode:[%s] only support rint.",
+            attrRoundMode),
+        return ge::GRAPH_FAILED);
+
+    tilingParams_.roundMode = static_cast<int64_t>(roundMode);
+    // scale_alg: Int attribute at position 1
+    auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrScaleAlg);
+    tilingParams_.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
+    OP_CHECK_IF(
+        tilingParams_.scaleAlg != 0 && tilingParams_.scaleAlg != 1,
+        OP_LOGE(context_->GetNodeName(), "The scaleAlg[%ld] should be 0 or 1, please check.", tilingParams_.scaleAlg),
+        return ge::GRAPH_FAILED);
+
+    // FP4 output only supports scaleAlg=0 (OCP); scaleAlg=1 (CLUB) requires FP8 output
+    OP_CHECK_IF(
+        (Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && tilingParams_.scaleAlg != 0),
+        OP_LOGE(
+            context_->GetNodeName(),
+            "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, scaleAlg must be 0 (OCP), but got %ld.",
+            tilingParams_.scaleAlg),
+        return ge::GRAPH_FAILED);
+
+    // dst_type: Int attribute at position 0
+    auto* attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_TYPE);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrDstType);
+    tilingParams_.dstType = static_cast<int64_t>(*attrDstType);
+    OP_CHECK_IF(
+        (static_cast<int64_t>(tilingParams_.yDtype) != tilingParams_.dstType),
+        OP_LOGE(
+            context_->GetNodeName(),
+            "output y1 and y2 dtype must be same as attr dstType, but output dtype is %ld, dstType is %ld",
+            static_cast<int64_t>(tilingParams_.yDtype), tilingParams_.scaleAlg),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckDtype()
+{
+    // Check input x dtype
+    auto inputXPtr = context_->GetInputDesc(INDEX_INPUT_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
+    auto xDtype = inputXPtr->GetDataType();
+    OP_CHECK_IF(
+        INPUT_SUPPORT_DTYPE_SET.count(xDtype) == 0,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Input x's data type only support FLOAT16 and BFLOAT16, but x is [%s].",
+            Ops::Base::ToString(xDtype).c_str()),
+        return ge::GRAPH_FAILED);
+
+    // Check group_index dtype
+    auto groupIndexPtr = context_->GetOptionalInputDesc(INDEX_INPUT_GROUP_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexPtr);
+    auto groupIndexDtype = groupIndexPtr->GetDataType();
+    OP_CHECK_IF(
+        GROUP_INDEX_DTYPE_SET.count(groupIndexDtype) == 0,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "group_index's data type only support INT64, but is [%s].",
+            Ops::Base::ToString(groupIndexDtype).c_str()),
+        return ge::GRAPH_FAILED);
+
+    // Check output y1 dtype
+    auto outputY1Ptr = context_->GetOutputDesc(INDEX_OUTPUT_Y1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputY1Ptr);
+    auto y1Dtype = outputY1Ptr->GetDataType();
+    OP_CHECK_IF(
+        Y_SUPPORT_DTYPE_SET.count(y1Dtype) == 0,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Output y1's data type only support FLOAT4_E2M1/FLOAT4_E1M2/FLOAT8_E4M3FN/FLOAT8_E5M2, but is [%s].",
+            Ops::Base::ToString(y1Dtype).c_str()),
+        return ge::GRAPH_FAILED);
+
+    // Check output mx_scale1 dtype
+    auto outputScale1Ptr = context_->GetOutputDesc(INDEX_OUTPUT_MX_SCALE1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputScale1Ptr);
+    auto scale1Dtype = outputScale1Ptr->GetDataType();
+    OP_CHECK_IF(
+        OUTPUT_SCALE_DTYPE_SET.count(scale1Dtype) == 0,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Output mx_scale1's data type only support FLOAT8_E8M0, but is [%s].",
+            Ops::Base::ToString(scale1Dtype).c_str()),
+        return ge::GRAPH_FAILED);
+    auto outputY2Ptr = context_->GetOutputDesc(INDEX_OUTPUT_Y2);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputY2Ptr);
+    auto y2Dtype = outputY2Ptr->GetDataType();
+    OP_CHECK_IF(
+        y2Dtype != y1Dtype,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Output y1 dtype must be same as y2 dtype, but y1 dtype is %s, y2 dtype is %s",
+            Ops::Base::ToString(y1Dtype).c_str(), Ops::Base::ToString(y2Dtype).c_str()),
+        return ge::GRAPH_FAILED);
+    auto outputScale2Ptr = context_->GetOutputDesc(INDEX_OUTPUT_MX_SCALE2);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputScale2Ptr);
+    auto scale2Dtype = outputScale2Ptr->GetDataType();
+    OP_CHECK_IF(
+        scale2Dtype != scale1Dtype,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Output scale1 dtype must be same as scale2 dtype, but scale1 dtype is %s, scale2 dtype is %s",
+            Ops::Base::ToString(scale1Dtype).c_str(), Ops::Base::ToString(scale2Dtype).c_str()),
+        return ge::GRAPH_FAILED);
+    tilingParams_.yDtype = y2Dtype;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
+{
+    auto xShapePtr = context_->GetInputShape(INDEX_INPUT_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
+    auto xShape = xShapePtr->GetStorageShape();
+
+    // Input x must be 2D [M, 2N]
+    OP_CHECK_IF(
+        xShape.GetDimNum() != 2,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Input x must be 2-D [M, 2N], but got %lu dims.",
+            static_cast<unsigned long>(xShape.GetDimNum())),
+        return ge::GRAPH_FAILED);
+
+    // Last dim must be even (for SwiGLU split)
+    int64_t lastDim = xShape.GetDim(1);
+    OP_CHECK_IF(
+        lastDim % DIGIT_TWO != 0,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Input x's last dim [%ld] must be even (shape is [M, 2N]).",
+            lastDim),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && lastDim % DIGIT_FOUR != 0),
+        OP_LOGE(
+            context_->GetNodeName(),
+            "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, lastDim must be divisible by 4, lastDim is %ld",
+            lastDim),
+        return ge::GRAPH_FAILED);
+    tilingParams_.dimM = xShape.GetDim(0);
+    tilingParams_.dimN = lastDim / DIGIT_TWO; // SwiGLU halves the last dim
+
+    // Check group_index is 1D
+    auto groupIndexShapePtr = context_->GetOptionalInputShape(INDEX_INPUT_GROUP_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexShapePtr);
+    auto groupIndexShape = groupIndexShapePtr->GetStorageShape();
+    OP_CHECK_IF(
+        groupIndexShape.GetDimNum() != 1,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "group_index must be 1-D, but got %lu dims.",
+            static_cast<unsigned long>(groupIndexShape.GetDimNum())),
+        return ge::GRAPH_FAILED);
+    tilingParams_.numGroups = groupIndexShape.GetDim(0);
+    tilingParams_.blockW = DIGIT_256;
+    tilingParams_.splitBlockH = SPLIT_BLOCK_H;
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SwigluMxQuantWithDualAxisTiling::GetPlatformInfo()
+{
+    OP_LOGI(context_->GetNodeName(), "Enter GetPlatformInfo.");
+
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    tilingParams_.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(
+        (tilingParams_.totalCoreNum <= 0),
+        OP_LOGE(context_->GetNodeName(), "Failed to get core num."),
+        return ge::GRAPH_FAILED);
+
+    uint64_t ubSize;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    tilingParams_.ubSize = static_cast<int64_t>(ubSize);
+    OP_CHECK_IF(
+        (tilingParams_.ubSize <= 0),
+        OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
+        return ge::GRAPH_FAILED);
+
+    tilingParams_.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+
+    return ge::GRAPH_SUCCESS;
+}
+
+
+
+ge::graphStatus SwigluMxQuantWithDualAxisTiling::ComputeTilingParams()
+{
+    OP_LOGI(context_->GetNodeName(), "Enter ComputeTilingParams.");
+    // Core distribution:
+    // nSplitNum = CeilDiv(N, 256)
+    // if nSplitNum < allCore: usedCoreNum = (allCore / nSplitNum) * nSplitNum (对齐到 nSplitNum 的整数倍)
+    // if nSplitNum >= allCore: usedCoreNum = allCore
+    tilingParams_.dimNBlockNum = Ops::Base::CeilDiv(tilingParams_.dimN, tilingParams_.blockW);
+
+    int64_t nSplitNum = tilingParams_.dimNBlockNum;
+    int64_t allCore = tilingParams_.totalCoreNum;
+    tilingParams_.usedCoreNum = allCore;
+    /*
+    if (nSplitNum < allCore) {
+        tilingParams_.usedCoreNum = (allCore / nSplitNum) * nSplitNum;
+    } else {
+        tilingParams_.usedCoreNum = allCore;
+    }
+    */
+
+    tilingParams_.dimNTail = tilingParams_.dimN % tilingParams_.blockW == 0 ?
+                                tilingParams_.blockW :
+                                tilingParams_.dimN % tilingParams_.blockW;
+
+    tilingParams_.dimNIsPad = (tilingParams_.dimN % BLOCK_SIZE != 0) ? 1 : 0;
+    tilingParams_.dimNIsOdd =
+        Ops::Base::CeilDiv(tilingParams_.dimN, BLOCK_SIZE) % DIGIT_TWO == 0 ? 0 : 1;
+    return ge::GRAPH_SUCCESS;
+}
+
+void SwigluMxQuantWithDualAxisTiling::SetTilingKeyAndCore()
+{
+    if (tilingParams_.roundMode == static_cast<int64_t>(RoundModeList::MODE_ROUND)) {
+        roundMode_ = TPL_ROUND;
+    } else if (tilingParams_.roundMode == static_cast<int64_t>(RoundModeList::MODE_FLOOR)) {
+        roundMode_ = TPL_FLOOR;
+    } else if (tilingParams_.roundMode == static_cast<int64_t>(RoundModeList::MODE_RINT)) {
+        roundMode_ = TPL_RINT;
+    }
+    scaleAlg_ = tilingParams_.scaleAlg;
+    // mode determined by SplitCore: ROTATE(0) if dimNBlockNum < allCore, BLOCK(1) otherwise
+    mode_ = (tilingParams_.dimNBlockNum < tilingParams_.totalCoreNum) ? TPL_MODE_ROTATE : TPL_MODE_BLOCK;
+
+    int64_t tilingKey = GET_TPL_TILING_KEY(mode_, roundMode_, scaleAlg_);
+    OP_LOGI(context_->GetNodeName(), "mode=%ld, roundMode=%ld, scaleAlg=%ld, tilingKey=%ld",
+            mode_, roundMode_, scaleAlg_, tilingKey);
+    context_->SetTilingKey(tilingKey);
+    OP_LOGI(context_->GetNodeName(), "Tiling usedCoreNum is %ld.", tilingParams_.usedCoreNum);
+    context_->SetBlockDim(tilingParams_.usedCoreNum);
+}
+
+ge::graphStatus SwigluMxQuantWithDualAxisTiling::SetTilingData()
+{
+    // Get tiling data pointer
+    tilingData_ = context_->GetTilingData<SwigluMxQuantWithDualAxisTilingData>();
+    OP_CHECK_IF(tilingData_ == nullptr, OP_LOGE(context_->GetNodeName(), "get tilingdata ptr failed"),
+        return ge::GRAPH_FAILED);
+
+    // Clear tiling data
+    OP_CHECK_IF((memset_s(tilingData_, sizeof(SwigluMxQuantWithDualAxisTilingData), 0, sizeof(SwigluMxQuantWithDualAxisTilingData)) != EOK),
+        OP_LOGE(context_->GetNodeName(), "memset tilingData failed"), return ge::GRAPH_FAILED);
+    tilingData_->usedCoreNum = tilingParams_.usedCoreNum;
+    tilingData_->roundMode = tilingParams_.roundMode;
+    tilingData_->dstType = tilingParams_.dstType;
+    tilingData_->scaleAlg = tilingParams_.scaleAlg;
+    tilingData_->activateLeft = tilingParams_.activateLeft;
+    tilingData_->dimM = tilingParams_.dimM;
+    tilingData_->dimN = tilingParams_.dimN;
+    tilingData_->numGroups = tilingParams_.numGroups;
+    tilingData_->blockW = tilingParams_.blockW;
+    tilingData_->splitBlockH = tilingParams_.splitBlockH;
+    tilingData_->dimNBlockNum = tilingParams_.dimNBlockNum;
+    tilingData_->dimNTail = tilingParams_.dimNTail;
+    tilingData_->dimNIsOdd = tilingParams_.dimNIsOdd;
+    tilingData_->dimNIsPad = tilingParams_.dimNIsPad;
+    return ge::GRAPH_SUCCESS;
+}
+
+void SwigluMxQuantWithDualAxisTiling::PrintTilingData()
+{
+    OP_LOGI(
+        context_->GetNodeName(),
+        "TilingData usedCoreNum: %ld, roundMode: %ld, dstType: %ld, "
+        "scaleAlg: %ld, activateLeft: %ld, blockW: %ld, splitBlockH: %ld, "
+        "dimM: %ld, dimN: %ld, numGroups: %ld, "
+        "dimNBlockNum: %ld, dimNTail: %ld, dimNIsOdd: %ld, dimNIsPad: %ld",
+        tilingData_->usedCoreNum, tilingData_->roundMode, tilingData_->dstType,
+        tilingData_->scaleAlg, tilingData_->activateLeft,
+        tilingData_->blockW, tilingData_->splitBlockH,
+        tilingData_->dimM, tilingData_->dimN, tilingData_->numGroups,
+        tilingData_->dimNBlockNum, tilingData_->dimNTail, tilingData_->dimNIsOdd, tilingData_->dimNIsPad);
+}
+
+ge::graphStatus SwigluMxQuantWithDualAxisTiling::DoTiling()
+{
+    OP_LOGI(context_->GetNodeName(), "Enter SwigluMxQuantWithDualAxisTiling DoTiling.");
+
+    OP_CHECK_IF(
+        GetPlatformInfo() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed."),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        CheckDtype() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "CheckDtype failed."),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        GetAttr() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "GetAttr failed."),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        CheckShape() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "CheckShape failed."),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        ComputeTilingParams() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "ComputeTilingParams failed."),
+        return ge::GRAPH_FAILED);
+
+    SetTilingKeyAndCore();
+    OP_CHECK_IF(
+        SetTilingData() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "SetTilingData failed."),
+        return ge::GRAPH_FAILED);
+    PrintTilingData();
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = tilingParams_.workspaceSize;
+    OP_LOGI(context_->GetNodeName(), "DoTiling done.");
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus TilingForSwigluMxQuantWithDualAxis(gert::TilingContext* context)
+{
+    OP_LOGI("SwigluMxQuantWithDualAxisTiling", "Enter TilingForSwigluMxQuantWithDualAxis");
+
+    OP_CHECK_IF(
+        context == nullptr,
+        OP_LOGE("SwigluMxQuantWithDualAxisTiling", "Tiling context is null."),
+        return ge::GRAPH_FAILED);
+
+    SwigluMxQuantWithDualAxisTiling tiling(context);
+    return tiling.DoTiling();
+}
+
+ge::graphStatus TilingPrepareForSwigluMxQuantWithDualAxis(gert::TilingParseContext* context)
+{
+    OP_LOGI("SwigluMxQuantWithDualAxisTiling", "Enter TilingPrepareForSwigluMxQuantWithDualAxis");
+
+    OP_CHECK_IF(
+        context == nullptr,
+        OP_LOGE("SwigluMxQuantWithDualAxisTiling", "TilingParse context is null."),
+        return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(SwigluMxQuantWithDualAxis)
+    .Tiling(TilingForSwigluMxQuantWithDualAxis)
+    .TilingParse<SwigluMxQuantWithDualAxisCompileInfo>(TilingPrepareForSwigluMxQuantWithDualAxis);
+
+} // namespace optiling
