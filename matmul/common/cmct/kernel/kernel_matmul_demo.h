@@ -88,7 +88,7 @@ public:
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
     static constexpr bool isNdFormat = (formatB == CubeFormat::ND);
-    static constexpr bool isFp32 = std::is_same_v<CType, float>;
+    static constexpr bool isFp32 = (std::is_same_v<BType, float>);
 
     // ND layout
     using MakeLayoutA =

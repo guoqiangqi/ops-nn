@@ -114,6 +114,8 @@ struct MatMulV3BasicTilingData {
     uint32_t sliceM;  // 非连续场景m轴
     uint32_t srcNdStride; // 非连续场景m轴stride
     uint32_t innerBatch = 1; // 非连续transpose场景内轴batch值
+    bool isSlice = false;
+    bool isSplitK = false;
 };
 #pragma pack(pop)
 
