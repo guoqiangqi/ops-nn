@@ -39,7 +39,7 @@ public:
 
         rstdFlag_ = tilingData_->rstdFlag;
         numRow_ = tilingData_->numRow;
-        if (rstdFlag_ == 0 || numRow == 0) {
+        if (rstdFlag_ == 0 || numRow_ == 0) {
             return;
         }
 
@@ -64,7 +64,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_ || rstdFlag_ == 0 || numRow == 0) {
+        if (blockIdx_ >= usedCoreNum_ || rstdFlag_ == 0 || numRow_ == 0) {
             return;
         }
 
