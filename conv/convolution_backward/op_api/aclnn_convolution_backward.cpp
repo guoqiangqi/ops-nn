@@ -2661,8 +2661,7 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
   if (curArch == NpuArch::DAV_2201) {
     int64_t deterministicValue = GetDeterministicValue();
     if (deterministicValue && (*params.outputMask)[1] && (!(*params.outputMask)[0] || params.groups > 1)) {
-      if (!IsPaddingValidFor3D(inputTensor.weight, params)) {
-        OP_LOGD("Padding is too large, skip 3D branch");
+      if (!IsPaddingValidFor3D(inputTensor.weight, params) && (*params.outputMask)[0]) {
         return false;
       }
       return true;
