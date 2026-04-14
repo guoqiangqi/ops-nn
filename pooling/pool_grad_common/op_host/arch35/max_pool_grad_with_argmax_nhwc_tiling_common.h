@@ -66,6 +66,7 @@ struct MaxPoolGradWithArgmaxNHWCSplitInfo {
     int64_t totalBaseBlockNum{0};
 
     // DoBufferCalculate
+    int64_t inputBufferSize{0};
     int64_t outputBufferSize{0};
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
@@ -75,18 +76,18 @@ struct MaxPoolGradWithArgmaxNHWCSplitInfo {
 class MaxPoolGradWithArgmaxNHWCTilingCommon
 {
 public:
-    MaxPoolGradWithArgmaxNHWCTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input)
+    MaxPoolGradWithArgmaxNHWCTilingCommon(PoolGradInputInfoCommon* input)
         :inputData(input)
     {
     }
     void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
     ge::graphStatus PostTiling(gert::TilingContext* context_);
-    MaxPoolGradWithArgmaxNHWCSplitInfo GetSplitData();
+    MaxPoolGradWithArgmaxNHWCSplitInfo GetSplitData() const;
     MaxPoolGradWithArgmaxNHWCBaseInfo GetBaseData();
     bool CheckUBSize();
 
-private:
+protected:
     void DoUBTiling();
     bool TrySplitN();
     bool TrySplitAlignH();
@@ -97,15 +98,15 @@ private:
     bool IsMeetUBSize();
     void SearchBestTiling();
     void DynamicAdjustmentWH();
-    void SetTilingData(gert::TilingContext* context, uint64_t key);
+    virtual void SetTilingData(gert::TilingContext* context, uint64_t key);
     void PrintBaseData() const;
-    void PrintSplitData() const;
+    virtual void PrintSplitData() const;
     void DoBlockTiling();
-    void DoBufferCalculate();
+    virtual void DoBufferCalculate();
 
     MaxPoolGradWithArgmaxNHWCBaseInfo baseData;
     MaxPoolGradWithArgmaxNHWCSplitInfo splitData;
-    MaxPoolGradWithArgmaxInputInfoCommon* inputData;
+    PoolGradInputInfoCommon* inputData;
 };
 
 }  // namespace optiling
