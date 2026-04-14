@@ -16,7 +16,6 @@
 #include "matmul_v3_tiling_strategy.h"
 #include "./matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
-#include "matmul_v3_asw_loadbalance_table.h"
 
 using Ops::NN::MathUtil;
 

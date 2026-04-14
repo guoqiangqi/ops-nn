@@ -62,14 +62,41 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
         return false;
     }
     // 不超L1 Buffer
-    mAlignedValue = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
-    kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
+    uint64_t mAlignedValue = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
+    uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     uint64_t aL1Size = mAlignedValue * kAlignedValue * args_.aDtypeSize;
     uint64_t biasSize = args_.hasBias ? runInfo_.baseN * DB_SIZE * GetSizeByDataType(args_.biasType) : 0;
     if ((aL1Size + biasSize) > compileInfo_.l1Size * 3UL / 4UL) {
         return false;
     }
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoAL1FullLoad.");
+    return true;
+}
+
+bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
+{
+    // 不支持CubeBound
+    if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
+        OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
+        return false;
+    }
+    // 不支持搬运量无减少
+    uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
+    uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
+    uint64_t baseMte2Size = args_.mValue * nCnt + args_.nValue * mCnt;
+    uint64_t fullLoadMte2Size = args_.mValue + args_.nValue * compileInfo_.aicNum;
+    if (baseMte2Size <= fullLoadMte2Size) {
+        return false;
+    }
+    // 不超L1 Buffer
+    uint64_t nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
+    uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
+    uint64_t bL1Size = nAlignedValue * kAlignedValue * args_.bDtypeSize;
+    uint64_t biasSize = args_.hasBias ? nAlignedValue * GetSizeByDataType(args_.biasType) : 0;
+    if ((bL1Size + biasSize) > compileInfo_.l1Size * 3UL / 4UL) {
+        return false;
+    }
+    OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoBL1FullLoad.");
     return true;
 }
 
@@ -88,13 +115,27 @@ void MatMulV3BasicAswtTiling::CalcTailBasicBlockAL1Full()
     }
 }
 
+void MatMulV3BasicAswtTiling::CalcTailBasicBlockBL1Full()
+{
+    uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
+    uint64_t tailCnt = mCnt <= compileInfo_.aicNum ? 0UL : mCnt % compileInfo_.aicNum;
+    runInfo_.tailInfo.mCnt = 1UL;
+    runInfo_.tailInfo.nCnt = 1UL;
+    if (tailCnt == 0UL) {
+        return;
+    }
+    while ((runInfo_.tailInfo.mCnt + 1UL) * tailCnt <= compileInfo_.aicNum) {
+        runInfo_.tailInfo.mCnt += 1UL;
+    }
+}
+
 void MatMulV3BasicAswtTiling::DoAL1FullLoad()
 {
     ResetFullLoadLoadBalance();
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoAL1FullLoad.");
 
-    mAlignedValue = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
-    kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
+    uint64_t mAlignedValue = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
+    uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     runInfo_.stepM = MathUtil::CeilDivision(mAlignedValue, runInfo_.baseM);
     runInfo_.stepKa = MathUtil::CeilDivision(kAlignedValue, runInfo_.baseK);
     uint64_t aL1Size = mAlignedValue * kAlignedValue * args_.aDtypeSize;
@@ -127,7 +168,7 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     }
     runInfo_.stepKb = stepK;
     runInfo_.depthA1 = runInfo_.stepM * runInfo_.stepKa;
-    runInfo_.depthB1 = runInfo.stepKb * DB_SIZE;
+    runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
     runInfo_.singleCoreM = args_.mValue;
     runInfo_.singleCoreN = runInfo_.baseN;
     uint64_t bL14BufferSize =
@@ -141,57 +182,14 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     return;
 }
 
-bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
-{
-    uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
-    uint64_t nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-    // 不支持CubeBound
-    if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
-        OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
-        return false;
-    }
-    // 不支持搬运量无减少
-    uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
-    uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    uint64_t baseMte2Size = args_.mValue * nCnt + args_.nValue * mCnt;
-    uint64_t fullLoadMte2Size = args_.mValue + args_.nValue * compileInfo_.aicNum;
-    if (baseMte2Size <= fullLoadMte2Size) {
-        return false;
-    }
-    // 不超L1 Buffer
-    nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-    kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
-    uint64_t bL1Size = nAlignedValue * kAlignedValue * args_.bDtypeSize;
-    uint64_t biasSize = args_.hasBias ? nAlignedValue * GetSizeByDataType(args_.biasType) : 0;
-    if ((bL1Size + biasSize) > compileInfo_.l1Size * 3UL / 4UL) {
-        return false;
-    }
-    OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoBL1FullLoad.");
-    return true;
-}
-
-void MatMulV3BasicAswtTiling::CalcTailBasicBlockBL1Full()
-{
-    uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
-    uint64_t tailCnt = mCnt <= compileInfo_.aicNum ? 0UL : mCnt % compileInfo_.aicNum;
-    runInfo_.tailInfo.mCnt = 1UL;
-    runInfo_.tailInfo.nCnt = 1UL;
-    if (tailCnt == 0UL) {
-        return;
-    }
-    while ((runInfo_.tailInfo.mCnt + 1UL) * tailCnt <= compileInfo_.aicNum) {
-        runInfo_.tailInfo.mCnt += 1UL;
-    }
-}
-
 void MatMulV3BasicAswtTiling::DoBL1FullLoad()
 {
     // 负载均衡屏蔽全载模板
     ResetFullLoadLoadBalance();
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoBL1FullLoad.");
 
-    nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-    kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
+    uint64_t nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
+    uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     runInfo_.stepN = MathUtil::CeilDivision(nAlignedValue, runInfo_.baseN);
     runInfo_.stepKb = MathUtil::CeilDivision(kAlignedValue, runInfo_.baseK);
     uint64_t bL1Size = nAlignedValue * kAlignedValue * args_.bDtypeSize;
