@@ -115,36 +115,6 @@ void IndexFillSimtDenseIndicesTiling::DoUBTiling()
     usedCoreNum_ = inputData.numel == 0 ? coreNum_ : std::max(simdUsedCoreNum_, simtUsedCoreNum_);
 }
 
-void IndexFillSimtDenseIndicesTiling::IndicesTaskTiling()
-{
-    // 默认按indicesNum分核(此时n在ub中全载)
-    uint64_t indicesProcessMode = 0
-    if (inputData.N > 2048) {
-        // 按N分核
-        indicesProcessMode = 1;
-    }
-
-    uint64_t dataNums = (indicesProcessMode == 0) ? inputData.indicesNum : inputData.N;
-    tilingData.tailCoreDataTaskIndices = dataNums / usedCoreNum_;
-    if (tilingData.tailCoreDataTaskIndices == 0) {
-        tilingData.frontCoreNumTaskIndices = dataNums;
-        tilingData.frontCoreDataTaskIndices = 1;
-        tilingData.tailCoreNumTaskIndices = 0;
-        tilingData.tailCoreDataTaskIndices = 0;
-    } else {
-        if (dataNums % tilingData.usedCoreNum_ == 0) {
-            tilingData.frontCoreNumTaskIndices = tilingData.usedCoreNum_;
-            tilingData.frontCoreDataTaskIndices = tilingData.tailCoreDataTaskIndices;
-            tilingData.tailCoreNumTaskIndices = 0;
-            tilingData.tailCoreDataTaskIndices = 0;
-        } else {
-            tilingData.frontCoreNumTaskIndices = dataNums - tilingData.tailCoreDataTaskIndices * tilingData.usedCoreNum_;
-            tilingData.frontCoreDataTaskIndices = tilingData.tailCoreDataTaskIndices + 1;
-            tilingData.tailCoreNumTaskIndices = tilingData.usedCoreNum_ - tilingData.frontCoreNumTaskIndices;
-        }
-    }
-}
-
 ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()
 {
     // 分核逻辑
