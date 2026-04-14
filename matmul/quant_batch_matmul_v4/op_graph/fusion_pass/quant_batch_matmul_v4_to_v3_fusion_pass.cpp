@@ -46,7 +46,7 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
     std::vector<PatternUniqPtr> patternGraphs;
     auto graphBuilder = es::EsGraphBuilder(quantBatchMatmulV4ToV3FusionPassName.c_str());
 
-    auto [x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table, dType] = graph_builder.CreateInputs<11>();
+    auto [x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table] = graphBuilder.CreateInputs<10>();
     // auto x1 = graphBuilder.CreateInput(0);
     // auto x2 = graphBuilder.CreateInput(1);
     // auto x1Scale = graphBuilder.CreateInput(2);
@@ -56,8 +56,10 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
     // auto yOffset = graphBuilder.CreateInput(6);
     // auto x2Table = graphBuilder.CreateInput(7);
     // auto dtypeValue = static_cast<int64_t>(0);
-    auto y = es::QuantBatchMatmulV4(x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table, dType);
-    auto graph = graphBuilder.BuildAndReset(y);
+    int dtype = -1;
+    auto y = es::QuantBatchMatmulV4(x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table, dtype);
+
+    auto graph = graphBuilder.BuildAndReset({y});
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*y.GetProducer(), 0});
 
@@ -97,9 +99,9 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
     TensorDesc x2Desc;
     yNode.GetInputDesc(1, x2Desc);
     TensorDesc x1ScaleDesc;
-    yNode.GetInputDesc(3, x1ScaleDesc);
+    auto x1ScaleResult = yNode.GetInputDesc(3, x1ScaleDesc);
     TensorDesc x2ScaleDesc;
-    yNode.GetInputDesc(4, x2ScaleDesc);
+    auto x2ScaleResult = yNode.GetInputDesc(4, x2ScaleDesc);
     TensorDesc yDesc;
     yNode.GetOutputDesc(0, yDesc);
 
@@ -121,7 +123,7 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
         return false;
     }
 
-    if (x1ScaleDesc.GetDataType() != nullptr && x2ScaleDesc.GetDataType() != nullptr) {
+    if (x1ScaleResult == true && x2ScaleResult == true) {
         bool isA8W8GBDtype = (x1Dtype == DT_INT8 && x2Dtype == DT_INT8 &&
                               x1ScaleDesc.GetDataType() == DT_FLOAT && x2ScaleDesc.GetDataType() == DT_FLOAT &&
                               yDtype == DT_BF16);
@@ -191,7 +193,7 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     auto y = es::QuantBatchMatmulV3(x1, x2, scale, offset, bias, pertokenScale, dtype, transpose_x1, transpose_x2, group_size);
     GNode quantBatchMatmulV3Node = *y.GetProducer();
 
-    GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset(y);
+    GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({y});
 
     // if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
     //     OPS_LOG_E(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Infershape for replacement failed.");
