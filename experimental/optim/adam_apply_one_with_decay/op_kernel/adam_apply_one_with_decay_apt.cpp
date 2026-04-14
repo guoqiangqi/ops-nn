@@ -9,28 +9,32 @@
  */
 
 /*!
- * \file adam_apply_one_with_decay.cpp
- * \brief adam_apply_one_with_decay.cpp
+ * \file adam_apply_one_with_decay_apt.cpp
+ * \brief AdamApplyOneWithDecay kernel entry point
  */
 
-#include "kernel_operator.h"
-#include "arch32/adam_apply_one_with_decay_dag.h"
-#include "arch32/adam_apply_one_with_decay_tiling_key.h"
-#include "atvoss/broadcast/broadcast_sch.h"
+#include "adam_apply_one_with_decay.h"
 
-using namespace AscendC;
-using namespace Ops::Base;
-
-template <uint64_t schMode>
+template <typename D_T_X, int BUFFER_MODE>
 __global__ __aicore__ void adam_apply_one_with_decay(
-    GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3, GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x,
-    GM_ADDR mul2_x, GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y, GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
+    GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3,
+    GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
+    GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
+    GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
     GM_ADDR workspace, GM_ADDR tiling)
 {
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    using OpDag = AdamApplyOneWithDecayOp::AdamApplyOneWithDecayCompute<DTYPE_INPUT0, float>::OpDag;
-    BroadcastSch<schMode, OpDag> sch(tiling);
-    sch.Process(
-        input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x, mul3_x, mul4_x, add2_y, output0, output1,
-        output2);
+    REGISTER_TILING_DEFAULT(AdamApplyOneWithDecayTilingData);
+    GET_TILING_DATA_WITH_STRUCT(AdamApplyOneWithDecayTilingData, tilingData, tiling);
+
+    if constexpr (std::is_same_v<D_T_X, float>) {
+        NsAdamApplyOneWithDecay::AdamApplyOneWithDecayKernel<float, BUFFER_MODE> op;
+        op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
+                mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
+        op.Process();
+    } else if constexpr (std::is_same_v<D_T_X, half> || std::is_same_v<D_T_X, bfloat16_t>) {
+        NsAdamApplyOneWithDecay::AdamApplyOneWithDecayCastKernel<D_T_X, BUFFER_MODE> op;
+        op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
+                mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
+        op.Process();
+    }
 }
