@@ -119,9 +119,16 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
         return ge::GRAPH_FAILED);
 
     // ---------- 分核 ----------
-    int64_t mPerCore = Ops::Base::CeilDiv(numM_, totalCoreNum_);
-    usedCoreNum_ = Ops::Base::CeilDiv(numM_, mPerCore);
-    int64_t mLastCore = numM_ - (usedCoreNum_ - 1) * mPerCore;
+    usedCoreNum_ = std::min(numM_, totalCoreNum_);
+    if (usedCoreNum_ == 0) {
+        OP_LOGD(
+            context_->GetNodeName(),
+            "DoOpTiling failed, usedCoreNum must not be 0, input shape: (%ld, %ld), total core num: %ld.", numM_,
+            numN_, totalCoreNum_);
+        return ge::GRAPH_FAILED;
+    }
+    int64_t mPerCore = numM_ / usedCoreNum_;
+    int64_t mTailCores = numM_ - usedCoreNum_ * mPerCore;
 
     // ---------- R 轴切分 ----------
     int64_t nUbLoops = Ops::Base::CeilDiv(numN_, baseN_);
@@ -149,7 +156,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     // ---------- 填充 tiling data ----------
     tilingData_.set_usedCoreNum(usedCoreNum_);
     tilingData_.set_mPerCore(mPerCore);
-    tilingData_.set_mLastCore(mLastCore);
+    tilingData_.set_mTailCores(mTailCores);
 
     tilingData_.set_numM(numM_);
     tilingData_.set_numN(numN_);
@@ -175,10 +182,10 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
 
     OP_LOGI(
         context_->GetNodeName(),
-        "Recompute Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, baseM: %ld, baseN: %ld, mPerCore: %ld, mLastCore: "
+        "Recompute Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, baseM: %ld, baseN: %ld, mPerCore: %ld, mTailCores: "
         "%ld,  nUbLoops: %ld, binAddQuotient: %ld, powerSplit: %ld, mainFoldCount: %ld, foldTail: %ld, needPadN: "
         "%ld, ",
-        usedCoreNum_, numM_, numN_, baseM_, baseN_, mPerCore, mLastCore, nUbLoops, binAddQuotient, powerSplit,
+        usedCoreNum_, numM_, numN_, baseM_, baseN_, mPerCore, mTailCores, nUbLoops, binAddQuotient, powerSplit,
         mainFoldCount, foldTail, needPadN);
 
     return ge::GRAPH_SUCCESS;

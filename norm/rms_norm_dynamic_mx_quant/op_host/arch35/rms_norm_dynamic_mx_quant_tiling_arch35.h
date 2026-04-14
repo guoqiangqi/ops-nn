@@ -116,7 +116,7 @@ END_TILING_DATA_DEF;
 BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantRecomputeTilingData)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, mPerCore);
-TILING_DATA_FIELD_DEF(int64_t, mLastCore);
+TILING_DATA_FIELD_DEF(int64_t, mTailCores);
 TILING_DATA_FIELD_DEF(int64_t, numM);
 TILING_DATA_FIELD_DEF(int64_t, numN);
 TILING_DATA_FIELD_DEF(int64_t, baseM);

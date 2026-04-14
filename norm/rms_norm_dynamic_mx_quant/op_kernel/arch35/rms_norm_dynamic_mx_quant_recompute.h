@@ -10,7 +10,7 @@
 
 /*!
  * \file rms_norm_dynamic_mx_quant_recompute.h
- * \brief RmsNormDynamicMxQuant recompute template (TilingKey=20000/30000)
+ * \brief RmsNormDynamicMxQuant recompute template (TilingKey=2000/20000)
  *
  * 执行流程：
  *   第一遍：按行遍历 x，分块计算 sum(x^2)，ub 内二分归约 + ub 间树形缓存合并
@@ -49,7 +49,8 @@ public:
 #endif
 
         // GM 初始化
-        int64_t rowOffset = blockIdx_ * tilingData_->mPerCore;
+        int64_t usedTailCores = blockIdx_ < static_cast<uint32_t>(tilingData_->mTailCores) ? blockIdx_ : tilingData_->mTailCores;
+        int64_t rowOffset = (blockIdx_ * tilingData_->mPerCore + usedTailCores);
         int64_t xOffset = rowOffset * tilingData_->numN;
         int64_t scaleOffset = rowOffset * tilingData_->nMxblockNumAlignedTwo;
 
@@ -123,7 +124,8 @@ public:
         }
 
         // 按 baseM 分批处理
-        int64_t mCurCore = blockIdx_ == (tilingData_->usedCoreNum - 1) ? tilingData_->mLastCore : tilingData_->mPerCore;
+        int64_t mCurCore = tilingData_->mPerCore;
+        mCurCore = blockIdx_ < static_cast<uint32_t>(tilingData_->mTailCores) ? (mCurCore + 1) : mCurCore;
         int64_t mBatchCnt = ops::CeilDiv(mCurCore, tilingData_->baseM);
         int64_t mBatchLast = mCurCore - (mBatchCnt - 1) * tilingData_->baseM;
 
