@@ -81,7 +81,8 @@ public:
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .PrecisionReduceFlag(false);
+            .PrecisionReduceFlag(false)
+            .ExtendCfgInfo("opFile.value", "adam_apply_one_with_decay");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };

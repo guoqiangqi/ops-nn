@@ -93,7 +93,7 @@ TEST_F(adam_apply_one_with_decay_test, test_case_float32)
                          GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
                          GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
                          GM_ADDR workspace, GM_ADDR tiling) {
-        ::adam_apply_one_with_decay<float, 0>(input0, input1, input2, input3, input4,
+        ::adam_apply_one_with_decay<0>(input0, input1, input2, input3, input4,
                                               mul0_x, mul1_x, mul2_x, mul3_x, mul4_x, add2_y,
                                               output0, output1, output2, workspace, tiling);
     };
