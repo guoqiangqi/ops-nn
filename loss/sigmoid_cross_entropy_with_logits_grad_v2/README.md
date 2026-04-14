@@ -1,3 +1,3 @@
 # SigmoidCrossEntropyWithLogitsGradV2
 
-SigmoidCrossEntropyWithLogitsGradV2 算子，提供 aclnn 接口和 AscendC 实现。
+本目录仅包含SigmoidCrossEntropyWithLogitsGradV2算子对应的aclnn接口；如您想要贡献该算子的AscendC实现，请参考[贡献流程](../../CONTRIBUTING.md)。
