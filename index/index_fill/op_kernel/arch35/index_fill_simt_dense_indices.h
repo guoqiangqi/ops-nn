@@ -98,24 +98,85 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Init
     AscendC::Fill(subMask, len, zero);
 }
 
+template <typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyInIndices(int64_t offset, int64_t dataLen)
+{
+    DataCopyExtParams inParams = {
+        static_cast<uint16_t>(1),
+        static_cast<uint32_t>(dataLen * sizeof(INDEX_TYPE)),
+        static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0)
+    };
+    DataCopyPadExtParams<INDEX_TYPE> padParams = { false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<INDEX_TYPE>(0) };
+    LocalTensor<INDEX_TYPE> indicesLocal = dataQueue_.AllocTensor<INDEX_TYPE>();
+    DataCopyPad(indicesLocal, indices_[offset], inParams, padParams);
+    dataQueue_.EnQue(indicesLocal);
+}
+
+template <typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyOutIndices(LocalTensor<INDEX_TYPE>& uniqueIndices, int64_t size)
+{
+    LocalTensor<int8_t> maskUb = maskQueue_.AllocTensor<int8_t>();;
+    for (int32_t i = 0; i < size; i++) {
+        INDEX_TYPE index = uniqueIndices.GetValue(i);
+        maskUb.SetValue(index, 1);
+    }
+
+    DataCopyExtParams outParams = {
+        static_cast<uint16_t>(1),
+        static_cast<uint32_t>(size * sizeof(int8_t)),
+        static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0)
+    };
+    DataCopyPad(maskGm_[offset], maskUb, outParams);
+    dataQueue_.FreeTensor(maskUb);
+}
+
+template <typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Unique(LocalTensor<INDEX_TYPE>& indicesLocal, int64_t size)
+{
+    AscendC::Sort<IDX_T, true, sortConfig>(shiftSortLocal, updatesOriginIdexLocal, indicesLocal, static_cast<uint32_t>(size));
+}
+
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesMask()
 {
+    int64_t indicesUbFactor = tilingData_->indicesUbFactor;
     pipe_->Reset();
-    pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->indicesUbFactor * sizeof(INDEX_TYPE));
+    pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
+    pipe_->InitBuffer(maskQueue_, 1, indicesUbFactor * sizeof(int8_t));
 
     // 索引分给所有核，每个核对分到的索引去重，去重后的结果写入mask
-    int64_t maxUbIndicesNum = tilingData_->maxUbIndicesNum;
-    int64_t indicesUbFactor = maxUbIndicesNum;
     int64_t indicesPerCore = (tilingData_->indicesNum + blockNum_ - 1) / blockNum_; // 得到每个核要处理的indices数
-    int64_t tailIndicesNumBlock = tilingData_->indicesNum - (loop - 1) * indicesNumBlock;
-    int64_t offset = 0;
-    for (int64_t i = 0; i < loop; i++) {
-        offset = i * indicesNumBlock;
-        int64_t blockSize = (i == loop - 1) ? tailIndicesNumBlock : indicesNumBlock;
-        LocalTensor& indicesLocal = CopyInIndices(offset, blockSize);
+    int64_t tailIndicesCore = tilingData_->indicesNum / blockNum_;
+    int64_t frontCoreNum = tilingData_->indicesNum % blockNum_;
+    int64_t indicesBaseOffset = (blockIdx_ < frontCoreNum) ? blockIdx_ * indicesPerCore : (frontCoreNum * indicesPerCore) + ((blockIdx_ - frontCoreNum) * tailIndicesCore);
+    if (indicesPerCore <= 2048) {
+        // n全载场景
+        int64_t indicesNumForCurrentCore = (blockIdx_ == (blockNum_ - 1)) ? tailIndicesCore : indicesPerCore;
+        indicesUbFactor = indicesNumForCurrentCore;
+        int64_t offset = indicesBaseOffset;
+        LocalTensor& indicesLocal = CopyInIndices(offset, indicesUbFactor);
         Unique(indicesLocal); // 索引去重
-        CopyOutIndices();
+        CopyOutIndices(indicesLocal, indicesUbFactor);
+    } else {
+        int64_t indicesNumForCurrentCore = (blockIdx_ == (blockNum_ - 1)) ? tailIndicesCore : indicesPerCore;
+        int64_t loop = (indicesNumForCurrentCore + indicesUbFactor - 1) / indicesUbFactor;
+        int64_t offset = indicesBaseOffset;
+        for (int64_t i = 0; i < loop - 1; i++) {
+            offset += i * indicesUbFactor;
+            LocalTensor& indicesLocal = CopyInIndices(offset, indicesUbFactor);
+            Unique(indicesLocal); // 索引去重
+            CopyOutIndices(indicesLocal, indicesUbFactor);
+        }
+
+        offset = indicesBaseOffset + (loop - 1) * indicesUbFactor;
+        int64_t tailIndicesUbFactor = indicesNumForCurrentCore - (loop - 1) * indicesUbFactor;
+        LocalTensor& indicesLocal = CopyInIndices(offset, tailIndicesUbFactor);
+        Unique(indicesLocal); // 索引去重
+        CopyOutIndices(indicesLocal, tailIndicesUbFactor);
     }
 }
 
