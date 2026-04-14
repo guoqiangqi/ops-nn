@@ -19,7 +19,7 @@
 #include <iostream>
 #include <string>
 #endif
-#include "../../../op_kernel/adam_apply_one_with_decay_apt.cpp"
+#include "../../../op_kernel/adam_apply_one_with_decay.cpp"
 #include "../../../op_kernel/adam_apply_one_with_decay_tiling_data.h"
 #include <cstdint>
 
