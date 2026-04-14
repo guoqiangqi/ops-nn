@@ -16,6 +16,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+constexpr int DTYPE_INT32 = 3;
 class AdaptiveMaxPool3DGrad : public OpDef
 {
 public:
