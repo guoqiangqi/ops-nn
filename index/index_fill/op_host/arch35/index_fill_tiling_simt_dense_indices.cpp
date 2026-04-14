@@ -26,11 +26,9 @@ namespace optiling
 {
 using namespace IndexFill;
 
-constexpr int64_t BASE_BLOCK_ALIGN = 512;
 constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
-constexpr uint64_t SIMD_THRESHPLD = 128;
-constexpr uint64_t INDICES_DENSE_THRESHPLD = 8;
-
+constexpr uint64_t SIMD_THRESHOLD = 128;
+constexpr uint64_t INDICES_DENSE_THRESHOLD = 8;
 
 bool IndexFillSimtDenseIndicesTiling::IsCapable()
 {
@@ -38,96 +36,17 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
         return false;
     }
 
-    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD && inputData.N <= 2048 && inputData.indicesNum >= inputData.N * INDICES_DENSE_THRESHPLD) {
+    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHOLD && inputData.N <= 2048 && inputData.indicesNum >= inputData.N * INDICES_DENSE_THRESHOLD) {
         return true;
     }
     return false;
-}
-
-int64_t IndexFillSimtDenseIndicesTiling::CalcSimtUsedCoreNum()
-{
-    int64_t threadNum = MAX_THREAD_NUM;
-    int64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
-    while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > MIN_THREAD_NUM)) {
-        threadNum = threadNum / 2;
-        simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
-    }
-
-    return simtUsedCoreNum;
-}
-
-void IndexFillSimtDenseIndicesTiling::DoUBTiling()
-{
-    int64_t simdUsedCoreNum = coreNum_;
-    int64_t numelPerCore = Ops::Base::CeilDiv(inputData.numel, simdUsedCoreNum); // 平均每个核要处理的元素数
-    int64_t indicesPerCore = Ops::Base::CeilDiv(inputData.indicesNum, simdUsedCoreNum); // 平均每个核要处理的索引数
-    int64_t numelForTailCore = 0;
-    int64_t blockSize = 0;
-    int64_t tailBlockSize = 0;
-    int64_t maxUbIndicesNum = Ops::Base::FloorAlign(static_cast<int64_t>((ubSize_ - DCACHE_SIZE_SIMT) / N_BUFFER / inputData.indicesDtypeSize), oneBlockNum);
-
-    // 如果所有核均分后，每个核要搬运的数据小于阈值BLOCK_SPLIT_THREHOLD个字节(1k), 则以阈值大小为准，重新计算需要多少核来搬运.
-    if (numelPerCore * inputData.dtypeSize <= BLOCK_SPLIT_THREHOLD) {
-        uint64_t numelMinThrehold = BLOCK_SPLIT_THREHOLD / inputData.dtypeSize;
-        numelPerCore = numelMinThrehold;
-        blockSize = numelPerCore;
-
-        int64_t totalSliceNum = Ops::Base::CeilDiv(inputData.numel, blockSize);
-        simdUsedCoreNum = totalSliceNum;
-        numelForTailCore = inputData.numel - numelPerCore * (simdUsedCoreNum - 1);
-        tailBlockSize = numelForTailCore;
-        indicesPerCore = Ops::Base::CeilDiv(inputData.indicesNum, simdUsedCoreNum);
-
-        inputData.frontCoreNum = 0;
-        inputData.blockSize = blockSize;
-        inputData.tailBlockSize = tailBlockSize;
-        inputData.loopsPerFrontCore = 1;
-        inputData.loopsPerTailCore = 1;
-    } else {
-        // 判断numelPerCore是否超过ub大小，进行ub切分
-        int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / inputData.dtypeSize;
-        // maxUbAvailable表示ub最大能承载的元素数
-        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>((ubSize_ - DCACHE_SIZE_SIMT) / N_BUFFER / inputData.dtypeSize), oneBlockNum);
-        int64_t ubFactor = std::min(numelPerCore, maxUbAvailable);
-
-        blockSize = ubFactor;
-        // 根据每个块的大小blockSize， 算出可以切分出totalSliceNum个块
-        int64_t totalSliceNum = Ops::Base::CeilDiv(inputData.numel, blockSize);
-        tailBlockSize = inputData.numel - (totalSliceNum - 1) * blockSize;
-
-        // 对切分的块，分核
-        int64_t frontCoreNum = totalSliceNum % simdUsedCoreNum;
-        int64_t loopsPerFrontCore = Ops::Base::CeilDiv(totalSliceNum, simdUsedCoreNum);
-        int64_t loopsPerTailCore = totalSliceNum /simdUsedCoreNum;
-        numelPerCore = loopsPerFrontCore * blockSize;
-        numelForTailCore = (loopsPerTailCore - 1) * blockSize + tailBlockSize;
-
-        inputData.frontCoreNum = frontCoreNum;
-        inputData.blockSize = blockSize;
-        inputData.tailBlockSize = tailBlockSize;
-        inputData.loopsPerFrontCore = loopsPerFrontCore;
-        inputData.loopsPerTailCore = loopsPerTailCore;
-    }
-
-    // 使用的核数取simdUsedCoreNum和simtUsedCoreNum的最大值
-    simdUsedCoreNum_ = simdUsedCoreNum;
-    simtUsedCoreNum_ = CalcSimtUsedCoreNum();
-    usedCoreNum_ = inputData.numel == 0 ? coreNum_ : std::max(simdUsedCoreNum_, simtUsedCoreNum_);
-}
-
-ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()
-{
-    // 分核逻辑
-    DoUBTiling();
-    SetTilingData();
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspaceSize_;
+    currentWorkspace[0] = (inputData.N * sizeof(int8_t)) + sysWorkspaceSize_; // workspace上申请额外申请一片内存，用于存放索引位图
 
     // 涉及到核间同步，需要设置该模式.
     context_->SetScheduleMode(1);
@@ -136,45 +55,19 @@ ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
 
 uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
 {
-    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT);
+    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES);
     uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
     uint64_t totalDataSize = inputData.numel;
     if (inputData.numel == 0) {
         templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_EMPTY);
     }
 
-    uint64_t processNum = static_cast<uint64_t>(inputData.indicesNum * inputData.P * inputData.Q);
-    if (totalDataSize > MAX_INT32 || processNum > MAX_INT32) {
+    if (totalDataSize > MAX_INT32) {
         dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     }
     const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
     return tilingKey;
 }
 
-void IndexFillSimtDenseIndicesTiling::SetTilingData()
-{
-    IndexFill::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtTilingData>();
-    tilingData->p = static_cast<int64_t>(inputData.P);
-    tilingData->n = static_cast<int64_t>(inputData.N);
-    tilingData->q = static_cast<int64_t>(inputData.Q);
-    tilingData->indicesNum = static_cast<int64_t>(inputData.indicesNum);
-    tilingData->coreNum = coreNum_;
-    tilingData->usedCoreNum = usedCoreNum_;
-    tilingData->simdUsedCoreNum = simdUsedCoreNum_;
-    tilingData->simtUsedCoreNum = simtUsedCoreNum_;
-    tilingData->frontCoreNum = inputData.frontCoreNum;
-    tilingData->blockSize = inputData.blockSize;
-    tilingData->tailBlockSize = inputData.tailBlockSize;
-    tilingData->loopsPerFrontCore = inputData.loopsPerFrontCore;
-    tilingData->loopsPerTailCore = inputData.loopsPerTailCore;
-    tilingData->tilingKey = GetTilingKey();
-}
-
-void IndexFillSimtDenseIndicesTiling::DumpTilingInfo()
-{
-    IndexFill::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtTilingData>();
-    OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", tilingData->ToString().c_str());
-}
-
-REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimtTiling, 10);
+REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimtDenseIndicesTiling, 6);
 }  // namespace optiling

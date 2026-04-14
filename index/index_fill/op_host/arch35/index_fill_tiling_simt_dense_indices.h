@@ -16,14 +16,14 @@
 #ifndef INDEX_FILL_TILING_SIMT_DENSE_INDICES_H_
 #define INDEX_FILL_TILING_SIMT_DENSE_INDICES_H_
 
-#include "index_fill_tiling_common.h"
+#include "index_fill_tiling_simt.h"
 
 namespace optiling
 {
-class IndexFillSimtDenseIndicesTiling : public IndexFillCommonTiling
+class IndexFillSimtDenseIndicesTiling : public IndexFillSimtTiling
 {
 public:
-    explicit IndexFillSimtDenseIndicesTiling(gert::TilingContext* context) : IndexFillCommonTiling(context)
+    explicit IndexFillSimtDenseIndicesTiling(gert::TilingContext* context) : IndexFillSimtTiling(context)
     {
     }
     ~IndexFillSimtDenseIndicesTiling() override
@@ -32,21 +32,8 @@ public:
 
 protected:
     bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
-    void SetTilingData() override;
     uint64_t GetTilingKey() const override;
-    void DumpTilingInfo() override;
-
-private:
-    void DoUBTiling();
-    int64_t CalcSimtUsedCoreNum();
-
-private:
-    int64_t usedCoreNumP_;
-    int64_t usedCoreNumN_;
-    int64_t simdUsedCoreNum_ = 0;
-    int64_t simtUsedCoreNum_ = 0;
 };
 
 }  // namespace optiling

@@ -22,8 +22,6 @@
 
 namespace IndexFill {
 using namespace AscendC;
-constexpr uint32_t THREAD_NUM = 2048;
-constexpr uint8_t DB_BUFFER = 2;
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 

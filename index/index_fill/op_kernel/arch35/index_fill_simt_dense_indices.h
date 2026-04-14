@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file index_fill_simt.h
+ * \file index_fill_simt_dense_indices.h
  * \brief
  */
 
-#ifndef CANN_INDEX_FILL_SIMT_H
-#define CANN_INDEX_FILL_SIMT_H
+#ifndef CANN_INDEX_FILL_SIMT_DENSE_INDICES_H
+#define CANN_INDEX_FILL_SIMT_DENSE_INDICES_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -299,4 +299,4 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 
 } // namespace IndexFill
 
-#endif // CANN_INDEX_FILL_SIMT_H
+#endif // CANN_INDEX_FILL_SIMT_DENSE_INDICES_H
