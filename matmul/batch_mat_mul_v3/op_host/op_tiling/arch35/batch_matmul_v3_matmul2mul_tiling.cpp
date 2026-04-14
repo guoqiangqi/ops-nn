@@ -65,6 +65,13 @@ ge::graphStatus BatchMatMulV3ToMulTiling::DoOpTiling()
 
 bool BatchMatMulV3ToMulTiling::IsCapable()
 {
+    bool sameLowPrecisionInput =
+        (args_.aType == ge::DT_FLOAT16 && args_.bType == ge::DT_FLOAT16) ||
+        (args_.aType == ge::DT_BF16 && args_.bType == ge::DT_BF16);
+    if (sameLowPrecisionInput && (args_.cType == ge::DT_FLOAT || args_.isForceGrpAccForFp32)) {
+        OP_LOGD(args_.opName, "[matmul2mul] fp32-output low-precision input is not supported in this strategy.");
+        return false;
+    }
     if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_LOGD(args_.opName, "[matmul2mul] The NZ format is not supported in this strategy.");
         return false;
