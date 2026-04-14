@@ -153,7 +153,6 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     TilingValueDwArch35 tilingParams;
     InitTilingValue(tilingParams);
     SetTilingValue(dwt, tilingParams);
-    PrintRunInfoData();
     PrintFormatData();
 
     return ge::GRAPH_SUCCESS;
@@ -991,6 +990,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::TranslateTunerTiling(tuningtiling::Tuning
     tilingData_.basicBlockTiling.singleCoreN = tunerTiling->singleCoreN;
     tilingData_.basicBlockTiling.singleCoreK = tunerTiling->singleCoreK;
     blockTiling_.coreBindDirection = tunerTiling->coreBindDirection;
+    blockTiling_.isSplitKernelHW = tunerTiling->isSplitKernelHW;
 }
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoOpTiling()
@@ -1386,6 +1386,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()
 {
+    Conv3DDWV2BasicBlockTilingArch35::PrintRunInfoData();
     Conv3DDWV2BasicBlockTilingArch35::PrintTilingData();
     conv_bp_v2_kernel::TConv3DDwBasicBlockTiling& tiling = tilingData_.basicBlockTiling;
     std::stringstream ss;

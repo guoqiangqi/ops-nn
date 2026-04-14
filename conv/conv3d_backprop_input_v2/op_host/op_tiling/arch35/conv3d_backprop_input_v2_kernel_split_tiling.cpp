@@ -440,7 +440,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
     }
     UpdateWorkSpaceSize(l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
-    Conv3DDXV2InnerProductTiling::PrintTilingData();
+    PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
