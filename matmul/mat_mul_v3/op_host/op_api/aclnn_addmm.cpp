@@ -284,7 +284,9 @@ static const aclTensor* MatmulWithBiasProcess(const aclTensor* mat1, const aclTe
 
 static const aclTensor* MatmulMulProcess(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, executor);
+    auto matmulOut = NeedEnable3510Fp32Output(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType) ?
+        ExecMmOpWithOut(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, executor) :
+        ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, executor);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     const aclTensor* mulOut = nullptr;
@@ -318,7 +320,9 @@ static const aclTensor* AddMatmulProcess(
     }
 
     // matmul
-    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, uniqueExecutor);
+    auto matmulOut = NeedEnable3510Fp32Output(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType) ?
+        ExecMmOpWithOut(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, uniqueExecutor) :
+        ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, uniqueExecutor);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     bool isInplace = false;
@@ -776,7 +780,11 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
         castOut = MatmulMulProcess(addmmTensor, cubeMathType, uniqueExecutor.get());
     } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
         OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
-        auto biasMmOut = ExecMmOpWithBias(mat1, mat2, self, cubeMathType, uniqueExecutor.get());
+        auto biasMmOut = NeedEnable3510Fp32Output(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType) ?
+            ExecMmOpWithBiasAndOut(
+                addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType,
+                uniqueExecutor.get(), false) :
+            ExecMmOpWithBias(mat1, mat2, self, cubeMathType, uniqueExecutor.get());
         CHECK_RET(biasMmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         castOut = l0op::Cast(biasMmOut, out->GetDataType(), uniqueExecutor.get());
     } else {

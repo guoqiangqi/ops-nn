@@ -101,6 +101,12 @@ bool IsTransposeLastTwoDims(const aclTensor* tensor);
 bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& mmOpInfo,
                                       int8_t cubeMathType);
 
+bool NeedEnable3510Fp32Output(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType);
+
+bool NeedEnableLowPrecisionFp32Output(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType);
+
 bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2);
 
 bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoDim);
@@ -121,8 +127,15 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
 
 const aclTensor* ExecMmOp(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType, aclOpExecutor* executor);
 
+const aclTensor* ExecMmOpWithOut(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor);
+
 const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
                                   int8_t cubeMathType, aclOpExecutor* executor, bool transposeX2 = false);
+
+const aclTensor* ExecMmOpWithBiasAndOut(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
+                                        const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor,
+                                        bool transposeX2 = false);
 
 const aclTensor* ExecMmOpWithTrans(const aclTensor* self, const aclTensor* mat2, int64_t transSelf, int64_t transMat2,
                                    int8_t cubeMathType, aclOpExecutor* executor);
