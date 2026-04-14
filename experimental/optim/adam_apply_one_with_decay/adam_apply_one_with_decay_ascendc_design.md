@@ -429,7 +429,7 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
 
 ### 5.1 精度标准/性能标准
 
-精度与910B芯片TBE实现保持完全一致。所有fp16/bf16路径均先Cast到float32进行计算，再Cast回原始类型，与TBE的`cast_to` + `vsqrt` + `cast_to`行为一致。
+精度方面，TBE实现仅对`sqrt`操作通过`cast_to`提升到float32计算后cast回原始类型，其余`vmul`/`vadd`/`vdiv`/`vsub`均在原始精度下执行。当前AscendC实现将所有输入统一Cast到float32后执行全部计算，再Cast回原始类型。因此AscendC实现的中间计算精度高于TBE实现（TBE在非sqrt操作上存在fp16/bf16中间结果的精度截断），最终数值结果可能与TBE存在微小差异。
 
 性能参考AdamApplyOneWithDecay算子任务书，有如下要求：
 - 算子整体性能需与910B芯片原TBE实现持平
