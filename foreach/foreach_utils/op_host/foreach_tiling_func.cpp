@@ -188,6 +188,10 @@ public:
             } else if (srcDtype != dataType) {
                 return ge::GRAPH_FAILED;
             }
+            if (opCode == FOREACH_COPY_OP_CODE) {
+                auto tempDstDesc = tilingContext->GetOutputDesc(i);
+                dstDataType = tempDstDesc->GetDataType();
+            }
             gert::Shape tempShape = srcTensor->GetStorageShape();
             // Make a 32-byte alignment for each Tensor
             tensorDataCountList[i] = tempShape.GetShapeSize();
@@ -253,6 +257,11 @@ public:
         }
         needCoreNum = needCoreNum > MAX_CORE_CONT ? MAX_CORE_CONT : needCoreNum;
         tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
+        if (opCode == FOREACH_COPY_OP_CODE) {
+            tilingContext->SetTilingKey(GetTilingKeyForForeachCopy(dataType, dstDataType));
+        } else {
+            tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
+        }
         AssignDataToEachCore(static_cast<int64_t>(needCoreNum));
         DivideUbMemory(ubSizePlatForm);
         FillTilingData();
@@ -287,10 +296,12 @@ private:
                 tempDesc == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u desc is null.", i),
                 return ge::GRAPH_FAILED);
             auto dstDtype = tempDesc->GetDataType();
-            OP_CHECK_IF(
-                dstDtype != dataType,
-                OP_LOGE(tilingContext->GetNodeName(), "The tensor %u of output datatype should be same with input.", i),
-                return ge::GRAPH_FAILED);
+            if (opCode != FOREACH_COPY_OP_CODE) {
+                OP_CHECK_IF(
+                    dstDtype != dataType,
+                    OP_LOGE(tilingContext->GetNodeName(), "The tensor %u of output datatype should be same with input.", i),
+                    return ge::GRAPH_FAILED);
+            }
             auto srcShape = tilingContext->GetDynamicInputShape(inputIndexZero, i);
             OP_CHECK_IF(
                 srcShape == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The input %u shape is null.", i),
@@ -1095,6 +1106,12 @@ private:
             }
             uint32_t canUseUbSize = totalSize;
             inputsTensorUbSize = static_cast<uint64_t>(canUseUbSize / BYTE_BLOCK * BYTE_BLOCK);
+            printf("totalSize = %d\n", totalSize);
+            printf("dataType = %d\n", dataType);
+            printf("inputsTensorUbSize = %d\n", inputsTensorUbSize);
+            if (dataType != dstDataType) {
+                inputsTensorUbSize /= 2;
+            }
         }
     }
 
@@ -1153,6 +1170,7 @@ private:
     gert::TilingContext* tilingContext = nullptr;
 
     ge::DataType dataType = ge::DT_UNDEFINED;
+    ge::DataType dstDataType = ge::DT_UNDEFINED;
 
     uint64_t inputsTensorUbSize = 0;
     int64_t tensorDataCountList[MAX_TENSOR_CONT] = {0};
