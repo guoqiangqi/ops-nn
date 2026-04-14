@@ -171,12 +171,10 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 | castIn0-3Buf | 各1 | 4B | Cast输入float缓冲 |
 | tmpBuf0-3 | 各1 | 4B | 中间计算float缓冲 |
 | calcOut0-2Buf | 各1 | 4B | 计算输出float缓冲 |
-| scalarInBuf | 1 | 2B | 标量读取TIn缓冲 |
-| scalarFloatBuf | 1 | 4B | 标量Cast float缓冲 |
-| **合计** | 7*BUFFER_NUM*2B + 11*4B + 6B | — | |
+| **合计** | 7*BUFFER_NUM*2B + 11*4B | — | |
 
-- Double Buffer开启时: 28B + 44B + 6B = 78 bytes/element
-- Double Buffer关闭时: 14B + 44B + 6B = 64 bytes/element
+- Double Buffer开启时: 28B + 44B = 72 bytes/element
+- Double Buffer关闭时: 14B + 44B = 58 bytes/element
 
 具体实现公式：
 ```cpp
@@ -212,7 +210,7 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
    - 所有计算直接在float精度下进行：`Mul`、`Muls`、`Add`、`Sub`、`Sqrt`、`Div`
 
 2. **float16/bfloat16（Cast计算路径 AdamApplyOneWithDecayCastKernel）**：
-   - 标量输入通过 `DataCopyPad` → `Cast` → `GetValue` 转为float（910B不支持直接Cast bf16到float的static_cast）
+   - 标量输入通过 `GetValue` 读取后调用 `ToFloat()` 转为float
    - 广播张量输入先通过 `DataCopyPad` 拷贝TIn类型到UB，再 `Cast` 到float
    - 所有中间计算在float精度下进行
    - 最终通过 `Cast` 将float结果转回TIn类型
@@ -403,7 +401,7 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
 | **标量处理** | `Vec::Duplicate` 自动广播 | `Muls` 直接乘标量 | 原生API更高效 |
 | **广播处理** | `Vec::CopyInBrc` 自动广播 | `DataCopyPad` 手动拷贝 | input0-input3同shape场景无需广播 |
 | **类型转换** | DAG `Vec::Cast` 自动 | 手动 `Cast` + `PipeBarrier` | 需要显式同步 |
-| **标量读取** | DAG自动处理 | `DataCopyPad`→`Cast`→`GetValue` | bf16需通过硬件Cast到float |
+| **标量读取** | DAG自动处理 | `GetValue`→`ToFloat` | AscendC原生scalar接口直接类型转换 |
 | **Tiling** | `BroadcastBaseTiling` 自动 | 手动计算 `blockFactor`/`ubFactor` | 更简单的分核策略 |
 | **双缓冲** | DAG框架管理 | 模板参数 `BUFFER_MODE` | 手动控制 |
 
