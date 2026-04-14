@@ -20,7 +20,8 @@
 #include "max_pool_grad_tiling.h"
 
 namespace optiling {
-
+using namespace ge;
+using namespace PoolGradNameSpace;
 void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
