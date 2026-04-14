@@ -278,10 +278,8 @@ const uint64_t &KStartPosition, const uint64_t &kStep, const MmadParams &mmadPar
 {
     event_t eventID = static_cast<event_t>(L0_SYBC_DB_CLOSE);
     AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
-    LocalTensor<typename Intf::FmapT> al0;
-    LocalTensor<typename Intf::WeightT> bl0;
+    const LocalTensor<typename Intf::FmapT> &al0 = self->ctx.wholeAl0Tensor;
     if (!((self->ctx.convTilingData->convApiTiling.kAL1 == self->ctx.convTilingData->convApiTiling.kL0) && (!self->ctx.loadAL0Flag))) {
-        al0 = self->ctx.wholeAl0Tensor;
         self->ctx.loadAL0Ins.LoadAL0(currentKL0, posK, kIter, al0);
     }
 
@@ -289,12 +287,15 @@ const uint64_t &KStartPosition, const uint64_t &kStep, const MmadParams &mmadPar
         self->ctx.dmaProcessTools.DmaSyncSet(self, kIter);
     }
 
+    LocalTensor<typename Intf::WeightT> bl0;
+    if constexpr (Intf::isL0BFullLoadable) {
+        bl0 = 
+            self->ctx.wholeBl0Tensor[kIter * self->ctx.convTilingData->convApiTiling.nL0 * self->ctx.convTilingData->convApiTiling.kL0];
+    } else {
+        bl0 = self->ctx.wholeBl0Tensor;
+    }
     if (!((self->ctx.convTilingData->convApiTiling.kBL1 == self->ctx.convTilingData->convApiTiling.kL0) && (!self->ctx.loadBL0Flag))) {
-        if constexpr (Intf::isL0BFullLoadable) {
-            bl0 = 
-                self->ctx.wholeBl0Tensor[kIter * self->ctx.convTilingData->convApiTiling.nL0 * self->ctx.convTilingData->convApiTiling.kL0];
-        } else {
-            bl0 = self->ctx.wholeBl0Tensor;
+        if constexpr (!Intf::isL0BFullLoadable) {
             self->ctx.loadBL0Ins.LoadBL0(KStartPosition, kStep, bl0);
         }
     }
@@ -321,7 +322,6 @@ const uint64_t &posK, const uint64_t &KStartPosition, const uint64_t &kStep, con
 {
     event_t eventID = static_cast<event_t>(al0PingPongFlag);
     const LocalTensor<typename Intf::FmapT> &al0 = self->ctx.wholeAl0Tensor[(al0PingPongFlag) * L0A_HALF_SIZE / Intf::sizeOfFmap];;
-    LocalTensor<typename Intf::WeightT> bl0;
 
     AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
     self->ctx.loadAL0Ins.LoadAL0(currentKL0, posK, kIter, al0);
@@ -329,17 +329,20 @@ const uint64_t &posK, const uint64_t &KStartPosition, const uint64_t &kStep, con
         self->ctx.dmaProcessTools.DmaSyncSet(self, kIter);
     }
 
+    LocalTensor<typename Intf::WeightT> bl0;
+    if constexpr (Intf::isL0BFullLoadable) {
+        bl0 = 
+            self->ctx.wholeBl0Tensor[kIter * self->ctx.convTilingData->convApiTiling.nL0 * self->ctx.convTilingData->convApiTiling.kL0];
+    } else {
+        bl0 = self->ctx.wholeBl0Tensor;
+    }
     if (!((self->ctx.convTilingData->convApiTiling.kBL1 == self->ctx.convTilingData->convApiTiling.kL0) && (!self->ctx.loadBL0Flag))) {
         // BL0 wait MMAD
         event_t e = static_cast<event_t>(al0PingPongFlag ^ 1);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(e);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(e);
 
-        if constexpr (Intf::isL0BFullLoadable) {
-            bl0 = 
-                self->ctx.wholeBl0Tensor[kIter * self->ctx.convTilingData->convApiTiling.nL0 * self->ctx.convTilingData->convApiTiling.kL0];
-        } else {
-            bl0 = self->ctx.wholeBl0Tensor;
+        if constexpr (!Intf::isL0BFullLoadable) {
             self->ctx.loadBL0Ins.LoadBL0(KStartPosition, kStep, bl0);
         }
     }
@@ -365,7 +368,7 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf *self, const uint64_t &kIter,
 const uint64_t &currentKL0, const uint64_t &posK, const uint64_t &KStartPosition, const uint64_t &kStep, const MmadParams &mmadParams)
 {
     event_t eventID = static_cast<event_t>(bl0PingPongFlag);
-    LocalTensor<typename Intf::FmapT> al0;
+    const LocalTensor<typename Intf::FmapT> &al0 = self->ctx.wholeAl0Tensor;
     LocalTensor<typename Intf::WeightT> bl0;
 
     AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
@@ -390,7 +393,6 @@ const uint64_t &currentKL0, const uint64_t &posK, const uint64_t &KStartPosition
     }
 
     if (!((self->ctx.convTilingData->convApiTiling.kAL1 == self->ctx.convTilingData->convApiTiling.kL0) && (!self->ctx.loadAL0Flag))) {
-        al0 = self->ctx.wholeAl0Tensor;
         // AL0 wait MMAD
         event_t e = static_cast<event_t>((bl0PingPongFlag ^ 1));
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(e);
