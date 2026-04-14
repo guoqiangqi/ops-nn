@@ -50,7 +50,7 @@ constexpr int64_t COPY_SINGLE_ROW = 1;
 constexpr int64_t COPY_MULTIPLE_ROW = 0;
 
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
-const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1};
+const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
 const std::set<ge::DataType> LEVEL0_SCALE_OUTPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT};
 const std::set<ge::DataType> LEVEL1_SCALE_OUTPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
 
@@ -169,7 +169,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredDtype() const
         Y_SUPPORT_DTYPE_FP4_SET.count(yDtype) == 0,
         OP_LOGE(
             context_->GetNodeName(),
-            "Output y's data type only support FLOAT4_E2M1 currently, but y is [%s], please check.",
+            "Output y's data type only support FLOAT4_E2M1/FLOAT4_E1M2 currently, but y is [%s], please check.",
             Ops::Base::ToString(yDtype).c_str()),
         return ge::GRAPH_FAILED);
 
