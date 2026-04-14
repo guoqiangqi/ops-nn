@@ -57,7 +57,6 @@ public:
             .ExtendCfgInfo("opFile.value", "foreach_addcmul_scalar");
         this->AICore().AddConfig("ascend910b", membaseCfg);
         this->AICore().AddConfig("ascend910_93", membaseCfg);
-        // this->AICore().AddConfig("ascend950", membaseCfg);
 
         OpAICoreConfig regbaseCfg;
         regbaseCfg.DynamicCompileStaticFlag(true)
