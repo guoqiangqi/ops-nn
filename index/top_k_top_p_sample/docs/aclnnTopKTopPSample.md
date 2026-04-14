@@ -8,7 +8,7 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×   |
 
 ## 功能说明
@@ -539,7 +539,7 @@ aclnnStatus aclnnTopKTopPSample(
       // 创建q aclTensor
       ret = CreateAclTensor(qHostData, logitsShape, &qDeviceAddr, aclDataType::ACL_FLOAT, &q);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-      // 创建logtisSelected aclTensor
+      // 创建logitsSelected aclTensor
       ret = CreateAclTensor(logitsSelectedIdxHostData, topKPShape, &logitsSelectedIdxDeviceAddr, aclDataType::ACL_INT64, &logitsSelectedIdx);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建logitsTopKPSelect aclTensor
