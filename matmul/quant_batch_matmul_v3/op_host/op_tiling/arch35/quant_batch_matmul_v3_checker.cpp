@@ -188,7 +188,8 @@ bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
     if (context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
         context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr) {
         OP_TILING_CHECK(!CheckScaleDtypeWithPertoken(),
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Check scale dtype with pertoken failed"), return false);
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to check scale dtype with pertokenScale."),
+            return false);
     } else {
         OP_TILING_CHECK(
             isFp4,
@@ -723,14 +724,15 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
     if (offsetShape != nullptr) {
         OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT8 && inputParams_.cDtype != ge::DT_INT8,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "When inputDtype is INT8 and outputDtype is not \
-INT8, offset must be null"), return false);
+INT8, offset must be null."), return false);
         OP_TILING_CHECK(inputParams_.cDtype == ge::DT_INT8 && offsetShape->GetStorageShape().GetDimNum() != 1,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "The offset shape should be 1 dimension, but it is %zu",
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "The offset shape should be 1 dimension, but it is %zu.",
                                                                    offsetShape->GetStorageShape().GetDimNum()),
                         return false);
         OP_TILING_CHECK(
             inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "When scaleDtype isn't UINT64 or INT64, offset must be null"),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "When scaleDtype is not UINT64/INT64, offset must be null."),
             return false);
     }
     if (pertokenShape != nullptr) {
@@ -816,7 +818,7 @@ bool QuantBatchMatmulV3Checker::ExtraInputCheck() const
 {
     OP_TILING_CHECK(IsLowFloatInputType(inputParams_.aDtype) &&
                     context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Not support offset with input dtype(%s) yet.",
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Offset is not supported with input dtype(%s) yet.",
                                           ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
                     return false);
     return true;
@@ -872,8 +874,8 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
     auto x2Outer = dimValueOfMKN[X2_OUTER_IDX];
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The size of k dimension of x1[%lu] is not equal to \
-the size of k dimension of x2[%lu]",
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The K dimension of x1[%lu] is not equal to \
+the K dimension of x2[%lu].",
                                           inputParams_.kSize, kBSize),
                     return false);
     if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape(), scaleShape, pertokenShape)) {
@@ -894,11 +896,12 @@ but it is %ld.",
             (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64 || pertokenShape == nullptr),
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
-            "When scaleDtype is UINT64 or INT64 or pertokenScale is None, scale's dimension must be 1, actually is : %zu",
+            "When scaleDtype is UINT64/INT64 or pertokenScale is null, scale dimension must be 1, but it is %zu.",
             scaleShapeLen), return false);
     if (pertokenShape != nullptr) {
         OP_TILING_CHECK(!PerTokenDimValueCheck(scaleShape, pertokenShape),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Check perTokenShape failed"), return false);
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to check perTokenScale shape."),
+                        return false);
     }
     return true;
 }
