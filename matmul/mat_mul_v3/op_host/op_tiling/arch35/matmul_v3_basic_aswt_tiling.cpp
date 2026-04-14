@@ -144,8 +144,10 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     uint64_t maxBaseN =
         ops::FloorAlign(remainL1Size / (runInfo_.baseK * args_.bDtypeSize * DB_SIZE), BASIC_BLOCK_SIZE_16);
     uint64_t balanceBaseN =
-        MathUtil::CeilDivision(MathUtil::CeilDivision(args_.nValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
-    runInfo_.baseN = std::min(runInfo_.baseN, std::min(maxBaseN, balanceBaseN));
+        ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
+    uint64_t enableDbL0CbaseN = ops::CeilAlign(
+        compileInfo_.l0CSize / (runInfo_.baseM * DB_SIZE * GetSizeByDataType(ge::DT_FLOAT)), BASIC_BLOCK_SIZE_16);
+    runInfo_.baseN = std::min(runInfo_.baseN, std::min(std::min(maxBaseN, balanceBaseN), enableDbL0CbaseN));
     uint64_t baseAlignUnit = BASIC_BLOCK_K_128_BYTE / args_.bDtypeSize;
     if (!args_.isBTrans && runInfo_.baseN > baseAlignUnit) {
         runInfo_.baseN = ops::FloorAlign(runInfo_.baseN, baseAlignUnit);
@@ -198,8 +200,10 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     uint64_t maxBaseM =
         ops::FloorAlign(remainL1Size / (runInfo_.baseK * args_.aDtypeSize * DB_SIZE), BASIC_BLOCK_SIZE_16);
     uint64_t balanceBaseM =
-        MathUtil::CeilDivision(MathUtil::CeilDivision(args_.mValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
-    runInfo_.baseM = std::min(runInfo_.baseM, std::min(maxBaseM, balanceBaseM));
+        ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
+    uint64_t enableDbL0CbaseM = ops::CeilAlign(
+        compileInfo_.l0CSize / (runInfo_.baseN * DB_SIZE * GetSizeByDataType(ge::DT_FLOAT)), BASIC_BLOCK_SIZE_16);
+    runInfo_.baseM = std::min(runInfo_.baseM, std::min(std::min(maxBaseM, balanceBaseM), enableDbL0CbaseM));
     uint64_t baseAlignUnit = BASIC_BLOCK_K_128_BYTE / args_.bDtypeSize;
     if (args_.isATrans && runInfo_.baseM > baseAlignUnit) {
         runInfo_.baseM = ops::FloorAlign(runInfo_.baseM, baseAlignUnit);
@@ -231,6 +235,9 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     runInfo_.dbL0C =
         runInfo_.baseM * runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE :
                                                                                                               1UL;
+    runInfo_.mixInfo.ubDB =
+        runInfo_.baseM * runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) * DB_SIZE <= compileInfo_.ubSize ? DB_SIZE :
+                                                                                                             1UL;
     CalcTailBasicBlockBL1Full();
     fullLoad_ = MatMulV3FullLoad::B_FULL_LOAD;
     return;
