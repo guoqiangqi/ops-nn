@@ -30,6 +30,7 @@ static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
 static constexpr int64_t KSIZE_THRESHOLD = 4096;
+static constexpr int64_t HELP_BUFFER_SIZE = 1024;
 
 void MaxPoolGradNHWCScatterCommonTiling::InitializationVars(
     gert::TilingContext* context, int64_t ubSize, int64_t coreNum)
@@ -74,32 +75,87 @@ void MaxPoolGradNHWCScatterCommonTiling::InitializationVars(
 void MaxPoolGradNHWCScatterCommonTiling::DoBufferCalculate()
 {
     int64_t cOutputAligned = Ops::Base::CeilAlign(splitData.cOutputInner, baseData.maxDataNumInOneBlock);
+    int64_t indexBytes = inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE;
 
-    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
-    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
-    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
-    int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
-    int64_t wInputAligned = Ops::Base::CeilAlign(
-        splitData.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
-        baseData.maxDataNumInOneBlock);
+    // --- hArgmaxMax / wArgmaxMax: max argmax range across all output blocks ---
+    int64_t hArgmaxMax = 0;
+    int64_t wArgmaxMax = 0;
+    int64_t hOutputOuter = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputInner);
+    int64_t wOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner);
+    int64_t hKernelSpan = (inputData->hKernel - 1) * inputData->hDilation + 1;
+    int64_t wKernelSpan = (inputData->wKernel - 1) * inputData->wDilation + 1;
 
-    int64_t ncPlaneAligned = cOutputAligned * splitData.highAxisInner;
-
-    splitData.inputBufferSize =
-        ncPlaneAligned *
-        (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
-        wInputAligned * baseData.inputBytes;
-    splitData.gradBufferSize = ncPlaneAligned * hInputInner * wInputInnerAligned * baseData.inputBytes;
-    splitData.argmaxBufferSize =
-        ncPlaneAligned * hInputInner * wInputInner * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
-    splitData.outputBufferSize = ncPlaneAligned * splitData.hOutputInner * wOutputInnerAligned * FLOAT32_SIZE;
-
-    int64_t tmpTotalBufferSize =
-        splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
-    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
-    if (baseData.isPad == 1) {
-        splitData.totalBufferSize += splitData.inputBufferSize;
+    for (int64_t hi = 0; hi < hOutputOuter; hi++) {
+        int64_t hStart = hi * splitData.hOutputInner;
+        int64_t hActual = (hi == hOutputOuter - 1) ? (inputData->hX - hStart) : splitData.hOutputInner;
+        int64_t hEnd = hStart + hActual - 1;
+        int64_t hArgStart = (hStart + inputData->hPad < hKernelSpan) ? 0 :
+            (hStart + inputData->hPad - hKernelSpan) / inputData->hStride + 1;
+        int64_t hArgEnd = (hEnd + inputData->hPad) / inputData->hStride + 1;
+        if (hArgEnd > inputData->hGrad) hArgEnd = inputData->hGrad;
+        int64_t hArgRange = hArgEnd - hArgStart;
+        if (hArgRange > hArgmaxMax) hArgmaxMax = hArgRange;
     }
+    for (int64_t wi = 0; wi < wOutputOuter; wi++) {
+        int64_t wStart = wi * splitData.wOutputInner;
+        int64_t wActual = (wi == wOutputOuter - 1) ? (inputData->wX - wStart) : splitData.wOutputInner;
+        int64_t wEnd = wStart + wActual - 1;
+        int64_t wArgStart = (wStart + inputData->wPad < wKernelSpan) ? 0 :
+            (wStart + inputData->wPad - wKernelSpan) / inputData->wStride + 1;
+        int64_t wArgEnd = (wEnd + inputData->wPad) / inputData->wStride + 1;
+        if (wArgEnd > inputData->wGrad) wArgEnd = inputData->wGrad;
+        int64_t wArgRange = wArgEnd - wArgStart;
+        if (wArgRange > wArgmaxMax) wArgmaxMax = wArgRange;
+    }
+
+    // --- inputBufferSize: match kernel Init() logic ---
+    // hInputRange / wInputRange: input spatial range needed for forward
+    int64_t hInputRange = 0;
+    int64_t wInputRange = 0;
+    if (hArgmaxMax > 0 && wArgmaxMax > 0) {
+        hInputRange = (hArgmaxMax - 1) * inputData->hStride + inputData->hKernel;
+        wInputRange = (wArgmaxMax - 1) * inputData->wStride + inputData->wKernel;
+        if (hInputRange > inputData->hX) hInputRange = inputData->hX;
+        if (wInputRange > inputData->wX) wInputRange = inputData->wX;
+    }
+
+    int64_t bigKernelBufSize = inputData->hKernel * inputData->wKernel * cOutputAligned * baseData.inputBytes;
+    int64_t smallKernelBufSize =
+        splitData.highAxisInner * hInputRange * wInputRange * cOutputAligned * baseData.inputBytes;
+    splitData.inputBufferSize = std::max(bigKernelBufSize, smallKernelBufSize);
+
+    // --- gradBufferSize: nOutputInner * hArgmaxMax * wArgmaxMax * cOutputAligned * inputBytes ---
+    splitData.gradBufferSize =
+        splitData.highAxisInner * hArgmaxMax * wArgmaxMax * cOutputAligned * baseData.inputBytes;
+
+    // --- argmaxBufferSize (single buffer): same layout as grad but with indexBytes ---
+    splitData.argmaxBufferSize =
+        splitData.highAxisInner * hArgmaxMax * wArgmaxMax * cOutputAligned * indexBytes;
+
+    // --- outputBufferSize: nOutputInner * hOutputInner * wOutputInner * cOutputAligned * FLOAT32_SIZE ---
+    splitData.outputBufferSize =
+        splitData.highAxisInner * splitData.hOutputInner * splitData.wOutputInner * cOutputAligned * FLOAT32_SIZE;
+
+    // --- mergeBufSize: CeilAlign(cOutputAligned * inputBytes, vRegSize) + CeilAlign(cOutputAligned * indexBytes, vRegSize) ---
+    int64_t vRegSize = baseData.vRegSize;
+    int64_t mergeMaxBytes = Ops::Base::CeilAlign(cOutputAligned * baseData.inputBytes, vRegSize);
+    int64_t mergeIndexBytes = Ops::Base::CeilAlign(cOutputAligned * indexBytes, vRegSize);
+    int64_t mergeBufSize = mergeMaxBytes + mergeIndexBytes;
+
+    // --- totalBufferSize: match kernel InitBuffer calls ---
+    // inputQue_:   double buffer
+    // mergeBuf_:   single buffer
+    // outputQue_:  double buffer
+    // gradQue_:    double buffer
+    // argmaxBuf_:  single buffer
+    // helpBuf_:    single buffer (1024 bytes)
+    splitData.totalBufferSize =
+        splitData.inputBufferSize * DOUBLE_BUFFER +
+        mergeBufSize +
+        splitData.outputBufferSize * DOUBLE_BUFFER +
+        splitData.gradBufferSize * DOUBLE_BUFFER +
+        splitData.argmaxBufferSize +
+        HELP_BUFFER_SIZE;
 }
 
 bool MaxPoolGradNHWCScatterCommonTiling::IsMeetTargetCoreNum() const
@@ -304,6 +360,11 @@ void MaxPoolGradNHWCScatterCommonTiling::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
     if (TrySplitN()) {
+        // When padding exists, IS_CHECK_RANGE is reused as IS_PAD in the kernel template.
+        // Must set isCheckRange=1 so that Forward does pad correction and Backward does range check.
+        if (baseData.isPad == 1) {
+            splitData.isCheckRange = 1;
+        }
         return;
     }
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
@@ -476,6 +537,7 @@ bool MaxPoolGradNHWCTiling::IsCapable()
     base->GetSplitData().highAxisInner = 1;
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
+    base->GetSplitData().cOutputInner = inputData.cX;
     base->DoBufferCalculate();
     OP_LOGI(
         "IsCapable", "ksizeCheck:%d, totalBufferSize:%ld, availableUb:%ld", ksizeCheck,
