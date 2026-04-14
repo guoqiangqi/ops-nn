@@ -14,11 +14,14 @@
  */
 
 #include "op_common/log/log.h"
+#include "log/log.h"
+#include <string>
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
 #include "rms_norm_grad_tiling.h"
 
 namespace optiling {
+using namespace Ops::Base;
 static constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
 static constexpr int64_t INPUT_NUM = 4;
 
@@ -149,19 +152,20 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsShape()
 
 ge::graphStatus RmsNormGradEmptyTiling::CheckInputsDtypeAndFormat()
 {
+    const std::vector<std::string> inputNames = {"dy", "x", "rstd", "gamma"};
     for (int i = 0; i < INPUT_NUM; i++) {
         auto inputDesc = context_->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
         // check format
         auto format = inputDesc->GetFormat().GetStorageFormat();
         if (format != ge::FORMAT_ND) {
-            OP_LOGE(context_->GetNodeName(), "Input %d only supports ND format.", i);
+            OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), inputNames[i].c_str(), ToString(format).c_str(), "ND");
             return ge::GRAPH_FAILED;
         }
         // check dtype
         auto dtype = inputDesc->GetDataType();
         if (dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT) {
-            OP_LOGE(context_->GetNodeName(), "Input %d only supports float16, bfloat16, float32.", i);
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), inputNames[i].c_str(), ToString(dtype).c_str(), "FLOAT, FLOAT16, BF16");
             return ge::GRAPH_FAILED;
         }
     }
