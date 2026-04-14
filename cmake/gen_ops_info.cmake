@@ -203,6 +203,7 @@ function(add_ops_info_target_v1)
   endif()
 endfunction()
 
+
 ###################################################################################################
 # merge ops info ini in aclnn/aclnn_inner/aclnn_exc to a total ini file
 # srcpath: ${ASCEND_AUTOGEN_PATH}
