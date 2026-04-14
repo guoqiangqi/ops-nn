@@ -39,7 +39,7 @@ public:
             uint32_t workspaceColSize = needChunk_ ? chunkSize_ : colValAlign_;
             workspaceGm_.SetGlobalBuffer((__gm__ float*)usrWorkspace + GetBlockIdx() * workspaceColSize);
             InitOutput<float>(workspaceGm_, workspaceColSize, 0);
-            if(need_chunk) {
+            if(needChunk_) {
                 workspaceBlockFactorGm_.SetGlobalBuffer((__gm__ float*)usrWorkspace + blockDim_ * workspaceColSize + GetBlockIdx() * blockFactor_, blockFactor_);
                 InitOutput<float>(workspaceBlockFactorGm_, blockFactor_, 0);
             }
