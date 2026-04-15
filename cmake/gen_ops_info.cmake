@@ -130,10 +130,10 @@ function(add_ops_impl_target)
 
   add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/.impl_timestamp
     COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
-    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
-            \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
-            ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
-            --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
+    # COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
+    #         \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
+    #         ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
+    #         --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
     COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
     COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
     DEPENDS ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
@@ -485,26 +485,6 @@ function(gen_binary_info_config_json)
       DESTINATION ${BIN_KERNEL_CONFIG_INSTALL_DIR}/${GENBIN_INFOCFG_COMPUTE_UNIT}/${subDir} OPTIONAL
     )
   endif()
-endfunction()
-
-# ######################################################################################################################
-# check op_type is or not support in compute_unit
-# ######################################################################################################################
-function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
-  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"' {} \;")
-  execute_process(
-    COMMAND bash -c "${cmd}"
-    OUTPUT_VARIABLE op_supported_compute_unit
-    )
-  if(NOT op_supported_compute_unit)
-    set(op_supported_compute_unit FALSE)
-  else()
-    set(op_supported_compute_unit TRUE)
-  endif()
-  set(${OP_SUPPORTED_COMPUTE_UNIT}
-      ${op_supported_compute_unit}
-      PARENT_SCOPE
-    )
 endfunction()
 
 # binary compile
