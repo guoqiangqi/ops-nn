@@ -39,7 +39,7 @@ void IndexCheck(
     
     OP_CHECK(
         ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexCheckAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-        return nullptr);
+        return);
 }
 
 } // namespace l0op
