@@ -122,7 +122,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Uniq
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesOnFullLoadN()
 {
-    // n全载场景
+    // n全载场景: 此时mask整个大小能存放到ub中.
     int64_t maskUbFactor = tilingData_->maskUbFactor;
     int64_t indicesUbFactor = tilingData_->indicesUbFactor;
 
