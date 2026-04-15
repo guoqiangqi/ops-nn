@@ -183,7 +183,7 @@ public:
             }
             if ASCEND_IS_AIV {
                 if ((roundIdx & 1) == AscendC::GetSubBlockIdx()) {
-                    epilogueOp.ClearTensor();
+                    // epilogueOp.ClearTensor();
                     // sync with aic
                     CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
                     // epilogue calc
