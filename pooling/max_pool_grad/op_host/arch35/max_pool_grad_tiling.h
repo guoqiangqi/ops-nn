@@ -76,6 +76,7 @@ public:
 protected:
     void DoBufferCalculate() override;
     void PrintSplitData() const override;
+    void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData) override;
 };
 
 class MaxPoolGradNCHWTiling : public MaxPoolGradTilingBase {

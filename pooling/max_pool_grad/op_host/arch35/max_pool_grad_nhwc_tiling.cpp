@@ -52,7 +52,7 @@ void MaxPoolGradNHWCTilingHelper::DoBufferCalculate()
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
     std::cout << "wsunmoon line54" << std::endl;
     PrintSplitData();
-    OP_LOGD("MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxNHWCTilingCommon::DoBufferCalculate() %d %d %d %d", 
+    OP_LOGD("MaxPoolGrad", "MaxPoolGrad::DoBufferCalculate() %d %d %d %d", 
         inputData->hKernel, inputData->hStride, inputData->wKernel, inputData->wStride);
 }
 
@@ -89,6 +89,63 @@ void MaxPoolGradNHWCTilingHelper::PrintSplitData() const
     info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
 
     OP_LOGI("MaxPoolGradWithArgmaxNHWCCommon", "%s", info.str().c_str());
+}
+
+void MaxPoolGradNHWCTilingHelper::InitializationVars(
+    gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData)
+{
+    OP_LOGD("MaxPoolGrad", "MaxPoolGrad::InitializationVars()");
+    std::cout << "wsunmoon line98" << std::endl;
+    baseData.vRegSize = Ops::Base::GetVRegSize(context_);
+    baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
+    baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
+    baseData.indexBytes = inputData->indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE;
+    baseData.availableUb = hardwareData->ubSize - UB_RESVERVED_SIZE;
+    baseData.totalCoreNum = hardwareData->coreNum;
+    baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
+
+    int64_t oneBlockNumT1 = baseData.ubBlockSize / baseData.inputBytes;
+    int64_t oneBlockNumT2 = baseData.ubBlockSize / baseData.indexBytes;
+
+    baseData.maxDataNumInOneBlock = std::max(oneBlockNumT1, oneBlockNumT2);
+
+    baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.ubBlockSize * oneBlockNumT2;
+    baseData.moveDataNumCacheLineT2 = CACHE_LINE_SIZE / baseData.indexBytes;
+
+    baseData.isPad = 0;
+    auto attrs = context_->GetAttrs();
+    const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
+    std::string padModeStr = padMode;
+    if (padModeStr == "VALID") {
+        inputData->hPad = 0;
+        inputData->wPad = 0;
+    } else if (padModeStr == "SAME") {
+        int64_t hPadNeed = std::max(int64_t{0}, (inputData.hGrad - 1) * inputData.hStride +
+                                                inputData.hKernel - inputData.hX);
+        inputData->hPad = hPadNeed / DOUBLE;
+        int64_t wPadNeed = std::max(int64_t{0}, (inputData.wGrad - 1) * inputData.wStride +
+                                                inputData.wKernel - inputData.wX);
+        inputData->wPad = wPadNeed / DOUBLE;
+    }
+
+    if (inputData->hPad != 0 || inputData->wPad != 0) {
+        baseData.isPad = 1;
+    }
+
+    baseData.hProBatchSize = 1;
+    if (inputData->hKernel > inputData->hStride) {
+        baseData.hProBatchSize = Ops::Base::CeilDiv(inputData->hKernel, inputData->hStride);
+    }
+
+    baseData.wProBatchSize = 1;
+    if (inputData->wKernel > inputData->wStride) {
+        baseData.wProBatchSize = Ops::Base::CeilDiv(inputData->wKernel, inputData->wStride);
+    }
+
+    baseData.isOverlap = 0;
+    if (baseData.wProBatchSize != 1 || baseData.hProBatchSize != 1) {
+        baseData.isOverlap = 1;
+    }
 }
 
 bool MaxPoolGradNHWCTiling::IsCapable()

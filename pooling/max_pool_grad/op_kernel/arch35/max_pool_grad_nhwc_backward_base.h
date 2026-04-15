@@ -156,7 +156,8 @@ protected:
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
-    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T1);  // wsunmoon
+    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK =
+        BLOCK_SIZE / sizeof(T1) >= BLOCK_SIZE / sizeof(T2) ? BLOCK_SIZE / sizeof(T1) : BLOCK_SIZE / sizeof(T2);  // wsunmoon
     constexpr static uint16_t vlT2_ = platform::GetVRegSize() / sizeof(T2);
 };
 
@@ -674,8 +675,8 @@ __aicore__ inline void MaxPoolGradNHWCBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint32_t wRemainBatch = wRemain / wProBatchSize;
     uint16_t wRemainTail = wRemain % wProBatchSize;
 
-    // uint32_t mask0 = concurrencyCount * cOutputActual;
-    uint32_t mask0 = wFullBatchCount * cOutputActual;
+    uint32_t mask0 = concurrencyCount * cOutputActual;
+    // uint32_t mask0 = wFullBatchCount * cOutputActual;
     uint32_t mask1 = wRemainBatch * cOutputActual;
     uint32_t mask2 = 1 * cOutputActual;
 

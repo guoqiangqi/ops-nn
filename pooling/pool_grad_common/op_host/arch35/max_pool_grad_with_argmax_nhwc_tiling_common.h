@@ -80,7 +80,7 @@ public:
         :inputData(input)
     {
     }
-    void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
+    virtual void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
     ge::graphStatus PostTiling(gert::TilingContext* context_);
     MaxPoolGradWithArgmaxNHWCSplitInfo GetSplitData() const;
