@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -210,7 +211,7 @@ TEST_P(TestQuantBatchMatmulV3InferShape, InferShapeFromCsv)
     }
     ASSERT_EQ(inputShapes.size(), param.inputNum);
 
-    std::vector<size_t> irInstanceNum(param.inputNum, 1UL);
+    std::vector<uint32_t> irInstanceNum(param.inputNum, 1U);
     int64_t dtype = static_cast<int64_t>(param.dtype);
     auto contextHolder = gert::InferShapeContextFaker()
         .NodeIoNum(param.inputNum, 1)
