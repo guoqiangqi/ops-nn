@@ -17,7 +17,7 @@
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
-#include "cmct/kernel/kernel_matmul_streamk.h"
+#include "cmct/kernel/kernel_matmul_streamk_demo.h"
 #include "block_scheduler_streamk.h"
 
 using namespace Cmct;
@@ -51,20 +51,20 @@ __aicore__ inline void MatMulStreamKActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     // 定义MMAD类型
     using BlockMmad = Block::BlockMmadBuilder<
             AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
-            L1TileShape, L0TileShape, BlockScheduler, MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
+            L1TileShape, L0TileShape, BlockScheduler, MatmulMultiBlockWithStreamKDemo<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
 
     // 定义Fusion类型
     using FusionOp = Block::DefaultFusion<OutType, OutType>;
 
     // 定义BlockEpilogue类型
     using BlockEpilogue =
-        Block::BlockEpilogueStreamK<float, OutType, MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
+        Block::BlockEpilogueStreamK<float, OutType, MatmulMultiBlockWithStreamKDemo<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
 
     // 定义Kernel类型
-    using MatmulKernel = Kernel::KernelMatmulStreamK<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Kernel::KernelMatmulStreamKDemo<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape

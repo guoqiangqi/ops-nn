@@ -76,10 +76,10 @@ public:
     using CType = typename BlockMmadBuilder::CType;
     using BiasType = typename BlockMmadBuilder::BiasType;
     using LayoutB = typename BlockMmadBuilder::LayoutB;
-    using TupleL1L0Shape = Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
-    using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
+    using TupleL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
+    using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
 
     // ND layout
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
@@ -226,7 +226,7 @@ public:
         if (curBlockIdx >= realBlockNum) {
             return;
         }
-        
+
         // come from the block_mmad_pingpong_without_que.h
         if (isHf32) {
             AscendC::SetHF32Mode(1);
@@ -284,7 +284,7 @@ public:
                 }
             }
         }
-        
+
         SetMMLayoutTransform(false);
         UnsetHf32(isHf32);
     }
