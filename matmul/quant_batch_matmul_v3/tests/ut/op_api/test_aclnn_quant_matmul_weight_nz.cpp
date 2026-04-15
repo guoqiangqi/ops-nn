@@ -101,6 +101,7 @@ static aclDataType ParseAclDataType(const string &value)
     static const map<string, aclDataType> kDtypeMap = {
         {"ACL_INT4", ACL_INT4},
         {"ACL_INT8", ACL_INT8},
+        {"ACL_INT64", ACL_INT64},
         {"ACL_INT32", ACL_INT32},
         {"ACL_UINT64", ACL_UINT64},
         {"ACL_FLOAT", ACL_FLOAT},
