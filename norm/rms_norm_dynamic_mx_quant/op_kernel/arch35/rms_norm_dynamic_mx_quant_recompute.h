@@ -653,36 +653,9 @@ private:
         }
     }
 
-    // ============================================================
-    // ComputeMxQuantAndOutput：MX 量化并输出（单行，curM=1，N轴分块版）
-    //   nIdx: 当前N分块号（用于计算y/scale输出偏移）
-    //   curN: 当前N分块元素数
-    // ============================================================
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void ComputeMxQuantAndOutput(
         LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, int64_t scaleOutOffset, int64_t curN, bool isLastN)
-    {
-        LocalTensor<uint16_t> scaleOutLocal = scaleOutQueue_.AllocTensor<uint16_t>();
-        LocalTensor<int8_t> yOutLocal = yOutQueue_.AllocTensor<int8_t>();
-
-        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
-            ComputeFp4Mxquant<toBf16RoundMode, roundMode>(
-                yLocal, curM, xOffset, scaleOutLocal, yOutLocal, curN, isLastN);
-        } else {
-            ComputeFp8Mxquant<toBf16RoundMode, roundMode>(
-                yLocal, curM, xOffset, scaleOutLocal, yOutLocal, curN, isLastN);
-        }
-
-        yOutQueue_.EnQue(yOutLocal);
-        scaleOutQueue_.EnQue(scaleOutLocal);
-
-        CopyOutScaleAndY(xOffset, scaleOutOffset, curM, curN, isLastN);
-    }
-
-    template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void ComputeFp4Mxquant(
-        LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, LocalTensor<uint16_t>& scaleOutLocal,
-        LocalTensor<int8_t>& yOutLocal, int64_t curN, bool isLastN)
     {
         int64_t curNAligned = isLastN ? tilingData_->baseNTailAligned : curN;
         int64_t curNMxblockNum = ops::CeilDiv(curNAligned, static_cast<int64_t>(tilingData_->mxBlockSize));
@@ -691,6 +664,8 @@ private:
         uint16_t loopNum = static_cast<uint16_t>((totalCountInUB + VL_B16 * DIGIT_TWO - 1) / (VL_B16 * DIGIT_TWO));
         uint16_t loopNumScale = static_cast<uint16_t>((totalScaleInUB + VL_B16 - 1) / VL_B16);
 
+        LocalTensor<uint16_t> scaleOutLocal = scaleOutQueue_.AllocTensor<uint16_t>();
+        LocalTensor<int8_t> yOutLocal = yOutQueue_.AllocTensor<int8_t>();
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
         LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
 
@@ -698,53 +673,35 @@ private:
         auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
         auto halfScaleAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
         auto scaleOutAddr = reinterpret_cast<__ubuf__ uint16_t*>(scaleOutLocal.GetPhyAddr());
-
-        ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
-        ComputeScaleOCP<T_X, T_Y>(maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
-
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yOutLocal.GetPhyAddr());
 
-        if constexpr (isOptimizeMode) {
-            ComputeDataMxfp4Optimize<toBf16RoundMode, roundMode>(
-                srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
-        } else {
-            ComputeDataMxfp4General<toBf16RoundMode, roundMode>(
-                srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
-        }
-    }
-
-    template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void ComputeFp8Mxquant(
-        LocalTensor<T_X>& yLocal, int64_t curM, int64_t xOffset, LocalTensor<uint16_t>& scaleOutLocal,
-        LocalTensor<int8_t>& yOutLocal, int64_t curN, bool isLastN)
-    {
-        int64_t curNAligned = isLastN ? tilingData_->baseNTailAligned : curN;
-        int64_t curNMxblockNum = ops::CeilDiv(curNAligned, static_cast<int64_t>(tilingData_->mxBlockSize));
-        uint32_t totalScaleInUB = static_cast<uint32_t>(curM * curNMxblockNum);
-        uint32_t totalCountInUB = static_cast<uint32_t>(curM * curNMxblockNum * tilingData_->mxBlockSize);
-        uint16_t loopNum = static_cast<uint16_t>((totalCountInUB + VL_B16 * DIGIT_TWO - 1) / (VL_B16 * DIGIT_TWO));
-        uint16_t loopNumScale = static_cast<uint16_t>((totalScaleInUB + VL_B16 - 1) / VL_B16);
-        uint16_t loopNumScale4NV = static_cast<uint16_t>((totalScaleInUB + VL_FP32 - 1) / VL_FP32);
-
-        LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
-        LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
-
-        auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
-        auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
-        auto halfScaleAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
-        auto scaleAddr = reinterpret_cast<__ubuf__ uint16_t*>(scaleOutLocal.GetPhyAddr());
-
-        if (tilingData_->scaleAlg == 0) {
+        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
-            ComputeScaleOCP<T_X, T_Y>(maxExpAddr, scaleAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
+            ComputeScaleOCP<T_X, T_Y>(maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
+            if constexpr (isOptimizeMode) {
+                ComputeDataMxfp4Optimize<toBf16RoundMode, roundMode>(
+                    srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
+            } else {
+                ComputeDataMxfp4General<toBf16RoundMode, roundMode>(
+                    srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
+            }
         } else {
-            ComputeMaxExpcuBLAS<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
-            ComputeScalecuBLAS<T_X, T_Y>(maxExpAddr, scaleAddr, halfScaleAddr, totalScaleInUB, loopNumScale4NV);
+            uint16_t loopNumScale4NV = static_cast<uint16_t>((totalScaleInUB + VL_FP32 - 1) / VL_FP32);
+            if (tilingData_->scaleAlg == 0) {
+                ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
+                ComputeScaleOCP<T_X, T_Y>(maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
+            } else {
+                ComputeMaxExpcuBLAS<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
+                ComputeScalecuBLAS<T_X, T_Y>(maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale4NV);
+            }
+            ComputeData<toBf16RoundMode, roundMode, T_X, T_Y>(
+                srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
         }
 
-        auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yOutLocal.GetPhyAddr());
-        ComputeData<toBf16RoundMode, roundMode, T_X, T_Y>(
-            srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
+        yOutQueue_.EnQue(yOutLocal);
+        scaleOutQueue_.EnQue(scaleOutLocal);
+
+        CopyOutScaleAndY(xOffset, scaleOutOffset, curM, curN, isLastN);
     }
 
     __aicore__ inline void CopyOutScaleAndY(

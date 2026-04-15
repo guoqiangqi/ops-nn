@@ -222,6 +222,7 @@ protected:
     int64_t ubBlockFp32Num_ = {0};
     int64_t ubBlockB16Num_ = {0};
     int64_t vlFp32_ = {0};
+    int64_t vlFp16_ = {0};
     int64_t totalCoreNum_{0};
     int64_t usedCoreNum_{0};
     int64_t ubSize_{0};

@@ -62,8 +62,6 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
 
     constexpr int64_t RESERVED_UB_SIZE = 1024;
 
-    // 辅助：扩大 baseN 的 UB 消耗估算
-    // 注：recompute 二分部分每次只处理 1 行的 baseN 片段，所以按 baseN 计算
     auto GetUbSize = [&](int64_t bn) -> int64_t {
         int64_t xBufSize = bn * FP16_BYTES * DOUBLE_BUFFER;
         int64_t xFoldBufSize = xBufSize;
@@ -73,7 +71,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
         // cache buf
         int64_t powerSplit = GetPowerSplit(bn, numN_);
         int64_t cacheId = GetCacheId(powerSplit - 1);
-        int64_t cacheBufSize = Ops::Base::CeilAlign(static_cast<int64_t>((cacheId + 1) * ubBlockSize_), ubBlockSize_);
+        int64_t cacheBufSize = (cacheId + 1) * ubBlockSize_;
 
         int64_t rstdOutBufSize = baseM_ * FP32_BYTES * DOUBLE_BUFFER;
 
@@ -83,8 +81,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
         int64_t normOutBufSize = bn * FP16_BYTES;
 
         // mx quant scale buf（x 仅支持 bf16/fp16，均占 FP16_BYTES）
-        int64_t scaleBufSize =
-            Ops::Base::CeilAlign(static_cast<int64_t>(bn / mxBlockSize), vlFp32_ * CONST_TWO) * FP16_BYTES;
+        int64_t scaleBufSize = static_cast<int64_t>(bn / mxBlockSize) * FP16_BYTES;
         int64_t maxExpBufSize = scaleBufSize;
         int64_t maxHalfScaleBufSize = scaleBufSize;
         int64_t scaleOutBufSize = scaleBufSize * DOUBLE_BUFFER;
@@ -92,7 +89,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
         // y out buf（fp4 时按 baseN/2 计算）
         int64_t yOutBufSize = 4 * bn * DOUBLE_BUFFER;
         if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-            yOutBufSize = Ops::Base::CeilAlign(bn / CONST_TWO, static_cast<int64_t>(VL_B16)) * DOUBLE_BUFFER;
+            yOutBufSize = bn / CONST_TWO * DOUBLE_BUFFER;
         }
 
         return RESERVED_UB_SIZE + xBufSize + xFoldBufSize + xFp32TmpBufSize + binaryAddBufSize + cacheBufSize +
