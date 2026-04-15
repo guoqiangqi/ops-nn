@@ -101,7 +101,7 @@ public:
             const bool doTopPSample = (fp32P > 0 && fp32P < TOPP_MAX);
             const bool doGuessTopK = !doTopKSample && doTopPSample;
             bool isInLocalTensor = false;
-            
+            PipeBarrier<PIPE_ALL>();
             if (doTopKSample || fp32P <= 0) {
                 kCount = this->k;
                 if (fp32P <= 0) {
@@ -109,6 +109,7 @@ public:
                 }
                 this->topPNum = kCount;
                 this->k_pad = Align(kCount, EIGHT);  // logits转成float32后，需满足32字节对齐，k值必须为8的整倍数
+                PipeBarrier<PIPE_ALL>();
                 TopKLoopProcess(rowId, kCount, logitsGlobal);       // 排序且取前k个，logits类型转换成float32，存在了localValueRs（buf0）和localIndexRs（buf1）中
                 SetFlag<HardEvent::V_S>(EVENT_ID0);
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -122,18 +123,24 @@ public:
 
             if (this->inputIsLogits) {
                 if (doTopKSample || fp32P <= 0) {
+                    PipeBarrier<PIPE_ALL>();
                     SoftMaxCompute(kCount, localValueRs, maxValue); // softmax后结果保存在sampleLogitsLocal（buf3）
                     maxValue = sampleLogitsLocal.GetValue(static_cast<uint32_t>(0));
                 } else if(!doTopPSample) {
                     // 从logitsGlobal copyin进来，cast完后，SoftMax一整行，存放在logitsGlobalUser里
+                    PipeBarrier<PIPE_ALL>();
                     float rowMax{0};
                     float reduceSumMax{0};
                     GetRowMax(rowId, &rowMax, logitsGlobal); // 将cast后未做排序的logits存入logitsGlobalUser，更新rowMax
                     oriMaxValue = rowMax;
+                    PipeBarrier<PIPE_ALL>();
                     SoftMaxFstCompute(rowId, rowMax, &reduceSumMax, true); // 将exp(x - max)结果存储到logitsGlobalUser里，更新reduceSumMax
+                    PipeBarrier<PIPE_ALL>();
                     SoftMaxFullCompute(rowId, reduceSumMax); // 将softmax结果存储到logitsGlobalUser里
+                    PipeBarrier<PIPE_ALL>();
                 } else {
                     LogitsCast(rowId);
+                    PipeBarrier<PIPE_ALL>();
                 }
             } else {
                 if (doTopKSample|| fp32P <= 0) {
@@ -148,6 +155,7 @@ public:
             }
 
             if (doTopKSample && doTopPSample) {  //做topktopp
+                PipeBarrier<PIPE_ALL>();
                 TopPCompute(sampleLogitsLocal, kCount, fp32P);  //拿到toppNum,方便后续sample
                 maxValue = sampleLogitsLocal.GetValue(0);  
                 maxIndex = localIndexRs.GetValue(0); 
@@ -156,6 +164,7 @@ public:
                 kCount = this->topKGuess > this->rowLen ? this->rowLen : this->topKGuess;
                 this->k_pad = Align(kCount, EIGHT);
                 if (kCount > 0) {
+                    PipeBarrier<PIPE_ALL>();
                     TopKLoopProcess(rowId, kCount, logitsGlobalUser);
                     SetFlag<HardEvent::V_S>(EVENT_ID0);
                     WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -164,19 +173,25 @@ public:
                         oriMaxValue = maxValue;
                         SetFlag<HardEvent::S_V>(EVENT_ID0);
                         WaitFlag<HardEvent::S_V>(EVENT_ID0);
+                        PipeBarrier<PIPE_ALL>();
 
                         float reduceSumMax{0};
                         SoftMaxFstCompute(rowId, maxValue, &reduceSumMax, false);
                         SoftMaxComputeLocal(kCount, localValueRs, maxValue, reduceSumMax);
-
+                        PipeBarrier<PIPE_ALL>();
+                        
                         SetFlag<HardEvent::V_S>(EVENT_ID0);
                         WaitFlag<HardEvent::V_S>(EVENT_ID0);
+                        PipeBarrier<PIPE_ALL>();
                         TopPCompute(sampleLogitsLocal, kCount, fp32P);
                         maxValue = sampleLogitsLocal.GetValue(0);
+                        PipeBarrier<PIPE_ALL>();
                     } else {
+                        PipeBarrier<PIPE_ALL>();    
                         TopPCompute(localValueRs, kCount, fp32P);
                         maxValue = localValueRs.GetValue(0);
                         oriMaxValue = maxValue;
+                        PipeBarrier<PIPE_ALL>();
                         DataCopy(sampleLogitsLocal, localValueRs, this->k_pad);
                         PipeBarrier<PIPE_V>();
                     }
@@ -193,16 +208,22 @@ public:
 
                     float rowMax{0};
                     float reduceSumMax{0};
-                    GetRowMax(rowId, &rowMax, logitsGlobal); // 将cast后未做排序的logits存入logitsGlobalUser，更新rowMax
+                    PipeBarrier<PIPE_ALL>();
+                    GetRowMax(rowId, &rowMax, logitsGlobal); // 将cast后未做排序的logits存入logitsGlobalUser，更新rowMax    
+                    PipeBarrier<PIPE_ALL>();
                     oriMaxValue = rowMax;
+                    PipeBarrier<PIPE_ALL>();
                     SoftMaxFstCompute(rowId, rowMax, &reduceSumMax, false); // 将exp(x - max)结果存储到logitsGlobalUser里，更新reduceSumMax
+                    PipeBarrier<PIPE_ALL>();
                     params.inputIsLogits = this->inputIsLogits;
                     params.reduceSumMax = reduceSumMax;
                     params.rowMax = rowMax;
                     // 全排序，拿到排序结果，也会做topP，拿到toppNum
+                    PipeBarrier<PIPE_ALL>();
                     sortOp.SortAll(
                         params, logitsGlobalUser, sortPartGlobalUser, sortAllGlobalUser, // 从logitsGlobalUser取做了softmax但是没排序的值做sort，然后求topPNum，sort的value结果存在了logitsGlobalUser中，index结果放在了srcIndexGlobalUser中
                         srcIndexGlobalUser);
+                    PipeBarrier<PIPE_ALL>();
                     SetWaitFlag<HardEvent::MTE3_S>(HardEvent::MTE3_S);
                     maxValue = logitsGlobalUser.GetValue(rowId * this->rowLen);
                     maxIndex = srcIndexGlobalUser.GetValue(rowId * this->rowLen);
@@ -213,7 +234,9 @@ public:
                 // 生成下标，存放到srcIndexGlobalUser
                 isInLocalTensor = false;
                 this->topPNum = rowLen;
+                PipeBarrier<PIPE_ALL>();
                 GetRowMaxandIndex(rowId, &maxValue, maxIndex);
+                PipeBarrier<PIPE_ALL>();
                 if (!this->inputIsLogits) {
                     oriMaxValue = maxValue;
                 }
@@ -231,10 +254,14 @@ public:
                 }
                 if (isInLocalTensor) {
                     // 从samplelogitsLocal取出value，localIndexRs取出index，用gathermask取出有效logits，存回samplelogitsLocal和localIndexRs
+                    PipeBarrier<PIPE_ALL>();
                     minPComputeLocal(sampleLogitsLocal, localIndexRs, minPThd);
+                    PipeBarrier<PIPE_ALL>();
                 } else {
                     // 从logitsGlobalUser取出value，srcIndexGlobalUser取出index，用gathermask取出有效logits，存回logitsGlobalUser和srcIndexGlobalUser
+                    PipeBarrier<PIPE_ALL>();
                     minPComputeGloabal(rowId, logitsGlobalUser, srcIndexGlobalUser, minPThd);
+                    PipeBarrier<PIPE_ALL>();
                 }
                 break;
             }
@@ -242,27 +269,42 @@ public:
             if (this->isNeedLogits) {
                 if (isInLocalTensor) {
                     // 根据localIndevRs和toppnum，logitsGlobal cast成float后 copyout
+                    PipeBarrier<PIPE_ALL>();
                     CopyOutLogits(rowId, this->topPNum);
+                    PipeBarrier<PIPE_ALL>();
                 } else {
                     // 根据srcIndexGlobalUser和toppnum，logitsGlobal cast成float后 copyout
+                    PipeBarrier<PIPE_ALL>();
                     CopyOutLogitsGlobal(rowId, this->topPNum, srcIndexGlobalUser);
+                    PipeBarrier<PIPE_ALL>();
                 }
             }
 
             if (this->isNeedSampleResult) {
                 /* 将logitsGlobalUser/samplelogitslocal srcIndexGlobalUser/localIndexRs数据写回GM */
+                PipeBarrier<PIPE_ALL>();
                 CopyOutMiddle(rowId, this->topPNum, isInLocalTensor);
+                PipeBarrier<PIPE_ALL>();
             } else if (!this->ifQSampleCompute) {
                 // 使用maxIndex作为输出，copyout
+                PipeBarrier<PIPE_ALL>();
                 CopyOutIndex(rowId, maxIndex);
+                PipeBarrier<PIPE_ALL>();
             } else if (this->ifQSampleCompute) {
                 if (isInLocalTensor) {
+                    PipeBarrier<PIPE_ALL>();
                     QSampleCompute(rowId, Align(this->topPNum, SIZEOF_FP32), this->topPNum);
+                    PipeBarrier<PIPE_ALL>();
                     ArgMaxAndGather(this->topPNum, maxIndex);
+                    PipeBarrier<PIPE_ALL>();
                 } else {
+                    PipeBarrier<PIPE_ALL>();
                     QSampleGlobal(rowId, maxIndex);
+                    PipeBarrier<PIPE_ALL>();
                 }
+                PipeBarrier<PIPE_ALL>();
                 CopyOutIndex(rowId, maxIndex);
+                PipeBarrier<PIPE_ALL>();
             }
         }
     }
@@ -356,24 +398,33 @@ private:
         sortAllGlobalUser.SetGlobalBuffer((__gm__ float*)workspace + wsKernelOfs + offset);
         offset += count * MRG_PER_ELE;
         srcIndexGlobalUser.SetGlobalBuffer((__gm__ uint32_t*)workspace + gmOffset + offset);
-
+        PipeBarrier<PIPE_ALL>();
         // Init top_kp_selected_logits GM to zeros when if isNeedLogits
         if(this->isNeedLogits){
             if (this->inputIsLogits) {
+                PipeBarrier<PIPE_ALL>();
                 AscendC::InitGlobalMemory(dstLogitsGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(SEL_LOGITS_DEF_VAL));
+                PipeBarrier<PIPE_ALL>();
             } else {
+                PipeBarrier<PIPE_ALL>();
                 AscendC::InitGlobalMemory(dstLogitsGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0f));
+                PipeBarrier<PIPE_ALL>();
             }
             // Sync single core I/O steps
+            PipeBarrier<PIPE_ALL>();
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+            PipeBarrier<PIPE_ALL>();
             // Prevent dirty write under multi-core scenarios
             SyncAll();
         }
 
         if(this->isNeedSampleResult){
+            PipeBarrier<PIPE_ALL>();
             AscendC::InitGlobalMemory(dstLogitsSortMaskedGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0f)); 
             // Sync single core I/O steps
+            PipeBarrier<PIPE_ALL>();
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+            PipeBarrier<PIPE_ALL>();
             // Prevent dirty write under multi-core scenarios
             SyncAll();
         }
@@ -407,18 +458,28 @@ private:
                 countLen = this->innerLoopEleTail;
             }
             if constexpr (std::is_same<T, float>::value) {
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(localValueCast, logitsGlobal[gmOffset], innerCopyLen);
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE2_MTE3>(HardEvent::MTE2_MTE3);
+                PipeBarrier<PIPE_ALL>();
             }
             else {
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(localValue, logitsGlobal[gmOffset], innerCopyLen);
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
-                Cast(localValueCast, localValue, RoundMode::CAST_NONE, countLen); // half/bfloat16 -> float32
+                PipeBarrier<PIPE_ALL>();
+                Cast(localValueCast, localValue, RoundMode::CAST_NONE, countLen); // half/bfloat16 -> float32   
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
+                PipeBarrier<PIPE_ALL>();
             }
+            PipeBarrier<PIPE_ALL>();
             DataCopyPad(logitsGlobalUser[gmOffset], localValueCast, {1, (uint32_t)(countLen * SIZEOF_FP32), 0, 0, 0});
             gmOffset += innerCopyLen;
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+            PipeBarrier<PIPE_ALL>();
         }
     }
 
@@ -456,10 +517,16 @@ private:
                 countLen = params.softmaxLoopEleTail;
                 innerCopyLen = params.softmaxLoopEleTailPad;
             }
+            PipeBarrier<PIPE_ALL>();
             CreateVecIndex(localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), static_cast<int32_t>(indexOffset), countLen);
             SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3); 
+            PipeBarrier<PIPE_ALL>();    
             DataCopyPad(srcIndexGlobalUser[gmOffset], localIndex, {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0, 0}); 
+            PipeBarrier<PIPE_ALL>();
             DataCopy(valueLocalCast, logitsGlobalUser[gmOffset], innerCopyLen);
+            PipeBarrier<PIPE_ALL>();
+            DataCopy(valueLocalCast, logitsGlobalUser[gmOffset], innerCopyLen);
+            PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
             GetRowMaxAndIndexInner(valueLocalCast, reduceMaxMiddle, countLen, rowMax, rowMaxIdx, indexOffset, logitsGlobalUser[gmOffset]);
@@ -503,8 +570,11 @@ private:
                 countLenPad = Align(countLen, EIGHT);
             }
             // 搬运至UB
+            PipeBarrier<PIPE_ALL>();
             DataCopy(logitsLocal, logitsGlobalUser[startIndex + gmOffset], countLenPad);
+            PipeBarrier<PIPE_ALL>();
             DataCopy(srcIndexLocal, srcIndexGlobalUser[startIndex + indexOffset], countLenPad);
+            PipeBarrier<PIPE_ALL>();
 
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -527,8 +597,11 @@ private:
                                 0, 0, 0};
             DataCopyExtParams indexCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>((rsvdCnt) * sizeof(uint32_t)),
             0, 0, 0};
+            PipeBarrier<PIPE_ALL>();
             DataCopyPad(logitsGlobalUser[startIndex + copyOutOffset], logitsLocal, valueCopyParams);
+            PipeBarrier<PIPE_ALL>();
             DataCopyPad(srcIndexGlobalUser[startIndex + copyOutOffset], srcIndexLocal, indexCopyParams);
+            PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
             WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
             
@@ -546,6 +619,7 @@ private:
         LocalTensor<float>& src, LocalTensor<float>& reduceMaxMiddle, uint32_t countLen, float* rowMax,
         const GlobalTensor<float>& dist)
     {
+        PipeBarrier<PIPE_ALL>();
         ReduceMax(reduceMaxMiddle, src, reduceMaxMiddle, countLen, false);
         PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
@@ -554,8 +628,10 @@ private:
         *rowMax = *rowMax > temp ? *rowMax : temp;
         SetFlag<HardEvent::S_V>(EVENT_ID0);
         WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        PipeBarrier<PIPE_ALL>();
         DataCopyPad(
             dist, src, {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}); // 将cast后未做排序的logits存入globalUser
+        PipeBarrier<PIPE_ALL>();
     }
 
     template <typename DTYPE>
@@ -574,12 +650,16 @@ private:
                 innerCopyLen = params.softmaxLoopEleTailPad;
             }
             if constexpr (std::is_same<DTYPE, float>::value) {
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(valueLocalCast, src[gmOffset], innerCopyLen);
+                PipeBarrier<PIPE_ALL>();
                 SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
                 WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
             }
             else {
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(valueLocal, src[gmOffset], innerCopyLen);
+                PipeBarrier<PIPE_ALL>();
                 SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
                 WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
                 Cast(valueLocalCast, valueLocal, RoundMode::CAST_NONE, countLen);
@@ -606,9 +686,11 @@ private:
                 countLen = params.softmaxLoopEleTail;
                 innerCopyLen = params.softmaxLoopEleTailPad;
             }
+            PipeBarrier<PIPE_ALL>();
             DataCopy(
                 valueLocalCast, logitsGlobalUser[gmOffset],
                 innerCopyLen); // 从globalUser里将GetRowMax函数中存储的未排序的做了cast的logits拿出来
+            PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             Duplicate(valueLocalMiddle, rowMax, countLen); // 复制rowMax并填充
             PipeBarrier<PIPE_V>();
@@ -620,12 +702,14 @@ private:
             SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
             if (needCopyOut) {
+                PipeBarrier<PIPE_ALL>();
                 DataCopyPad(
                     logitsGlobalUser[gmOffset], valueLocalMiddle,
                     {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0});
                                           // 将EXP结果存储到globalUser里
+                PipeBarrier<PIPE_ALL>();
             }
-
+            PipeBarrier<PIPE_ALL>();
             ReduceSum(reduceSumVal, valueLocalMiddle, reduceSumVal, countLen); // 基础API
             PipeBarrier<PIPE_V>();
             SetFlag<HardEvent::V_S>(EVENT_ID0);
@@ -641,11 +725,14 @@ private:
         uint32_t countLen)
     {
         LocalTensor<float> valueRs = buf0.Get<float>();
+        PipeBarrier<PIPE_ALL>();
         DataCopy(
             valueRs, logitsGlobalUser[gmOffset],
             innerCopyLen); // 将softmaxFst中算的exp临时存储在了GM中，现在搬到local中
+        PipeBarrier<PIPE_ALL>();
         SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        PipeBarrier<PIPE_ALL>();
         Duplicate(valueLocalCast, reduceSumMax, countLen);
         PipeBarrier<PIPE_V>();
         Div(valueLocalCast, valueRs, valueLocalCast, countLen); // softmax计算结果存储在valueLocalCast中
@@ -667,10 +754,14 @@ private:
                 // tail block
                 innerCopyLen = this->innerLoopEleTailPad;
                 countLen = this->innerLoopEleTail;
-            }
+            }  
+            PipeBarrier<PIPE_ALL>();
             SoftMaxSecCompute(localValueCast, reduceSumMax, gmOffset, innerCopyLen, countLen); // localValueCast存放归一化后的softmax值
+            PipeBarrier<PIPE_ALL>();
             SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3); // It should be ok to use SetWaitFlag for flows share the same EVENT_ID.
+            PipeBarrier<PIPE_ALL>();
             DataCopyPad(logitsGlobalUser[gmOffset], localValueCast, {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0,0});
+            PipeBarrier<PIPE_ALL>();
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
             // 将softmax结果存储到logitsGlobalUser里
             gmOffset += innerCopyLen;
@@ -714,7 +805,9 @@ private:
                     SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
                 }
             }
+            PipeBarrier<PIPE_ALL>();
             SortOneTime(srcData[sort32BlkOfs], srcIndex[sort32BlkOfs], compareLenPad, msgSortLocal[sort32LoopCount]);
+            PipeBarrier<PIPE_ALL>();
             queLen[sort32LoopCount] = compareLen;
         }
 
@@ -733,6 +826,7 @@ private:
         }
         if (sort32LoopNum <= 1) {
             // DataCopy demands 32bytes alignment, immediate call using calCount aligned to 32bytes is valid ONLY WHEN msgSortLocal HAS BEEN ALIGNED to 32bytes yet.   
+            PipeBarrier<PIPE_ALL>();
             DataCopy(msgSortLocalResultTemp, msgSortLocal[NUM_ZERO], static_cast<uint32_t>(Align(queLen[NUM_ZERO] * NUM_TWO, EIGHT)));
             PipeBarrier<PIPE_V>();
             this->queLenGlobal[qid] = queLen[NUM_ZERO];
@@ -789,9 +883,12 @@ private:
                 }
                 SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
             }
+            PipeBarrier<PIPE_ALL>();
             Sort32Block(srcData, srcIndex, rsvdCnt, true);
         }
     }
+    PipeBarrier<PIPE_ALL>();
+
 
     template <typename DTYPE>
     __aicore__ inline void TopKLoopProcess(int32_t rowId, uint32_t kCount, const GlobalTensor<DTYPE>& src)
@@ -815,11 +912,15 @@ private:
             CreateVecIndex(localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), static_cast<int32_t>(indexOffset), countLen);
             PipeBarrier<PIPE_V>();
             if constexpr (std::is_same<DTYPE, float>::value) {
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(localValueCast, src[gmOffset], innerCopyLen);
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
             }
             else {
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(localValue, src[gmOffset], innerCopyLen);
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
                 Cast(localValueCast, localValue, RoundMode::CAST_NONE, countLen); // half/bfloat16 -> float32
                 PipeBarrier<PIPE_V>();
@@ -953,14 +1054,18 @@ private:
         tempLocalCopy.SetValue(0, this->outputIdx);
         SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
         DataCopyExtParams copyIndexOutParams{1, (uint32_t)sizeof(uint64_t), 0, 0, 0};
+        PipeBarrier<PIPE_ALL>();
         DataCopyPad(dstIndexGlobal[rowId], tempLocalCopy, copyIndexOutParams);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void CopyOutLogits(int32_t rowId, uint32_t copyCnt)
     {
         uint32_t startIndex = rowId * this->rowLen;
         LocalTensor<float> topKPLogitsLocal = buf5.Get<float>();
+        PipeBarrier<PIPE_ALL>();
         DataCopy(topKPLogitsLocal, localValueRs, Align(copyCnt, EIGHT));
+        PipeBarrier<PIPE_ALL>();
         SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
         DataCopyExtParams copyLogitsOutParams{1, (uint32_t)sizeof(float), 0, 0, 0};
         for (uint32_t num = 0; num < this->topPNum; num++) {
@@ -968,7 +1073,9 @@ private:
             uint32_t offset = startIndex + localIndexRs.GetValue(num);
             SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
             // Refresh dst GM cache before read-Scalar to write-MTE.
+            PipeBarrier<PIPE_ALL>();
             DataCopyPad(dstLogitsGlobal[offset], topKPLogitsLocal, copyLogitsOutParams);
+            PipeBarrier<PIPE_ALL>();
             SetWaitFlag<HardEvent::MTE3_S>(HardEvent::MTE3_S);
         }
         SetWaitFlag<HardEvent::MTE3_V>(HardEvent::MTE3_V);
@@ -992,11 +1099,15 @@ private:
         while (rowLenOri > 0) {
             auto dataLen = rowLenOri > maxNum ? maxNum : rowLenOri;
             if constexpr (std::is_same<T, float>::value) {
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(localValueCast, logitsGlobal[startIndex + startOffset], Align(dataLen, EIGHT));
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
             }
             else {
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(localValue, logitsGlobal[startIndex + startOffset], Align(dataLen, SIXTEEN));
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
                 Cast(localValueCast, localValue, RoundMode::CAST_NONE, dataLen); // half/bfloat16 -> float32
                 PipeBarrier<PIPE_V>();
@@ -1005,9 +1116,11 @@ private:
             uint32_t indexStartOffset = 0;
             while (calCntOri > 0) {
                 auto indexDataLen = calCntOri > maxNum ? maxNum : calCntOri;
+                PipeBarrier<PIPE_ALL>();
                 DataCopyPad(
                     indexValue, dist[startIndex + indexStartOffset],
                     {1, static_cast<uint16_t>(SIZEOF_UINT32 * indexDataLen), 0, 0}, {false, 0, 0, 0});
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE2_S>(HardEvent::MTE2_S);
                 for (uint32_t num = 0; num < indexDataLen; ++num) {
                     auto index = indexValue.GetValue(num);
@@ -1045,24 +1158,38 @@ private:
                 countLen = lastLoopLen;
             }
             if (!isInLocalTensor) {
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(sampleLogitsLocal, logitsGlobalUser[startIndex + startOffset], Align(countLen, EIGHT));
+                PipeBarrier<PIPE_ALL>();
                 DataCopy(localIndexRs, srcIndexGlobalUser[startIndex + startOffset], Align(countLen, EIGHT));
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE2_MTE3>(HardEvent::MTE2_MTE3);
                 SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
                 DataCopyExtParams dstLogitsSortMaskedParams{1, static_cast<uint32_t>(countLen * sizeof(float)), 0, 0, 0};
+                PipeBarrier<PIPE_ALL>();
                 DataCopyPad(dstLogitsSortMaskedGlobal[startIndex + startOffset], sampleLogitsLocal, dstLogitsSortMaskedParams);
+                PipeBarrier<PIPE_ALL>();
                 Cast(middleIndexLocalInt64, localIndexRs.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, countLen);
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
                 DataCopyExtParams dstLogitsIdxParams{1, static_cast<uint32_t>(countLen * sizeof(int64_t)), 0, 0, 0};
+                PipeBarrier<PIPE_ALL>();
                 DataCopyPad(dstLogitsIdxGlobal[startIndex + startOffset], middleIndexLocalInt64.ReinterpretCast<uint64_t>(), dstLogitsIdxParams);
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
             } else {
+                PipeBarrier<PIPE_ALL>();
                 DataCopyExtParams dstLogitsSortMaskedParams{1, static_cast<uint32_t>(countLen * sizeof(float)), 0, 0, 0};
+                PipeBarrier<PIPE_ALL>();
                 DataCopyPad(dstLogitsSortMaskedGlobal[startIndex + startOffset], sampleLogitsLocal[startOffset], dstLogitsSortMaskedParams);
+                PipeBarrier<PIPE_ALL>();
                 Cast(middleIndexLocalInt64, localIndexRs.ReinterpretCast<int32_t>()[startOffset], RoundMode::CAST_NONE, countLen);
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
                 DataCopyExtParams dstLogitsIdxParams{1, static_cast<uint32_t>(countLen * sizeof(int64_t)), 0, 0, 0};
+                PipeBarrier<PIPE_ALL>();
                 DataCopyPad(dstLogitsIdxGlobal[startIndex + startOffset], middleIndexLocalInt64.ReinterpretCast<uint64_t>(), dstLogitsIdxParams);
+                PipeBarrier<PIPE_ALL>();
                 SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
             }
             startOffset += countLen;

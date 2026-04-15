@@ -91,7 +91,9 @@ public:
                 indexOffset += S_PART_MIN_LEN;
             }
             auto srcPos = srcGlobal[gmOffset];
+            PipeBarrier<PIPE_ALL>();
             DataCopy(localValueCast, srcPos, innerCopyLen);
+            PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
             CreateVecIndex(localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), (int32_t)(indexOffset), innerCopyLen);
             PipeBarrier<PIPE_V>();
@@ -136,10 +138,12 @@ public:
             mrgInnerLen = mrgInnerLen < queLenOri[i] ? mrgInnerLen : queLenOri[i];
         }
         for (uint32_t i = 0; i < queNum; i++) {
+            PipeBarrier<PIPE_ALL>();
             DataCopyPad(
                 srcSortLocal[i], srcGMList[queIndex[i]][currOffset[i]],
                 {1, static_cast<uint16_t>(sizeof(float) * mrgInnerLen * MRG_PER_ELE), 0, 0}, {false, 0, 0, 0});
         }
+        PipeBarrier<PIPE_ALL>();    
         SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         uint16_t elementLengths[MRG_PER_MAX_NUM] = {mrgInnerLen, mrgInnerLen, mrgInnerLen, mrgInnerLen};
@@ -163,11 +167,13 @@ public:
         uint64_t rsvdCnt = 0;
         uint16_t oriNum = SafeCeil(partTotalMrg * NUM_TWO, SIXTY_FOUR);
         GatherMaskParams gatherMaskParams{1, oriNum, 8, 8};
+        PipeBarrier<PIPE_ALL>();
         GatherMask(
             mrgRsIndexLocal,
             mrgRsLocal.ReinterpretCast<
                 uint32_t>(), // 由于mrgRsLocal中的值和索引是交错存储的，所以GatherMask的作用是将Index和Value拿出来
             static_cast<uint8_t>(NUM_TWO), false, 0, gatherMaskParams, rsvdCnt);
+        PipeBarrier<PIPE_ALL>();
         GatherMask(mrgRsValLocal, mrgRsLocal, static_cast<uint8_t>(1), false, 0, gatherMaskParams, rsvdCnt);
 
         //softmax
@@ -202,10 +208,12 @@ public:
             partTotalMrg = topPNum;
         SetFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
         WaitFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
-
+        PipeBarrier<PIPE_ALL>();
         DataCopyPad(sortValeGM[totalMrgCnt], mrgRsValLocal, {1, (uint32_t)(partTotalMrg * sizeof(float)), 0, 0, 0});
+        PipeBarrier<PIPE_ALL>();
         DataCopyPad(
             sortIndexGM[totalMrgCnt], mrgRsIndexLocal, {1, (uint32_t)(partTotalMrg * sizeof(uint32_t)), 0, 0, 0});
+        PipeBarrier<PIPE_ALL>();
         totalMrgCnt += partTotalMrg;
     }
 
@@ -224,21 +232,26 @@ public:
         bool ifRet = true;
         while (queLen > 0) {
             copyGmNum = copyGmNum < queLen ? copyGmNum : queLen;
+            PipeBarrier<PIPE_ALL>();
             DataCopyPad(
                 mrgRsLocal, srcGm[offset * NUM_TWO], //
                 {1, static_cast<uint16_t>(copyGmNum * sizeof(float) * MRG_PER_ELE), 0, 0}, {false, 0, 0, 0});
+            PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+            PipeBarrier<PIPE_ALL>();
             CumsumAndOut(params, bufLocal, totalMrgCnt, copyGmNum, sumVal, params.topp, ifRet, sortValeGM, sortIndexGM);
             if (!ifRet) {
                 params.toppNum = totalMrgCnt;
                 break;
             }
+            PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             offset += copyGmNum;
             queLen -= copyGmNum;
         }
+        PipeBarrier<PIPE_ALL>();
 
         if (ifRet) {
             params.toppNum = params.rowLen;
@@ -255,17 +268,22 @@ public:
         uint32_t dataLenOri = dataLen;
         while (dataLenOri > 0) {
             uint32_t copyLen = dataLenOri > GM_COPY_PER_FLOAT_SORT_MAX ? GM_COPY_PER_FLOAT_SORT_MAX : dataLenOri;
+            PipeBarrier<PIPE_ALL>();
             DataCopyPad(
                 bufLocal, srcGlobal[startOffset],
                 {1, static_cast<uint16_t>(copyLen * sizeof(float) * perDataLen), 0, 0}, {false, 0, 0, 0});
+            PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::MTE2_MTE3>(eventIDMTE2ToMTE3);
             WaitFlag<HardEvent::MTE2_MTE3>(eventIDMTE2ToMTE3);
+            PipeBarrier<PIPE_ALL>();
             DataCopyPad(
                 distGlobal[startOffset], bufLocal, {1, (uint32_t)(copyLen * sizeof(float) * perDataLen), 0, 0, 0});
+            PipeBarrier<PIPE_ALL>();
             startOffset += copyLen * perDataLen;
             dataLenOri -= copyLen;
             SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+            PipeBarrier<PIPE_ALL>();
         }
     }
 
@@ -312,7 +330,9 @@ public:
                 }
             }
             if (ifCumsum) {
+                PipeBarrier<PIPE_ALL>();
                 CumsumAndOut(params, bufLocal, totalMrgCnt, partTotalMrg, &sumVal, params.topp, ifRet, sortValeGM, sortIndexGM);
+                PipeBarrier<PIPE_ALL>();
                 if (!ifRet) {
                     params.toppNum = totalMrgCnt;
                     break;
@@ -320,9 +340,11 @@ public:
             } else {
                 SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
                 WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+                PipeBarrier<PIPE_ALL>();
                 DataCopyPad(
                     destGlobal[totalMrgCnt * MRG_PER_ELE], mrgRsLocal,
                     {1, (uint32_t)(partTotalMrg * sizeof(float) * MRG_PER_ELE), 0, 0, 0});
+                PipeBarrier<PIPE_ALL>();
                 totalMrgCnt += partTotalMrg;
             }
             SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
@@ -333,11 +355,13 @@ public:
             WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             if (ifCumsum) {
                 if (ifRet) {
+                    PipeBarrier<PIPE_ALL>();
                     LastCumsumAndOut(
                         params, bufLocal, queLenToMrg[NUM_ZERO], srcMrgGM[queIndex[NUM_ZERO]][currOffset[NUM_ZERO]], totalMrgCnt, &sumVal,
                         sortValeGM, sortIndexGM);
                 }
             } else {
+                PipeBarrier<PIPE_ALL>();
                 CopyGMToGM(
                     mrgRsLocal, srcMrgGM[queIndex[NUM_ZERO]][currOffset[NUM_ZERO]], destGlobal[totalMrgCnt * MRG_PER_ELE],
                     queLenToMrg[NUM_ZERO], MRG_PER_ELE);
@@ -383,6 +407,7 @@ public:
                 dataLen = queLenTail;
             SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+            PipeBarrier<PIPE_ALL>();
             CopyGMToGM(bufLocal, mrgGM[startOffset], mrgDestGM[startOffset], dataLen, MRG_PER_ELE);
             resultMrgLen[mrgCnt] = dataLen;
             mrgCnt++;
@@ -408,7 +433,9 @@ public:
             queLenToMrg[NUM_ZERO] = params.eightKPartTail > 0 ? params.eightKPartTail : S_PART_MIN_LEN;
             uint32_t totalMrgCnt = 0;
             float sumVal = 0.0f;
+            PipeBarrier<PIPE_ALL>();
             LastCumsumAndOut(params, bufLocal, queLenToMrg[NUM_ZERO], mrgGM[NUM_ZERO], totalMrgCnt, &sumVal, sortValeGM, sortIndexGM);
+            PipeBarrier<PIPE_ALL>();
         } else if (queToMrgNum <= MRG_PER_MAX_NUM) {
             for (int32_t i = 0; i < queToMrgNum; i++) {
                 queLenToMrg[i] = S_PART_MIN_LEN;
@@ -432,6 +459,7 @@ public:
                 MrgSortMQue(
                     params, bufLocal, queNumOri, perQueLen, queLenTail, mrgGMOri, mrgDestGMOri, mrgCnt, resultMrgLen);
                 if (mrgCnt <= MRG_PER_MAX_NUM) {
+                    PipeBarrier<PIPE_ALL>();
                     MrgSort4Que(
                         params, bufLocal, mrgDestGMOri, mrgDestGMOri, mrgCnt, resultMrgLen, true, sortValeGM,
                         sortIndexGM);
@@ -456,11 +484,14 @@ public:
         LocalTensor<float> bufLocal = tensor0.template ReinterpretCast<float>();
         // 归并排序
         // 每一段先排好
+        PipeBarrier<PIPE_ALL>();
         SortSPartAll(
             params, bufLocal, srcGlobal,
             sortSrc0Global); // 未排序结果在GlobalUser里，即srcGlobal中。分段排好的结果存在了sortSrc0Global里面，也存在了bufLocal里面
         // 合起来
-        MrgSPartAll(params, bufLocal, sortSrc0Global, sortSrc1Global, srcGlobal, srcIndexGlobal);
+        PipeBarrier<PIPE_ALL>();
+        MrgSPartAll(params, bufLocal, sortSrc0Global, sortSrc1Global, srcGlobal, srcIndexGlobal); 
+        PipeBarrier<PIPE_ALL>();
     }
 };
 } // namespace TopKTopPSampleV2
