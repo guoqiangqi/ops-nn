@@ -258,7 +258,8 @@ aclnnStatus aclnnRotateQuant(
   - 当yOut的输出类型为int32时，y的shape必须为(M, N//8)。
   - x和rotation的数据类型必须相同。
   - scaleOut的shape必须是(M)。
-  - N的范围为[128, 16000]；K的范围为[16, 1024]；M最小值为1024；M * (N / K) ≥ 9216。
+  - N的范围为[128, 16000]。
+  - K的范围为[16, 1024]。
 
 ## 调用示例
 
