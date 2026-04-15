@@ -178,19 +178,14 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBasicIndex(uint64_t roundIdx)
 {
     uint64_t newBlockIdx = (roundIdx == params_.round - 1) ? (blockIdx_ / params_.totalTailTile) : blockIdx_;
     params_.index = newBlockIdx + roundIdx * tilingData_->matmulTiling.usedCoreNum;
-    uint64_t rowIdx = params_.index / params_.nCnt / params_.mCoreNum;
-    if (rowIdx < params_.mainRow) {
-        params_.mIndex = rowIdx * params_.mCoreNum + params_.index % params_.mCoreNum;
-        params_.nIndex = (params_.index / params_.mCoreNum) % params_.nCnt;
+    params_.nIndex = params_.index / params_.mCnt;
+    uint64_t offsetInM = params_.index % params_.mCnt;
+    uint64_t winIdx = offsetInM / params_.mCoreNum;
+    if (winIdx < params_.mainRow) {
+        params_.mIndex = winIdx * params_.mCoreNum + offsetInM % params_.mCoreNum;
     } else {
-        rowIdx = params_.mainRow;
-        uint64_t tailIndex = params_.index - params_.mainRow * params_.mCoreNum * params_.nCnt;
-        params_.mIndex = params_.mainRow * params_.mCoreNum + tailIndex % params_.mTailCoreNum;
-        params_.nIndex = (tailIndex / params_.mTailCoreNum) % params_.nCnt;
-    }
-
-    if (rowIdx & 1) {
-        params_.nIndex = params_.nCnt - 1 - params_.nIndex;
+        uint64_t tailOffset = offsetInM - params_.mainRow * params_.mCoreNum;
+        params_.mIndex = params_.mainRow * params_.mCoreNum + tailOffset % params_.mTailCoreNum;
     }
 }
 
