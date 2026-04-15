@@ -185,21 +185,54 @@ struct QuantBatchMatmulV4SpecialTestParam {
     aclnnStatus expectRet;
 };
 
-static vector<QuantBatchMatmulV4TestParam> GetParams(const string &socVersion)
+struct QuantBatchMatmulV4CsvRow {
+    string caseGroup;
+    string socVersion;
+    string caseName;
+    vector<int64_t> x1;
+    vector<int64_t> x2;
+    vector<int64_t> scale;
+    vector<int64_t> offset;
+    vector<int64_t> bias;
+    vector<int64_t> out;
+    vector<int64_t> x1Stride;
+    vector<int64_t> x2Stride;
+    aclDataType scaleType;
+    aclDataType outType;
+    aclDataType x1Type;
+    aclFormat x1Format;
+    aclDataType x2Type;
+    aclFormat x2Format;
+    bool offsetNull;
+    aclDataType offsetType;
+    aclFormat offsetFormat;
+    bool pertokenNull;
+    vector<int64_t> pertoken;
+    aclDataType pertokenType;
+    aclFormat pertokenFormat;
+    bool biasNull;
+    aclDataType biasType;
+    aclFormat biasFormat;
+    bool transposeX1;
+    bool transposeX2;
+    aclnnStatus expectRet;
+};
+
+static vector<QuantBatchMatmulV4CsvRow> GetCsvRows()
 {
-    vector<QuantBatchMatmulV4TestParam> params;
+    vector<QuantBatchMatmulV4CsvRow> rows;
     string rootPath(GetExeDirPath() + "../../../../");
     string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v4.csv");
-    std::cout << "[CSV_UT][V4][GENERAL] loading cases from: " << casePath
-              << ", socVersion=" << socVersion << std::endl;
+    std::cout << "[CSV_UT][V4] loading cases from: " << casePath << std::endl;
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
-        return params;
+        return rows;
     }
 
     string line;
     bool skipHeader = true;
+    constexpr size_t kExpectedCols = 30UL;
     while (std::getline(csvData, line)) {
         const string trimLine = Trim(line);
         if (trimLine.empty() || trimLine[0] == '#') {
@@ -211,30 +244,69 @@ static vector<QuantBatchMatmulV4TestParam> GetParams(const string &socVersion)
         }
         vector<string> cols;
         SplitStr2Vec(line, ",", cols);
-        if (cols.size() < 13UL) {
-            continue;
+        if (cols.size() < kExpectedCols) {
+            cols.resize(kExpectedCols);
         }
-        if (Trim(cols[0]) == "special") {
+        size_t idx = 0UL;
+        QuantBatchMatmulV4CsvRow row;
+        row.caseGroup = Trim(cols[idx++]);
+        row.socVersion = Trim(cols[idx++]);
+        row.caseName = Trim(cols[idx++]);
+        row.x1 = ParseInt64Vector(cols[idx++]);
+        row.x2 = ParseInt64Vector(cols[idx++]);
+        row.scale = ParseInt64Vector(cols[idx++]);
+        row.offset = ParseInt64Vector(cols[idx++]);
+        row.bias = ParseInt64Vector(cols[idx++]);
+        row.out = ParseInt64Vector(cols[idx++]);
+        row.x1Stride = ParseInt64Vector(cols[idx++]);
+        row.x2Stride = ParseInt64Vector(cols[idx++]);
+        row.scaleType = ParseAclDataType(cols[idx++]);
+        row.outType = ParseAclDataType(cols[idx++]);
+        row.expectRet = ParseAclnnStatus(cols[idx++]);
+        row.x1Type = ParseAclDataType(cols[idx++]);
+        row.x1Format = ParseAclFormat(cols[idx++]);
+        row.x2Type = ParseAclDataType(cols[idx++]);
+        row.x2Format = ParseAclFormat(cols[idx++]);
+        row.offsetNull = ParseBool(cols[idx++]);
+        row.offsetType = ParseAclDataType(cols[idx++]);
+        row.offsetFormat = ParseAclFormat(cols[idx++]);
+        row.pertokenNull = ParseBool(cols[idx++]);
+        row.pertoken = ParseInt64Vector(cols[idx++]);
+        row.pertokenType = ParseAclDataType(cols[idx++]);
+        row.pertokenFormat = ParseAclFormat(cols[idx++]);
+        row.biasNull = ParseBool(cols[idx++]);
+        row.biasType = ParseAclDataType(cols[idx++]);
+        row.biasFormat = ParseAclFormat(cols[idx++]);
+        row.transposeX1 = ParseBool(cols[idx++]);
+        row.transposeX2 = ParseBool(cols[idx++]);
+        rows.push_back(row);
+    }
+    std::cout << "[CSV_UT][V4] loaded total row count: " << rows.size() << std::endl;
+    return rows;
+}
+
+static vector<QuantBatchMatmulV4TestParam> GetParams(const string &socVersion)
+{
+    vector<QuantBatchMatmulV4TestParam> params;
+    const auto rows = GetCsvRows();
+    for (const auto &row : rows) {
+        if (row.caseGroup != "general" || row.socVersion != socVersion) {
             continue;
         }
         QuantBatchMatmulV4TestParam param;
-        size_t idx = 0UL;
-        param.socVersion = Trim(cols[idx++]);
-        if (param.socVersion != socVersion) {
-            continue;
-        }
-        param.caseName = Trim(cols[idx++]);
-        param.x1 = ParseInt64Vector(cols[idx++]);
-        param.x2 = ParseInt64Vector(cols[idx++]);
-        param.scale = ParseInt64Vector(cols[idx++]);
-        param.offset = ParseInt64Vector(cols[idx++]);
-        param.bias = ParseInt64Vector(cols[idx++]);
-        param.out = ParseInt64Vector(cols[idx++]);
-        param.x1_stride = ParseInt64Vector(cols[idx++]);
-        param.x2_stride = ParseInt64Vector(cols[idx++]);
-        param.scaleType = ParseAclDataType(cols[idx++]);
-        param.outType = ParseAclDataType(cols[idx++]);
-        param.expect_ret = ParseAclnnStatus(cols[idx++]);
+        param.socVersion = row.socVersion;
+        param.caseName = row.caseName;
+        param.x1 = row.x1;
+        param.x2 = row.x2;
+        param.scale = row.scale;
+        param.offset = row.offset;
+        param.bias = row.bias;
+        param.out = row.out;
+        param.x1_stride = row.x1Stride;
+        param.x2_stride = row.x2Stride;
+        param.scaleType = row.scaleType;
+        param.outType = row.outType;
+        param.expect_ret = row.expectRet;
         params.push_back(param);
     }
     std::cout << "[CSV_UT][V4][GENERAL] loaded case count: " << params.size()
@@ -251,59 +323,38 @@ static const vector<QuantBatchMatmulV4TestParam> &GetParams950Cache()
 static vector<QuantBatchMatmulV4SpecialTestParam> GetSpecialParams()
 {
     vector<QuantBatchMatmulV4SpecialTestParam> params;
-    string rootPath(GetExeDirPath() + "../../../../");
-    string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v4.csv");
-    std::cout << "[CSV_UT][V4][SPECIAL] loading cases from: " << casePath << std::endl;
-    std::ifstream csvData(casePath, std::ios::in);
-    if (!csvData.is_open()) {
-        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
-        return params;
-    }
-
-    string line;
-    bool skipHeader = true;
-    while (std::getline(csvData, line)) {
-        const string trimLine = Trim(line);
-        if (trimLine.empty() || trimLine[0] == '#') {
-            continue;
-        }
-        if (skipHeader) {
-            skipHeader = false;
-            continue;
-        }
-        vector<string> cols;
-        SplitStr2Vec(line, ",", cols);
-        if (cols.size() < 29UL || Trim(cols[0]) != "special") {
+    const auto rows = GetCsvRows();
+    for (const auto &row : rows) {
+        if (row.caseGroup != "special") {
             continue;
         }
         QuantBatchMatmulV4SpecialTestParam p;
-        size_t idx = 1UL;
-        p.caseName = Trim(cols[idx++]);
-        p.x1 = ParseInt64Vector(cols[idx++]);
-        p.x1Type = ParseAclDataType(cols[idx++]);
-        p.x1Format = ParseAclFormat(cols[idx++]);
-        p.x2 = ParseInt64Vector(cols[idx++]);
-        p.x2Type = ParseAclDataType(cols[idx++]);
-        p.x2Format = ParseAclFormat(cols[idx++]);
-        p.scale = ParseInt64Vector(cols[idx++]);
-        p.scaleType = ParseAclDataType(cols[idx++]);
-        p.offsetNull = ParseBool(cols[idx++]);
-        p.offset = ParseInt64Vector(cols[idx++]);
-        p.offsetType = ParseAclDataType(cols[idx++]);
-        p.offsetFormat = ParseAclFormat(cols[idx++]);
-        p.pertokenNull = ParseBool(cols[idx++]);
-        p.pertoken = ParseInt64Vector(cols[idx++]);
-        p.pertokenType = ParseAclDataType(cols[idx++]);
-        p.pertokenFormat = ParseAclFormat(cols[idx++]);
-        p.biasNull = ParseBool(cols[idx++]);
-        p.bias = ParseInt64Vector(cols[idx++]);
-        p.biasType = ParseAclDataType(cols[idx++]);
-        p.biasFormat = ParseAclFormat(cols[idx++]);
-        p.out = ParseInt64Vector(cols[idx++]);
-        p.outType = ParseAclDataType(cols[idx++]);
-        p.transposeX1 = ParseBool(cols[idx++]);
-        p.transposeX2 = ParseBool(cols[idx++]);
-        p.expectRet = ParseAclnnStatus(cols[idx++]);
+        p.caseName = row.caseName;
+        p.x1 = row.x1;
+        p.x1Type = row.x1Type;
+        p.x1Format = row.x1Format;
+        p.x2 = row.x2;
+        p.x2Type = row.x2Type;
+        p.x2Format = row.x2Format;
+        p.scale = row.scale;
+        p.scaleType = row.scaleType;
+        p.offsetNull = row.offsetNull;
+        p.offset = row.offset;
+        p.offsetType = row.offsetType;
+        p.offsetFormat = row.offsetFormat;
+        p.pertokenNull = row.pertokenNull;
+        p.pertoken = row.pertoken;
+        p.pertokenType = row.pertokenType;
+        p.pertokenFormat = row.pertokenFormat;
+        p.biasNull = row.biasNull;
+        p.bias = row.bias;
+        p.biasType = row.biasType;
+        p.biasFormat = row.biasFormat;
+        p.out = row.out;
+        p.outType = row.outType;
+        p.transposeX1 = row.transposeX1;
+        p.transposeX2 = row.transposeX2;
+        p.expectRet = row.expectRet;
         params.push_back(p);
     }
     std::cout << "[CSV_UT][V4][SPECIAL] loaded case count: " << params.size() << std::endl;
