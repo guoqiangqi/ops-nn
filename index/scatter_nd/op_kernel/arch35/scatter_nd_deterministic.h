@@ -103,6 +103,7 @@ private:
     TBuf<QuePosition::VECCALC> indicesBuf_;
     TBuf<QuePosition::VECCALC> outOfstBuf_;
     TBuf<QuePosition::VECCALC> calcBuf_;
+    TBuf<QuePosition::VECCALC> outputShapeBuf_;
 
     TQue<QuePosition::VECIN, DOUBLE_BUF> indicesQue_;
     TBuf<QuePosition::VECCALC> sortedIndicesQue_;
@@ -257,9 +258,9 @@ __aicore__ inline void ScatterNdDeterministicImpl<T, U>::ComputOutOfset(
     __local_mem__ U* indicesLocalPtr = ((__local_mem__ U*)indicesLocal.GetPhyAddr());
     __local_mem__ U* outOfstLocalPtr = ((__local_mem__ U*)outOfstLocal.GetPhyAddr());
 
-    uint32_t dataLen = indicesLen;
+    uint32_t dataLen = indicesLen;   // UB中有多少组索引
     constexpr uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
-    uint32_t indicesLenTimes = ops::CeilDiv(dataLen, vfLen);
+    uint32_t indicesLenTimes = ops::CeilDiv(dataLen, vfLen);   // 有多少组索引就有多少个一维线性索引
     uint16_t loopCnt = static_cast<uint16_t>(indicesLenTimes);
     uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
 
@@ -269,25 +270,40 @@ __aicore__ inline void ScatterNdDeterministicImpl<T, U>::ComputOutOfset(
         InnerRegType outReg;
         InnerRegType orderReg;
         IndexRegType indexReg;
+        IndexRegType selectReg;
         AscendC::MicroAPI::MaskReg pregLoop;
+        AscendC::MicroAPI::MaskReg cmpMask;
+        AscendC::MicroAPI::MaskReg invalidMask; 
 
-        for (uint16_t i = 0; i < loopCnt; i++) {
+        for (uint16_t i = 0; i < loopCnt; i++) {  // 一个寄存器能放vfLen个一维线性索引，需要几轮循环处理所有索引
             if constexpr (IsSameType<U, int64_t>::value) {
                 pregLoop = AscendC::MicroAPI::UpdateMask<U, AscendC::MicroAPI::RegTraitNumTwo>(dataLen);
+                invalidMask = AscendC::MicroAPI::UpdateMask<U, AscendC::MicroAPI::RegTraitNumTwo>(dataLen);
             } else {
                 pregLoop = AscendC::MicroAPI::UpdateMask<U>(dataLen);
+                invalidMask = AscendC::MicroAPI::UpdateMask<U>(dataLen);
             }
-            AscendC::MicroAPI::Duplicate(outReg, 0, pregLoop);
-            AscendC::MicroAPI::Arange(orderReg, i * vfLen);
-            AscendC::MicroAPI::Muls(orderReg, orderReg, rankSize, pregLoop);
+            AscendC::MicroAPI::Duplicate(outReg, 0, pregLoop); // outReg:   0 0 0 0 0 0
+            AscendC::MicroAPI::Arange(orderReg, i * vfLen);    // orderReg: 0,1,2,3,,,vfLen-1 i=0; vfLen, vfLen+1, vfLen+2 ... 2vfLen-1 i=1
+            AscendC::MicroAPI::Muls(orderReg, orderReg, rankSize, pregLoop); // orderReg: ranksize为1时，不变， ranksize为2时，0, 2, 4, 6...,是每组多维索引的dim0的位置
             for (uint16_t dim = 0; dim < rankSizeLoops; dim++) {
                 U strideValue = calcLocal(dim);
+                U outputShapeValue = outputshape(dim);
+                
                 indexReg = (IndexRegType&)orderReg;
-                AscendC::MicroAPI::DataCopyGather(inReg, indicesLocalPtr, indexReg, pregLoop);
-                AscendC::MicroAPI::Muls(inReg, inReg, strideValue, pregLoop);
-                AscendC::MicroAPI::Add(outReg, inReg, outReg, pregLoop);
-                AscendC::MicroAPI::Adds(orderReg, orderReg, (U)(1), pregLoop);
+                AscendC::MicroAPI::DataCopyGather(inReg, indicesLocalPtr, indexReg, pregLoop); // 取每组索引的dim轴元素
+                
+                AscendC::MicroAPI:CompareScalar<U, CMPMODE::LT>(cmpMask, inReg, 0, pregloop);  // vfen组的索引的dim维值跟0比，小于零非法
+                AscendC::MicroAPI:MaskOr(invalidMask, invalidMask, cmkMask, pregloop);
+                AscendC::MicroAPI:CompareScalar<U, CMPMODE::GE>(cmpMask, inReg, outputShapeValue, pregloop);  // 跟dim维的shape比较，大等于非法
+                AscendC::MicroAPI:MaskOr(invalidMask, invalidMask, cmkMask, pregloop);
+
+                AscendC::MicroAPI::Muls(inReg, inReg, strideValue, pregLoop); // 第一个元素乘以stride
+                AscendC::MicroAPI::Add(outReg, inReg, outReg, pregLoop);      // outreg里就是每组索引对应的一维索引(一维一维累加上来) 
+                AscendC::MicroAPI::Adds(orderReg, orderReg, (U)(1), pregLoop);  // orderReg+1就是每组索引的第二个元素
             }
+            AscendC::MicroAPI::Duplicate(selectReg, static_cast<U>(-1), pregLoop);
+            AscendC::MicroAPI::Select(outReg, selectReg, outReg, invalidMask);
             auto outOfstAddr = outOfstLocalPtr + i * vfLen;
             AscendC::MicroAPI::DataCopy(outOfstAddr, outReg, pregLoop);
         }
@@ -315,6 +331,9 @@ __aicore__ inline void ScatterNdDeterministicImpl<T,  U>::ProcessSingleLoopIndic
     WaitFlag<HardEvent::V_S>(scalarWaitVectorEventID);
 
     for (int64_t i = 0; i < indicesLen; ++i) {
+        if (outOfsetLocal(i) < 0 || outOfsetLocal(i) >= static_cast<U>(tilingData_.rankFusedAxis)) {
+            continue;
+        }
         int64_t varRefOffset = outOfstLocal(i) * tilingData_.afterAxis;
         int64_t updatesOffset = (indicesOffset + i) * tilingData_.afterAxis;
         int64_t updatesTailUbFactor = tilingData_.updatesTailUbFactor;
@@ -579,7 +598,7 @@ __aicore__ inline void ScatterNdDeterministicImpl<T,  U>::ProcessSortAndSum(uint
     LocalTensor<U> indicesOfset = outOfstBuf_.Get<U>();
 
     LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.Get<uint32_t>();   
-    Duplicate(sortedIndicesLocal, static_cast<U>(-1), shiftOffset_ * DOUBLE + tilingData_.indicesUbFactor);
+    Duplicate(sortedIndicesLocal, static_cast<U>(-2), shiftOffset_ * DOUBLE + tilingData_.indicesUbFactor);
     LocalTensor<U> shiftSortLocal = sortedIndicesLocal[shiftOffset_];
 
     AscendC::Sort<U, false, sortConfig>(shiftSortLocal, updatesOriginIdexLocal, indicesOfset, dataLen);
@@ -928,8 +947,12 @@ __aicore__ inline void ScatterNdDeterministicImpl<T,  U>::Process()
     }
 
     LocalTensor<U> calcLocal = calcBuf_.Get<U>();
+    LocalTensor<U> outputShape = outputShapeBuf_.Get<U>();
     for (int32_t i = 0; i < MAX_RANK_COUNT; i++) {
         calcLocal(i) = tilingData_.strideList[i];
+    }
+    for (int32_t i = 0; i < MAX_RANK_COUNT; i++) {
+        outputShape(i) = tilingData_.outPutShape[i];
     }
 
     if (GetBlockIdx() < tilingData_.logicCoreNum) {
