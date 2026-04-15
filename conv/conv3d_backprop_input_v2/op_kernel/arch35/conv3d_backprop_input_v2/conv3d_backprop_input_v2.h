@@ -79,7 +79,8 @@ public:
                                 const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr,
                                 GM_ADDR scale=nullptr)
     {
-        uint32_t saturationControlBit_ = 48;
+        
+        int8_t saturationControlBit_ = 48;
         AscendC::SetCtrlSpr<saturationControlBit_,saturationControlBit_>(0); // 控制饱和
         InitTilingData(tilingData);
         enableSplitDk_ = tiling_->singleIterateDk != tiling_->dk;
