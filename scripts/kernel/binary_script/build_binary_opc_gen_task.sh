@@ -178,6 +178,11 @@ main() {
     op_name="${op_name%_910b}"
   fi
 
+  # 检查并处理以 "_arch*" 结尾的 op_file_name
+  if [[ "$op_name" == *_arch* ]]; then
+    op_name="${op_name%_arch*}"
+  fi
+
   if [[ "$op_name" == "dynamic_rnn_v2" ]]; then
     op_name="dynamic_rnnv2"
   fi

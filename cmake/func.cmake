@@ -560,6 +560,26 @@ function(get_op_type_from_op_name OP_NAME OP_TYPE)
     )
 endfunction()
 
+# ######################################################################################################################
+# check op_type is or not support in compute_unit
+# ######################################################################################################################
+function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
+  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"' {} \;")
+  execute_process(
+    COMMAND bash -c "${cmd}"
+    OUTPUT_VARIABLE op_supported_compute_unit
+    )
+  if(NOT op_supported_compute_unit)
+    set(op_supported_compute_unit FALSE)
+  else()
+    set(op_supported_compute_unit TRUE)
+  endif()
+  set(${OP_SUPPORTED_COMPUTE_UNIT}
+      ${op_supported_compute_unit}
+      PARENT_SCOPE
+    )
+endfunction()
+
 # usage: add_kernel_sources(OPTYPE)
 # 1.调用asc_opc 工具 编译二进制kernel时， --simplified_key_mode/--impl_mode 选项中填写的值。
 # 2.调用asc_opc工具 算子名.py 中auto_sync与compile_option中的配置项。
@@ -570,14 +590,39 @@ endfunction()
 # [IMPL_MODE high_performance]      高性能模式，缺省为high_performance[,optional] [optional]是可选的 
 # [OPTIONS "option1" "option2"]     其他编译选项
 function(add_kernel_sources)
-  set(oneValueArgs SIMPLIFIED_KEY AUTO_SYNC IMPL_MODE)
+  set(oneValueArgs KERNEL_SRC SIMPLIFIED_KEY AUTO_SYNC IMPL_MODE)
   set(multiValueArgs COMPUTE_UNITS OPTIONS)
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
   
   set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-  get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
-  get_filename_component(OP_NAME ${PARENT_DIR} NAME)
+  get_filename_component(OP_DIR ${SOURCE_DIR} DIRECTORY)
+  get_filename_component(OP_NAME ${OP_DIR} NAME)
   set(op_type "")
+  set(binary_json ${OP_DIR}/op_host/config/${compute_unit}/${op_name}_binary.json)\
+  if(EXISTS ${binary_json})
+    get_op_type_from_binary_json("${binary_json}" op_type)
+    if(NOT op_type)
+      return()
+    endif()
+  else()
+    get_op_type_from_op_name("${op_name}" op_type)
+    if(NOT op_type)
+      return()
+    endif()
+
+    set(check_op_supported_result)
+    check_op_supported("${op_name}" "${compute_unit}" check_op_supported_result)
+    if(NOT check_op_supported_result)
+      return()
+    endif()
+  endif()
+
+  if(NOT MODULE_KERNEL_SRC)
+    set(MODULE_KERNEL_SRC "${OP_NAME}")
+  else()
+    string(REGEX REPLACE "\\.cpp$" "" MODULE_KERNEL_SRC "${MODULE_KERNEL_SRC}")
+  endif()
+
   get_op_type_from_op_name("${OP_NAME}" op_type)
 
   set(simplified_key ${MODULE_SIMPLIFIED_KEY})
@@ -607,16 +652,19 @@ function(add_kernel_sources)
   endif()
 
   if(NOT MODULE_COMPUTE_UNITS OR "${target_compute_units}" IN_LIST MODULE_COMPUTE_UNITS)
+    set(current_kernel_src_list "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
     set(current_simplified_key_list "${op_type} ${target_compute_units} ${simplified_key}")
     set(current_impl_mode_list "${op_type} ${target_compute_units} ${impl_mode}")
-    set(current_auto_sync_list "${op_type} ${target_compute_units} ${auto_sync}")
+    set(current_auto_sync_list "${op_type} ${target_compute_units} ${auto_sync_option}")
     set(current_option_list "${op_type} ${target_compute_units} ${unit_options}")
 
+    list(APPEND kernel_src_list ${current_kernel_src_list})
     list(APPEND simplified_key_list ${current_simplified_key_list})
     list(APPEND impl_mode_list ${current_impl_mode_list})
     list(APPEND auto_sync_list ${current_auto_sync_list})
     list(APPEND option_list ${current_option_list})
 
+    set(kernel_src_list ${kernel_src_list} CACHE INTERNAL "kernel_src")
     set(simplified_key_list ${simplified_key_list} CACHE INTERNAL "simplified_key")
     set(impl_mode_list ${impl_mode_list} CACHE INTERNAL "impl_mode")
     set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
