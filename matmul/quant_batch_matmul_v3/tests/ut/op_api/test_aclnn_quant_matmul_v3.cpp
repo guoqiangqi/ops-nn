@@ -13,6 +13,8 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <limits.h>
+#include <unistd.h>
 #include <vector>
 #include <thread>
 #include "gtest/gtest.h"
@@ -21,7 +23,24 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
-#include "test_cube_util.h"
+
+static std::string GetExeDirPath()
+{
+    std::string exePath("./");
+    char path[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", path, sizeof(path));
+    if (n > 0) {
+        path[n] = '\0';
+        exePath.assign(path);
+        auto pos = exePath.find_last_of('/');
+        if (pos != std::string::npos) {
+            exePath.erase(pos + 1);
+        } else {
+            exePath.assign("./");
+        }
+    }
+    return exePath;
+}
 
 struct QuantBatchMatmulV3TestParam {
     string caseName;
