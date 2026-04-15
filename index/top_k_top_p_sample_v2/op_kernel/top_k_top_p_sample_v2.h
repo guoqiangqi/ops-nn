@@ -364,17 +364,15 @@ private:
             } else {
                 AscendC::InitGlobalMemory(dstLogitsGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0f));
             }
-            // Sync single core I/O steps
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstLogitsGlobal[0]);
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
-            // Prevent dirty write under multi-core scenarios
             SyncAll();
         }
 
         if(this->isNeedSampleResult){
             AscendC::InitGlobalMemory(dstLogitsSortMaskedGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0f)); 
-            // Sync single core I/O steps
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstLogitsSortMaskedGlobal[0]);
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
-            // Prevent dirty write under multi-core scenarios
             SyncAll();
         }
 
@@ -483,6 +481,8 @@ private:
 
     __aicore__ inline void minPComputeGloabal(uint32_t rowId, GlobalTensor<float>& logitsGlobalUser, GlobalTensor<uint32_t>& srcIndexGlobalUser, float& minPThd)
     {
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[rowId * this->rowLen]);
+        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(srcIndexGlobalUser[rowId * this->rowLen]);
         uint32_t countLen = INNER_LOOP_ELE;
         uint32_t countLenPad = INNER_LOOP_ELE;
         uint32_t startIndex = rowId * this->rowLen;
@@ -954,6 +954,7 @@ private:
         SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
         DataCopyExtParams copyIndexOutParams{1, (uint32_t)sizeof(uint64_t), 0, 0, 0};
         DataCopyPad(dstIndexGlobal[rowId], tempLocalCopy, copyIndexOutParams);
+        AscendC::DataCacheCleanAndInvalid<uint64_t, AscendC::CacheLine::SINGLE_CACHE_LINE>(dstIndexGlobal[rowId]);
     }
 
     __aicore__ inline void CopyOutLogits(int32_t rowId, uint32_t copyCnt)
@@ -971,12 +972,14 @@ private:
             DataCopyPad(dstLogitsGlobal[offset], topKPLogitsLocal, copyLogitsOutParams);
             SetWaitFlag<HardEvent::MTE3_S>(HardEvent::MTE3_S);
         }
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstLogitsGlobal[rowId * this->rowLen]);
         SetWaitFlag<HardEvent::MTE3_V>(HardEvent::MTE3_V);
     }
 
     template <typename GDTYPE>
     __aicore__ inline void CopyOutLogitsGlobal(int32_t rowId, uint32_t calCnt, GDTYPE& dist)
     {
+        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dist[rowId * this->rowLen]);
         // gather the scatter result of selected logits
         SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
         uint32_t startIndex = rowId * this->rowLen;
@@ -1027,10 +1030,13 @@ private:
             rowLenOri -= dataLen;
             startOffset += dataLen;
         }
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstLogitsGlobal[rowId * this->rowLen]);
     }
 
     __aicore__ inline void CopyOutMiddle(int32_t rowId, uint32_t calCnt, bool isInLocalTensor)
     {
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[rowId * this->rowLen]);
+        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(srcIndexGlobalUser[rowId * this->rowLen]);
         // gather the scatter result of selected logits
         SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
         uint32_t startIndex = rowId * this->rowLen;
@@ -1067,6 +1073,8 @@ private:
             }
             startOffset += countLen;
         }
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstLogitsSortMaskedGlobal[rowId * this->rowLen]);
+        AscendC::DataCacheCleanAndInvalid<uint64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstLogitsIdxGlobal[rowId * this->rowLen]);
     }
 
     // argmax and gather
