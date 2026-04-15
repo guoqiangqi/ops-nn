@@ -49,7 +49,9 @@ constexpr uint64_t RPC_WORKSIZE = 20UL;
 constexpr uint64_t INIT_SPLIT_CNT = 1UL;
 constexpr uint64_t INIT_SPLIT_VALUE = 0UL;
 constexpr uint64_t ALIGN_128 = 128UL;
-constexpr int64_t FP32_SPLIT_K_THRESHOLD = 1024;
+constexpr int64_t FP32_K_SWITCH_THRESHOLD = 268435456; // 1024 * 32 * 8192
+constexpr int64_t FP32_SPLIT_K_THRESHOLD1 = 1024;
+constexpr int64_t FP32_SPLIT_K_THRESHOLD2 = 8192;
 
 struct BatchMatMulV3RunInfo {
     uint64_t iterBatch = 0UL;

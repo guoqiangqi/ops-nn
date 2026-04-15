@@ -284,8 +284,10 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
     // FP32切K判断
     bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
     bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    int64_t fp32SplitKThreshold =
+        args_.kValue > FP32_K_SWITCH_THRESHOLD ? FP32_SPLIT_K_THRESHOLD2 : FP32_SPLIT_K_THRESHOLD1;
     // 连续且非全载场景才支持切K
-    if (!args_.isSlice && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > FP32_SPLIT_K_THRESHOLD &&
+    if (!args_.isSlice && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
         args_.isSplitSingleK_ = true;
     }

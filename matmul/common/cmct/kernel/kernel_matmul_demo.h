@@ -147,13 +147,13 @@ public:
         if ASCEND_IS_AIV {
             return;
         }
-        // Instantiate mmadOp
+        // 初始化mmad
         BlockMmadOp blockMmadOp;
         int64_t curBlockIdx = AscendC::GetBlockIdx();
         int64_t blockNum = AscendC::GetBlockNum();
         Init(params);
 
-        // BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
+        // 初始化blockScheduler
         BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams, isFp32, isNdFormat);
 
         int64_t tileNum = bs.GetTileNum();
@@ -169,8 +169,6 @@ public:
             AscendC::SetHF32TransMode(1);
         }
         SetMMLayoutTransform(true);
-        // blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
-        //     problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetNonContinuousParams());
         blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
             problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetNonContinuousParams(),
             bs.isSplitSingleK_);
@@ -199,7 +197,6 @@ public:
             // auto tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
             auto tileShape = bs.template GetBlockShape<formatB, transB, BType>(tileIdx, 0, 0); // 非全载
             auto tileCoord = bs.GetBlockCoord(tileIdx);                                        // (m, n, k, b)
-
             auto coordM = Get<MNK_M>(tileCoord);
             auto coordN = Get<MNK_N>(tileCoord);
             auto shapeM = Get<MNK_M>(tileShape);
@@ -212,17 +209,14 @@ public:
                 coordN = Get<MNK_N>(tileCoord);
                 int64_t mL1 = Get<MNK_M>(tileL1);
                 int64_t nL1 = Get<MNK_N>(tileL1);
-
                 int64_t mSplitOffset_ = Get<MNK_M>(bs.GetSplitOffset());
                 int64_t nSplitOffset_ = Get<MNK_N>(bs.GetSplitOffset());
                 int64_t mL1NormCnt_ = Get<0>(bs.GetTailParams());
                 int64_t mL1TailMain_ = Get<1>(bs.GetTailParams());
                 int64_t nL1NormCnt_ = Get<2>(bs.GetTailParams());
                 int64_t nL1TailMain_ = Get<3>(bs.GetTailParams());
-
                 int64_t mOffset = coordM * mL1 + mSplitOffset_;
                 int64_t nOffset = coordN * nL1 + nSplitOffset_;
-
                 if (coordM > mL1NormCnt_) {
                     mOffset = mL1NormCnt_ * mL1 + (coordM - mL1NormCnt_) * mL1TailMain_ + mSplitOffset_;
                 }
@@ -233,7 +227,7 @@ public:
                 coordM = mOffset;
                 coordN = nOffset;
             }
-
+            // Block offset
             auto gmBlockA = gmA(AscendC::MakeCoord(coordM, 0L), AscendC::MakeShape(shapeM, shapeK));
             auto gmBlockB = gmB(AscendC::MakeCoord(0L, coordN), AscendC::MakeShape(shapeK, shapeN));
             auto gmBlockC = gmC(AscendC::MakeCoord(coordM, coordN), AscendC::MakeShape(shapeM, shapeN));

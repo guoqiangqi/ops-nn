@@ -145,7 +145,7 @@ public:
         blkK_ = k_;
         int64_t fp32SplitKThreshold = k_ > FP32_K_SWITCH_THRESHOLD ? FP32_SPLIT_K_THRESHOLD2 : FP32_SPLIT_K_THRESHOLD1;
         // 连续且非全载场景切K
-        if (!isSlice_ && isFp32_ && !isHf32_ && isNdFormat_ && k_ > fp32SplitKThreshold && FullLoadMode_ == 0) {
+        if (!isSlice_ && params.tilingData->isSplitK) {
             isSplitSingleK_ = true;
             splitSingleK_ = fp32SplitKThreshold;
             if (k_ % fp32SplitKThreshold == 0) {
