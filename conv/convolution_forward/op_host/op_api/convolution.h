@@ -157,10 +157,10 @@ bool IsSupportConv2DTransposeTo3D(const aclTensor *input, const aclTensor *weigh
 bool CheckTransposeN2HEnable(const aclTensor *input, const aclTensor *weight,
                            aclIntArray *stride5, aclIntArray *dilation5, aclIntArray *pad5, int groups);
 bool CheckPreTransposeEnable(const aclTensor *weight, int groups);
-aclnnStatus N2HChangeInput(const aclTensor *&input, const aclTensor *&weight, aclOpExecutor *executor);
-void GetConv3DTransposeAdapterParam(const aclTensor *input, const aclIntArray *stride,
-                                          const aclIntArray *padding, const aclIntArray *dilation, const aclIntArray *outputPadding,
-                                          aclOpExecutor *executor, TransposeAdaptParam *params);                           
+aclnnStatus N2HChangeInput(const aclTensor *&input, aclOpExecutor *executor);
+void GetConv3DTransposeAdapterParam(const aclTensor *input, const aclIntArray *stride, const aclIntArray *padding, 
+                                    const aclIntArray *dilation, const aclIntArray *outputPadding,
+                                    aclOpExecutor *executor, TransposeAdaptParam *params);                           
 }  // namespace l0op
 
 #endif  // OP_API_OP_API_COMMON_INC_LEVEL0_OP_CONVOLUTION_OP_H
