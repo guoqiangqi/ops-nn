@@ -132,14 +132,14 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int
     }
     else if constexpr ( IsSameType<TYPE_X, int8_t>::value)
     {
-        auto castLocal = castBuf.Get<int16_t>();
-        auto yLocalInt16 = xLocal.template ReinterpretCast<int16_t>();
+        auto castLocal = castBuf.Get<half>();
+        auto yLocalHalf = xLocal.template ReinterpretCast<half>();
         Cast(castLocal, xLocal, RoundMode::CAST_NONE, this->processDataNum);
-        Cast(yLocalInt16, assist1Local, RoundMode::CAST_NONE, this->processDataNum);
-        Mul(yLocalInt16, yLocalInt16, castLocal, this->processDataNum);
+        Cast(yLocalHalf, assist1Local, RoundMode::CAST_NONE, this->processDataNum);
+        Mul(yLocalHalf, yLocalHalf, castLocal, this->processDataNum);
         Cast(castLocal, assist2Local, RoundMode::CAST_NONE, this->processDataNum);
-        Add(yLocalInt16, yLocalInt16, castLocal, this->processDataNum);
-        Cast(yLocal, yLocalInt16, RoundMode::CAST_NONE, this->processDataNum);
+        Add(yLocalHalf, yLocalHalf, castLocal, this->processDataNum);
+        Cast(yLocal, yLocalHalf, RoundMode::CAST_RINT, this->processDataNum);
     }
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);

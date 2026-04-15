@@ -142,7 +142,7 @@ TEST_F(IndexFillDTiling, IndexFillD_tiling_ascendc_bit_width_1) {
     opsParamInfos.assist1Shape = opsParamInfos.xShape;
     opsParamInfos.assist2Shape = opsParamInfos.xShape;
     opsParamInfos.yShape = opsParamInfos.xShape;
-    string expectTilingData = "524288 524800 15 15 35840 22528 23040 0 ";
+    string expectTilingData = "524288 524800 30 30 17920 4608 5120 0 ";
 
     ExecuteTestCase(opsParamInfos, expectTilingData);
 }
@@ -154,7 +154,7 @@ TEST_F(IndexFillDTiling, IndexFillD_tiling_ascendc_bit_width_2) {
     opsParamInfos.assist1Shape = opsParamInfos.xShape;
     opsParamInfos.assist2Shape = opsParamInfos.xShape;
     opsParamInfos.yShape = opsParamInfos.xShape;
-    string expectTilingData = "524288 524416 42 42 12672 4736 4864 0 ";
+    string expectTilingData = "524288 524416 84 84 6272 3712 3840 0 ";
 
     ExecuteTestCase(opsParamInfos, expectTilingData);
 }
@@ -166,7 +166,7 @@ TEST_F(IndexFillDTiling, IndexFillD_tiling_ascendc_bit_width_4) {
     opsParamInfos.assist1Shape = opsParamInfos.xShape;
     opsParamInfos.assist2Shape = opsParamInfos.xShape;
     opsParamInfos.yShape = opsParamInfos.xShape;
-    string expectTilingData = "524288 524416 59 59 8960 4608 4736 0 ";
+    string expectTilingData = "524288 524416 67 67 7936 512 640 0 ";
 
     ExecuteTestCase(opsParamInfos, expectTilingData);
 }

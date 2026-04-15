@@ -34,14 +34,32 @@ __global__ __aicore__ void index_fill_d(GM_ADDR x, GM_ADDR assist1, GM_ADDR assi
     
     if constexpr (schMode == static_cast<uint32_t>(IndexFillDTilingKey::TILING_KEY_DB))
     {
-        MyIndexFillD::KernelIndexFillD<DTYPE_X, DTYPE_Y, DOUBLE_BUFFER_NUM> op;
-        op.Init(x, assist1, assist2, y, &tilingData, &pipe);      // 算子kernel实例初始化
-        op.Process();
+        if constexpr (AscendC::IsSameType<DTYPE_X, bool>::value)
+        {
+            MyIndexFillD::KernelIndexFillD<int8_t, int8_t, DOUBLE_BUFFER_NUM> op;
+            op.Init(x, assist1, assist2, y, &tilingData, &pipe);      // 算子kernel实例初始化
+            op.Process();
+        }
+        else
+        {
+            MyIndexFillD::KernelIndexFillD<DTYPE_X, DTYPE_Y, DOUBLE_BUFFER_NUM> op;
+            op.Init(x, assist1, assist2, y, &tilingData, &pipe);      // 算子kernel实例初始化
+            op.Process();
+        }
     }
     if constexpr (schMode == static_cast<uint32_t>(IndexFillDTilingKey::TILING_KEY_NDB))
     {
-        MyIndexFillD::KernelIndexFillD<DTYPE_X, DTYPE_Y, SINGLE_BUFFER_NUM> op;
-        op.Init(x, assist1, assist2, y, &tilingData, &pipe);      // 算子kernel实例初始化
-        op.Process();
+        if constexpr (AscendC::IsSameType<DTYPE_X, bool>::value)
+        {
+            MyIndexFillD::KernelIndexFillD<int8_t, int8_t, SINGLE_BUFFER_NUM> op;
+            op.Init(x, assist1, assist2, y, &tilingData, &pipe);      // 算子kernel实例初始化
+            op.Process();
+        }
+        else
+        {
+            MyIndexFillD::KernelIndexFillD<DTYPE_X, DTYPE_Y, SINGLE_BUFFER_NUM> op;
+            op.Init(x, assist1, assist2, y, &tilingData, &pipe);      // 算子kernel实例初始化
+            op.Process();
+        }
     }
 }
