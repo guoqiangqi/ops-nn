@@ -164,6 +164,84 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesOnSplitN()
 {
     // n切分场景: 此时将maskGm[n]分给各个核处理各处理一个片段.
+    uint64_t nBlockSize = 0; // 表示当前核要处理的mask[n]中的片段范围为:[nStart, nEnd]
+    uint64_t nStart = 0;
+    uint64_t nEnd = 0;
+    if (GetBlockIdx() < tilingData_->frontCoreNumN) {
+        nBlockSize = tilingData_->frontN;
+        nStart = tilingData_->frontN * GetBlockIdx();
+        nEnd = nStart + nBlockSize;
+    } else {
+        nBlockSize = tilingData_->tailN;
+        nStart = tilingData_->frontN * tilingData_->frontCoreNumN + (GetBlockIdx() - tilingData_->frontCoreNumN) * tilingData_->tailN;
+        nEnd = nStart + nBlockSize;
+    }
+
+    pipe_->Reset();
+    pipe_->InitBuffer(indicesQueue_, DB_BUFFER, tilingData_->indicesUbFactor * sizeof(INDEX_TYPE));
+    pipe_->InitBuffer(maskBuff_, tilingData_->maskUbFactor * sizeof(int8_t));
+
+    int64_t offset = nStart;
+    // 对当前核要处理的mask[n]中的片段:[nStart, nEnd]，进行ub切分
+    uint64_t loop = (nBlockSize + tilingData_->maskUbFactor - 1) / tilingData_->maskUbFactor;
+    for (int64_t i = 0; i < loop - 1; i++) {
+        offset += i * tilingData_->maskUbFactor;
+        LocalTensor<int8_t> maskUb = maskBuff_.Get<int8_t>();
+        Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(tilingData_->maskUbFactor));
+        PIPE_V_S();
+
+        // 迭代所有索引
+        uint64_t indicesBlocks = tilingData_->indicesNum / tilingData_->indicesUbFactor;
+        uint64_t indicesLeft = tilingData_->indicesNum - indicesBlocks * tilingData_->indicesUbFactor;
+        for (uint64_t i = 0; i <= indicesBlocks; i++) {
+            if (i == indicesBlocks && indicesLeft == 0) {
+                break;
+            }
+            uint64_t indicesNums = (i == indicesBlocks ? indicesLeft : tilingData_->indicesUbFactor);
+            uint64_t indicesOffset = tilingData_->indicesUbFactor * i * sizeof(INDEX_TYPE);
+            CopyInIndices(indicesOffset, indicesNums);
+            LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
+            for (uint64_t j = 0; j < indicesNums; j++) {
+                INDEX_TYPE indicesValue = indicesLocal.GetValue(j);
+                indicesValue = (indicesValue < 0 ? indicesValue + tilingData_->n : indicesValue);
+                if (indicesValue >= offset && indicesValue < offset + tilingData_->maskUbFactor) {
+                    maskUb.SetValue(indicesValue, 1);
+                }
+            }
+        }
+
+        // mask搬出到GM
+        CopyOutMask(maskUb, offset, tilingData_->maskUbFactor);
+    }
+
+    // 尾块处理
+    offset = nStart + (loop - 1) * tilingData_->maskUbFactor;
+    int64_t tailMaskUbFactor = nBlockSize - (loop - 1) * tilingData_->maskUbFactor;
+    LocalTensor<int8_t> maskUb = maskBuff_.Get<int8_t>(tailMaskUbFactor);
+    Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(tailMaskUbFactor));
+    PIPE_V_S();
+    // 迭代所有索引
+    uint64_t indicesBlocks = tilingData_->indicesNum / tilingData_->indicesUbFactor;
+    uint64_t indicesLeft = tilingData_->indicesNum - indicesBlocks * tilingData_->indicesUbFactor;
+    for (uint64_t i = 0; i <= indicesBlocks; i++) {
+        if (i == indicesBlocks && indicesLeft == 0) {
+            break;
+        }
+        uint64_t indicesNums = (i == indicesBlocks ? indicesLeft : tilingData_->indicesUbFactor);
+        uint64_t indicesOffset = tilingData_->indicesUbFactor * i * sizeof(INDEX_TYPE);
+        CopyInIndices(indicesOffset, indicesNums);
+        LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
+        for (uint64_t j = 0; j < indicesNums; j++) {
+            INDEX_TYPE indicesValue = indicesLocal.GetValue(j);
+            indicesValue = (indicesValue < 0 ? indicesValue + tilingData_->n : indicesValue);
+            if (indicesValue >= offset && indicesValue < offset + tailMaskUbFactor) {
+                maskUb.SetValue(indicesValue, 1);
+            }
+        }
+    }
+
+    // mask搬出到GM
+    CopyOutMask(maskUb, offset, tailMaskUbFactor);
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
