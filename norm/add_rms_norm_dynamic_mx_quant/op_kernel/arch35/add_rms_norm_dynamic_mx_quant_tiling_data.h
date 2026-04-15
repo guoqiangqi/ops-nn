@@ -35,7 +35,6 @@ struct AddRmsNormDynamicMxQuantTilingData {
 };
 
 struct AddRmsNormDynamicMxQuantSplitRTilingData {
-    // uint64_t numRow;            // M: total rows (batch)
     uint64_t numCol;            // R: norm dimension size
     uint64_t numColAlign;       // R aligned to block boundary
     uint64_t blockFactor;       // mPerCore: rows per core
@@ -53,8 +52,6 @@ struct AddRmsNormDynamicMxQuantSplitRTilingData {
     uint64_t roundMode;         // rounding mode (0=round, 1=floor, 4=rint)
     uint64_t mxBlockSize;       // MX block size (32)
     int64_t scaleAlg;           // scale algorithm (0=standard, 1=cublas)
-    // uint64_t blockNumInColAxis; // CeilDiv(numColAlign, 32)
-    // uint64_t dstStrideUbBlocks; // tail: (foldTailAlign - foldTail) * xDtypeSize / ubBlockSize
     uint64_t mxScaleSize;       // mxscale output size per row
     uint32_t betaFlag;          // whether beta input exists
     uint32_t rstdFlag;          // whether rstd output is needed

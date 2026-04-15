@@ -48,9 +48,9 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetMaxBaseN(uint64_t initialN)
     int64_t powerSplit = GetPowerSplit(initialN);
     uint64_t cacheBufSize = static_cast<uint64_t>(GetCacheID(powerSplit - 1) + 1) * ubBlockSize_;
 
-    while (powerSplit > 1 && 2 * initialN <= binaryAddElemtMaxLen) {
-        uint64_t candidateN = 2 * initialN;
-        uint64_t xInputBuf = 4 * candidateN * xDtypeSize_ * DOUBLE_BUFFER;
+    while (powerSplit > 1 && NUM_TWO * initialN <= binaryAddElemtMaxLen) {
+        uint64_t candidateN = NUM_TWO * initialN;
+        uint64_t xInputBuf = NUM_FOUR * candidateN * xDtypeSize_ * DOUBLE_BUFFER;
         uint64_t gammaBetaBuf = (1 + betaFlag_) * candidateN * gammaDtypeSize_ * DOUBLE_BUFFER;
         uint64_t yBuf = 0;
         if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
@@ -69,7 +69,7 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetMaxBaseN(uint64_t initialN)
         uint64_t halfScaleBuf = maxExpBuf;
 
         uint64_t totalNDependent =
-            xInputBuf + gammaBetaBuf + yBuf + xOutBuf + mxScaleBuf + xFp32Buf + maxExpBuf + halfScaleBuf;
+            xInputBuf + gammaBetaBuf + yBuf + xOutBuf + mxScaleBuf + xFp32Buf + yTmpBuf + maxExpBuf + halfScaleBuf;
 
         if (totalNDependent > maxUbSize_ - RETAINED_SIZE_256 - (rstdBufSize + cacheBufSize + binaryAddBufSize)) {
             break;
@@ -147,8 +147,6 @@ void AddRmsNormDynamicMxQuantSplitRTiling::SetTilingData()
     tilingData.roundMode = roundMode_;
     tilingData.mxBlockSize = mxBlockSize_;
     tilingData.scaleAlg = scaleAlg_;
-    // tilingData.blockNumInColAxis = blockNumInColAxis_;
-    // tilingData.dstStrideUbBlocks = dstStrideUbBlocks_;
     tilingData.mxScaleSize = mxScaleSize_;
     // Flags
     tilingData.betaFlag = betaFlag_;
