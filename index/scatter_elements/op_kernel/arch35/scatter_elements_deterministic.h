@@ -795,6 +795,7 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU>:
     }
 }
 
+// todo：根据原始的 index的索引使用快除计算 yoffset和 updateOffset。
 template <typename COMP_T, const uint16_t RANK, const uint16_t DIM>
 __simt_callee__ __aicore__ inline void CalcOffset(COMP_T origIndicesOffset, COMP_T sValue, COMP_T& yOffset, COMP_T& updatesOffset,
                                   __ubuf__ uint64_t* TilingUint64Ub, __ubuf__ COMP_T* params)

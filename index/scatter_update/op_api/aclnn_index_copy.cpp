@@ -214,7 +214,7 @@ static inline aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const 
 static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t axis, aclOpExecutor* executor) {
   auto dimSize = (int64_t)(self->GetViewShape().GetDimNum());
   std::vector<int64_t> perm(dimSize);
-  OP_CHECK(dimSize > axis, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dimSize is invalid"), return nullptr);
+  // OP_CHECK(dimSize > axis, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dimSize is invalid"), return nullptr);
 
   for (int64_t i = 0; i < dimSize; i++) {
     perm[i] = i;
@@ -298,6 +298,7 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
   } else {
     // 先做transpose再调用ScatterUpdate算子
+    // todo：这里需要加打印看下 shape和 dimsize信息，然后在 TransposeBySpecifiedAxis函数中同样加打印看这个信息，然后再打印函数执行完后的信息，这样就可以通过 shape推测是否是这个场景漏校验了。
     auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());
     OP_CHECK(selfTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
     auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());
