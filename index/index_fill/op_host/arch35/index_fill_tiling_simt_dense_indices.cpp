@@ -29,6 +29,8 @@ using namespace IndexFill;
 constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
 constexpr uint64_t SIMD_THRESHOLD = 128;
 constexpr uint64_t INDICES_DENSE_THRESHOLD = 8;
+constexpr uint64_t N_LIMIT = 2048;
+constexpr uint32_t INDICES_UB_LENGTH = 2048
 
 bool IndexFillSimtDenseIndicesTiling::IsCapable()
 {
@@ -44,17 +46,38 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
 
 void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
 {
-    // n全载场景
+    IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
     int64_t indicesDtypeSize = static_cast<int64_t>(inputData.indicesDtypeSize);
     int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / indicesDtypeSize;
-    int64_t maskUbFactor = inputData.N;
-    int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - DCACHE_SIZE_SIMT - maskUbFactor * sizeof(int8_t)), static_cast<int64_t>(32));
-    int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / N_BUFFER / indicesDtypeSize, oneBlockNum);
-    int64_t indicesUbFactor = maxUbIndicesNum;
 
-    IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
-    tilingData->maskUbFactor = maskUbFactor;
-    tilingData->indicesUbFactor = indicesUbFactor;
+    if (inputData.N <= N_LIMIT) {
+        // n全载场景
+        int64_t maskUbFactor = inputData.N;
+        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - DCACHE_SIZE_SIMT - maskUbFactor * sizeof(int8_t)), static_cast<int64_t>(32));
+        int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / N_BUFFER / indicesDtypeSize, oneBlockNum);
+        int64_t indicesUbFactor = maxUbIndicesNum;
+
+        tilingData->indicesProcessMode = 0;
+        tilingData->maskUbFactor = maskUbFactor;
+        tilingData->indicesUbFactor = indicesUbFactor;
+    } else {
+        // 切n场景: n太大，ub中承载不下，n需切分后多核分段处理.
+        int64_t tailN = inputData.N / usedCoreNum_;
+        int64_t frontN = inputData.N % usedCoreNum_ == 0 ? tailN : tailN + 1;
+        int64_t frontCoreNumN = (inputData.N % usedCoreNum_ == 0) ? usedCoreNum_ : (inputData.N - tailN * usedCoreNum_);
+        int64_t tailCoreNumN = usedCoreNum_ - frontCoreNumN;
+
+        int64_t maskUbFactor = std::min(frontN, INDICES_UB_LENGTH);
+        int64_t indicesUbFactor = INDICES_UB_LENGTH;
+
+        tilingData->indicesProcessMode = 1;
+        tilingData->maskUbFactor = maskUbFactor;
+        tilingData->indicesUbFactor = indicesUbFactor;
+        tilingData->frontN = frontN;
+        tilingData->tailN = tailN;
+        tilingData->frontCoreNumN = frontCoreNumN;
+        tilingData->tailCoreNumN = tailCoreNumN;
+    }
 }
 
 ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()

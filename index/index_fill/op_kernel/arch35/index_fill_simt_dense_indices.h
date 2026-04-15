@@ -41,7 +41,9 @@ private:
     __aicore__ inline void CopyTensor();
     __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
-    __aicore__ inline void DeduplicateIndicesMask();
+    __aicore__ inline void DeduplicateIndices();
+    __aicore__ inline void DeduplicateIndicesOnFullLoadN();
+    __aicore__ inline void DeduplicateIndicesOnSplitN();
     __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
     __aicore__ inline void Unique();
     __aicore__ inline void FillMaskUb(int64_t indicesNum, LocalTensor<int8_t>& maskUb);
@@ -118,7 +120,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Uniq
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesMask()
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesOnFullLoadN()
 {
     // n全载场景
     int64_t maskUbFactor = tilingData_->maskUbFactor;
@@ -156,6 +158,22 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
 
     // mask搬出到GM
     CopyOutMask(maskUb, 0, maskUbFactor);
+}
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesOnSplitN()
+{
+
+}
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndices()
+{
+    if (tilingData_->indicesProcessMode == 0) {
+        DeduplicateIndicesOnFullLoadN();
+    } else {
+        DeduplicateIndicesOnSplitN();
+    }
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
@@ -248,7 +266,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
     SyncAll();
 
     // 索引去重
-    DeduplicateIndicesMask();
+    DeduplicateIndices();
 
     // 同步等待
     SyncAll();
