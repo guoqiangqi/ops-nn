@@ -99,15 +99,25 @@ public:
 
 class IndexFillSimtDenseIndicesTilingData : public IndexFillSimtTilingData {
 public:
-    int64_t maskUbFactor;        // 尾部这(usedCoreNum-frontCoreNum)个核的单核循环次数
-    int64_t indicesUbFactor;     // 尾部这(usedCoreNum-frontCoreNum)个核的单核循环次数
+    int64_t indicesProcessMode;     // 索引处理模式, 0:表示n全载到ub中. 1:表示n切分，分段分配给不同核处理.
+    int64_t maskUbFactor;           // ub中加载的索引位图分段大小
+    int64_t indicesUbFactor;        // ub中每次加载的indicesNum数量
+    int64_t frontN;
+    int64_t tailN;
+    int64_t frontCoreNumN;
+    int64_t tailCoreNumN;
 
 public:
     std::string ToString() const {
         std::string result;
         result += IndexFillSimtTilingData::ToString();
+        result += ", indicesProcessMode: " + std::to_string(indicesProcessMode);
         result += ", maskUbFactor: " + std::to_string(maskUbFactor);
         result += ", indicesUbFactor: " + std::to_string(indicesUbFactor);
+        result += ", frontN: " + std::to_string(frontN);
+        result += ", tailN: " + std::to_string(tailN);
+        result += ", frontCoreNumN: " + std::to_string(frontCoreNumN);
+        result += ", tailCoreNumN: " + std::to_string(tailCoreNumN);
         return result;
     }
 };
