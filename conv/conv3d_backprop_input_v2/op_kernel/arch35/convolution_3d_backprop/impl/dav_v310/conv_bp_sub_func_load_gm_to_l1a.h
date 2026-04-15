@@ -101,7 +101,7 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx,
     }
 
     if (self->ctx.enableSplitK_) {
-        curCoutSize = self->ctx.singleShapeCout_;
+        curCoutSize = curCoutSize > self->ctx.singleShapeCout_ ? curCoutSize : self->ctx.singleShapeCout_;
     }
 }
 
