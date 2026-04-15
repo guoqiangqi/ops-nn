@@ -50,7 +50,7 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
     auto [x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table] = graphBuilder.CreateInputs<10>();
     int dtype = -1;
     // auto y = es::QuantBatchMatmulV4(x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table, dtype);
-    auto y = es::QuantBatchMatmulV4(x1, x2, null, x1Scale, x2Scale, null, null, null, null, null, dtype);
+    auto y = es::QuantBatchMatmulV4(x1, x2, nullptr, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr, dtype);
 
     auto graph = graphBuilder.BuildAndReset({y});
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
