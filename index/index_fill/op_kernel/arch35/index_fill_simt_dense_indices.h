@@ -200,6 +200,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
             uint64_t indicesNums = (i == indicesBlocks ? indicesLeft : tilingData_->indicesUbFactor);
             uint64_t indicesOffset = tilingData_->indicesUbFactor * i * sizeof(INDEX_TYPE);
             CopyInIndices(indicesOffset, indicesNums);
+            Unique();
             LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
             for (uint64_t j = 0; j < indicesNums; j++) {
                 INDEX_TYPE indicesValue = indicesLocal.GetValue(j);
@@ -230,6 +231,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
         uint64_t indicesNums = (i == indicesBlocks ? indicesLeft : tilingData_->indicesUbFactor);
         uint64_t indicesOffset = tilingData_->indicesUbFactor * i * sizeof(INDEX_TYPE);
         CopyInIndices(indicesOffset, indicesNums);
+        Unique();
         LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
         for (uint64_t j = 0; j < indicesNums; j++) {
             INDEX_TYPE indicesValue = indicesLocal.GetValue(j);
