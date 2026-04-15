@@ -186,24 +186,23 @@ public:
     template <typename TensorC, typename TensorA, typename TensorB, typename TensorBias>
     __aicore__ inline void operator()(TensorC gmC, TensorA gmA, TensorB gmB, TensorBias gmBias, TupleL1L0Shape tileShape)
     {   
-        // 6D m0 n0
+        // m0 n0
         uint64_t curM = Get<MNK_M0>(tileShape);
         uint64_t curN = Get<MNK_N0>(tileShape);
-        // AscendC::printf("curM %lu  curN %lu \n", curM, curN);
         uint64_t ml1Align = Cmct::Gemm::Align(curM, AscendC::BLOCK_CUBE);
         uint64_t nl1Align = Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE);
         uint64_t l0cOffset = (l0cPingPong_ & 0x1) * HALF_L0C_SIZE;
         if (enableL0cPingPong_) {
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
         }
-        kL1_ = Min(k_, kL1_); // No need?
+        kL1_ = Min(k_, kL1_);
 
         // LoC搬出
         auto layoutL0C = AscendC::Te::MakeL0CLayout(curM, curN);
         auto tensorL0C =
             AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
 
-        kL1Iter_ = CeilDiv(k_, kL1_); // k_ >= kL1_
+        kL1Iter_ = CeilDiv(k_, kL1_);
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             auto curKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
 
@@ -254,7 +253,6 @@ public:
                 uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
-
                 // A L1->L0
                 auto copyL12L0 = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0{});
                 auto layoutAL0 = AscendC::Te::MakeNzLayout<A_T>(curM, curK0);
