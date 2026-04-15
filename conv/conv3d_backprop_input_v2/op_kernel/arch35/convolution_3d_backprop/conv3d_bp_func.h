@@ -1006,7 +1006,7 @@ struct IterateAll {
         }
         // 当前仅切分Cout故直接传入
         for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
-            // todo 当前仅切Cout故直接进行赋值
+            // 当前仅切Cout故直接进行赋值
             self->ctx.curCoutStartIdx_ = kIdx;
             // 除首次搬运剩余计算均在GM上累加
             enAtomic = (kIdx == 0) ? 0 : 1;
@@ -1017,7 +1017,6 @@ struct IterateAll {
                 uint32_t singleShapeCout1 = DivCeilC0<Intf>(self, self->ctx.singleShapeCout_);
                 tmpSingleCoreK = singleShapeCout1 * self->ctx.singleShapeHWk_ * self->ctx.tiling_->c0;
                 self->ctx.kIter_ = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
-                printf("lrh IterateAll self->ctx.kIter_=%d, tmpSingleCoreK=%d", self->ctx.kIter_, tmpSingleCoreK);
                 self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
                 self->ctx.kIterStepKaTail =
                     (DivCeil(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
@@ -1026,7 +1025,6 @@ struct IterateAll {
                 self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
                 self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
             }
-            printf("lrh self->ctx.curCoutStartIdx_=%d enAtomic=%d", self->ctx.curCoutStartIdx_, enAtomic);
 
             if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
                 while (self->template Iterate<sync>()) {

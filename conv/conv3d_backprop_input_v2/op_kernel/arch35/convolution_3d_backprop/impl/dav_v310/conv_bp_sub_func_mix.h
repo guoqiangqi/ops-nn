@@ -232,9 +232,10 @@ __aicore__ inline void CalcCoutIndexAndSizeB1(Intf *self, uint64_t kIdx,
         curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
     }
     curCoutSize = DivHkWk<Intf>(self, kbL1Size);
-    // consider tail
-    uint32_t curCoutRemain = self->ctx.singleShapeCout_ - curCoutIdx;
-    curCoutSize = curCoutSize < curCoutRemain ? curCoutSize : curCoutRemain;
+
+    if (self->ctx.enableSplitK_) {
+        curCoutSize = self->ctx.singleShapeCout_;
+    }
 }
 
 template <class Intf>
