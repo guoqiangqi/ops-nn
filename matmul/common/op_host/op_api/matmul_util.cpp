@@ -168,16 +168,6 @@ static bool CheckDtypeValid(
     return true;
 }
 
-static void Set3510Fp32OutputInfo(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo)
-{
-    if (!NeedEnable3510Fp32Output(self, mat2, out, cubeMathType)) {
-        return;
-    }
-    mmOpInfo.ori_info.output_dtype = op::DataType::DT_FLOAT;
-    mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
-}
-
 static bool CheckShapeValid(
     const aclTensor* self, const aclTensor* mat2, bool transposeX2 = false, bool isSlice = false)
 {
@@ -1022,7 +1012,7 @@ static MmOpInfo GetMatmulOpInfo(
     mmOpInfo.ori_info.mat2_dtype = mat2->GetDataType();
     mmOpInfo.ori_info.mat2_format = op::Format::FORMAT_ND;
     mmOpInfo.ori_info.output_dtype = self->GetDataType();
-    if (FP16FP32_KEEP_DTYPE == cubeMathType) {
+    if (FP16FP32_KEEP_DTYPE == cubeMathType || NeedEnable3510Fp32Output(self, mat2, out, cubeMathType)) {
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
     mmOpInfo.ori_info.output_format = op::Format::FORMAT_ND;
@@ -1043,7 +1033,6 @@ static MmOpInfo GetMatmulOpInfo(
     // 910 310P shape是否对齐
     // fp16 fp32 选择，910 vector支持fp32
     SetMatmulOpSupportInfo(self, mat2, mmOpInfo, cubeMathType);
-    Set3510Fp32OutputInfo(self, mat2, out, cubeMathType, mmOpInfo);
 
     // 获取aicore数目
     mmOpInfo.aiCoreCnt = GetCurrentPlatformInfo().GetCubeCoreNum();
@@ -1994,6 +1983,7 @@ aclnnStatus SetMmSupportDType(MmOpInfo &mmOpInfo, int8_t cubeMathType) {
                      mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT;
   bool tensorBfloat16 = mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 ||
                         mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16;
+  auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
 
   bool lowPrecisionInput =
       (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16) ||
@@ -2013,7 +2003,10 @@ aclnnStatus SetMmSupportDType(MmOpInfo &mmOpInfo, int8_t cubeMathType) {
     mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
   } else if (IsInputSupportFp32() && cubeMathType == USE_HIGH_PREC_MODE && lowPrecisionInput) {
     mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
-  }
+  } else if (npuArch == NpuArch::DAV_3510 && lowPrecisionInput &&
+    (mmOpInfo.ori_info.output_dtype == DataType::DT_FLOAT || cubeMathType == USE_FP32_ADD)) {
+    mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
+  } 
   return ACLNN_SUCCESS;
 }
 
