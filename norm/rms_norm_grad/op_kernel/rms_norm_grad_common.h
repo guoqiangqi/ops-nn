@@ -482,4 +482,63 @@ __aicore__ inline void DataCopyWithOffset(
 #endif
 }
 
+// Initialize dgamma output to zero
+__aicore__ inline void InitDgammaOutCommon(
+    GlobalTensor<float>& outGm, TBuf<TPosition::VECCALC>& outZeroTmpBuf,
+    uint32_t loopMainCol, uint32_t ubFactor, uint32_t tailCol)
+{
+    for (uint32_t iOuter = 0; iOuter < loopMainCol; iOuter++) {
+        InitGmZero<float>(outGm, outZeroTmpBuf, ubFactor, iOuter * ubFactor);
+    }
+    if (tailCol > 0) {
+        InitGmZero<float>(outGm, outZeroTmpBuf, tailCol, loopMainCol * ubFactor);
+    }
+}
+
+// Copy mean output for chunk processing
+__aicore__ inline void CopyMeanOutChunkCommon(
+    TBuf<TPosition::VECCALC>& meanTmpBuf, GlobalTensor<float>& workspaceBlockFactorGm,
+    uint32_t iOuter, uint32_t calcRow, uint32_t rowFactor)
+{
+    LocalTensor<float> meanTmpLocal = meanTmpBuf.Get<float>();
+    SetAtomicAdd<float>();
+    uint32_t gmOffset = iOuter * rowFactor;
+    DataCopyExtParams dataCopyParams{1, (uint32_t)(calcRow * sizeof(float)), 0, 0, 0};
+    DataCopyPad(workspaceBlockFactorGm[gmOffset], meanTmpLocal, dataCopyParams);
+    SetAtomicNone();
+    SyncEventMTE3_V();
+}
+
+// Copy dgamma output with atomic add
+__aicore__ inline void CopyDgammaOutCommon(
+    TQue<QuePosition::VECOUT, BUFFER_NUM>& outQueDgamma, GlobalTensor<float>& outGm,
+    uint32_t dIdx, uint32_t calcLen, uint32_t ubFactor)
+{
+    LocalTensor<float> dgamma_out = outQueDgamma.DeQue<float>();
+    uint32_t gmOffset = dIdx * ubFactor;
+    SetAtomicAdd<float>();
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+    DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(float)), 0, 0, 0};
+    DataCopyPad(outGm[gmOffset], dgamma_out, dataCopyParams);
+#else
+    if (calcLen < ALIGN_32) {
+        PadTensorForSmallLength(dgamma_out, calcLen, ALIGN_32);
+        DataCopy(outGm[gmOffset], dgamma_out, ALIGN_32);
+        SyncEventS_MTE3();
+    } else {
+        uint32_t calcLenAlign = (calcLen / ALIGN_32) * ALIGN_32;
+        uint32_t calcLenTail = calcLen - calcLenAlign;
+        DataCopy(outGm[gmOffset], dgamma_out, calcLenAlign);
+        if (calcLenTail > 0) {
+            SyncEventMTE3_S();
+            HandleDgammaTailCopy(dgamma_out, calcLen, calcLenAlign, calcLenTail, ALIGN_32);
+            DataCopy(outGm[gmOffset + calcLen - ALIGN_32], dgamma_out, ALIGN_32);
+            SyncEventS_MTE3();
+        }
+    }
+#endif
+    SetAtomicNone();
+    outQueDgamma.FreeTensor(dgamma_out);
+}
+
 #endif // RMS_NORM_GRAD_BASE_H

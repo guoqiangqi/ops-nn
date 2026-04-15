@@ -36,8 +36,7 @@ public:
         }
         if (isDeterministic_) {
             uint32_t workspaceColSize = needChunk_ ? chunkSize_ : colValAlign_;
-            InitWorkspaceBuffers(workspaceGm_, workspaceBlockFactorGm_, workspaceGmOri_, usrWorkspace,
-                GetBlockIdx(), blockDim_, workspaceColSize, blockFactor_, needChunk_);
+            InitWorkspaceBuffers(workspaceGm_, workspaceBlockFactorGm_, workspaceGmOri_, usrWorkspace, GetBlockIdx(), blockDim_, workspaceColSize, blockFactor_, needChunk_);
         }
         SyncAll();
 #else
@@ -50,11 +49,9 @@ public:
     __aicore__ inline void InitVar(const RmsNormGradTilingData* tiling)
     {
         blockDim_ = tiling->block_dim;
-        rowVal_ = tiling->row;
         colVal_ = tiling->col;
         avgFactor_ = tiling->avg_factor;
         dataType_ = tiling->data_type;
-        coreCalcNum_ = tiling->core_calc_num;
         coreCalcTail_ = tiling->core_calc_tail;
         blockFactor_ = tiling->block_factor;
         ubFactor_ = tiling->ub_factor;
@@ -104,26 +101,15 @@ public:
         InitGmZero<int32_t>(syncTmpSpaceGm_, outZeroTmpBuf_, syncLen, (uint32_t)0);
         if (isDeterministic_ == 0) {
             if (GetBlockIdx() == 0) {
-                InitDgammaOut(dgammaGm_);
+                InitDgammaOutCommon(dgammaGm_, outZeroTmpBuf_, loopMainCol_, ubFactor_, tailCol_);
             }
             LocalTensor<int32_t> workLocal = syncTmpBuf_.Get<int32_t>();
             SyncAll(syncTmpSpaceGm_, workLocal);
         } else if (isDeterministic_) {
             workspaceGm_.SetGlobalBuffer((__gm__ float*)usrWorkspace + syncLen + GetBlockIdx() * colVal_);
             if (GetBlockIdx() == 0) {
-                InitDgammaOut(workspaceGm_);
+                InitDgammaOutCommon(workspaceGm_, outZeroTmpBuf_, loopMainCol_, ubFactor_, tailCol_);
             }
-        }
-    }
-
-    __aicore__ inline void InitDgammaOut(GlobalTensor<float>& outGm)
-    {
-        for (uint32_t iOuter = 0; iOuter < loopMainCol_; iOuter++) {
-            InitGmZero<float>(outGm, outZeroTmpBuf_, ubFactor_, iOuter * ubFactor_);
-        }
-
-        if (tailCol_ > 0) {
-            InitGmZero<float>(outGm, outZeroTmpBuf_, tailCol_, loopMainCol_ * ubFactor_);
         }
     }
 
@@ -192,9 +178,7 @@ public:
         inQueX_.FreeTensor(buffer1_);
         inQueDY_.FreeTensor(buffer2_);
     }
-    
 
-    
     // Process a single chunk
     __aicore__ inline void ProcessChunkPart1(uint32_t chunkId, uint32_t chunkStart, uint32_t currentChunkLen, 
         uint32_t loopMainOuter, uint32_t tailOuter, uint32_t loopMainColChunk, uint32_t tailColChunk)
@@ -263,17 +247,6 @@ public:
         inQueRstd_.FreeTensor(rstdLocal);
     }
 
-    __aicore__ inline void CopyMeanOutChunk(uint32_t iOuter, uint32_t calcRow)
-    {
-        LocalTensor<float> meanTmpLocal = meanTmpBuf_.Get<float>();
-        SetAtomicAdd<float>();
-        uint32_t gmOffset = iOuter * rowFactor_;
-        DataCopyExtParams dataCopyParams{1, (uint32_t)(calcRow * sizeof(float)), 0, 0, 0};
-        DataCopyPad(workspaceBlockFactorGm_[gmOffset], meanTmpLocal, dataCopyParams);
-        SetAtomicNone();
-        SyncEventMTE3_V();
-    }
-
     __aicore__ inline void ProcessMain(uint32_t loop_len)
     {
         uint32_t loopMainOuter = loop_len / rowFactor_;
@@ -336,13 +309,13 @@ public:
         inQueGamma_.FreeTensor(gammaLocal);
         outQueDgamma_.EnQue(dgamma);
         if(needChunk_) {
-            CopyDgammaOut(j, calcCol, workspaceGm_);
-            CopyMeanOutChunk(iOuter, calcRow);
+            CopyDgammaOutCommon(outQueDgamma_, workspaceGm_, j, calcCol, ubFactor_);
+            CopyMeanOutChunkCommon(meanTmpBuf_, workspaceBlockFactorGm_, iOuter, calcRow, rowFactor_);
         } else {
             if (isDeterministic_) {
-                CopyDgammaOut(j, calcCol, workspaceGm_);
+                CopyDgammaOutCommon(outQueDgamma_, workspaceGm_, j, calcCol, ubFactor_);
             } else {
-                CopyDgammaOut(j, calcCol, dgammaGm_);
+                CopyDgammaOutCommon(outQueDgamma_, dgammaGm_, j, calcCol, ubFactor_);
             }
             LocalTensor<float> meanTmpLocal = meanTmpBuf_.Get<float>();
             LocalTensor<float> meanLocal = meanBuf_.Get<float>();
@@ -399,35 +372,6 @@ public:
         uint32_t gmOffset = chunkStart + dIdx * ubFactor_;
         DataCopyWithOffset(gammaLocal, gammaGm_, gmOffset, calcLen, ubFactor_, alignLen_);
         inQueGamma_.EnQue(gammaLocal);
-    }
-
-    __aicore__ inline void CopyDgammaOut(uint32_t dIdx, uint32_t calcLen, GlobalTensor<float>& outGm)
-    {
-        LocalTensor<float> dgamma_out = outQueDgamma_.DeQue<float>();
-        uint32_t gmOffset = dIdx * ubFactor_;
-        SetAtomicAdd<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
-        DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(float)), 0, 0, 0};
-        DataCopyPad(outGm[gmOffset], dgamma_out, dataCopyParams);
-#else
-        if (calcLen < ALIGN_32) {
-            PadTensorForSmallLength(dgamma_out, calcLen, ALIGN_32);
-            DataCopy(outGm[gmOffset], dgamma_out, ALIGN_32);
-            SyncEventS_MTE3();
-        } else {
-            uint32_t calcLenAlign = (calcLen / ALIGN_32) * ALIGN_32;
-            uint32_t calcLenTail = calcLen - calcLenAlign;
-            DataCopy(outGm[gmOffset], dgamma_out, calcLenAlign);
-            if (calcLenTail > 0) {
-                SyncEventMTE3_S();
-                HandleDgammaTailCopy(dgamma_out, calcLen, calcLenAlign, calcLenTail, ALIGN_32);
-                DataCopy(outGm[gmOffset + calcLen - ALIGN_32], dgamma_out, ALIGN_32);
-                SyncEventS_MTE3();
-            }
-        }
-#endif
-        SetAtomicNone();
-        outQueDgamma_.FreeTensor(dgamma_out);
     }
 
     __aicore__ inline void CopyIn(uint32_t nIdx, uint32_t dIdx, uint32_t calcLen, uint32_t chunkStart)
@@ -540,11 +484,9 @@ public:
     }
 
 public:
-    uint32_t rowVal_{0};
     uint32_t colVal_{0};
     uint32_t colValAlign_{0};
     float avgFactor_{1.0f};
-    uint32_t coreCalcNum_{0};
     uint32_t coreCalcTail_{0};
     uint32_t blockFactor_{0};
     uint32_t blockDim_{0};
