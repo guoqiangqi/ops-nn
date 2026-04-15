@@ -131,7 +131,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
 
     pipe_->Reset();
     pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
-    pipe_->InitBuffer(maskBuff_, 1, maskUbFactor * sizeof(int8_t));
+    pipe_->InitBuffer(maskBuff_, maskUbFactor * sizeof(int8_t));
 
     LocalTensor<int8_t> maskUb = maskBuff_.Get<int8_t>();
     Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(maskUbFactor));
