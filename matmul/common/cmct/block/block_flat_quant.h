@@ -105,7 +105,7 @@ public:
         baseK_ = Get<MKN_K>(tileL0);
 
         uint64_t nl1Align = Cmct::Gemm::Align(nL1_, AscendC::BLOCK_CUBE);
-        uint64_t kl1Align = Cmct::Gemm::Align(kL1_, AscendC::BLOCK_CUBE);
+        uint64_t kl1Align = Cmct::Gemm::Align(nL1_, AscendC::BLOCK_CUBE);
         bl1OffsetP2_ = nl1Align * kl1Align;
         l0PingPong_ = 0;
         l0cPingPong_ = 0;

@@ -137,6 +137,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     auto compileInfo = tilingContext->GetCompileInfo<FlatQuantCompileInfo>();
 
     int64_t aivNum = FACTOR_TWO * compileInfo->coreNum;
+    
     GetKernelMode(aivNum);
     if (mmMode == MM_HIGH_MODE && GetTCubeTiling() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -155,12 +156,16 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingContext->SetBlockDim(compileInfo->coreNum);
     tilingContext->SetTilingKey(mmMode);
 
+    PrintTilingdata(tilingData);
     tilingData.SaveToBuffer(
         tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
+// void FlatQuantTiling::PrintTilingdata(FlatQuantTilingData tilingData){
+//     OP_LOGI("FlatQuant TilingData: K:%lu,M:%lu,N:%lu,clipRatio:%f,iterBatch:%lu,hasP2:%lu",);
+// }
 void FlatQuantTiling::GetKernelMode(int64_t aivNum)
 {
     int64_t N = xShape.GetDim(INDEX_TWO);
