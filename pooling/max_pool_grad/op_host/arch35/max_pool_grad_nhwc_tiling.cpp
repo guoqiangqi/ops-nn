@@ -331,7 +331,7 @@ void MaxPoolGradNHWCScatterCommonTiling::SplitUnalignHWC()
             }
         }
         splitData.cOutputInner = cBest * baseData.maxDataNumInOneBlock;
-    } 
+    }
 }
 
 void MaxPoolGradNHWCScatterCommonTiling::DynamicAdjustmentHW()
@@ -507,27 +507,19 @@ bool MaxPoolGradNHWCTiling::IsCapable()
         OP_LOGI("IsCapable", "inputFormat error, expected NHWC");
         return false;
     }
-    if (inputData.hDilation != 1 || inputData.wDilation != 1) {
-        OP_LOGI("IsCapable", "hDilation:%ld, wDilation:%ld", inputData.hDilation, inputData.wDilation);
-        return false;
-    }
 
     base->InitializationVars(context_, ubSize_, coreNum_);
 
-    bool ksizeCheck = true;
-    if (base->GetBaseData().hProBatchSize == 1 && base->GetBaseData().wProBatchSize == 1) {
-        ksizeCheck = inputData.hKernel * inputData.wKernel < KSIZE_THRESHOLD;
-    }
-    // Minimum UB check
+    // Minimum UB check 是否要加
     base->GetSplitData().highAxisInner = 1;
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = 1;
     base->GetSplitData().cOutputInner = std::min(inputData.cX, base->GetBaseData().maxDataNumInOneBlock);
     base->DoBufferCalculate();
     OP_LOGI(
-        "IsCapable", "ksizeCheck:%d, totalBufferSize:%ld, availableUb:%ld", ksizeCheck,
-        base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
-    return ksizeCheck && base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
+        "IsCapable", "totalBufferSize:%ld, availableUb:%ld", base->GetSplitData().totalBufferSize,
+        base->GetBaseData().availableUb);
+    return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
 uint64_t MaxPoolGradNHWCTiling::GetTilingKey() const
