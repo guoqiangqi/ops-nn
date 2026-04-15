@@ -61,7 +61,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputNu
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
 
     // 如果输入shape是标量，转换为{1}，否则保持原shape不变
-    auto inputShapeX = Ops::Base::EnsureNotScalar(inputX->GetStorageShape());
+    auto inputShapeX = Ops::NN::OpTiling::EnsureNotScalar(inputX->GetStorageShape());
 
     // 获取shape的维度值与batch大小(用于后续batchmean计算)
     inputNum = inputShapeX.GetShapeSize();
@@ -153,7 +153,7 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     } else {
         ubTileNum = (inputType == ge::DT_BF16) ? 8 : 4;
     }
-    int64_t ubBlockNum = Ops::Base::FloorDiv(static_cast<int64_t>(ubSize), BLOCK_SIZE);
+    int64_t ubBlockNum = Ops::Base::FloorDiv(ubSize, static_cast<uint64_t>(BLOCK_SIZE));
     int64_t tileBlockNum = Ops::Base::FloorDiv(ubBlockNum, ubTileNum);
     OP_CHECK_IF(tileBlockNum == 0, OP_LOGE(context, "tileBlockNum is 0"), return ge::GRAPH_FAILED);
 
@@ -163,7 +163,7 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
 
     // 核切分：优先使用更多的核并行计算
     int64_t maxCoreNum = Ops::Base::CeilDiv(inputBlockNum, tileBlockNum);
-    int64_t usedCoreNum = std::max(std::min(coreNum, maxCoreNum), 1LL);
+    int64_t usedCoreNum = std::max(std::min(coreNum, maxCoreNum), static_cast<int64_t>(1));
 
     int64_t smallCoreBlockNum = Ops::Base::FloorDiv(inputBlockNum, usedCoreNum);
     int64_t bigCoreNum = inputBlockNum % usedCoreNum;

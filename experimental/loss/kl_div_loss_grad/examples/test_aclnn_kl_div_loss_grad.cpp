@@ -97,7 +97,7 @@ int main()
     std::vector<float> selfHostData = {2, 3, 5, 8};
     std::vector<float> targetHostData = {2, 3, 5, 8};
     std::vector<float> outHostData = {2, 3, 5, 8};
-    const char *reduction = "none";
+    char reduction[5] = "none";
     bool logTarget = false;
     // 创建gradOutput aclTensor
     ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
