@@ -161,9 +161,11 @@ struct QuantBatchMatmulV4SpecialTestParam {
     vector<int64_t> x1;
     aclDataType x1Type;
     aclFormat x1Format;
+    vector<int64_t> x1StorageShape;
     vector<int64_t> x2;
     aclDataType x2Type;
     aclFormat x2Format;
+    vector<int64_t> x2StorageShape;
     vector<int64_t> scale;
     aclDataType scaleType;
     bool offsetNull;
@@ -202,8 +204,10 @@ struct QuantBatchMatmulV4CsvRow {
     aclDataType outType;
     aclDataType x1Type;
     aclFormat x1Format;
+    vector<int64_t> x1StorageShape;
     aclDataType x2Type;
     aclFormat x2Format;
+    vector<int64_t> x2StorageShape;
     bool offsetNull;
     aclDataType offsetType;
     aclFormat offsetFormat;
@@ -234,7 +238,7 @@ static vector<QuantBatchMatmulV4CsvRow> GetCsvRows()
 
     string line;
     bool skipHeader = true;
-    constexpr size_t kExpectedCols = 31UL;
+    constexpr size_t kExpectedCols = 33UL;
     while (std::getline(csvData, line)) {
         const string trimLine = Trim(line);
         if (trimLine.empty() || trimLine[0] == '#') {
@@ -267,8 +271,10 @@ static vector<QuantBatchMatmulV4CsvRow> GetCsvRows()
         row.expectRet = ParseAclnnStatus(cols[idx++]);
         row.x1Type = ParseAclDataType(cols[idx++]);
         row.x1Format = ParseAclFormat(cols[idx++]);
+        row.x1StorageShape = ParseInt64Vector(cols[idx++]);
         row.x2Type = ParseAclDataType(cols[idx++]);
         row.x2Format = ParseAclFormat(cols[idx++]);
+        row.x2StorageShape = ParseInt64Vector(cols[idx++]);
         row.offsetNull = ParseBool(cols[idx++]);
         row.offsetType = ParseAclDataType(cols[idx++]);
         row.offsetFormat = ParseAclFormat(cols[idx++]);
@@ -337,9 +343,11 @@ static vector<QuantBatchMatmulV4SpecialTestParam> GetSpecialParams()
         p.x1 = row.x1;
         p.x1Type = row.x1Type;
         p.x1Format = row.x1Format;
+        p.x1StorageShape = row.x1StorageShape;
         p.x2 = row.x2;
         p.x2Type = row.x2Type;
         p.x2Format = row.x2Format;
+        p.x2StorageShape = row.x2StorageShape;
         p.scale = row.scale;
         p.scaleType = row.scaleType;
         p.offsetNull = row.offsetNull;
@@ -452,8 +460,12 @@ TEST_P(l2_QuantBatchMatmulV4_test_950, ascend950_generalTest)
 TEST_P(l2_QuantBatchMatmulV4_special_test, ascend_special_csv_test)
 {
     const auto &param = GetParam();
-    TensorDesc x1_desc = TensorDesc(param.x1, param.x1Type, param.x1Format).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc(param.x2, param.x2Type, param.x2Format).ValueRange(-1, 1);
+    TensorDesc x1_desc = param.x1StorageShape.empty()
+        ? TensorDesc(param.x1, param.x1Type, param.x1Format).ValueRange(-1, 1)
+        : TensorDesc(param.x1, param.x1Type, param.x1Format, {1, 1}, 0, param.x1StorageShape).ValueRange(-1, 1);
+    TensorDesc x2_desc = param.x2StorageShape.empty()
+        ? TensorDesc(param.x2, param.x2Type, param.x2Format).ValueRange(-1, 1)
+        : TensorDesc(param.x2, param.x2Type, param.x2Format, {1, 1}, 0, param.x2StorageShape).ValueRange(-1, 1);
     TensorDesc scale_desc = TensorDesc(param.scale, param.scaleType, ACL_FORMAT_ND).ValueRange(-5, 5);
     TensorDesc offset_desc = TensorDesc(param.offset, param.offsetType, param.offsetFormat).ValueRange(-1, 1);
     TensorDesc pertoken_desc = TensorDesc(param.pertoken, param.pertokenType, param.pertokenFormat).ValueRange(-5, 5);
