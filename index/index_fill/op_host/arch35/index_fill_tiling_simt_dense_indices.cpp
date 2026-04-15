@@ -48,7 +48,7 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
     int64_t indicesDtypeSize = static_cast<int64_t>(inputData.indicesDtypeSize);
     int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / indicesDtypeSize;
     int64_t maskUbFactor = inputData.N;
-    int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - DCACHE_SIZE_SIMT - maskUbFactor * sizeof(int8_t)), 32);
+    int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - DCACHE_SIZE_SIMT - maskUbFactor * sizeof(int8_t)), static_cast<int64_t>(32));
     int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / N_BUFFER / indicesDtypeSize, oneBlockNum);
     int64_t indicesUbFactor = maxUbIndicesNum;
 
