@@ -349,13 +349,49 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
   } else {
     if (selfRefReShape->GetDataType() == DataType::DT_COMPLEX128) {
       // 先做transpose再调用ScatterUpdate算子	 
-      auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());	 
+      auto dimSize1 = (int64_t)(selfRefReShape->GetViewShape().GetDimNum());
+    std::vector<int64_t> perm1(dimSize1);
+    for (int64_t i = 0; i < dimSize1; i++) {
+      perm1[i] = selfRefReShape->GetViewShape().GetDim(i);
+    }
+    auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());	 
       OP_CHECK(selfTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"), return ACLNN_ERR_INNER_NULLPTR);	 
-      auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());	 
+      auto dimSize2 = (int64_t)(selfRefReShape->GetViewShape().GetDimNum());
+    std::vector<int64_t> perm2(dimSize2);
+    for (int64_t i = 0; i < dimSize2; i++) {
+      perm2[i] = selfRefReShape->GetViewShape().GetDim(i);
+    }
+    auto dimSize1AfTrans = (int64_t)(selfTransposed->GetViewShape().GetDimNum());
+    std::vector<int64_t> perm1AfTrans(dimSize1AfTrans);
+    for (int64_t i = 0; i < dimSize1AfTrans; i++) {
+      perm1AfTrans[i] = selfTransposed->GetViewShape().GetDim(i);
+    }
+
+    auto sourceDimSize1 = (int64_t)(sourceReShape->GetViewShape().GetDimNum());
+    std::vector<int64_t> sourceperm1(sourceDimSize1);
+    for (int64_t i = 0; i < sourceDimSize1; i++) {
+      sourceperm1[i] = sourceReShape->GetViewShape().GetDim(i);
+    }
+    auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());	 
       OP_CHECK(sourceTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceTransposed is nullptr"), return ACLNN_ERR_INNER_NULLPTR);	 
+    auto sourceDimSize2 = (int64_t)(sourceReShape->GetViewShape().GetDimNum());
+    std::vector<int64_t> sourceperm2(sourceDimSize2);
+    for (int64_t i = 0; i < sourceDimSize2; i++) {
+      sourceperm2[i] = sourceReShape->GetViewShape().GetDim(i);
+    }
+    auto sourceDimSize1AfTrans = (int64_t)(sourceTransposed->GetViewShape().GetDimNum());
+    std::vector<int64_t> sourceperm1AfTrans(sourceDimSize1AfTrans);
+    for (int64_t i = 0; i < sourceDimSize1AfTrans; i++) {
+      sourceperm1AfTrans[i] = sourceTransposed->GetViewShape().GetDim(i);
+    }
       auto transposedKernelOut = l0op::ScatterUpdate(selfTransposed, indexReShape, sourceTransposed, uniqueExecutor.get(), false);	 
       OP_CHECK(transposedKernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "transposedKernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);	 
-      kernelOut = TransposeBySpecifiedAxis(transposedKernelOut, dim, uniqueExecutor.get());
+      auto outDimSize1 = (int64_t)(transposedKernelOut->GetViewShape().GetDimNum());
+    std::vector<int64_t> outperm1(outDimSize1);
+    for (int64_t i = 0; i < outDimSize1; i++) {
+      outperm1[i] = transposedKernelOut->GetViewShape().GetDim(i);
+    }
+    kernelOut = TransposeBySpecifiedAxis(transposedKernelOut, dim, uniqueExecutor.get());
     } else {
       // 非dim0轴的算子调到indexputv2上去
       auto scatterToIndexPutV2Ret = ScatterToIndexPutV2(uniqueExecutor.get(), indexReShape, selfRefReShape, dim, sourceReShape, kernelOut);
@@ -364,6 +400,16 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
   }
 
   OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
+    auto outDimSize2 = (int64_t)(transposedKernelOut->GetViewShape().GetDimNum());
+    std::vector<int64_t> outperm2(outDimSize2);
+    for (int64_t i = 0; i < outDimSize2; i++) {
+      outperm2[i] = transposedKernelOut->GetViewShape().GetDim(i);
+    }
+    auto outDimSize1AfTrans = (int64_t)(kernelOut->GetViewShape().GetDimNum());
+    std::vector<int64_t> outperm1AfTrans(outDimSize1AfTrans);
+    for (int64_t i = 0; i < outDimSize1AfTrans; i++) {
+      outperm1AfTrans[i] = kernelOut->GetViewShape().GetDim(i);
+    }
   // 固定写法，将计算结果拷贝到输出outRef上
   auto viewCopyResult = l0op::ViewCopy(kernelOut, outRef, uniqueExecutor.get());
   OP_CHECK(viewCopyResult != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "viewCopyResult is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
