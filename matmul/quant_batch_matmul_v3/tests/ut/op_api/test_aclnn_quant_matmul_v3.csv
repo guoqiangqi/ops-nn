@@ -16,7 +16,7 @@ general,ascend910B2_test_quant_bmm_v3_A8W8C8_bias_second_dim_error,1 16 32,2 32 
 general,ascend910B2_test_quant_bmm_v3_A8W8C8_input_batch_dim_error,3 16 32,2 32 16,16,16,16,2 16 16,1 32 1,1 16 1,ACL_UINT64,ACL_INT8,ACLNN_ERR_PARAM_INVALID,,,,,,,,,,,,
 general,ascend910B2_test_quant_bmm_v3_A8W8C8_bias_third_dim_error,1 16 32,2 32 16,16,16,2 1 10,2 16 16,1 32 1,1 16 1,ACL_UINT64,ACL_INT8,ACLNN_ERR_PARAM_INVALID,,,,,,,,,,,,
 general,ascend910B2_test_quant_bmm_v3_A8W8C8_output_shape_m_dim_error,16 32,32 16,16,16,16,10 16,32 1,16 1,ACL_UINT64,ACL_INT8,ACLNN_ERR_PARAM_INVALID,,,,,,,,,,,,
-general,ascend910B2_test_quant_bmm_v3_A8W8C8_output_shape_n_dim_error,16 32,32 16,16,16,16 10,32 1,16 1,ACL_UINT64,ACL_INT8,ACLNN_ERR_PARAM_INVALID,,,,,,,,,,,,
+general,ascend910B2_test_quant_bmm_v3_A8W8C8_output_shape_n_dim_error,16 32,32 16,16,16,16 10,32 1,16 1,ACL_UINT64,ACL_INT8,ACLNN_ERR_PARAM_INVALID,,,,,,,,,,,,,
 general,ascend910B2_test_quant_bmm_v3_A8W8C8_output_batch_dim_error,1 16 32,2 32 16,16,16,16,3 16 16,1 32 1,1 16 1,ACL_UINT64,ACL_INT8,ACLNN_ERR_PARAM_INVALID,,,,,,,,,,,,
 general,ascend910B2_test_quant_bmm_v3_A8W8FP16_outpu_dim_error,16 32,32 16,16,,16,16 16 1,32 1,16 1,ACL_UINT64,ACL_FLOAT16,ACLNN_ERR_PARAM_INVALID,,,,,,,,,,,,
 general,ascend910B2_test_quant_bmm_v3_A8W8BF16_wrong_scale_dtype_false_false_error,16 32,32 16,16,,16,16 16,32 1,16 1,ACL_UINT64,ACL_BF16,ACLNN_ERR_PARAM_INVALID,,,,,,,,,,,,
@@ -40,3 +40,10 @@ special,ascend910B2_test_QuantBatchMatmulV3_check_x2_format,16 32,32 16,16,,,16 
 special,ascend910B2_test_QuantBatchMatmulV3_check_x1_x2_dtype_same,64 8,8 280,280,,,64 280,,,ACL_UINT64,ACL_FLOAT16,ACLNN_ERR_PARAM_INVALID,ACL_INT4,ACL_FORMAT_ND,,ACL_INT8,ACL_FORMAT_ND,,false,ACL_FLOAT,ACL_INT32,false,false,true
 special,ascend910B2_test_QuantBatchMatmulV3_check_x1_shape,64 7,7 8,8,,,64 8,,,ACL_UINT64,ACL_FLOAT16,ACLNN_ERR_PARAM_INVALID,ACL_INT4,ACL_FORMAT_ND,,ACL_INT4,ACL_FORMAT_ND,,false,ACL_FLOAT,ACL_INT32,false,false,true
 special,ascend910B4_x1_nz_transdata,320 3696,3696 8192,1,,,320 8192,1 1,1 1,ACL_UINT64,ACL_FLOAT16,ACLNN_SUCCESS,ACL_INT8,ACL_FORMAT_ND,320 3696,ACL_INT8,ACL_FORMAT_FRACTAL_NZ,256 231 16 32,false,ACL_FLOAT,ACL_INT32,false,false,true
+special,ascend910B2_test_quant_bmm_v3_bias_bf16_out_bf16_success,16 32,32 16,16,,16,16 16,,,ACL_FLOAT,ACL_BF16,ACLNN_SUCCESS,ACL_INT8,ACL_FORMAT_ND,,ACL_INT8,ACL_FORMAT_ND,,false,ACL_FLOAT,ACL_BF16,false,false,true
+special,ascend910B2_test_quant_bmm_v3_offset_with_fp16_out_invalid,16 32,32 16,16,16,,16 16,,,ACL_UINT64,ACL_FLOAT16,ACLNN_ERR_PARAM_INVALID,ACL_INT8,ACL_FORMAT_ND,,ACL_INT8,ACL_FORMAT_ND,,false,ACL_FLOAT,ACL_INT32,false,false,true
+special,ascend910B2_test_quant_bmm_v3_transpose_x2_true_success,16 32,16 32,16,,,16 16,,,ACL_UINT64,ACL_FLOAT16,ACLNN_SUCCESS,ACL_INT8,ACL_FORMAT_ND,,ACL_INT8,ACL_FORMAT_ND,,false,ACL_FLOAT,ACL_INT32,false,true,true
+special,ascend910B2_test_quant_bmm_v3_transpose_x1_true_success,32 16,32 16,16,,,16 16,,,ACL_UINT64,ACL_FLOAT16,ACLNN_SUCCESS,ACL_INT8,ACL_FORMAT_ND,,ACL_INT8,ACL_FORMAT_ND,,false,ACL_FLOAT,ACL_INT32,true,false,true
+special,ascend910B2_test_quant_bmm_v3_out_int32_success,16 32,32 16,16,,16,16 16,,,ACL_FLOAT,ACL_INT32,ACLNN_SUCCESS,ACL_INT8,ACL_FORMAT_ND,,ACL_INT8,ACL_FORMAT_ND,,false,ACL_FLOAT,ACL_INT32,false,false,true
+special,ascend910B2_test_quant_bmm_v3_out_int32_bias_bf16_invalid,16 32,32 16,16,,16,16 16,,,ACL_FLOAT,ACL_INT32,ACLNN_ERR_PARAM_INVALID,ACL_INT8,ACL_FORMAT_ND,,ACL_INT8,ACL_FORMAT_ND,,false,ACL_FLOAT,ACL_BF16,false,false,true
+special,ascend910B2_test_quant_bmm_v3_scale_null_all_optional_nullptr,16 32,32 16,,,,16 16,,,ACL_UINT64,ACL_INT8,ACLNN_ERR_PARAM_NULLPTR,ACL_INT8,ACL_FORMAT_ND,,ACL_INT8,ACL_FORMAT_ND,,true,ACL_FLOAT,ACL_INT32,false,false,true
