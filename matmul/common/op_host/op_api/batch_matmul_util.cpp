@@ -73,16 +73,6 @@ static inline bool CheckNpuArchIsSupportBf16(void)
     return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
 }
 
-static void Set3510BatchMatmulFp32OutputInfo(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, MmOpInfo& matmulOpInfo)
-{
-    if (!NeedEnable3510Fp32Output(self, mat2, out, cubeMathType)) {
-        return;
-    }
-    matmulOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
-    matmulOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
-}
-
 static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor)
 {
     // 获取shape信息
@@ -154,7 +144,6 @@ static aclnnStatus CreateBatchMatmulOpInfo(
     matmulOpInfo.support_info = matmulOpInfo.ori_info;
 
     SetBatchMatMulOpSupportInfoV2(self, mat2, bias, out, matmulOpInfo, cubeMathType);
-    Set3510BatchMatmulFp32OutputInfo(self, mat2, out, cubeMathType, matmulOpInfo);
     bool inputFp32Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_FLOAT &&
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -748,7 +737,6 @@ static aclnnStatus GetBatchMatmulOpInfo(
     matmulOpInfo.support_info = matmulOpInfo.ori_info;
 
     SetBatchMatMulOpSupportInfo(self, mat2, matmulOpInfo, cubeMathType);
-    Set3510BatchMatmulFp32OutputInfo(self, mat2, out, cubeMathType, matmulOpInfo);
     bool inputFp32Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_FLOAT &&
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
     // 如果允许降精度处理， 则开启HF32模式（0x40），否则采用默认模式; 后续此字段配置需要按照字段表进行配置
