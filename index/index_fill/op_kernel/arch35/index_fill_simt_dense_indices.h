@@ -31,7 +31,7 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 template <typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimtDenseIndicesImpl {
 public:
-    __aicore__ inline IndexFillSimtDenseIndicesImpl(const IndexFillSimtTilingData* __restrict tilingData, TPipe *pipe): pipe_(pipe), tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
+    __aicore__ inline IndexFillSimtDenseIndicesImpl(const IndexFillSimtDenseIndicesTilingData* __restrict tilingData, TPipe *pipe): pipe_(pipe), tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
@@ -59,7 +59,7 @@ private:
     AscendC::GlobalTensor<INDEX_TYPE> indices_;
     AscendC::GlobalTensor<int8_t> maskGm_;
 
-    const IndexFillSimtTilingData* tilingData_;
+    const IndexFillSimtDenseIndicesTilingData* tilingData_;
     uint32_t blockIdx_ = 0;
     uint64_t offset_ = 0;
     uint32_t blockNum_ = 0;
@@ -121,10 +121,8 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesMask()
 {
     // n全载场景
-    int64_t maskUbFactor = tilingData_->n;
-    int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - DCACHE_SIZE_SIMT - maskUbFactor * sizeof(int8_t)), 32);
-    int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / N_BUFFER / sizeof(INDEX_TYPE), oneBlockNum);
-    int64_t indicesUbFactor = maxUbIndicesNum;
+    int64_t maskUbFactor = tilingData_->maskUbFactor;
+    int64_t indicesUbFactor = tilingData_->indicesUbFactor;
 
     // 索引分给所有核，每个核对分到的索引去重，去重后的结果写入mask
     int64_t indicesPerCore = (tilingData_->indicesNum + blockNum_ - 1) / blockNum_; // 得到每个核要处理的indices数

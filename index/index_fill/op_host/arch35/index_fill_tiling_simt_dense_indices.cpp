@@ -42,6 +42,32 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
     return false;
 }
 
+void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
+{
+    // n全载场景
+    int64_t indicesDtypeSize = static_cast<int64_t>(inputData.indicesDtypeSize);
+    int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / indicesDtypeSize;
+    int64_t maskUbFactor = inputData.N;
+    int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - DCACHE_SIZE_SIMT - maskUbFactor * sizeof(int8_t)), 32);
+    int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / N_BUFFER / indicesDtypeSize, oneBlockNum);
+    int64_t indicesUbFactor = maxUbIndicesNum;
+
+    IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
+    tilingData->maskUbFactor = maskUbFactor;
+    tilingData->indicesUbFactor = indicesUbFactor;
+}
+
+ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()
+{
+    ge::graphStatus status = IndexFillSimtTiling::DoOpTiling();
+    if (status != ge::GRAPH_SUCCESS) {
+        return status;
+    }
+
+    DoIndicesTilingTask();
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);

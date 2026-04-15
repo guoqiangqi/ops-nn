@@ -97,6 +97,21 @@ public:
     }
 };
 
+class IndexFillSimtDenseIndicesTilingData : public IndexFillSimtTilingData {
+public:
+    int64_t maskUbFactor;        // 尾部这(usedCoreNum-frontCoreNum)个核的单核循环次数
+    int64_t indicesUbFactor;     // 尾部这(usedCoreNum-frontCoreNum)个核的单核循环次数
+
+public:
+    std::string ToString() const {
+        std::string result;
+        result += IndexFillSimtTilingData::ToString();
+        result += ", maskUbFactor: " + std::to_string(maskUbFactor);
+        result += ", indicesUbFactor: " + std::to_string(indicesUbFactor);
+        return result;
+    }
+};
+
 class IndexFillSimdTilingData {
 public:
     int64_t p;
