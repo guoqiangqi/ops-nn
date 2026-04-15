@@ -19,7 +19,7 @@
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
-#include "include/experimental/tensor_api/tensor.h"
+#include "include/tensor_api/tensor.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -77,10 +77,12 @@ public:
     uint64_t abL1LoopCnt_{0};
     uint64_t l0PingPong_{0};
 
-    using MakeLayoutAL1 =
-        AscendC::Std::conditional_t<AType::isTrans, AscendC::Te::ZnLayoutFormat<A_T>, AscendC::Te::NzLayoutFormat<A_T>>;
-    using MakeLayoutBL1 =
-        AscendC::Std::conditional_t<BType::isTrans, AscendC::Te::ZnLayoutFormat<B_T>, AscendC::Te::NzLayoutFormat<B_T>>;
+    using MakeLayoutAL1 = AscendC::Std::conditional_t<
+        AType::isTrans, AscendC::Te::FrameLayoutFormat<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+        AscendC::Te::FrameLayoutFormat<AscendC::Te::NzLayoutPtn, AscendC::Std::Int<C0_SIZE>>>;
+    using MakeLayoutBL1 = AscendC::Std::conditional_t<
+        BType::isTrans, AscendC::Te::FrameLayoutFormat<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+        AscendC::Te::FrameLayoutFormat<AscendC::Te::NzLayoutPtn, AscendC::Std::Int<C0_SIZE>>>;
 
     __aicore__ inline BlockMmad()
     {
@@ -153,10 +155,9 @@ public:
         mmadParams.m = curML1;
         mmadParams.n = curNL1;
         mmadParams.disableGemv = true;
-        // AscendC::LocalTensor<Bias_T> BiasL1Local = l1Local_.template ReinterpretCast<Bias_T>();
-        // AscendC::LocalTensor<B_T> bl1Local;
         uint64_t l0cOffset = 0;
-        auto layoutL0C = AscendC::Te::MakeL0CLayout(curML1, curNL1);
+        auto layoutL0C = AscendC::Te::FrameLayoutFormat<
+            AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<AscendC::AuxGetC0Size<float>()>>{}(curML1, curNL1);
         auto tensorL0C =
             AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
         for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
@@ -168,7 +169,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             auto copyGM2L1 = AscendC::Te::MakeCopy(AscendC::Te::CopyGM2L1());
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
-            auto layoutBiasL1 = AscendC::Te::MakeNDLayout<Bias_T>(1UL, curNL1);
+            auto layoutBiasL1 = AscendC::Te::MakeFrameLayout<AscendC::Te::NDLayoutPtn>(1UL, curNL1);
             auto tensorBiasL1 = AscendC::Te::MakeTensor(
                 AscendC::Te::MakeL1memPtr<Bias_T>(nL1_ * l1BufId * sizeof(Bias_T)), layoutBiasL1);
             if (isBias_ && iter0 == 0 && kCntIndex == 0) {
@@ -181,7 +182,6 @@ public:
             auto gmAL1 = gmA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curML1, curKL1));
             AscendC::Te::Copy(copyGM2L1, tensorAL1, gmAL1);
 
-            // CopyInA1(aGlobal[offsetA], l1Local_[offsetAl1], curML1, curKL1);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
 
@@ -205,21 +205,22 @@ public:
 
             uint64_t kL0Iter = (curKL1 + baseK_ - 1) / baseK_;
             for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
-                auto CopyL12L0 = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0{});
+                auto CopyL12L0A = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0A{});
                 uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
-                auto layoutAL0 = AscendC::Te::MakeNzLayout<A_T>(curML1, curK0);
+                auto layoutAL0 =
+                    AscendC::Te::MakeFrameLayout<AscendC::Te::NzLayoutPtn, AscendC::Std::Int<C0_SIZE>>(curML1, curK0);
                 auto tensorAL0 =
                     AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr<A_T>(l0Offset * sizeof(A_T)), layoutAL0);
                 auto tensorBlockAL1 =
                     tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curML1, curK0));
-                AscendC::Te::Copy(CopyL12L0, tensorAL0, tensorBlockAL1);
+                AscendC::Te::Copy(CopyL12L0A, tensorAL0, tensorBlockAL1);
                 if (iter1 == 0) {
                     AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId + L1_EVENT_ID_OFFSET);
                 }
                 uint64_t btAlign = AscendC::BLOCK_CUBE / BIAS_C0;
-                auto layoutBiasL0 = AscendC::Te::MakeNDLayout<float>(1UL, nl1Align);
+                auto layoutBiasL0 = AscendC::Te::MakeFrameLayout<AscendC::Te::NDLayoutPtn>(1UL, nl1Align);
                 auto tensorBiasL0 = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeBiasmemPtr<float>(nL1_ * biasBufId * sizeof(float)), layoutBiasL0);
                 // copy bias to biastable
@@ -229,12 +230,14 @@ public:
                 }
 
                 uint64_t offsetBl1 = BType::isTrans ? iter1 * baseK_ * nl1Align : iter1 * baseK_ * C0_SIZE;
-                auto layoutBL0 = AscendC::Te::MakeZnLayout<B_T>(curK0, curNL1);
+                auto CopyL12L0B = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0B{});
+                auto layoutBL0 =
+                    AscendC::Te::MakeFrameLayout<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>(curK0, curNL1);
                 auto tensorBL0 =
                     AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr<B_T>(l0Offset * sizeof(B_T)), layoutBL0);
                 auto tensorBlockBL1 =
                     tensorBL1(AscendC::Te::MakeCoord(iter1 * baseK_, 0), AscendC::Te::MakeShape(curK0, curNL1));
-                AscendC::Te::Copy(CopyL12L0, tensorBL0, tensorBlockBL1);
+                AscendC::Te::Copy(CopyL12L0B, tensorBL0, tensorBlockBL1);
                 // CopyInB2(l0bLocal_[l0Offset], bl1Local[offsetBl1], curNL1, curKL1, curK0);
 
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
@@ -246,12 +249,12 @@ public:
 
                 if (NeedBias(iter0, iter1, kCntIndex)) {
                     mmadParams.cmatrixSource = true;
-                    AscendC::Te::Mad(
+                    AscendC::Te::Mmad(
                         AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
                         tensorL0C, tensorAL0, tensorBL0, tensorBiasL0, mmadParams);
                 } else {
                     mmadParams.cmatrixSource = false;
-                    AscendC::Te::Mad(
+                    AscendC::Te::Mmad(
                         AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
                         tensorL0C, tensorAL0, tensorBL0, mmadParams);
                 }

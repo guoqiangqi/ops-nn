@@ -36,7 +36,7 @@
 #include "../epilogue/block_epilogue_streamk.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
-#include "include/experimental/tensor_api/tensor.h"
+#include "include/tensor_api/tensor.h"
 namespace Cmct {
 namespace Gemm {
 namespace Kernel {
@@ -128,17 +128,23 @@ public:
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
     using LayoutB = typename BlockMmadBuilder::LayoutB;
     static constexpr CubeFormat FormatB = TagToFormat<LayoutB>::format;
+    static constexpr int32_t C0_SIZE = AscendC::AuxGetC0Size<AType>();
 
     // ND layout
     // using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
-    using MakeLayoutA =
-        AscendC::Std::conditional_t<transA, AscendC::Te::DNLayoutFormat<AType>, AscendC::Te::NDLayoutFormat<AType>>;
+    using MakeLayoutA = AscendC::Std::conditional_t<
+        transA, AscendC::Te::FrameLayoutFormat<AscendC::Te::DNLayoutPtn>,
+        AscendC::Te::FrameLayoutFormat<AscendC::Te::NDLayoutPtn>>;
     using MakeLayoutB = AscendC::Std::conditional_t<
         transB,
         AscendC::Std::conditional_t<
-            FormatB == CubeFormat::NZ, AscendC::Te::ZnLayoutFormat<BType>, AscendC::Te::DNLayoutFormat<BType>>,
+            FormatB == CubeFormat::NZ,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::DNLayoutPtn>>,
         AscendC::Std::conditional_t<
-            FormatB == CubeFormat::NZ, AscendC::Te::NzLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>>;
+            FormatB == CubeFormat::NZ,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::NzLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::NDLayoutPtn>>>;
     __gm__ AType* aGmAddr_;
     __gm__ BType* bGmAddr_;
     __gm__ CType* cGmAddr_;
@@ -238,8 +244,9 @@ public:
             int64_t tailSKTotalTileNum = static_cast<int64_t>(((mTileNum * nTileNum) % usedCoreNum_) * skKTileNum);
             auto layoutA = MakeLayoutA{}(params.problemShape.m, params.problemShape.k);
             auto layoutB = MakeLayoutB{}(params.problemShape.k, params.problemShape.n);
-            auto layoutC = AscendC::Te::MakeNDLayout<CType>(params.problemShape.m, params.problemShape.n);
-            auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, params.problemShape.n);
+            auto layoutC =
+                AscendC::Te::MakeFrameLayout<AscendC::Te::NDLayoutPtn>(params.problemShape.m, params.problemShape.n);
+            auto layoutBias = AscendC::Te::MakeFrameLayout<AscendC::Te::NDLayoutPtn>(1L, params.problemShape.n);
             auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(aGmAddr_), layoutA);
             auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(bGmAddr_), layoutB);
             auto gmC = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(cGmAddr_), layoutC);
