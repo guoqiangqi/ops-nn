@@ -169,7 +169,7 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     int64_t inW = inputTensor_.input->GetViewShape()[INDEX_THREE];
     int64_t inSize = inH * inW;
     int64_t outC = inputTensor_.weight->GetViewShape()[INDEX_ZERO];
-    OP_CHECK(inC % params_.deformable_groups == 0,
+    OP_CHECK(inC % params_.deformableGroups == 0,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inC needs to be divisible by deformable_groups."), return false);
     OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Both inC and outC needs to be divisible by groups."), return false);
@@ -190,7 +190,7 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     int64_t outW = (inW + padLeft + padRight - (kW - 1) * dilationW - 1) / strideW + 1;
 
     op::Shape weightExpectShape = {outC, inC / params_.groups, kH, kW};
-    op::Shape offsetExpectShape = {n, THREE_NUM * params_.deformable_groups * kH * kW, outH, outW};
+    op::Shape offsetExpectShape = {n, THREE_NUM * params_.deformableGroups * kH * kW, outH, outW};
     op::Shape outExpectShape = {n, outC, outH, outW};
     op::Shape deformOutExpectShape = {n, inC, outH * kH, outW * kW};
     op::Shape biasExpectShape = {outC};
