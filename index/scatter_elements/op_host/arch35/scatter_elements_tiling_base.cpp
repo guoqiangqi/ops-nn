@@ -412,11 +412,14 @@ ge::graphStatus ScatterElementsTiling::DoOpTiling()
                 tmpSize *= preAxis_;
             }
         }
+        // todo:逻辑：其实就是将a轴均分给每个核。如果每个核处理的数据小于1024，限定每个核处理1024的数据，重新计算所需核数。
         indicesNormBlockData_ =
             std::max(indicesNormBlockData_, static_cast<int64_t>(UB_MIN_FACTOR / indicesTypeSize_ / tmpSize));
         indicesUsedCoreNum_ = Ops::Base::CeilDiv(aSplitDim, indicesNormBlockData_);
         indicesTailBlockData_ = aSplitDim - (indicesUsedCoreNum_ - 1) * indicesNormBlockData_;
+        // todo：这里的 aDim就是就是a轴在每个核处理的数量
         int64_t aDim = indicesUsedCoreNum_ == 1 ? indicesTailBlockData_ : indicesNormBlockData_;
+        // todo:这里就是把另一个轴也乘给a轴。至此相当于切分成了两块进行循环，s轴（baseS_）和非s轴组成的合轴（baseA_），
         if (isPatternASA) {
             if (preAxis_ > afterAxis_) {
                 aDim *= afterAxis_;
