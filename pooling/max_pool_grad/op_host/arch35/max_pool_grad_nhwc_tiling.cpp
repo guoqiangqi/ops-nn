@@ -164,7 +164,8 @@ bool MaxPoolGradNHWCScatterCommonTiling::TrySplitAlignH()
     splitData.highAxisInner = 1;
     splitData.wOutputInner = inputData->wX;
     splitData.cOutputInner = inputData->cX;
-
+    // 非pad、非overlap场景对齐切
+    // 按hStride切的话确保切完的hOutputInner之间的ksize不重叠
     splitData.hOutputInner = inputData->hStride;
     int64_t halfInput = inputData->hX / 2;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
@@ -350,6 +351,7 @@ void MaxPoolGradNHWCScatterCommonTiling::SearchBestTiling()
     if (TrySplitN()) {
         return;
     }
+    // 非pad、非overlap场景对齐切
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
         if (TrySplitAlignH()) {
             return;

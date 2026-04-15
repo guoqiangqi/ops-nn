@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (tilingData) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -123,48 +123,48 @@ private:
 
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ParseTilingData(
-    const MaxPoolGradNHWCSmallKernelTilingData& td)
+    const MaxPoolGradNHWCSmallKernelTilingData& NHWCtilingData)
 {
-    const auto& c = td.common;
-    hGrad_ = c.hArgmax;
-    wGrad_ = c.wArgmax;
-    cOutput_ = c.cOutput;
-    hOutput_ = c.hOutput;
-    wOutput_ = c.wOutput;
-    kernelH_ = c.hKernel;
-    kernelW_ = c.wKernel;
-    strideH_ = c.hStride;
-    strideW_ = c.wStride;
-    padH_ = c.padH;
-    padW_ = c.padW;
+    const auto& tilingData = NHWCtilingData.common;
+    hGrad_ = tilingData.hArgmax;
+    wGrad_ = tilingData.wArgmax;
+    cOutput_ = tilingData.cOutput;
+    hOutput_ = tilingData.hOutput;
+    wOutput_ = tilingData.wOutput;
+    kernelH_ = tilingData.hKernel;
+    kernelW_ = tilingData.wKernel;
+    strideH_ = tilingData.hStride;
+    strideW_ = tilingData.wStride;
+    padH_ = tilingData.padH;
+    padW_ = tilingData.padW;
     dilationH_ = 1;
     dilationW_ = 1;
-    highAxisInner_ = c.nOutputInner;
-    highAxisTail_ = c.nOutputTail;
-    highAxisOuter_ = c.nOutputOuter;
-    cOutputInner_ = c.cOutputInner;
-    cOutputTail_ = c.cOutputTail;
-    cOutputOuter_ = c.cOutputOuter;
-    hOutputInner_ = c.hOutputInner;
-    hOutputTail_ = c.hOutputTail;
-    hOutputOuter_ = c.hOutputOuter;
-    wOutputInner_ = c.wOutputInner;
-    wOutputTail_ = c.wOutputTail;
-    wOutputOuter_ = c.wOutputOuter;
-    normalCoreProcessNum_ = c.normalCoreProcessNum;
-    tailCoreProcessNum_ = c.tailCoreProcessNum;
-    usedCoreNum_ = c.usedCoreNum;
-    outputBufferSize_ = c.outputBufferSize;
-    gradBufferSize_ = c.gradBufferSize;
-    argmaxBufferSize_ = c.argmaxBufferSize;
-    hProBatchSize_ = c.hProBatchSize;
-    wProBatchSize_ = c.wProBatchSize;
-    hInput_ = td.hInput;
-    wInput_ = td.wInput;
-    cInput_ = td.cInput;
+    highAxisInner_ = tilingData.nOutputInner;
+    highAxisTail_ = tilingData.nOutputTail;
+    highAxisOuter_ = tilingData.nOutputOuter;
+    cOutputInner_ = tilingData.cOutputInner;
+    cOutputTail_ = tilingData.cOutputTail;
+    cOutputOuter_ = tilingData.cOutputOuter;
+    hOutputInner_ = tilingData.hOutputInner;
+    hOutputTail_ = tilingData.hOutputTail;
+    hOutputOuter_ = tilingData.hOutputOuter;
+    wOutputInner_ = tilingData.wOutputInner;
+    wOutputTail_ = tilingData.wOutputTail;
+    wOutputOuter_ = tilingData.wOutputOuter;
+    normalCoreProcessNum_ = tilingData.normalCoreProcessNum;
+    tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
+    usedCoreNum_ = tilingData.usedCoreNum;
+    outputBufferSize_ = tilingData.outputBufferSize;
+    gradBufferSize_ = tilingData.gradBufferSize;
+    argmaxBufferSize_ = tilingData.argmaxBufferSize;
+    hProBatchSize_ = tilingData.hProBatchSize;
+    wProBatchSize_ = tilingData.wProBatchSize;
+    hInput_ = NHWCtilingData.hInput;
+    wInput_ = NHWCtilingData.wInput;
+    cInput_ = NHWCtilingData.cInput;
     cOutputAligned_ =
         (cOutput_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
-    IS_PAD = td.isPad != 0;
+    IS_PAD = NHWCtilingData.isPad != 0;
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t CR>
@@ -297,64 +297,64 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyIn()
     LocalTensor<T1> xLocal = inputQue_.template AllocTensor<T1>();
     int64_t xGmOffset = highInputOffset_ + forwardhInputOffset_ + forwardwInputOffset_;
     int64_t gradGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
-    int64_t cAl = cOutputAligned_;
-    int64_t cAct = cOutputActual_;
+    int64_t cOutputAligned = cOutputAligned_;
+    int64_t cOutputActual = cOutputActual_;
 
     // === Copy grad: only current C chunk per spatial position ===
     // LoopMode: loop1=N batches, loop2=H rows; DataCopyPad: W positions * C chunk
     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
-    LoopModeParams lm1;
-    lm1.loop1Size = highAxisActual_;
-    lm1.loop2Size = hGradActual_;
-    lm1.loop1SrcStride = gradPlaneSize_ * cOutput_ * sizeof(T1);
-    lm1.loop2SrcStride = wGrad_ * cOutput_ * sizeof(T1);
-    lm1.loop1DstStride = hGradActual_ * wGradActual_ * cAl * sizeof(T1);
-    lm1.loop2DstStride = wGradActual_ * cAl * sizeof(T1);
-    SetLoopModePara(lm1, DataCopyMVType::OUT_TO_UB);
-    DataCopyExtParams cp1 = {
+    LoopModeParams loopModeParamsT1;
+    loopModeParamsT1.loop1Size = highAxisActual_;
+    loopModeParamsT1.loop2Size = hGradActual_;
+    loopModeParamsT1.loop1SrcStride = gradPlaneSize_ * cOutput_ * sizeof(T1);
+    loopModeParamsT1.loop2SrcStride = wGrad_ * cOutput_ * sizeof(T1);
+    loopModeParamsT1.loop1DstStride = hGradActual_ * wGradActual_ * cOutputAligned * sizeof(T1);
+    loopModeParamsT1.loop2DstStride = wGradActual_ * cOutputAligned * sizeof(T1);
+    SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
+    DataCopyExtParams copyGradParam = {
         static_cast<uint16_t>(wGradActual_),
-        static_cast<uint32_t>(cAct * sizeof(T1)),
-        static_cast<uint32_t>((cOutput_ - cAct) * sizeof(T1)),
+        static_cast<uint32_t>(cOutputActual * sizeof(T1)),
+        static_cast<uint32_t>((cOutput_ - cOutputActual) * sizeof(T1)),
         0, 0};
-    DataCopyPad(gradLocal, gradGm_[gradGmOffset], cp1, paramsT1);
+    DataCopyPad(gradLocal, gradGm_[gradGmOffset], copyGradParam, paramsT1);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
     // === Copy input (orig_x): only current C chunk per spatial position ===
     // LoopMode: loop1=N batches, loop2=H rows; DataCopyPad: W positions * C chunk
-    LoopModeParams lm2;
+    LoopModeParams loopModeParamsT2;
     if (IS_PAD) {
-        int64_t wNPCA = CeilDivision(wInputActualNoPad_ * cAl, BLOCK_SIZE / sizeof(T1)) * (BLOCK_SIZE / sizeof(T1));
-        lm2.loop1Size = highAxisActual_;
-        lm2.loop2Size = hInputActualNoPad_;
-        lm2.loop1SrcStride = hOutput_ * wOutput_ * cOutput_ * sizeof(T1);
-        lm2.loop2SrcStride = wOutput_ * cOutput_ * sizeof(T1);
-        lm2.loop1DstStride = hInputActualNoPad_ * wNPCA * sizeof(T1);
-        lm2.loop2DstStride = wNPCA * sizeof(T1);
+        int64_t wNPCA = CeilDivision(wInputActualNoPad_ * cOutputAligned, BLOCK_SIZE / sizeof(T1)) * (BLOCK_SIZE / sizeof(T1));
+        loopModeParamsT2.loop1Size = highAxisActual_;
+        loopModeParamsT2.loop2Size = hInputActualNoPad_;
+        loopModeParamsT2.loop1SrcStride = hOutput_ * wOutput_ * cOutput_ * sizeof(T1);
+        loopModeParamsT2.loop2SrcStride = wOutput_ * cOutput_ * sizeof(T1);
+        loopModeParamsT2.loop1DstStride = hInputActualNoPad_ * wNPCA * sizeof(T1);
+        loopModeParamsT2.loop2DstStride = wNPCA * sizeof(T1);
     } else {
-        lm2.loop1Size = highAxisActual_;
-        lm2.loop2Size = hInputActualPad_;
-        lm2.loop1SrcStride = hOutput_ * wOutput_ * cOutput_ * sizeof(T1);
-        lm2.loop2SrcStride = wOutput_ * cOutput_ * sizeof(T1);
-        lm2.loop1DstStride = hInputActualPad_ * wInputActualAlignedPad_ * cAl * sizeof(T1);
-        lm2.loop2DstStride = wInputActualAlignedPad_ * cAl * sizeof(T1);
+        loopModeParamsT2.loop1Size = highAxisActual_;
+        loopModeParamsT2.loop2Size = hInputActualPad_;
+        loopModeParamsT2.loop1SrcStride = hOutput_ * wOutput_ * cOutput_ * sizeof(T1);
+        loopModeParamsT2.loop2SrcStride = wOutput_ * cOutput_ * sizeof(T1);
+        loopModeParamsT2.loop1DstStride = hInputActualPad_ * wInputActualAlignedPad_ * cOutputAligned * sizeof(T1);
+        loopModeParamsT2.loop2DstStride = wInputActualAlignedPad_ * cOutputAligned * sizeof(T1);
     }
-    SetLoopModePara(lm2, DataCopyMVType::OUT_TO_UB);
+    SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
     DataCopyPadExtParams<T1> paramsT2 = {false, 0, 0, 0};
-    DataCopyExtParams cp2;
+    DataCopyExtParams copyInParam;
     if (IS_PAD) {
-        cp2 = {
+        copyInParam = {
             static_cast<uint16_t>(wInputActualNoPad_),
-            static_cast<uint32_t>(cAct * sizeof(T1)),
-            static_cast<uint32_t>((cOutput_ - cAct) * sizeof(T1)),
+            static_cast<uint32_t>(cOutputActual * sizeof(T1)),
+            static_cast<uint32_t>((cOutput_ - cOutputActual) * sizeof(T1)),
             0, 0};
     } else {
-        cp2 = {
+        copyInParam = {
             static_cast<uint16_t>(wInputActualPad_),
-            static_cast<uint32_t>(cAct * sizeof(T1)),
-            static_cast<uint32_t>((cOutput_ - cAct) * sizeof(T1)),
+            static_cast<uint32_t>(cOutputActual * sizeof(T1)),
+            static_cast<uint32_t>((cOutput_ - cOutputActual) * sizeof(T1)),
             0, 0};
     }
-    DataCopyPad(xLocal, xGm_[xGmOffset], cp2, paramsT2);
+    DataCopyPad(xLocal, xGm_[xGmOffset], copyInParam, paramsT2);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     gradQue_.EnQue(gradLocal);
     inputQue_.EnQue(xLocal);
@@ -364,8 +364,8 @@ template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyOut()
 {
     LocalTensor<T1> yLocal = outputQue_.template DeQue<T1>();
-    int64_t cAl = cOutputAligned_;
-    int64_t cAct = cOutputActual_;
+    int64_t cOutputAligned = cOutputAligned_;
+    int64_t cOutputActual = cOutputActual_;
     int64_t outPlane = hOutput_ * wOutput_ * cOutput_;
     int64_t ncBase = highAxisIndex_ * highAxisInner_ * outPlane;
     int64_t hBase = hAxisIndex_ * hOutputInner_ * wOutput_ * cOutput_;
@@ -373,20 +373,20 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::CopyOut()
     int64_t outputGmOffset = ncBase + hBase + wBase;
 
     // LoopMode: loop1=N batches, loop2=H rows; DataCopyPad: W positions * C chunk
-    LoopModeParams lm;
-    lm.loop1Size = highAxisActual_;
-    lm.loop2Size = hOutputActual_;
-    lm.loop1SrcStride = hOutputActual_ * wOutputActual_ * cAl * sizeof(T1);
-    lm.loop2SrcStride = wOutputActual_ * cAl * sizeof(T1);
-    lm.loop1DstStride = outPlane * sizeof(T1);
-    lm.loop2DstStride = wOutput_ * cOutput_ * sizeof(T1);
-    SetLoopModePara(lm, DataCopyMVType::UB_TO_OUT);
-    DataCopyExtParams cp = {
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = highAxisActual_;
+    loopModeParams.loop2Size = hOutputActual_;
+    loopModeParams.loop1SrcStride = hOutputActual_ * wOutputActual_ * cOutputAligned * sizeof(T1);
+    loopModeParams.loop2SrcStride = wOutputActual_ * cOutputAligned * sizeof(T1);
+    loopModeParams.loop1DstStride = outPlane * sizeof(T1);
+    loopModeParams.loop2DstStride = wOutput_ * cOutput_ * sizeof(T1);
+    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+    DataCopyExtParams copyOutParam = {
         static_cast<uint16_t>(wOutputActual_),
-        static_cast<uint32_t>(cAct * sizeof(T1)),
+        static_cast<uint32_t>(cOutputActual * sizeof(T1)),
         0,
-        static_cast<uint32_t>((cOutput_ - cAct) * sizeof(T1)), 0};
-    DataCopyPad(yGm_[outputGmOffset], yLocal, cp);
+        static_cast<uint32_t>((cOutput_ - cOutputActual) * sizeof(T1)), 0};
+    DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParam);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
 }
@@ -424,20 +424,20 @@ template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ConCProcVF(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr)
 {
-    int64_t wOut = wOutput_;
-    int64_t cOut = cOutput_;
+    int64_t wOutput = wOutput_;
+    int64_t cOutput = cOutput_;
     uint16_t nAct = static_cast<uint16_t>(highAxisActual_);
-    int64_t hAct = hOutputActual_;
-    int64_t wAct = wOutputActual_;
-    int64_t curH = hAxisIndex_ * hOutputInner_;
-    int64_t curW = wAxisIndex_ * wOutputInner_;
-    uint16_t hArg = static_cast<uint16_t>(hGradActual_);
-    uint16_t wArg = static_cast<uint16_t>(wGradActual_);
-    uint16_t cAl = static_cast<uint16_t>(cOutputAligned_);
-    uint16_t cAct = static_cast<uint16_t>(cOutputActual_);
+    int64_t hOutputActual = hOutputActual_;
+    int64_t wOutputActual = wOutputActual_;
+    int64_t curHIndex = hAxisIndex_ * hOutputInner_;
+    int64_t curWIndex = wAxisIndex_ * wOutputInner_;
+    uint16_t hGradActual = static_cast<uint16_t>(hGradActual_);
+    uint16_t wGradActual = static_cast<uint16_t>(wGradActual_);
+    uint16_t cOutputAligned = static_cast<uint16_t>(cOutputAligned_);
+    uint16_t cOutputActual = static_cast<uint16_t>(cOutputActual_);
     uint16_t compSize = V_REG_SIZE / sizeof(T2);
-    uint16_t cRep = cAct / compSize;
-    uint16_t cRem = cAct - cRep * compSize;
+    uint16_t cRep = cOutputActual / compSize;
+    uint16_t cRem = cOutputActual - cRep * compSize;
     uint16_t cRemLoop = cRem == 0 ? 0 : 1;
 
     __VEC_SCOPE__
@@ -445,20 +445,20 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ConCProcVF(
         MicroAPI::RegTensor<int32_t> zeroR, wMaxR, hMaxR;
         if constexpr (CR == 1) {
             MicroAPI::Duplicate(zeroR, 0);
-            MicroAPI::Duplicate(wMaxR, int32_t(wAct));
-            MicroAPI::Duplicate(hMaxR, int32_t(hAct));
+            MicroAPI::Duplicate(wMaxR, int32_t(wOutputActual));
+            MicroAPI::Duplicate(hMaxR, int32_t(hOutputActual));
         }
         MicroAPI::RegTensor<T3> wOutR;
-        MicroAPI::Duplicate(wOutR, T3(wOut));
+        MicroAPI::Duplicate(wOutR, T3(wOutput));
         for (uint16_t ci = 0; ci < cRep; ++ci) {
             uint32_t cOff = ci * compSize;
             for (uint16_t ni = 0; ni < nAct; ++ni) {
-                uint32_t nOff = ni * hAct * wAct * cAl;
-                for (uint16_t hi = 0; hi < hArg; ++hi)
-                    for (uint16_t wi = 0; wi < wArg; ++wi)
+                uint32_t nOff = ni * hOutputActual * wOutputActual * cOutputAligned;
+                for (uint16_t hi = 0; hi < hGradActual; ++hi)
+                    for (uint16_t wi = 0; wi < wGradActual; ++wi)
                         DoSingleCScatter(
-                            yAddr, gradAddr, argmaxAddr, ((ni * hArg + hi) * wArg + wi) * cAl + cOff, compSize, curH,
-                            curW, wAct, cAl, cOff, nOff, cAct, cOut, zeroR, wMaxR, hMaxR, wOutR);
+                            yAddr, gradAddr, argmaxAddr, ((ni * hGradActual + hi) * wGradActual + wi) * cOutputAligned + cOff, compSize, curHIndex,
+                            curWIndex, wOutputActual, cOutputAligned, cOff, nOff, cOutputActual, cOutput, zeroR, wMaxR, hMaxR, wOutR);
             }
         }
     }
@@ -467,20 +467,20 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ConCProcVF(
         MicroAPI::RegTensor<int32_t> zeroR, wMaxR, hMaxR;
         if constexpr (CR == 1) {
             MicroAPI::Duplicate(zeroR, 0);
-            MicroAPI::Duplicate(wMaxR, int32_t(wAct));
-            MicroAPI::Duplicate(hMaxR, int32_t(hAct));
+            MicroAPI::Duplicate(wMaxR, int32_t(wOutputActual));
+            MicroAPI::Duplicate(hMaxR, int32_t(hOutputActual));
         }
         MicroAPI::RegTensor<T3> wOutR;
-        MicroAPI::Duplicate(wOutR, T3(wOut));
+        MicroAPI::Duplicate(wOutR, T3(wOutput));
         for (uint16_t ci = 0; ci < cRemLoop; ++ci) {
             uint32_t cOff = cRep * compSize;
             for (uint16_t ni = 0; ni < nAct; ++ni) {
-                uint32_t nOff = ni * hAct * wAct * cAl;
-                for (uint16_t hi = 0; hi < hArg; ++hi)
-                    for (uint16_t wi = 0; wi < wArg; ++wi)
+                uint32_t nOff = ni * hOutputActual * wOutputActual * cOutputAligned;
+                for (uint16_t hi = 0; hi < hGradActual; ++hi)
+                    for (uint16_t wi = 0; wi < wGradActual; ++wi)
                         DoSingleCScatter(
-                            yAddr, gradAddr, argmaxAddr, ((ni * hArg + hi) * wArg + wi) * cAl + cOff, cRem, curH, curW,
-                            wAct, cAl, cOff, nOff, cAct, cOut, zeroR, wMaxR, hMaxR, wOutR);
+                            yAddr, gradAddr, argmaxAddr, ((ni * hGradActual + hi) * wGradActual + wi) * cOutputAligned + cOff, cRem, curHIndex, curWIndex,
+                            wOutputActual, cOutputAligned, cOff, nOff, cOutputActual, cOutput, zeroR, wMaxR, hMaxR, wOutR);
             }
         }
     }
@@ -565,9 +565,9 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
     __local_mem__ T1* computeAddr, __local_mem__ T2* argmaxAddr)
 {
     uint16_t kH = kernelH_, kW = kernelW_, hStr = strideH_, wStr = strideW_;
-    int32_t wInVal = wInput_, cInVal = cInput_;
-    uint16_t cAl = cOutputAligned_;
-    uint16_t hArg = hGradActual_, wArg = wGradActual_, nAct = highAxisActual_;
+    int32_t wInput = wInput_, cInput = cInput_;
+    uint16_t cOutputAligned = cOutputAligned_;
+    uint16_t hGradActual = hGradActual_, wGradActual = wGradActual_, nAct = highAxisActual_;
     int64_t cGOff = cGlobalOffset_;
 
     constexpr uint16_t epvT1 = V_REG_SIZE / sizeof(T1);
@@ -576,8 +576,8 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
     uint16_t cActual = static_cast<uint16_t>(cOutputActual_);
     uint16_t cRep = cActual / chunk, cRem = cActual - cRep * chunk;
 
-    uint32_t inRowStr = wInputActualAlignedPad_ * cAl;
-    uint32_t argRowStr = wArg * cAl;
+    uint32_t inRowStr = wInputActualAlignedPad_ * cOutputAligned;
+    uint32_t argRowStr = wGradActual * cOutputAligned;
     int64_t hGBase = hGradActualStart * strideH_ - padH_;
     int64_t wGBase = wGradActualStart * strideW_ - padW_;
 
@@ -589,9 +589,9 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
         uint32_t cOff = ci * chunk;
         for (uint16_t ni = 0; ni < nAct; ++ni) {
             uint32_t nInBase = ni * hInputActualPad_ * inRowStr;
-            uint32_t nArgBase = ni * hArg * argRowStr;
-            for (uint16_t hi = 0; hi < hArg; ++hi) {
-                for (uint16_t wi = 0; wi < wArg; ++wi) {
+            uint32_t nArgBase = ni * hGradActual * argRowStr;
+            for (uint16_t hi = 0; hi < hGradActual; ++hi) {
+                for (uint16_t wi = 0; wi < wGradActual; ++wi) {
                     __VEC_SCOPE__
                     {
                         MicroAPI::RegTensor<T1> maxR, valR;
@@ -605,11 +605,11 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
                             for (uint16_t kw = 0; kw < kW; ++kw) {
                                 uint32_t hUb = hi * hStr + kh * dilationH_;
                                 uint32_t wUb = wi * wStr + kw * dilationW_;
-                                MicroAPI::DataCopy(valR, computeAddr + nInBase + hUb * inRowStr + wUb * cAl + cOff);
+                                MicroAPI::DataCopy(valR, computeAddr + nInBase + hUb * inRowStr + wUb * cOutputAligned + cOff);
                                 MicroAPI::Compare<T1, CMPMODE::GT>(gtM, valR, maxR, dM);
                                 int64_t hG = hGBase + hi * hStr + kh * dilationH_;
                                 int64_t wG = wGBase + wi * wStr + kw * dilationW_;
-                                T2 aBase = static_cast<T2>((hG * wInVal + wG) * cInVal + cGOff + cOff);
+                                T2 aBase = static_cast<T2>((hG * wInput + wG) * cInput + cGOff + cOff);
                                 MicroAPI::Arange(newArg, aBase);
                                 if constexpr (sizeof(T2) == sizeof(T1)) {
                                     MicroAPI::Select(bestArg, newArg, bestArg, gtM);
@@ -632,7 +632,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ForwardGatherN
                             MicroAPI::Compare<T2, CMPMODE::LT>(nM, bestArg, zR, aM);
                             MicroAPI::Select(bestArg, zR, bestArg, nM);
                         }
-                        __local_mem__ T2* storeAddr = argmaxAddr + nArgBase + hi * argRowStr + wi * cAl + cOff;
+                        __local_mem__ T2* storeAddr = argmaxAddr + nArgBase + hi * argRowStr + wi * cOutputAligned + cOff;
                         MicroAPI::UnalignReg u0;
                         MicroAPI::DataCopyUnAlign(storeAddr, bestArg, u0, curChunk);
                         MicroAPI::DataCopyUnAlignPost(storeAddr, u0, 0);
@@ -684,12 +684,12 @@ template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::DupAndCopyToCalcBuffer(
     __local_mem__ T1* dstAddr, __local_mem__ T1* srcAddr)
 {
-    uint16_t cAl = cOutputAligned_;
-    uint32_t wNPC = wInputActualNoPad_ * cAl;
+    uint16_t cOutputAligned = cOutputAligned_;
+    uint32_t wNPC = wInputActualNoPad_ * cOutputAligned;
     uint16_t loopCols = wNPC / vlT1_;
     uint16_t tailCols = wNPC - loopCols * vlT1_;
     uint32_t wNPCA = CeilDivision(wNPC, BLOCK_SIZE / sizeof(T1)) * BLOCK_SIZE / sizeof(T1);
-    uint32_t rowStr = wInputActualAlignedPad_ * cAl;
+    uint32_t rowStr = wInputActualAlignedPad_ * cOutputAligned;
     uint32_t totalPad = highAxisActual_ * hInputActualPad_ * rowStr;
     uint16_t loopDup = totalPad / vlT1_;
     uint32_t tailDup = totalPad - loopDup * vlT1_;
@@ -699,7 +699,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::DupAndCopyToCa
         CopyToCalcBuffer(
             dstAddr, srcAddr, highAxisActual_, hInputActualNoPad_, loopCols, tailCols, vlT1_,
             hInputActualNoPad_ * wNPCA, wNPCA, hInputActualPad_ * rowStr, rowStr, topOffsetToInputTop_,
-            leftOffsetToInputLeft_ * cAl);
+            leftOffsetToInputLeft_ * cOutputAligned);
     }
 }
 
