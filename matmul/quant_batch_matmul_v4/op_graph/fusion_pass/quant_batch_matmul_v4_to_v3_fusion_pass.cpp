@@ -48,15 +48,6 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
     auto graphBuilder = es::EsGraphBuilder(quantBatchMatmulV4ToV3FusionPassName.c_str());
 
     auto [x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table] = graphBuilder.CreateInputs<10>();
-    // auto x1 = graphBuilder.CreateInput(0);
-    // auto x2 = graphBuilder.CreateInput(1);
-    // auto x1Scale = graphBuilder.CreateInput(2);
-    // auto x2Scale = graphBuilder.CreateInput(3);
-    // auto x1Offset = graphBuilder.CreateInput(4);
-    // auto x2Offset = graphBuilder.CreateInput(5);
-    // auto yOffset = graphBuilder.CreateInput(6);
-    // auto x2Table = graphBuilder.CreateInput(7);
-    // auto dtypeValue = static_cast<int64_t>(0);
     int dtype = -1;
     auto y = es::QuantBatchMatmulV4(x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table, dtype);
 
@@ -71,20 +62,6 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
 bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Enter MeetRequirements for QuantBatchMatmulV4ToV3FusionPass");
-
-    // PlatformInfo platformInfo;
-    // OptionalInfo optionalInfo;
-    // OP_LOGE_IF(
-    //     PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-    //     false, quantBatchMatmulV4ToV3FusionPassName.c_str(), "Get platform_info failed.");
-    // const std::string soc = platformInfo.str_info.short_soc_version;
-    // bool isPlatform910_93 = (soc == "Ascend910_93");
-    // bool isPlatform950 = (soc == "Ascend950");
-    // OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Platform short soc: %s", soc.c_str());
-    // if (!(isPlatform910_93 || isPlatform950)) {
-    //     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Only support Ascend910_93 and Ascend950");
-    //     return false;
-    // }
 
     NodeIo y;
     OP_LOGE_IF(
@@ -153,11 +130,6 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     std::vector<Format> inputFormats;
     GetInputsInfo(subgraphInputs, inputShapes, inputDtypes, inputFormats);
 
-    // if (inputShapes.size() < 2) {
-    //     OPS_LOG_E(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Input size is insufficient.");
-    //     return nullptr;
-    // }
-
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
     auto x1 = replaceGraphBuilder.CreateInput(0, "x1", inputDtypes[0], inputFormats[0], inputShapes[0].GetDims());
@@ -167,16 +139,6 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     auto bias = replaceGraphBuilder.CreateInput(4, "bias", inputDtypes[2], inputFormats[2], inputShapes[2].GetDims());
     auto pertokenScale = replaceGraphBuilder.CreateInput(5, "pertokenScale", inputDtypes[3], inputFormats[3], inputShapes[3].GetDims());
 
-    // TensorDesc x1OutputDesc;
-    // x1.GetProducer()->GetOutputDesc(0, x1OutputDesc);
-    // x1.GetProducer()->UpdateOutputDesc(0, x1OutputDesc);
-
-    // TensorDesc x2OutputDesc;
-    // x2.GetProducer()->GetOutputDesc(0, x2OutputDesc);
-    // x2.GetProducer()->UpdateOutputDesc(0, x2OutputDesc);
-
-    // auto dtypeValue = static_cast<int64_t>(0);
-    // auto pertokenScale = scale;
     auto dtype = -1;
     auto transpose_x1 = false;
     auto transpose_x2 = false;
@@ -196,39 +158,9 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
 
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({y});
 
-    // if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
-    //     OPS_LOG_E(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Infershape for replacement failed.");
-    //     return nullptr;
-    // }
-
-    // auto v3Node = *y.GetProducer();
-    // TensorDesc v3InputDesc;
-    // v3Node.GetInputDesc(0, v3InputDesc);
-    // v3InputDesc.SetDataType(inputDtypes[0]);
-    // v3InputDesc.SetFormat(inputFormats[0]);
-    // v3Node.UpdateInputDesc(0, v3InputDesc);
-
-    // v3Node.GetInputDesc(1, v3InputDesc);
-    // v3InputDesc.SetDataType(inputDtypes[1]);
-    // v3InputDesc.SetFormat(inputFormats[1]);
-    // v3Node.UpdateInputDesc(1, v3InputDesc);
-
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Replacement completed.");
     return replaceGraph;
 }
-
-// static Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
-// {
-//     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Begin infershape for replacements.");
-//     std::vector<Shape> inputShapes;
-//     for (const auto& subgraphInput : subgraphInputs) {
-//         auto matchNode = subgraphInput.GetAllInputs().at(0);
-//         TensorDesc tensorDesc;
-//         matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
-//         inputShapes.emplace_back(tensorDesc.GetShape());
-//     }
-//     return GeUtils::InferShape(*replaceGraph, inputShapes);
-// }
 
 REG_FUSION_PASS(QuantBatchMatmulV4ToV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
