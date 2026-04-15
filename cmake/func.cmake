@@ -481,6 +481,8 @@ function(add_modules_sources)
   endif()
 
   add_tf_plugin_sources()
+  add_graph_plugin_sources()
+  add_onnx_plugin_sources()
 
   file(GLOB OPINFER_SRCS ${SOURCE_DIR}/*_infershape*.cpp)
   if(OPINFER_SRCS)
@@ -541,7 +543,11 @@ endfunction()
 
 # useage: add_graph_plugin_sources()
 macro(add_graph_plugin_sources)
-  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  if(NOT "${OP_DIR}x" STREQUAL "x")
+    set(SOURCE_DIR ${OP_DIR}/graph)
+  else()
+    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
 
   # 获取算子层级目录名称，判断是否编译该算子
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
@@ -814,7 +820,11 @@ function(add_cube_utils_plugin_modules)
 endfunction()
 
 macro(add_onnx_plugin_sources)
-  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  if(NOT "${OP_DIR}x" STREQUAL "x")
+    set(SOURCE_DIR ${OP_DIR}/framework)
+  else()
+    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
 
   file(GLOB ONNX_PLUGIN_SRCS ${SOURCE_DIR}/*_onnx_plugin.cpp)
   if(ONNX_PLUGIN_SRCS)
