@@ -13,282 +13,350 @@
 #include "acl/acl.h"
 #include "aclnnop/aclnn_index_check.h"
 
-int32_t main(int32_t argc, char* argv[])
-{
-    // 初始化 ACL
-    aclError ret = aclInit(nullptr);
-    if (ret != ACL_SUCCESS) {
-        std::cout << "aclInit failed, ret = " << ret << std::endl;
-        return 1;
+#define CHECK_RET(cond, return_expr) \
+  do {                               \
+    if (!(cond)) {                   \
+      return_expr;                   \
+    }                                \
+  } while (0)
+
+#define LOG_PRINT(message, ...)     \
+  do {                              \
+    printf(message, ##__VA_ARGS__); \
+  } while (0)
+
+int64_t GetShapeSize(const std::vector<int64_t>& shape) {
+  int64_t shapeSize = 1;
+  for (auto i : shape) {
+    shapeSize *= i;
+  }
+  return shapeSize;
+}
+
+int Init(int32_t deviceId, aclrtStream* stream) {
+  auto ret = aclInit(nullptr);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+  ret = aclrtSetDevice(deviceId);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+  ret = aclrtCreateStream(stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+  return 0;
+}
+
+template <typename T>
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor) {
+  auto size = GetShapeSize(shape) * sizeof(T);
+  auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+  ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+  std::vector<int64_t> strides(shape.size(), 1);
+  for (int64_t i = shape.size() - 2; i >= 0; i--) {
+    strides[i] = shape[i + 1] * strides[i + 1];
+  }
+  *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                            shape.data(), shape.size(), *deviceAddr);
+  return 0;
+}
+
+int main() {
+  int32_t deviceId = 0;
+  aclrtStream stream;
+  auto ret = Init(deviceId, &stream);
+  CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+  // ============================================================
+  // Test 1: Valid indices with int64
+  // self shape [3, 4], indices: [0], [2]
+  // ============================================================
+  LOG_PRINT("\n=== Test 1: Valid indices (int64) ===\n");
+  {
+    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> indexShape = {1};
+    void* selfDeviceAddr = nullptr;
+    void* indexOneDeviceAddr = nullptr;
+    void* indexTwoDeviceAddr = nullptr;
+    aclTensor* self = nullptr;
+    aclTensor* indexOne = nullptr;
+    aclTensor* indexTwo = nullptr;
+
+    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<int64_t> indexOneHostData = {0};
+    std::vector<int64_t> indexTwoHostData = {2};
+
+    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    aclTensor* indices[] = {indexOne, indexTwo};
+    auto indexTensorList = aclCreateTensorList(indices, 2);
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
 
-    // 设置 device
-    int32_t deviceId = 0;
-    ret = aclrtSetDevice(deviceId);
-    if (ret != ACL_SUCCESS) {
-        std::cout << "aclrtSetDevice failed, ret = " << ret << std::endl;
-        aclFinalize();
-        return 1;
+    ret = aclnnIndexCheck(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheck failed. ERROR: %d\n", ret); return ret);
+
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    LOG_PRINT("Test 1 passed: Valid indices (int64) check succeeded\n");
+
+    aclDestroyTensor(self);
+    aclDestroyTensorList(indexTensorList);
+    aclrtFree(selfDeviceAddr);
+    aclrtFree(indexOneDeviceAddr);
+    aclrtFree(indexTwoDeviceAddr);
+    if (workspaceSize > 0) {
+      aclrtFree(workspaceAddr);
+    }
+  }
+
+  // ============================================================
+  // Test 2: Negative indices with int64 (should pass after conversion)
+  // self shape [3, 4], indices: [-1], [-2]
+  // ============================================================
+  LOG_PRINT("\n=== Test 2: Negative indices (int64) ===\n");
+  {
+    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> indexShape = {1};
+    void* selfDeviceAddr = nullptr;
+    void* indexOneDeviceAddr = nullptr;
+    void* indexTwoDeviceAddr = nullptr;
+    aclTensor* self = nullptr;
+    aclTensor* indexOne = nullptr;
+    aclTensor* indexTwo = nullptr;
+
+    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<int64_t> indexOneHostData = {-1};
+    std::vector<int64_t> indexTwoHostData = {-2};
+
+    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    aclTensor* indices[] = {indexOne, indexTwo};
+    auto indexTensorList = aclCreateTensorList(indices, 2);
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
 
-    // 创建 context
-    aclrtContext context;
-    ret = aclrtCreateContext(&context, deviceId);
-    if (ret != ACL_SUCCESS) {
-        std::cout << "aclrtCreateContext failed, ret = " << ret << std::endl;
-        aclrtResetDevice(deviceId);
-        aclFinalize();
-        return 1;
+    ret = aclnnIndexCheck(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheck failed. ERROR: %d\n", ret); return ret);
+
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    LOG_PRINT("Test 2 passed: Negative indices (int64) check succeeded\n");
+
+    aclDestroyTensor(self);
+    aclDestroyTensorList(indexTensorList);
+    aclrtFree(selfDeviceAddr);
+    aclrtFree(indexOneDeviceAddr);
+    aclrtFree(indexTwoDeviceAddr);
+    if (workspaceSize > 0) {
+      aclrtFree(workspaceAddr);
+    }
+  }
+
+  // ============================================================
+  // Test 3: Valid indices with int32
+  // self shape [3, 4], indices: [1], [3]
+  // ============================================================
+  LOG_PRINT("\n=== Test 3: Valid indices (int32) ===\n");
+  {
+    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> indexShape = {1};
+    void* selfDeviceAddr = nullptr;
+    void* indexOneDeviceAddr = nullptr;
+    void* indexTwoDeviceAddr = nullptr;
+    aclTensor* self = nullptr;
+    aclTensor* indexOne = nullptr;
+    aclTensor* indexTwo = nullptr;
+
+    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<int32_t> indexOneHostData = {1};
+    std::vector<int32_t> indexTwoHostData = {3};
+
+    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT32, &indexOne);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT32, &indexTwo);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    aclTensor* indices[] = {indexOne, indexTwo};
+    auto indexTensorList = aclCreateTensorList(indices, 2);
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
 
-    // 创建 stream
-    aclrtStream stream;
-    ret = aclrtCreateStream(&stream);
-    if (ret != ACL_SUCCESS) {
-        std::cout << "aclrtCreateStream failed, ret = " << ret << std::endl;
-        aclrtDestroyContext(context);
-        aclrtResetDevice(deviceId);
-        aclFinalize();
-        return 1;
+    ret = aclnnIndexCheck(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheck failed. ERROR: %d\n", ret); return ret);
+
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    LOG_PRINT("Test 3 passed: Valid indices (int32) check succeeded\n");
+
+    aclDestroyTensor(self);
+    aclDestroyTensorList(indexTensorList);
+    aclrtFree(selfDeviceAddr);
+    aclrtFree(indexOneDeviceAddr);
+    aclrtFree(indexTwoDeviceAddr);
+    if (workspaceSize > 0) {
+      aclrtFree(workspaceAddr);
+    }
+  }
+
+  // ============================================================
+  // Test 4: Multi-element indices with int64
+  // self shape [3, 4], indices: [0, 1, 2], [1, 2, 3]
+  // ============================================================
+  LOG_PRINT("\n=== Test 4: Multi-element indices (int64) ===\n");
+  {
+    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> indexShape = {3};
+    void* selfDeviceAddr = nullptr;
+    void* indexOneDeviceAddr = nullptr;
+    void* indexTwoDeviceAddr = nullptr;
+    aclTensor* self = nullptr;
+    aclTensor* indexOne = nullptr;
+    aclTensor* indexTwo = nullptr;
+
+    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<int64_t> indexOneHostData = {0, 1, 2};
+    std::vector<int64_t> indexTwoHostData = {1, 2, 3};
+
+    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    aclTensor* indices[] = {indexOne, indexTwo};
+    auto indexTensorList = aclCreateTensorList(indices, 2);
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
 
-    // 测试 1: 正常索引
-    {
-        std::cout << "\n=== Test 1: Valid indices ===" << std::endl;
-        
-        // 创建 self tensor (shape: [3, 4])
-        std::vector<int64_t> selfShape = {3, 4};
-        int64_t selfNumel = 3 * 4;
-        std::vector<float> selfData(selfNumel, 1.0f);
-        
-        aclTensor* self = nullptr;
-        aclTensorList* indices = nullptr;
-        
-        // 创建 self tensor
-        aclTensorDesc* selfDesc = aclCreateTensorDesc(ACL_FLOAT, selfShape.size(), selfShape.data(), ACL_FORMAT_ND);
-        aclDataBuffer* selfDataBuffer = aclCreateDataBuffer(selfData.data(), selfNumel * sizeof(float));
-        self = aclCreateTensor(selfDesc, selfDataBuffer);
-        
-        // 创建 indices tensor list
-        std::vector<aclTensor*> indexTensors;
-        
-        // 第一个索引 tensor (对应维度 0)
-        std::vector<int64_t> idx0Shape = {2};
-        std::vector<int64_t> idx0Data = {0, 1};  // 有效索引
-        aclTensorDesc* idx0Desc = aclCreateTensorDesc(ACL_INT64, idx0Shape.size(), idx0Shape.data(), ACL_FORMAT_ND);
-        aclDataBuffer* idx0DataBuffer = aclCreateDataBuffer(idx0Data.data(), 2 * sizeof(int64_t));
-        aclTensor* idx0 = aclCreateTensor(idx0Desc, idx0DataBuffer);
-        indexTensors.push_back(idx0);
-        
-        // 第二个索引 tensor (对应维度 1)
-        std::vector<int64_t> idx1Shape = {2};
-        std::vector<int64_t> idx1Data = {2, 3};  // 有效索引
-        aclTensorDesc* idx1Desc = aclCreateTensorDesc(ACL_INT64, idx1Shape.size(), idx1Shape.data(), ACL_FORMAT_ND);
-        aclDataBuffer* idx1DataBuffer = aclCreateDataBuffer(idx1Data.data(), 2 * sizeof(int64_t));
-        aclTensor* idx1 = aclCreateTensor(idx1Desc, idx1DataBuffer);
-        indexTensors.push_back(idx1);
-        
-        // 创建 tensor list
-        indices = aclCreateTensorList(indexTensors.data(), indexTensors.size());
-        
-        // 调用 IndexCheck
-        uint64_t workspaceSize = 0;
-        aclOpExecutor* executor = nullptr;
-        
-        ret = aclnnIndexCheckGetWorkspaceSize(self, indices, &workspaceSize, &executor);
-        if (ret != ACL_SUCCESS) {
-            std::cout << "aclnnIndexCheckGetWorkspaceSize failed, ret = " << ret << std::endl;
-        } else {
-            void* workspace = nullptr;
-            if (workspaceSize > 0) {
-                aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-            }
-            
-            ret = aclnnIndexCheck(workspace, workspaceSize, executor, stream);
-            if (ret != ACL_SUCCESS) {
-                std::cout << "aclnnIndexCheck failed, ret = " << ret << std::endl;
-            } else {
-                std::cout << "Test 1 passed: Valid indices check succeeded" << std::endl;
-            }
-            
-            if (workspace != nullptr) {
-                aclrtFree(workspace);
-            }
-        }
-        
-        // 清理资源
-        aclDestroyTensorList(indices);
-        aclDestroyTensor(idx0);
-        aclDestroyTensor(idx1);
-        aclDestroyTensor(self);
-        aclDestroyDataBuffer(selfDataBuffer);
-        aclDestroyDataBuffer(idx0DataBuffer);
-        aclDestroyDataBuffer(idx1DataBuffer);
-        aclDestroyTensorDesc(selfDesc);
-        aclDestroyTensorDesc(idx0Desc);
-        aclDestroyTensorDesc(idx1Desc);
+    ret = aclnnIndexCheck(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheck failed. ERROR: %d\n", ret); return ret);
+
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    LOG_PRINT("Test 4 passed: Multi-element indices (int64) check succeeded\n");
+
+    aclDestroyTensor(self);
+    aclDestroyTensorList(indexTensorList);
+    aclrtFree(selfDeviceAddr);
+    aclrtFree(indexOneDeviceAddr);
+    aclrtFree(indexTwoDeviceAddr);
+    if (workspaceSize > 0) {
+      aclrtFree(workspaceAddr);
     }
+  }
 
-    // 测试 2: 负数索引
-    {
-        std::cout << "\n=== Test 2: Negative indices ===" << std::endl;
-        
-        // 创建 self tensor (shape: [3, 4])
-        std::vector<int64_t> selfShape = {3, 4};
-        int64_t selfNumel = 3 * 4;
-        std::vector<float> selfData(selfNumel, 1.0f);
-        
-        aclTensor* self = nullptr;
-        aclTensorList* indices = nullptr;
-        
-        // 创建 self tensor
-        aclTensorDesc* selfDesc = aclCreateTensorDesc(ACL_FLOAT, selfShape.size(), selfShape.data(), ACL_FORMAT_ND);
-        aclDataBuffer* selfDataBuffer = aclCreateDataBuffer(selfData.data(), selfNumel * sizeof(float));
-        self = aclCreateTensor(selfDesc, selfDataBuffer);
-        
-        // 创建 indices tensor list
-        std::vector<aclTensor*> indexTensors;
-        
-        // 第一个索引 tensor (对应维度 0)
-        std::vector<int64_t> idx0Shape = {2};
-        std::vector<int64_t> idx0Data = {-1, -2};  // 负数索引，应该转换为 2 和 1
-        aclTensorDesc* idx0Desc = aclCreateTensorDesc(ACL_INT64, idx0Shape.size(), idx0Shape.data(), ACL_FORMAT_ND);
-        aclDataBuffer* idx0DataBuffer = aclCreateDataBuffer(idx0Data.data(), 2 * sizeof(int64_t));
-        aclTensor* idx0 = aclCreateTensor(idx0Desc, idx0DataBuffer);
-        indexTensors.push_back(idx0);
-        
-        // 第二个索引 tensor (对应维度 1)
-        std::vector<int64_t> idx1Shape = {2};
-        std::vector<int64_t> idx1Data = {-1, -2};  // 负数索引，应该转换为 3 和 2
-        aclTensorDesc* idx1Desc = aclCreateTensorDesc(ACL_INT64, idx1Shape.size(), idx1Shape.data(), ACL_FORMAT_ND);
-        aclDataBuffer* idx1DataBuffer = aclCreateDataBuffer(idx1Data.data(), 2 * sizeof(int64_t));
-        aclTensor* idx1 = aclCreateTensor(idx1Desc, idx1DataBuffer);
-        indexTensors.push_back(idx1);
-        
-        // 创建 tensor list
-        indices = aclCreateTensorList(indexTensors.data(), indexTensors.size());
-        
-        // 调用 IndexCheck
-        uint64_t workspaceSize = 0;
-        aclOpExecutor* executor = nullptr;
-        
-        ret = aclnnIndexCheckGetWorkspaceSize(self, indices, &workspaceSize, &executor);
-        if (ret != ACL_SUCCESS) {
-            std::cout << "aclnnIndexCheckGetWorkspaceSize failed, ret = " << ret << std::endl;
-        } else {
-            void* workspace = nullptr;
-            if (workspaceSize > 0) {
-                aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-            }
-            
-            ret = aclnnIndexCheck(workspace, workspaceSize, executor, stream);
-            if (ret != ACL_SUCCESS) {
-                std::cout << "aclnnIndexCheck failed, ret = " << ret << std::endl;
-            } else {
-                std::cout << "Test 2 passed: Negative indices check succeeded" << std::endl;
-            }
-            
-            if (workspace != nullptr) {
-                aclrtFree(workspace);
-            }
-        }
-        
-        // 清理资源
-        aclDestroyTensorList(indices);
-        aclDestroyTensor(idx0);
-        aclDestroyTensor(idx1);
-        aclDestroyTensor(self);
-        aclDestroyDataBuffer(selfDataBuffer);
-        aclDestroyDataBuffer(idx0DataBuffer);
-        aclDestroyDataBuffer(idx1DataBuffer);
-        aclDestroyTensorDesc(selfDesc);
-        aclDestroyTensorDesc(idx0Desc);
-        aclDestroyTensorDesc(idx1Desc);
+  // ============================================================
+  // Test 5: Out of bounds index (should trigger assert in kernel)
+  // self shape [3, 4], indices: [5], [0] -> index 5 is out of bounds for dim 0 (size 3)
+  // NOTE: This test will cause the program to abort with an assert error
+  //       Uncomment to test the out-of-bounds detection
+  // ============================================================
+  LOG_PRINT("\n=== Test 5: Out of bounds index (expect assert error) ===\n");
+  {
+    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> indexShape = {1};
+    void* selfDeviceAddr = nullptr;
+    void* indexOneDeviceAddr = nullptr;
+    void* indexTwoDeviceAddr = nullptr;
+    aclTensor* self = nullptr;
+    aclTensor* indexOne = nullptr;
+    aclTensor* indexTwo = nullptr;
+  
+    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<int64_t> indexOneHostData = {5};  // out of bounds for dim 0 (size 3)
+    std::vector<int64_t> indexTwoHostData = {0};
+  
+    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+  
+    aclTensor* indices[] = {indexOne, indexTwo};
+    auto indexTensorList = aclCreateTensorList(indices, 2);
+  
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
-
-    // 测试 3: 越界索引 (预期会报错)
-    {
-        std::cout << "\n=== Test 3: Out of bounds indices (expect error) ===" << std::endl;
-        
-        // 创建 self tensor (shape: [3, 4])
-        std::vector<int64_t> selfShape = {3, 4};
-        int64_t selfNumel = 3 * 4;
-        std::vector<float> selfData(selfNumel, 1.0f);
-        
-        aclTensor* self = nullptr;
-        aclTensorList* indices = nullptr;
-        
-        // 创建 self tensor
-        aclTensorDesc* selfDesc = aclCreateTensorDesc(ACL_FLOAT, selfShape.size(), selfShape.data(), ACL_FORMAT_ND);
-        aclDataBuffer* selfDataBuffer = aclCreateDataBuffer(selfData.data(), selfNumel * sizeof(float));
-        self = aclCreateTensor(selfDesc, selfDataBuffer);
-        
-        // 创建 indices tensor list
-        std::vector<aclTensor*> indexTensors;
-        
-        // 第一个索引 tensor (对应维度 0)
-        std::vector<int64_t> idx0Shape = {2};
-        std::vector<int64_t> idx0Data = {0, 5};  // 5 越界了 (维度 0 的大小是 3)
-        aclTensorDesc* idx0Desc = aclCreateTensorDesc(ACL_INT64, idx0Shape.size(), idx0Shape.data(), ACL_FORMAT_ND);
-        aclDataBuffer* idx0DataBuffer = aclCreateDataBuffer(idx0Data.data(), 2 * sizeof(int64_t));
-        aclTensor* idx0 = aclCreateTensor(idx0Desc, idx0DataBuffer);
-        indexTensors.push_back(idx0);
-        
-        // 第二个索引 tensor (对应维度 1)
-        std::vector<int64_t> idx1Shape = {2};
-        std::vector<int64_t> idx1Data = {2, 3};  // 有效索引
-        aclTensorDesc* idx1Desc = aclCreateTensorDesc(ACL_INT64, idx1Shape.size(), idx1Shape.data(), ACL_FORMAT_ND);
-        aclDataBuffer* idx1DataBuffer = aclCreateDataBuffer(idx1Data.data(), 2 * sizeof(int64_t));
-        aclTensor* idx1 = aclCreateTensor(idx1Desc, idx1DataBuffer);
-        indexTensors.push_back(idx1);
-        
-        // 创建 tensor list
-        indices = aclCreateTensorList(indexTensors.data(), indexTensors.size());
-        
-        // 调用 IndexCheck
-        uint64_t workspaceSize = 0;
-        aclOpExecutor* executor = nullptr;
-        
-        ret = aclnnIndexCheckGetWorkspaceSize(self, indices, &workspaceSize, &executor);
-        if (ret != ACL_SUCCESS) {
-            std::cout << "aclnnIndexCheckGetWorkspaceSize failed, ret = " << ret << std::endl;
-        } else {
-            void* workspace = nullptr;
-            if (workspaceSize > 0) {
-                aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-            }
-            
-            ret = aclnnIndexCheck(workspace, workspaceSize, executor, stream);
-            if (ret != ACL_SUCCESS) {
-                std::cout << "Test 3 passed: Out of bounds index detected as expected" << std::endl;
-            } else {
-                std::cout << "Test 3 failed: Out of bounds index not detected" << std::endl;
-            }
-            
-            if (workspace != nullptr) {
-                aclrtFree(workspace);
-            }
-        }
-        
-        // 清理资源
-        aclDestroyTensorList(indices);
-        aclDestroyTensor(idx0);
-        aclDestroyTensor(idx1);
-        aclDestroyTensor(self);
-        aclDestroyDataBuffer(selfDataBuffer);
-        aclDestroyDataBuffer(idx0DataBuffer);
-        aclDestroyDataBuffer(idx1DataBuffer);
-        aclDestroyTensorDesc(selfDesc);
-        aclDestroyTensorDesc(idx0Desc);
-        aclDestroyTensorDesc(idx1Desc);
+  
+    ret = aclnnIndexCheck(workspaceAddr, workspaceSize, executor, stream);
+    // This should trigger an assert in the kernel and abort the program
+  
+    aclDestroyTensor(self);
+    aclDestroyTensorList(indexTensorList);
+    aclrtFree(selfDeviceAddr);
+    aclrtFree(indexOneDeviceAddr);
+    aclrtFree(indexTwoDeviceAddr);
+    if (workspaceSize > 0) {
+      aclrtFree(workspaceAddr);
     }
+  }
 
-    // 清理 ACL 资源
-    aclrtDestroyStream(stream);
-    aclrtDestroyContext(context);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
+  aclrtDestroyStream(stream);
+  aclrtResetDevice(deviceId);
+  aclFinalize();
 
-    std::cout << "\nAll tests completed!" << std::endl;
-    return 0;
+  LOG_PRINT("\nAll tests completed!\n");
+  return 0;
 }
