@@ -73,10 +73,8 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYPE_T>::ComputeData()
 {
-    printf("ScatterNdUpdateDeterministicSimt: ComputeData started, updateOffSet=%d, updateCount=%d\n", this->updateOffSet, this->updateCount);
     LocalTensor<PARAMS_T> updateLocal = this->inQueX.template AllocTensor<PARAMS_T>();
     CopyInUpdate(updateLocal);
-    printf("ScatterNdUpdateDeterministicSimt: CopyInUpdate completed\n");
     TYPE_T sliceSize = this->tiling_.sliceSize;
     uint32_t rankSize = this->tiling_.rankSize;
     TYPE_T updateOffSet = this->updateOffSet;
@@ -87,63 +85,47 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
     TYPE_T magic = 0;
     TYPE_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, sliceSize);
-    printf("ScatterNdUpdateDeterministicSimt: Calling SimtComputeData with afterAxisFactor=%d, updateOffSet=%d, sliceSize=%d\n", 
-           afterAxisFactor, updateOffSet, sliceSize);
     AscendC::Simt::VF_CALL<SimtComputeData<PARAMS_T, INDICES_T, TYPE_T>>(
         Simt::Dim3(THREAD_NUM), (__ubuf__ PARAMS_T*)updateLocal.GetPhyAddr(), (__gm__ PARAMS_T*)(this->outputGm.GetPhyAddr()),
         (__gm__ TYPE_T*)this->maskGm.GetPhyAddr(), (__gm__ TYPE_T*)this->varIdxGm.GetPhyAddr(), afterAxisFactor, updateOffSet,
         sliceSize, rankSize, varSize, magic, shift);
     this->inQueX. template FreeTensor(updateLocal);
-    printf("ScatterNdUpdateDeterministicSimt: ComputeData completed\n");
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYPE_T>::Process()
 {
     if (this->tiling_.sliceSize == 0) {
-        printf("ScatterNdUpdateDeterministicSimt: sliceSize is 0, returning early\n");
         return;
     }
-    printf("ScatterNdUpdateDeterministicSimt: Process started, blockIdx=%d, sliceSize=%d\n", this->blockIdx, this->tiling_.sliceSize);
     SyncAll();
     this->CalcMask();
-    printf("ScatterNdUpdateDeterministicSimt: Mask calculated\n");
     SyncAll();
 
     if (this->tiling_.usedCoreNumBefore <= this->blockIdx) {
-        printf("ScatterNdUpdateDeterministicSimt: blockIdx=%d >= usedCoreNumBefore=%d, returning\n", this->blockIdx, this->tiling_.usedCoreNumBefore);
         return;
     }
     if (this->blockIdx == this->tiling_.usedCoreNumBefore - 1) {
         this->currBlockHandleIdx = this->tiling_.tailCoreIndexCount; 
-        printf("ScatterNdUpdateDeterministicSimt: Tail block, currBlockHandleIdx=%d\n", this->currBlockHandleIdx);
     } else {
         this->currBlockHandleIdx = this->tiling_.eachCoreIndexCount;
-        printf("ScatterNdUpdateDeterministicSimt: Normal block, currBlockHandleIdx=%d\n", this->currBlockHandleIdx);
     }
     this->InitUpdateBuffer();
-    printf("ScatterNdUpdateDeterministicSimt: Update buffer initialized\n");
    
     this->idxLoopSize = Ops::Base::CeilDiv(this->currBlockHandleIdx, static_cast<TYPE_T>(this->tiling_.indicesFactor));
     this->indiceBlockOffSet = this->blockIdx * this->tiling_.eachCoreIndexCount;
-    printf("ScatterNdUpdateDeterministicSimt: idxLoopSize=%d, indiceBlockOffSet=%d\n", this->idxLoopSize, this->indiceBlockOffSet);
     for (TYPE_T i = 0; i < this->idxLoopSize; i++) {
         this->indiceOffSet = this->indiceBlockOffSet + i * this->tiling_.indicesFactor;
-        printf("ScatterNdUpdateDeterministicSimt: Processing index %d, indiceOffSet=%d\n", i, this->indiceOffSet);
         for (TYPE_T j = 0; j < this->tiling_.updateLoopSize; j++) {
             this->updateOffSet = this->indiceOffSet * this->tiling_.sliceSize + j * this->tiling_.afterAxisFactor;
             if (j == this->tiling_.updateLoopSize - 1) {
                 this->updateCount = this->tiling_.updateTailNum;
-                printf("ScatterNdUpdateDeterministicSimt: Tail update %d, updateCount=%d\n", j, this->updateCount);
             } else {
                 this->updateCount = this->tiling_.afterAxisFactor;
-                printf("ScatterNdUpdateDeterministicSimt: Normal update %d, updateCount=%d\n", j, this->updateCount);
             }
-            printf("ScatterNdUpdateDeterministicSimt: updateOffSet=%d\n", this->updateOffSet);
             ComputeData();
         }
     }
-    printf("ScatterNdUpdateDeterministicSimt: Process completed\n");
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
