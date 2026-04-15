@@ -1316,7 +1316,7 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
 
     int64_t deterministicValue = GetDeterministicValue();
 
-    if (deterministicValue && params.groups == 1) {
+    if (deterministicValue && params.groups == 1 && IsPaddingValidFor3D(inputTensor.weight, params)) {
       FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
       FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
       FVector<int64_t> newPadding = {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
@@ -1428,7 +1428,7 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
     const aclTensor *gradWeightFZ = nullptr;
     
     int64_t deterministicValue = GetDeterministicValue();
-    if (deterministicValue && params.groups == 1) {
+    if (deterministicValue && params.groups == 1 && IsPaddingValidFor3D(inputTensor.weight, params)) {
       FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
       FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
       FVector<int64_t> newPadding = {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
