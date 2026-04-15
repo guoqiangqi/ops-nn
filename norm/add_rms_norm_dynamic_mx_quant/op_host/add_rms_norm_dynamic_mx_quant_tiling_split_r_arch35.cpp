@@ -63,6 +63,7 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetMaxBaseN(uint64_t initialN)
             Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32)) * sizeof(uint8_t), ubBlockSize_);
 
         uint64_t xFp32Buf = Ops::Base::CeilAlign(candidateN * FP32_SIZE, ubBlockSize_);
+        uint64_t yTmpBuf = Ops::Base::CeilAlign(candidateN * sizeof(xDtypeSize_), ubBlockSize_);
         uint64_t maxExpBuf = Ops::Base::CeilAlign(
             Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32)) * sizeof(uint16_t), ubBlockSize_);
         uint64_t halfScaleBuf = maxExpBuf;

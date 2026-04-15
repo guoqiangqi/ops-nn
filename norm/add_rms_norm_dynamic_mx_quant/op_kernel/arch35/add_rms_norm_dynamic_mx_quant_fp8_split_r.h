@@ -61,8 +61,6 @@ public:
         roundMode_ = tiling->roundMode;
         mxBlockSize_ = tiling->mxBlockSize;
         scaleAlg_ = tiling->scaleAlg;
-        // blockNumInColAxis_ = tiling->blockNumInColAxis;
-        // dstStrideUbBlocks_ = tiling->dstStrideUbBlocks;
         mxScaleSize_ = tiling->mxScaleSize;
         betaFlag_ = tiling->betaFlag;
         rstdFlag_ = tiling->rstdFlag;
@@ -101,6 +99,7 @@ public:
         // === Compute buffer sizes ===
         uint64_t xBufSize = CeilAlign(baseN_ * sizeof(T_X), UB_BLOCK_SIZE);
         uint64_t xFp32BufSize = CeilAlign(baseN_ * sizeof(float), UB_BLOCK_SIZE);
+        uint64_t yTmpBufSize = CeilAlign(baseN_ * sizeof(T_X), UB_BLOCK_SIZE);
         uint64_t rstdBufSize = CeilAlign(baseM_ * sizeof(float), UB_BLOCK_SIZE);
         uint64_t cacheBufSize = CeilAlign(
             static_cast<uint64_t>((resultCacheID_ + 1) * sizeof(float)) * AR_RECOMPUTE_SUM_LEN, UB_BLOCK_SIZE);
@@ -116,9 +115,10 @@ public:
         pPipe->InitBuffer(inQueueXFold1, DOUBLE_BUFFER_NUM, xBufSize);
         pPipe->InitBuffer(inQueueXFold2, DOUBLE_BUFFER_NUM, xBufSize);
         if (betaFlag_ != 0) {
-            pPipe->InitBuffer(inQueueGammabeta, 1, DIGIT_TWO * CeilAlign(baseN_ * sizeof(T_GAMMA), UB_BLOCK_SIZE));
+            pPipe->InitBuffer(
+                inQueueGammabeta, DOUBLE_BUFFER_NUM, DIGIT_TWO * CeilAlign(baseN_ * sizeof(T_GAMMA), UB_BLOCK_SIZE));
         } else {
-            pPipe->InitBuffer(inQueueGammabeta, 1, CeilAlign(baseN_ * sizeof(T_GAMMA), UB_BLOCK_SIZE));
+            pPipe->InitBuffer(inQueueGammabeta, DOUBLE_BUFFER_NUM, CeilAlign(baseN_ * sizeof(T_GAMMA), UB_BLOCK_SIZE));
         }
 
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, xBufSize);
@@ -127,6 +127,7 @@ public:
         pPipe->InitBuffer(mxScaleQueue, DOUBLE_BUFFER_NUM, scaleBufSize);
 
         pPipe->InitBuffer(xFp32Buf, xFp32BufSize);
+        pPipe->InitBuffer(yTmpBuf, yTmpBufSize);
         pPipe->InitBuffer(cacheBuf, cacheBufSize);
         pPipe->InitBuffer(binaryAddBuf, binaryAddBufSize);
         pPipe->InitBuffer(maxExpBuff, maxExpBufSize);
@@ -178,7 +179,7 @@ public:
                     CopyOutX(gmOffset, curN, j);
 
                     // Compute y_local
-                    LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
+                    LocalTensor<T_X> yLocal = yTmpBuf.Get<T_X>();
                     if ((j == nUbLoops_ - 1) && (numCol_ != numColAlign_)) {
                         Duplicate<T_X>(yLocal, static_cast<T_X>(0), baseN_);
                         PipeBarrier<PIPE_V>();
@@ -188,12 +189,9 @@ public:
                     } else {
                         CalculateY<false>(xFp32Local, yLocal, rstdLocal, curN, k);
                     }
-                    outQueueX.EnQue<T_X>(yLocal);
-                    yLocal = outQueueX.DeQue<T_X>();
 
                     // MxQuant
                     DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, j);
-                    outQueueX.FreeTensor(yLocal);
 
                     // CopyOut y_quant and mxscale
                     CopyOutQuantY(gmOffset, curN, j);
@@ -202,7 +200,6 @@ public:
 
                 inQueueGammabeta.FreeTensor(gammabetaLocal);
             }
-
             // CopyOut rstd
             outQueueRstd.EnQue<float>(rstdLocal);
             CopyOutRstd(i, curM);
@@ -713,8 +710,6 @@ private:
             AscendC::MicroAPI::RegTensor<uint16_t> invalidMaskFP16;
             AscendC::MicroAPI::Duplicate(invalidMaskFP16, INVALID_FLOAT16);
             AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
-            // AscendC::MicroAPI::MaskReg scaleMask1;
-            // AscendC::MicroAPI::MaskReg scaleMask2;
             AscendC::MicroAPI::MaskReg Mask = AscendC::MicroAPI::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
             AscendC::MicroAPI::MaskReg invalidDataMask0;
             AscendC::MicroAPI::MaskReg invalidDataMask1;
@@ -723,8 +718,6 @@ private:
                 AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
                 AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
             for (uint16_t i = 0; i < loopNum; i++) {
-                // scaleMask1 = AscendC::MicroAPI::UpdateMask<T_X>(totalCountInUB);
-                // scaleMask2 = AscendC::MicroAPI::UpdateMask<T_X>(totalCountInUB);
                 AscendC::MicroAPI::DataCopy<
                     T_X, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
                     AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
@@ -1067,16 +1060,11 @@ private:
         LocalTensor<T_X> xLocal1 = inQueueX1.AllocTensor<T_X>();
         LocalTensor<T_X> xLocal2 = inQueueX2.AllocTensor<T_X>();
 
-        uint32_t dstStride = 0;
-        // if (ubLoopIdx == nUbLoops_ - 1) {
-        //     dstStride = dstStrideUbBlocks_;
-        // }
-
         DataCopyExtParams extParams{
             static_cast<uint16_t>(1),
             static_cast<uint32_t>(curN * sizeof(T_X)),
             static_cast<uint32_t>(0),
-            static_cast<uint32_t>(dstStride),
+            static_cast<uint32_t>(0),
             0
         };
         DataCopyPadExtParams<T_X> padParams{
@@ -1091,14 +1079,11 @@ private:
     __aicore__ inline void CopyOutX(int64_t gmOffset, uint32_t curN, uint64_t ubLoopIdx)
     {
         LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
-        uint32_t srcStride = 0;
-        // if (ubLoopIdx == nUbLoops_ - 1) {
-        //     srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
-        // }
+
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(1),
             static_cast<uint32_t>(curN * sizeof(T_X)),
-            static_cast<uint32_t>(srcStride),
+            static_cast<uint32_t>(0),
             static_cast<uint32_t>(0),
             0
         };
@@ -1185,6 +1170,7 @@ private:
     TBuf<TPosition::VECCALC> xFp32Buf;
     TBuf<TPosition::VECCALC> cacheBuf;
     TBuf<TPosition::VECCALC> binaryAddBuf;
+    TBuf<TPosition::VECCALC> yTmpBuf;
     TBuf<TPosition::VECCALC> maxExpBuff;
     TBuf<TPosition::VECCALC> halfScaleBuff;
 
@@ -1205,7 +1191,6 @@ private:
     float epsilon_, avgFactor_;
     uint64_t roundMode_, mxBlockSize_;
     int64_t scaleAlg_;
-    // uint64_t blockNumInColAxis_, dstStrideUbBlocks_, mxScaleSize_;
     uint64_t mxScaleSize_;
     uint32_t betaFlag_, rstdFlag_;
 
