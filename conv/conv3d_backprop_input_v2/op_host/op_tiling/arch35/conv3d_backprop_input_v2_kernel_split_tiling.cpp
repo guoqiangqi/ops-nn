@@ -181,10 +181,10 @@ bool Conv3DDXV2KernelSplitTiling::CheckBestBlockEnable(uint64_t nValue, uint64_t
 
 bool Conv3DDXV2KernelSplitTiling::CheckShapeConditions()
 {
-    // if (!IsSocVersionFuse(context_) && (runInfo_.filterFormat == ge::FORMAT_NDHWC && // CV耦合架构，kernel拆分省scalar，性能有收益
-    //     (kSCoutFullLoad_ || runInfo_.dedx_cin_g == 1))) { // cin较小，则转为NDHWC性能较差
-    //     return false;
-    // }
+    if (!IsSocVersionFuse(context_) && (runInfo_.filterFormat == ge::FORMAT_NDHWC && // CV耦合架构，kernel拆分省scalar，性能有收益
+        (kSCoutFullLoad_ || runInfo_.dedx_cin_g == 1))) { // cin较小，则转为NDHWC性能较差
+        return false;
+    }
 
     if (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) {
         if (!CheckKernelSplitHW11Enable()) {
@@ -228,7 +228,7 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
                       (runInfo_.dedy_d == 1 || runInfo_.kernel_d == 1);
 
     // A B矩阵都全载时，才会在cout全载模板, A B全载时，若cin较小，则转为NDHWC性能较差，仍走cout全载模板
-    if (aBFullLoad && !bestBlockEnable) {
+    if (aBFullLoad && !bestBlockEnable && runInfo_.groups == 1) {
         kSCoutFullLoad_ = true;
     }
 
