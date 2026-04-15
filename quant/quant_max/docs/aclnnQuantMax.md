@@ -1,5 +1,7 @@
 # aclnnQuantMax
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/quant_max)
+
 ## 产品支持情况
 
 | 产品 | 是否支持 |
@@ -11,23 +13,24 @@
 | <term>Atlas 推理系列产品</term> | × |
 | <term>Atlas 训练系列产品</term> | × |
 
-> 说明：QuantMax 算子依赖 FP8 数据类型（FLOAT8_E5M2、FLOAT8_E4M3、HIFLOAT8），为 Ascend950（arch35）独有特性，因此仅支持 Atlas A5 系列产品。
-
 ## 功能说明
 
-- 接口功能：对输入张量进行 FP8 量化，同时计算输入张量绝对值的最大值（per-tensor amax）。将量化（Elementwise Cast）与绝对值最大值计算（Reduction Max）融合为一个算子，减少 Global Memory 访问，提升推理性能。
+- 接口功能：根据输入的scale对输入x进行量化,并计算输入x的绝对值的最大值amax。
 
 - 计算公式：
 
-  $$y = \text{Cast}(x \times scale, \text{dst\_type}, \text{round\_mode})$$
+  $$
+  y = \text{Cast}(x \times scale, \text{dst\_type}, \text{round\_mode})$$
 
-  $$amax = \max(|x|)$$
+  $$
+  amax = \max(|x|)
+  $$
 
-  其中，$x$ 表示输入张量，$scale$ 表示量化缩放因子，$\text{dst\_type}$ 指定输出的 FP8 量化类型，$\text{round\_mode}$ 指定浮点到 FP8 的舍入模式，$amax$ 为输入张量所有元素绝对值的最大值。
+  其中，$x$ 表示输入张量，$scale$ 表示量化缩放因子，$\text{dst\_type}$ 指定输出类型，$\text{round\_mode}$ 指定舍入模式，$amax$ 为输入张量所有元素绝对值的最大值。
 
 ## 函数原型
 
-每个算子分为两段式接口，必须先调用"aclnnQuantMaxGetWorkspaceSize"接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用"aclnnQuantMax"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnQuantMaxGetWorkspaceSize"接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用"aclnnQuantMax"接口执行计算。
 
 ```cpp
 aclnnStatus aclnnQuantMaxGetWorkspaceSize(
@@ -53,7 +56,7 @@ aclnnStatus aclnnQuantMax(
 
 - **参数说明**
 
-  <table style="table-layout: fixed; width: 1500px"><colgroup>
+  <table style="table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 180px">
   <col style="width: 120px">
   <col style="width: 300px">
@@ -79,7 +82,7 @@ aclnnStatus aclnnQuantMax(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>待量化的输入张量，对应公式中x。</td>
-      <td><ul><li>不支持空Tensor。</li><li>不支持0元素Tensor。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -98,8 +101,8 @@ aclnnStatus aclnnQuantMax(
     <tr>
       <td>dstType（int64_t）</td>
       <td>输入</td>
-      <td>指定输出量化数据类型。0=HIFLOAT8，1=FLOAT8_E5M2，2=FLOAT8_E4M3。</td>
-      <td><ul><li>取值范围为{0, 1, 2}。</li></ul></td>
+      <td>指定输出量化数据类型。34=HIFLOAT8，35=FLOAT8_E5M2，36=FLOAT8_E4M3。</td>
+      <td><ul><li>取值范围为{34, 35, 36}。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -108,8 +111,8 @@ aclnnStatus aclnnQuantMax(
     <tr>
       <td>roundMode（char*）</td>
       <td>输入</td>
-      <td>FP32转FP8的舍入模式。</td>
-      <td><ul><li>不支持空指针。</li><li>取值需为Cast API支持的有效舍入模式。</li></ul></td>
+      <td>指定舍入模式。</td>
+      <td><ul><li>取值需为Cast API支持的有效舍入模式。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -119,7 +122,7 @@ aclnnStatus aclnnQuantMax(
       <td>y（aclTensor*）</td>
       <td>输出</td>
       <td>量化后的输出张量，对应公式中y。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型由dstType决定。</li><li>shape与x一致。</li></ul></td>
+      <td><ul><li>数据类型由dstType决定。</li><li>shape与x一致。</li></ul></td>
       <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3</td>
       <td>ND</td>
       <td>1-8</td>
@@ -128,8 +131,8 @@ aclnnStatus aclnnQuantMax(
     <tr>
       <td>amax（aclTensor*）</td>
       <td>输出</td>
-      <td>x绝对值的最大值（per-tensor标量），对应公式中amax。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型需与x一致。</li><li>shape固定为[1]。</li></ul></td>
+      <td>x绝对值的最大值，对应公式中amax。</td>
+      <td><ul><li>数据类型需与x一致。</li><li>shape固定为[1]。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -159,9 +162,9 @@ aclnnStatus aclnnQuantMax(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见aclnn返回码。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  第一段接口完成入参校验，出现以下场景时报错：
+    第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="table-layout: fixed; width: 1000px"><colgroup>
   <col style="width: 300px">
@@ -190,10 +193,10 @@ aclnnStatus aclnnQuantMax(
       <td>scale的数据类型不是FLOAT。</td>
     </tr>
     <tr>
-      <td>dstType取值不在{0, 1, 2}范围之内。</td>
+      <td>dstType取值不在{34, 35, 36}范围之内。</td>
     </tr>
     <tr>
-      <td>roundMode为空指针或无效值。</td>
+      <td>roundMode为无效值。</td>
     </tr>
     <tr>
       <td>x的shape维度不在1-8范围之内，或scale、amax的shape不是[1]。</td>
@@ -221,19 +224,16 @@ aclnnStatus aclnnQuantMax(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见aclnn返回码。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-- aclnnQuantMax默认确定性实现。Max归约操作满足交换律和结合律，并行归约结果天然确定性。
-- <term>Ascend 950PR/Ascend 950DT</term>：仅支持此产品，FP8数据类型（FLOAT8_E5M2、FLOAT8_E4M3、HIFLOAT8）为Ascend950（arch35）独有特性。
-- x乘以scale的中间结果以FP32精度计算，若x为FLOAT16或BFLOAT16，需先提升至FP32再乘以scale后Cast到目标FP8类型。
-- scale的shape固定为[1]，仅支持per-tensor量化，不支持per-channel量化。
-- 不支持空Tensor和0元素Tensor。
+- 确定性计算：
+  - aclnnQuantMax默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考编译与运行样例。完整代码参见 [examples/test_aclnn_quant_max.cpp](../examples/test_aclnn_quant_max.cpp)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
