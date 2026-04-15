@@ -103,17 +103,38 @@ public:
         Arguments() = default;
     };
 
+    struct BacthInfo {
+        uint32_t batchA1;
+        uint32_t batchA2;
+        uint32_t batchA3;
+        uint32_t batchA4;
+        uint32_t batchB1;
+        uint32_t batchB2;
+        uint32_t batchB3;
+        uint32_t batchB4;
+        uint32_t batchC1;
+        uint32_t batchC2;
+        uint32_t batchC3;
+        uint32_t batchC4;
+        uint32_t biasThreeDim;
+        uint32_t baseM;
+        uint32_t baseN;
+        uint32_t baseK;
+        uint32_t isBias;
+        uint32_t dbL0C;
+    };
+
     struct Params {
-        ProblemShape problemShape;
-        BlockMmadParams mmadParams;
-        BlockEpilogueParams epilogueParams;
-        BlockSchedulerParams schParams;
+        ProblemShape problemShape;  // shape
+        BlockMmadParams mmadParams;// gm addr
+        BacthInfo batchInfoParams;  // batchInfo
+        BlockSchedulerParams schParams;// tilingData
         Params() = default;
     };
 
     __aicore__ inline static TupleShape ToShapeTuple(ProblemShape const &shape)
     {
-        return {shape.m, shape.n, shape.k, shape.b};
+        return {shape.m, shape.n, shape.k, shape.batchDimAll};
     }
 
     __aicore__ inline void Init(Params const &params)
@@ -122,6 +143,16 @@ public:
         blockMmadParams_ = params.mmadParams;
         if (blockMmadParams_.biasGmAddr != nullptr) {
             isBias_ = true;
+        }
+        ResetGmAddr(params);
+    }
+    __aicore__ inline void ResetGmAddr(Params const &params)
+    {
+        aGmAddr_ = reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr);
+        bGmAddr_ = reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr);
+        cGmAddr_ = reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr);
+        if (isBias_) {
+            biasGmAddr_ = reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr);
         }
     }
 
@@ -143,21 +174,25 @@ public:
         int64_t blockNum = AscendC::GetBlockNum();
         Init(params);
         BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
-        int64_t tileNum = bs.GetTileNum();
-        TupleShape tileL1 = bs.GetTileL1Shape();
-        TupleShape tileL0 = bs.GetTileL0Shape();
-        int64_t realBlockNum = bs.GetBlockNum(params.problemShape, blockNum);
-        if (curBlockIdx >= realBlockNum) {
-            return;
-        }
-        bool isHf32 = bs.Gethf32Flag();
-        if (isHf32) {
-            AscendC::SetHF32Mode(1);
-            AscendC::SetHF32TransMode(1);
-        }
-        SetMMLayoutTransform(true);
-        blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
-            problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetNonContinuousParams());
+        BlockShape l0TileShape{params.batchInfoParams.baseM, params.batchInfoParams.baseN, params.batchInfoParams.baseK, 0};
+        bool enableL0CPingPong = (params.batchInfoParams.dbL0C > 1);
+        // int64_t tileNum = bs.GetTileNum();
+        // TupleShape tileL1 = bs.GetTileL1Shape();
+        // TupleShape tileL0 = bs.GetTileL0Shape();
+        // int64_t realBlockNum = bs.GetBlockNum(params.problemShape, blockNum);
+        // if (curBlockIdx >= realBlockNum) {
+        //     return;
+        // }
+        // bool isHf32 = bs.Gethf32Flag();
+        // if (isHf32) {
+        //     AscendC::SetHF32Mode(1);
+        //     AscendC::SetHF32TransMode(1);
+        // }
+        // SetMMLayoutTransform(true);
+        // blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
+        //     problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetNonContinuousParams());
+
+        mmadOp_.Init(problemShape_, l0TileShape, params.l1Params, isBias_, enableL0CPingPong);
         
         if (params.problemShape.b == 1) {
             ProcessSingleBatch(params, bs, 0, true, curBlockIdx, blockNum, tileNum);
@@ -169,42 +204,48 @@ public:
     __aicore__ inline void ProcessSingleBatch(
         Params const &params, BlockSchedulerOp &bs, uint64_t restBatch, bool isTailRound, unint64 curBlockIdx, unint64 blockNum, unint64 tileNum)
     {
-        int64_t m = Get<MNK_M>(problemShape_);
-        int64_t n = Get<MNK_N>(problemShape_);
-        int64_t k = Get<MNK_K>(problemShape_);
+        auto layoutA = MakeLayoutA{}(params.problemShape.m, params.problemShape.k);
+        auto layoutB = MakeLayoutB{}(params.problemShape.k, params.problemShape.n);
+        auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(aGmAddr_), layoutA);
+        auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(bGmAddr_), layoutB);
+        auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, params.problemShape.n);
+        auto gmBias = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(biasGmAddr_), layoutBias);
+        auto layoutC = AscendC::Te::MakeNDLayout<CType>(params.problemShape.m, params.problemShape.n);
+        auto gmC = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(cGmAddr_), layoutC);
 
-        // 默认ND Format 
-        auto layoutA = MakeLayoutA{}(m, k);  // ND layout for A
-        auto layoutB = MakeLayoutB{}(k, n);  // ND layout for B
-        auto layoutC = AscendC::Te::MakeNDLayout<CType>(m, n); // // ND layout for C
-
-        // A,B,C Gm Tensor
-        auto gmA = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr)), layoutA);
-        auto gmB = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr)), layoutB);
-        auto gmC = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr)), layoutC);
-
-        // bias
-        auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, n);
-        auto gmBias =
-            MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(blockMmadParams_.biasGmAddr)), layoutBias);
-
-        // Process tiles in ping-pong mode
-        for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-            auto tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
-            auto tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
-            auto gmBlockA =
-                gmA(AscendC::MakeCoord(Get<MNK_M>(tileCoord), 0), AscendC::MakeShape(Get<MNK_M>(tileShape), Get<MNK_K>(tileShape)));
-            auto gmBlockB =
-                gmB(AscendC::MakeCoord(0, Get<MNK_N>(tileCoord)), AscendC::MakeShape(Get<MNK_K>(tileShape), Get<MNK_N>(tileShape)));
-            auto gmBlockC =
-                gmC(AscendC::MakeCoord(Get<MNK_M>(tileCoord), Get<MNK_N>(tileCoord)),
-                    AscendC::MakeShape(Get<MNK_M>(tileShape), Get<MNK_N>(tileShape)));
-            auto gmBlockBias = gmBias(AscendC::MakeCoord(0L, Get<MNK_N>(tileCoord)),
-                    AscendC::MakeShape(1L, Get<MNK_N>(tileShape)));   
-            blockMmadOp(gmBlockC, gmBlockA, gmBlockB, gmBlockBias, tileShape);
+        BlockCoord blockIdx;
+        auto& mTailTile = params.schParams.mTailTile;
+        auto& nTailTile = params.schParams.nTailTile;
+        // both tail of current batch and rest batch are tail round
+        if (needUpdateTail_ ||
+            (isTailRound && ((bs.GetEndBlockIdx() + 1) + (restBatch * bs.GetTotalCnt())) * mTailTile * nTailTile <=
+                                AscendC::GetBlockNum())) {
+            needUpdateTail_ = true;
+            bs.UpdateTailTile(mTailTile, nTailTile);
         }
-        SetMMLayoutTransform(false);
-        UnsetHf32(isHf32);
+        int64_t mPos = 0L;
+        int64_t nPos = 0L;
+        constexpr int64_t kPos = 0L; // 不切K，所以坐标是0
+        while (bs.GetTileIdx(blockIdx)) {
+            BlockShape singleShape = bs.template GetBlockShape<FormatB>(
+                blockIdx);
+            if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
+                return;
+            }
+
+            bs.GetTileCoord(blockIdx, mPos, nPos);
+            auto gmBlockA = gmA(
+                AscendC::Te::MakeCoord(mPos, kPos), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), params.problemShape.k));
+            auto gmBlockB = gmB(
+                AscendC::Te::MakeCoord(kPos, nPos), AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
+            auto gmBlockBias =
+                gmBias(AscendC::Te::MakeCoord(0L, nPos), AscendC::Te::MakeShape(1L, Get<MNK_N>(singleShape)));
+            auto gmBlockC =
+                gmC(AscendC::Te::MakeCoord(mPos, nPos),
+                    AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_N>(singleShape)));
+            mmadOp_(gmBlockA, gmBlockB, gmBlockBias, gmBlockC, singleShape);
+        }
+        bs.UpdateNextBatchBlockRoundParams();
     }
 
     __aicore__ inline void ProcessMultiBatch(Params const &params, BlockSchedulerOp &bs)

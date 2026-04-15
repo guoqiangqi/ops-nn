@@ -121,40 +121,72 @@ public:
     }
 
 public:
-    template <uint64_t FULL_LOAD_MODE_ = NONE_FULL_LOAD_MODE>
+    // template <uint64_t FULL_LOAD_MODE_ = NONE_FULL_LOAD_MODE>
+    // __aicore__ inline void Init(
+    //     const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0, bool isBias, uint64_t l1BufNum,
+    //     bool l0cDB, AscendC::Shape<int64_t, int64_t> sliceParams)
+    // {
+    //     m_ = Get<DIMENSION_M>(shape);
+    //     n_ = Get<DIMENSION_N>(shape);
+    //     k_ = Get<DIMENSION_K>(shape);
+    //     mL1_ = Get<DIMENSION_M>(tileL1);
+    //     nL1_ = Get<DIMENSION_N>(tileL1);
+    //     kL1_ = Get<DIMENSION_K>(tileL1);
+    //     baseM_ = Get<DIMENSION_M>(tileL0);
+    //     baseN_ = Get<DIMENSION_N>(tileL0);
+    //     baseK_ = Get<DIMENSION_K>(tileL0);
+    //     kAlign_ = Cmct::Gemm::Align(k_, AscendC::BLOCK_CUBE);
+    //     isBias_ = isBias;
+    //     l1BufNum_ = l1BufNum;
+    //     enableL0cPingPong_ = l0cDB;
+    //     // init tensor
+    //     if (isBias_) {
+    //         // l1Loca以A_T为单位
+    //         biasL1Offset_ = nL1_ * sizeof(Bias_T) / sizeof(A_T) * l1BufNum_;
+    //     }
+    //     // 非全载
+    //     aL1OneBuffer_ = mL1_ * kL1_;
+    //     bL1Init_ = biasL1Offset_ + aL1OneBuffer_ * l1BufNum_;
+    //     bL1OneBuffer_ = nL1_ * kL1_;
+    //     fullLoadMode_ = FULL_LOAD_MODE_;
+    //     kL1Iter_ = CeilDiv(k_, kL1_); // k_ >= kL1_
+    //     l0PingPong_ = 0;
+    //     abL1LoopCnt_ = 0;
+    //     l0cPingPong_ = 0;
+    //     sliceM_ = Get<0>(sliceParams);
+    //     srcNdStride_ = Get<1>(sliceParams);
+    // }
+
     __aicore__ inline void Init(
-        const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0, bool isBias, uint64_t l1BufNum,
-        bool l0cDB, AscendC::Shape<int64_t, int64_t> sliceParams)
+        const TupleShape& problemShape, const BlockShape& l0TileShape, const L1Params& l1Params, bool isBias,
+        bool dbL0C)
     {
-        m_ = Get<DIMENSION_M>(shape);
-        n_ = Get<DIMENSION_N>(shape);
-        k_ = Get<DIMENSION_K>(shape);
-        mL1_ = Get<DIMENSION_M>(tileL1);
-        nL1_ = Get<DIMENSION_N>(tileL1);
-        kL1_ = Get<DIMENSION_K>(tileL1);
-        baseM_ = Get<DIMENSION_M>(tileL0);
-        baseN_ = Get<DIMENSION_N>(tileL0);
-        baseK_ = Get<DIMENSION_K>(tileL0);
-        kAlign_ = Cmct::Gemm::Align(k_, AscendC::BLOCK_CUBE);
+        m_ = Get<IDX_M_IDX>(problemShape);
+        n_ = Get<IDX_N_IDX>(problemShape);
+        k_ = Get<IDX_K_IDX>(problemShape);
+        kL1_ = l1Params.kL1;
+        baseM_ = Get<IDX_M_IDX>(l0TileShape);
+        baseN_ = Get<IDX_N_IDX>(l0TileShape);
+        baseK_ = Get<IDX_K_IDX>(l0TileShape);
         isBias_ = isBias;
-        l1BufNum_ = l1BufNum;
-        enableL0cPingPong_ = l0cDB;
-        // init tensor
+        l1BufNum_ = l1Params.l1BufNum;
+        enableL0cPingPong_ = dbL0C;
+        bL1OneBuffer_ = baseN_ * kL1_;
         if (isBias_) {
-            // l1Loca以A_T为单位
-            biasL1Offset_ = nL1_ * sizeof(Bias_T) / sizeof(A_T) * l1BufNum_;
+            biasL1OneBuffer_ = baseN_ * sizeof(BiasType);
         }
-        // 非全载
-        aL1OneBuffer_ = mL1_ * kL1_;
-        bL1Init_ = biasL1Offset_ + aL1OneBuffer_ * l1BufNum_;
-        bL1OneBuffer_ = nL1_ * kL1_;
-        fullLoadMode_ = FULL_LOAD_MODE_;
-        kL1Iter_ = CeilDiv(k_, kL1_); // k_ >= kL1_
-        l0PingPong_ = 0;
-        abL1LoopCnt_ = 0;
-        l0cPingPong_ = 0;
-        sliceM_ = Get<0>(sliceParams);
-        srcNdStride_ = Get<1>(sliceParams);
+        aL1OneBuffer_ = baseM_ * Cmct::Gemm::Align(kL1_, 64);
+        for (int32_t bufferId = 0; bufferId < l1BufNum_; bufferId++) {
+            // 2 buffer: L1 space is : A0|B0|bias0|...|A1|B1|bias1|...
+            // 4 buffer: L1 space is : A0A2|B0B2|bias0|...|A1A3|B1B3|bias1|...
+            uint64_t l1Offset = (AscendC::TOTAL_L1_SIZE >> 1) * (bufferId & 1);
+            l1BufferAOffset_[bufferId] = l1Offset + aL1OneBuffer_ * (bufferId >> 1);
+            l1BufferBOffset_[bufferId] = l1Offset + aL1OneBuffer_ * (l1BufNum_ >> 1) + bL1OneBuffer_ * (bufferId >> 1);
+        }
+        for (int32_t bufferId = 0; bufferId < BUFFER_NUM; bufferId++) {
+            l1BufferBiasOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
+        }
+        kL1Iter_ = CeilDiv(k_, kL1_);
     }
 
     __aicore__ inline void SetDualParam(bool splitM)

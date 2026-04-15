@@ -18,7 +18,8 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_batch_matmul_basicAswt_demo.h"
-#include "../../../mat_mul_v3/op_kernel/arch35/block_scheduler_aswt.h"
+// #include "../../../mat_mul_v3/op_kernel/arch35/block_scheduler_aswt.h"
+#include "../../../common/cmct/block/block_scheduler_bmm_basic_aswt.h"
 
 namespace BatchMatmulV3Advanced {
 using namespace Cmct;
@@ -26,7 +27,7 @@ using namespace Cmct::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
           class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void BatchMatMulActKernelDemo(
-    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData)
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM, const BatchMatMulV3BasicTilingData& tilingData)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -63,10 +64,30 @@ __aicore__ inline void BatchMatMulActKernelDemo(
     // 定义Kernel类型
     using MatmulKernel = Kernel::KernelBatchMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
+    using bacthInfo = typename MatmulKernel::BacthInfo;
+    bacthInfo batchInfoParams{
+        batchA1,
+        batchA2,
+        batchA3,
+        batchA4,
+        batchB1,
+        batchB2,
+        batchB3,
+        batchB4,
+        batchC1,
+        batchC2,
+        batchC3,
+        batchC4,
+        biasThreeDim,
+        baseM,
+        baseN,
+        baseK,
+        isBias,
+        dbL0C};
     Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, tilingData.b}, // shape
+        {tilingData.matMulTilingData.m, tilingData.matMulTilingData.n, tilingData.matMulTilingData.k, tilingData.batchDimAll}, // shape
         {aGM, bGM, cGM, biasGM},                           // gm addr
-        {},                                                // epilogue args
+        {batchInfoParams},                                 // batchInfo
         {&tilingData}};
     MatmulKernel bmm;
     bmm(params);
