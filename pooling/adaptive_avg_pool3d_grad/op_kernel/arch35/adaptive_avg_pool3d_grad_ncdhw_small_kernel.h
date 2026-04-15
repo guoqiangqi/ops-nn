@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -29,6 +29,29 @@ using namespace ops;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t TRANS_LEN_B32 = 8;
+
+// 注意：PIPE_S_V() / PIPE_V_S() 直接复用 big kernel 头文件里的定义
+// 这里只补 small kernel 额外需要的跨引擎同步
+__aicore__ inline void PIPE_V_MTE2()
+{
+    event_t eventIDVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    SetFlag<HardEvent::V_MTE2>(eventIDVToMte2);
+    WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2);
+}
+
+__aicore__ inline void PIPE_MTE2_S()
+{
+    event_t eventIDMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+    SetFlag<HardEvent::MTE2_S>(eventIDMte2ToS);
+    WaitFlag<HardEvent::MTE2_S>(eventIDMte2ToS);
+}
+
+__aicore__ inline void PIPE_MTE3_S()
+{
+    event_t eventIDMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+    SetFlag<HardEvent::MTE3_S>(eventIDMte3ToS);
+    WaitFlag<HardEvent::MTE3_S>(eventIDMte3ToS);
+}
 
 template <typename T, typename INDEX>
 class AdaptiveAvgPool3dGradNCDHWSmallKernel {
@@ -105,9 +128,9 @@ private:
 
 private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
+    TQue<QuePosition::VECIN, 1> inputQue_;
+    TQue<QuePosition::VECOUT, 1> transQue_;
+    TQue<QuePosition::VECOUT, 1> transOutQue_;
 
     TBuf<QuePosition::VECCALC> computeSrcBuf_;
     TBuf<QuePosition::VECCALC> computeAccumBuf_;
@@ -274,9 +297,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
     pipe_ = pipeIn;
-    pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
-    pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
-    pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
+    pipe_.InitBuffer(inputQue_, 1, inputQueBufferSize_);
+    pipe_.InitBuffer(transQue_, 1, transQueBufferSize_);
+    pipe_.InitBuffer(transOutQue_, 1, transOutQueBufferSize_);
 
     if constexpr (!std::is_same_v<T, float>) {
         pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
@@ -842,10 +865,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
                 }
 
                 const int64_t kernelSize = dhKernel * coverW;
-                if (kernelSize <= 0) {
-                    continue;
-                }
-
                 const int64_t inBase = (hBase + swLocal) * highAxisAligned_;
                 const COMPUTE_TYPE scale =
                     static_cast<COMPUTE_TYPE>(1.0f / static_cast<float>(kernelSize));
