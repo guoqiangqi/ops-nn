@@ -38,30 +38,44 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("input4")
             .ParamType(REQUIRED)
+            .Scalar()
+            .ValueDepend(REQUIRED, DependScope::TILING)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("mul0_x")
             .ParamType(REQUIRED)
+            .Scalar()
+            .ValueDepend(REQUIRED, DependScope::TILING)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("mul1_x")
             .ParamType(REQUIRED)
+            .Scalar()
+            .ValueDepend(REQUIRED, DependScope::TILING)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("mul2_x")
             .ParamType(REQUIRED)
+            .Scalar()
+            .ValueDepend(REQUIRED, DependScope::TILING)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("mul3_x")
             .ParamType(REQUIRED)
+            .Scalar()
+            .ValueDepend(REQUIRED, DependScope::TILING)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("mul4_x")
             .ParamType(REQUIRED)
+            .Scalar()
+            .ValueDepend(REQUIRED, DependScope::TILING)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("add2_y")
             .ParamType(REQUIRED)
+            .Scalar()
+            .ValueDepend(REQUIRED, DependScope::TILING)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("output0")

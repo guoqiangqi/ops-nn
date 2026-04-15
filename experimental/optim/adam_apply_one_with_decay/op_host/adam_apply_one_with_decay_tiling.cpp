@@ -103,6 +103,7 @@ static int64_t CalcBytesPerElement(ge::DataType dataType, uint64_t useDoubleBuff
 
 static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* context)
 {
+
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(
@@ -114,15 +115,18 @@ static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* cont
     OP_CHECK_NULL_WITH_CONTEXT(context, input0Desc);
     ge::DataType dataType = input0Desc->GetDataType();
 
+
+
     auto input0Shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, input0Shape);
     auto storageShape = EnsureNotScalar(input0Shape->GetStorageShape());
     int64_t totalNum = storageShape.GetShapeSize();
 
+
+
     if (totalNum == 0) {
         return HandleEmptyTensor(context, dataType);
     }
-
     auto* tiling = context->GetTilingData<AdamApplyOneWithDecayTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
@@ -132,6 +136,8 @@ static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* cont
     tiling->totalNum = totalNum;
     tiling->blockFactor = CeilDiv(totalNum, coreNum);
     int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
+
+    std::cout << "11111111111111111111111111111111111" << std::endl;
 
     // Read scalar inputs and store as float32 in tiling data
     // input4(idx=4), mul0_x(idx=5), mul1_x(idx=6), mul2_x(idx=7), mul3_x(idx=8), mul4_x(idx=9), add2_y(idx=10)
@@ -154,12 +160,19 @@ static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* cont
         }
     };
     tiling->scalar_input4 = ReadScalarAsFloat(4);
+    std::cout << "222222222222222222222222222222222222222" << std::endl;
     tiling->scalar_mul0_x = ReadScalarAsFloat(5);
+    std::cout << "3333333333333333333333333333333333333333333" << std::endl;
     tiling->scalar_mul1_x = ReadScalarAsFloat(6);
+    std::cout << "444444444444444444444444444444444444444444" << std::endl;
     tiling->scalar_mul2_x = ReadScalarAsFloat(7);
+    std::cout << "555555555555555555555555555555555555555555555" << std::endl;
     tiling->scalar_mul3_x = ReadScalarAsFloat(8);
+    std::cout << "6666666666666666666666666666666666666666666" << std::endl;
     tiling->scalar_mul4_x = ReadScalarAsFloat(9);
+    std::cout << "77777777777777777777777777777777777777777777" << std::endl;
     tiling->scalar_add2_y = ReadScalarAsFloat(10);
+    std::cout << "88888888888888888888888888888888888888888888" << std::endl;
 
     uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
     int64_t ubBlockSize = GetUbBlockSize(context);
