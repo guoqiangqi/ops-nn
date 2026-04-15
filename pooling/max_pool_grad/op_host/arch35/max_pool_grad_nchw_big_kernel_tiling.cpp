@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <iostream>
 #include <sstream>
 
 #include "platform/platform_info.h"
@@ -57,119 +56,64 @@ void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
     if (baseData.hProBatchSize != 1 || baseData.wProBatchSize != 1) {
         baseData.isOverlap = 1;
     }
-
-    std::cout << "big_init_format=" << static_cast<int64_t>(inputData.inputFormat) << std::endl;
-    std::cout << "big_init_hX=" << inputData.hX << std::endl;
-    std::cout << "big_init_wX=" << inputData.wX << std::endl;
-    std::cout << "big_init_hGrad=" << inputData.hGrad << std::endl;
-    std::cout << "big_init_wGrad=" << inputData.wGrad << std::endl;
-    std::cout << "big_init_hKernel=" << inputData.hKernel << std::endl;
-    std::cout << "big_init_wKernel=" << inputData.wKernel << std::endl;
-    std::cout << "big_init_hStride=" << inputData.hStride << std::endl;
-    std::cout << "big_init_wStride=" << inputData.wStride << std::endl;
-    std::cout << "big_init_inputBytes=" << baseData.inputBytes << std::endl;
-    std::cout << "big_init_indexBytes=" << baseData.indexBytes << std::endl;
-    std::cout << "big_init_availableUb=" << baseData.availableUb << std::endl;
-    std::cout << "big_init_maxDataNumInOneBlock=" << baseData.maxDataNumInOneBlock << std::endl;
-    std::cout << "big_init_proDataNumInOneBeatT2=" << baseData.proDataNumInOneBeatT2 << std::endl;
-    std::cout << "big_init_inputNCSize=" << baseData.inputNCSize << std::endl;
-    std::cout << "big_init_hProBatchSize=" << baseData.hProBatchSize << std::endl;
-    std::cout << "big_init_wProBatchSize=" << baseData.wProBatchSize << std::endl;
-    std::cout << "big_init_isOverlap=" << baseData.isOverlap << std::endl;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
 {
-    std::cout << "big_IsCapable_enter=1" << std::endl;
     InitializationVars();
 
     if (inputData.inputFormat != ge::Format::FORMAT_NCHW) {
-        std::cout << "big_IsCapable_fail_format=1" << std::endl;
-        std::cout << "big_IsCapable_inputFormat=" << static_cast<int64_t>(inputData.inputFormat) << std::endl;
-        std::cout << "big_IsCapable_expectNCHW=" << static_cast<int64_t>(ge::Format::FORMAT_NCHW) << std::endl;
+        return false;
+    }
+
+    if (inputData.hDilation != 1 || inputData.wDilation != 1) {
         return false;
     }
 
     const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
-    std::cout << "big_IsCapable_fullKernelCount=" << fullKernelCount << std::endl;
-    std::cout << "big_IsCapable_threshold=" << BIG_KERNEL_THRESHOLD << std::endl;
     if (fullKernelCount <= BIG_KERNEL_THRESHOLD) {
-        std::cout << "big_IsCapable_fail_kernel_threshold=1" << std::endl;
         return false;
     }
 
     const bool ret = CheckUBSize();
-    std::cout << "big_IsCapable_CheckUBSize_ret=" << ret << std::endl;
     return ret;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
 {
-    std::cout << "big_CheckUBSize_enter=1" << std::endl;
     splitData.highAxisInner = 1;
 
     if (baseData.isOverlap != 0) {
-        std::cout << "big_CheckUBSize_overlap_branch=1" << std::endl;
 
         const int64_t wGradAligned =
             Ops::Base::CeilAlign(inputData.wGrad, baseData.maxDataNumInOneBlock);
         const int64_t gradIndexPlaneBytes =
             inputData.hGrad * wGradAligned * (baseData.inputBytes + baseData.indexBytes);
 
-        std::cout << "big_CheckUBSize_wGradAligned=" << wGradAligned << std::endl;
-        std::cout << "big_CheckUBSize_gradIndexPlaneBytes=" << gradIndexPlaneBytes << std::endl;
-        std::cout << "big_CheckUBSize_availableUbHalf=" << (baseData.availableUb / 2) << std::endl;
-
         if (gradIndexPlaneBytes > (baseData.availableUb / 2)) {
-            std::cout << "big_CheckUBSize_fail_gradIndexPlane=1" << std::endl;
             return false;
         }
 
         splitData.hOutputInner = inputData.hX;
         splitData.wOutputInner = inputData.wX;
 
-        std::cout << "big_CheckUBSize_overlap_hOutputInner=" << splitData.hOutputInner << std::endl;
-        std::cout << "big_CheckUBSize_overlap_wOutputInner=" << splitData.wOutputInner << std::endl;
-
         DoBufferCalculate();
 
-        std::cout << "big_CheckUBSize_overlap_inputBufferSize=" << splitData.inputBufferSize << std::endl;
-        std::cout << "big_CheckUBSize_overlap_gradBufferSize=" << splitData.gradBufferSize << std::endl;
-        std::cout << "big_CheckUBSize_overlap_argmaxBufferSize=" << splitData.argmaxBufferSize << std::endl;
-        std::cout << "big_CheckUBSize_overlap_outputBufferSize=" << splitData.outputBufferSize << std::endl;
-        std::cout << "big_CheckUBSize_overlap_totalBufferSize=" << splitData.totalBufferSize << std::endl;
-        std::cout << "big_CheckUBSize_overlap_availableUb=" << baseData.availableUb << std::endl;
-
         const bool ret = splitData.totalBufferSize <= baseData.availableUb;
-        std::cout << "big_CheckUBSize_overlap_ret=" << ret << std::endl;
         return ret;
     }
-
-    std::cout << "big_CheckUBSize_nonoverlap_branch=1" << std::endl;
 
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min<int64_t>(inputData.wX, baseData.proDataNumInOneBeatT2);
 
-    std::cout << "big_CheckUBSize_nonoverlap_hOutputInner=" << splitData.hOutputInner << std::endl;
-    std::cout << "big_CheckUBSize_nonoverlap_wOutputInner=" << splitData.wOutputInner << std::endl;
-
     DoBufferCalculate();
 
-    std::cout << "big_CheckUBSize_nonoverlap_inputBufferSize=" << splitData.inputBufferSize << std::endl;
-    std::cout << "big_CheckUBSize_nonoverlap_gradBufferSize=" << splitData.gradBufferSize << std::endl;
-    std::cout << "big_CheckUBSize_nonoverlap_argmaxBufferSize=" << splitData.argmaxBufferSize << std::endl;
-    std::cout << "big_CheckUBSize_nonoverlap_outputBufferSize=" << splitData.outputBufferSize << std::endl;
-    std::cout << "big_CheckUBSize_nonoverlap_totalBufferSize=" << splitData.totalBufferSize << std::endl;
-    std::cout << "big_CheckUBSize_nonoverlap_availableUb=" << baseData.availableUb << std::endl;
-
     const bool ret = splitData.totalBufferSize <= baseData.availableUb;
-    std::cout << "big_CheckUBSize_nonoverlap_ret=" << ret << std::endl;
     return ret;
 }
 
 ge::graphStatus MaxPoolGradNCHWBigTilingCommon::DoOpTiling()
 {
-    std::cout << "big_DoOpTiling_enter=1" << std::endl;
     DoUBTiling();
     DoBlockTiling();
     PrintBaseData();
@@ -196,23 +140,13 @@ uint64_t MaxPoolGradNCHWBigTilingCommon::GetTilingKey() const
     uint32_t isCheckRange = (splitData.isCheckRange != 0) ? 1U : 0U;
 
     uint64_t key = GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, isBiggerThanInt32, 1);
-    std::cout << "big_GetTilingKey_planeSize=" << planeSize << std::endl;
-    std::cout << "big_GetTilingKey_outDataCount=" << outDataCount << std::endl;
-    std::cout << "big_GetTilingKey_idxDtype=" << idxDtype << std::endl;
-    std::cout << "big_GetTilingKey_isBiggerThanInt32=" << isBiggerThanInt32 << std::endl;
-    std::cout << "big_GetTilingKey_isChannelLast=" << isChannelLast << std::endl;
-    std::cout << "big_GetTilingKey_isSimt=" << isSimt << std::endl;
-    std::cout << "big_GetTilingKey_isCheckRange=" << isCheckRange << std::endl;
-    std::cout << "big_GetTilingKey_key=" << key << std::endl;
     return key;
 }
 
 ge::graphStatus MaxPoolGradNCHWBigTilingCommon::PostTiling()
 {
-    std::cout << "big_PostTiling_enter=1" << std::endl;
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(splitData.usedCoreNum);
-    std::cout << "big_PostTiling_blockDim=" << splitData.usedCoreNum << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 

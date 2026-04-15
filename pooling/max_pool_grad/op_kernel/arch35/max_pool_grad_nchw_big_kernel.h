@@ -43,7 +43,7 @@ public:
         Base::blockIdx_ = GetBlockIdx();
         if (Base::blockIdx_ >= Base::usedCoreNum_) {
             return;
-        }
+        } 
         Base::curCoreProcessNum_ =
             (Base::blockIdx_ + 1 == Base::usedCoreNum_) ? Base::tailCoreProcessNum_ : Base::normalCoreProcessNum_;
 
@@ -63,25 +63,6 @@ public:
         pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
         pipeIn.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, Base::gradBufferSize_);
         pipeIn.InitBuffer(Base::helpBuf_, HELP_BUFFER);
-
-        if (Base::blockIdx_ < 2) {
-            AscendC::printf(
-                "[BK_INIT] block=%u curCoreProcessNum=%lld usedCoreNum=%lld inHW=%lld "
-                "fullKernelCount=%lld maxCount=%lld isOverlap=%d\n",
-                Base::blockIdx_,
-                (long long)Base::curCoreProcessNum_, (long long)Base::usedCoreNum_,
-                (long long)inHW_, (long long)fullKernelCount, (long long)maxCount_,
-                (int)isOverlap_);
-
-            AscendC::printf(
-                "[BK_INIT] block=%u inputBufferSize=%lld gradBufferSize=%lld argmaxBufferSize=%lld "
-                "outputBufferSize=%lld\n",
-                Base::blockIdx_,
-                (long long)tilingData.inputBufferSize,
-                (long long)Base::gradBufferSize_,
-                (long long)Base::argmaxBufferSize_,
-                (long long)Base::outputBufferSize_);
-        }
     }
 
     __aicore__ inline void Process()
@@ -90,21 +71,8 @@ public:
             return;
         }
 
-        if (Base::blockIdx_ < 2) {
-            AscendC::printf(
-                "[BK_PROCESS] block=%u curCoreProcessNum=%lld\n",
-                Base::blockIdx_, (long long)Base::curCoreProcessNum_);
-        }
-
         for (int64_t loopNum = 0; loopNum < Base::curCoreProcessNum_; loopNum++) {
             Base::ScalarCompute(loopNum);
-            if (Base::blockIdx_ < 2 && loopNum < 4) {
-                AscendC::printf(
-                    "[BK_PROCESS] block=%u loop=%lld hArgmaxActual=%lld wArgmaxActual=%lld\n",
-                    Base::blockIdx_, (long long)loopNum,
-                    (long long)Base::hArgmaxActual_, (long long)Base::wArgmaxActual_);
-            }
-
             if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
                 Base::ProcessNoArgmaxBlock();
                 continue;
@@ -129,22 +97,9 @@ private:
     __aicore__ inline void ForwardComputeTile()
     {
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
-        Duplicate(argmaxLocal, T2(0), Base::argmaxBufferSize_ / sizeof(T2));
+        Duplicate(argmaxLocal, T2(-1), Base::argmaxBufferSize_ / sizeof(T2));
 
         const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
-        if (Base::blockIdx_ < 2) {
-            AscendC::printf(
-                "[BK_FWD] block=%u tileHW=%lld highAxisActual=%lld hArgmaxActual=%lld "
-                "wArgmaxActual=%lld wArgmaxAligned=%lld argmaxBufferSize=%lld\n",
-                Base::blockIdx_,
-                (long long)tileHW,
-                (long long)Base::highAxisActual_,
-                (long long)Base::hArgmaxActual_,
-                (long long)Base::wArgmaxActual_,
-                (long long)Base::wArgmaxAligned_,
-                (long long)Base::argmaxBufferSize_);
-        }
-
         for (int64_t highIdx = 0; highIdx < Base::highAxisActual_; highIdx++) {
             for (int64_t hIdx = 0; hIdx < Base::hArgmaxActual_; hIdx++) {
                 for (int64_t wIdx = 0; wIdx < Base::wArgmaxActual_; wIdx++) {
@@ -155,17 +110,6 @@ private:
                     CalcKernelSize(highIdx, hIdx, wIdx, curkH, curkW, curInOffset, curOriginIndex);
 
                     const int64_t bufferOffset = highIdx * tileHW + hIdx * Base::wArgmaxAligned_ + wIdx;
-                    if (Base::blockIdx_ < 2 && highIdx < 1 && hIdx < 2 && wIdx < 4) {
-                        AscendC::printf(
-                            "[BK_FWD_CELL] block=%u highIdx=%lld hIdx=%lld wIdx=%lld curkH=%lld curkW=%lld "
-                            "curInOffset=%lld curOriginIndex=%lld bufferOffset=%lld\n",
-                            Base::blockIdx_,
-                            (long long)highIdx, (long long)hIdx, (long long)wIdx,
-                            (long long)curkH, (long long)curkW,
-                            (long long)curInOffset, (long long)curOriginIndex,
-                            (long long)bufferOffset);
-                    }
-
                     if (curkH * curkW <= maxCount_) {
                         NoSplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     } else {
@@ -174,19 +118,21 @@ private:
                 }
             }
         }
+
+        __VEC_SCOPE__ {
+            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+        }
     }
 
     __aicore__ inline void BackwardScatter()
     {
         const uint32_t calCount = Base::outputBufferSize_ / sizeof(computeType);
-        if (Base::blockIdx_ < 2) {
-            AscendC::printf(
-                "[BK_BWD] block=%u calCount=%u outputBufferSize=%lld\n",
-                Base::blockIdx_, calCount, (long long)Base::outputBufferSize_);
-        }
-
         LocalTensor<computeType> yLocal = Base::outputQue_.template AllocTensor<computeType>();
         Duplicate(yLocal, computeType(0), calCount);
+
+        __VEC_SCOPE__ {
+            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+        }
 
         LocalTensor<T1> gradLocal = Base::gradQue_.template DeQue<T1>();
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
@@ -197,9 +143,22 @@ private:
 
         Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
+        __VEC_SCOPE__ {
+            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+        }
+
         if constexpr (std::negation<std::is_same<T1, float>>::value) {
             Cast(yLocal.template ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
+
+            __VEC_SCOPE__ {
+                MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+            }
         }
+
+        __VEC_SCOPE__ {
+            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+        }
+
         Base::outputQue_.EnQue(yLocal);
         Base::gradQue_.FreeTensor(gradLocal);
     }
@@ -232,18 +191,6 @@ private:
 
         curOriginIndex = curOriginH * Base::wOutput_ + curOriginW;
         curInOffset = ncOffset * inHW_ + curOriginIndex;
-
-        if (Base::blockIdx_ < 2 && highIdx < 1 && hIdx < 2 && wIdx < 4) {
-            AscendC::printf(
-                "[BK_KERNEL] block=%u highIdx=%lld hIdx=%lld wIdx=%lld ncOffset=%lld ho=%lld wo=%lld "
-                "curOriginH=%lld curOriginW=%lld curkH=%lld curkW=%lld curOriginIndex=%lld curInOffset=%lld\n",
-                Base::blockIdx_,
-                (long long)highIdx, (long long)hIdx, (long long)wIdx,
-                (long long)ncOffset, (long long)ho, (long long)wo,
-                (long long)curOriginH, (long long)curOriginW,
-                (long long)curkH, (long long)curkW,
-                (long long)curOriginIndex, (long long)curInOffset);
-        }
     }
 
     __aicore__ inline void CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
@@ -256,13 +203,6 @@ private:
         extParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(T1));
         extParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - blockLen) * sizeof(T1));
         extParams.dstStride = 0;
-
-        if (Base::blockIdx_ < 2) {
-            AscendC::printf(
-                "[BK_COPYIN_X_MULTI] block=%u offset=%lld blockLen=%lld blockCount=%lld srcStride=%u\n",
-                Base::blockIdx_,
-                (long long)offset, (long long)blockLen, (long long)blockCount, extParams.srcStride);
-        }
 
         DataCopyPad<T1, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
         inputQue_.EnQue(xLocal);
@@ -278,12 +218,6 @@ private:
         extParams.blockLen = static_cast<uint32_t>(blockLen * sizeof(T1));
         extParams.srcStride = 0;
         extParams.dstStride = 0;
-
-        if (Base::blockIdx_ < 2) {
-            AscendC::printf(
-                "[BK_COPYIN_X_SINGLE] block=%u offset=%lld blockLen=%lld\n",
-                Base::blockIdx_, (long long)offset, (long long)blockLen);
-        }
 
         DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
         inputQue_.EnQue(xLocal);
