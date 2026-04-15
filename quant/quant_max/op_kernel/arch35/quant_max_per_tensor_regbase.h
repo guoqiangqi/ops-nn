@@ -274,17 +274,17 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
 
     float globalAmaxFp32 = dstLocal.GetValue(0);
 
-    if constexpr (IsSameType<T, float>::value) {
-        amaxGm_.SetValue(0, globalAmaxFp32);
-    } else if constexpr (IsSameType<T, half>::value) {
-        amaxGm_.SetValue(0, static_cast<half>(globalAmaxFp32));
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        amaxGm_.SetValue(0, static_cast<bfloat16_t>(globalAmaxFp32));
-    }
+    // if constexpr (IsSameType<T, float>::value) {
+    //     amaxGm_.SetValue(0, globalAmaxFp32);
+    // } else if constexpr (IsSameType<T, half>::value) {
+    //     amaxGm_.SetValue(0, static_cast<half>(globalAmaxFp32));
+    // } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+    //     amaxGm_.SetValue(0, static_cast<bfloat16_t>(globalAmaxFp32));
+    // }
 
-    int32_t eventIDSToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
-    SetFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
-    WaitFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
+    // int32_t eventIDSToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
+    // SetFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
+    // WaitFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
 }
 
 }  // namespace QuantMax
