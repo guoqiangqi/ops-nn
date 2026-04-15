@@ -12,7 +12,7 @@
 #define _ROTATE_QUANT_TILING_DEF_H
 
 #include "kernel_tiling/kernel_tiling.h"
-#define __CCE_UT_TEST__
+#define CCE_UT_TEST
 
 #pragma pack(1)
 

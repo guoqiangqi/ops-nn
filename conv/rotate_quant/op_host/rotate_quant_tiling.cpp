@@ -354,8 +354,8 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
     tilingData_.matmulTiling.usedCoreNum = compileInfoPtr->aicNum;
     tilingData_.matmulTiling.shareMode = 0;
     tilingData_.matmulTiling.dbL0C = 1;
-    tilingData_.matmulTiling.dbL0A = 2;
-    tilingData_.matmulTiling.dbL0B = 2;
+    tilingData_.matmulTiling.dbL0A = 2;   // 2: 开启double buffer
+    tilingData_.matmulTiling.dbL0B = 2;   // 2: 开启doubel buffer
     tilingData_.matmulTiling.baseM = BASE_M;
     tilingData_.matmulTiling.baseN = BASE_N;
     tilingData_.matmulTiling.baseK = BASE_K;

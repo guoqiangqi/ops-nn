@@ -27,6 +27,7 @@ const constexpr int64_t X_INDEX = 0;
 const constexpr int64_t ROT_INDEX = 1;
 const constexpr int64_t Y_INDEX = 0;
 const constexpr int64_t SCALE_INDEX = 1;
+const constexpr int32_t DIMENSION_2 = 2;
 
 const constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 const constexpr uint32_t OUTPUT_NUM_ROTATE_QUANT = 2;
@@ -79,13 +80,13 @@ static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
     }
 
     size_t xDimNum = xShape->GetDimNum();
-    if (xDimNum != 2) {
+    if (xDimNum != DIMENSION_2) {
         OP_LOGE(context, "x shape dimension must be 2, but got %zu", xDimNum);
         return GRAPH_FAILED;
     }
 
     size_t rotDimNum = rotShape->GetDimNum();
-    if (rotDimNum != 2) {
+    if (rotDimNum != DIMENSION_2) {
         OP_LOGE(context, "rot shape dimension must be 2, but got %zu", rotDimNum);
         return GRAPH_FAILED;
     }
@@ -93,7 +94,6 @@ static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
     int64_t xN = xShape->GetDim(1);
     int64_t rotK = rotShape->GetDim(0);
     int64_t rotN = rotShape->GetDim(1);
-
     if (rotK != rotN) {
         OP_LOGE(context, "rot must be a square matrix, but got shape [%ld, %ld]", rotK, rotN);
         return GRAPH_FAILED;
@@ -119,7 +119,7 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(Y_INDEX);
     gert::Shape* scaleShape = context->GetOutputShape(SCALE_INDEX);
 
-    yShape->SetDimNum(2);
+    yShape->SetDimNum(DIMENSION_2);
     yShape->SetDim(0, xShape->GetDim(0));
     yShape->SetDim(1, xShape->GetDim(1));
     scaleShape->SetDimNum(1);

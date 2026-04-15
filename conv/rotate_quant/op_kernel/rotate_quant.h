@@ -30,16 +30,16 @@ constexpr uint32_t SYNC_C2V_0 = 0x1;
 constexpr uint32_t SYNC_V2C_0 = 0x3;
 constexpr float DYNAMIC_QUANT_INT8_SYM_SCALE = 127.0;
 constexpr float DYNAMIC_QUANT_INT4_SYM_SCALE = 7.0;
-constexpr static int32_t DIMENSION_2 = 2;
-constexpr static int32_t CONST_SCALE_ELEMENTS = 8;
-constexpr static int32_t SCALE_BUFFER_SIZE = 192;
-constexpr static int32_t ALIGN_FACTOR_32 = 32;
-constexpr static int32_t UB_RESERVED_SIZE = 1024;
-constexpr static int32_t STRIDE_8 = 8;
-constexpr static int32_t BLOCK_SIZE_64 = 64;
-constexpr static int32_t SPEED_N = 15000;
-constexpr static int32_t SPEED_STEP_LOOP = 12;
-constexpr static int32_t MAX_REG_COUNT = 15;
+constexpr int32_t DIMENSION_2 = 2;
+constexpr int32_t CONST_SCALE_ELEMENTS = 8;
+constexpr int32_t SCALE_BUFFER_SIZE = 192;
+constexpr int32_t ALIGN_FACTOR_32 = 32;
+constexpr int32_t UB_RESERVED_SIZE = 1024;
+constexpr int32_t STRIDE_8 = 8;
+constexpr int32_t BLOCK_SIZE_64 = 64;
+constexpr int32_t SPEED_N = 15000;
+constexpr int32_t SPEED_STEP_LOOP = 12;
+constexpr int32_t MAX_REG_COUNT = 15;
 
 struct InitParams {
     GM_ADDR x;
@@ -222,8 +222,9 @@ __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::Init(const InitParams& p
 template <typename xDtype, typename yDtype, typename MT>
 __aicore__ inline void RotateQuant<xDtype, yDtype, MT>::CubeProcessRows(int32_t mStart, int32_t mSize)
 {
-    if (mSize <= 0)
+    if (mSize <= 0) {
         return;
+    }
     uint64_t cubeOffset = static_cast<uint64_t>(mStart) * static_cast<uint64_t>(N_);
     uint64_t totalVirtualRows = mSize * numBlocks_;
     mm_.SetOrgShape(totalVirtualRows, K_, K_);

@@ -16,6 +16,12 @@
 using namespace ge;
 using namespace std;
 
+constexpr int32_t DIMENSION_2 = 2;
+constexpr int32_t CASE1_X_M = 16;
+constexpr int32_t CASE1_X_N = 256;
+constexpr int32_t CASE0_X_M = 4;
+constexpr int32_t CASE0_X_N = 64;
+
 class RotateQuantInferShape : public testing::Test {
 protected:
     static void SetUpTestCase()
@@ -61,12 +67,12 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_0)
     ASSERT_NE(yShape, nullptr);
     ASSERT_NE(scaleShape, nullptr);
 
-    EXPECT_EQ(yShape->GetDimNum(), 2);
-    EXPECT_EQ(yShape->GetDim(0), 4);
-    EXPECT_EQ(yShape->GetDim(1), 64);
+    EXPECT_EQ(yShape->GetDimNum(), DIMENSION_2);
+    EXPECT_EQ(yShape->GetDim(0), CASE0_X_M);
+    EXPECT_EQ(yShape->GetDim(1), CASE0_X_N);
 
     EXPECT_EQ(scaleShape->GetDimNum(), 1);
-    EXPECT_EQ(scaleShape->GetDim(0), 4);
+    EXPECT_EQ(scaleShape->GetDim(0), CASE0_X_M);
 }
 
 TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_1)
@@ -96,21 +102,17 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_1)
     auto context = holder.GetContext<gert::InferShapeContext>();
     EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
 
-    // ==========================================
-    // 【终极方案】直接用，不调任何 GetStorageShape
-    // ==========================================
     auto yShape = context->GetOutputShape(0);
     auto scaleShape = context->GetOutputShape(1);
     ASSERT_NE(yShape, nullptr);
     ASSERT_NE(scaleShape, nullptr);
 
-    // 直接比较维度数量和每个维度的值
-    EXPECT_EQ(yShape->GetDimNum(), 2);
-    EXPECT_EQ(yShape->GetDim(0), 16);
-    EXPECT_EQ(yShape->GetDim(1), 256);
+    EXPECT_EQ(yShape->GetDimNum(), DIMENSION_2);
+    EXPECT_EQ(yShape->GetDim(0), CASE1_X_M);
+    EXPECT_EQ(yShape->GetDim(1), CASE1_X_N);
 
     EXPECT_EQ(scaleShape->GetDimNum(), 1);
-    EXPECT_EQ(scaleShape->GetDim(0), 16);
+    EXPECT_EQ(scaleShape->GetDim(0), CASE1_X_M);
 }
 
 // InferDataType: INT8输出
@@ -118,7 +120,6 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant")->infer_datatype;
-
     if (data_type_func != nullptr) {
         ge::DataType input_x_ref = ge::DT_BF16;
         ge::DataType input_rot_ref = ge::DT_BF16;
@@ -152,7 +153,6 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_case_1)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant")->infer_datatype;
-
     if (data_type_func != nullptr) {
         ge::DataType input_x_ref = ge::DT_BF16;
         ge::DataType input_rot_ref = ge::DT_BF16;
