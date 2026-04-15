@@ -20,6 +20,8 @@
 #include "../op_kernel/kl_div_loss_grad_tiling_data.h"
 #include "../op_kernel/kl_div_loss_grad_tiling_key.h"
 
+#include <iostream>
+
 namespace optiling {
 
 struct KlDivLossGradCompileInfo {};
@@ -201,7 +203,7 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(usedCoreNum);
 
     // 根据属性设置tiling key
-    uint64_t tilingKey = GET_TPL_TILING_KEY(logTarget, (reduction == NONE));
+    uint64_t tilingKey = GET_TPL_TILING_KEY(logTarget, (reduction != NONE));
     context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
