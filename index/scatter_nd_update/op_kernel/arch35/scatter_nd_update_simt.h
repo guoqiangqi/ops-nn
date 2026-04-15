@@ -120,40 +120,29 @@ private:
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y ,GM_ADDR workspace)
 {
-    printf("ScatterNdUpdateSimt: Init started, blockIdx=%d\n", GetBlockIdx());
     if (tiling_.sliceSize == 0) {
-        printf("ScatterNdUpdateSimt: sliceSize is 0, returning\n");
         return;
     }
 
     blockIdx = GetBlockIdx();
-    printf("ScatterNdUpdateSimt: blockIdx=%d, blockNum=%d\n", blockIdx, tiling_.blockNum);
 
     this->xBlockOffSet = tiling_.blockTilingSize * blockIdx;
-    // calculate indice offset size by x offset size
     this->indiceBlockOffSet = this->xBlockOffSet / tiling_.sliceSize * tiling_.rankSize;
-    printf("ScatterNdUpdateSimt: xBlockOffSet=%d, indiceBlockOffSet=%d, sliceSize=%d, rankSize=%d\n", 
-           this->xBlockOffSet, this->indiceBlockOffSet, tiling_.sliceSize, tiling_.rankSize);
 
     if (blockIdx == tiling_.blockNum - 1) {
         this->currBlockTilingSize = tiling_.tailBlockTilingSize;
-        printf("ScatterNdUpdateSimt: Tail block, currBlockTilingSize=%d\n", this->currBlockTilingSize);
     } else {
         this->currBlockTilingSize = tiling_.blockTilingSize;
-        printf("ScatterNdUpdateSimt: Normal block, currBlockTilingSize=%d\n", this->currBlockTilingSize);
     }
 
     this->ubTilingSize = tiling_.ubTilingSize;
     if (this->currBlockTilingSize <= tiling_.ubTilingSize) {
         this->ubTilingSize = this->currBlockTilingSize;
-        printf("ScatterNdUpdateSimt: Adjusting ubTilingSize to currBlockTilingSize=%d\n", this->ubTilingSize);
     }
 
     auto indiceUbTilingSize =
         (this->ubTilingSize + tiling_.sliceSize - 1) / tiling_.sliceSize * tiling_.rankSize;
-    // add 2 indices  for the scenario where boundary values are not accessible.
     indiceUbTilingSize += 2;
-    printf("ScatterNdUpdateSimt: indiceUbTilingSize=%d\n", indiceUbTilingSize);
     idxGm.SetGlobalBuffer((__gm__ INDICES_T*)indices);
     xGm.SetGlobalBuffer((__gm__ PARAMS_T*)updates);
     outputGm.SetGlobalBuffer((__gm__ PARAMS_T*)y);
@@ -163,11 +152,7 @@ __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Init(GM
         pipe_.InitBuffer(inQueIdx, DOUBLE_BUFFER, ROUND_UP32(indiceUbTilingSize * sizeof(INDICES_T)));
         pipe_.InitBuffer(strideListBuf, MAX_RANK_COUNT * sizeof(TYPE_T));
         pipe_.InitBuffer(outputShapeBuf, MAX_SHAPE_RANK * sizeof(TYPE_T));
-        printf("ScatterNdUpdateSimt: Init buffers for rankSize >= 2\n");
-    } else {
-        printf("ScatterNdUpdateSimt: Init buffers for rankSize < 2\n");
     }
-    printf("ScatterNdUpdateSimt: Init completed\n");
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
@@ -228,53 +213,35 @@ __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Compute
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::Process()
 {
-    printf("ScatterNdUpdateSimt: Process started, blockIdx=%d, sliceSize=%d\n", blockIdx, tiling_.sliceSize);
-    // if input is empty, return directly
     if (tiling_.sliceSize == 0) {
-        printf("ScatterNdUpdateSimt: sliceSize is 0, returning\n");
         return;
     }
     if (blockIdx < tiling_.blockNum) {
         this->ubLoopCnt = (this->currBlockTilingSize + this->ubTilingSize - 1) / this->ubTilingSize;
-        printf("ScatterNdUpdateSimt: ubLoopCnt=%d, currBlockTilingSize=%d, ubTilingSize=%d\n", 
-               this->ubLoopCnt, this->currBlockTilingSize, this->ubTilingSize);
         for (TYPE_T idx = 0; idx < this->ubLoopCnt - 1; idx++) {
             this->currUbTilingSize = this->ubTilingSize;
             this->xOffSet = this->xBlockOffSet + idx * this->ubTilingSize;
-            printf("ScatterNdUpdateSimt: Processing loop %d, currUbTilingSize=%d, xOffSet=%d\n", 
-                   idx, this->currUbTilingSize, this->xOffSet);
             ComputeData();
         }
         this->xOffSet = this->xBlockOffSet + (this->ubLoopCnt - 1) * this->ubTilingSize;
         this->currUbTilingSize = this->currBlockTilingSize - this->ubTilingSize * (this->ubLoopCnt - 1);
-        printf("ScatterNdUpdateSimt: Processing final loop, currUbTilingSize=%d, xOffSet=%d\n", 
-               this->currUbTilingSize, this->xOffSet);
         ComputeData();
-    } else {
-        printf("ScatterNdUpdateSimt: blockIdx=%d >= blockNum=%d, skipping\n", blockIdx, tiling_.blockNum);
     }
-    printf("ScatterNdUpdateSimt: Process completed\n");
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __aicore__ inline void ScatterNdUpdateSimt<PARAMS_T, INDICES_T, TYPE_T>::ComputeData()
 {
-    printf("ScatterNdUpdateSimt: ComputeData started, xOffSet=%d, currUbTilingSize=%d\n", this->xOffSet, this->currUbTilingSize);
     auto currEnd = this->xOffSet + this->currUbTilingSize;
     auto indiceBegin = this->xOffSet / tiling_.sliceSize * tiling_.rankSize;
     auto indiceEnd = (currEnd + tiling_.sliceSize - 1) / tiling_.sliceSize * tiling_.rankSize;
     this->currIdxTilingSize = indiceEnd - indiceBegin;
     this->indiceOffSet = indiceBegin;
-    printf("ScatterNdUpdateSimt: ComputeData parameters - currEnd=%d, indiceBegin=%d, indiceEnd=%d, currIdxTilingSize=%d, indiceOffSet=%d\n", 
-           currEnd, indiceBegin, indiceEnd, this->currIdxTilingSize, this->indiceOffSet);
     if (tiling_.rankSize >= INDICE_RANK_TWO) {
-        printf("ScatterNdUpdateSimt: Calling ComputeDimensionOther for rankSize=%d\n", tiling_.rankSize);
         ComputeDimensionOther();
     } else {
-        printf("ScatterNdUpdateSimt: Calling ComputeDimensionOne for rankSize=%d\n", tiling_.rankSize);
         ComputeDimensionOne();
     }
-    printf("ScatterNdUpdateSimt: ComputeData completed\n");
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
