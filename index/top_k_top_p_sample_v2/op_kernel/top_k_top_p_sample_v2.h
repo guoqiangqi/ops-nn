@@ -364,17 +364,13 @@ private:
             } else {
                 AscendC::InitGlobalMemory(dstLogitsGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0f));
             }
-            // Sync single core I/O steps
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
-            // Prevent dirty write under multi-core scenarios
             SyncAll();
         }
 
         if(this->isNeedSampleResult){
-            AscendC::InitGlobalMemory(dstLogitsSortMaskedGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0f)); 
-            // Sync single core I/O steps
+            AscendC::InitGlobalMemory(dstLogitsSortMaskedGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0f));
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
-            // Prevent dirty write under multi-core scenarios
             SyncAll();
         }
 
@@ -483,6 +479,9 @@ private:
 
     __aicore__ inline void minPComputeGloabal(uint32_t rowId, GlobalTensor<float>& logitsGlobalUser, GlobalTensor<uint32_t>& srcIndexGlobalUser, float& minPThd)
     {
+        // Flush dcache before reading workspace data (A5 specific)
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[rowId * this->rowLen]);
+        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(srcIndexGlobalUser[rowId * this->rowLen]);
         uint32_t countLen = INNER_LOOP_ELE;
         uint32_t countLenPad = INNER_LOOP_ELE;
         uint32_t startIndex = rowId * this->rowLen;
@@ -977,6 +976,8 @@ private:
     template <typename GDTYPE>
     __aicore__ inline void CopyOutLogitsGlobal(int32_t rowId, uint32_t calCnt, GDTYPE& dist)
     {
+        // Flush dcache before reading workspace data (A5 specific)
+        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dist[rowId * this->rowLen]);
         // gather the scatter result of selected logits
         SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
         uint32_t startIndex = rowId * this->rowLen;
@@ -1031,6 +1032,11 @@ private:
 
     __aicore__ inline void CopyOutMiddle(int32_t rowId, uint32_t calCnt, bool isInLocalTensor)
     {
+        // Flush dcache before reading workspace data (A5 specific)
+        if (!isInLocalTensor) {
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[rowId * this->rowLen]);
+            AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(srcIndexGlobalUser[rowId * this->rowLen]);
+        }
         // gather the scatter result of selected logits
         SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
         uint32_t startIndex = rowId * this->rowLen;
@@ -1076,7 +1082,6 @@ private:
         SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
         float maxIndexSrc = sampleLogitsLocal.GetValue(1);
         maxIndex = *reinterpret_cast<uint32_t*>(&maxIndexSrc);
-        maxIndex = localIndexRs.GetValue(maxIndex);
     }
 
 private:
