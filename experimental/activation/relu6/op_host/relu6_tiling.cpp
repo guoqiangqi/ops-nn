@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+
 /*!
  * \file relu6_tiling.cpp
  * \brief Relu6 Tiling 实现（arch35 = Ascend950）
@@ -25,8 +30,8 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "../../op_kernel/arch35/relu6_tiling_data.h"
-#include "../../op_kernel/arch35/relu6_tiling_key.h"
+#include "../op_kernel/relu6_tiling_data.h"
+#include "../op_kernel/relu6_tiling_key.h"
 
 namespace optiling {
 

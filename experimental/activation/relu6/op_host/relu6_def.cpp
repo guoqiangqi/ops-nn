@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+
 /*!
  * \file relu6_def.cpp
  * \brief Relu6 算子定义，声明输入输出和算子配置
@@ -38,15 +43,15 @@ public:
             .AutoContiguous();
 
         // Ascend950 AI Core 配置
-        OpAICoreConfig aicoreConfig950;
-        aicoreConfig950.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aiCoreConfig;
+        aiCoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "relu6_arch35");     // 指定 Kernel 入口文件名
-        this->AICore().AddConfig("ascend950", aicoreConfig950);
+            .ExtendCfgInfo("opFile.value", "relu6");     // 指定 Kernel 入口文件名
+        this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
 OP_ADD(Relu6);  // 注册算子到算子信息库

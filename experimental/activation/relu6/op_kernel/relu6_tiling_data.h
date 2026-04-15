@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+
 /*!
  * \file relu6_tiling_data.h
  * \brief Relu6 TilingData 结构体定义（arch35 = Ascend950）

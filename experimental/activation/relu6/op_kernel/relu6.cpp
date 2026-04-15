@@ -8,8 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+
 /*!
- * \file relu6_arch35.cpp
+ * \file relu6.cpp
  * \brief Relu6 Kernel 入口（arch35 = Ascend950）
  *
  * 模板参数说明（与 relu6_tiling_key.h 中 ASCENDC_TPL_ARGS_DECL 定义对应）：
@@ -20,7 +25,7 @@
  *   GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling
  */
 
-#include "arch35/relu6.h"
+#include "relu6.h"
 
 template <typename D_T>
 __global__ __aicore__ void relu6(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)

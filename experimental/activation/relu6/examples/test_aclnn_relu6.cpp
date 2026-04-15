@@ -1,4 +1,19 @@
 /**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+ 
+/**
  * @file relu6_example.cpp
  * @brief Relu6 算子调用示例
  *
@@ -45,7 +60,7 @@
 #define ACLNN_CHECK(call)                                                 \
     do {                                                                  \
         aclnnStatus ret = (call);                                         \
-        if (ret != ACLNN_SUCCESS) {                                       \
+        if (ret != OK) {                                       \
             std::cerr << "[ERROR] " << #call << " failed, ret = " << ret  \
                       << ", file = " << __FILE__                          \
                       << ", line = " << __LINE__ << std::endl;            \
@@ -202,13 +217,14 @@ bool run_relu6_example()
     size_t shapeSize = 2;  // 2 维
 
     // 创建输入 Tensor 描述符
+    int64_t storageShape[] = {static_cast<int64_t>(elementCount)};
     aclTensor* x = aclCreateTensor(
         shape, shapeSize,           // shape: [2, 4]
         ACL_FLOAT,                  // 数据类型: float
         nullptr,                    // strides (nullptr 表示连续)
         0,                          // storage offset
         ACL_FORMAT_ND,              // 格式: ND
-        tensorSize,                 // 内存大小
+        storageShape, 1,            // storage shape: [8]
         d_input                     // 设备内存地址
     );
     if (x == nullptr) {
@@ -224,7 +240,7 @@ bool run_relu6_example()
         nullptr,                    // strides
         0,                          // storage offset
         ACL_FORMAT_ND,              // 格式: ND
-        tensorSize,                 // 内存大小
+        storageShape, 1,            // storage shape: [8]
         d_output                    // 设备内存地址
     );
     if (y == nullptr) {
