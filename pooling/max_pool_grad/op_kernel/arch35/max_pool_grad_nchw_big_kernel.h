@@ -110,6 +110,12 @@ private:
                     CalcKernelSize(highIdx, hIdx, wIdx, curkH, curkW, curInOffset, curOriginIndex);
 
                     const int64_t bufferOffset = highIdx * tileHW + hIdx * Base::wArgmaxAligned_ + wIdx;
+                    if (Base::blockIdx_ == 0 && Base::highAxisIndex_ == 0 && Base::hAxisIndex_ == 0 && Base::wAxisIndex_ == 0 &&
+                        highIdx == 0 && hIdx < 4 && wIdx < 8) {
+                        AscendC::PRINTF("[DBG][ForwardComputeTile] highIdx=%d hIdx=%d wIdx=%d bufferOffset=%d curkH=%d curkW=%d curInOffset=%d curOriginIndex=%d",
+                            (int)highIdx, (int)hIdx, (int)wIdx, (int)bufferOffset, (int)curkH, (int)curkW,
+                            (int)curInOffset, (int)curOriginIndex);
+                    }
                     if (curkH * curkW <= maxCount_) {
                         NoSplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     } else {
@@ -121,6 +127,19 @@ private:
 
         __VEC_SCOPE__ {
             MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+        }
+
+        if (Base::blockIdx_ == 0 && Base::highAxisIndex_ == 0 && Base::hAxisIndex_ == 0 && Base::wAxisIndex_ == 0) {
+            __local_mem__ T2* argmaxAddrDbg = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+            int32_t dbgCount = 64;
+            int64_t totalCount = Base::hArgmaxActual_ * Base::wArgmaxActual_;
+            if (totalCount < dbgCount) {
+                dbgCount = static_cast<int32_t>(totalCount);
+            }
+            AscendC::PRINTF("[DBG][ForwardComputeTile] dump argmax after forward dbgCount=%d", dbgCount);
+            for (int32_t i = 0; i < dbgCount; ++i) {
+                AscendC::PRINTF("[DBG][ForwardComputeTile] argmaxLocal[%d]=%d", i, (int)argmaxAddrDbg[i]);
+            }
         }
     }
 
@@ -141,10 +160,35 @@ private:
         __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
         __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
+        if (Base::blockIdx_ == 0 && Base::highAxisIndex_ == 0 && Base::hAxisIndex_ == 0 && Base::wAxisIndex_ == 0) {
+            int32_t dbgCount = 32;
+            int64_t totalCount = Base::hArgmaxActual_ * Base::wArgmaxActual_;
+            if (totalCount < dbgCount) {
+                dbgCount = static_cast<int32_t>(totalCount);
+            }
+            AscendC::PRINTF("[DBG][BackwardScatter] before backward dbgCount=%d", dbgCount);
+            for (int32_t i = 0; i < dbgCount; ++i) {
+                AscendC::PRINTF("[DBG][BackwardScatter] gradAddr[%d]=%f argmaxAddr[%d]=%d", i, (float)gradAddr[i], i,
+                    (int)argmaxAddr[i]);
+            }
+        }
+
         Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
         __VEC_SCOPE__ {
             MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+        }
+
+        if (Base::blockIdx_ == 0 && Base::highAxisIndex_ == 0 && Base::hAxisIndex_ == 0 && Base::wAxisIndex_ == 0) {
+            int32_t dbgCount = 32;
+            int64_t totalCount = Base::hOutputActual_ * Base::wOutputActual_;
+            if (totalCount < dbgCount) {
+                dbgCount = static_cast<int32_t>(totalCount);
+            }
+            AscendC::PRINTF("[DBG][BackwardScatter] after backward dbgCount=%d", dbgCount);
+            for (int32_t i = 0; i < dbgCount; ++i) {
+                AscendC::PRINTF("[DBG][BackwardScatter] yAddr[%d]=%f", i, (float)yAddr[i]);
+            }
         }
 
         if constexpr (std::negation<std::is_same<T1, float>>::value) {
