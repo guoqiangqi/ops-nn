@@ -179,7 +179,7 @@ public:
             PipeBarrier<PIPE_V>();
             Duplicate(params.tensor1, params.reduceSumMax, rsvdCnt);
             PipeBarrier<PIPE_V>();
-            Div(mrgRsValLocal, mrgRsValLocal, params.tensor1, rsvdCnt); // softmax计算结果存储在valueLocalCast中
+            Div(mrgRsValLocal, mrgRsValLocal, params.tensor1, rsvdCnt);
         }
 
         PipeBarrier<PIPE_V>();

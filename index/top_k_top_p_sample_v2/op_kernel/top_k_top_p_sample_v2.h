@@ -1045,6 +1045,8 @@ private:
                 countLen = lastLoopLen;
             }
             if (!isInLocalTensor) {
+                AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[startIndex + startOffset]);
+                AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(srcIndexGlobalUser[startIndex + startOffset]);
                 DataCopy(sampleLogitsLocal, logitsGlobalUser[startIndex + startOffset], Align(countLen, EIGHT));
                 DataCopy(localIndexRs, srcIndexGlobalUser[startIndex + startOffset], Align(countLen, EIGHT));
                 SetWaitFlag<HardEvent::MTE2_MTE3>(HardEvent::MTE2_MTE3);
