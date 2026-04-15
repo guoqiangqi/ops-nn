@@ -146,29 +146,25 @@ static aclnnStatus CreateBatchMatmulOpInfo(
     SetBatchMatMulOpSupportInfoV2(self, mat2, bias, out, matmulOpInfo, cubeMathType);
     bool inputFp32Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_FLOAT &&
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     // 如果允许降精度处理， 则开启HF32模式（0x40），否则采用默认模式; 后续此字段配置需要按照字段表进行配置
+    matmulOpInfo.opImplModeEnum =
+        inputFp32Flag && ((cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32)) ? 0x40 : 0x1;
     matmulOpInfo.enableHf32 =
         inputFp32Flag && ((cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32));
-    matmulOpInfo.enableForceGrpAccForFp32 =
-        cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
-    matmulOpInfo.opImplModeEnum = matmulOpInfo.enableHf32 ? 0x40 : (matmulOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
 
     bool inputFp16Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 &&
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16;
     bool inputBf16Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_BF16;
     // 在A2/A3平台下，来自Baddbmm的接口调用，如果输入数据类型为fp16或bf16，且进行高精度计算，则使能输出数据类型为fp32
-    matmulOpInfo.enableFp16Bf16InFp32Out =
-        (inputFp16Flag || inputBf16Flag) && (npuArch == NpuArch::DAV_2201) &&
-        (cubeMathType == KEEP_DTYPE) && isBaddbmm;
+    matmulOpInfo.enableFp16Bf16InFp32Out = (inputFp16Flag || inputBf16Flag) &&
+                                           (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) &&
+                                           (cubeMathType == KEEP_DTYPE) && isBaddbmm;
 
     OP_LOGD(
-        "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d, cubeMathType=%d, "
-        "enableFp16Bf16InFp32Out=%d",
-        matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32, matmulOpInfo.enableForceGrpAccForFp32, cubeMathType,
-        matmulOpInfo.enableFp16Bf16InFp32Out);
-
+        "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d, enableFp16Bf16InFp32Out=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,
+        cubeMathType, matmulOpInfo.enableFp16Bf16InFp32Out);
+    
     GetMmInfo(matmulOpInfo);
     return ACLNN_SUCCESS;
 }
