@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <sstream>
-#include <iostream>
 
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
@@ -85,6 +84,7 @@ bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
     splitData.highAxisInner = 1;
 
     if (baseData.isOverlap != 0) {
+
         const int64_t wGradAligned =
             Ops::Base::CeilAlign(inputData.wGrad, baseData.maxDataNumInOneBlock);
         const int64_t gradIndexPlaneBytes =
@@ -116,8 +116,9 @@ ge::graphStatus MaxPoolGradNCHWBigTilingCommon::DoOpTiling()
 {
     DoUBTiling();
     DoBlockTiling();
-
-    std::cout << "[DBG][TILING][INPUT] "
+    PrintBaseData();
+    PrintSplitData();
+        std::cout << "[DBG][TILING][INPUT] "
               << "nX=" << inputData.nX
               << " cX=" << inputData.cX
               << " hGrad=" << inputData.hGrad
@@ -178,7 +179,6 @@ ge::graphStatus MaxPoolGradNCHWBigTilingCommon::DoOpTiling()
               << " outputBufferSize=" << splitData.outputBufferSize
               << " totalBufferSize=" << splitData.totalBufferSize
               << std::endl;
-
     return SetTilingData();
 }
 
@@ -524,6 +524,62 @@ ge::graphStatus MaxPoolGradNCHWBigTilingCommon::SetTilingData()
     tilingData->wProBatchSize = baseData.wProBatchSize;
 
     return ge::GRAPH_SUCCESS;
+}
+
+void MaxPoolGradNCHWBigTilingCommon::PrintBaseData() const
+{
+    OP_LOGD("MaxPoolGradNCHW", "[MaxPoolGradNCHWBigKernel] PrintBaseData start running");
+
+    std::ostringstream info;
+    info << "baseData.vRegSize: " << baseData.vRegSize << std::endl;
+    info << "baseData.ubBlockSize: " << baseData.ubBlockSize << std::endl;
+    info << "baseData.inputBytes: " << baseData.inputBytes << std::endl;
+    info << "baseData.indexBytes: " << baseData.indexBytes << std::endl;
+    info << "baseData.availableUb: " << baseData.availableUb << std::endl;
+    info << "baseData.maxDataNumInOneBlock: " << baseData.maxDataNumInOneBlock << std::endl;
+    info << "baseData.proDataNumInOneBeatT2: " << baseData.proDataNumInOneBeatT2 << std::endl;
+    info << "baseData.totalCoreNum: " << baseData.totalCoreNum << std::endl;
+    info << "baseData.coreUsedForBestPerformance: " << baseData.coreUsedForBestPerformance << std::endl;
+    info << "baseData.isPad: " << baseData.isPad << std::endl;
+    info << "baseData.isOverlap: " << baseData.isOverlap << std::endl;
+    info << "baseData.hProBatchSize: " << baseData.hProBatchSize << std::endl;
+    info << "baseData.wProBatchSize: " << baseData.wProBatchSize << std::endl;
+    info << "baseData.inputNCSize: " << baseData.inputNCSize << std::endl;
+
+    OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
+}
+
+void MaxPoolGradNCHWBigTilingCommon::PrintSplitData() const
+{
+    OP_LOGD("MaxPoolGradNCHW", "[MaxPoolGradNCHWBigKernel] PrintSplitData start running");
+
+    std::ostringstream info;
+    info << "splitData.isCheckRange: " << splitData.isCheckRange << std::endl;
+
+    info << "splitData.highAxisInner: " << splitData.highAxisInner << std::endl;
+    info << "splitData.highAxisTail: " << splitData.highAxisTail << std::endl;
+    info << "splitData.highAxisOuter: " << splitData.highAxisOuter << std::endl;
+
+    info << "splitData.hOutputInner: " << splitData.hOutputInner << std::endl;
+    info << "splitData.hOutputTail: " << splitData.hOutputTail << std::endl;
+    info << "splitData.hOutputOuter: " << splitData.hOutputOuter << std::endl;
+
+    info << "splitData.wOutputInner: " << splitData.wOutputInner << std::endl;
+    info << "splitData.wOutputTail: " << splitData.wOutputTail << std::endl;
+    info << "splitData.wOutputOuter: " << splitData.wOutputOuter << std::endl;
+
+    info << "splitData.normalCoreProcessNum: " << splitData.normalCoreProcessNum << std::endl;
+    info << "splitData.tailCoreProcessNum: " << splitData.tailCoreProcessNum << std::endl;
+    info << "splitData.usedCoreNum: " << splitData.usedCoreNum << std::endl;
+    info << "splitData.totalBaseBlockNum: " << splitData.totalBaseBlockNum << std::endl;
+
+    info << "splitData.inputBufferSize: " << splitData.inputBufferSize << std::endl;
+    info << "splitData.outputBufferSize: " << splitData.outputBufferSize << std::endl;
+    info << "splitData.gradBufferSize: " << splitData.gradBufferSize << std::endl;
+    info << "splitData.argmaxBufferSize: " << splitData.argmaxBufferSize << std::endl;
+    info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
+
+    OP_LOGI("MaxPoolGradNCHW", "%s", info.str().c_str());
 }
 
 REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWBigTilingCommon, 0);
