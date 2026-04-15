@@ -459,6 +459,7 @@ private:
             CreateVecIndex(localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), static_cast<int32_t>(indexOffset), countLen);
             SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3); 
             DataCopyPad(srcIndexGlobalUser[gmOffset], localIndex, {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0, 0}); 
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[gmOffset]);
             DataCopy(valueLocalCast, logitsGlobalUser[gmOffset], innerCopyLen);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -490,7 +491,6 @@ private:
         uint32_t indexOffset = 0;
         uint32_t copyOutOffset = 0;
         uint64_t rsvdCnt = 0;
-        // 根据topPNum确定循环次数
         auto minPLoopNum = SafeCeil(this->topPNum, INNER_LOOP_ELE);
         auto minPLoopTailNum = this->topPNum % INNER_LOOP_ELE;
         LocalTensor<float> logitsLocal = buf0.Get<float>();
@@ -502,19 +502,18 @@ private:
                 countLen = minPLoopTailNum;
                 countLenPad = Align(countLen, EIGHT);
             }
-            // 搬运至UB
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[startIndex + gmOffset]);
+            AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(srcIndexGlobalUser[startIndex + indexOffset]);
             DataCopy(logitsLocal, logitsGlobalUser[startIndex + gmOffset], countLenPad);
             DataCopy(srcIndexLocal, srcIndexGlobalUser[startIndex + indexOffset], countLenPad);
 
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
 
-            // 与minp比较
             GatherMaskParams gatherMaskParams{1, 1, 8, 8};
-            CompareScalar(compareIndexMask, logitsLocal, minPThd, CMPMODE::GE, SafeCeil(countLen, SIXTY_FOUR) * SIXTY_FOUR); // 大于等于，256字节对齐
+            CompareScalar(compareIndexMask, logitsLocal, minPThd, CMPMODE::GE, SafeCeil(countLen, SIXTY_FOUR) * SIXTY_FOUR);
             PipeBarrier<PIPE_V>();
 
-            // 取出
             GatherMask(
             logitsLocal, logitsLocal, compareIndexMask.ReinterpretCast<uint32_t>(), true, countLen, gatherMaskParams, rsvdCnt);
             GatherMask(
@@ -522,7 +521,6 @@ private:
             SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
 
-            // copy to workspace, 由rsvdCnt更新偏移
             DataCopyExtParams valueCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>((rsvdCnt) * sizeof(float)),
                                 0, 0, 0};
             DataCopyExtParams indexCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>((rsvdCnt) * sizeof(uint32_t)),
@@ -532,14 +530,13 @@ private:
             SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
             WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
             
-            // 更新偏移
             gmOffset += countLen;
             indexOffset += countLen;
             copyOutOffset += rsvdCnt;
 
         }
 
-        this->topPNum = copyOutOffset; // 最后的copyOutOffset等于有效logits的数量
+        this->topPNum = copyOutOffset;
     }
 
     __aicore__ inline void GetRowMaxInner(
@@ -606,6 +603,7 @@ private:
                 countLen = params.softmaxLoopEleTail;
                 innerCopyLen = params.softmaxLoopEleTailPad;
             }
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[gmOffset]);
             DataCopy(
                 valueLocalCast, logitsGlobalUser[gmOffset],
                 innerCopyLen); // 从globalUser里将GetRowMax函数中存储的未排序的做了cast的logits拿出来
@@ -641,6 +639,7 @@ private:
         uint32_t countLen)
     {
         LocalTensor<float> valueRs = buf0.Get<float>();
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[gmOffset]);
         DataCopy(
             valueRs, logitsGlobalUser[gmOffset],
             innerCopyLen); // 将softmaxFst中算的exp临时存储在了GM中，现在搬到local中
@@ -909,7 +908,7 @@ private:
         LocalTensor<float> localValueCast = buf2.Get<float>();
         LocalTensor<float> sampleDist = buf4.Get<float>();
         float maxValue{0};
-        params.softmaxLoopTime = SafeCeil(this->topPNum, SOFTMAX_PER_LEN); //(params.toppNum + SOFTMAX_PER_LEN - 1) / SOFTMAX_PER_LEN;
+        params.softmaxLoopTime = SafeCeil(this->topPNum, SOFTMAX_PER_LEN);
         params.softmaxLoopEleTail = this->topPNum % SOFTMAX_PER_LEN;
         params.softmaxLoopEleTailPad = (params.softmaxLoopEleTail + THIRTY_ONE) / THIRTY_TWO * THIRTY_TWO;
         for (int32_t innerLoopCount = 0; innerLoopCount < params.softmaxLoopTime; ++innerLoopCount) {
@@ -917,6 +916,7 @@ private:
                 countLen = params.softmaxLoopEleTail;
                 innerCopyLen = params.softmaxLoopEleTailPad;
             }
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[gmOffset]);
             DataCopy(localValueCast, logitsGlobalUser[gmOffset], innerCopyLen);
             DataCopy(sampleDist, qGlobal[gmOffset], innerCopyLen);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -1005,6 +1005,7 @@ private:
             uint32_t indexStartOffset = 0;
             while (calCntOri > 0) {
                 auto indexDataLen = calCntOri > maxNum ? maxNum : calCntOri;
+                AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dist[startIndex + indexStartOffset]);
                 DataCopyPad(
                     indexValue, dist[startIndex + indexStartOffset],
                     {1, static_cast<uint16_t>(SIZEOF_UINT32 * indexDataLen), 0, 0}, {false, 0, 0, 0});
@@ -1045,6 +1046,8 @@ private:
                 countLen = lastLoopLen;
             }
             if (!isInLocalTensor) {
+                AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(logitsGlobalUser[startIndex + startOffset]);
+                AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(srcIndexGlobalUser[startIndex + startOffset]);
                 DataCopy(sampleLogitsLocal, logitsGlobalUser[startIndex + startOffset], Align(countLen, EIGHT));
                 DataCopy(localIndexRs, srcIndexGlobalUser[startIndex + startOffset], Align(countLen, EIGHT));
                 SetWaitFlag<HardEvent::MTE2_MTE3>(HardEvent::MTE2_MTE3);
