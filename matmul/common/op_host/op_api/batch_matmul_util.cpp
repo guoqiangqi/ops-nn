@@ -164,7 +164,7 @@ static aclnnStatus CreateBatchMatmulOpInfo(
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d, enableFp16Bf16InFp32Out=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,
         cubeMathType, matmulOpInfo.enableFp16Bf16InFp32Out);
-    
+
     GetMmInfo(matmulOpInfo);
     return ACLNN_SUCCESS;
 }
@@ -372,23 +372,19 @@ const static std::map<NpuArch, CheckArchIfBatchMatMulToMulFunc> CheckArchIfBatch
 };
 
 const aclTensor* GetBatchMatmulOp(
-    const aclTensor* selfTransdata, const aclTensor* mat2Transdata, const aclTensor* bias, const aclTensor* out,
-    int8_t cubeMathType, const MmOpInfo& matmulOpInfo, bool adjX1, bool adjX2, const bool offsetX,
-    aclOpExecutor* executor, bool isBaddbmm)
+    const aclTensor* selfTransdata, const aclTensor* mat2Transdata, const aclTensor* bias, const MmOpInfo& matmulOpInfo,
+    bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor, bool isBaddbmm)
 {
     auto bmmOpOut = selfTransdata;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool requestFp32Output =
-        NeedEnableLowPrecisionFp32Output(selfTransdata, mat2Transdata, out, cubeMathType) ||
-        matmulOpInfo.enableFp16Bf16InFp32Out;
     bool sameLowPrecisionInput =
         (matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 &&
          matmulOpInfo.support_info.mat2_dtype == op::DataType::DT_FLOAT16) ||
         (matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16 &&
          matmulOpInfo.support_info.mat2_dtype == op::DataType::DT_BF16);
-    bool enableFp32Output = matmulOpInfo.support_info.output_dtype == op::DataType::DT_FLOAT &&
-        sameLowPrecisionInput && requestFp32Output &&
-        (npuArch == NpuArch::DAV_3510 || (isBaddbmm && npuArch == NpuArch::DAV_2201));
+    bool enable3510Fp32Output = sameLowPrecisionInput &&
+        matmulOpInfo.support_info.output_dtype == op::DataType::DT_FLOAT &&
+        npuArch == NpuArch::DAV_3510;
     if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2)) {
         if ((npuArch == NpuArch::DAV_3510) && // 1.多维*2维(左非转置)2.多维*多维batch为1
             (GetBatchDimAll(mat2Transdata) <= 1 &&
@@ -398,8 +394,15 @@ const aclTensor* GetBatchMatmulOp(
                 selfTransdata, mat2Transdata, bias, opImplModeEnumV3, adjX1, adjX2, offsetX, executor);
         }
         OP_LOGI("Hit batch_mat_mul_v3 scenario.");
-        if (enableFp32Output) {
+        if ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
+            matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) &&
+            isBaddbmm &&
+            npuArch == NpuArch::DAV_2201) {
             OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario.");
+            bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(
+                selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
+        } else if (enable3510Fp32Output) {
+            OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out 3510 scenario.");
             bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(
                 selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
         } else {
@@ -736,26 +739,23 @@ static aclnnStatus GetBatchMatmulOpInfo(
     bool inputFp32Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_FLOAT &&
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
     // 如果允许降精度处理， 则开启HF32模式（0x40），否则采用默认模式; 后续此字段配置需要按照字段表进行配置
+    matmulOpInfo.opImplModeEnum =
+        inputFp32Flag && ((cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32)) ? 0x40 : 0x1;
     matmulOpInfo.enableHf32 =
         inputFp32Flag && ((cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32));
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    matmulOpInfo.enableForceGrpAccForFp32 =
-        cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
-    matmulOpInfo.opImplModeEnum = matmulOpInfo.enableHf32 ? 0x40 : (matmulOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
 
     bool inputFp16Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 &&
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16;
     bool inputBf16Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_BF16;
     // 在A2/A3平台下，来自Baddbmm的接口调用，如果输入数据类型为fp16或bf16，且进行高精度计算，则使能输出数据类型为fp32
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     matmulOpInfo.enableFp16Bf16InFp32Out = (inputFp16Flag || inputBf16Flag) &&
                                            (npuArch == NpuArch::DAV_2201) &&
                                            (cubeMathType == KEEP_DTYPE) && isBaddbmm;
     OP_LOGD(
-        "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d, cubeMathType=%d, "
-        "enableFp16Bf16InFp32Out=%d",
-        matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32, matmulOpInfo.enableForceGrpAccForFp32, cubeMathType,
-        matmulOpInfo.enableFp16Bf16InFp32Out);
+        "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d, enableFp16Bf16InFp32Out=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,	 
+        cubeMathType, matmulOpInfo.enableFp16Bf16InFp32Out);
     GetMmInfo(matmulOpInfo);
     return ACLNN_SUCCESS;
 }
@@ -859,14 +859,12 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     const aclTensor* bmmOpOut = nullptr;
     if (isTransposeMat2Contiguous) {
         bmmOpOut = GetBatchMatmulOp(
-            selfTransdata, mat2Transdata, bias, out, cubeMathType, matmulOpInfo, adjX1, adjX2, 0, executor,
-            isBaddbmm);
+            selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     } else if (ifKEqual1) {
         bmmOpOut = l0op::Mul(selfTransdata, mat2Transdata, executor);
     } else {
         bmmOpOut = GetBatchMatmulOp(
-            selfTransdata, mat2Transdata, bias, out, cubeMathType, matmulOpInfo, adjX1, adjX2, 0, executor,
-            isBaddbmm);
+            selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     }
 
     CHECK_RET(bmmOpOut != nullptr, nullptr);
@@ -1167,8 +1165,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
         bmmOpOut = l0op::Mul(selfTransdata, mat2Transdata, executor);
     } else {
         bmmOpOut = GetBatchMatmulOp(
-            selfTransdata, mat2Transdata, contiguousBias, out, cubeMathType, matmulOpInfo, adjX1, adjX2, 0,
-            executor, isBaddbmm);
+            selfTransdata, mat2Transdata, contiguousBias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     }
 
     CHECK_RET(bmmOpOut != nullptr, nullptr);
