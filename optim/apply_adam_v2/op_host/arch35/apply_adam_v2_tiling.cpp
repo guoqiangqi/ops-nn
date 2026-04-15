@@ -19,7 +19,7 @@
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 #include "../../op_kernel/arch35/apply_adam_v2_dag.h"
-#include "../../op_kernel/arch35/apply_adam_v2_tiling_data.h"
+#include "../../op_kernel/arch35/apply_adam_v2_tiling_struct.h"
 
 #include <iostream>
 
@@ -40,7 +40,7 @@ constexpr int32_t MAX_GRAD_NORM_INDEX = 8;
 constexpr int32_t GLOBAL_GRAD_NORM_INDEX = 9;
 constexpr int32_t WEIGHT_DECAY_INDEX = 10;
 constexpr int32_t STEP_SIZE_INDEX = 11;
-constexpr int32_t INPUT_NUM = 12;
+constexpr int32_t REQUIRED_INPUT_NUM = 8;
 constexpr int32_t VAR_OUT_INDEX = 0;
 constexpr int32_t M_OUT_INDEX = 1;
 constexpr int32_t V_OUT_INDEX = 2;
@@ -66,10 +66,9 @@ private:
     ge::DataType varDtype_;
     gert::TilingContext* tilingContext_;
 
-    std::string adamMode_;
-    bool useGradClip_;
-    bool useWeightDecay_;
-    bool useMbartAdam_;
+    int64_t useGradClip_;
+    int64_t useWeightDecay_;
+    int64_t useMbartAdam_;
 };
 
 ge::graphStatus ApplyAdamV2Tiling::SetTilingData()
@@ -101,11 +100,12 @@ ge::graphStatus ApplyAdamV2Tiling::SetTilingData()
 
 ge::graphStatus ApplyAdamV2Tiling::CheckDtype()
 {
-    auto varDesc = tilingContext_->GetInputDesc(VAR_INDEX);
+    auto varDesc = tilingContext_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, varDesc);
 
     this->varDtype_ = varDesc->GetDataType();
 
+    // var, m, v, grad must have the same dtype
     std::vector<int32_t> tensorInputs = {M_INDEX, V_INDEX, GRAD_INDEX};
     for (int32_t inputIdx : tensorInputs) {
         auto inputDesc = tilingContext_->GetInputDesc(inputIdx);
@@ -118,6 +118,7 @@ ge::graphStatus ApplyAdamV2Tiling::CheckDtype()
             return ge::GRAPH_FAILED);
     }
 
+    // Required scalar inputs must be float32
     std::vector<int32_t> scalarInputs = {BETA1_INDEX, BETA2_INDEX, LR_INDEX, EPSILON_INDEX};
     for (int32_t inputIdx : scalarInputs) {
         auto inputDesc = tilingContext_->GetInputDesc(inputIdx);
@@ -130,19 +131,7 @@ ge::graphStatus ApplyAdamV2Tiling::CheckDtype()
             return ge::GRAPH_FAILED);
     }
 
-    // Check optional scalar inputs
-    std::vector<int32_t> optionalScalarInputs = {MAX_GRAD_NORM_INDEX, GLOBAL_GRAD_NORM_INDEX, WEIGHT_DECAY_INDEX, STEP_SIZE_INDEX};
-    for (int32_t inputIdx : optionalScalarInputs) {
-        auto inputDesc = tilingContext_->GetOptionalInputDesc(inputIdx);
-        if (inputDesc != nullptr) {
-            auto curDtype = inputDesc->GetDataType();
-            OP_CHECK_IF(
-                curDtype != ge::DT_FLOAT,
-                OP_LOGE(tilingContext_->GetNodeName(), "Optional input %d dtype must be float32.", inputIdx),
-                return ge::GRAPH_FAILED);
-        }
-    }
-
+    // Outputs (var, m, v) must match var dtype
     for (int32_t outputIdx = 0; outputIdx < OUTPUT_NUM; outputIdx++) {
         auto outputDesc = tilingContext_->GetOutputDesc(outputIdx);
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outputDesc);
@@ -168,20 +157,6 @@ bool ApplyAdamV2Tiling::CheckIsScalar(int32_t inputIdx)
     return false;
 }
 
-bool CheckIsScalarOptional(gert::TilingContext* context, int32_t inputIdx)
-{
-    auto inputDesc = context->GetOptionalInputDesc(inputIdx);
-    if (inputDesc == nullptr) {
-        return false;
-    }
-    auto inputShape = inputDesc->GetShape();
-    auto storageShape = inputShape.GetStorageShape();
-    if (storageShape.IsScalar() || storageShape.GetShapeSize() == 1) {
-        return true;
-    }
-    return false;
-}
-
 ge::graphStatus ApplyAdamV2Tiling::CheckShape()
 {
     OP_CHECK_IF(
@@ -196,27 +171,6 @@ ge::graphStatus ApplyAdamV2Tiling::CheckShape()
     OP_CHECK_IF(
         !CheckIsScalar(EPSILON_INDEX), OP_LOGE(tilingContext_->GetNodeName(), "Input epsilon must be scalar."),
         return ge::GRAPH_FAILED);
-
-    // Check optional scalar inputs
-    auto maxGradNormDesc = tilingContext_->GetOptionalInputDesc(MAX_GRAD_NORM_INDEX);
-    auto globalGradNormDesc = tilingContext_->GetOptionalInputDesc(GLOBAL_GRAD_NORM_INDEX);
-    if ((maxGradNormDesc != nullptr) != (globalGradNormDesc != nullptr)) {
-        OP_LOGE(tilingContext_->GetNodeName(), "max_grad_norm and global_grad_norm must be both provided or both not provided.");
-        return ge::GRAPH_FAILED;
-    }
-    useGradClip_ = (maxGradNormDesc != nullptr);
-
-    auto weightDecayDesc = tilingContext_->GetOptionalInputDesc(WEIGHT_DECAY_INDEX);
-    useWeightDecay_ = (weightDecayDesc != nullptr);
-
-    auto stepSizeDesc = tilingContext_->GetOptionalInputDesc(STEP_SIZE_INDEX);
-    useMbartAdam_ = (stepSizeDesc != nullptr) && (adamMode_ == "mbart_adam");
-
-    if (useMbartAdam_ && stepSizeDesc == nullptr) {
-        OP_LOGE(tilingContext_->GetNodeName(), "step_size must be provided for mbart_adam mode.");
-        return ge::GRAPH_FAILED;
-    }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -235,22 +189,159 @@ ge::graphStatus ApplyAdamV2Tiling::RunTiling()
     auto attrs = tilingContext_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrs);
 
-    const std::string* adamModeAttr = attrs->GetAttrPointer<std::string>(0);
-    adamMode_ = adamModeAttr != nullptr ? *adamModeAttr : "";
-
+    // Parse adam_mode attribute
+    const char* adamModeAttr = attrs->GetAttrPointer<char>(0);
+    std::string adamMode = (adamModeAttr != nullptr) ? adamModeAttr : "";
     OP_CHECK_IF(
-        adamMode_ != "" && adamMode_ != "mbart_adam",
-        OP_LOGE(tilingContext_->GetNodeName(), "Invalid adam_mode: %s", adamMode_.c_str()),
+        adamMode != "" && adamMode != "mbart_adam",
+        OP_LOGE(tilingContext_->GetNodeName(), "Invalid adam_mode: %s, must be '' or 'mbart_adam'.", adamMode.c_str()),
         return ge::GRAPH_FAILED);
 
+    useMbartAdam_ = (adamMode == "mbart_adam") ? 1 : 0;
+
+    // mbart_adam mode requires step_size input
+    if (useMbartAdam_) {
+        auto stepSizeDesc = tilingContext_->GetOptionalInputDesc(STEP_SIZE_INDEX);
+        OP_CHECK_IF(
+            stepSizeDesc == nullptr,
+            OP_LOGE(tilingContext_->GetNodeName(), "step_size is required when adam_mode is 'mbart_adam'."),
+            return ge::GRAPH_FAILED);
+    }
+
+    // Check optional inputs to determine feature flags
+    // max_grad_norm (index 8) and global_grad_norm (index 9) must both be present for grad clip
+    auto maxGradNormDesc = tilingContext_->GetOptionalInputDesc(MAX_GRAD_NORM_INDEX);
+    auto globalGradNormDesc = tilingContext_->GetOptionalInputDesc(GLOBAL_GRAD_NORM_INDEX);
+    useGradClip_ = (maxGradNormDesc != nullptr && globalGradNormDesc != nullptr) ? 1 : 0;
+
+    auto weightDecayDesc = tilingContext_->GetOptionalInputDesc(WEIGHT_DECAY_INDEX);
+    useWeightDecay_ = (weightDecayDesc != nullptr) ? 1 : 0;
+
+    // Select DAG based on dtype and feature flags
     if (this->varDtype_ == ge::DT_FLOAT16 || this->varDtype_ == ge::DT_BF16) {
-        OP_CHECK_IF(
-            eleBaseTiling.DoTiling<ApplyAdamV2DagFusion<half>::OpDag>(tiling_->baseTiling) != ge::GRAPH_SUCCESS,
-            OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp16/bf16"), return ge::GRAPH_FAILED);
+        if (useGradClip_) {
+            if (useWeightDecay_) {
+                if (useMbartAdam_) {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionClipWdMbart<half>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp16/bf16 clip+wd+mbart"),
+                        return ge::GRAPH_FAILED);
+                } else {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionClipWd<half>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp16/bf16 clip+wd"),
+                        return ge::GRAPH_FAILED);
+                }
+            } else {
+                if (useMbartAdam_) {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionClipMbart<half>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp16/bf16 clip+mbart"),
+                        return ge::GRAPH_FAILED);
+                } else {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionClip<half>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp16/bf16 clip"),
+                        return ge::GRAPH_FAILED);
+                }
+            }
+        } else {
+            if (useWeightDecay_) {
+                if (useMbartAdam_) {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionWdMbart<half>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp16/bf16 wd+mbart"),
+                        return ge::GRAPH_FAILED);
+                } else {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionWd<half>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp16/bf16 wd"),
+                        return ge::GRAPH_FAILED);
+                }
+            } else {
+                if (useMbartAdam_) {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionMbart<half>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp16/bf16 mbart"),
+                        return ge::GRAPH_FAILED);
+                } else {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusion<half>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp16/bf16"),
+                        return ge::GRAPH_FAILED);
+                }
+            }
+        }
     } else if (this->varDtype_ == ge::DT_FLOAT) {
-        OP_CHECK_IF(
-            eleBaseTiling.DoTiling<ApplyAdamV2DagFusion<float>::OpDag>(tiling_->baseTiling) != ge::GRAPH_SUCCESS,
-            OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32"), return ge::GRAPH_FAILED);
+        if (useGradClip_) {
+            if (useWeightDecay_) {
+                if (useMbartAdam_) {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionClipWdMbart<float>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32 clip+wd+mbart"),
+                        return ge::GRAPH_FAILED);
+                } else {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionClipWd<float>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32 clip+wd"),
+                        return ge::GRAPH_FAILED);
+                }
+            } else {
+                if (useMbartAdam_) {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionClipMbart<float>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32 clip+mbart"),
+                        return ge::GRAPH_FAILED);
+                } else {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionClip<float>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32 clip"),
+                        return ge::GRAPH_FAILED);
+                }
+            }
+        } else {
+            if (useWeightDecay_) {
+                if (useMbartAdam_) {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionWdMbart<float>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32 wd+mbart"),
+                        return ge::GRAPH_FAILED);
+                } else {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionWd<float>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32 wd"),
+                        return ge::GRAPH_FAILED);
+                }
+            } else {
+                if (useMbartAdam_) {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusionMbart<float>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32 mbart"),
+                        return ge::GRAPH_FAILED);
+                } else {
+                    OP_CHECK_IF(
+                        eleBaseTiling.DoTiling<ApplyAdamV2DagFusion<float>::OpDag>(tiling_->baseTiling) !=
+                            ge::GRAPH_SUCCESS,
+                        OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32"),
+                        return ge::GRAPH_FAILED);
+                }
+            }
+        }
     } else {
         OP_LOGE(tilingContext_->GetNodeName(), "current dtype not supported");
         return ge::GRAPH_FAILED;

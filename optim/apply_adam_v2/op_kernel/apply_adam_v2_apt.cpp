@@ -17,13 +17,13 @@
 #include "arch35/apply_adam_v2_dag.h"
 #include "atvoss/elewise/elewise_sch.h"
 #include "atvoss/util/dfx.h"
-#include "arch35/apply_adam_v2_tiling_data.h"
+#include "arch35/apply_adam_v2_tiling_struct.h"
 
 using namespace AscendC;
 
 extern "C" __global__ __aicore__ void apply_adam_v2(
-    GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR beta1, GM_ADDR beta2, GM_ADDR lr, GM_ADDR epsilon, GM_ADDR grad,
-    GM_ADDR max_grad_norm, GM_ADDR global_grad_norm, GM_ADDR weight_decay, GM_ADDR step_size,
+    GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR beta1, GM_ADDR beta2, GM_ADDR lr, GM_ADDR epsilon,
+    GM_ADDR grad, GM_ADDR max_grad_norm, GM_ADDR global_grad_norm, GM_ADDR weight_decay, GM_ADDR step_size,
     GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ApplyAdamV2TilingData);
@@ -36,24 +36,174 @@ extern "C" __global__ __aicore__ void apply_adam_v2(
     TPipe pipe;
 
     if (TILING_KEY_IS(101UL)) {
-        ElementwiseSch<0UL, ApplyAdamV2DagFusion<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
-                 var_out, m_out, v_out);
-        sch.Process();
+        // fp16
+        if (tilingData.useGradClip > 0) {
+            if (tilingData.useWeightDecay > 0) {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClipWdMbart<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClipWd<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            } else {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClipMbart<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClip<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            }
+        } else {
+            if (tilingData.useWeightDecay > 0) {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionWdMbart<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionWd<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            } else {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionMbart<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusion<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            }
+        }
     }
 
     if (TILING_KEY_IS(102UL)) {
-        ElementwiseSch<0UL, ApplyAdamV2DagFusion<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
-                 var_out, m_out, v_out);
-        sch.Process();
+        // bf16
+        if (tilingData.useGradClip > 0) {
+            if (tilingData.useWeightDecay > 0) {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClipWdMbart<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClipWd<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            } else {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClipMbart<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClip<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            }
+        } else {
+            if (tilingData.useWeightDecay > 0) {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionWdMbart<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionWd<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            } else {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionMbart<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusion<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            }
+        }
     }
 
     if (TILING_KEY_IS(103UL)) {
-        ElementwiseSch<0UL, ApplyAdamV2DagFusion<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
-                 var_out, m_out, v_out);
-        sch.Process();
+        // fp32
+        if (tilingData.useGradClip > 0) {
+            if (tilingData.useWeightDecay > 0) {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClipWdMbart<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClipWd<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            } else {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClipMbart<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionClip<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            }
+        } else {
+            if (tilingData.useWeightDecay > 0) {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionWdMbart<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionWd<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            } else {
+                if (tilingData.useMbartAdam > 0) {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusionMbart<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                } else {
+                    ElementwiseSch<0UL, ApplyAdamV2DagFusion<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+                    sch.Init(var, m, v, beta1, beta2, lr, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, step_size,
+                             var_out, m_out, v_out);
+                    sch.Process();
+                }
+            }
+        }
     }
 
     return;

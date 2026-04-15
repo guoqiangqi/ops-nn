@@ -78,7 +78,7 @@ struct ApplyAdamV2UtCompileInfo {};
 
 static void DoApplyAdamV2TilingCase(
     std::initializer_list<int64_t>& inputShape, ge::DataType tensorDtype, ge::Format inputFormat,
-    int64_t expectKey, std::string& expectStr)
+    bool useGradClip, bool useWeightDecay, bool useMbartAdam, int64_t expectKey, std::string& expectStr)
 {
     // init platform
     fe::PlatFormInfos platFormInfo;
@@ -109,9 +109,11 @@ static void DoApplyAdamV2TilingCase(
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
-                      .NodeIoNum(8, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &oneShape, &oneShape, &oneShape, &oneShape, &tensorShape})
+                      .NodeIoNum(12, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&tensorShape, &tensorShape, &tensorShape, &oneShape, &oneShape, &oneShape,
+                           &oneShape, &tensorShape, &oneShape, &oneShape, &oneShape, &oneShape})
                       .OutputShapes({&tensorShape, &tensorShape, &tensorShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
@@ -123,10 +125,16 @@ static void DoApplyAdamV2TilingCase(
                       .NodeInputTd(5, scalarDtype, inputFormat, inputFormat)
                       .NodeInputTd(6, scalarDtype, inputFormat, inputFormat)
                       .NodeInputTd(7, tensorDtype, inputFormat, inputFormat)
+                      .NodeInputTd(8, scalarDtype, inputFormat, inputFormat)
+                      .NodeInputTd(9, scalarDtype, inputFormat, inputFormat)
+                      .NodeInputTd(10, scalarDtype, inputFormat, inputFormat)
+                      .NodeInputTd(11, scalarDtype, inputFormat, inputFormat)
                       .NodeOutputTd(0, tensorDtype, inputFormat, inputFormat)
                       .NodeOutputTd(1, tensorDtype, inputFormat, inputFormat)
                       .NodeOutputTd(2, tensorDtype, inputFormat, inputFormat)
-                      .NodeAttrs({{"adam_mode", Ops::NN::AnyValue::CreateFrom<std::string>("")}})
+                      .NodeAttrs(
+                          {{"adam_mode", Ops::NN::AnyValue::CreateFrom<std::string>(
+                              useMbartAdam ? "mbart_adam" : "")}}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -139,7 +147,6 @@ static void DoApplyAdamV2TilingCase(
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socVersion);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
@@ -149,33 +156,65 @@ static void DoApplyAdamV2TilingCase(
 
 TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float32)
 {
-    // FLOAT
     std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
     auto tensorDtype = ge::DT_FLOAT;
     auto inputFormat = ge::FORMAT_ND;
+    bool useGradClip = false;
+    bool useWeightDecay = false;
+    bool useMbartAdam = false;
     auto expectKey = 103;
     std::string expectStr = "";
-    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, expectKey, expectStr);
+    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, useGradClip, useWeightDecay, useMbartAdam, expectKey, expectStr);
 }
 
 TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float16)
 {
-    // FLOAT16
     std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
     auto tensorDtype = ge::DT_FLOAT16;
     auto inputFormat = ge::FORMAT_ND;
+    bool useGradClip = false;
+    bool useWeightDecay = false;
+    bool useMbartAdam = false;
     auto expectKey = 101;
     std::string expectStr = "";
-    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, expectKey, expectStr);
+    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, useGradClip, useWeightDecay, useMbartAdam, expectKey, expectStr);
 }
 
 TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_bfloat16)
 {
-    // BFLOAT16
     std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
     auto tensorDtype = ge::DT_BF16;
     auto inputFormat = ge::FORMAT_ND;
+    bool useGradClip = false;
+    bool useWeightDecay = false;
+    bool useMbartAdam = false;
     auto expectKey = 102;
     std::string expectStr = "";
-    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, expectKey, expectStr);
+    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, useGradClip, useWeightDecay, useMbartAdam, expectKey, expectStr);
+}
+
+TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float32_mbart)
+{
+    std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
+    auto tensorDtype = ge::DT_FLOAT;
+    auto inputFormat = ge::FORMAT_ND;
+    bool useGradClip = false;
+    bool useWeightDecay = false;
+    bool useMbartAdam = true;
+    auto expectKey = 103;
+    std::string expectStr = "";
+    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, useGradClip, useWeightDecay, useMbartAdam, expectKey, expectStr);
+}
+
+TEST_F(TestApplyAdamV2Tiling, apply_adam_v2_testcase_float16_gradclip)
+{
+    std::initializer_list<int64_t> inputShape = {64, 10, 10, 32};
+    auto tensorDtype = ge::DT_FLOAT16;
+    auto inputFormat = ge::FORMAT_ND;
+    bool useGradClip = true;
+    bool useWeightDecay = false;
+    bool useMbartAdam = false;
+    auto expectKey = 101;
+    std::string expectStr = "";
+    DoApplyAdamV2TilingCase(inputShape, tensorDtype, inputFormat, useGradClip, useWeightDecay, useMbartAdam, expectKey, expectStr);
 }

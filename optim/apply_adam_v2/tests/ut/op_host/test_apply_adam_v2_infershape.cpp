@@ -27,6 +27,7 @@ protected:
     }
 };
 
+// ApplyAdamV2 has 12 inputs (8 required + 4 optional) and 3 outputs
 TEST_F(ApplyAdamV2, ApplyAdamV2_infershape_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamV2"), nullptr);
@@ -41,10 +42,13 @@ TEST_F(ApplyAdamV2, ApplyAdamV2_infershape_case_0)
     gert::StorageShape epsilonShape = {{1}, {1}};
     gert::StorageShape gradShape = {{96, 256}, {96, 256}};
 
+    // D implementation: 12 inputs, 3 outputs
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(8, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&varShape, &mShape, &vShape, &beta1Shape, &beta2Shape, &lrShape, &epsilonShape, &gradShape})
+                      .NodeIoNum(12, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&varShape, &mShape, &vShape, &beta1Shape, &beta2Shape, &lrShape,
+                           &epsilonShape, &gradShape, &beta1Shape, &beta1Shape, &beta1Shape, &beta1Shape})
                       .OutputShapes({&varShape, &mShape, &vShape})
                       .Build();
 
@@ -59,16 +63,15 @@ TEST_F(ApplyAdamV2, ApplyAdamV2_infershape_case_1)
     gert::StorageShape varShape = {{64, 10, 10, 32}, {64, 10, 10, 32}};
     gert::StorageShape mShape = {{64, 10, 10, 32}, {64, 10, 10, 32}};
     gert::StorageShape vShape = {{64, 10, 10, 32}, {64, 10, 10, 32}};
-    gert::StorageShape beta1Shape = {{1}, {1}};
-    gert::StorageShape beta2Shape = {{1}, {1}};
-    gert::StorageShape lrShape = {{1}, {1}};
-    gert::StorageShape epsilonShape = {{1}, {1}};
+    gert::StorageShape scalarShape = {{1}, {1}};
     gert::StorageShape gradShape = {{64, 10, 10, 32}, {64, 10, 10, 32}};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(8, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&varShape, &mShape, &vShape, &beta1Shape, &beta2Shape, &lrShape, &epsilonShape, &gradShape})
+                      .NodeIoNum(12, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&varShape, &mShape, &vShape, &scalarShape, &scalarShape, &scalarShape,
+                           &scalarShape, &gradShape, &scalarShape, &scalarShape, &scalarShape, &scalarShape})
                       .OutputShapes({&varShape, &mShape, &vShape})
                       .Build();
 

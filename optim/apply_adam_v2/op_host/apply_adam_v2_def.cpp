@@ -15,6 +15,8 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+// Data type combinations: 3 (BF16, FP16, FP32)
+// var/m/v/grad use the same dtype, scalar params always float32
 static const std::vector<ge::DataType> dataType = {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT};
 
 static const std::vector<ge::DataType> scalarDataType = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
@@ -99,6 +101,8 @@ public:
             .Format(paraFormat)
             .UnknownShapeFormat(paraFormat)
             .AutoContiguous();
+
+        // D implementation: outputs var, m, v
         this->Output("var")
             .ParamType(REQUIRED)
             .DataType(dataType)

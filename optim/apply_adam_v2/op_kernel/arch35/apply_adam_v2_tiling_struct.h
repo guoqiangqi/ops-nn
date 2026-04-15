@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef APPLY_ADAM_V2_TILING_DATA_H
-#define APPLY_ADAM_V2_TILING_DATA_H
+#ifndef APPLY_ADAM_V2_TILING_STRUCT_H
+#define APPLY_ADAM_V2_TILING_STRUCT_H
 
 #include "atvoss/elewise/elewise_base_struct.h"
 
