@@ -53,6 +53,66 @@ constexpr uint32_t DEPTH_TWO = 2;
 constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t UB_FACTOR_DX_FULL_LOAD = 6144;
 constexpr uint32_t UB_FACTOR_DX_SPLIT_D = 4096;
+// Quant
+constexpr int64_t DB_BUFFER = 2;
+constexpr int64_t DIGIT_TWO = 2;
+constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
+constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81; // 0111 1111 1000 0001
+constexpr uint32_t NAN_CUSTOMIZATION_FP32 = 0x7f810000;
+
+constexpr uint32_t MAX_EXP_FOR_FP32 = 0x7f800000;
+constexpr uint16_t NAN_FOR_FP8_E8M0 = 0x00ff; // 0000 0000 1111 1111
+constexpr uint16_t SPECIAL_VALUE_E2M1 = 0x00ff;
+constexpr uint16_t SPECIAL_VALUE_E1M2 = 0x007f;
+constexpr uint16_t NEW_MANTISSA = 0x0008;
+constexpr uint16_t SPECIAL_EXP_THRESHOLD = 0x0040; // 0000 0000 0100 0000
+constexpr int16_t SHR_NUM_FOR_BF16 = 7;
+constexpr int16_t SHR_NUM_FOR_FP32 = 23;
+constexpr uint16_t FP4_E2M1_BF16_MAX_EXP = 0x0100;
+constexpr uint16_t BF16_EXP_BIAS = 0x7f00; // 0111 1111 0000 0000
+constexpr int64_t MODE_ROUND = 0;
+constexpr int64_t MODE_FLOOR = 1;
+constexpr int64_t MODE_RINT = 4;
+constexpr uint16_t FP8_E4M3_MAX_EXP = 0x0400; // elem_emax右移7位(BF16E8M7) 0 00001000 0000000
+constexpr uint16_t FP8_E5M2_MAX_EXP = 0x0780; // 0 00001111 0000000
+constexpr int32_t FP32_BIAS = 127;
+constexpr int32_t FP32_BIAS_NEG = -127;
+constexpr int32_t NEG_ONE = -1;
+constexpr float FOUR = 4.0;
+constexpr float ONE_FOURTH = 0.25;
+constexpr int32_t NEG_ZERO = 0x80000000;
+constexpr uint32_t FP8_E5M2_MAX = 0x37924925; // 1/57344的float32表示 57334是E5M2所能表示的最大值
+constexpr uint32_t FP8_E4M3_MAX = 0x3b124925; // 1/448的float32表示 448是E4M3所能表示的最大值
+constexpr uint16_t EXP_MASK_BF16 = 0x7f80;    // 0111 1111 1000 0000
+constexpr uint16_t EXP_MASK_FP16 = 0x7c00;    // 0111 1100 0000 0000
+
+struct DynamicMxQuantWithDualAxisTilingData {
+    int64_t totalCoreNum;           // 总核数
+    int64_t usedCoreNum;            // 实际使用的核数
+    int64_t roundMode;              // 数据类型转换的模式
+    int64_t dstType;                // 输出y的数据类型
+    int64_t scaleAlg;               // CuBlas实现或OCP实现，默认OCP实现
+    int64_t blockSize;              //
+    int64_t dim0;                   //
+    int64_t dimNeg2;                //
+    int64_t dimNeg1;                //
+    int64_t blockW;                 // 所切基本块的宽
+    int64_t splitBlockH;            // 所切基本块的高
+    int64_t tilingKey;              //
+    int64_t dimNeg2Tail;            // -2轴方向尾块
+    int64_t dimNeg1Tail;            // -1轴方向尾块
+    int64_t dimNeg2SplitBlockNum;   // -2轴切分基本块的个数
+    int64_t dimNeg1BlockNum;        // 尾轴切分基本块的个数
+    int64_t blockPerHeadCore;       // 正常核计算的task数
+    int64_t blockPerTailCore;       // 尾核计算的task数
+    int64_t headCoreNum;            // 正常核个数
+    int64_t dimNeg2IsOdd;           // 量化轴block数是否是奇数
+    int64_t dimNeg1IsOdd;           // 尾轴block数是否为奇数
+    int64_t dimNeg1IsPad;           // 尾轴是否需要32对齐
+    int64_t blockCountPerBatch;     // 一个batch轴切分块数
+    int64_t scale1ColCountPerBatch; // 一个batch轴-1轴的scale列数
+    int64_t scale2RowCountPerBatch; // 一个batch轴-2轴的scale的行数
+};
 
 constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
