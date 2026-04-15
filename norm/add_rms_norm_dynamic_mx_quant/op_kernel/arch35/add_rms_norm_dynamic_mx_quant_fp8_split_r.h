@@ -148,6 +148,8 @@ public:
                 ComputeOneLineXSquareSum(rstdLocal, gmRowOffset, j);
             }
             CalculateRstd(rstdLocal, rstdLocal, curM, avgFactor_, epsilon_);
+            outQueueRstd.EnQue<float>(rstdLocal);
+            rstdLocal = outQueueRstd.DeQue<float>();
 
             //  Phase2: compute y、MxQuant、x_out 
             for (uint64_t j = 0; j < nUbLoops_; ++j) {
@@ -201,8 +203,13 @@ public:
                 inQueueGammabeta.FreeTensor(gammabetaLocal);
             }
             // CopyOut rstd
-            outQueueRstd.EnQue<float>(rstdLocal);
-            CopyOutRstd(i, curM);
+            if (rstdFlag_ != 0) {
+                DataCopyExtParams copyParams{
+                    static_cast<uint16_t>(1), static_cast<uint32_t>(curM * sizeof(float)), static_cast<uint32_t>(0),
+                    static_cast<uint32_t>(0), 0};
+                DataCopyPad(rstdGm[i * baseM_], rstdLocal, copyParams);
+            }
+            outQueueRstd.FreeTensor(rstdLocal);
         }
     }
 
@@ -1089,22 +1096,6 @@ private:
         };
         DataCopyPad(xOutGm[gmOffset], xLocal, copyParams);
         outQueueX.FreeTensor(xLocal);
-    }
-
-    __aicore__ inline void CopyOutRstd(uint64_t batchIdx, uint32_t curM)
-    {
-        LocalTensor<float> rstdLocal = outQueueRstd.DeQue<float>();
-        if (rstdFlag_ != 0) {
-            DataCopyExtParams copyParams{
-                static_cast<uint16_t>(1),
-                static_cast<uint32_t>(curM * sizeof(float)),
-                static_cast<uint32_t>(0),
-                static_cast<uint32_t>(0),
-                0
-            };
-            DataCopyPad(rstdGm[batchIdx * baseM_], rstdLocal, copyParams);
-        }
-        outQueueRstd.FreeTensor(rstdLocal);
     }
 
     __aicore__ inline void CopyOutQuantY(int64_t gmOffset, uint32_t curN, uint64_t ubLoopIdx)
