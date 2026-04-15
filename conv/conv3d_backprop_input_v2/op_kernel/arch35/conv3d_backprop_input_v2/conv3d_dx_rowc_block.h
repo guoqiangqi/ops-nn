@@ -47,6 +47,7 @@ public:
             }
         }
 
+        AscendC::SetCtrlSpr<48,48>(0); // 控制饱和
         InitTilingData(tilingData);
         if (!this->enableVecTrans_) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
