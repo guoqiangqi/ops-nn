@@ -11,7 +11,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnn_adam_apply_one_with_decay.h"
+#include "aclnnop/aclnn_adam_apply_one_with_decay.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -223,7 +223,7 @@ int main()
 
     // 3. 调用CANN算子库API，需要修改为具体的API
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    aclOpExecutor* executor = nullptr;
 
     // 调用aclnnAdamApplyOneWithDecay第一段接口
     ret = aclnnAdamApplyOneWithDecayGetWorkspaceSize(
