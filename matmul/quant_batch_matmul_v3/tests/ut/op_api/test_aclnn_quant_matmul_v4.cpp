@@ -88,6 +88,7 @@ static aclDataType ParseAclDataType(const string &value)
     static const map<string, aclDataType> kDtypeMap = {
         {"ACL_INT4", ACL_INT4},
         {"ACL_INT8", ACL_INT8},
+        {"ACL_INT64", ACL_INT64},
         {"ACL_INT32", ACL_INT32},
         {"ACL_UINT64", ACL_UINT64},
         {"ACL_FLOAT", ACL_FLOAT},
@@ -213,6 +214,9 @@ static vector<QuantBatchMatmulV4TestParam> GetParams(const string &socVersion)
         if (cols.size() < 13UL) {
             continue;
         }
+        if (Trim(cols[0]) == "special") {
+            continue;
+        }
         QuantBatchMatmulV4TestParam param;
         size_t idx = 0UL;
         param.socVersion = Trim(cols[idx++]);
@@ -248,7 +252,7 @@ static vector<QuantBatchMatmulV4SpecialTestParam> GetSpecialParams()
 {
     vector<QuantBatchMatmulV4SpecialTestParam> params;
     string rootPath(GetExeDirPath() + "../../../../");
-    string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v4_special.csv");
+    string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v4.csv");
     std::cout << "[CSV_UT][V4][SPECIAL] loading cases from: " << casePath << std::endl;
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
@@ -269,11 +273,11 @@ static vector<QuantBatchMatmulV4SpecialTestParam> GetSpecialParams()
         }
         vector<string> cols;
         SplitStr2Vec(line, ",", cols);
-        if (cols.size() < 28UL) {
+        if (cols.size() < 29UL || Trim(cols[0]) != "special") {
             continue;
         }
         QuantBatchMatmulV4SpecialTestParam p;
-        size_t idx = 0UL;
+        size_t idx = 1UL;
         p.caseName = Trim(cols[idx++]);
         p.x1 = ParseInt64Vector(cols[idx++]);
         p.x1Type = ParseAclDataType(cols[idx++]);
@@ -479,218 +483,6 @@ TEST_F(l2_QuantBatchMatmulV4_test_950, ascend950_multi_thread)
 {
     const auto &params950 = GetParams950Cache();
     TestMultiThread(params950.data(), params950.size(), 3);
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_10) {
-  // 覆盖：bias dim数量不是3也不是1
-  std::cout << "run case 10" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({1, 1, 1, 1, 128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 10" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_11) {
-  // 覆盖：bias是一维，但是值不等于x2ndim
-  std::cout << "run case 11" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({256}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 11" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_12) {
-  // 覆盖：output batch need to be only 1 dim when bias dim is 3
-  std::cout << "run case 12" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({1, 1 , 128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({2, 1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 12" << std::endl;
-} //bias还没写完
-
-//checkout out shape
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_13) {
-  // inferedOutDimNum != outDimNum
-  std::cout << "run case 13" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 1, 1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 13" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_14) {
-  // outMDim != x1MDim
-  std::cout << "run case 14" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({32, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 14" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_15) {
-  // outNDim != x2NDim
-  std::cout << "run case 15" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 15" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_16) {
-  // k != k
-  std::cout << "run case 16" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({513, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 16" << std::endl;
-}
-
-//offset
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_17) {
-  // offset dim(0) != x2NDim
-  std::cout << "run case 17" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto pertoken_desc = nullptr;
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 17" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_18) {
-  // 多维 令bias不对
-  std::cout << "run case 18" << std::endl;
-  TensorDesc x1_desc = TensorDesc({2, 1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({2, 512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({64}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 18" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_19) {
-  // check dim range false
-  std::cout << "run case 19" << std::endl;
-  TensorDesc x1_desc = TensorDesc({2, 1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({2, 512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({2, 2}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 19" << std::endl;
-}
-
-// bias搞一下
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_20) {
-  // biasSecondDim != 1
-  std::cout << "run case 20" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 1}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({1, 1}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128, 1, 1}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 20" << std::endl;
 }
 
 TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_21) {
