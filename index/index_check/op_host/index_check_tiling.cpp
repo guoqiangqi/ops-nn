@@ -81,6 +81,15 @@ ge::graphStatus IndexCheckTiling::Init()
         selfShape_[i] = selfTensorShape.GetDim(i);
     }
     
+    auto idxTensorDtypePtr = tilingContext_->GetDynamicInputDesc(1, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorDtypePtr);
+    auto idxDtype = idxTensorDtypePtr->GetDataType();
+    if (idxDtype != ge::DT_INT32 && idxDtype != ge::DT_INT64) {
+        OP_LOGE(tilingContext_, "indices only support int32 or int64");
+        return ge::GRAPH_FAILED;
+    }
+    tilingKey_ = (idxDtype == ge::DT_INT32) ? 1 : 0;
+
     auto idxTensorShapePtr = tilingContext_->GetDynamicInputShape(1, 0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorShapePtr);
     auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
