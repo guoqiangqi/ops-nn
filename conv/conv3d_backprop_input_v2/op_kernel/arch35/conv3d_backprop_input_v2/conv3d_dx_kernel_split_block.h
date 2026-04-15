@@ -40,8 +40,9 @@ public:
                 return;
             }
         }
-
-        AscendC::SetCtrlSpr<48,48>(0); // 控制饱和
+        
+        uint32_t saturationControlBit_ = 48;
+        AscendC::SetCtrlSpr<saturationControlBit_,saturationControlBit_>(0); // 控制饱和
         InitTilingData(tilingData);
         if (this->enableVecTrans_) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
