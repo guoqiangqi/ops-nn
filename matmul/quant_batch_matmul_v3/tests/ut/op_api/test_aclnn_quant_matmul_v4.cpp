@@ -400,13 +400,41 @@ TEST_P(l2_QuantBatchMatmulV4_special_test, ascend_special_csv_test)
     TensorDesc bias_desc = TensorDesc(param.bias, param.biasType, param.biasFormat).ValueRange(-1, 1);
     TensorDesc out_desc = TensorDesc(param.out, param.outType, ACL_FORMAT_ND).ValueRange(-1, 1);
 
-    auto offset_input = param.offsetNull ? nullptr : offset_desc;
-    auto pertoken_input = param.pertokenNull ? nullptr : pertoken_desc;
-    auto bias_input = param.biasNull ? nullptr : bias_desc;
-    auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_input, pertoken_input,
-                        bias_input, param.transposeX1, param.transposeX2), OUTPUT(out_desc));
     uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    aclnnStatus aclRet = ACLNN_ERR_PARAM_INVALID;
+    if (param.offsetNull && param.pertokenNull && param.biasNull) {
+        auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, nullptr, nullptr, nullptr,
+                            param.transposeX1, param.transposeX2), OUTPUT(out_desc));
+        aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    } else if (param.offsetNull && param.pertokenNull) {
+        auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, nullptr, nullptr, bias_desc,
+                            param.transposeX1, param.transposeX2), OUTPUT(out_desc));
+        aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    } else if (param.offsetNull && param.biasNull) {
+        auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, nullptr, pertoken_desc, nullptr,
+                            param.transposeX1, param.transposeX2), OUTPUT(out_desc));
+        aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    } else if (param.pertokenNull && param.biasNull) {
+        auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc, nullptr, nullptr,
+                            param.transposeX1, param.transposeX2), OUTPUT(out_desc));
+        aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    } else if (param.offsetNull) {
+        auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, nullptr, pertoken_desc, bias_desc,
+                            param.transposeX1, param.transposeX2), OUTPUT(out_desc));
+        aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    } else if (param.pertokenNull) {
+        auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc, nullptr, bias_desc,
+                            param.transposeX1, param.transposeX2), OUTPUT(out_desc));
+        aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    } else if (param.biasNull) {
+        auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc, pertoken_desc, nullptr,
+                            param.transposeX1, param.transposeX2), OUTPUT(out_desc));
+        aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    } else {
+        auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc, pertoken_desc, bias_desc,
+                            param.transposeX1, param.transposeX2), OUTPUT(out_desc));
+        aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    }
     EXPECT_EQ(aclRet, param.expectRet);
 }
 
