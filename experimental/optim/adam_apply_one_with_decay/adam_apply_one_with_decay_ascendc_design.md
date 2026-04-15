@@ -32,47 +32,7 @@ AdamApplyOneWithDecay算子（TBE）实现路径和相关API路径
 - 通过`broadcast_shapes` + `tbe.broadcast`处理输入间的广播
 
 TBE算子的整体流程图如下图所示:
-
-```
-┌───────────────────┐
-│  adam_apply_one_  │
-│  with_decay()     │
-│  入口函数         │
-└────────┬──────────┘
-         │
-         ▼
-┌───────────────────┐     ┌───────────────────┐
-│ _check_broadcast_ │     │   classify()      │
-│ shape()           │     │ ELEWISE_WITH_     │
-│ 检查广播合法性     │     │ BROADCAST         │
-└────────┬──────────┘     └────────┬──────────┘
-         │                         │
-         └──────────┬──────────────┘
-                    ▼
-         ┌───────────────────┐
-         │ tbe.compute()     │
-         │ tvm.placeholder   │
-         │ 创建输入tensor    │
-         └────────┬──────────┘
-                  ▼
-         ┌───────────────────┐
-         │ adam_apply_one_   │
-         │ with_decay_       │
-         │ compute()         │
-         │ vmul/vadd/vsqrt/  │
-         │ vdiv/vsub         │
-         └────────┬──────────┘
-                  ▼
-         ┌───────────────────┐
-         │ tbe.auto_schedule │
-         │ 自动调优          │
-         └────────┬──────────┘
-                  ▼
-         ┌───────────────────┐
-         │ tbe.build()       │
-         │ 编译生成二进制    │
-         └───────────────────┘
-```
+![nn_adam_apply_one_with_decay_docs_tbe.png](https://raw.gitcode.com/user-images/assets/7665709/7b05dcda-5bd2-479e-a639-00832ab39068/nn_adam_apply_one_with_decay_docs_tbe.png 'nn_adam_apply_one_with_decay_docs_tbe.png')
 
 ## 二、 需求分析
 
