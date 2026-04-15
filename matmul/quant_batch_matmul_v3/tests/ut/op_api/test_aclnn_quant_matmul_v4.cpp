@@ -13,6 +13,11 @@
 #include <gmock/gmock.h>
 #include <vector>
 #include <array>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <limits.h>
+#include <unistd.h>
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_matmul_v4.h"
@@ -25,7 +30,116 @@
 using namespace std;
 using namespace op;
 
+static std::string GetExeDirPath()
+{
+    std::string exePath("./");
+    char path[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", path, sizeof(path));
+    if (n > 0) {
+        path[n] = '\0';
+        exePath.assign(path);
+        auto pos = exePath.find_last_of('/');
+        if (pos != std::string::npos) {
+            exePath.erase(pos + 1);
+        } else {
+            exePath.assign("./");
+        }
+    }
+    return exePath;
+}
+
+static string Trim(const string &input)
+{
+    const auto first = input.find_first_not_of(" \t\r\n");
+    if (first == string::npos) {
+        return "";
+    }
+    const auto last = input.find_last_not_of(" \t\r\n");
+    return input.substr(first, last - first + 1);
+}
+
+static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
+{
+    output.clear();
+    auto delimiterLen = delimiter.size();
+    std::string::size_type currPos = 0;
+    std::string::size_type nextPos = input.find(delimiter, currPos);
+    while (nextPos != std::string::npos) {
+        output.emplace_back(input.substr(currPos, nextPos - currPos));
+        currPos = nextPos + delimiterLen;
+        nextPos = input.find(delimiter, currPos);
+    }
+    output.emplace_back(input.substr(currPos));
+}
+
+static vector<int64_t> ParseInt64Vector(const string &value)
+{
+    vector<int64_t> result;
+    std::istringstream stream(Trim(value));
+    int64_t dim = 0;
+    while (stream >> dim) {
+        result.push_back(dim);
+    }
+    return result;
+}
+
+static aclDataType ParseAclDataType(const string &value)
+{
+    static const map<string, aclDataType> kDtypeMap = {
+        {"ACL_INT4", ACL_INT4},
+        {"ACL_INT8", ACL_INT8},
+        {"ACL_INT32", ACL_INT32},
+        {"ACL_UINT64", ACL_UINT64},
+        {"ACL_FLOAT", ACL_FLOAT},
+        {"ACL_FLOAT16", ACL_FLOAT16},
+        {"ACL_BF16", ACL_BF16},
+    };
+    const string key = Trim(value);
+    const auto it = kDtypeMap.find(key);
+    if (it != kDtypeMap.end()) {
+        return it->second;
+    }
+    return ACL_FLOAT16;
+}
+
+static aclnnStatus ParseAclnnStatus(const string &value)
+{
+    static const map<string, aclnnStatus> kStatusMap = {
+        {"ACLNN_SUCCESS", ACLNN_SUCCESS},
+        {"ACLNN_ERR_PARAM_INVALID", ACLNN_ERR_PARAM_INVALID},
+        {"ACLNN_ERR_PARAM_NULLPTR", ACLNN_ERR_PARAM_NULLPTR},
+    };
+    const string key = Trim(value);
+    const auto it = kStatusMap.find(key);
+    if (it != kStatusMap.end()) {
+        return it->second;
+    }
+    return ACLNN_ERR_PARAM_INVALID;
+}
+
+static aclFormat ParseAclFormat(const string &value)
+{
+    static const map<string, aclFormat> kFormatMap = {
+        {"ACL_FORMAT_ND", ACL_FORMAT_ND},
+        {"ACL_FORMAT_NCHW", ACL_FORMAT_NCHW},
+        {"ACL_FORMAT_FRACTAL_NZ", ACL_FORMAT_FRACTAL_NZ},
+    };
+    const string key = Trim(value);
+    const auto it = kFormatMap.find(key);
+    if (it != kFormatMap.end()) {
+        return it->second;
+    }
+    return ACL_FORMAT_ND;
+}
+
+static bool ParseBool(const string &value)
+{
+    const string key = Trim(value);
+    return key == "true" || key == "TRUE" || key == "1";
+}
+
 struct QuantBatchMatmulV4TestParam {
+    string socVersion;
     string caseName;
     vector<int64_t> x1;
     vector<int64_t> x2;
@@ -40,6 +154,157 @@ struct QuantBatchMatmulV4TestParam {
     // out
     aclnnStatus expect_ret;
 };
+
+struct QuantBatchMatmulV4SpecialTestParam {
+    string caseName;
+    vector<int64_t> x1;
+    aclDataType x1Type;
+    aclFormat x1Format;
+    vector<int64_t> x2;
+    aclDataType x2Type;
+    aclFormat x2Format;
+    vector<int64_t> scale;
+    aclDataType scaleType;
+    bool offsetNull;
+    vector<int64_t> offset;
+    aclDataType offsetType;
+    aclFormat offsetFormat;
+    bool pertokenNull;
+    vector<int64_t> pertoken;
+    aclDataType pertokenType;
+    aclFormat pertokenFormat;
+    bool biasNull;
+    vector<int64_t> bias;
+    aclDataType biasType;
+    aclFormat biasFormat;
+    vector<int64_t> out;
+    aclDataType outType;
+    bool transposeX1;
+    bool transposeX2;
+    aclnnStatus expectRet;
+};
+
+static vector<QuantBatchMatmulV4TestParam> GetParams(const string &socVersion)
+{
+    vector<QuantBatchMatmulV4TestParam> params;
+    string rootPath(GetExeDirPath() + "../../../../");
+    string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v4.csv");
+    std::cout << "[CSV_UT][V4][GENERAL] loading cases from: " << casePath
+              << ", socVersion=" << socVersion << std::endl;
+    std::ifstream csvData(casePath, std::ios::in);
+    if (!csvData.is_open()) {
+        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
+        return params;
+    }
+
+    string line;
+    bool skipHeader = true;
+    while (std::getline(csvData, line)) {
+        const string trimLine = Trim(line);
+        if (trimLine.empty() || trimLine[0] == '#') {
+            continue;
+        }
+        if (skipHeader) {
+            skipHeader = false;
+            continue;
+        }
+        vector<string> cols;
+        SplitStr2Vec(line, ",", cols);
+        if (cols.size() < 13UL) {
+            continue;
+        }
+        QuantBatchMatmulV4TestParam param;
+        size_t idx = 0UL;
+        param.socVersion = Trim(cols[idx++]);
+        if (param.socVersion != socVersion) {
+            continue;
+        }
+        param.caseName = Trim(cols[idx++]);
+        param.x1 = ParseInt64Vector(cols[idx++]);
+        param.x2 = ParseInt64Vector(cols[idx++]);
+        param.scale = ParseInt64Vector(cols[idx++]);
+        param.offset = ParseInt64Vector(cols[idx++]);
+        param.bias = ParseInt64Vector(cols[idx++]);
+        param.out = ParseInt64Vector(cols[idx++]);
+        param.x1_stride = ParseInt64Vector(cols[idx++]);
+        param.x2_stride = ParseInt64Vector(cols[idx++]);
+        param.scaleType = ParseAclDataType(cols[idx++]);
+        param.outType = ParseAclDataType(cols[idx++]);
+        param.expect_ret = ParseAclnnStatus(cols[idx++]);
+        params.push_back(param);
+    }
+    std::cout << "[CSV_UT][V4][GENERAL] loaded case count: " << params.size()
+              << ", socVersion=" << socVersion << std::endl;
+    return params;
+}
+
+static const vector<QuantBatchMatmulV4TestParam> &GetParams950Cache()
+{
+    static const vector<QuantBatchMatmulV4TestParam> params = GetParams("Ascend950");
+    return params;
+}
+
+static vector<QuantBatchMatmulV4SpecialTestParam> GetSpecialParams()
+{
+    vector<QuantBatchMatmulV4SpecialTestParam> params;
+    string rootPath(GetExeDirPath() + "../../../../");
+    string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v4_special.csv");
+    std::cout << "[CSV_UT][V4][SPECIAL] loading cases from: " << casePath << std::endl;
+    std::ifstream csvData(casePath, std::ios::in);
+    if (!csvData.is_open()) {
+        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
+        return params;
+    }
+
+    string line;
+    bool skipHeader = true;
+    while (std::getline(csvData, line)) {
+        const string trimLine = Trim(line);
+        if (trimLine.empty() || trimLine[0] == '#') {
+            continue;
+        }
+        if (skipHeader) {
+            skipHeader = false;
+            continue;
+        }
+        vector<string> cols;
+        SplitStr2Vec(line, ",", cols);
+        if (cols.size() < 28UL) {
+            continue;
+        }
+        QuantBatchMatmulV4SpecialTestParam p;
+        size_t idx = 0UL;
+        p.caseName = Trim(cols[idx++]);
+        p.x1 = ParseInt64Vector(cols[idx++]);
+        p.x1Type = ParseAclDataType(cols[idx++]);
+        p.x1Format = ParseAclFormat(cols[idx++]);
+        p.x2 = ParseInt64Vector(cols[idx++]);
+        p.x2Type = ParseAclDataType(cols[idx++]);
+        p.x2Format = ParseAclFormat(cols[idx++]);
+        p.scale = ParseInt64Vector(cols[idx++]);
+        p.scaleType = ParseAclDataType(cols[idx++]);
+        p.offsetNull = ParseBool(cols[idx++]);
+        p.offset = ParseInt64Vector(cols[idx++]);
+        p.offsetType = ParseAclDataType(cols[idx++]);
+        p.offsetFormat = ParseAclFormat(cols[idx++]);
+        p.pertokenNull = ParseBool(cols[idx++]);
+        p.pertoken = ParseInt64Vector(cols[idx++]);
+        p.pertokenType = ParseAclDataType(cols[idx++]);
+        p.pertokenFormat = ParseAclFormat(cols[idx++]);
+        p.biasNull = ParseBool(cols[idx++]);
+        p.bias = ParseInt64Vector(cols[idx++]);
+        p.biasType = ParseAclDataType(cols[idx++]);
+        p.biasFormat = ParseAclFormat(cols[idx++]);
+        p.out = ParseInt64Vector(cols[idx++]);
+        p.outType = ParseAclDataType(cols[idx++]);
+        p.transposeX1 = ParseBool(cols[idx++]);
+        p.transposeX2 = ParseBool(cols[idx++]);
+        p.expectRet = ParseAclnnStatus(cols[idx++]);
+        params.push_back(p);
+    }
+    std::cout << "[CSV_UT][V4][SPECIAL] loaded case count: " << params.size() << std::endl;
+    return params;
+}
 
 class l2_QuantBatchMatmulV4_test : public testing::TestWithParam<QuantBatchMatmulV4TestParam> {
  protected:
@@ -61,6 +326,12 @@ class l2_QuantBatchMatmulV4_test_950 : public testing::TestWithParam<QuantBatchM
 
       static void TearDownTestCase() { cout << "l2_QuantBatchMatmulV4_test_950 TearDown" << endl; }
   };
+
+class l2_QuantBatchMatmulV4_special_test : public testing::TestWithParam<QuantBatchMatmulV4SpecialTestParam> {
+ protected:
+  static void SetUpTestCase() { cout << "l2_QuantBatchMatmulV4_special_test SetUp" << endl; }
+  static void TearDownTestCase() { cout << "l2_QuantBatchMatmulV4_special_test TearDown" << endl; }
+};
 
 static void TestOneParamCase(const QuantBatchMatmulV4TestParam &param)
 {
@@ -118,65 +389,31 @@ TEST_P(l2_QuantBatchMatmulV4_test_950, ascend950_generalTest)
     TestOneParamCase(param);
 }
 
-static QuantBatchMatmulV4TestParam casesParams[] = {
-     //caseName, x1, x2, scale, offset, bias, out, x1_stride, x2_stride, scaleType, outType, expect_ret
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_false_false", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_SUCCESS},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_false_true", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {1, 16}, ACL_UINT64, ACL_FLOAT16, ACLNN_SUCCESS},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_false_true_max_dim_error", {2, 2, 2, 2, 2, 16, 32}, {2, 2, 2, 2, 2, 32, 16}, {16}, {}, {16}, {2, 2, 2, 2, 2, 16, 16}, {2, 2, 2, 2, 2, 32, 1}, {2, 2, 2, 2, 2, 1, 16}, ACL_UINT64, ACL_FLOAT16, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8_x1_speical_out_case", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 1, 16}, {32, 1}, {1, 16}, ACL_UINT64, ACL_FLOAT16, ACLNN_SUCCESS},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_hasoffset_false_true", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {1, 16}, ACL_UINT64, ACL_FLOAT16, ACLNN_SUCCESS},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_true_false", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {1, 16}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_SUCCESS},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_false_false", {16, 32}, {32, 16}, {16}, {16}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_INT8, ACLNN_SUCCESS},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_scale_fp32_false_false", {16, 32}, {32, 16}, {16}, {16}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_FLOAT, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_bias_three_dim_false_false", {1, 16, 32}, {1, 32, 16}, {16}, {16}, {1, 1, 16}, {1, 16, 16}, {1, 32, 1}, {1, 16, 1}, ACL_UINT64, ACL_INT8, ACLNN_SUCCESS},
-    // {"ascend910B2_test_quant_bmm_v3_A8W8FP16_x1_dim_error", {32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_ERR_INNER_NULLPTR},
-    // {"ascend910B2_test_quant_bmm_v3_A8W8FP16_x2_dim_error", {16, 32}, {16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_ERR_INNER_NULLPTR},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_k_dim_error", {16, 2}, {32, 16}, {16}, {}, {16}, {16, 16}, {2, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_scale_dim_error", {16, 32}, {32, 16}, {2}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_bias_three_dim_false_false_error", {16, 32}, {32, 16}, {16}, {16}, {1, 1, 16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_bias_batch_dim_infered_error", {1, 16, 32}, {2, 32, 16}, {16}, {16}, {3, 1, 16}, {2, 16, 16}, {1, 32, 1}, {1, 16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_bias_second_dim_error", {1, 16, 32}, {2, 32, 16}, {16}, {16}, {2, 2, 16}, {2, 16, 16}, {1, 32, 1}, {1, 16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_input_batch_dim_error", {3, 16, 32}, {2, 32, 16}, {16}, {16}, {16}, {2, 16, 16}, {1, 32, 1}, {1, 16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_bias_third_dim_error", {1, 16, 32}, {2, 32, 16}, {16}, {16}, {2, 1, 10}, {2, 16, 16}, {1, 32, 1}, {1, 16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_output_shape_m_dim_error", {16, 32}, {32, 16}, {16}, {16}, {16}, {10, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_output_shape_n_dim_error", {16, 32}, {32, 16}, {16}, {16}, {16}, {16, 10}, {32, 1}, {16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_output_batch_dim_error", {1, 16, 32}, {2, 32, 16}, {16}, {16}, {16}, {3, 16, 16}, {1, 32, 1}, {1, 16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_outpu_dim_error", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16, 1}, {32, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8BF16_wrong_scale_dtype_false_false_error", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_BF16, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_wrong_scale_dtype_false_false_error", {16, 32}, {32, 16}, {16}, {16}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_BF16, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_wrong_x1_dimtrue_false_error", {1, 1, 1, 1, 1, 1, 1, 1, 16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {1, 1, 1, 1, 1, 1, 1, 1, 32, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_wrong_k_dim_false_false_error", {16, 32}, {33, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8FP16_wrong_scale_dim_false_false_error", {16, 32}, {32, 16}, {15}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_wrong_offset_dim_false_false_error", {16, 32}, {32, 16}, {16}, {15}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8C8_wrong_inner_axis_false_false_error", {16, 70000}, {70000, 16}, {16}, {16}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_INT8, ACLNN_ERR_PARAM_INVALID},
-    {"ascend910B2_test_quant_bmm_v3_A8W8INT32_false_false_scale_bf16", {16, 32}, {32, 16}, {16}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_BF16, ACL_INT32, ACLNN_SUCCESS},
-    {"ascend910B2_test_quant_bmm_v3_A8W8INT32_false_false_scale_bf16", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_BF16, ACL_INT32, ACLNN_SUCCESS},
-    {"ascend910B2_test_quant_bmm_v3_A8W8INT32_false_false_bias_int32", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_FLOAT, ACL_INT32, ACLNN_SUCCESS},
-    //out int32 wrong scale type
-    {"ascend910B2_test_quant_bmm_v3_A8W8INT32_false_false_wrong_scale", {16, 32}, {32, 16}, {16}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_INT32, ACLNN_ERR_PARAM_INVALID},
-};
+TEST_P(l2_QuantBatchMatmulV4_special_test, ascend_special_csv_test)
+{
+    const auto &param = GetParam();
+    TensorDesc x1_desc = TensorDesc(param.x1, param.x1Type, param.x1Format).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc(param.x2, param.x2Type, param.x2Format).ValueRange(-1, 1);
+    TensorDesc scale_desc = TensorDesc(param.scale, param.scaleType, ACL_FORMAT_ND).ValueRange(-5, 5);
+    TensorDesc offset_desc = TensorDesc(param.offset, param.offsetType, param.offsetFormat).ValueRange(-1, 1);
+    TensorDesc pertoken_desc = TensorDesc(param.pertoken, param.pertokenType, param.pertokenFormat).ValueRange(-5, 5);
+    TensorDesc bias_desc = TensorDesc(param.bias, param.biasType, param.biasFormat).ValueRange(-1, 1);
+    TensorDesc out_desc = TensorDesc(param.out, param.outType, ACL_FORMAT_ND).ValueRange(-1, 1);
 
-static QuantBatchMatmulV4TestParam casesParamsAscend310P[] = {
-     //caseName, x1, x2, scale, offset, bias, out, x1_stride, x2_stride, scaleType, outType, expect_ret
-    {"ascend310P_test_quant_bmm_v3_A8W8FP16_false_false", {16, 32}, {32, 16}, {16}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_FLOAT16, ACLNN_SUCCESS},
-    {"ascend310P_test_quant_bmm_v3_A8W8FP16_false_false_scale_type_wrong", {16, 32}, {32, 16}, {16}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_BF16, ACL_FLOAT16, ACLNN_ERR_PARAM_INVALID},
-    {"ascend310P_test_quant_bmm_v3_A8W8FP16_false_false_out_type_wrong", {16, 32}, {32, 16}, {16}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_UINT64, ACL_BF16, ACLNN_ERR_PARAM_INVALID},
-};
+    auto offset_input = param.offsetNull ? nullptr : offset_desc;
+    auto pertoken_input = param.pertokenNull ? nullptr : pertoken_desc;
+    auto bias_input = param.biasNull ? nullptr : bias_desc;
+    auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_input, pertoken_input,
+                        bias_input, param.transposeX1, param.transposeX2), OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, param.expectRet);
+}
 
-static QuantBatchMatmulV4TestParam casesParams950[] = {
-    //caseName, x1, x2, scale, offset, bias, out, x1_stride, x2_stride, scaleType, outType, expect_ret
-    {"ascend950_test_quant_bmm_v5_A8W8CB16_pertoken_scale_bfloat16_bias_none", {16, 32}, {32, 16}, {1}, {}, {}, {16, 16}, {32, 1}, {16, 1}, ACL_BF16, ACL_BF16, ACLNN_SUCCESS},
-    {"ascend950_test_quant_bmm_v3_A8W8CB16_pertoken_scale_bfloat16_bias_int32", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_BF16, ACL_BF16, ACLNN_SUCCESS},
-    {"ascend950_test_quant_bmm_v3_A8W8CB16_pertoken_scale_bfloat16_bias_float", {16, 32}, {32, 16}, {1}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_BF16, ACL_BF16, ACLNN_SUCCESS},
-    {"ascend950_test_quant_bmm_v3_A8W8CB16_pertoken_scale_bfloat16_bias_bfloat16", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_BF16, ACL_BF16, ACLNN_SUCCESS},
-    {"ascend950_test_quant_bmm_v3_A8W8CB16_pertoken_scale_float_bias_float", {16, 32}, {32, 16}, {1}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_FLOAT,  ACL_BF16, ACLNN_SUCCESS},
-    {"ascend950_test_quant_bmm_v3_A8W8CB16_pertoken_scale_float_bias_bfloat16", {16, 32}, {32, 16}, {16}, {}, {16}, {16, 16}, {32, 1}, {16, 1}, ACL_FLOAT, ACL_BF16, ACLNN_SUCCESS},
-};
-
-
-INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test, testing::ValuesIn(casesParams));
-INSTANTIATE_TEST_SUITE_P(Ascend310P_QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test_310P, testing::ValuesIn(casesParamsAscend310P));
-INSTANTIATE_TEST_SUITE_P(Ascend950_QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test_950, testing::ValuesIn(casesParams950));
+INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test, testing::ValuesIn(GetParams("Ascend910B2")));
+INSTANTIATE_TEST_SUITE_P(Ascend310P_QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test_310P, testing::ValuesIn(GetParams("Ascend310P3")));
+INSTANTIATE_TEST_SUITE_P(Ascend950_QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test_950, testing::ValuesIn(GetParams("Ascend950")));
+INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulV4Special, l2_QuantBatchMatmulV4_special_test, testing::ValuesIn(GetSpecialParams()));
 
 static void ThreadFunc(const QuantBatchMatmulV4TestParam *params, size_t testcase_num, size_t thread_idx,
                        size_t thread_num)
@@ -200,220 +437,20 @@ static void TestMultiThread(const QuantBatchMatmulV4TestParam *params, size_t te
 
 // TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_multi_thread)
 // {
-//     TestMultiThread(casesParams, sizeof(casesParams) / sizeof(QuantBatchMatmulV4TestParam), 3);
+//     const auto &params910B2 = GetParams("Ascend910B2");
+//     TestMultiThread(params910B2.data(), params910B2.size(), 3);
 // }
 
 // TEST_F(l2_QuantBatchMatmulV4_test_310P, ascend310P_multi_thread)
 // {
-//     TestMultiThread(casesParamsAscend310P, sizeof(casesParamsAscend310P) / sizeof(QuantBatchMatmulV4TestParam), 3);
+//     const auto &params310P = GetParams("Ascend310P3");
+//     TestMultiThread(params310P.data(), params310P.size(), 3);
 // }
 
 TEST_F(l2_QuantBatchMatmulV4_test_950, ascend950_multi_thread)
 {
-    TestMultiThread(casesParams950, sizeof(casesParams950) / sizeof(QuantBatchMatmulV4TestParam), 3);
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_special_case_01)
-{
-    TensorDesc x1_desc = TensorDesc({1, 1}, ACL_INT8, ACL_FORMAT_ND, {1, 1});
-    TensorDesc x2_desc = TensorDesc({1, 1}, ACL_INT8, ACL_FORMAT_ND, {1, 1});
-    TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({1, 1}, ACL_BF16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, nullptr, nullptr, nullptr, false, false),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_0) {
-  // 含pertoken的调用
-  std::cout << "run case 0" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-  std::cout << "end case 0" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_1) {
-  //覆盖pertoken的类型异常检测
-  std::cout << "run case 1" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 1" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_2) {
-  //覆盖pertoken的形状异常检测
-  std::cout << "run case 2" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 2" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_3) {
-  //覆盖格式转换
-  std::cout << "run case ascend910B2_test_case_3" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case ascend910B2_test_case_3" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_4) {
-  // 覆盖：当offset存在时，out只能是int8
-  std::cout << "run case 4" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = TensorDesc({128}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);;
-  auto pertoken_desc = nullptr;
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 4" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_5) {
-  //覆盖：out是bf16，scale可以bf16或fp32
-  std::cout << "run case 5" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-  std::cout << "end case 5" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_6) {
-  //覆盖：scale是bf16，out不是bf16
-  std::cout << "run case 6" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 6" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_7) {
-  //覆盖：pertoken存在时，out只能是int8
-  std::cout << "run case 7" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 7" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_8) {
-  // 覆盖：pertoken存在时，out是float16，scale必须是float
-  std::cout << "run case 8" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 8" << std::endl;
-}
-
-TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_9) {
-  // scale dim(0) != 1 && != n
-  std::cout << "run case 9" << std::endl;
-  TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc scale_desc = TensorDesc({3}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-5, 5);
-  auto offset_desc = nullptr;
-  TensorDesc pertoken_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
-  TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-  TensorDesc out_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, offset_desc,
-                      pertoken_desc, bias_desc, false, false),
-                      OUTPUT(out_desc));
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  std::cout << "end case 9" << std::endl;
+    const auto &params950 = GetParams950Cache();
+    TestMultiThread(params950.data(), params950.size(), 3);
 }
 
 TEST_F(l2_QuantBatchMatmulV4_test, ascend910B2_test_case_10) {
