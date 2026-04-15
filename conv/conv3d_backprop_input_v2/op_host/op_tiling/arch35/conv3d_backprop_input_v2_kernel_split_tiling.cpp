@@ -183,7 +183,6 @@ bool Conv3DDXV2KernelSplitTiling::CheckShapeConditions()
 {
     if (!IsSocVersionFuse(context_) && (runInfo_.filterFormat == ge::FORMAT_NDHWC && // CV耦合架构，kernel拆分省scalar，性能有收益
         (kSCoutFullLoad_ || runInfo_.dedx_cin_g == 1))) { // cin较小，则转为NDHWC性能较差
-        OP_LOGD(opName_, "unable ks 7");
         return false;
     }
 
@@ -196,11 +195,9 @@ bool Conv3DDXV2KernelSplitTiling::CheckShapeConditions()
     // 12 经验值，wi较小时kernel拆分性能较差
     if (!kSCoutFullLoad_ && (runInfo_.dedx_w < 12 ||
                              (runInfo_.dedx_w <= BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
-        OP_LOGD(opName_, "unable ks 8");
         return false; // wi 大于10小于16时，需要M方向足够大, 才能体现kernel拆分的优势
     }
     if (kSCoutFullLoad_ && runInfo_.dedx_w <= TWO_U32) {
-        OP_LOGD(opName_, "unable ks 9");
         return false; // 全载时wi小于等于2性能不佳，且易触发问题
     }
     return true;
@@ -231,7 +228,7 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
                       (runInfo_.dedy_d == 1 || runInfo_.kernel_d == 1);
 
     // A B矩阵都全载时，才会在cout全载模板, A B全载时，若cin较小，则转为NDHWC性能较差，仍走cout全载模板
-    if (aBFullLoad && !bestBlockEnable && runInfo_.groups == 1) {
+    if (aBFullLoad && !bestBlockEnable) {
         kSCoutFullLoad_ = true;
     }
 
@@ -243,20 +240,17 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHWEnable(
 {
     // cout=cin=1,kernel_h/w=2的场景，假设使能kernel拆分会拆成1*1的子kernel同时cin/cout极小会造成算力浪费，无明显收益，故暂不支持kernel拆分
     if (runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 && isEnableKernelSplitFlag2) {
-        OP_LOGD(opName_, "unable ks 4");
         return false;
     }
 
     // 经验值，耦合架构下，K轴小场景kernel拆分没有明显收益，会引入更多scaler
     if (IsSocVersionFuse(context_) && runInfo_.dedy_cout1_g <= 2) {
-        OP_LOGD(opName_, "unable ks 5");
         return false;
     }
 
     // 512: 2倍baseM，wi是奇数场景下且wi>512时，由于实现复杂scalar过重暂不支持
     if ((runInfo_.dedx_w % kernelSplitStrideVal != 0 && runInfo_.dedx_w > 512) ||
         !IsBaseShapeFitKernelSplitHW(bestBaseMN)) {
-        OP_LOGD(opName_, "unable ks 6");
         return false;
     }
 
@@ -303,13 +297,11 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 {
     if ((runInfo_.groups > 1 && runInfo_.enlarge > 1) || runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1) {
-        OP_LOGD(opName_, "unable ks 1");
         return false;
     }
 
     if (runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.yFormat != ge::FORMAT_NCDHW ||
         (runInfo_.filterFormat != ge::FORMAT_NCDHW && runInfo_.filterFormat != ge::FORMAT_NDHWC)) {
-        OP_LOGD(opName_, "unable ks 2");
         return false; // kernelsplit only support fmap_format and output_format NCDHW
     }
 
@@ -321,7 +313,6 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
     constexpr uint32_t bestBaseMN = 256; // kernel拆分M N最优基本块
     uint64_t mValue = static_cast<uint64_t>(runInfo_.dedx_w) * runInfo_.dedx_h;
     if (mValue < bestBaseMN && runInfo_.dedy_cout1_g == 1) {
-        OP_LOGD(opName_, "unable ks 3");
         return false; // 当输入shape较少时，拆分后还多了几次数据搬运，性能可能没有正收益
     }
 
@@ -386,7 +377,7 @@ void Conv3DDXV2KernelSplitTiling::SetTilingData(
     SetCommonTilingData(coreParams, l1Params, l0Params);
     tilingData_.conv3DDxKSTiling.kSCoutFullLoad = kSCoutFullLoad_;
     tilingData_.conv3DDxKSTiling.kSUseWorkSpace = kSUseWorkSpace_;
-    uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) *
+    uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
                         Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin) *
                         Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, coreParams.singleCoreM) *
                         Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
@@ -717,10 +708,11 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(
             coreParams, l0Params, kernelSplitPara_.splitHiWi, kernelDHW, kSCnt);
     } else {
+        uint64_t groupCnt = static_cast<uint64_t>(runInfo_.real_g);
         uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
         uint64_t mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
         uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
-        uint64_t totalCnt = batchDepth * mCnt * nCnt;
+        uint64_t totalCnt = batchDepth * groupCnt * mCnt * nCnt;
 
         if ((totalCnt <= static_cast<uint64_t>(coreNum_)) || nCnt % coreNum_ == 0U || coreNum_ % nCnt == 0U ||
             (kernelDHW == 1 && l0Params.baseN > BASIC_BLOCK_SIZE_256) ||
