@@ -48,7 +48,6 @@ public:
         oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
-        // GM 初始化
         int64_t usedTailCores = blockIdx_ < static_cast<uint32_t>(tilingData_->mTailCores) ? blockIdx_ : tilingData_->mTailCores;
         int64_t rowOffset = (blockIdx_ * tilingData_->mPerCore + usedTailCores);
         int64_t xOffset = rowOffset * tilingData_->numN;
@@ -65,50 +64,41 @@ public:
             yGm_.SetGlobalBuffer((__gm__ uint8_t*)y + xOffset);
         }
 
-        // ---------- UB buffer 初始化 ----------
         int64_t xBufSize = tilingData_->baseN * sizeof(T_X);
         pipe_->InitBuffer(xInQueue_, DOUBLE_BUFFER, xBufSize);
         pipe_->InitBuffer(xFoldInQueue_, DOUBLE_BUFFER, xBufSize);
 
-        // x 转 fp32 临时 buffer
         int64_t xFp32TmpBufSize = tilingData_->baseN * sizeof(float);
         pipe_->InitBuffer(xFp32TmpBuf_, xFp32TmpBufSize);
 
-        // 二分 add 临时 buffer（两个向量寄存器长度的 fp32）
         int64_t binaryAddBufSize = VL_FP32 * NUM_TWO * sizeof(float);
         pipe_->InitBuffer(binaryAddBuf_, binaryAddBufSize);
 
-        // ub 间二分 cache buffer：(tilingData_->resultCacheId + 1) 个 slot
         int64_t cacheBufSize = (tilingData_->resultCacheId + 1) * UB_BLOCK_SIZE_FP32 * sizeof(float);
         pipe_->InitBuffer(cacheBuf_, cacheBufSize);
 
-        // rstd buffer（一个 baseM batch 的行数）
         int64_t rstdBufSize = tilingData_->baseM * sizeof(float);
         pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, rstdBufSize);
 
-        // gamma / beta
         int64_t gammaBufSize = tilingData_->baseN * sizeof(T_GAMMA);
         pipe_->InitBuffer(gammaInQueue_, DOUBLE_BUFFER, gammaBufSize);
         if (tilingData_->hasInputBeta) {
             pipe_->InitBuffer(betaInQueue_, DOUBLE_BUFFER, gammaBufSize);
         }
 
-        // norm 中间结果（tilingData_->baseN 个元素，单行分块）
         int64_t normOutBufSize = tilingData_->baseN * sizeof(T_X);
         pipe_->InitBuffer(normOutBuffer_, normOutBufSize);
 
-        // 量化 scale 相关 buffer
         int64_t scaleBufSize =
             ops::CeilAlign(static_cast<uint32_t>(tilingData_->baseN / tilingData_->mxBlockSize), VL_B16) * sizeof(T_X);
         pipe_->InitBuffer(scaleOutQueue_, DOUBLE_BUFFER, scaleBufSize);
         pipe_->InitBuffer(maxExpBuffer_, scaleBufSize);
         pipe_->InitBuffer(maxhalfScaleBuffer_, scaleBufSize);
 
-        // y 输出 buffer（分块大小）
         int64_t yOutBufSize;
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             yOutBufSize =
-                ops::CeilAlign(static_cast<int64_t>(tilingData_->baseN / DIGIT_TWO * sizeof(uint8_t)), UB_BLOCK_SIZE);
+                ops::CeilAlign(static_cast<int64_t>(tilingData_->baseN / DIGIT_TWO * sizeof(uint8_t)), static_cast<int64_t>(VL_B16));
         } else {
             yOutBufSize = ops::CeilAlign(static_cast<int64_t>(4 * tilingData_->baseN * sizeof(uint8_t)), UB_BLOCK_SIZE);
         }
@@ -123,7 +113,6 @@ public:
             return;
         }
 
-        // 按 baseM 分批处理
         int64_t mCurCore = tilingData_->mPerCore;
         mCurCore = blockIdx_ < static_cast<uint32_t>(tilingData_->mTailCores) ? (mCurCore + 1) : mCurCore;
         int64_t mBatchCnt = ops::CeilDiv(mCurCore, tilingData_->baseM);
@@ -131,50 +120,16 @@ public:
 
         for (int64_t batchIdx = 0; batchIdx < mBatchCnt; ++batchIdx) {
             int64_t curM = (batchIdx == mBatchCnt - 1) ? mBatchLast : tilingData_->baseM;
+            int64_t batchOffset = batchIdx * tilingData_->baseM * tilingData_->numN;
 
-            // --- 第一遍：逐行计算 sum(x^2) ---
             LocalTensor<float> rstdLocal = rstdOutQueue_.AllocTensor<float>();
             for (int64_t rowIdx = 0; rowIdx < curM; ++rowIdx) {
-                // 逐行 ub间二分累加
-                int64_t rowGmOffset = batchIdx * tilingData_->baseM * tilingData_->numN + rowIdx * tilingData_->numN;
+                int64_t rowGmOffset = batchOffset + rowIdx * tilingData_->numN;
                 ComputeOneLineXSquareSum(rstdLocal, rowGmOffset, rowIdx);
             }
 
-            // --- 第二步：计算 rstd ---
             ComputeRstd(
                 rstdLocal, rstdLocal, static_cast<uint64_t>(curM), tilingData_->epsilon, tilingData_->avgFactor);
-
-            // --- 第三、四步：N轴分块，重新搬入 x，计算 norm + MX quant 输出 ---
-            for (int64_t nIdx = 0; nIdx < tilingData_->nUbLoops; ++nIdx) {
-                bool isLastN = nIdx == tilingData_->nUbLoops - 1;
-                int64_t curN = isLastN ? tilingData_->baseNTail : tilingData_->baseN;
-                int64_t nOffset = nIdx * tilingData_->baseN;
-
-                // 分块拷贝 gamma / beta
-                CopyInGammaBeta(nOffset, curN);
-                LocalTensor<T_GAMMA> gammaLocal = gammaInQueue_.DeQue<T_GAMMA>();
-                LocalTensor<T_GAMMA> betaLocal;
-                if (tilingData_->hasInputBeta) {
-                    betaLocal = betaInQueue_.DeQue<T_GAMMA>();
-                }
-
-                // M轴逐行处理
-                for (int64_t rowIdx = 0; rowIdx < curM; ++rowIdx) {
-                    int64_t yOutOffset =
-                        batchIdx * tilingData_->baseM * tilingData_->numN + rowIdx * tilingData_->numN + nOffset;
-                    int64_t scaleOutOffset =
-                        (batchIdx * tilingData_->baseM + rowIdx) * tilingData_->nMxblockNumAlignedTwo +
-                        nOffset / tilingData_->mxBlockSize;
-
-                    ComputeNormAndQuantOneRow(
-                        rstdLocal, yOutOffset, rowIdx, isLastN, gammaLocal, betaLocal, curN, scaleOutOffset);
-                }
-
-                gammaInQueue_.FreeTensor(gammaLocal);
-                if (tilingData_->hasInputBeta) {
-                    betaInQueue_.FreeTensor(betaLocal);
-                }
-            }
 
             rstdOutQueue_.EnQue(rstdLocal);
             rstdLocal = rstdOutQueue_.DeQue<float>();
@@ -188,6 +143,36 @@ public:
                 copyRstdOut.dstStride = 0;
                 DataCopyPad(rstdGm_[rstdGmOffset], rstdLocal, copyRstdOut);
             }
+
+            int64_t batchScaleOffset = batchIdx * tilingData_->baseM * tilingData_->nMxblockNumAlignedTwo;
+
+            for (int64_t nIdx = 0; nIdx < tilingData_->nUbLoops; ++nIdx) {
+                bool isLastN = nIdx == tilingData_->nUbLoops - 1;
+                int64_t curN = isLastN ? tilingData_->baseNTail : tilingData_->baseN;
+                int64_t nOffset = nIdx * tilingData_->baseN;
+
+                CopyInGammaBeta(nOffset, curN);
+                LocalTensor<T_GAMMA> gammaLocal = gammaInQueue_.DeQue<T_GAMMA>();
+                LocalTensor<T_GAMMA> betaLocal;
+                if (tilingData_->hasInputBeta) {
+                    betaLocal = betaInQueue_.DeQue<T_GAMMA>();
+                }
+
+                for (int64_t rowIdx = 0; rowIdx < curM; ++rowIdx) {
+                    int64_t yOutOffset = batchOffset + rowIdx * tilingData_->numN + nOffset;
+                    int64_t scaleOutOffset = batchScaleOffset + rowIdx * tilingData_->nMxblockNumAlignedTwo +
+                                             nOffset / tilingData_->mxBlockSize;
+
+                    ComputeNormAndQuantOneRow(
+                        rstdLocal, yOutOffset, rowIdx, isLastN, gammaLocal, betaLocal, curN, scaleOutOffset);
+                }
+
+                gammaInQueue_.FreeTensor(gammaLocal);
+                if (tilingData_->hasInputBeta) {
+                    betaInQueue_.FreeTensor(betaLocal);
+                }
+            }
+
             rstdOutQueue_.FreeTensor(rstdLocal);
         }
     }
@@ -279,9 +264,7 @@ private:
                 xFoldInQueue_.FreeTensor(xFoldLocal);
             } else if (r == tilingData_->mainFoldCount && tilingData_->foldTail > 0) {
                 // 尾部非整块
-
                 xFoldCopyParams.blockLen = static_cast<uint32_t>(tilingData_->foldTail * sizeof(T_X));
-
                 LocalTensor<T_X> xFoldLocal = xFoldInQueue_.AllocTensor<T_X>();
                 DataCopyPad(xFoldLocal, xGm_[gmOff2], xFoldCopyParams, padParams);
                 xFoldInQueue_.EnQue<T_X>(xFoldLocal);
@@ -764,34 +747,28 @@ private:
             srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
     }
 
-    // ============================================================
-    // CopyOutScaleAndY：将 yOut / mxScale 写回 GM（N轴分块版）
-    //   nIdx: 当前N分块号
-    //   curN: 当前N分块元素数
-    // ============================================================
     __aicore__ inline void CopyOutScaleAndY(
         int64_t xOffset, int64_t scaleOutOffset, int64_t curM, int64_t curN, bool isLastN)
     {
-        // y 输出：当前行、当前N分块
-        DataCopyExtParams copyOutY;
-        copyOutY.blockCount = curM;
         int64_t yOffset = xOffset;
         int64_t ySrcStride = isLastN ? (tilingData_->baseNTailAligned - curN) : 0;
         int64_t yDstStride = tilingData_->numN - curN;
 
+        DataCopyExtParams copyOutYParam;
+        copyOutYParam.blockCount = curM;
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
-            yOffset = xOffset / NUM_TWO;
-            copyOutY.blockLen = static_cast<uint32_t>(curN / NUM_TWO);
-            copyOutY.srcStride = ySrcStride / NUM_TWO / UB_BLOCK_SIZE;
-            copyOutY.dstStride = yDstStride / NUM_TWO;
+            yOffset = yOffset / NUM_TWO;
+            copyOutYParam.blockLen = static_cast<uint32_t>(curN / NUM_TWO);
+            copyOutYParam.srcStride = ySrcStride / NUM_TWO / UB_BLOCK_SIZE;
+            copyOutYParam.dstStride = yDstStride / NUM_TWO;
         } else {
-            copyOutY.blockLen = static_cast<uint32_t>(curN);
-            copyOutY.srcStride = ySrcStride / UB_BLOCK_SIZE;
-            copyOutY.dstStride = yDstStride;
+            copyOutYParam.blockLen = static_cast<uint32_t>(curN);
+            copyOutYParam.srcStride = ySrcStride / UB_BLOCK_SIZE;
+            copyOutYParam.dstStride = yDstStride;
         }
 
         LocalTensor<uint8_t> outLocal = yOutQueue_.DeQue<uint8_t>();
-        DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[yOffset], outLocal, copyOutY);
+        DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[yOffset], outLocal, copyOutYParam);
         yOutQueue_.FreeTensor(outLocal);
 
         int64_t curNAligned = isLastN ? tilingData_->baseNTailAligned : curN;

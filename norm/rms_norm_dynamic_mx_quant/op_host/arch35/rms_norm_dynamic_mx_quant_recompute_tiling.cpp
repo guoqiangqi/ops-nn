@@ -92,7 +92,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
         // y out buf（fp4 时按 baseN/2 计算）
         int64_t yOutBufSize = 4 * bn * DOUBLE_BUFFER;
         if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-            yOutBufSize = Ops::Base::CeilAlign(bn / CONST_TWO, ubBlockSize_) * DOUBLE_BUFFER;
+            yOutBufSize = Ops::Base::CeilAlign(bn / CONST_TWO, static_cast<int64_t>(VL_B16)) * DOUBLE_BUFFER;
         }
 
         return RESERVED_UB_SIZE + xBufSize + xFoldBufSize + xFp32TmpBufSize + binaryAddBufSize + cacheBufSize +
