@@ -364,17 +364,15 @@ private:
             } else {
                 AscendC::InitGlobalMemory(dstLogitsGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0f));
             }
-            // Sync single core I/O steps
+            AscendC::DataCacheCleanAndInvalid<float>(dstLogitsGlobal[0]);
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
-            // Prevent dirty write under multi-core scenarios
             SyncAll();
         }
 
         if(this->isNeedSampleResult){
             AscendC::InitGlobalMemory(dstLogitsSortMaskedGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0f)); 
-            // Sync single core I/O steps
+            AscendC::DataCacheCleanAndInvalid<float>(dstLogitsSortMaskedGlobal[0]);
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
-            // Prevent dirty write under multi-core scenarios
             SyncAll();
         }
 
@@ -954,6 +952,7 @@ private:
         SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
         DataCopyExtParams copyIndexOutParams{1, (uint32_t)sizeof(uint64_t), 0, 0, 0};
         DataCopyPad(dstIndexGlobal[rowId], tempLocalCopy, copyIndexOutParams);
+        AscendC::DataCacheCleanAndInvalid<uint64_t>(dstIndexGlobal[rowId]);
     }
 
     __aicore__ inline void CopyOutLogits(int32_t rowId, uint32_t copyCnt)
@@ -971,6 +970,7 @@ private:
             DataCopyPad(dstLogitsGlobal[offset], topKPLogitsLocal, copyLogitsOutParams);
             SetWaitFlag<HardEvent::MTE3_S>(HardEvent::MTE3_S);
         }
+        AscendC::DataCacheCleanAndInvalid<float>(dstLogitsGlobal[rowId * this->rowLen]);
         SetWaitFlag<HardEvent::MTE3_V>(HardEvent::MTE3_V);
     }
 
@@ -1027,6 +1027,7 @@ private:
             rowLenOri -= dataLen;
             startOffset += dataLen;
         }
+        AscendC::DataCacheCleanAndInvalid<float>(dstLogitsGlobal[rowId * this->rowLen]);
     }
 
     __aicore__ inline void CopyOutMiddle(int32_t rowId, uint32_t calCnt, bool isInLocalTensor)
@@ -1067,6 +1068,8 @@ private:
             }
             startOffset += countLen;
         }
+        AscendC::DataCacheCleanAndInvalid<float>(dstLogitsSortMaskedGlobal[rowId * this->rowLen]);
+        AscendC::DataCacheCleanAndInvalid<uint64_t>(dstLogitsIdxGlobal[rowId * this->rowLen]);
     }
 
     // argmax and gather
