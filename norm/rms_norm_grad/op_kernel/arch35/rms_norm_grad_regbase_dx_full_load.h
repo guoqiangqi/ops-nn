@@ -676,12 +676,12 @@ public:
                     scaleForMulFP16, mxScale1ReciprocalAddr, UBBlockSize_ / sizeof(uint16_t));
 
                 if constexpr (IsSameType<T_X, half>::value) {
-                    MicroAPI::Cast<float, bfloat16_t, castTraitT_XtoFp32Zero>(
+                    MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
                         scaleForMulZeroFP32, (MicroAPI::RegTensor<bfloat16_t>&)scaleForMulFP16, dataMaskB16);
 
                     // x0 cast to bf16
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32Zero>(x0ZeroFP32, x0, dataMaskB16);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32One>(x0OneFP32, x0, dataMaskB16);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32Zero>(x0ZeroFP32, x0, dataMaskB16);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32One>(x0OneFP32, x0, dataMaskB16);
 
                     MicroAPI::Mul(x0ZeroFP32, scaleForMulZeroFP32, x0ZeroFP32, dataMaskB32);
                     MicroAPI::Mul(x0OneFP32, scaleForMulZeroFP32, x0OneFP32, dataMaskB32);
@@ -696,8 +696,8 @@ public:
                     MicroAPI::Interleave(x0ZeroBF16, x0OneBF16, x0ZeroBF16, x0OneBF16);
 
                     // x1 cast to bf16
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32Zero>(x1ZeroFP32, x1, dataMaskB16);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32One>(x1OneFP32, x1, dataMaskB16);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32Zero>(x1ZeroFP32, x1, dataMaskB16);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32One>(x1OneFP32, x1, dataMaskB16);
 
                     MicroAPI::Mul(x1ZeroFP32, scaleForMulZeroFP32, x1ZeroFP32, dataMaskB32);
                     MicroAPI::Mul(x1OneFP32, scaleForMulZeroFP32, x1OneFP32, dataMaskB32);
@@ -761,16 +761,16 @@ public:
                 MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
                     scaleForMulFP16, mxScale1ReciprocalAddr, UBBlockSize_ / sizeof(uint16_t));
                 if constexpr (IsSameType<T_X, half>::value) {
-                    MicroAPI::Cast<float, T_X, DynamicMxQuantWithDualAxisBase::castTraitT_XtoFp32Zero>(
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32Zero>(
                         x0ZeroFP32, x0, maskAll);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32One>(x0OneFP32, x0, maskAll);
-                    MicroAPI::Cast<float, bfloat16_t, castTraitT_XtoFp32Zero>(
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32One>(x0OneFP32, x0, maskAll);
+                    MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
                         scaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)scaleForMulFP16, maskAll);
                     MicroAPI::Mul(x0ZeroFP32, x0ZeroFP32, scaleForMulFP32, maskAll);
                     MicroAPI::Mul(x0OneFP32, x0OneFP32, scaleForMulFP32, maskAll);
                     MicroAPI::Interleave(x0ZeroFP32, x0OneFP32, x0ZeroFP32, x0OneFP32);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32Zero>(x1ZeroFP32, x1, maskAll);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32One>(x1OneFP32, x1, maskAll);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32Zero>(x1ZeroFP32, x1, maskAll);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32One>(x1OneFP32, x1, maskAll);
                     MicroAPI::Mul(x1ZeroFP32, x1ZeroFP32, scaleForMulFP32, maskAll);
                     MicroAPI::Mul(x1OneFP32, x1OneFP32, scaleForMulFP32, maskAll);
                     MicroAPI::Interleave(x1ZeroFP32, x1OneFP32, x1ZeroFP32, x1OneFP32);
@@ -784,13 +784,13 @@ public:
                     MicroAPI::Mul(x0, x0, (MicroAPI::RegTensor<T_X>&)scaleForMulFP16, maskAll);
                     MicroAPI::Mul(x1, x1, (MicroAPI::RegTensor<T_X>&)scaleForMulFP16, maskAll);
                     MicroAPI::Interleave(x0, x1, x0, x1);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32Zero>(x0ZeroFP32, x0, maskAll);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32One>(x0OneFP32, x0, maskAll);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32Zero>(x0ZeroFP32, x0, maskAll);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32One>(x0OneFP32, x0, maskAll);
                     MicroAPI::Interleave(x0ZeroFP32, x0OneFP32, x0ZeroFP32, x0OneFP32);
                     MicroAPI::Cast<fp8_e4m3fn_t, float, castTraitFp32toYdtype>(x0ZeroFP8, x0ZeroFP32, maskAll);
                     MicroAPI::Cast<fp8_e4m3fn_t, float, castTraitFp32toYdtype>(x0OneFP8, x0OneFP32, maskAll);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32Zero>(x1ZeroFP32, x1, maskAll);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32One>(x1OneFP32, x1, maskAll);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32Zero>(x1ZeroFP32, x1, maskAll);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32One>(x1OneFP32, x1, maskAll);
                     MicroAPI::Interleave(x1ZeroFP32, x1OneFP32, x1ZeroFP32, x1OneFP32);
                     MicroAPI::Cast<fp8_e4m3fn_t, float, castTraitFp32toYdtype>(x1ZeroFP8, x1ZeroFP32, maskAll);
                     MicroAPI::Cast<fp8_e4m3fn_t, float, castTraitFp32toYdtype>(x1OneFP8, x1OneFP32, maskAll);
@@ -846,11 +846,11 @@ public:
             for (uint16_t j = 0; j < blockCount; j++) {
                 MicroAPI::DataCopy<T_X, MicroAPI::LoadDist::DIST_NORM>(x, xAddr + j * ubRowLen_);
                 if constexpr (IsSameType<T_X, half>::value) {
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32Zero>(x0FP32, x, pregAll16);
-                    MicroAPI::Cast<float, T_X, castTraitT_XtoFp32One>(x1FP32, x, pregAll16);
-                    MicroAPI::Cast<float, bfloat16_t, castTraitT_XtoFp32Zero>(
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32Zero>(x0FP32, x, pregAll16);
+                    MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32One>(x1FP32, x, pregAll16);
+                    MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
                         reversedShareExp0FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
-                    MicroAPI::Cast<float, bfloat16_t, castTraitT_XtoFp32One>(
+                    MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32One>(
                         reversedShareExp1FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
                     MicroAPI::Mul(x0FP32, x0FP32, reversedShareExp0FP32, pregAll32);
                     MicroAPI::Mul(x1FP32, x1FP32, reversedShareExp1FP32, pregAll32);
@@ -900,14 +900,14 @@ public:
             MicroAPI::MaskReg pregAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
 
             MicroAPI::DataCopy<uint16_t, MicroAPI::LoadDist::DIST_NORM>(reversedShareExp, mxScale2ReciprocalAddr);
-            MicroAPI::Cast<float, bfloat16_t, castTraitT_XtoFp32Zero>(
+            MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
                 reversedShareExp0FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
-            MicroAPI::Cast<float, bfloat16_t, castTraitT_XtoFp32One>(
+            MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32One>(
                 reversedShareExp1FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
             for (uint16_t j = 0; j < blockCount; j++) {
                 MicroAPI::DataCopy<T_X, MicroAPI::LoadDist::DIST_NORM>(x, xAddr + j * ubRowLen_);
-                MicroAPI::Cast<float, T_X, castTraitT_XtoFp32Zero>(x0FP32, x, pregAll16);
-                MicroAPI::Cast<float, T_X, castTraitT_XtoFp32One>(x1FP32, x, pregAll16);
+                MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32Zero>(x0FP32, x, pregAll16);
+                MicroAPI::Cast<float, T_X, castTraitXdtypetoFp32One>(x1FP32, x, pregAll16);
 
                 MicroAPI::Mul(x0FP32, x0FP32, reversedShareExp0FP32, pregAll32);
                 MicroAPI::Mul(x1FP32, x1FP32, reversedShareExp1FP32, pregAll32);
@@ -954,7 +954,7 @@ public:
         if constexpr (IsSameType<fp8_e4m3fn_t, fp4x2_e1m2_t>::value) {
             MicroAPI::Muls(Reg, Reg, FOUR, pregAll32);
             MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
-            MicroAPI::Truncate<float, CAST_RINT>(Reg, Reg, pregAll32);
+            MicroAPI::Truncate<float, AscendC::RoundMode::CAST_RINT>(Reg, Reg, pregAll32);
             MicroAPI::Muls(Reg, Reg, ONE_FOURTH, pregAll32);
         } else {
             // fp4x2_e2m1
@@ -972,7 +972,7 @@ public:
             MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
             MicroAPI::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
             MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
-            MicroAPI::Truncate<float, CAST_RINT>(Reg, Reg, pregAll32);
+            MicroAPI::Truncate<float, AscendC::RoundMode::CAST_RINT>(Reg, Reg, pregAll32);
             MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float>&)exp0FP32, pregAll32);
         }
         MicroAPI::CompareScalar<float, CMPMODE::EQ>(zeroMask, Reg, 0, pregAll32);
@@ -1138,7 +1138,21 @@ private:
     // Quant
         // tiling data
     const DynamicMxQuantWithDualAxisTilingData* tilingData_;
-
+    static constexpr MicroAPI::CastTrait castTraitXdtypetoFp32Zero = {
+        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
+    static constexpr MicroAPI::CastTrait castTraitXdtypetoFp32One = {
+        MicroAPI::RegLayout::ONE, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
+    static constexpr MicroAPI::CastTrait castTraitHalf2BF16 = {
+        MicroAPI::RegLayout::UNKNOWN, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_TRUNC};
+    static constexpr MicroAPI::CastTrait castTraitBF16toFp4 = {
+        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    static constexpr MicroAPI::CastTrait castTraitFp32toBF16 = {
+        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    static constexpr MicroAPI::CastTrait castTraitFp32toYdtype = {
+        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
     // pipe & queue & buf
     TPipe* pipe_;
     TQue<QuePosition::VECIN, DB_BUFFER> inQueue;
