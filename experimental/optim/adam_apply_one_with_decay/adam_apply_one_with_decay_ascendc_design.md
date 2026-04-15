@@ -42,7 +42,7 @@ TBE算子的整体流程图如下图所示:
 
 ### 2.2 内部适配模块
 
-该算子为aclnn_exclude模式，不暴露aclnn接口，仅支持图模式调用。需要适配tiling、kernel模块。
+该算子支持 aclnn 接口（自动生成 aclnn 接口），需要适配 op_host、tiling、kernel 模块。
 
 ### 2.3 需求模块设计
 
@@ -80,9 +80,9 @@ TBE算子的整体流程图如下图所示:
 | 上层框架 | 涉及的框架 |
 |---------|---------|
 | **TF训练/推理** | 不涉及 |
-| **PyTorch训练/推理** | 涉及（图模式） |
+| **PyTorch训练/推理** | 涉及（图模式 + aclnn） |
 | **ATC推理** | 不涉及 |
-| **Aclnn直调** | 不涉及（aclnn_exclude） |
+| **Aclnn直调** | 涉及（自动生成 aclnn 接口） |
 | **OPAT调优** | 不涉及 |
 | **SGAT子图切分** | 不涉及 |
 
@@ -382,7 +382,7 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
 - input0-input3必须满足广播规则
 - 标量输入（input4/mul0_x-mul4_x/add2_y）shape为[1]或标量
 - 不支持动态广播（input0-input3需要shape一致或可广播）
-- aclnn_exclude模式，不支持aclnn直调
+- 支持 aclnn 接口自动生成，可直调使用
 
 ## 四、 特性交叉分析
 
