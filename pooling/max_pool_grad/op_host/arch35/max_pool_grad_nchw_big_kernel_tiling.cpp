@@ -57,21 +57,6 @@ void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
     if (baseData.hProBatchSize != 1 || baseData.wProBatchSize != 1) {
         baseData.isOverlap = 1;
     }
-        std::cout << "[DBG][TILING][BASE] vRegSize=" << baseData.vRegSize
-              << " ubBlockSize=" << baseData.ubBlockSize
-              << " inputBytes=" << baseData.inputBytes
-              << " indexBytes=" << baseData.indexBytes
-              << " availableUb=" << baseData.availableUb
-              << " maxDataNumInOneBlock=" << baseData.maxDataNumInOneBlock
-              << " proDataNumInOneBeatT2=" << baseData.proDataNumInOneBeatT2
-              << " totalCoreNum=" << baseData.totalCoreNum
-              << " coreUsedForBestPerformance=" << baseData.coreUsedForBestPerformance
-              << " isPad=" << baseData.isPad
-              << " isOverlap=" << baseData.isOverlap
-              << " hProBatchSize=" << baseData.hProBatchSize
-              << " wProBatchSize=" << baseData.wProBatchSize
-              << " inputNCSize=" << baseData.inputNCSize
-              << std::endl;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
@@ -100,7 +85,6 @@ bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
     splitData.highAxisInner = 1;
 
     if (baseData.isOverlap != 0) {
-
         const int64_t wGradAligned =
             Ops::Base::CeilAlign(inputData.wGrad, baseData.maxDataNumInOneBlock);
         const int64_t gradIndexPlaneBytes =
@@ -133,24 +117,68 @@ ge::graphStatus MaxPoolGradNCHWBigTilingCommon::DoOpTiling()
     DoUBTiling();
     DoBlockTiling();
 
-    std::cout << "[DBG][TILING][INPUT] n=" << inputData.nX
-              << " c=" << inputData.cX
+    std::cout << "[DBG][TILING][INPUT] "
+              << "nX=" << inputData.nX
+              << " cX=" << inputData.cX
               << " hGrad=" << inputData.hGrad
               << " wGrad=" << inputData.wGrad
               << " hX=" << inputData.hX
               << " wX=" << inputData.wX
-              << " kernelH=" << inputData.hKernel
-              << " kernelW=" << inputData.wKernel
-              << " strideH=" << inputData.hStride
-              << " strideW=" << inputData.wStride
-              << " padH=" << inputData.hPad
-              << " padW=" << inputData.wPad
-              << " dilationH=" << inputData.hDilation
-              << " dilationW=" << inputData.wDilation
+              << " hKernel=" << inputData.hKernel
+              << " wKernel=" << inputData.wKernel
+              << " hStride=" << inputData.hStride
+              << " wStride=" << inputData.wStride
+              << " hPad=" << inputData.hPad
+              << " wPad=" << inputData.wPad
+              << " hDilation=" << inputData.hDilation
+              << " wDilation=" << inputData.wDilation
               << std::endl;
 
-    PrintBaseData();
-    PrintSplitData();
+    std::cout << "[DBG][TILING][BASE] "
+              << "vRegSize=" << baseData.vRegSize
+              << " ubBlockSize=" << baseData.ubBlockSize
+              << " inputBytes=" << baseData.inputBytes
+              << " indexBytes=" << baseData.indexBytes
+              << " availableUb=" << baseData.availableUb
+              << " totalCoreNum=" << baseData.totalCoreNum
+              << " coreUsedForBestPerformance=" << baseData.coreUsedForBestPerformance
+              << " maxDataNumInOneBlock=" << baseData.maxDataNumInOneBlock
+              << " proDataNumInOneBeatT2=" << baseData.proDataNumInOneBeatT2
+              << " inputNCSize=" << baseData.inputNCSize
+              << " isPad=" << baseData.isPad
+              << " hProBatchSize=" << baseData.hProBatchSize
+              << " wProBatchSize=" << baseData.wProBatchSize
+              << " isOverlap=" << baseData.isOverlap
+              << std::endl;
+
+    std::cout << "[DBG][TILING][SPLIT] "
+              << "isCheckRange=" << splitData.isCheckRange
+              << " highAxisInner=" << splitData.highAxisInner
+              << " highAxisTail=" << splitData.highAxisTail
+              << " highAxisOuter=" << splitData.highAxisOuter
+              << " hOutputInner=" << splitData.hOutputInner
+              << " hOutputTail=" << splitData.hOutputTail
+              << " hOutputOuter=" << splitData.hOutputOuter
+              << " wOutputInner=" << splitData.wOutputInner
+              << " wOutputTail=" << splitData.wOutputTail
+              << " wOutputOuter=" << splitData.wOutputOuter
+              << std::endl;
+
+    std::cout << "[DBG][TILING][BLOCK] "
+              << "totalBaseBlockNum=" << splitData.totalBaseBlockNum
+              << " normalCoreProcessNum=" << splitData.normalCoreProcessNum
+              << " tailCoreProcessNum=" << splitData.tailCoreProcessNum
+              << " usedCoreNum=" << splitData.usedCoreNum
+              << std::endl;
+
+    std::cout << "[DBG][TILING][BUFFER] "
+              << "inputBufferSize=" << splitData.inputBufferSize
+              << " gradBufferSize=" << splitData.gradBufferSize
+              << " argmaxBufferSize=" << splitData.argmaxBufferSize
+              << " outputBufferSize=" << splitData.outputBufferSize
+              << " totalBufferSize=" << splitData.totalBufferSize
+              << std::endl;
+
     return SetTilingData();
 }
 
@@ -496,34 +524,6 @@ ge::graphStatus MaxPoolGradNCHWBigTilingCommon::SetTilingData()
     tilingData->wProBatchSize = baseData.wProBatchSize;
 
     return ge::GRAPH_SUCCESS;
-}
-
-void MaxPoolGradNCHWBigTilingCommon::PrintSplitData() const
-{
-    std::cout << "[DBG][TILING][SPLIT] isCheckRange=" << splitData.isCheckRange
-              << " highAxisInner=" << splitData.highAxisInner
-              << " highAxisTail=" << splitData.highAxisTail
-              << " highAxisOuter=" << splitData.highAxisOuter
-              << " hOutputInner=" << splitData.hOutputInner
-              << " hOutputTail=" << splitData.hOutputTail
-              << " hOutputOuter=" << splitData.hOutputOuter
-              << " wOutputInner=" << splitData.wOutputInner
-              << " wOutputTail=" << splitData.wOutputTail
-              << " wOutputOuter=" << splitData.wOutputOuter
-              << std::endl;
-
-    std::cout << "[DBG][TILING][BLOCK] normalCoreProcessNum=" << splitData.normalCoreProcessNum
-              << " tailCoreProcessNum=" << splitData.tailCoreProcessNum
-              << " usedCoreNum=" << splitData.usedCoreNum
-              << " totalBaseBlockNum=" << splitData.totalBaseBlockNum
-              << std::endl;
-
-    std::cout << "[DBG][TILING][BUFFER] inputBufferSize=" << splitData.inputBufferSize
-              << " outputBufferSize=" << splitData.outputBufferSize
-              << " gradBufferSize=" << splitData.gradBufferSize
-              << " argmaxBufferSize=" << splitData.argmaxBufferSize
-              << " totalBufferSize=" << splitData.totalBufferSize
-              << std::endl;
 }
 
 REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWBigTilingCommon, 0);
