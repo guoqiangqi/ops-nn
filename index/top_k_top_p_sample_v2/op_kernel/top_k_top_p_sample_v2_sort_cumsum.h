@@ -166,20 +166,19 @@ public:
         GatherMask(
             mrgRsIndexLocal,
             mrgRsLocal.ReinterpretCast<
-                uint32_t>(), // 由于mrgRsLocal中的值和索引是交错存储的，所以GatherMask的作用是将Index和Value拿出来
+                uint32_t>(),
             static_cast<uint8_t>(NUM_TWO), false, 0, gatherMaskParams, rsvdCnt);
         GatherMask(mrgRsValLocal, mrgRsLocal, static_cast<uint8_t>(1), false, 0, gatherMaskParams, rsvdCnt);
 
-        //softmax
         if (params.inputIsLogits) {
             PipeBarrier<PIPE_V>();
-            Adds(mrgRsValLocal, mrgRsValLocal, -params.rowMax, rsvdCnt);
+            Adds(mrgRsValLocal, mrgRsValLocal, -params.rowMax, partTotalMrg);
             PipeBarrier<PIPE_V>();
-            Exp(mrgRsValLocal, mrgRsValLocal, rsvdCnt);
+            Exp(mrgRsValLocal, mrgRsValLocal, partTotalMrg);
             PipeBarrier<PIPE_V>();
-            Duplicate(params.tensor1, params.reduceSumMax, rsvdCnt);
+            Duplicate(params.tensor1, params.reduceSumMax, partTotalMrg);
             PipeBarrier<PIPE_V>();
-            Div(mrgRsValLocal, mrgRsValLocal, params.tensor1, rsvdCnt); // softmax计算结果存储在valueLocalCast中
+            Div(mrgRsValLocal, mrgRsValLocal, params.tensor1, partTotalMrg);
         }
 
         PipeBarrier<PIPE_V>();
