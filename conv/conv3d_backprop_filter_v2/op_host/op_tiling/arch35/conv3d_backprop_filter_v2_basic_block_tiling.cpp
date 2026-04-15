@@ -1319,8 +1319,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
     auto outBackpropInfo = GetTensorInfo(context_, Y_INDEX, true, kConv3DbpDim);
     auto outputInfo = GetTensorInfo(context_, FILTER_INDEX, false, kConv3DbpDim);
 
-    OP_LOGD(opName_, "input shape: %s, format: %s, dtype: %s; filter_sizes shape: %s, format: %s, dtype: %s; 
-            out_backprop shape: %s, format: %s, dtype: %s; output shape: %s, format: %s, dtype: %s;",
+    OP_LOGD(opName_, "input shape: %s, format: %s, dtype: %s; filter_sizes shape: %s, format: %s, dtype: %s; out_backprop shape: %s, format: %s, dtype: %s; output shape: %s, format: %s, dtype: %s;",
             DebugString(inputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(inputInfo.format).c_str(), 
             ge::TypeUtils::DataTypeToSerialString(inputInfo.dtype).c_str(),
             DebugString(filterSizesInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(filterSizesInfo.format).c_str(), 
