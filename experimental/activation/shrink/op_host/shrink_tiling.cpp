@@ -109,6 +109,32 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static int64_t CalcUbFactor(int64_t totalIdx, ge::DataType dataType, uint64_t ubSize,
+                            int64_t ubBlockSize, uint64_t useDoubleBuffer)
+{
+    int64_t typeSize = (dataType == ge::DT_FLOAT16) ? 2 : 4;
+    int64_t computeAlignment = 256 / typeSize;
+
+    int64_t availableUb = static_cast<int64_t>(ubSize) / 2;
+    int64_t numTQueBuffers = useDoubleBuffer ? 2 : 1;
+    int64_t bufferBytes = 3 * numTQueBuffers * typeSize;
+
+    int64_t rawUbFactor = FloorDiv(availableUb, bufferBytes);
+    int64_t alignFactor = (ubBlockSize > computeAlignment) ? ubBlockSize : computeAlignment;
+    int64_t ubFactorAligned = FloorAlign(rawUbFactor, alignFactor);
+
+    if (totalIdx < ubFactorAligned) {
+        ubFactorAligned = CeilDiv(totalIdx, alignFactor) * alignFactor;
+    }
+
+    constexpr int64_t MAX_COPY_BYTES = 65535;
+    int64_t maxElementsByType = MAX_COPY_BYTES / typeSize;
+    if (ubFactorAligned > maxElementsByType) {
+        ubFactorAligned = FloorAlign(maxElementsByType, alignFactor);
+    }
+    return ubFactorAligned;
+}
+
 static ge::graphStatus ShrinkTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
@@ -142,44 +168,12 @@ static ge::graphStatus ShrinkTilingFunc(gert::TilingContext* context)
     tiling->totalNum = totalIdx;
     tiling->blockFactor = CeilDiv(totalIdx, coreNum);
     int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
-
     tiling->lambd = (lambd < 0.0f) ? 0.0f : lambd;
     tiling->bias = bias;
 
-    int64_t typeSize;
-    int64_t computeAlignment;
-    if (dataType == ge::DT_FLOAT16) {
-        typeSize = 2;
-        computeAlignment = 256 / typeSize;
-    } else {
-        typeSize = 4;
-        computeAlignment = 256 / typeSize;
-    }
-
     int64_t ubBlockSize = GetUbBlockSize(context);
     uint64_t useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
-
-    int64_t availableUb = static_cast<int64_t>(ubSize) / 2;
-
-    int64_t bufferBytes;
-    int64_t numTQueBuffers = useDoubleBuffer ? 2 : 1;
-    bufferBytes = 3 * numTQueBuffers * typeSize;
-
-    int64_t rawUbFactor = FloorDiv(availableUb, bufferBytes);
-    int64_t alignFactor = (ubBlockSize > computeAlignment) ? ubBlockSize : computeAlignment;
-    int64_t ubFactorAligned = FloorAlign(rawUbFactor, alignFactor);
-
-    if (totalIdx < ubFactorAligned) {
-        int64_t needed = CeilDiv(totalIdx, alignFactor) * alignFactor;
-        ubFactorAligned = needed;
-    }
-
-    constexpr int64_t MAX_COPY_BYTES = 65535;
-    int64_t maxElementsByType = MAX_COPY_BYTES / typeSize;
-    if (ubFactorAligned > maxElementsByType) {
-        ubFactorAligned = FloorAlign(maxElementsByType, alignFactor);
-    }
-    tiling->ubFactor = ubFactorAligned;
+    tiling->ubFactor = CalcUbFactor(totalIdx, dataType, ubSize, ubBlockSize, useDoubleBuffer);
 
     context->SetBlockDim(usedCoreNum);
 
