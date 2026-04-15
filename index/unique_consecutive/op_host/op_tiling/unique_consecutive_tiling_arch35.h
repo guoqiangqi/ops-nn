@@ -105,8 +105,6 @@ private:
     int64_t tileLengthTailCore_{1};
 
     // worksapce vars
-    int64_t idxWorkSpace_{1};
-    int64_t valueWorkSpace_{1};
     int64_t coreWorkSpace_{1};
 
     // debug vars

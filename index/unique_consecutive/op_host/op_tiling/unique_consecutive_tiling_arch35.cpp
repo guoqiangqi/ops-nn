@@ -206,16 +206,9 @@ bool UniqueConsecutiveTilingHelper::DoUbTiling()
 
 bool UniqueConsecutiveTilingHelper::ComputeWorkspaces()
 {
-    if (isInt64_) {
-        this->idxWorkSpace_ = static_cast<int64_t>(sizeof(int64_t)) * this->totalSize_;
-    } else {
-        this->idxWorkSpace_ = static_cast<int64_t>(sizeof(int32_t)) * this->totalSize_;
-    }
-    this->valueWorkSpace_ = this->dtSizeX_ * this->totalSize_;
     this->coreWorkSpace_ = this->useCoreNums_ * MAGIC_GM_PAGE_SIZE;
 
-    OP_LOGI("ComputeWorkspaces", "idxWorkSpace=%ld, valueWorkSpace=%ld, coreWorkSpace=%ld", this->idxWorkSpace_,
-            this->valueWorkSpace_, this->coreWorkSpace_);
+    OP_LOGI("ComputeWorkspaces", "coreWorkSpace=%ld", this->coreWorkSpace_);
 
     return true;
 }
@@ -238,9 +231,8 @@ void UniqueConsecutiveTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(Unique
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     this->useCoreNums_ = (this->useCoreNums_ > 0) ? this->useCoreNums_ : 1;
 
-    currentWorkspace[0] = (this->useCoreNums_ == 1) ? 1
-                                                    : this->sysWorkspaceSize_ + this->idxWorkSpace_ +
-                                                          this->valueWorkSpace_ + this->coreWorkSpace_;
+    currentWorkspace[0] = (this->useCoreNums_ == 1) ? 0
+                                                    : this->sysWorkspaceSize_ + this->coreWorkSpace_;
 
     uint64_t tilingKey = (this->useCoreNums_ == 1) ? TILING_KEY_SINGLE_CORE : TILING_KEY_MULTI_CORE;
     if (this->retCounts_) {
