@@ -31,9 +31,8 @@ extern "C" {
 #endif
 namespace {
 static constexpr int64_t INT4_NUMS_IN_INT32_SPACE = 8;
-static constexpr int64_t INT4_NUMS_IN_INT8_SPACE = 2;
-static constexpr int64_t DIM_MAX = 9;
 static constexpr int64_t DIM_MIN = 2;
+static constexpr int64_t N_DIM_ALIGNMENT = 8;
 
 static const std::initializer_list<op::DataType> INPUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
@@ -87,7 +86,7 @@ static aclnnStatus CheckShape(const RotateQuantParams& params)
     auto rotShape = params.rot->GetViewShape();
     auto yShape = params.y->GetViewShape();
     auto scaleShape = params.scale->GetViewShape();
-
+    auto yDtype = params.y->GetDataType();
     auto xDimNum = xShape.GetDimNum();
     CHECK_COND(xDimNum == DIM_MIN, ACLNN_ERR_PARAM_INVALID, "The dimNum[%lu] of x should be 2.", xDimNum);
 
@@ -106,10 +105,21 @@ static aclnnStatus CheckShape(const RotateQuantParams& params)
         yShape.GetDim(0) == xM, ACLNN_ERR_PARAM_INVALID, "The first dim of y (%ld) should equal M (%ld).",
         yShape.GetDim(0), xM);
 
+    CHECK_COND(xN % rotK == 0, ACLNN_ERR_PARAM_INVALID, "N must be an integer mutiple of K.");
+    CHECK_COND(xN % N_DIM_ALIGNMENT == 0, ACLNN_ERR_PARAM_INVALID, "N must be divisible by alignment size.");
     CHECK_COND(scaleShape.GetDimNum() == 1, ACLNN_ERR_PARAM_INVALID, "The dimNum of scale should be 1.");
     CHECK_COND(
         scaleShape.GetDim(0) == xM, ACLNN_ERR_PARAM_INVALID, "The first dim of scale (%ld) should equal M (%ld).",
         scaleShape.GetDim(0), xM);
+    if (yDtype == op::DataType::DT_INT32) {
+        CHECK_COND(
+            yShape.GetDim(1) == xN / N_DIM_ALIGNMENT, ACLNN_ERR_PARAM_INVALID,
+            "When yDtype is INT32, the second dim of y (%ld) should equal N / 8 (%ld).", yShape.GetDim(1), xN / N_DIM_ALIGNMENT);
+    } else if (yDtype == op::DataType::DT_INT8) {
+        CHECK_COND(
+            yShape.GetDim(1) == xN, ACLNN_ERR_PARAM_INVALID,
+            "When yDtype is INT8, the second dim of y (%ld) should equal N (%ld).", yShape.GetDim(1), xN);
+    }
 
     return ACLNN_SUCCESS;
 }

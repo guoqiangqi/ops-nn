@@ -39,6 +39,8 @@ constexpr int32_t N_MAX = 16000;
 constexpr int32_t N_MIN = 128;
 constexpr int32_t K_MAX = 1024;
 constexpr int32_t K_MIN = 16;
+constexpr int32_t M_MIN = 1024;
+constexpr int32_t MIN_COMPUTE_SCALE = 9216;  // M * (N / K) 最小值
 // stepLoop 计算相关常量
 constexpr uint32_t STEP_LOOP_SMALL_K_THRESHOLD = 384;
 constexpr uint32_t STEP_LOOP_SMALL_GROUP_SIZE = 15;
@@ -167,6 +169,14 @@ ge::graphStatus RotateQuantTilingClass::CheckInputShape()
 
     if (K_ > K_MAX || K_ < K_MIN) {
         OP_LOGE(tilingContext->GetNodeName(), "rotation dim0(%d) must <= 1024 and >= 16.", N_);
+    }
+
+    if (M_ < M_MIN) {
+        OP_LOGE(tilingContext->GetNodeName(), "x dim0(%d) >= 1024.", M_);
+    }
+
+    if (M_ * (N_ / K_) < MIN_COMPUTE_SCALE) {
+        OP_LOGE(tilingContext->GetNodeName(), "M_ * (N_ / K_)(%d) must >= 9216.", M_ * (N_ / K_));
     }
 
     numBlocks_ = N_ / K_;
