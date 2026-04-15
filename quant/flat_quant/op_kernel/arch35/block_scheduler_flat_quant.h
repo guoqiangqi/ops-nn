@@ -64,6 +64,7 @@ public:
         mL1_ *= iterBatch_;
         baseM_ *= iterBatch_;
         tileNum_ = CeilDiv(k_, iterBatch_);
+        // AscendC::printf("zhangyushan_debug============,%lld,%lld,%lld",k_,iterBatch_,tileNum_);
     }
 
     __aicore__ inline int64_t GetTileNum()

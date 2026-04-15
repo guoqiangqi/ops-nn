@@ -156,16 +156,20 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingContext->SetBlockDim(compileInfo->coreNum);
     tilingContext->SetTilingKey(mmMode);
 
-    PrintTilingdata(tilingData);
+    // PrintTilingdata(tilingData);
     tilingData.SaveToBuffer(
         tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
-// void FlatQuantTiling::PrintTilingdata(FlatQuantTilingData tilingData){
-//     OP_LOGI("FlatQuant TilingData: K:%lu,M:%lu,N:%lu,clipRatio:%f,iterBatch:%lu,hasP2:%lu",);
+// void FlatQuantTiling::PrintTilingdata(FlatQuantTilingData tilingData)
+// {
+//     OP_LOGI(
+//         "FlatQuant TilingData: K:%lld,M:%lld,N:%lld,clipRatio:%f,iterBatch:%lld,hasP2:%lu", tilingData.get_K,
+//         tilingData.get_M, tilingData.get_N, tilingData.get_clipRatio, tilingData.get_iterBatch, tilingData.get_hasP2);
 // }
+
 void FlatQuantTiling::GetKernelMode(int64_t aivNum)
 {
     int64_t N = xShape.GetDim(INDEX_TWO);
