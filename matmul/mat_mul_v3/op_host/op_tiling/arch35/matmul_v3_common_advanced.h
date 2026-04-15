@@ -56,7 +56,9 @@ constexpr uint64_t KB_SIZE = 1024;
 constexpr uint64_t MIN_TATL_BLOCK_SIZE = 1024;
 constexpr double CUBE_BOUND_RATIO = 0.85;
 constexpr double EPSILON = 1e-9;
-constexpr int64_t FP32_SPLIT_K_THRESHOLD = 1024;
+constexpr int64_t FP32_K_SWITCH_THRESHOLD = 268435456; // 1024 * 32 * 8192
+constexpr int64_t FP32_SPLIT_K_THRESHOLD1 = 1024;
+constexpr int64_t FP32_SPLIT_K_THRESHOLD2 = 8192;
 
 struct BatchMatMulV3RunInfo {
     uint64_t iterBatch = 0UL;
