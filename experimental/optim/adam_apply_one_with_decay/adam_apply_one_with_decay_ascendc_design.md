@@ -13,7 +13,10 @@
 基于AdamApplyOneWithDecay算子历史TBE版本使用AscendC编程语言在910B芯片上进行优化替换
 AdamApplyOneWithDecay算子（TBE）实现路径和相关API路径
 
-- TBE实现路径（910B芯片原版）: `/home/developer/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/adam_apply_one_with_decay.py`
+- TBE实现路径（910B芯片原版）:
+   静态实现： `/home/developer/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/adam_apply_one_with_decay.py`
+   动态试下： `/home/developer/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/adam_apply_one_with_decay.py`
+   该算子是自定义融合算子，没有tvm DSL接口。
 - 950芯片AscendC实现路径（atvoss DAG框架）: `ops-nn/optim/adam_apply_one_with_decay/op_kernel/arch35/adam_apply_one_with_decay_dag.h`
 - 950芯片AscendC编译入口: `/home/developer/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/impl/ops_nn/dynamic/adam_apply_one_with_decay_apt.py`
 
