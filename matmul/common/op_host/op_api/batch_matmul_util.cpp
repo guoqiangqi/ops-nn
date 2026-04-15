@@ -397,7 +397,7 @@ const aclTensor* GetBatchMatmulOp(
         if ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
             matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) &&
             isBaddbmm &&
-            npuArch == NpuArch::DAV_2201) {
+            (npuArch == NpuArch::DAV_2201)) {
             OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario.");
             bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(
                 selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
@@ -754,7 +754,7 @@ static aclnnStatus GetBatchMatmulOpInfo(
                                            (npuArch == NpuArch::DAV_2201) &&
                                            (cubeMathType == KEEP_DTYPE) && isBaddbmm;
     OP_LOGD(
-        "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d, enableFp16Bf16InFp32Out=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,	 
+        "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d, enableFp16Bf16InFp32Out=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,
         cubeMathType, matmulOpInfo.enableFp16Bf16InFp32Out);
     GetMmInfo(matmulOpInfo);
     return ACLNN_SUCCESS;
