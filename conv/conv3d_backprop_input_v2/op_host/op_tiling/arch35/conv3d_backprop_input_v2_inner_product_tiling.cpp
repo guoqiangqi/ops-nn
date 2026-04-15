@@ -590,8 +590,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTuningData(std::shared_ptr<tuningtil
     tilingData_.conv3DDxTiling.baseM = tunerTiling->baseM;
     tilingData_.conv3DDxTiling.baseK = tunerTiling->baseK;
     tilingData_.conv3DDxTiling.baseN = tunerTiling->baseN;
-    tilingData_.conv3DDxTiling.stepM = tunerTiling->stepM;
-    tilingData_.conv3DDxTiling.stepN = tunerTiling->stepN;
     tilingData_.conv3DDxTiling.stepKa = tunerTiling->stepKa;
     tilingData_.conv3DDxTiling.stepKb = tunerTiling->stepKb;
     tilingData_.conv3DDxTiling.singleIterateDk = tunerTiling->singleIterateDk;
