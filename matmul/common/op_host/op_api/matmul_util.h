@@ -105,9 +105,6 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& 
 bool NeedEnable3510Fp32Output(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType);
 
-bool NeedEnableLowPrecisionFp32Output(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType);
-
 bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2);
 
 bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoDim);
