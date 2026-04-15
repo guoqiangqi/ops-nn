@@ -161,40 +161,6 @@ bool DeformableConv2dBackwardChecker::CheckDimension()
     return true;
 }
 
-static bool CheckOutputShapeValid(int64_t inH, int64_t inW, int64_t kH, int64_t kW,
-                                 int64_t padTop, int64_t padBottom, int64_t padLeft, int64_t padRight,
-                                 int64_t dilationH, int64_t dilationW, int64_t strideH, int64_t strideW,
-                                 int64_t outC, int64_t inC, int64_t n, int64_t groups, int64_t deformableGroups,
-                                 const aclTensor* weight, const aclTensor* offset, const aclTensor* gradOutput,
-                                 const aclTensor* offsetOut, const aclTensor* gradInput,
-                                 const aclTensor* gradWeight, const aclTensor* gradOffset,
-                                 const aclTensor* gradBias, const op::Shape& inputShape, const op::Shape& weightShape,
-                                 const op::Shape& offsetShape)
-{
-    if (strideH > 0 && strideW > 0 && groups > 0) {
-        int64_t outH = (inH + padTop + padBottom - (kH - 1) * dilationH - 1) / strideH + 1;
-        int64_t outW = (inW + padLeft + padRight - (kW - 1) * dilationW - 1) / strideW + 1;
-
-        op::Shape weightExpectShape = {outC, inC / groups, kH, kW};
-        op::Shape offsetExpectShape = {n, THREE_NUM * deformableGroups * kH * kW, outH, outW};
-        op::Shape outExpectShape = {n, outC, outH, outW};
-        op::Shape deformOutExpectShape = {n, inC, outH * kH, outW * kW};
-
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(weight, weightExpectShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(offset, offsetExpectShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gradOutput, outExpectShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(offsetOut, deformOutExpectShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gradInput, inputShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gradWeight, weightShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gradOffset, offsetShape, return false);
-    }
-    if (gradBias != nullptr) {
-        op::Shape biasExpectShape = {outC};
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gradBias, biasExpectShape, return false);
-    }
-    return true;
-}
-
 bool DeformableConv2dBackwardChecker::CheckShape()
 {
     int64_t n = inputTensor_.input->GetViewShape()[INDEX_ZERO];
@@ -203,9 +169,12 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     int64_t inW = inputTensor_.input->GetViewShape()[INDEX_THREE];
     int64_t inSize = inH * inW;
     int64_t outC = inputTensor_.weight->GetViewShape()[INDEX_ZERO];
-
+    OP_CHECK(inC % params_.deformable_groups == 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inC needs to be divisible by deformable_groups."), return false);
+    OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Both inC and outC needs to be divisible by groups."), return false);
     OP_CHECK(inSize <= INT_MAX_VALUE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inH multiplied by inW should not exceed 2147483647."), return false);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inH multiplied by inW should not exceed 2147483647."), return false);
 
     int64_t kH = (*params_.kernelSize)[INDEX_ZERO];
     int64_t kW = (*params_.kernelSize)[INDEX_ONE];
@@ -217,24 +186,27 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     int64_t dilationW = (*params_.dilation)[INDEX_THREE];
     int64_t strideH = (*params_.stride)[INDEX_TWO];
     int64_t strideW = (*params_.stride)[INDEX_THREE];
+    int64_t outH = (inH + padTop + padBottom - (kH - 1) * dilationH - 1) / strideH + 1;
+    int64_t outW = (inW + padLeft + padRight - (kW - 1) * dilationW - 1) / strideW + 1;
 
-    OP_CHECK(inC % params_.deformableGroups == 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inC needs to be divisible by deformableGroups."), return false);
-    OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Both inC and outC needs to be divisible by groups."), return false);
-
-    CHECK_RET(CheckOutputShapeValid(inH, inW, kH, kW, padTop, padBottom, padLeft, padRight,
-                                   dilationH, dilationW, strideH, strideW, outC, inC, n,
-                                   params_.groups, params_.deformableGroups, inputTensor_.weight,
-                                   inputTensor_.offset, inputTensor_.gradOutput, inputTensor_.offsetOut,
-                                   outputTensor_.gradInput, outputTensor_.gradWeight,
-                                   outputTensor_.gradOffset, outputTensor_.gradBias,
-                                   inputTensor_.input->GetViewShape(), inputTensor_.weight->GetViewShape(),
-                                   inputTensor_.offset->GetViewShape()), false);
-
+    op::Shape weightExpectShape = {outC, inC / params_.groups, kH, kW};
+    op::Shape offsetExpectShape = {n, THREE_NUM * params_.deformable_groups * kH * kW, outH, outW};
+    op::Shape outExpectShape = {n, outC, outH, outW};
+    op::Shape deformOutExpectShape = {n, inC, outH * kH, outW * kW};
+    op::Shape biasExpectShape = {outC};
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.weight, weightExpectShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.offset, offsetExpectShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.gradOutput, outExpectShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.offsetOut, deformOutExpectShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradInput, inputTensor_.input->GetViewShape(), return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradWeight, inputTensor_.weight->GetViewShape(), return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradOffset, inputTensor_.offset->GetViewShape(), return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradBias, biasExpectShape, return false);
+    
     int64_t matmulK = kH * kW * inC / params_.groups;
     OP_CHECK(matmulK <= MAX_MATMUL_K,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kH multiplied by kW multiplied by inC divided by groups should not exceed 65535."), return false);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,"kH multiplied by kW multiplied by inC divided by groups should not exceed 65535."),return false);
+
     return true;
 }
 
