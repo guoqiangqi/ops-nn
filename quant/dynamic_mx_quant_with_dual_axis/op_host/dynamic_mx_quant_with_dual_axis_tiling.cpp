@@ -330,9 +330,9 @@ void DynamicMxQuantWithDualAxisTiling::SplitCore(int64_t blockW, int64_t blockSi
     uint64_t scale2UbSize = BLOCK_PER_GROUP * blockW * UINT8_BYTES_SIZE;
     uint64_t scale1UbSize = blockSize * BLOCK_PER_GROUP *
                             Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockW, blockSize), blockSize) * UINT8_BYTES_SIZE;
-
+    uint64_t tmpscale2UbSize = scale2Tmp;
     tilingParams.groupPerUb = (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
-                              (xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize);
+                              (xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize + tmpscale2UbSize);
 
     tilingParams.splitBlockH = BLOCK_PER_GROUP * blockSize * tilingParams.groupPerUb;
     tilingParams.dimNeg2SplitBlockNum = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.splitBlockH);
