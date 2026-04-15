@@ -30,7 +30,7 @@ constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
 constexpr uint64_t SIMD_THRESHOLD = 128;
 constexpr uint64_t INDICES_DENSE_THRESHOLD = 8;
 constexpr int64_t N_LIMIT = 2048;
-constexpr int64_t INDICES_UB_LENGTH = 2048
+constexpr int64_t INDICES_UB_LENGTH = 2048;
 
 bool IndexFillSimtDenseIndicesTiling::IsCapable()
 {
