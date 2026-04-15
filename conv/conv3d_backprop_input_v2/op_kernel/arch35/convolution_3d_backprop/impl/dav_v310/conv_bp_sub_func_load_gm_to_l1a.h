@@ -100,14 +100,8 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx,
         curCoutSize = DivHkWk<Intf>(self, kaL1Size);
     }
     // 当splitK启用时，需要考虑当前段的起始偏移来计算剩余Cout数量
-    uint32_t curCoutIdxForSize = curCoutIdx;
-    uint32_t remainCout = self->ctx.singleShapeCout_;
-    if (self->ctx.enableSplitK_) {
-        curCoutIdxForSize += self->ctx.curCoutStartIdx_;
-        remainCout -= self->ctx.curCoutStartIdx_;
-    }
-    curCoutSize = (curCoutSize < remainCout - curCoutIdx) ?
-        curCoutSize : (remainCout - curCoutIdx);
+    uint32_t remainCout = self->ctx.singleShapeCout_ - curCoutIdx;
+    curCoutSize = (curCoutSize < remainCout) ? curCoutSize : remainCout;
 }
 
 template <class Intf>
