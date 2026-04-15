@@ -39,11 +39,11 @@ public:
         this->Input("self")
             .ParamType(REQUIRED)
             .DataType(valueType)
-            .Format(format)
+            .Format(format);
         this->Input("indices_list")
             .ParamType(DYNAMIC)
             .DataType(indicesType)
-            .Format(format)
+            .Format(format);
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
