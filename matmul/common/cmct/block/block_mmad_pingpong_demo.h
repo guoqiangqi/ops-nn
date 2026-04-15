@@ -20,7 +20,7 @@
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
-#include "include/experimental/tensor_api/tensor.h"
+#include "include/tensor_api/tensor.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -301,11 +301,11 @@ public:
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
                 // 传入自定义Trait类型
                 if (NeedBias(iter0, iter1)) {
-                    AscendC::Te::Mad(
+                    AscendC::Te::Mmad(
                         AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
                         tensorL0C, tensorAL0, tensorBL0, tensorBiasL0, mmadParams);
                 } else {
-                    AscendC::Te::Mad(
+                    AscendC::Te::Mmad(
                         AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
                         tensorL0C, tensorAL0, tensorBL0, mmadParams);
                 }
@@ -316,7 +316,6 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             abL1LoopCnt_++;
         }
-        AscendC::LocalTensor<float> c1Local = c1Local_[l0cOffset];
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
@@ -339,19 +338,6 @@ private:
     {
         return isBias_ && kIter0 == 0 && kIter1 == 0;
     }
-
-    // __aicore__ inline void Mmad(
-    //     AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0abOffset, uint64_t biasOffset, bool needBias)
-    // {
-    //     mmadParams.cmatrixSource = needBias;
-    //     if (needBias) {
-    //         AscendC::Mmad(
-    //             c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], biasBt_[biasOffset], mmadParams);
-    //     } else {
-    //         mmadParams.cmatrixSource = false;
-    //         AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], mmadParams);
-    //     }
-    // }
 
 private:
     constexpr static uint16_t DIMENSION_M = 0;
