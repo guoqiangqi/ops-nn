@@ -40,12 +40,10 @@ public:
             .ParamType(REQUIRED)
             .DataType(valueType)
             .Format(format)
-            .UnknownShapeFormat(format);
         this->Input("indices_list")
             .ParamType(DYNAMIC)
             .DataType(indicesType)
             .Format(format)
-            .UnknownShapeFormat(format);
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
