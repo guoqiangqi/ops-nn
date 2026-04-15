@@ -38,9 +38,10 @@ private:
 
     PatternUniqPtr CreatePattern2_TransposeWithReshape();
 
-    PatternUniqPtr CreatePattern3_PackGatherStructure();
-};
+    PatternUniqPtr CreatePattern3_BasicTransposeNoOptional();
 
+    PatternUniqPtr CreatePattern4_TransposeWithReshapeNoOptional();
+};
 }  // namespace ops
 
 #endif  // NN_QUANT_BATCH_MATMUL_V4_TRANSPOSE_FUSION_PASS_H

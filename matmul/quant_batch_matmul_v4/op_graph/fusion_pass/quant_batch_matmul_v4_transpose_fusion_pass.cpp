@@ -251,29 +251,49 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWi
     return pattern;
 }
 
-PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_PackGatherStructure()
+PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_BasicTransposeNoOptional()
 {
-    // Pattern3: Dynamic shape scenario where transpose becomes reshape -> pack -> gather -> shape
-    auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern3");
+    auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern4");
+    auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
+
+    std::vector<int64_t> perm_shape{2};
+    auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
+    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
+
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, nullptr, nullptr, transpose_x2_scale, nullptr, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false);
+
+    std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
+    auto graph = graph_builder.BuildAndReset(outputs);
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+
+    pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
+           .CaptureTensor({*transpose_x2.GetProducer(), 0})
+           .CaptureTensor({*transpose_x2_scale.GetProducer(), 0});
+
+    return pattern;
+}
+
+PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern4_TransposeWithReshapeNoOptional()
+{
+    auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern5");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
 
     std::vector<int64_t> perm_shape{2};
     auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
 
-    // Dynamic shape: x2_scale with shape (?, n) where ? is dynamic
-    // In ES pattern, we use -1 to represent dynamic dimension
     std::vector<int64_t> reshape_shape{-1};
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, nullptr, nullptr, reshape_x2_scale, nullptr, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false);
 
     std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
     auto graph = graph_builder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
 
-    // Capture tensors for pattern matching
     pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
            .CaptureTensor({*transpose_x2.GetProducer(), 0})
            .CaptureTensor({*reshape_x2_scale.GetProducer(), 0})
@@ -288,7 +308,8 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4TransposeFusionPass::Patterns()
 
     pattern_graphs.push_back(CreatePattern1_BasicTranspose());
     pattern_graphs.push_back(CreatePattern2_TransposeWithReshape());
-    pattern_graphs.push_back(CreatePattern3_PackGatherStructure());
+    pattern_graphs.push_back(CreatePattern3_BasicTransposeNoOptional());
+    pattern_graphs.push_back(CreatePattern4_TransposeWithReshapeNoOptional());
 
     return pattern_graphs;
 }
@@ -347,37 +368,35 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const 
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
 
-    std::vector<Shape> input_shapes;
-    std::vector<DataType> input_dtypes;
-    std::vector<Format> input_formats;
+    std::vector<Shape> input_shapes(10);
+    std::vector<DataType> input_dtypes(10);
+    std::vector<Format> input_formats(10);
+    std::vector<bool> input_exists(10, false);
 
-    for (const auto& subgraph_input : subgraph_inputs) {
-        auto match_node = subgraph_input.GetAllInputs().at(0);
+    for (size_t i = 0; i < subgraph_inputs.size() && i < 10; ++i) {
+        auto match_node = subgraph_inputs[i].GetAllInputs().at(0);
         TensorDesc tensor_desc;
         AscendString node_type;
         match_node.node.GetType(node_type);
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
-        input_shapes.emplace_back(tensor_desc.GetShape());
-        input_dtypes.emplace_back(tensor_desc.GetDataType());
-        input_formats.emplace_back(tensor_desc.GetFormat());
+        input_shapes[i] = tensor_desc.GetShape();
+        input_dtypes[i] = tensor_desc.GetDataType();
+        input_formats[i] = tensor_desc.GetFormat();
+        input_exists[i] = true;
     }
 
     auto replace_builder = es::EsGraphBuilder("QuantBatchMatmulV4TransposeReplacement");
 
-    OP_LOGE_IF(input_dtypes.size() < 10, nullptr, kPassName.c_str(), "input_dtypes size is %zu, expected at least 10", input_dtypes.size());
-    OP_LOGE_IF(input_formats.size() < 10, nullptr, kPassName.c_str(), "input_formats size is %zu, expected at least 10", input_formats.size());
-    OP_LOGE_IF(input_shapes.size() < 10, nullptr, kPassName.c_str(), "input_shapes size is %zu, expected at least 10", input_shapes.size());
-
     auto r_x1 = replace_builder.CreateInput(0, "x1", input_dtypes[0], input_formats[0], input_shapes[0].GetDims());
     auto r_x2 = replace_builder.CreateInput(1, "x2", input_dtypes[1], input_formats[1], input_shapes[1].GetDims());
-    auto r_bias = replace_builder.CreateInput(2, "bias", input_dtypes[2], input_formats[2], input_shapes[2].GetDims());
-    auto r_x1_scale = replace_builder.CreateInput(3, "x1_scale", input_dtypes[3], input_formats[3], input_shapes[3].GetDims());
-    auto r_x2_scale = replace_builder.CreateInput(4, "x2_scale", input_dtypes[4], input_formats[4], input_shapes[4].GetDims());
-    auto r_y_scale = replace_builder.CreateInput(5, "y_scale", input_dtypes[5], input_formats[5], input_shapes[5].GetDims());
-    auto r_x1_offset = replace_builder.CreateInput(6, "x1_offset", input_dtypes[6], input_formats[6], input_shapes[6].GetDims());
-    auto r_x2_offset = replace_builder.CreateInput(7, "x2_offset", input_dtypes[7], input_formats[7], input_shapes[7].GetDims());
-    auto r_y_offset = replace_builder.CreateInput(8, "y_offset", input_dtypes[8], input_formats[8], input_shapes[8].GetDims());
-    auto r_x2_table = replace_builder.CreateInput(9, "x2_table", input_dtypes[9], input_formats[9], input_shapes[9].GetDims());
+    es::EsTensorHolder r_bias = input_exists[2] ? replace_builder.CreateInput(2, "bias", input_dtypes[2], input_formats[2], input_shapes[2].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x1_scale = input_exists[3] ? replace_builder.CreateInput(3, "x1_scale", input_dtypes[3], input_formats[3], input_shapes[3].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x2_scale = input_exists[4] ? replace_builder.CreateInput(4, "x2_scale", input_dtypes[4], input_formats[4], input_shapes[4].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_y_scale = input_exists[5] ? replace_builder.CreateInput(5, "y_scale", input_dtypes[5], input_formats[5], input_shapes[5].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x1_offset = input_exists[6] ? replace_builder.CreateInput(6, "x1_offset", input_dtypes[6], input_formats[6], input_shapes[6].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x2_offset = input_exists[7] ? replace_builder.CreateInput(7, "x2_offset", input_dtypes[7], input_formats[7], input_shapes[7].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_y_offset = input_exists[8] ? replace_builder.CreateInput(8, "y_offset", input_dtypes[8], input_formats[8], input_shapes[8].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x2_table = input_exists[9] ? replace_builder.CreateInput(9, "x2_table", input_dtypes[9], input_formats[9], input_shapes[9].GetDims()) : es::EsTensorHolder();
 
     bool old_transpose_x2 = false;
     quant_bmmv4_node.node.GetAttr("transpose_x2", old_transpose_x2);
