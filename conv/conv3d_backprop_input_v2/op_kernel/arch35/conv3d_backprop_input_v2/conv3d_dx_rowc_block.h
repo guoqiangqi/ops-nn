@@ -47,7 +47,7 @@ public:
             }
         }
 
-        int8_t saturationControlBit_ = 48;
+        constexpr int8_t saturationControlBit_ = 48;
         AscendC::SetCtrlSpr<saturationControlBit_,saturationControlBit_>(0); // 控制饱和
         InitTilingData(tilingData);
         if (!this->enableVecTrans_) {
