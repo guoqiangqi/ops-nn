@@ -1145,7 +1145,7 @@ bool CheckPreTransposeEnable(const aclTensor *weight, int groups) {
     return (cout > cin) ? (cout < MAX_CIN_MULTIPLIER * cin) : (cin < MAX_CIN_MULTIPLIER * cout);
 }
 
-aclnnStatus N2HChangeInput(const aclTensor *&input, const aclTensor *&weight, aclOpExecutor *executor) {
+aclnnStatus N2HChangeInput(const aclTensor *&input, aclOpExecutor *executor) {
     OP_LOGD("Conv3d transpose v2 support N2H optimize.");
     auto originShape = input->GetOriginalShape();
     auto permInput = executor->AllocIntArray(INPUT_N2H_SHAPE_DIMS.data(), INPUT_N2H_SHAPE_DIMS.size());
