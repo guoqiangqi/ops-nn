@@ -163,7 +163,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesOnSplitN()
 {
-
+    // n切分场景: 此时将maskGm[n]分给各个核处理各处理一个片段.
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
