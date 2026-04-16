@@ -68,4 +68,3 @@ REG_OP(MaxPoolWithArgmaxV3)
 
 } // namespace ge
 #endif // OPS_BUILT_IN_OP_PROTO_INC_NN_POOLING_OPS_H
-11
