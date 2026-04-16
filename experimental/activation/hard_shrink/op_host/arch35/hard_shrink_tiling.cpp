@@ -29,8 +29,8 @@
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include <cmath>
-#include "../op_kernel/hard_shrink_tiling_data.h"
-#include "../op_kernel/hard_shrink_tiling_key.h"
+#include "../../op_kernel/arch35/hard_shrink_tiling_data.h"
+#include "../../op_kernel/arch35/hard_shrink_tiling_key.h"
 
 namespace optiling {
 

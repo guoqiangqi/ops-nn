@@ -15,7 +15,7 @@
 
 /*!
  * \file hard_shrink.h
- * \brief HardShrink 算子 Kernel 类定义（arch32 架构）
+ * \brief HardShrink 算子 Kernel 类定义（arch35 架构，Ascend950）
  *
  * 计算公式: HardShrink(x) = x if |x| > lambd, else 0
  * 实现方案: 两次 Select（避免 Or API 兼容性风险）
