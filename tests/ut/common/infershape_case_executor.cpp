@@ -105,7 +105,8 @@ void ExecuteTestCase(gert::InfershapeContextPara&             infershapeContextP
     }
 
     // check output shape
+    auto inferShapeContext = contextHolder.GetContext<gert::InferShapeContext>();
     for (int i = 0; i < expectOutputShape.size(); i++) {
-        EXPECT_EQ(ToVector(*contextHolder.GetContext<gert::InferShapeContext>()->GetOutputShape(i)), expectOutputShape[i]);
+        EXPECT_EQ(ToVector(*inferShapeContext->GetOutputShape(i)), expectOutputShape[i]);
     }
 }
