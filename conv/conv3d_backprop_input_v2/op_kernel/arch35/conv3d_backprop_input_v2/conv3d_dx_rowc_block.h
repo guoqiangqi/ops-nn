@@ -28,51 +28,47 @@ constexpr uint8_t LOOP_MDN = 3;
 static constexpr uint8_t SYNC_MODE2 = 2;
 static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
 
-template <
-    typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-    typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
-    uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
-    int scaleFormat = FORMAT_MAX>
-class Conv3dDxOswBlock
-    : public Conv3dDx<
-          filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat, b2Condition,
-          kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat> {
+template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
+    typename biasType, int biasFormat,
+    uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+    uint8_t b1Condition = TPL_GM_TO_L1,
+    bool enableC04Flag = false, typename scaleType = uint64_t, int scaleFormat = FORMAT_MAX>
+class Conv3dDxOswBlock : public Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
+    b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat> {
 public:
-    __aicore__ inline Conv3dDxOswBlock(){};
-    __aicore__ inline void Init(
-        GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-        const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData, GM_ADDR bias = nullptr,
-        GM_ADDR scale = nullptr)
+    __aicore__ inline Conv3dDxOswBlock() {};
+    __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
+                                const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData,
+                                GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
     {
         if constexpr (!enableC04Flag && !groupMode) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
         }
-
+        
         constexpr int8_t saturationControlBit = 48; // CTRL 寄存器饱和度控制位为48位
-        AscendC::SetCtrlSpr<saturationControlBit, saturationControlBit>(0); // 0为饱和模式
+        AscendC::SetCtrlSpr<saturationControlBit,saturationControlBit>(0); // 0为饱和模式
         InitTilingData(tilingData);
         if (!this->enableVecTrans_) {
-            this->filterGm_.SetGlobalBuffer((__gm__ filterType*)filter);
+            this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
         } else {
-            this->filterGm_.SetGlobalBuffer((__gm__ filterType*)workSpace);
+            this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
         }
-        this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
-        this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
+        this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
+        this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            this->scaleGm_.SetGlobalBuffer((__gm__ scaleType*)scale);
+            this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
 #if (__NPU_ARCH__ == 5102)
         if constexpr (biasFormat != FORMAT_MAX) {
-            this->biasGm_.SetGlobalBuffer((__gm__ biasType*)bias);
+            this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
 #endif
         this->dedx_.Init(&(tilingData->conv3DDxTiling));
     }
 
-    __aicore__ inline void Process()
-    {
+    __aicore__ inline void Process() {
         if constexpr (!enableC04Flag && !groupMode) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
@@ -106,7 +102,7 @@ protected:
     uint64_t preOffsetB_ = 0;
     uint8_t preEnableFullLoad = 0;
 
-    __aicore__ inline void CrossCoreWaitVecTrans()
+     __aicore__ inline void CrossCoreWaitVecTrans()
     {
         if (this->enableVecTrans_) {
             if ASCEND_IS_AIC_SCALAR {
@@ -126,14 +122,13 @@ protected:
         this->dedx_.End();
     }
 
-    __aicore__ inline void CalBasicBlockCnt()
-    {
+    __aicore__ inline void CalBasicBlockCnt() {
         uint64_t m = static_cast<uint64_t>(this->tiling_->hi) * this->tiling_->wi;
         this->mCnt_ = DivCeil(m, this->singleShapeM_);
         this->mCoreTail_ = m - (this->mCnt_ - 1) * this->singleShapeM_;
 
         uint64_t n = this->tiling_->cinG;
-        uint64_t tailN = this->tiling_->cin - n * (this->tiling_->group - 1);
+        uint64_t tailN =  this->tiling_->cin - n * (this->tiling_->group - 1);
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
         this->nTailCnt_ = DivCeil(tailN, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
@@ -157,8 +152,7 @@ protected:
         }
 
         // 记录基本块的位置
-        this->totalCnt_ = static_cast<uint64_t>(this->tiling_->batch) * static_cast<uint64_t>(this->tiling_->group) *
-                          this->dinCnt_ * this->mCnt_ * this->nCnt_;
+        this->totalCnt_ = static_cast<uint64_t>(this->tiling_->batch) * static_cast<uint64_t>(this->tiling_->group) * this->dinCnt_ * this->mCnt_ * this->nCnt_;
 
         uint64_t blockNum = GetBlockNum();
         if (this->totalCnt_ < blockNum) {
@@ -171,8 +165,7 @@ protected:
         this->tailCnt_ = this->totalCnt_ - this->calRound_ * this->usedCoreNum_;
     }
 
-    __aicore__ inline void InitBasicBlockLoopDirect()
-    {
+    __aicore__ inline void InitBasicBlockLoopDirect() {
         // 1.Kernel>1时右矩阵格式转换Bound,有效带宽不到1T,先沿着N走位;Kerenl=1沿着窄的方向走位
         // 2.M方向尽可能按照滑窗叠加的方向来分基本块，优先复用D的滑窗OverLap, 其次时H滑窗在L1边界的叠加
         if (this->tiling_->dk > 1) {
@@ -186,11 +179,10 @@ protected:
         }
     }
 
-    __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx)
-    {
+    __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx) {
         uint64_t mnCnt = this->mCnt_ * this->nCnt_;
         uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
-        if (unlikely(this->tiling_->group > 1)) {
+        if(unlikely(this->tiling_->group > 1)) {
             uint64_t groupDepthMNCnt = static_cast<uint64_t>(this->tiling_->group) * depthMNCnt;
             this->batchCoreIdx_ = basicBlockIdx / groupDepthMNCnt;
             basicBlockIdx -= this->batchCoreIdx_ * groupDepthMNCnt;
@@ -223,16 +215,13 @@ protected:
         }
     }
 
-    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData)
-    {
-        Conv3dDx<
-            filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat, b2Condition,
-            kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat>::InitTilingData(tilingData);
+    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData) {
+        Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
+            b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat>::InitTilingData(tilingData);
         this->singleShapeM_ = this->tiling_->singleCoreM;
-        if (unlikely(this->tiling_->group > 1)) {
+        if(unlikely(this->tiling_->group > 1)) {
             if constexpr (b1Condition == TPL_GM_TO_L1) {
-                this->singleShapeK_ =
-                    static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->hk * this->tiling_->wk;
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->hk * this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
@@ -240,8 +229,7 @@ protected:
             }
         } else {
             if constexpr (b1Condition == TPL_GM_TO_L1) {
-                this->singleShapeK_ =
-                    static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
@@ -256,31 +244,28 @@ protected:
         this->InitBlockStride();
     }
 
-    __aicore__ inline void CalBasicBlockOffset()
-    {
+    __aicore__ inline void CalBasicBlockOffset() {
         // 当前A的偏移仍然要用到ho，在切w模板拓展后可以从API外部剥离对ho的感知
         this->curHoStartIdx_ = this->dedx_.ctx.curHoStartIdx_;
         this->CalcBlockOffset(this->batchCoreIdx_, this->groupCoreIdx_);
     }
 
-    __aicore__ inline void CheckFullLoadEnable()
-    {
-        if (this->offsetB_ == this->preOffsetB_) {
-            this->preEnableFullLoad = this->tiling_->enableFullLoad;
-            return;
-        }
-        this->preOffsetB_ = this->offsetB_;
-        // 代表B矩阵偏移变化且上一轮是全载
-        if (this->tiling_->enableFullLoad == 1 && this->preEnableFullLoad == this->tiling_->enableFullLoad) {
-            // 释放上一轮全载且后续不全载
-            this->dedx_.FreeB1Tensor();
-            const_cast<conv_bp_v2_kernel::TConv3DInputV2Tiling*>(this->tiling_)->enableFullLoad = 0;
-        }
-        this->preEnableFullLoad = this->tiling_->enableFullLoad;
-    }
+    __aicore__ inline void CheckFullLoadEnable() {
+         if (this->offsetB_ == this->preOffsetB_) {
+             this->preEnableFullLoad = this->tiling_->enableFullLoad;
+             return;
+         }
+         this->preOffsetB_ = this->offsetB_;
+         // 代表B矩阵偏移变化且上一轮是全载
+         if (this->tiling_->enableFullLoad == 1 && this->preEnableFullLoad == this->tiling_->enableFullLoad) {
+             // 释放上一轮全载且后续不全载
+             this->dedx_.FreeB1Tensor();
+             const_cast<conv_bp_v2_kernel::TConv3DInputV2Tiling*>(this->tiling_)->enableFullLoad = 0;
+         }
+         this->preEnableFullLoad = this->tiling_->enableFullLoad;
+     }
 
-    __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum)
-    {
+    __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum) {
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             this->CalBasicBlockIdx(j * blockNum + blockIdx);
             uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
@@ -289,9 +274,7 @@ protected:
             uint64_t coutCoreUse = this->singleShapeK_;
             if (this->tiling_->group > 1) {
                 coutCoreUse = (this->groupCoreIdx_ == (this->tiling_->group - 1)) ? this->coutGroupTail_ : coutCoreUse;
-                if (unlikely(
-                        this->tiling_->cin % this->tiling_->cinG != 0 &&
-                        this->groupCoreIdx_ == (this->tiling_->group - 1))) {
+                if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (this->tiling_->group - 1))) {
                     if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
                         nCoreUse = this->nGroupCoreTail_;
                     } else if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
@@ -300,8 +283,7 @@ protected:
                 }
             }
             this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
-            this->dedx_.SetStartIdx(
-                this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
+            this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
                 this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
             this->CalBasicBlockOffset();
             this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
@@ -320,12 +302,11 @@ protected:
             if (j == 0) {
                 this->CrossCoreWaitVecTrans();
             }
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0); // 1 means atomic
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic
         }
     }
 
-    __aicore__ inline void CalBasicBlock()
-    {
+    __aicore__ inline void CalBasicBlock() {
         uint64_t blockIdx = GetAicBlockIdx();
         // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮
         if (blockIdx < tailCnt_) {
@@ -341,6 +322,6 @@ protected:
         }
     }
 };
-} // namespace AscendC
+}
 
 #endif // CONV3D_BACKPROP_INPUT_ROWC_BLOCK_ADVANCE_H
