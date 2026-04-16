@@ -14,6 +14,7 @@
  */
 #include "conv3d_backprop_filter_v2_base_tiling.h"
 
+#include <cstdint>
 #include <map>
 #include <numeric>
 #include <util/math_util.h>
@@ -419,7 +420,7 @@ void Conv3DBackpropFilterV2Tiling::InitCalTilingValue(TilingValueDw& tilingParam
     }
 
     tilingParams.iterateOrder = 1;
-    tilingParams.bl1Bound = CalBL1Bound(tilingParams);
+    tilingParams.bl1Bound = static_cast<uint32_t>(expression)(CalBL1Bound(tilingParams));
 }
 
 void Conv3DBackpropFilterV2Tiling::CalCoreDimTiling(TilingValueDw& tilingParams, bool& enableTbeBlock)
