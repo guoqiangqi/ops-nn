@@ -20,7 +20,6 @@ if(UT_TEST_ALL OR OP_HOST_UT)
     file(GLOB OP_TILING_UT_COMMON_SRC
         ${CMAKE_CURRENT_SOURCE_DIR}/tiling_context_faker.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tiling_parse_context_faker.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/tiling_case_executor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/test_cube_util.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/legacy_common_manager_stub.cpp
     )
@@ -51,7 +50,6 @@ if(UT_TEST_ALL OR OP_HOST_UT)
     )
 
     file(GLOB OP_INFERSHAPE_UT_COMMON_SRC
-        ${CMAKE_CURRENT_SOURCE_DIR}/infershape_case_executor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/infershape_test_util.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ut_op_util.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ut_op_common.cpp
