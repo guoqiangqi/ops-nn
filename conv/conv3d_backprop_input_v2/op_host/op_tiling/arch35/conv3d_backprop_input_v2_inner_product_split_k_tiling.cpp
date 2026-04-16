@@ -60,7 +60,7 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
     if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
         tilingRunInfo_.kSegment = 1;
         tilingRunInfo_.kSegmentTail = 1;
-        splitKMode_ = 1;
+        splitKMode_ = 0;
         tilingRunInfo_.enableSplitK = splitKMode_;
 
         OP_LOGD(
