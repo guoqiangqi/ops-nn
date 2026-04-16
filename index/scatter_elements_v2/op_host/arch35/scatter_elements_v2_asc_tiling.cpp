@@ -19,7 +19,7 @@
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
 #include "error_util.h"
-#include "scatter_elements_v2_tiling.h"
+#include "scatter_elements_v2_base_tiling.h"
 
 using namespace AscendC;
 namespace optiling
