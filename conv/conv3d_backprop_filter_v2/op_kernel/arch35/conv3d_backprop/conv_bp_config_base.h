@@ -61,11 +61,6 @@ struct GetDstType<bfloat16_t> {
     using Type = float;
 };
 
-template <>
-struct GetDstType<hifloat8_t> {
-    using Type = float;
-};
-
 // ConvType，定义卷积输入输出对象的属性
 template <TPosition POSITION, CubeFormat FORMAT, typename T>
 struct ConvType {
