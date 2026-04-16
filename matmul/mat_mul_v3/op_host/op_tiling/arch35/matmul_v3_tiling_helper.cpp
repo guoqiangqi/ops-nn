@@ -400,7 +400,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = singleCoreComputePower * compileInfo.aicNum;
     uint64_t l2CacheUsage =
-        MathUtil::CeilDivision((args.mValue + args.nValue) * args.kValue * args.aDtypeSize, compileInfo.l2Size);
+        MathUtil::CeilDivision(args.batchInfo->batchA * (args.mValue + args.nValue) * args.kValue * args.aDtypeSize, compileInfo.l2Size);
     runInfo.cubeBoundEdge = (l2Bw / computePower) + l2CacheUsage * (1 - l2Bw / hbmBw) * cmr;
 
     // 计算当前基本块的cubeBound参数，负载均衡率；期望cubeBound参数小，负载均衡率大
