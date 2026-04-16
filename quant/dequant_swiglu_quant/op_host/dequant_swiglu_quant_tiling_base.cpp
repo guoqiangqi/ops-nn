@@ -558,14 +558,16 @@ ge::graphStatus DequantSwigluQuantTiling::GetShapeAttrsInfoInner()
 
     int32_t dimNum = xShape.GetDimNum();
     if(xShape.GetDimNum() != yShape.GetDimNum()){
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "x and y", 
-        (std::to_string(xShape.GetDimNum()) + " and " + std::to_string(yShape.GetDimNum())).c_str(),
+        std::string incorrectDims = std::to_string(xShape.GetDimNum()) + " and " + std::to_string(yShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "x and y",
+        incorrectDims.c_str(),
         "The shape of y must be equal to the shape of x");
     }
-    
+
     if(xShape.GetDim(dimNum - 1) != yShape.GetDim(dimNum - 1) * 2){
-         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "x and y", 
-        (std::to_string(xShape.GetDimNum()) + " and " + std::to_string(yShape.GetDimNum())).c_str(),
+         std::string incorrectDims = std::to_string(xShape.GetDimNum()) + " and " + std::to_string(yShape.GetDimNum());
+         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "x and y",
+        incorrectDims.c_str(),
         "The last dimension of x must be twice the last dimension of y.");
     }
 
@@ -574,9 +576,11 @@ ge::graphStatus DequantSwigluQuantTiling::GetShapeAttrsInfoInner()
     const gert::Shape scaleShape = scaleShapePtr->GetStorageShape();
 
     if (static_cast<uint64_t>(scaleShape.GetShapeSize()) != tilingData.get_rowLen()) {
-         OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(opName, "scale", 
-        (std::to_string(static_cast<uint64_t>(scaleShape.GetShapeSize()))).c_str(),
-        ("scale shape must be equal to row length" + std::to_string(tilingData.get_rowLen())).c_str());
+         std::string incorrectSize = std::to_string(static_cast<uint64_t>(scaleShape.GetShapeSize()));
+         std::string reason = "scale shape must be equal to row length" + std::to_string(tilingData.get_rowLen());
+         OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(opName, "scale",
+        incorrectSize.c_str(),
+        reason.c_str());
     }
     return ge::GRAPH_SUCCESS;
 }
