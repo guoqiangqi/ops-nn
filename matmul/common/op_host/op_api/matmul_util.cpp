@@ -774,7 +774,7 @@ bool NeedEnable3510Fp32Output(
         (self->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
         (self->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16);
     return sameLowPrecisionInput &&
-        (out->GetDataType() == op::DataType::DT_FLOAT || cubeMathType == USE_FP32_ADD);
+        (out->GetDataType() == op::DataType::DT_FLOAT);
 }
 
 // 非连续条件的shape范围限制
