@@ -1522,7 +1522,7 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context
         OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (compileInfoPtr->supportL12BtBf16) {
-        std::vector<int32_t> registerList = {4, 5};
+        std::vector<int32_t> registerList = {5};
         OP_LOGD("NO_OP_NAME", "Adaptive sliding window tiling process.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (IsSocVersionArch20Pertoken(context)) {
