@@ -20,6 +20,7 @@
 #include "util/shape_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 static constexpr int32_t OUTPUT_Y_INDEX = 0;
@@ -54,7 +55,9 @@ ge::graphStatus CheckDeformableOffsetParams(
     auto inputXDataFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(inputXdesc->GetStorageFormat()));
     auto inputXDataType = inputXdesc->GetDataType();
     OP_CHECK_IF(
-        supportDtype.count(inputXDataType) == 0, OP_LOGE(context->GetNodeName(), "X not support data type"),
+        supportDtype.count(inputXDataType) == 0,
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+            ge::TypeUtils::DataTypeToSerialString(inputXDataType).c_str(), "fp32, fp16 or bf16"),
         return ge::GRAPH_FAILED);
     // get input x shape info
     auto inputX = context->GetInputShape(INPUT_X_INDEX);
@@ -67,7 +70,9 @@ ge::graphStatus CheckDeformableOffsetParams(
     OP_CHECK_NULL_WITH_CONTEXT(context, inputOffsetdesc);
     auto inputYDataType = inputOffsetdesc->GetDataType();
     OP_CHECK_IF(
-        supportDtype.count(inputYDataType) == 0, OP_LOGE(context->GetNodeName(), "offset not support data type"),
+        supportDtype.count(inputYDataType) == 0,
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "offset",
+            ge::TypeUtils::DataTypeToSerialString(inputYDataType).c_str(), "fp32, fp16 or bf16"),
         return ge::GRAPH_FAILED);
     auto inputOffset = context->GetInputShape(INPUT_OFFSET_INDEX);
     OP_CHECK_IF(
@@ -80,7 +85,9 @@ ge::graphStatus CheckDeformableOffsetParams(
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYdesc);
     auto outputYDataType = outputYdesc->GetDataType();
     OP_CHECK_IF(
-        supportDtype.count(outputYDataType) == 0, OP_LOGE(context->GetNodeName(), "Not support output data type"),
+        supportDtype.count(outputYDataType) == 0,
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y",
+            ge::TypeUtils::DataTypeToSerialString(outputYDataType).c_str(), "fp32, fp16 or bf16"),
         return ge::GRAPH_FAILED);
     auto outputShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
@@ -89,12 +96,17 @@ ge::graphStatus CheckDeformableOffsetParams(
     // check shape and format
     OP_CHECK_IF(
         inputXShapeDims != DIM_NUM_4D || inputOffsetShapeDims != DIM_NUM_4D,
-        OP_LOGE(context->GetNodeName(), "X offset shape check failed"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x or offset",
+            (std::to_string(inputXShapeDims) + " and " + std::to_string(inputOffsetShapeDims)).c_str(),
+            "shape dim of x and offset must be 4"), return ge::GRAPH_FAILED);
     ge::Format inputOffsetDataFormat =
         static_cast<ge::Format>(ge::GetPrimaryFormat(inputOffsetdesc->GetStorageFormat()));
     OP_CHECK_IF(
         inputXDataFormat != ge::FORMAT_NHWC || inputOffsetDataFormat != ge::FORMAT_NHWC,
-        OP_LOGE(context->GetNodeName(), "X offset format support [NHWC]"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context->GetNodeName(), "x or offset",
+            (std::string(ge::GetFormatName(inputXDataFormat)) + " and " +
+             std::string(ge::GetFormatName(inputOffsetDataFormat))).c_str(),
+            "format of x and offset must be NHWC"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -110,7 +122,10 @@ ge::graphStatus UpdateStrideAndDilationByFormat(
         OP_CHECK_IF(
             stridesData[LIST_INDEX_0] != 1 || stridesData[LIST_INDEX_1] != 1 || dilatesData[LIST_INDEX_0] != 1 ||
                 dilatesData[LIST_INDEX_1] != 1,
-            OP_LOGE(context->GetNodeName(), "Stride or dilation data index 0 and 1 value must equal 1"),
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "strides or dilations",
+                ("strides[0]:" + std::to_string(stridesData[0]) + ", " + "strides[1]:" + std::to_string(stridesData[1]) + ", " +
+                 "dilations[0]:" + std::to_string(dilatesData[0]) + " and " + "dilations[1]:" + std::to_string(dilatesData[1])).c_str(),
+                "strides[0], strides[1], dilations[0] and dilations[1] must be 1 in NCHW format"),
             return ge::GRAPH_FAILED);
     } else if (format == "NHWC") {
         deformableOffsetAttrInfo.strideH = stridesData[LIST_INDEX_1];
@@ -120,15 +135,23 @@ ge::graphStatus UpdateStrideAndDilationByFormat(
         OP_CHECK_IF(
             stridesData[LIST_INDEX_0] != 1 || stridesData[LIST_INDEX_3] != 1 || dilatesData[LIST_INDEX_0] != 1 ||
                 dilatesData[LIST_INDEX_3] != 1,
-            OP_LOGE(context->GetNodeName(), "Stride or dilation data index 0 and 3 value must equal 1"),
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "strides or dilations",
+                ("strides[0]:" + std::to_string(stridesData[0]) + ", " + "strides[3]:" + std::to_string(stridesData[3]) + ", " +
+                 "dilations[0]:" + std::to_string(dilatesData[0]) + " and " + "dilations[3]:" + std::to_string(dilatesData[3])).c_str(),
+                "strides[0], strides[3], dilations[0] and dilations[3] must be 1 in NHWC format"),
             return ge::GRAPH_FAILED);
     } else {
-        OP_LOGE(context->GetNodeName(), "dataFormat %s is not support", format.c_str());
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "data_format",
+            format.c_str(), "data_format only support NCHW and NHWC");
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(
         deformableOffsetAttrInfo.strideH == 0 || deformableOffsetAttrInfo.strideW == 0,
-        OP_LOGE(context->GetNodeName(), "StrideH not equal to 0"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "strides",
+            ("strideH=" + std::to_string(deformableOffsetAttrInfo.strideH) +
+             ", strideW=" + std::to_string(deformableOffsetAttrInfo.strideW)).c_str(),
+            "strideH and strideW must not be 0"),
+            return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -139,26 +162,34 @@ ge::graphStatus CheckDeformableOffsetAttrs(gert::TilingContext* context, Deforma
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(STRIDES_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
-    OP_CHECK_IF(strides->GetSize() != DIM_NUM_4D, OP_LOGE("DeformableOffsetTiling", "Not stride support len"),
+    OP_CHECK_IF(strides->GetSize() != DIM_NUM_4D,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "strides",
+            std::to_string(strides->GetSize()).c_str(), "4"),
         return ge::GRAPH_FAILED);
     const int64_t* stridesData = static_cast<const int64_t*>(strides->GetData());
 
     auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, pads);
-    OP_CHECK_IF(pads->GetSize() != DIM_NUM_4D, OP_LOGE("DeformableOffsetTiling", "Not pads support len"),
+    OP_CHECK_IF(pads->GetSize() != DIM_NUM_4D,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "pads",
+            std::to_string(pads->GetSize()).c_str(), "4"),
         return ge::GRAPH_FAILED);
     const int64_t* padsData = static_cast<const int64_t*>(pads->GetData());
 
     auto ksizes = attrs->GetAttrPointer<gert::ContinuousVector>(KSIZE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, ksizes);
-    OP_CHECK_IF(ksizes->GetSize() != EXCEPTED_KERNEL_SIZE, OP_LOGE("DeformableOffsetTiling", "Not ksize support len"),
+    OP_CHECK_IF(ksizes->GetSize() != EXCEPTED_KERNEL_SIZE,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "ksizes",
+            std::to_string(ksizes->GetSize()).c_str(), "ksizes size must be 2"),
         return ge::GRAPH_FAILED);
     const int64_t* ksizesData = static_cast<const int64_t*>(ksizes->GetData());
 
     auto dilates = attrs->GetAttrPointer<gert::ContinuousVector>(DILATIONS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, dilates);
     OP_CHECK_IF(
-        dilates->GetSize() != DIM_NUM_4D, OP_LOGE("DeformableOffsetTiling", "Not dilation support len"),
+        dilates->GetSize() != DIM_NUM_4D,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "dilations",
+            std::to_string(dilates->GetSize()).c_str(), "4"),
         return ge::GRAPH_FAILED);
     const int64_t* dilatesData = static_cast<const int64_t*>(dilates->GetData());
 
@@ -184,7 +215,9 @@ ge::graphStatus CheckDeformableOffsetAttrs(gert::TilingContext* context, Deforma
     deformableOffsetAttrInfo.offsetValueDim =
         isModulated ? POINT_WEIGHT_SIZE : POINT_NOT_WEIGHT_SIZE;
     OP_CHECK_IF(
-        !isModulated, OP_LOGE(context->GetNodeName(), "Deformable modulate attr only support true."),
+        !isModulated,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "modulated",
+            "false", "modulated attr only support true"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -200,16 +233,14 @@ ge::graphStatus CheckOffsetArgs(
     deformableOffsetsOffset.deformableGroups = offsetChannel /
         (deformableOffsetAttrInfo.dimKh * deformableOffsetAttrInfo.dimKw * deformableOffsetAttrInfo.offsetValueDim);
     OP_CHECK_IF(deformableOffsetsOffset.imgChannel % deformableOffsetsOffset.deformableGroups != 0,
-        OP_LOGE(context->GetNodeName(), "Img channel(%u) not equal to %d", deformableOffsetsOffset.imgChannel,
-            deformableOffsetsOffset.deformableGroups),
+        OP_LOGE(context->GetNodeName(), "img channel must be divisible by deformable groups"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        deformableOffsetAttrInfo.deformableGroupsAttr != deformableOffsetsOffset.deformableGroups,
-        OP_LOGE(
-            context->GetNodeName(), "Deformable groups attr is %u is invalid when deformableGroups is %u",
-            deformableOffsetAttrInfo.deformableGroupsAttr, deformableOffsetsOffset.deformableGroups),
-        return ge::GRAPH_FAILED);
-
+    if(deformableOffsetAttrInfo.deformableGroupsAttr != deformableOffsetsOffset.deformableGroups){
+        OP_LOGE(context->GetNodeName(),
+            "Deformable groups attr is %u is invalid when deformableGroups is %u",
+            deformableOffsetAttrInfo.deformableGroupsAttr, deformableOffsetsOffset.deformableGroups);
+        return ge::GRAPH_FAILED;
+    }
     int64_t outputHeight = outputShapeInfo.GetDim(LIST_INDEX_1);
     int64_t outputWidth = outputShapeInfo.GetDim(LIST_INDEX_2);
     deformableOffsetsOffset.outputBatchStride = outputHeight * outputWidth * deformableOffsetsOffset.imgChannel;
@@ -217,23 +248,35 @@ ge::graphStatus CheckOffsetArgs(
     int64_t offsetWidthSame = offsetWidth * deformableOffsetAttrInfo.dimKw;
 
     OP_CHECK_IF(outputShapeInfo.GetDim(LIST_INDEX_1) != offsetHeightSame,
-        OP_LOGE(context->GetNodeName(), "Img out height not equal to offsetHeight muti dimkh"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y",
+            Ops::Base::ToString(outputShapeInfo).c_str(),
+            "y height must equal to offset height * kernel height"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(outputShapeInfo.GetDim(LIST_INDEX_2) != offsetWidthSame,
-        OP_LOGE(context->GetNodeName(), "Img out width not equal to offsetWidth muti dimkw"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y",
+            Ops::Base::ToString(outputShapeInfo).c_str(),
+            "y width must equal to offset width * kernel width"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(deformableOffsetsOffset.imgOutHeight != inputOffsetShape.GetDim(LIST_INDEX_1),
-        OP_LOGE(context->GetNodeName(), "Img out height not equal to offsetHeight"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "offset",
+            Ops::Base::ToString(inputOffsetShape).c_str(),
+            "offset height must equal to computed output height"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(deformableOffsetsOffset.imgOutWidth != inputOffsetShape.GetDim(LIST_INDEX_2),
-        OP_LOGE(context->GetNodeName(), "Img out width not equal to offsetWidth"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "offset",
+            Ops::Base::ToString(inputOffsetShape).c_str(),
+            "offset width must equal to computed output width"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(deformableOffsetsOffset.imgBatchNum != inputOffsetShape.GetDim(LIST_INDEX_0),
-        OP_LOGE(context->GetNodeName(), "Offset batchNum not equal to input"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "offset",
+            Ops::Base::ToString(inputOffsetShape).c_str(),
+            "offset batch num must equal to input x batch num"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(deformableOffsetsOffset.imgBatchNum != outputShapeInfo.GetDim(LIST_INDEX_0),
-        OP_LOGE(context->GetNodeName(), "Output batchNum not equal to input"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y",
+            Ops::Base::ToString(outputShapeInfo).c_str(),
+            "output batch num must equal to input x batch num"), return ge::GRAPH_FAILED);
     // offset NHC (N, H, W, offsetValueDim, group=1, k_h, k_w)
     deformableOffsetsOffset.offsetKernelElementStride =
         deformableOffsetsOffset.deformableGroups * deformableOffsetAttrInfo.dimKh * deformableOffsetAttrInfo.dimKw;
