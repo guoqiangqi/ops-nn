@@ -22,7 +22,7 @@
 
 using namespace ReduceOpTmpl;
 using namespace AscendC;
-using namespace BinaryCrossEntropy;
+using namespace BinaryCrossEntropy
 
 template <REDUCE_TPL_PARAM, uint32_t Reduction, uint32_t HasWeight, uint32_t DType>
 __global__ __aicore__ void binary_cross_entropy(GM_ADDR x, GM_ADDR y, GM_ADDR weight, GM_ADDR output, GM_ADDR workspace,
