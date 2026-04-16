@@ -73,68 +73,8 @@ public:
         pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
         pipeIn.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, Base::gradBufferSize_);
         pipeIn.InitBuffer(Base::helpBuf_, HELP_BUFFER);
-
-        if (Base::blockIdx_ == 0) {
-            AscendC::printf(
-                "[DBG][Init] blockIdx=%ld usedCoreNum=%ld curCoreProcessNum=%ld "
-                "hOutput=%ld wOutput=%ld kernelH=%ld kernelW=%ld strideH=%ld strideW=%ld "
-                "padH=%ld padW=%ld highAxisInner=%ld hOutputInner=%ld wOutputInner=%ld "
-                "argmaxBufferSize=%ld gradBufferSize=%ld outputBufferSize=%ld maxCount=%ld "
-                "sizeof(T1)=%ld sizeof(T2)=%ld sizeof(T3)=%ld\n",
-                (long)Base::blockIdx_,
-                (long)Base::usedCoreNum_,
-                (long)Base::curCoreProcessNum_,
-                (long)Base::hOutput_,
-                (long)Base::wOutput_,
-                (long)Base::kernelH_,
-                (long)Base::kernelW_,
-                (long)Base::strideH_,
-                (long)Base::strideW_,
-                (long)Base::padH_,
-                (long)Base::padW_,
-                (long)Base::highAxisInner_,
-                (long)Base::hOutputInner_,
-                (long)Base::wOutputInner_,
-                (long)Base::argmaxBufferSize_,
-                (long)Base::gradBufferSize_,
-                (long)Base::outputBufferSize_,
-                (long)maxCount_,
-                (long)sizeof(T1),
-                (long)sizeof(T2),
-                (long)sizeof(T3));
-            AscendC::printf(
-                "[DBG][InitInputAddr] x=%p origY=%p grad=%p y=%p\n",
-                (__gm__ T1*)x,
-                (__gm__ T1*)origY,
-                (__gm__ T1*)grad,
-                (__gm__ T1*)y);
-
-            LocalTensor<T1> dbgGradLocal = Base::helpBuf_.template Get<T1>();
-            DataCopyPadExtParams<T1> dbgPadExtParams = {false, 0, 0, 0};
-            DataCopyExtParams dbgExtParams = {1, static_cast<uint32_t>(16 * sizeof(T1)), 0, 0, 0};
-            DataCopyPad(dbgGradLocal, Base::gradGm_[0], dbgExtParams, dbgPadExtParams);
-            SyncAll();
-
-            __local_mem__ T1* dbgGradAddr = (__local_mem__ T1*)dbgGradLocal.GetPhyAddr();
-            for (int64_t i = 0; i < 16; i++) {
-                if constexpr (sizeof(T1) == 2) {
-                    uint16_t raw = ((__local_mem__ uint16_t*)dbgGradAddr)[i];
-                    AscendC::printf(
-                        "[DBG][InitGradGmToUb] i=%ld raw=0x%x val=%f\n",
-                        (long)i,
-                        (unsigned int)raw,
-                        (float)dbgGradAddr[i]);
-                } else {
-                    uint32_t raw = ((__local_mem__ uint32_t*)dbgGradAddr)[i];
-                    AscendC::printf(
-                        "[DBG][InitGradGmToUb] i=%ld raw=0x%x val=%f\n",
-                        (long)i,
-                        (unsigned int)raw,
-                        (float)dbgGradAddr[i]);
-                }
-            }
-        }
     }
+
 
     __aicore__ inline void Process()
     {
@@ -204,12 +144,18 @@ private:
 
     __aicore__ inline bool NeedDebugSummaryWindow(int64_t highIdx, int64_t hIdx, int64_t wIdx) const
     {
-        return NeedDebugBase() && highIdx == 0 && hIdx < 2 && wIdx < 4;
+        (void)highIdx;
+        (void)hIdx;
+        (void)wIdx;
+        return false;
     }
 
     __aicore__ inline bool NeedDebugFullMatrixWindow(int64_t highIdx, int64_t hIdx, int64_t wIdx) const
     {
-        return NeedDebugBase() && highIdx == 0 && hIdx == 0 && wIdx == 0;
+        (void)highIdx;
+        (void)hIdx;
+        (void)wIdx;
+        return false;
     }
 
     __aicore__ inline int64_t MinI64(int64_t a, int64_t b) const
@@ -311,42 +257,34 @@ private:
             return;
         }
 
-        int64_t dumpH = MinI64(Base::hArgmaxActual_, 2);
-        int64_t dumpW = MinI64(Base::wArgmaxActual_, 4);
-        for (int64_t h = 0; h < dumpH; h++) {
-            for (int64_t w = 0; w < dumpW; w++) {
-                int64_t off = h * Base::wArgmaxAligned_ + w;
-                float gradVal = (float)gradAddr[off];
-                int64_t storedAbsIdx = (int64_t)argmaxAddr[off];
+        int64_t totalCount = Base::highAxisActual_ * Base::hArgmaxActual_ * Base::wArgmaxAligned_;
+        int64_t dumpCount = totalCount > 16 ? 16 : totalCount;
+        AscendC::printf(
+            "[DBG][BackwardInUB] highAxisIndex=%ld hAxisIndex=%ld wAxisIndex=%ld hArgmaxActual=%ld wArgmaxActual=%ld wArgmaxAligned=%ld totalCount=%ld\n",
+            (long)Base::highAxisIndex_,
+            (long)Base::hAxisIndex_,
+            (long)Base::wAxisIndex_,
+            (long)Base::hArgmaxActual_,
+            (long)Base::wArgmaxActual_,
+            (long)Base::wArgmaxAligned_,
+            (long)totalCount);
 
-                int64_t curOriginH = (Base::hArgmaxActualStart_ + h) * Base::strideH_ - Base::padH_;
-                int64_t curOriginW = (Base::wArgmaxActualStart_ + w) * Base::strideW_ - Base::padW_;
-                if (curOriginH < 0) {
-                    curOriginH = 0;
-                }
-                if (curOriginW < 0) {
-                    curOriginW = 0;
-                }
-
-                int64_t absH, absW, relHFromAbs, relWFromAbs, localIdxFromAbs;
-                DecodeStoredAbsIndex(
-                    storedAbsIdx, curOriginH * Base::wOutput_ + curOriginW, Base::kernelW_,
-                    absH, absW, relHFromAbs, relWFromAbs, localIdxFromAbs);
-
-                AscendC::printf(
-                    "[DBG][BackwardIn] h=%ld w=%ld off=%ld grad=%f storedAbsIdx=%lld "
-                    "absH=%ld absW=%ld relH=%ld relW=%ld localIdx=%ld\n",
-                    (long)h,
-                    (long)w,
-                    (long)off,
-                    gradVal,
-                    (long long)storedAbsIdx,
-                    (long)absH,
-                    (long)absW,
-                    (long)relHFromAbs,
-                    (long)relWFromAbs,
-                    (long)localIdxFromAbs);
-            }
+        for (int64_t off = 0; off < dumpCount; ++off) {
+            int64_t perNc = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
+            int64_t nc = off / perNc;
+            int64_t rem = off % perNc;
+            int64_t h = rem / Base::wArgmaxAligned_;
+            int64_t w = rem % Base::wArgmaxAligned_;
+            int32_t valid = (w < Base::wArgmaxActual_) ? 1 : 0;
+            AscendC::printf(
+                "[DBG][BackwardIn] off=%ld nc=%ld h=%ld w=%ld valid=%d grad=%f argmax=%lld\n",
+                (long)off,
+                (long)nc,
+                (long)h,
+                (long)w,
+                (int)valid,
+                (float)gradAddr[off],
+                (long long)argmaxAddr[off]);
         }
     }
 
@@ -356,31 +294,34 @@ private:
             return;
         }
 
-        int64_t maxPrint = 64;
         int64_t totalCount = Base::highAxisActual_ * Base::hOutputActual_ * Base::wOutputAligned_;
-        int64_t printed = 0;
-        for (int64_t off = 0; off < totalCount && printed < maxPrint; off++) {
-            float val = (float)yAddr[off];
-            if (val != 0.0f) {
-                int64_t perNc = Base::hOutputActual_ * Base::wOutputAligned_;
-                int64_t nc = off / perNc;
-                int64_t rem = off % perNc;
-                int64_t outH = rem / Base::wOutputAligned_;
-                int64_t outW = rem % Base::wOutputAligned_;
-                AscendC::printf(
-                    "[DBG][BackwardOutNZ] off=%ld nc=%ld outH=%ld outW=%ld val=%f\n",
-                    (long)off,
-                    (long)nc,
-                    (long)outH,
-                    (long)outW,
-                    val);
-                printed++;
-            }
-        }
+        int64_t dumpCount = totalCount > 64 ? 64 : totalCount;
         AscendC::printf(
-            "[DBG][BackwardOutNZCount] printed=%ld totalCount=%ld\n",
-            (long)printed,
+            "[DBG][BackwardOutSummary] highAxisIndex=%ld hAxisIndex=%ld wAxisIndex=%ld hOutputActual=%ld wOutputActual=%ld wOutputAligned=%ld totalCount=%ld\n",
+            (long)Base::highAxisIndex_,
+            (long)Base::hAxisIndex_,
+            (long)Base::wAxisIndex_,
+            (long)Base::hOutputActual_,
+            (long)Base::wOutputActual_,
+            (long)Base::wOutputAligned_,
             (long)totalCount);
+
+        for (int64_t off = 0; off < dumpCount; ++off) {
+            int64_t perNc = Base::hOutputActual_ * Base::wOutputAligned_;
+            int64_t nc = off / perNc;
+            int64_t rem = off % perNc;
+            int64_t outH = rem / Base::wOutputAligned_;
+            int64_t outW = rem % Base::wOutputAligned_;
+            int32_t valid = (outW < Base::wOutputActual_) ? 1 : 0;
+            AscendC::printf(
+                "[DBG][BackwardOutUB] off=%ld nc=%ld outH=%ld outW=%ld valid=%d val=%f\n",
+                (long)off,
+                (long)nc,
+                (long)outH,
+                (long)outW,
+                (int)valid,
+                (float)yAddr[off]);
+        }
     }
 
     __aicore__ inline void ForwardComputeTile()
@@ -449,63 +390,84 @@ private:
         DumpArgmaxTileSummary(0);
     }
 
-   __aicore__ inline void BackwardScatter()
-{
-    uint32_t calcCount = Base::outputBufferSize_ / sizeof(computeType);
-    LocalTensor<T1> gradLocal = Base::gradQue_.template DeQue<T1>();
+    __aicore__ inline void BackwardScatter()
+    {
+        uint32_t calcCount = Base::outputBufferSize_ / sizeof(computeType);
+        LocalTensor<T1> gradLocal = Base::gradQue_.template DeQue<T1>();
 
-    // 关键验证点：如果 CopyInGrad 之后 EnQue/DeQue 这条链有可见性问题，这里 SyncAll 后应该能改善
-    SyncAll();
+        // 关键验证点：如果 CopyInGrad 之后 EnQue/DeQue 这条链有可见性问题，这里 SyncAll 后应该能改善
+        SyncAll();
 
-    LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
-    __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
-    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+        LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
+        __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
+        __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
-    if (NeedDebugBase()) {
-        int64_t dumpCount = Base::highAxisActual_ * Base::hArgmaxActual_ * Base::wArgmaxAligned_;
-        dumpCount = dumpCount > 8 ? 8 : dumpCount;
-        for (int64_t i = 0; i < dumpCount; i++) {
-            AscendC::printf(
-                "[DBG][BackwardScatter-GradDeque] i=%ld grad=%f argmax=%lld\n",
-                (long)i,
-                (float)gradAddr[i],
-                (long long)argmaxAddr[i]);
+        if (NeedDebugBase()) {
+            int64_t dumpCount = Base::highAxisActual_ * Base::hArgmaxActual_ * Base::wArgmaxAligned_;
+            dumpCount = dumpCount > 8 ? 8 : dumpCount;
+            for (int64_t i = 0; i < dumpCount; i++) {
+                AscendC::printf(
+                    "[DBG][BackwardScatter-GradDeque] i=%ld grad=%f argmax=%lld\n",
+                    (long)i,
+                    (float)gradAddr[i],
+                    (long long)argmaxAddr[i]);
+            }
         }
+
+        DumpBackwardInSummary(gradAddr, argmaxAddr);
+
+        if constexpr (std::is_same<T1, float>::value) {
+            LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
+            uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
+            Duplicate(yLocal, T1(0), outCount);
+
+            __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
+            Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
+
+            SyncAll();
+            DumpBackwardOutSummary(yAddr);
+
+            Base::outputQue_.EnQue(yLocal);
+        } else {
+            LocalTensor<computeType> yCalcLocal = outputCalcBuf_.template Get<computeType>();
+            Duplicate(yCalcLocal, computeType(0), calcCount);
+
+            __local_mem__ computeType* yCalcAddr = (__local_mem__ computeType*)yCalcLocal.GetPhyAddr();
+            Base::BackwardCompute(yCalcAddr, gradAddr, argmaxAddr);
+
+            SyncAll();
+            DumpBackwardOutSummary(yCalcAddr);
+
+            LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
+            uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
+            Duplicate(yLocal, T1(0), outCount);
+            Cast(yLocal, yCalcLocal, RoundMode::CAST_RINT, calcCount);
+            if (NeedDebugBase()) {
+                __local_mem__ T1* yLocalAddr = (__local_mem__ T1*)yLocal.GetPhyAddr();
+                int64_t totalCount = Base::highAxisActual_ * Base::hOutputActual_ * Base::wOutputAligned_;
+                int64_t dumpCount = totalCount > 64 ? 64 : totalCount;
+                for (int64_t off = 0; off < dumpCount; ++off) {
+                    int64_t perNc = Base::hOutputActual_ * Base::wOutputAligned_;
+                    int64_t nc = off / perNc;
+                    int64_t rem = off % perNc;
+                    int64_t outH = rem / Base::wOutputAligned_;
+                    int64_t outW = rem % Base::wOutputAligned_;
+                    int32_t valid = (outW < Base::wOutputActual_) ? 1 : 0;
+                    AscendC::printf(
+                        "[DBG][BackwardOutCastUB] off=%ld nc=%ld outH=%ld outW=%ld valid=%d val=%f\n",
+                        (long)off,
+                        (long)nc,
+                        (long)outH,
+                        (long)outW,
+                        (int)valid,
+                        (float)yLocalAddr[off]);
+                }
+            }
+            Base::outputQue_.EnQue(yLocal);
+        }
+
+        Base::gradQue_.FreeTensor(gradLocal);
     }
-
-    DumpBackwardInSummary(gradAddr, argmaxAddr);
-
-    if constexpr (std::is_same<T1, float>::value) {
-        LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
-        uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
-        Duplicate(yLocal, T1(0), outCount);
-
-        __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
-        Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
-
-        SyncAll();
-        DumpBackwardOutSummary(yAddr);
-
-        Base::outputQue_.EnQue(yLocal);
-    } else {
-        LocalTensor<computeType> yCalcLocal = outputCalcBuf_.template Get<computeType>();
-        Duplicate(yCalcLocal, computeType(0), calcCount);
-
-        __local_mem__ computeType* yCalcAddr = (__local_mem__ computeType*)yCalcLocal.GetPhyAddr();
-        Base::BackwardCompute(yCalcAddr, gradAddr, argmaxAddr);
-
-        SyncAll();
-        DumpBackwardOutSummary(yCalcAddr);
-
-        LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
-        uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
-        Duplicate(yLocal, T1(0), outCount);
-        Cast(yLocal, yCalcLocal, RoundMode::CAST_RINT, calcCount);
-        Base::outputQue_.EnQue(yLocal);
-    }
-
-    Base::gradQue_.FreeTensor(gradLocal);
-}
 
     __aicore__ inline void CalcKernelSize(
         int64_t highIdx, int64_t hIdx, int64_t wIdx,
@@ -750,9 +712,16 @@ private:
             int64_t dbgAbsW = (dbgAbsIdx >= 0) ? (dbgAbsIdx % Base::wOutput_) : -1;
 
             AscendC::printf(
-                "[DBG][ScalarWindowSummary] highIdx=%ld hIdx=%ld wIdx=%ld chunkId=%ld "
+                "[DBG][ScalarWindowSummary] blockIdx=%ld loop=%ld tileHIdx=%ld tileWIdx=%ld "
+                "tileHStart=%ld tileWStart=%ld highIdx=%ld hIdx=%ld wIdx=%ld chunkId=%ld "
                 "dbgBestLocalIdx=%ld dbgBestLocalH=%ld dbgBestLocalW=%ld "
                 "dbgAbsIdx=%ld dbgAbsH=%ld dbgAbsW=%ld dbgBestVal=%f dbgTieCount=%ld\n",
+                (long)Base::blockIdx_,
+                (long)dbgLoopNum_,
+                (long)Base::hAxisIndex_,
+                (long)Base::wAxisIndex_,
+                (long)(Base::hAxisIndex_ * Base::hOutputInner_),
+                (long)(Base::wAxisIndex_ * Base::wOutputInner_),
                 (long)highIdx,
                 (long)hIdx,
                 (long)wIdx,
@@ -766,25 +735,32 @@ private:
                 dbgBestVal,
                 (long)dbgTieCount);
 
-            int64_t dumpTie = MinI64(dbgTieCount, DBG_MAX_TIE_POS);
-            for (int64_t t = 0; t < dumpTie; t++) {
-                int64_t tieAbsIdx = CalcDebugAbsIndex<SPLITKW>(dbgTieLocalIdx[t], curKw, curOriginIndex);
-                int64_t tieAbsH = (tieAbsIdx >= 0) ? (tieAbsIdx / Base::wOutput_) : -1;
-                int64_t tieAbsW = (tieAbsIdx >= 0) ? (tieAbsIdx % Base::wOutput_) : -1;
-                AscendC::printf(
-                    "[DBG][ScalarTiePos] highIdx=%ld hIdx=%ld wIdx=%ld chunkId=%ld tieNo=%ld "
-                    "localIdx=%ld localH=%ld localW=%ld absIdx=%ld absH=%ld absW=%ld\n",
-                    (long)highIdx,
-                    (long)hIdx,
-                    (long)wIdx,
-                    (long)chunkId,
-                    (long)t,
-                    (long)dbgTieLocalIdx[t],
-                    (long)dbgTieLocalH[t],
-                    (long)dbgTieLocalW[t],
-                    (long)tieAbsIdx,
-                    (long)tieAbsH,
-                    (long)tieAbsW);
+            if (dbgTieCount > 1) {
+                int64_t dumpTie = MinI64(dbgTieCount, DBG_MAX_TIE_POS);
+                for (int64_t t = 0; t < dumpTie; t++) {
+                    int64_t tieAbsIdx = CalcDebugAbsIndex<SPLITKW>(dbgTieLocalIdx[t], curKw, curOriginIndex);
+                    int64_t tieAbsH = (tieAbsIdx >= 0) ? (tieAbsIdx / Base::wOutput_) : -1;
+                    int64_t tieAbsW = (tieAbsIdx >= 0) ? (tieAbsIdx % Base::wOutput_) : -1;
+                    AscendC::printf(
+                        "[DBG][ScalarTiePos] blockIdx=%ld loop=%ld tileHIdx=%ld tileWIdx=%ld "
+                        "highIdx=%ld hIdx=%ld wIdx=%ld chunkId=%ld tieNo=%ld "
+                        "localIdx=%ld localH=%ld localW=%ld absIdx=%ld absH=%ld absW=%ld\n",
+                        (long)Base::blockIdx_,
+                        (long)dbgLoopNum_,
+                        (long)Base::hAxisIndex_,
+                        (long)Base::wAxisIndex_,
+                        (long)highIdx,
+                        (long)hIdx,
+                        (long)wIdx,
+                        (long)chunkId,
+                        (long)t,
+                        (long)dbgTieLocalIdx[t],
+                        (long)dbgTieLocalH[t],
+                        (long)dbgTieLocalW[t],
+                        (long)tieAbsIdx,
+                        (long)tieAbsH,
+                        (long)tieAbsW);
+                }
             }
         }
 
@@ -803,6 +779,22 @@ private:
             } else {
                 argmaxAddr[bufferOffset] = (T2)(-1);
             }
+        }
+
+        if (needSummary && dbgTieCount > 1) {
+            AscendC::printf(
+                "[DBG][StoredArgmax] blockIdx=%ld loop=%ld tileHIdx=%ld tileWIdx=%ld "
+                "highIdx=%ld hIdx=%ld wIdx=%ld chunkId=%ld bufferOffset=%ld storedAbsIdx=%ld\n",
+                (long)Base::blockIdx_,
+                (long)dbgLoopNum_,
+                (long)Base::hAxisIndex_,
+                (long)Base::wAxisIndex_,
+                (long)highIdx,
+                (long)hIdx,
+                (long)wIdx,
+                (long)chunkId,
+                (long)bufferOffset,
+                (long)argmaxAddr[bufferOffset]);
         }
 
         inputQue_.FreeTensor(xLocal);

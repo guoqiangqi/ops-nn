@@ -193,143 +193,111 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     wAxisArgmaxOffset_ = wArgmaxActualStart;
 }
 
+
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::CopyInGrad()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     uint32_t gradElemCount = static_cast<uint32_t>(gradBufferSize_ / sizeof(T1));
     Duplicate(gradLocal, T1(0), gradElemCount);
+    PipeBarrier<PIPE_V>();
     SyncAll();
 
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
 
-    uint16_t copyBlockCount = static_cast<uint16_t>(hArgmaxActual_);
-    uint32_t copyBlockLen = static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1));
-    uint32_t copySrcStride = static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1));
-
-    DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
-    LoopModeParams loopModeParamsT1;
-    loopModeParamsT1.loop1Size = highAxisActual_;
-    loopModeParamsT1.loop1SrcStride = argmaxPlaneSize_ * sizeof(T1);
-    loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
-
-    if (blockIdx_ == 0 && highAxisIndex_ == 0 && hAxisIndex_ == 0 && wAxisIndex_ == 0) {
-        AscendC::printf(
-            "[DBG][CopyInGrad] argmaxGmOffset=%ld copyBlockCount=%u copyBlockLen=%u copySrcStride=%u "
-            "loop1Size=%ld loop1SrcStride=%ld loop1DstStride=%ld hArgmaxActual=%ld wArgmaxActual=%ld wArgmaxAligned=%ld\n",
-            (long)argmaxGmOffset,
-            (unsigned int)copyBlockCount,
-            (unsigned int)copyBlockLen,
-            (unsigned int)copySrcStride,
-            (long)loopModeParamsT1.loop1Size,
-            (long)loopModeParamsT1.loop1SrcStride,
-            (long)loopModeParamsT1.loop1DstStride,
-            (long)hArgmaxActual_,
-            (long)wArgmaxActual_,
-            (long)wArgmaxAligned_);
-    }
-
-    SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
-    DataCopyExtParams copyOutParamT1 = {
-        copyBlockCount,
-        copyBlockLen,
-        copySrcStride,
-        0,
-        0};
-    DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-
-    if (blockIdx_ == 0 && highAxisIndex_ == 0 && hAxisIndex_ == 0 && wAxisIndex_ == 0) {
-        __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
-        int64_t dumpCount = highAxisActual_ * hArgmaxActual_ * wArgmaxAligned_;
-        dumpCount = dumpCount > 16 ? 16 : dumpCount;
-        for (int64_t i = 0; i < dumpCount; i++) {
-            int64_t h = i / wArgmaxAligned_;
-            int64_t w = i % wArgmaxAligned_;
-            int32_t valid = (h < hArgmaxActual_ && w < wArgmaxActual_) ? 1 : 0;
-            if constexpr (sizeof(T1) == 2) {
-                uint16_t raw = ((__local_mem__ uint16_t*)gradAddr)[i];
-                AscendC::printf(
-                    "[DBG][CopyInGrad-UB-Immediate] i=%ld h=%ld w=%ld valid=%d raw=0x%x val=%f\n",
-                    (long)i,
-                    (long)h,
-                    (long)w,
-                    (int)valid,
-                    (unsigned int)raw,
-                    (float)gradAddr[i]);
-            } else {
-                uint32_t raw = ((__local_mem__ uint32_t*)gradAddr)[i];
-                AscendC::printf(
-                    "[DBG][CopyInGrad-UB-Immediate] i=%ld h=%ld w=%ld valid=%d raw=0x%x val=%f\n",
-                    (long)i,
-                    (long)h,
-                    (long)w,
-                    (int)valid,
-                    (unsigned int)raw,
-                    (float)gradAddr[i]);
-            }
+    DataCopyPadExtParams<T1> padParams = {false, 0, 0, 0};
+    for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
+        int64_t srcHighBase = argmaxGmOffset + highIdx * argmaxPlaneSize_;
+        int64_t dstHighBase = highIdx * hArgmaxActual_ * wArgmaxAligned_;
+        for (int64_t hIdx = 0; hIdx < hArgmaxActual_; ++hIdx) {
+            int64_t srcOffset = srcHighBase + hIdx * wArgmax_;
+            int64_t dstOffset = dstHighBase + hIdx * wArgmaxAligned_;
+            DataCopyExtParams rowCopyParam = {
+                1,
+                static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
+                0,
+                0,
+                0};
+            DataCopyPad(gradLocal[dstOffset], gradGm_[srcOffset], rowCopyParam, padParams);
         }
     }
 
     SyncAll();
-
-    if (blockIdx_ == 0 && highAxisIndex_ == 0 && hAxisIndex_ == 0 && wAxisIndex_ == 0) {
-        __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
-        int64_t dumpCount = highAxisActual_ * hArgmaxActual_ * wArgmaxAligned_;
-        dumpCount = dumpCount > 16 ? 16 : dumpCount;
-        for (int64_t i = 0; i < dumpCount; i++) {
-            int64_t h = i / wArgmaxAligned_;
-            int64_t w = i % wArgmaxAligned_;
-            int32_t valid = (h < hArgmaxActual_ && w < wArgmaxActual_) ? 1 : 0;
-            if constexpr (sizeof(T1) == 2) {
-                uint16_t raw = ((__local_mem__ uint16_t*)gradAddr)[i];
-                AscendC::printf(
-                    "[DBG][CopyInGrad-UB-PostSync] i=%ld h=%ld w=%ld valid=%d raw=0x%x val=%f\n",
-                    (long)i,
-                    (long)h,
-                    (long)w,
-                    (int)valid,
-                    (unsigned int)raw,
-                    (float)gradAddr[i]);
-            } else {
-                uint32_t raw = ((__local_mem__ uint32_t*)gradAddr)[i];
-                AscendC::printf(
-                    "[DBG][CopyInGrad-UB-PostSync] i=%ld h=%ld w=%ld valid=%d raw=0x%x val=%f\n",
-                    (long)i,
-                    (long)h,
-                    (long)w,
-                    (int)valid,
-                    (unsigned int)raw,
-                    (float)gradAddr[i]);
-            }
-        }
-    }
-
     gradQue_.EnQue(gradLocal);
 }
+
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::CopyOut()
 {
     LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
+    __local_mem__ T1* yAddr = (__local_mem__ T1*)yLocal.GetPhyAddr();
+
     int64_t outputPlaneSize = hOutput_ * wOutput_;
     int64_t highOutputAxisOffset = highAxisIndex_ * highAxisInner_ * outputPlaneSize;
     int64_t hOutputAxisOffset = hAxisIndex_ * hOutputInner_ * wOutput_;
     int64_t wOutputAxisOffset = wAxisIndex_ * wOutputInner_;
     int64_t outputGmOffset = highOutputAxisOffset + hOutputAxisOffset + wOutputAxisOffset;
 
-    LoopModeParams loopModeParamsT1;
-    loopModeParamsT1.loop1Size = highAxisActual_;
-    loopModeParamsT1.loop1SrcStride = hOutputActual_ * wOutputAligned_ * sizeof(T1);
-    loopModeParamsT1.loop1DstStride = outputPlaneSize * sizeof(T1);
-    SetLoopModePara(loopModeParamsT1, DataCopyMVType::UB_TO_OUT);
-    DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(hOutputActual_), static_cast<uint32_t>(wOutputActual_ * sizeof(T1)), 0,
-        static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)), 0};
-    DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
-    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+    int64_t totalCount = highAxisActual_ * hOutputActual_ * wOutputAligned_;
+    AscendC::printf(
+        "[DBG][CopyOut-All] blockIdx=%ld highAxisIndex=%ld hAxisIndex=%ld wAxisIndex=%ld "
+        "outputGmOffset=%ld highAxisActual=%ld hOutputActual=%ld wOutputActual=%ld "
+        "wOutputAligned=%ld outputPlaneSize=%ld totalCount=%ld\n",
+        (long)blockIdx_,
+        (long)highAxisIndex_,
+        (long)hAxisIndex_,
+        (long)wAxisIndex_,
+        (long)outputGmOffset,
+        (long)highAxisActual_,
+        (long)hOutputActual_,
+        (long)wOutputActual_,
+        (long)wOutputAligned_,
+        (long)outputPlaneSize,
+        (long)totalCount);
+
+    for (int64_t off = 0; off < totalCount; ++off) {
+        int64_t perHigh = hOutputActual_ * wOutputAligned_;
+        int64_t highIdx = off / perHigh;
+        int64_t rem = off % perHigh;
+        int64_t outH = rem / wOutputAligned_;
+        int64_t outW = rem % wOutputAligned_;
+        int32_t valid = (outH < hOutputActual_ && outW < wOutputActual_) ? 1 : 0;
+        int64_t gmIndex = -1;
+        if (valid == 1) {
+            gmIndex = outputGmOffset + highIdx * outputPlaneSize + outH * wOutput_ + outW;
+        }
+        AscendC::printf(
+            "[DBG][CopyOut-Element] ubOff=%ld high=%ld outH=%ld outW=%ld valid=%d gmIndex=%ld val=%f\n",
+            (long)off,
+            (long)highIdx,
+            (long)outH,
+            (long)outW,
+            (int)valid,
+            (long)gmIndex,
+            (float)yAddr[off]);
+    }
+
+    DataCopyExtParams rowCopyParam = {
+        1,
+        static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
+        0,
+        0,
+        0};
+
+    for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
+        int64_t dstHighBase = outputGmOffset + highIdx * outputPlaneSize;
+        int64_t srcHighBase = highIdx * hOutputActual_ * wOutputAligned_;
+        for (int64_t hIdx = 0; hIdx < hOutputActual_; ++hIdx) {
+            int64_t dstOffset = dstHighBase + hIdx * wOutput_;
+            int64_t srcOffset = srcHighBase + hIdx * wOutputAligned_;
+            DataCopyPad(yGm_[dstOffset], yLocal[srcOffset], rowCopyParam);
+        }
+    }
+
     outputQue_.FreeTensor(yLocal);
 }
+
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
@@ -359,7 +327,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
         pathType = 2; // multipleLineProcessVF2
     }
 
-    if (blockIdx_ == 0 && highAxisIndex_ == 0 && hAxisIndex_ < 2 && wAxisIndex_ < 4) {
+    if (false) {
         AscendC::printf(
             "[DBG][BackwardCompute-Path] blockIdx=%ld highAxisIndex=%ld hAxisIndex=%ld wAxisIndex=%ld "
             "hArgmaxActual=%ld wArgmaxActual=%ld curHProBatchSize=%ld curWProBatchSize=%ld "
@@ -413,7 +381,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint32_t one = 1;
     uint32_t all = computeSizeT2;
 
-    if (blockIdx_ == 0 && highAxisIndex_ == 0 && hAxisIndex_ < 2 && wAxisIndex_ < 4) {
+    if (false) {
         AscendC::printf(
             "[DBG][singleLineProcessVF] wOutput=%ld wOutputActual=%ld wOutputAligned=%ld "
             "hOutputActual=%ld highAxisActual=%u curHIndex=%ld curWIndex=%ld "
@@ -538,7 +506,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint32_t maskRemainBatch = wFullBatchCount * hRemainBatchCount;
     uint32_t maskRemainTail = wFullBatchCount;
 
-    if (blockIdx_ == 0 && highAxisIndex_ == 0 && hAxisIndex_ < 2 && wAxisIndex_ < 4) {
+    if (false) {
         AscendC::printf(
             "[DBG][multipleLineHwProcessVF] wOutput=%ld wOutputActual=%ld wOutputAligned=%ld "
             "hOutputActual=%ld highAxisActual=%u curHIndex=%ld curWIndex=%ld "
@@ -716,7 +684,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint32_t mask6 = highBlockRemainTail * 1 * wFullBatchCount;
     uint32_t mask7 = highBlockRemainTail * 1 * 1;
 
-    if (blockIdx_ == 0 && highAxisIndex_ == 0 && hAxisIndex_ < 2 && wAxisIndex_ < 4) {
+    if (false) {
         AscendC::printf(
             "[DBG][multipleLineProcessVF2] wOutput=%ld wOutputActual=%ld wOutputAligned=%ld "
             "hOutputActual=%ld highAxisActual=%ld curHIndex=%ld curWIndex=%ld "
