@@ -10,6 +10,7 @@
 #include "aclnn_addbmm.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
+#include "op_common/log/log.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -155,16 +156,16 @@ static bool CheckBroadCast(
     }
 
     if (broadcastShape != out->GetViewShape()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Shape of out should be %s, but current is %s.",
-            op::ToString(broadcastShape).GetString(), op::ToString(out->GetViewShape()).GetString());
+        OP_LOGE_FOR_INVALID_SHAPE("Addbmm", "out",
+            Ops::Base::ToString(out->GetViewShape()).c_str(),
+            Ops::Base::ToString(broadcastShape).c_str());
         return false;
     }
 
     if (broadcastShape != bmmLastTwoShape) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Shape of out should be %s, but current is %s.",
-            op::ToString(bmmLastTwoShape).GetString(), op::ToString(broadcastShape).GetString());
+        OP_LOGE_FOR_INVALID_SHAPE("Addbmm", "out",
+            Ops::Base::ToString(broadcastShape).c_str(),
+            Ops::Base::ToString(bmmLastTwoShape).c_str());
         return false;
     }
 
