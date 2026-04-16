@@ -229,14 +229,20 @@ protected:
         } else {
             if constexpr (b1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
-                // todo 开启splitK 传入coutSegment
-                if (this->tiling_->enableSplitK) {
-                    this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->kSegment) * this->tiling_->hk * this->tiling_->wk;
-                }
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout);
+            }
+        }
+        // 开启 split cout 同时 split Hk 或 split HkWk 时 Cout 置为 1
+        if (this->tiling_->enableSplitK) {
+            if constexpr (b1Condition == TPL_GM_TO_L1) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->kSegment) * this->tiling_->hk * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->kSegment) * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->kSegment);
             }
         }
         this->singleShapeN_ = this->tiling_->singleCoreCin;
