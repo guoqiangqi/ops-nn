@@ -20,7 +20,7 @@
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
-#include "include/tensor_api/tensor.h"
+#include "include/experimental/tensor_api/tensor.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -87,7 +87,7 @@ public:
     // C0_SIZE equals 8 in order to adapt to the fp32 matrix
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<typename AType::T>();
     constexpr static int32_t BIAS_C0 = AscendC::AuxGetC0Size<typename BiasType::T>();
-    constexpr static uint64_t halfL0Size_ = L0AUF_SIZE / BUFFER_NUM / sizeof(A_T);
+    constexpr static uint64_t HALF_L1_SIZE = AscendC::TOTAL_L1_SIZE / DOUBLE_BUFFER_COUNT / sizeof(A_T);
     // Set unitflag state: 3 = final accumulation, 2 = non-final accumulation
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
@@ -148,19 +148,19 @@ public:
         isBias_ = isBias;
         l1BufNum_ = l1BufNum;
         enableL0cPingPong_ = l0cDB;
-        // init tensor
-        if (isBias_) {
-            // l1Loca以A_T为单位
-            biasL1Offset_ = nL1_ * sizeof(Bias_T) / sizeof(A_T) * l1BufNum_;
-        }
+        // // init tensor
+        // if (isBias_) {
+        //     // l1Loca以A_T为单位
+        //     biasL1Offset_ = nL1_ * sizeof(Bias_T) / sizeof(A_T) * l1BufNum_;
+        // }
         if constexpr (FULL_LOAD_MODE_ == A_FULL_LOAD_MODE) {
             // A全载
             aL1OneBuffer_ = mL1_ * kAlign_;
-            bL1Init_ = biasL1Offset_ + aL1OneBuffer_;
+            // bL1Init_ = biasL1Offset_ + aL1OneBuffer_;
         } else {
             // 非全载和B全载
             aL1OneBuffer_ = mL1_ * kL1_;
-            bL1Init_ = biasL1Offset_ + aL1OneBuffer_ * l1BufNum_;
+            // bL1Init_ = biasL1Offset_ + aL1OneBuffer_ * l1BufNum_;
         }
         // 当前B全载后续未用到bL1OneBuffer_
         if constexpr (FULL_LOAD_MODE_ == B_FULL_LOAD_MODE) {
@@ -184,7 +184,7 @@ public:
     }
 
     template <typename TensorC, typename TensorA, typename TensorB, typename TensorBias>
-    __aicore__ inline void operator()(TensorC gmC, TensorA gmA, TensorB gmB, TensorBias gmBias, TupleL1L0Shape tileShape)
+    __aicore__ inline void operator()(TensorC gmC, TensorA gmA, TensorB gmB, TensorBias gmBias, TupleL1L0Shape tileShape, bool isFirstTile)
     {   
         // m0 n0
         uint64_t curM = Get<MNK_M0>(tileShape);
@@ -203,15 +203,42 @@ public:
             AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
 
         kL1Iter_ = CeilDiv(k_, kL1_);
+        bool isFirstLoopKL1Half = false;
+        uint64_t curKL1Iter = kL1Iter_;
+        // 若stepK>=2,则开启首轮减半
+        if (isFirstTile && kL1_ / baseK_ >= NUM_TWO) {
+            isFirstLoopKL1Half = true;
+            curKL1Iter++;
+        }
+        uint64_t kL1OffsetLength = 0;
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
-            auto curKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
-
+            auto curKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - kL1OffsetLength) : kL1_;
+            //前两轮将搬运量减半，提前mmad计算
+            if (isFirstLoopKL1Half) {
+                if (iter0 == 0) {
+                    curKL1 = CeilAlign(kL1_ / NUM_TWO, AscendC::BLOCK_CUBE);
+                } else if (iter0 == 1) {
+                    curKL1 = kL1_ - kL1OffsetLength;
+                }
+            }
             // A搬运数据到L1，开启4buffer
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
-            uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId;
+            // uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId; 
+            // 普通模板-2buffer-AL1搬入偏移位置：*AL1Ping*-BL1Ping-BiasPing|*AL1Pong*-BL1Pong-BiasPong
+            // 普通模板-4buffer-AL1搬入偏移位置: *AL1Ping-AL1Pong*-BL1Ping-BL1Pong-BiasPing-BiasPong
+            uint64_t offsetAl1 = (DispatchPolicy::fullLoadMode == 0 && l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                                 (HALF_L1_SIZE * l1BufId) :
+                                 aL1OneBuffer_ * l1BufId;
+
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
-            uint64_t offsetBl1 = bL1Init_ + bL1OneBuffer_ * l1BufId;
+
+            // 普通模板-2buffer-BL1搬入偏移位置：AL1Ping-*BL1Ping*-BiasPing|AL1Pong-*BL1Pong*-BiasPong
+            // 普通模板-4buffer-BL1搬入偏移位置: AL1Ping-AL1Pong-*BL1Ping-BL1Pong*-BiasPing-BiasPong
+            uint64_t offsetBl1 = (l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                                     (HALF_L1_SIZE * l1BufId + aL1OneBuffer_) :
+                                     (aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_ * l1BufId);
+            // uint64_t offsetBl1 = bL1Init_ + bL1OneBuffer_ * l1BufId;
 
             // A GM->L1
             auto layoutAL1 = MakeLayoutAL1{}(static_cast<int64_t>(curM), static_cast<int64_t>(curKL1));
@@ -228,7 +255,12 @@ public:
             // 非全载
             if (isBias_ && iter0 == 0) {
                 auto layoutBiasL1 = AscendC::Te::MakeNDLayout<Bias_T>(1UL, curN);
-                uint64_t biasOffset = nL1_ * l1BufId;
+                // uint64_t biasOffset = nL1_ * l1BufId;
+                // 普通模板-2buffer-Bias搬入偏移位置：AL1Ping-BL1Ping-*BiasPing*|AL1Pong-BL1Pong-*BiasPong*
+                // 普通模板-4buffer-Bias搬入偏移位置: AL1Ping-AL1Pong-BL1Ping-BL1Pong-*BiasPing-BiasPong*
+                uint64_t biasOffset = (l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                                          HALF_L1_SIZE * l1BufId + aL1OneBuffer_ + bL1OneBuffer_ :
+                                          aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_ * l1BufNum_;
                 tensorBiasL1 = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeL1memPtr<Bias_T>(biasOffset * sizeof(Bias_T)), layoutBiasL1);
                 AscendC::Te::Copy(copyGM2L1, tensorBiasL1, gmBias);
@@ -245,7 +277,7 @@ public:
 
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
-
+            kL1OffsetLength += curKL1;
             uint64_t kL0Iter = (curKL1 + baseK_ - 1) / baseK_;
             for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
                 uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
@@ -299,11 +331,11 @@ public:
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
                 // 传入自定义Trait类型
                 if (NeedBias(iter0, iter1)) {
-                    AscendC::Te::Mmad(
+                    AscendC::Te::Mad(
                         AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
                         tensorL0C, tensorAL0, tensorBL0, tensorBiasL0, mmadParams);
                 } else {
-                    AscendC::Te::Mmad(
+                    AscendC::Te::Mad(
                         AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
                         tensorL0C, tensorAL0, tensorBL0, mmadParams);
                 }

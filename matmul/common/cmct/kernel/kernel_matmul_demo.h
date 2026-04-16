@@ -186,7 +186,13 @@ public:
         auto gmA = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr)), layoutA);
         auto gmB = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr)), layoutB);
         auto gmC = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr)), layoutC);
-
+        // 使能双页表
+        // if (bs.GetBL2CacheDisable()) {
+        //     gmB.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        // }
+        // if (bs.GetAL2CacheDisable()) {
+        //     gmA.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        // }
         // bias
         auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, n);
         auto gmBias =
@@ -202,7 +208,7 @@ public:
             auto shapeM = Get<MNK_M>(tileShape);
             auto shapeN = Get<MNK_N>(tileShape);
             auto shapeK = Get<MNK_K>(tileShape);
-            if constexpr (formatB == CubeFormat::NZ) { // NZ
+            if constexpr (formatB == CubeFormat::NZ) {
                 tileCoord = bs.GetSingleBlockCoord(tileIdx);
                 // NZ场景下获取到的是mTileID和nTileId 需要转化为mOffset和nOffset
                 coordM = Get<MNK_M>(tileCoord);
@@ -232,7 +238,7 @@ public:
             auto gmBlockB = gmB(AscendC::MakeCoord(0L, coordN), AscendC::MakeShape(shapeK, shapeN));
             auto gmBlockC = gmC(AscendC::MakeCoord(coordM, coordN), AscendC::MakeShape(shapeM, shapeN));
             auto gmBlockBias = gmBias(AscendC::MakeCoord(0L, coordN), AscendC::MakeShape(1L, shapeN));
-            blockMmadOp(gmBlockC, gmBlockA, gmBlockB, gmBlockBias, tileShape);
+            blockMmadOp(gmBlockC, gmBlockA, gmBlockB, gmBlockBias, tileShape, tileIdx == curBlockIdx);
         }
         SetMMLayoutTransform(false);
         UnsetHf32(isHf32);
