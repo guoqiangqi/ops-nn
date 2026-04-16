@@ -25,19 +25,28 @@ using namespace optiling::matmul_v3_advanced;
 void CalL1TilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
 {
     bool isKInner = !args.isATrans || args.isBTrans;
-    uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
+    uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DB_SIZE * DATA_SIZE_FP32 : 0UL);
+    // L1 buffer约束
     uint64_t maxStepKWithBufferLimit =
         totalL1Size / NUM_TWO / DB_SIZE / args.aDtypeSize / std::max(runInfo.baseM, runInfo.baseN) / runInfo.baseK;
+    // Shape约束 && issue queue约束
     uint64_t maxStepK =
         std::min(std::min(MathUtil::CeilDivision(args.kValue, runInfo.baseK), maxStepKWithBufferLimit), 8UL);
+    uint64_t kAlignUnit = isKInner ?
+                              (args.kValue % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) == 0 ? BASIC_BLOCK_K_256_BYTE :
+                                                                                               BASIC_BLOCK_K_512_BYTE) /
+                                  args.aDtypeSize :
+                              BASIC_BLOCK_SIZE_16;
     uint64_t stepK = 1;
     for (; stepK < maxStepK; stepK++) {
         uint64_t curKL1 = runInfo.baseK * stepK;
         uint64_t usedL1Size = std::max(runInfo.baseM, runInfo.baseN) * curKL1 * args.aDtypeSize;
+        // L1单次搬运量约束
         if (usedL1Size < L1_SINGLE_SIZE_LIMIT) {
             continue;
         }
-        if (isKInner && curKL1 % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) != 0) {
+        // 内轴约束；K为内轴非256B对齐时，kL1需要512B才能打满带宽，否则256B即可
+        if (curKL1 % kAlignUnit != 0) {
             continue;
         }
         break;
@@ -166,16 +175,18 @@ uint64_t GetMaxBaseWithLimit(
     uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix)
 {
     uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
-    // baseK限制
+    // baseK限制，cube bound场景需要掩盖fixp，约束baseK至少128B，其他场景不做约束
     uint64_t kAlignValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
-    uint64_t minKL0 = std::min(BASIC_BLOCK_SIZE_64, kAlignValue) * args.aDtypeSize;
-    // buffer限制
+    uint64_t kLimitValue = runInfo.cubeBoundEdge < 0 ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_K_128_BYTE / args.aDtypeSize;
+    uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * args.aDtypeSize;
+    // L0 buffer限制
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseBlock = std::min(compileInfo.l0ASize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
+    // bias table约束
     if (isRightMatrix && args.hasBias) {
         maxBaseBlock = std::min(maxBaseBlock, compileInfo.btSize / DB_SIZE / DATA_SIZE_FP32);
     }
-    // K内轴限制
+    // K内轴时，要求kL1至少256B对齐
     uint64_t maxBaseMNWithKInner =
         compileInfo.l1Size / NUM_TWO / DB_SIZE / std::min(BASIC_BLOCK_K_256_BYTE, kAlignValue);
     maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
@@ -187,9 +198,19 @@ uint64_t GetMaxBaseWithLimit(
 
 double GetBalanceRate(const MatMulV3Args& args, uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN)
 {
+    // 传统负载均衡率，平均计算量/单核计算量
     uint64_t singleCoreMaxRound = MathUtil::CeilDivision(
         MathUtil::CeilDivision(args.mValue, baseM) * MathUtil::CeilDivision(args.nValue, baseN), usedCoreNum);
     return (static_cast<double>(args.mValue) * args.nValue / usedCoreNum) / (singleCoreMaxRound * baseM * baseN);
+}
+
+double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN)
+{
+    // 考虑尾轮优化负载均衡率，仅针对cubebound场景生效
+    uint64_t totalRound = MathUtil::CeilDivision(args.mValue, baseM) * MathUtil::CeilDivision(args.nValue, baseN);
+    uint64_t mainRound = MathUtil::CeilDivision(totalRound, usedCoreNum) - 1;
+    double tailRound = 1.0 / (usedCoreNum / (totalRound - usedCoreNum * mainRound));
+    return (static_cast<double>(args.mValue) * args.nValue / usedCoreNum) / ((mainRound + tailRound) * baseM * baseN);
 }
 
 void GetBasek(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
@@ -264,22 +285,29 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
 void MatMulV3TilingHelper::GetRebalanceBlock(
     const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
 {
+    // 获取规格，计算相关性能指标
     double hbmBW = GetHbmBW(compileInfo, args);
     double l2BW = GetL2BW(compileInfo, args);
-    double singleCoreComputePower = GetCoreFreq(compileInfo, args) * 2 * 16 * 16 * 32 / args.aDtypeSize / 1024;
+    double singleCoreComputePower = GetCoreFreq(compileInfo, args) * 8;
     double balanceRateEdge = 0.9;
+    double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
+    double computePower = singleCoreComputePower * compileInfo.aicNum;
+
+    runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW) * cmr - (1.0 / args.kValue) * (1 + l2BW / hbmBW);
+
+    // 切K场景，要求输出size同时小于L0C和UB
     uint64_t baseMNBufferLimit = runInfo.usedCoreNum == compileInfo.aicNum ?
                                      compileInfo.l0CSize :
                                      std::min(compileInfo.l0CSize, compileInfo.ubSize);
-
+    // fixpipe bound场景下，要求baseN是256B对齐，发挥搬出带宽
+    uint64_t fixpBoundEdge = (args.mValue * args.nValue * hbmBW) / ((args.mValue + args.nValue) * l2BW);
     uint64_t baseMAlignUnit = args.isATrans ? BASIC_BLOCK_SIZE_128 / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
-    uint64_t baseNAlignUnit = args.isBTrans ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_SIZE_128 / args.bDtypeSize;
+    uint64_t baseNAlignUnit = (args.kValue < fixpBoundEdge) ?
+                                  (BASIC_BLOCK_K_256_BYTE / args.bDtypeSize) :
+                                  (args.isBTrans ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_SIZE_128 / args.bDtypeSize);
+    // 计算候选解集的上界
     uint64_t maxBaseM = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseMAlignUnit, false);
     uint64_t maxBaseN = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true);
-
-    double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
-    double computePower = singleCoreComputePower * compileInfo.aicNum;
-    runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW) * cmr;
 
     runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
     runInfo.baseN =
@@ -293,11 +321,17 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
             double curCubeBoundParam = (1 / static_cast<double>(curBaseM)) + (1 / static_cast<double>(curBaseN));
             double curBalanceRate = GetBalanceRate(args, runInfo.usedCoreNum, curBaseM, curBaseN);
+            if (curCubeBoundParam <= runInfo.cubeBoundEdge) {
+                curBalanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, curBaseM, curBaseN);
+            }
+            // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             if (balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
                 curCubeBoundParam > runInfo.cubeBoundEdge) {
                 continue;
             }
+            // 当前解满足cubebound并且负载均衡率更高
             bool cubeBoundCond = curCubeBoundParam <= runInfo.cubeBoundEdge && curBalanceRate > balanceRate;
+            // 综合评选负载均衡和计算访存能力
             bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundParam / balanceRate)) ||
                                ((curCubeBoundParam / curBalanceRate == runInfo.cubeBoundParam / balanceRate) &&
                                 curBalanceRate > balanceRate);
@@ -313,6 +347,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
     uint64_t mCore = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
     uint64_t nCore = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
     runInfo.usedCoreNum = std::min(mCore * nCore, runInfo.usedCoreNum);
+    runInfo.dbL0C = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo.l0CSize ? DB_SIZE : 1UL;
+    runInfo.mixInfo.ubDB = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 <= compileInfo.ubSize ? DB_SIZE : 1UL;
 }
 
 double MatMulV3TilingHelper::GetHbmBW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args)

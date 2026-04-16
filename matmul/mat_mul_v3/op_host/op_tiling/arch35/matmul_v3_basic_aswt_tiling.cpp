@@ -61,6 +61,13 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     if (baseMte2Size <= fullLoadMte2Size) {
         return false;
     }
+    // 不支持Fixp Bound场景
+    uint64_t fixpBoundEdge = static_cast<uint64_t>(
+        (args_.mValue * args_.nValue * MatMulV3TilingHelper::GetHbmBW(compileInfo_, args_)) /
+        (fullLoadMte2Size * MatMulV3TilingHelper::GetL2BW(compileInfo_, args_)));
+    if (args_.kValue <= fixpBoundEdge) {
+        return false;
+    }
     // 不超L1 Buffer
     uint64_t mAlignedValue = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
@@ -86,6 +93,13 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     uint64_t baseMte2Size = args_.mValue * nCnt + args_.nValue * mCnt;
     uint64_t fullLoadMte2Size = args_.mValue + args_.nValue * compileInfo_.aicNum;
     if (baseMte2Size <= fullLoadMte2Size) {
+        return false;
+    }
+    // 不支持Fixp Bound场景
+    uint64_t fixpBoundEdge = static_cast<uint64_t>(
+        (args_.mValue * args_.nValue * MatMulV3TilingHelper::GetHbmBW(compileInfo_, args_)) /
+        (fullLoadMte2Size * MatMulV3TilingHelper::GetL2BW(compileInfo_, args_)));
+    if (args_.kValue < fixpBoundEdge) {
         return false;
     }
     // 不超L1 Buffer
@@ -145,9 +159,9 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
         ops::FloorAlign(remainL1Size / (runInfo_.baseK * args_.bDtypeSize * DB_SIZE), BASIC_BLOCK_SIZE_16);
     uint64_t balanceBaseN =
         ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
-    uint64_t enableDbL0CbaseN = ops::CeilAlign(
-        compileInfo_.l0CSize / (runInfo_.baseM * DB_SIZE * GetSizeByDataType(ge::DT_FLOAT)), BASIC_BLOCK_SIZE_16);
-    runInfo_.baseN = std::min(runInfo_.baseN, std::min(std::min(maxBaseN, balanceBaseN), enableDbL0CbaseN));
+    // 在已有baseN，最大baseN，负载均衡baseN中选择最小值
+    runInfo_.baseN = std::min(runInfo_.baseN, std::min(maxBaseN, balanceBaseN));
+    // N内轴时满足128B对齐
     uint64_t baseAlignUnit = BASIC_BLOCK_K_128_BYTE / args_.bDtypeSize;
     if (!args_.isBTrans && runInfo_.baseN > baseAlignUnit) {
         runInfo_.baseN = ops::FloorAlign(runInfo_.baseN, baseAlignUnit);
@@ -160,9 +174,11 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     for (; stepK < maxStepK; stepK++) {
         uint64_t curKL1 = runInfo_.baseK * stepK;
         uint64_t usedL1Size = runInfo_.baseN * curKL1 * args_.bDtypeSize;
+        // L1搬运量约束
         if (usedL1Size < L1_SINGLE_SIZE_LIMIT) {
             continue;
         }
+        // K内轴时约束kL1 256B对齐，发挥带宽能力
         if (args_.isBTrans && curKL1 % (BASIC_BLOCK_K_256_BYTE / args_.bDtypeSize) != 0) {
             continue;
         }
@@ -176,9 +192,7 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     uint64_t bL14BufferSize =
         runInfo_.baseK * runInfo_.stepKb * runInfo_.baseN * args_.bDtypeSize * BASIC_L1_BUFFER_NUM;
     runInfo_.l1BufferNum = bL14BufferSize + aL1Size + biasSize > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
-    runInfo_.dbL0C =
-        runInfo_.baseM * runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE :
-                                                                                                              1UL;
+    runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     CalcTailBasicBlockAL1Full();
     fullLoad_ = MatMulV3FullLoad::A_FULL_LOAD;
     return;
@@ -201,9 +215,7 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
         ops::FloorAlign(remainL1Size / (runInfo_.baseK * args_.aDtypeSize * DB_SIZE), BASIC_BLOCK_SIZE_16);
     uint64_t balanceBaseM =
         ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
-    uint64_t enableDbL0CbaseM = ops::CeilAlign(
-        compileInfo_.l0CSize / (runInfo_.baseN * DB_SIZE * GetSizeByDataType(ge::DT_FLOAT)), BASIC_BLOCK_SIZE_16);
-    runInfo_.baseM = std::min(runInfo_.baseM, std::min(std::min(maxBaseM, balanceBaseM), enableDbL0CbaseM));
+    runInfo_.baseM = std::min(runInfo_.baseM, std::min(maxBaseM, balanceBaseM));
     uint64_t baseAlignUnit = BASIC_BLOCK_K_128_BYTE / args_.bDtypeSize;
     if (args_.isATrans && runInfo_.baseM > baseAlignUnit) {
         runInfo_.baseM = ops::FloorAlign(runInfo_.baseM, baseAlignUnit);
@@ -232,12 +244,8 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     uint64_t aL14BufferSize =
         runInfo_.baseK * runInfo_.stepKa * runInfo_.baseM * args_.aDtypeSize * BASIC_L1_BUFFER_NUM;
     runInfo_.l1BufferNum = aL14BufferSize + bL1Size + biasSize > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
-    runInfo_.dbL0C =
-        runInfo_.baseM * runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE :
-                                                                                                              1UL;
-    runInfo_.mixInfo.ubDB =
-        runInfo_.baseM * runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) * DB_SIZE <= compileInfo_.ubSize ? DB_SIZE :
-                                                                                                             1UL;
+    runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
+    runInfo_.mixInfo.ubDB = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 <= compileInfo_.ubSize ? DB_SIZE : 1UL;
     CalcTailBasicBlockBL1Full();
     fullLoad_ = MatMulV3FullLoad::B_FULL_LOAD;
     return;
