@@ -57,18 +57,9 @@ bool Conv3DDXV2InnerProductSplitKTiling::IsCapable()
 
 void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
 {
-    if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
-        tilingRunInfo_.kSegment = 1;
-        tilingRunInfo_.kSegmentTail = 1;
+    if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || tilingRunInfo_.enableC04Flag) {
         splitKMode_ = 0;
         tilingRunInfo_.enableSplitK = splitKMode_;
-
-        OP_LOGD(
-            opName_,
-            "Enable inner product split K tiling and split HkWk: kValue=%lu, kSegment=%lu, kValueSegment=%lu, kSegmentTail=%lu,"
-            "splitKMode_=%u",
-            tilingRunInfo_.kValue, tilingRunInfo_.kSegment, tilingRunInfo_.kValueSegment, tilingRunInfo_.kSegmentTail,
-            splitKMode_);
         return;
     }
 
