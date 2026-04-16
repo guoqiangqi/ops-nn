@@ -41,15 +41,15 @@ namespace Gemm {
 namespace Kernel {
 // specialization of streamk basicapi kernel
 template <
-    class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_, typename Enable_ = void>
+    class ProblemShape_, class BlockMmad_, class BlockEpilogue_, class BlockScheduler_, typename Enable_ = void>
 class KernelMatmulStreamKDemo {
     static_assert(
         AscendC::Std::always_false_v<BlockEpilogue_>, "KernelStreamk is not implemented for this BlockEpilogue");
 };
 
-template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
+template <class ProblemShape_, class BlockMmad_, class BlockEpilogue_, class BlockScheduler_>
 class KernelMatmulStreamKDemo<
-    ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
+    ProblemShape_, BlockMmad_, BlockEpilogue_, BlockScheduler_,
     AscendC::Std::enable_if_t<
         AscendC::Std::is_base_of_v<
             BlockEpilogue_,
@@ -98,34 +98,30 @@ public:
     {}
     __aicore__ inline ~KernelMatmulStreamKDemo()
     {}
-
-    using BlockMmadBuilder = BlockMmadBuilder_;
+    using BlockMmadOp = BlockMmad_;
     using ProblemShape = ProblemShape_;
     using BlockScheduler = BlockScheduler_;
     using BlockEpilogue = BlockEpilogue_;
 
-    static constexpr bool transA = BlockMmadBuilder::transA;
-    static constexpr bool transB = BlockMmadBuilder::transB;
+    static constexpr bool transA = BlockMmadOp::transA;
+    static constexpr bool transB = BlockMmadOp::transB;
     // schedulerOp
     using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
-        ProblemShape, typename BlockMmadBuilder::L1TileShape, typename BlockMmadBuilder::L0TileShape, BlockScheduler,
+        ProblemShape, typename BlockMmadOp::L1TileShape, typename BlockMmadOp::L0TileShape, BlockScheduler,
         transA, transB>::SchedulerOp;
     // mmadOp
-    using BlockMmadOp = typename BlockMmadBuilder::BlockMmadOp;
-    using BlockMmadArguments = typename BlockMmadBuilder::Arguments;
-    using BlockEpilogueArguments = typename BlockEpilogue::Arguments;
-    using BlockMmadParams = typename BlockMmadBuilder::Params;
+    using BlockMmadParams = typename BlockMmadOp::gmParams;
     using BlockEpilogueParams = typename BlockEpilogue::Params;
     // come from cann
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
-    using AType = typename BlockMmadBuilder::AType;
-    using BType = typename BlockMmadBuilder::BType;
-    using CType = typename BlockMmadBuilder::CType;
-    using BiasType = typename BlockMmadBuilder::BiasType;
+    using AType = typename BlockMmadOp::AType;
+    using BType = typename BlockMmadOp::BType;
+    using CType = typename BlockMmadOp::CType;
+    using BiasType = typename BlockMmadOp::BiasType;
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
-    using LayoutB = typename BlockMmadBuilder::LayoutB;
+    using LayoutB = typename BlockMmadOp::LayoutB;
     static constexpr CubeFormat FormatB = TagToFormat<LayoutB>::format;
     static constexpr int32_t C0_SIZE = AscendC::AuxGetC0Size<AType>();
 
@@ -167,13 +163,6 @@ public:
     constexpr static uint16_t FLAG_ID_MAX = 16;
     constexpr static uint16_t BLOCK_BASE_M = 256;
     constexpr static uint16_t BLOCK_BASE_N = 256;
-
-    struct Arguments {
-        ProblemShape problemShape;
-        BlockMmadArguments mmadArgs;
-        BlockEpilogueArguments epilogueArgs;
-        Arguments() = default;
-    };
 
     struct Params {
         ProblemShape problemShape;
@@ -272,7 +261,7 @@ public:
                     (((tmpTileIdx % usedCoreNum_) / skKTileNum) * skKTileNum + Get<MNK_K>(singleCoreCoord)) *
                     BLOCK_BASE_M * BLOCK_BASE_N;
                 auto workspaceStrideColumn0 =
-                    BlockMmadBuilder::BlockMatmulPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2 ?
+                    BlockMmadOp::DispatchPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2 ?
                         Cmct::Gemm::Align(Get<MNK_N>(singleCoreShape), 32) :
                         Get<MNK_N>(singleCoreShape);
                 auto layoutWorkspace = AscendC::Te::MakeLayout(
@@ -340,4 +329,3 @@ public:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-#endif

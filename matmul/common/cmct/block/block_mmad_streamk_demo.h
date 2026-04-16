@@ -15,7 +15,6 @@
 
 #pragma once
 
-#include "./block_mmad.h"
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
@@ -30,12 +29,17 @@ struct MmadMmTraitConfig {
     using TraitType = AscendC::Te::MmadTrait;
     static constexpr const TraitType value = MMAD_TRAIT;
 };
+template<class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
+    class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_, class Enable=void>
+class BlockMmadSk {
+    static_assert(AscendC::Std::always_false_v<DispatchPolicy_>, "Should not be here!");
+};
 
 template <
-    class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class BType_, class CType_,
-    class BiasType_, class TileCopy_>
-class BlockMmad<
-    DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, BType_, CType_, BiasType_, TileCopy_,
+    class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
+    class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_>
+class BlockMmadSk<
+    DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, CType_, LayoutC_, BiasType_, LayoutBias_, TileCopy_,
     AscendC::Std::enable_if_t<
         AscendC::Std::is_base_of_v<MatmulMultiBlockWithStreamKDemo<MatMulL0C2Out::ON_THE_FLY>, DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulMultiBlockWithStreamKDemo<MatMulL0C2Out::ND_FIXPIPE_1_2>, DispatchPolicy_> ||
@@ -48,12 +52,15 @@ public:
     using BType = BType_;
     using CType = CType_;
     using BiasType = BiasType_;
-    using A_T = typename AType::T;
-    using B_T = typename BType::T;
-    using C_T = typename CType::T;
-    using Bias_T = typename BiasType::T;
+    using LayoutA = LayoutA_;
+    using LayoutB = LayoutB_;
+    using LayoutC = LayoutC_;
+    using L1TileShape = L1TileShape_;
+    using L0TileShape = L0TileShape_;
     using DispatchPolicy = DispatchPolicy_;
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
+    static constexpr bool transA = TagToTrans<LayoutA>::value;
+    static constexpr bool transB = TagToTrans<LayoutB>::value;
     uint64_t m_{1};
     uint64_t n_{1};
     uint64_t k_{1};
@@ -64,13 +71,22 @@ public:
     uint64_t baseN_{16};
     uint64_t baseK_{16};
 
+    struct gmParams {
+        GM_ADDR aGmAddr{nullptr};
+        GM_ADDR bGmAddr{nullptr};
+        GM_ADDR cGmAddr{nullptr};
+        GM_ADDR biasGmAddr{nullptr};
+        GM_ADDR groupListGmAddr{nullptr};
+        GM_ADDR workspaceGmAddr{nullptr};
+    };
+
     bool isBias_{false};
     constexpr static uint64_t BUFFER_NUM = 2;
-    constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / BUFFER_NUM / sizeof(A_T);
+    constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / BUFFER_NUM / sizeof(AType);
     // C0_SIZE equals 8 in order to adapt to the fp32 matrix
-    constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<typename AType::T>();
-    constexpr static int32_t BIAS_C0 = AscendC::AuxGetC0Size<typename BiasType::T>();
-    constexpr static uint64_t halfL0Size_ = L0AUF_SIZE / BUFFER_NUM / sizeof(A_T);
+    constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<AType>();
+    constexpr static int32_t BIAS_C0 = AscendC::AuxGetC0Size<BiasType>();
+    constexpr static uint64_t halfL0Size_ = L0AUF_SIZE / BUFFER_NUM / sizeof(AType);
     // Set unitflag state: 3 = final accumulation, 2 = non-final accumulation
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
@@ -78,13 +94,13 @@ public:
     uint64_t l0PingPong_{0};
 
     using MakeLayoutAL1 = AscendC::Std::conditional_t<
-        AType::isTrans, AscendC::Te::FrameLayoutFormat<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+        transA, AscendC::Te::FrameLayoutFormat<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
         AscendC::Te::FrameLayoutFormat<AscendC::Te::NzLayoutPtn, AscendC::Std::Int<C0_SIZE>>>;
     using MakeLayoutBL1 = AscendC::Std::conditional_t<
-        BType::isTrans, AscendC::Te::FrameLayoutFormat<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+        transB, AscendC::Te::FrameLayoutFormat<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
         AscendC::Te::FrameLayoutFormat<AscendC::Te::NzLayoutPtn, AscendC::Std::Int<C0_SIZE>>>;
 
-    __aicore__ inline BlockMmad()
+    __aicore__ inline BlockMmadSk()
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(FIRST_FLAG);
@@ -98,7 +114,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(FIRST_FLAG);
     }
 
-    __aicore__ inline ~BlockMmad()
+    __aicore__ inline ~BlockMmadSk()
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(FIRST_FLAG);
@@ -130,7 +146,7 @@ public:
         isBias_ = isBias;
         // init tensor
         if (isBias_) {
-            biasL1Offset_ = nL1_ * sizeof(Bias_T) * BUFFER_NUM;
+            biasL1Offset_ = nL1_ * sizeof(BiasType) * BUFFER_NUM;
         }
         aL1OneBuffer_ = mL1_ * kL1_;
         bL1Init_ = biasL1Offset_ + aL1OneBuffer_ * BUFFER_NUM;
@@ -156,29 +172,29 @@ public:
         mmadParams.n = curNL1;
         mmadParams.disableGemv = true;
         uint64_t l0cOffset = 0;
-        auto layoutL0C = AscendC::Te::FrameLayoutFormat<
-            AscendC::Te::NzLayoutPtn, AscendC::Std::Int<16>>{}(curML1, curNL1);
+        auto layoutL0C =
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::NzLayoutPtn, AscendC::Std::Int<16>>{}(curML1, curNL1);
         auto tensorL0C =
             AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
         for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
             uint64_t curKL1 = (iter0 + 1 == curKL1Iter) ? (curSingleCoreK - iter0 * kL1_) : kL1_;
             // switch on pingpong, now only support double buffer in streamk
             uint64_t l1BufId = abL1LoopCnt_ & (BUFFER_NUM - 1);
-            uint64_t offsetA = AType::isTrans ? iter0 * kL1_ * m_ : iter0 * kL1_;
+            uint64_t offsetA = tansA ? iter0 * kL1_ * m_ : iter0 * kL1_;
             uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId;
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             auto copyGM2L1 = AscendC::Te::MakeCopy(AscendC::Te::CopyGM2L1());
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
             auto layoutBiasL1 = AscendC::Te::MakeFrameLayout<AscendC::Te::NDLayoutPtn>(1UL, curNL1);
             auto tensorBiasL1 = AscendC::Te::MakeTensor(
-                AscendC::Te::MakeL1memPtr<Bias_T>(nL1_ * l1BufId * sizeof(Bias_T)), layoutBiasL1);
+                AscendC::Te::MakeL1memPtr<BiasType>(nL1_ * l1BufId * sizeof(BiasType)), layoutBiasL1);
             if (isBias_ && iter0 == 0 && kCntIndex == 0) {
                 AscendC::Te::Copy(copyGM2L1, tensorBiasL1, gmBias);
             }
 
             auto layoutAL1 = MakeLayoutAL1{}(curML1, curKL1);
             auto tensorAL1 =
-                AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<A_T>(offsetAl1 * sizeof(A_T)), layoutAL1);
+                AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<AType>(offsetAl1 * sizeof(AType)), layoutAL1);
             auto gmAL1 = gmA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curML1, curKL1));
             AscendC::Te::Copy(copyGM2L1, tensorAL1, gmAL1);
 
@@ -189,7 +205,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId + L1_EVENT_ID_OFFSET);
             auto layoutBL1 = MakeLayoutBL1{}(curKL1, curNL1);
             auto tensorBL1 =
-                AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<B_T>(offsetBl1 * sizeof(B_T)), layoutBL1);
+                AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<BType>(offsetBl1 * sizeof(BType)), layoutBL1);
             auto gmBL1 = gmB(AscendC::Te::MakeCoord(iter0 * kL1_, 0), AscendC::Te::MakeShape(curKL1, curNL1));
             AscendC::Te::Copy(copyGM2L1, tensorBL1, gmBL1);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId + L1_EVENT_ID_OFFSET);
@@ -203,7 +219,7 @@ public:
                 auto layoutAL0 =
                     AscendC::Te::MakeFrameLayout<AscendC::Te::NzLayoutPtn, AscendC::Std::Int<C0_SIZE>>(curML1, curK0);
                 auto tensorAL0 =
-                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr<A_T>(l0Offset * sizeof(A_T)), layoutAL0);
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr<AType>(l0Offset * sizeof(AType)), layoutAL0);
                 auto tensorBlockAL1 =
                     tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curML1, curK0));
                 AscendC::Te::Copy(copyL12L0A, tensorAL0, tensorBlockAL1);
@@ -220,12 +236,12 @@ public:
                     AscendC::Te::Copy(copyL12BT, tensorBiasL0, tensorBiasL1);
                 }
 
-                uint64_t offsetBl1 = BType::isTrans ? iter1 * baseK_ * nl1Align : iter1 * baseK_ * C0_SIZE;
+                uint64_t offsetBl1 = transB ? iter1 * baseK_ * nl1Align : iter1 * baseK_ * C0_SIZE;
                 auto copyL12L0B = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0B{});
                 auto layoutBL0 =
                     AscendC::Te::MakeFrameLayout<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>(curK0, curNL1);
                 auto tensorBL0 =
-                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr<B_T>(l0Offset * sizeof(B_T)), layoutBL0);
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr<BType>(l0Offset * sizeof(BType)), layoutBL0);
                 auto tensorBlockBL1 =
                     tensorBL1(AscendC::Te::MakeCoord(iter1 * baseK_, 0), AscendC::Te::MakeShape(curK0, curNL1));
                 AscendC::Te::Copy(copyL12L0B, tensorBL0, tensorBlockBL1);
@@ -296,4 +312,3 @@ private:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-#endif
