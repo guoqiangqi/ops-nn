@@ -35,32 +35,13 @@ public:
     ~Conv3DDXV2InnerProductSplitKTiling() override = default;
 
 protected:
-    // IsCapable: 判断是否启用SplitK策略
-    // 启用条件: K轴大小(Cout*H*W*k0) > 65536
     bool IsCapable() override;
-    
-    // GetShapeAttrsInfo: 获取Shape属性并计算KSegment
     ge::graphStatus GetShapeAttrsInfo() override;
-    
-    // AdjustBaseMNK: 调整baseM/baseN/baseK
-    // 核心约束: baseK不能超过kSegment（每次循环计算的K大小）
     void AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo) override;
-    
-    // GetTilingKey: 计算TilingKey
-    // 新增splitKCoutMode_参数用于区分分段/不分段策略
     uint64_t GetTilingKey() const override;
 
 private:
-    // CalcKSegment: 计算K轴分段参数
-    // 1. hkWkK0 = H * W * k0
-    // 2. CoutThreshold = 65536 / hkWkK0
-    // 3. CoutSegmentCount = ceil(Cout / CoutThreshold)
-    // 4. kSegment = CoutThreshold * hkWkK0
     void CalcKSegment();
-
-    // splitKMode_: K轴Cout方向的分段模式
-    // 0 - 不分段（CoutSegmentCount <= 1）
-    // 1 - 分段（CoutSegmentCount > 1）
     bool splitKMode_ = false;
 };
 
