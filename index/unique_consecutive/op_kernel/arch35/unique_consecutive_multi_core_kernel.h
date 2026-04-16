@@ -222,7 +222,6 @@ public:
                 prevTail = 0;
             }
         }
-        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void CopyInCollectNums(LocalTensor<int64_t>& countLocal)
