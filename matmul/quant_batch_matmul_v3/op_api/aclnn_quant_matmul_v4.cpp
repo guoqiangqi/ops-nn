@@ -133,6 +133,20 @@ static inline bool isMxNz(const aclTensor* x1, const aclTensor* x2, const aclTen
              x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1));
 }
 
+static inline bool isFullyQuantified(const aclTensor* x1, const aclTensor* x2)
+{
+    const auto x1Dtype = x1->GetDataType();
+    const auto x2Dtype = x2->GetDataType();
+
+    const bool bothInt8 = (x1Dtype == op::DataType::DT_INT8 && x2Dtype == op::DataType::DT_INT8);
+    const bool bothHiFloat8 = (x1Dtype == op::DataType::DT_HIFLOAT8 && x2Dtype == op::DataType::DT_HIFLOAT8);
+    const bool bothFp8 = ((x1Dtype == op::DataType::DT_FLOAT8_E4M3FN || x1Dtype == op::DataType::DT_FLOAT8_E5M2) &&
+                          (x2Dtype == op::DataType::DT_FLOAT8_E4M3FN || x2Dtype == op::DataType::DT_FLOAT8_E5M2));
+    const bool bothInt4 = (x1Dtype == op::DataType::DT_INT4 && x2Dtype == op::DataType::DT_INT4);
+
+    return bothInt8 || bothHiFloat8 || bothFp8 || bothInt4;
+}
+
 static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
     const aclTensor* pertokenScale)
 {
@@ -1919,7 +1933,7 @@ bool checkNotSupportParam(
         return false;
     }
 
-    if (!(isA8W4Float(x1, x2) || isMxNz(x1, x2, scale))) {
+    if (!(isA8W4Float(x1, x2) || isFullyQuantified(x1, x2))) {
         if (yScale != nullptr && yScale->GetViewShape().GetShapeSize() != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support yScale.");
             return false;
