@@ -203,8 +203,9 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::Init(GM_ADDR o
 template <typename T1, typename T2, typename T3, const uint32_t CR>
 __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ScalarCompute(int64_t loopNum)
 {
+    n: 
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
-    // N -> C -> H -> W
+
     highAxisIndex_ = baseBlockIdx / (cOutputOuter_ * hOutputOuter_ * wOutputOuter_);
     highAxisActual_ = highAxisIndex_ == (highAxisOuter_ - 1) ? highAxisTail_ : highAxisInner_;
     int64_t tempNTail = baseBlockIdx % (cOutputOuter_ * hOutputOuter_ * wOutputOuter_);
@@ -221,6 +222,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ScalarCompute(
 
     wOutputAligned_ =
         (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+    // 输出梯度的值只会被传回前向传播中取得最大值的那个位置，故需要计算当前输出点(h, w)对应的前向池化窗口覆盖的输入区域
     hArgmaxActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
     hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);
     wArgmaxActualStart = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
@@ -229,6 +231,7 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, CR>::ScalarCompute(
     wArgmaxAligned_ =
         (wArgmaxActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
     hArgmaxActual_ = hArgmaxActualEnd - hArgmaxActualStart;
+
     curHProBatchSize_ = hProBatchSize_ > hArgmaxActual_ ? hArgmaxActual_ : hProBatchSize_;
     curWProBatchSize_ = wProBatchSize_ > wArgmaxActual_ ? wArgmaxActual_ : wProBatchSize_;
 
