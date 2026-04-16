@@ -28,6 +28,7 @@ namespace Conv {
 
 constexpr int32_t NUM_THREE = 3;
 constexpr uint32_t NUM_FIVE = 5;
+constexpr uint32_t MAX_K_VALUE_SPLIT_K = 32768;
 
 class Conv3DDXV2InnerProductTiling : public Conv3DBackpropInputV2TilingArch35 {
 public:
