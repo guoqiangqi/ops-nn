@@ -74,7 +74,7 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+<table><colgroup>
   <col style="width: 120px">
   <col style="width: 100px">
   <col style="width: 380px">
@@ -149,7 +149,7 @@
     <tr>
       <td>mx_scale1</td>
       <td>输出</td>
-      <td>-1 轴每个量化块对应的缩放因子。shape 为 [M, ceil(N/32), 2]，需进行偶数 pad，pad 填充值为 0。</td>
+      <td>-1 轴每个量化块对应的缩放因子。shape 为 [M, ceil(N/64), 2]，需进行偶数 pad，pad 填充值为 0。</td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
@@ -163,7 +163,7 @@
     <tr>
       <td>mx_scale2</td>
       <td>输出</td>
-      <td>-2 轴每个量化块对应的缩放因子。shape 为 [ceil(M/32), N, 2]，需进行偶数 pad，pad 填充值为 0。输出需要对每两行数据进行交织处理。</td>
+      <td>-2 轴每个量化块对应的缩放因子。groupIndex存在时shape 为 [floor(M/64) + G, N, 2]，groupIndex不存在时shape 为 [ceil(M/64) + G, N, 2]，需进行偶数 pad，pad 填充值为 0。输出需要对每两行数据进行交织处理。</td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
