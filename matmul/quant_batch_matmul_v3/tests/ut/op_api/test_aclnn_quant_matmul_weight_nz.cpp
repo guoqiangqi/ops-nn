@@ -224,7 +224,6 @@ static vector<QuantBatchMatmulWeightNzParam> GetParams()
     string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_weight_nz.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
-        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
         return params;
     }
 
@@ -314,8 +313,8 @@ static vector<QuantBatchMatmulWeightNzParam> GetParams()
 
 class l2_QuantBatchMatmulWeightNz_test : public testing::TestWithParam<QuantBatchMatmulWeightNzParam> {
  protected:
-  static void SetUpTestCase() { cout << "l2_QuantBatchMatmulWeightNz_test SetUp" << endl; }
-  static void TearDownTestCase() { cout << "l2_QuantBatchMatmulWeightNz_test TearDown" << endl; }
+  static void SetUpTestCase() { }
+  static void TearDownTestCase() { }
 };
 
 static TensorDesc CreateTensorDesc(const vector<int64_t> &shape, aclDataType type, aclFormat format,
@@ -427,9 +426,6 @@ TEST_P(l2_QuantBatchMatmulWeightNz_test, QuantBatchMatmulWeightNzFromCsv)
     const aclnnStatus aclRet = RunCaseWithMask(param);
     if (param.checkRet) {
         EXPECT_EQ(aclRet, param.expectRet);
-    } else {
-        std::cout << "[CSV_UT][WEIGHT_NZ] skip expect check: " << param.caseName
-                  << ", aclRet=" << aclRet << std::endl;
     }
 }
 

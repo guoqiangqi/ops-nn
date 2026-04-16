@@ -234,7 +234,6 @@ static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::strin
     std::string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_host/test_quant_batch_matmul_v3.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
-        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
         return params;
     }
 
@@ -505,7 +504,6 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     gert::StorageShape pertokenShape;
     gert::StorageShape biasShape;
     gert::StorageShape outputShape;
-    cout << "run case " << prefix << std::endl;
     if (yDim == 6) {
         outputShape.MutableOriginShape() = gert::Shape({batchC, batchC, batchC, batchC, m, n});
     } else if (yDim == 3) {

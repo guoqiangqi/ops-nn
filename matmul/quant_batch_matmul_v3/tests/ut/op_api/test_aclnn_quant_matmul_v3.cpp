@@ -182,7 +182,6 @@ static vector<QuantBatchMatmulV3CsvRow> GetCsvRows()
     string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v3.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
-        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
         return rows;
     }
 
@@ -340,20 +339,19 @@ static TensorDesc BuildTensorDesc(const vector<int64_t> &shape, aclDataType dtyp
 
 class l2_QuantBatchMatmulV3_test : public testing::TestWithParam<QuantBatchMatmulV3TestParam> {
  protected:
-  static void SetUpTestCase() { cout << "l2_QuantBatchMatmulV3_test SetUp" << endl; }
+  static void SetUpTestCase() { }
 
-  static void TearDownTestCase() { cout << "l2_QuantBatchMatmulV3_test TearDown" << endl; }
+  static void TearDownTestCase() { }
 };
 
 class l2_QuantBatchMatmulV3_special_test : public testing::TestWithParam<QuantBatchMatmulV3SpecialTestParam> {
  protected:
-  static void SetUpTestCase() { cout << "l2_QuantBatchMatmulV3_special_test SetUp" << endl; }
+  static void SetUpTestCase() { }
 
-  static void TearDownTestCase() { cout << "l2_QuantBatchMatmulV3_special_test TearDown" << endl; }
+  static void TearDownTestCase() { }
 };
 static void TestOneParamCase(const QuantBatchMatmulV3TestParam &param)
 {
-  std::cout << "run case " << param.caseName << std::endl;
   TensorDesc x1_desc = TensorDesc(param.x1, ACL_INT8, ACL_FORMAT_ND, param.x1_stride);
   TensorDesc x2_desc = TensorDesc(param.x2, ACL_INT8, ACL_FORMAT_ND, param.x2_stride);
   TensorDesc scale_desc = TensorDesc(param.scale, param.scaleType, ACL_FORMAT_ND);
@@ -387,7 +385,6 @@ static void TestOneParamCase(const QuantBatchMatmulV3TestParam &param)
     aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   }
 //   EXPECT_EQ(aclRet, param.expect_ret);
-  std::cout << "end case " << param.caseName << std::endl;
 }
 
 TEST_P(l2_QuantBatchMatmulV3_test, ascend910B2_generalTest)
