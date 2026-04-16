@@ -1,0 +1,69 @@
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260415112001/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260415112001/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260415112001/output/golden_grad_input.bin
+[WARNING] msprof is running as root. For security reasons, use a regular user account instead.
+[INFO]  Running case: Test_019
+2026-04-15 11:21:12 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
+2026-04-15 11:21:12 [INFO]  Op profiling analysis start.
+2026-04-15 11:21:12 [INFO]  Running device task: DeviceProf
+[INFO]  Input preparation success.
+[INFO]  Output preparation success.
+[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file kl_div_v2.cc, line 41
+[Warning]: tiling struct [RepeatInterleaveGradTilingData] is conflict with one in file repeat_interleave_grad_tiling.h, line 21
+[Warning]: tiling struct [IndexFillTilingData] is conflict with one in file index_fill_tiling.h, line 21
+[Warning]: tiling struct [MapIndexTilingData] is conflict with one in file map_index_tiling_arch35.h, line 23
+[Warning]: tiling struct [MaskedSelectV3TilingData] is conflict with one in file masked_select_v3_tiling.h, line 27
+[Warning]: tiling struct [MaskedSelectV3TilingData] is conflict with one in file masked_select_v3_tiling.h, line 27
+[Warning]: tiling struct [ScatterPaKvCacheTilingData] is conflict with one in file scatter_pa_kv_cache_tiling.h, line 35
+[Warning]: tiling struct [ScatterPaKvCacheTilingData] is conflict with one in file scatter_pa_kv_cache_tiling.h, line 35
+[Warning]: tiling struct [TopKTopPSampleTilingData] is conflict with one in file top_k_top_p_sample_tiling.h, line 26
+[Warning]: tiling struct [AvgPool3dGradTilingBlockParam] is conflict with one in file avg_pool_3d_grad_tiling.h, line 99
+[Warning]: tiling struct [AvgPool3dGradTilingParam] is conflict with one in file avg_pool_3d_grad_tiling.h, line 125
+[Warning]: tiling struct [FusedCrossEntropyLossWithMaxSumTilingData] is conflict with one in file fused_cross_entropy_loss_with_max_sum_tiling.h, line 27
+[Warning]: tiling struct [TilingDataBackgroundReplace] is conflict with one in file background_replace_tiling.h, line 22
+[Warning]: tiling struct [TilingDataBlendImages] is conflict with one in file blend_images_custom_tiling.h, line 24
+[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_219376e27a589a47c2afa432332539b6_high_performance_0_mix_aiv
+[INFO] <WarmUp> Warm Up enabled. times:300
+2026-04-15 11:21:23 [WARN]  Child process exited with status 134
+2026-04-15 11:21:26 [ERROR] Get profiling data failed.
+2026-04-15 11:21:26 [WARN]  Profiling running finished. May cause generating performance files to fail.
+2026-04-15 11:21:26 [WARN]  Running task failed, data parsing start
+2026-04-15 11:21:26 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_219376e27a589a47c2afa432332539b6_high_performance_0_mix_aiv, name is: 0
+2026-04-15 11:21:26 [INFO]  Save profiling data with metric [PipeUtilization] success.
+2026-04-15 11:21:26 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
+2026-04-15 11:21:26 [INFO]  Save profiling data with metric [L2Cache] success.
+2026-04-15 11:21:26 [INFO]  Save profiling data with metric [Memory] success.
+2026-04-15 11:21:26 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
+2026-04-15 11:21:26 [INFO]  Save profiling data with metric [MemoryL0] success.
+2026-04-15 11:21:26 [INFO]  Save profiling data with metric [MemoryUB] success.
+2026-04-15 11:21:27 [INFO]  Performance Summary Report:
+
+	1) MTE2 bandwidth utilization lower than 80% when active.
+	2) MTE3 bandwidth utilization lower than 80% when active.
+
+2026-04-15 11:21:27 [INFO]  Operator Basic Information:
+
+	Op Name: SmoothL1LossV2_219376e27a589a47c2afa432332539b6_high_performance_0_mix_aiv
+	Op Type: vector
+	Task Duration(us): 4506.659668
+	Block Dim: 40
+	Mix Block Dim: 
+	Device Id: 0
+	Pid: 3106332
+	Current Freq: 1650
+	Rated Freq: 1650
+
+2026-04-15 11:21:27 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_smoothl1lossv2/Test_019_20260415112001/OPPROF_20260415112112_FZLESLISGIKDLPDV
+2026-04-15 11:21:27 [INFO]  Profiling data parse finished.
+2026-04-15 11:21:27 [INFO]  Op profiling finish. Welcome to next use.
+[32mcase_name,name,data_path,golden_path,compare_result[0m
+[32mTest_019, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260415112001/input/predict.bin,, Test_019, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260415112001/input/label.bin,, Test_019, grad_input, op_test/smoothl1loss_test_019_20260415112001/output/grad_input.bin, op_test/smoothl1loss_test_019_20260415112001/output/golden_grad_input.bin,pass[0m
+case_name: Test_019, output_name: grad_input  compare passed
+[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
+[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
+run case Test_019 result:
+
+[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
+[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
+start run case Test_019
+end run case Test_019

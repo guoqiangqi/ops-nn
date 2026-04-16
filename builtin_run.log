@@ -1,6 +1,6 @@
 --- Generating Unified Multi-Case Test Project ---
-Parsing operator prototype from: /root/zwj/case/smooth_l1_loss_v2_op.json
-Parsing all test cases from: /root/zwj/case/smooth_l1_loss_v2_case.json
+Parsing operator prototype from: /root/zwj/case/smooth_l1_loss_v2_op1.json
+Parsing all test cases from: /root/zwj/case/smooth_l1_loss_v2_case2.json
 Project files will be generated in: /root/zwj/ascendoptest/aclnn_op
   - Generated C++ source: aclnn_op/aclnn_smooth_l1_loss.cpp
   - Generated CMakeLists.txt: aclnn_op/CMakeLists.txt
@@ -24,7 +24,7 @@ INFO: Building the project...
 -- Detecting CXX compile features
 -- Detecting CXX compile features - done
 -- env INC_PATH: /usr/local/Ascend/cann-9.0.0-beta.1
--- Configuring done (0.6s)
+-- Configuring done (1.0s)
 -- Generating done (0.0s)
 -- Build files have been written to: /root/zwj/ascendoptest/aclnn_op/build
 [ 50%] Building CXX object CMakeFiles/execute_smooth_l1_loss_op.dir/aclnn_smooth_l1_loss.cpp.o
@@ -33,517 +33,60 @@ INFO: Building the project...
 
 Build successful. The executable 'execute_smooth_l1_loss_op' is in the 'build' directory.
 
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260325153719/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260325153719/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260325153719/output/golden_loss.bin
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260414214241/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260414214241/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260414214241/output/golden_grad_input.bin
 [WARNING] msprof is running as root. For security reasons, use a regular user account instead.
-[INFO]  Running case: float16_none
+[INFO]  Running case: Test_019
 [Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
 [Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-2026-03-25 15:37:35 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-2026-03-25 15:37:35 [INFO]  Op profiling analysis start.
-2026-03-25 15:37:35 [INFO]  Running device task: DeviceProf
+2026-04-14 21:44:16 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
+2026-04-14 21:44:16 [INFO]  Op profiling analysis start.
+2026-04-14 21:44:16 [INFO]  Running device task: DeviceProf
 [INFO]  Input preparation success.
 [INFO]  Output preparation success.
-[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_574b9773fee33cc4f8223f0770045e85_high_performance_210000000
-[INFO] <WarmUp> Warm Up enabled. times:5
+[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_574b9773fee33cc4f8223f0770045e85_high_performance_210010000
+[INFO] <WarmUp> Warm Up enabled. times:300
 [INFO]  Write output success.
-[INFO]  Successfully generated output for 'float16_none' !
-2026-03-25 15:37:41 [INFO]  Profiling running finished. All task success.
-2026-03-25 15:37:41 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_574b9773fee33cc4f8223f0770045e85_high_performance_210000000, name is: 0
-2026-03-25 15:37:41 [INFO]  Save profiling data with metric [PipeUtilization] success.
-2026-03-25 15:37:41 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
-2026-03-25 15:37:41 [INFO]  Save profiling data with metric [L2Cache] success.
-2026-03-25 15:37:41 [INFO]  Save profiling data with metric [Memory] success.
-2026-03-25 15:37:41 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
-2026-03-25 15:37:41 [INFO]  Save profiling data with metric [MemoryL0] success.
-2026-03-25 15:37:41 [INFO]  Save profiling data with metric [MemoryUB] success.
-2026-03-25 15:37:42 [INFO]  Performance Summary Report:
+[INFO]  Successfully generated output for 'Test_019' !
+2026-04-14 21:44:31 [INFO]  Profiling running finished. All task success.
+2026-04-14 21:44:31 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_574b9773fee33cc4f8223f0770045e85_high_performance_210010000, name is: 0
+2026-04-14 21:44:31 [INFO]  Save profiling data with metric [PipeUtilization] success.
+2026-04-14 21:44:31 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
+2026-04-14 21:44:31 [INFO]  Save profiling data with metric [L2Cache] success.
+2026-04-14 21:44:31 [INFO]  Save profiling data with metric [Memory] success.
+2026-04-14 21:44:31 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
+2026-04-14 21:44:31 [INFO]  Save profiling data with metric [MemoryL0] success.
+2026-04-14 21:44:31 [INFO]  Save profiling data with metric [MemoryUB] success.
+2026-04-14 21:44:32 [INFO]  Performance Summary Report:
 
 	1) MTE2 bandwidth utilization lower than 80% when active.
 	2) MTE3 bandwidth utilization lower than 80% when active.
 
-2026-03-25 15:37:42 [INFO]  Operator Basic Information:
+2026-04-14 21:44:32 [INFO]  Operator Basic Information:
 
-	Op Name: SmoothL1LossV2_574b9773fee33cc4f8223f0770045e85_high_performance_210000000
+	Op Name: SmoothL1LossV2_574b9773fee33cc4f8223f0770045e85_high_performance_210010000
 	Op Type: vector
-	Task Duration(us): 7.180000
+	Task Duration(us): 5648.380371
 	Block Dim: 40
 	Mix Block Dim: 
 	Device Id: 0
-	Pid: 1262501
+	Pid: 2534167
 	Current Freq: 1650
 	Rated Freq: 1650
 
-2026-03-25 15:37:42 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/float16_none_20260325153719/OPPROF_20260325153735_BGHGMHUFIHCCEIOE
-2026-03-25 15:37:42 [INFO]  Profiling data parse finished.
-2026-03-25 15:37:42 [INFO]  Op profiling finish. Welcome to next use.
+2026-04-14 21:44:32 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/Test_019_20260414214241/OPPROF_20260414214416_KIHCSFLOCPKTUYQI
+2026-04-14 21:44:32 [INFO]  Profiling data parse finished.
+2026-04-14 21:44:32 [INFO]  Op profiling finish. Welcome to next use.
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat16_none, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260325153719/input/predict.bin,, float16_none, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260325153719/input/label.bin,, float16_none, loss, op_test/smoothl1loss_float16_none_20260325153719/output/loss.bin, op_test/smoothl1loss_float16_none_20260325153719/output/golden_loss.bin,pass[0m
-case_name: float16_none, output_name: loss  compare passed
+[32mTest_019, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260414214241/input/predict.bin,, Test_019, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_019_20260414214241/input/label.bin,, Test_019, grad_input, op_test/smoothl1loss_test_019_20260414214241/output/grad_input.bin, op_test/smoothl1loss_test_019_20260414214241/output/golden_grad_input.bin,pass[0m
+case_name: Test_019, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float16_none result:
-
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260325153719/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260325153719/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260325153719/output/golden_loss.bin
-[WARNING] msprof is running as root. For security reasons, use a regular user account instead.
-[INFO]  Running case: float16_sum
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-2026-03-25 15:37:44 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-2026-03-25 15:37:44 [INFO]  Op profiling analysis start.
-2026-03-25 15:37:44 [INFO]  Running device task: DeviceProf
-[INFO]  Input preparation success.
-[INFO]  Output preparation success.
-[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_d9feba76bbc9fc7aa2c48ccbacbfc268_high_performance_1100400_mix_aiv
-[INFO] <WarmUp> Warm Up enabled. times:5
-[INFO]  Write output success.
-[INFO]  Successfully generated output for 'float16_sum' !
-2026-03-25 15:37:50 [INFO]  Profiling running finished. All task success.
-2026-03-25 15:37:50 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_d9feba76bbc9fc7aa2c48ccbacbfc268_high_performance_1100400_mix_aiv, name is: 0
-2026-03-25 15:37:50 [INFO]  Save profiling data with metric [PipeUtilization] success.
-2026-03-25 15:37:50 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
-2026-03-25 15:37:50 [INFO]  Save profiling data with metric [L2Cache] success.
-2026-03-25 15:37:50 [INFO]  Save profiling data with metric [Memory] success.
-2026-03-25 15:37:50 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
-2026-03-25 15:37:50 [INFO]  Save profiling data with metric [MemoryL0] success.
-2026-03-25 15:37:50 [INFO]  Save profiling data with metric [MemoryUB] success.
-2026-03-25 15:37:51 [INFO]  Performance Summary Report:
-
-	1) MTE2 bandwidth utilization lower than 80% when active.
-	2) MTE3 bandwidth utilization lower than 80% when active.
-	3) aivector compute usage lower than 20%.
-
-2026-03-25 15:37:51 [INFO]  Operator Basic Information:
-
-	Op Name: SmoothL1LossV2_d9feba76bbc9fc7aa2c48ccbacbfc268_high_performance_1100400_mix_aiv
-	Op Type: vector
-	Task Duration(us): 11.680000
-	Block Dim: 40
-	Mix Block Dim: 
-	Device Id: 0
-	Pid: 1263753
-	Current Freq: 1650
-	Rated Freq: 1650
-
-2026-03-25 15:37:51 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/float16_sum_20260325153719/OPPROF_20260325153744_MLBZFMUIFJVYMXQF
-2026-03-25 15:37:51 [INFO]  Profiling data parse finished.
-2026-03-25 15:37:51 [INFO]  Op profiling finish. Welcome to next use.
-[32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat16_sum, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260325153719/input/predict.bin,, float16_sum, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260325153719/input/label.bin,, float16_sum, loss, op_test/smoothl1loss_float16_sum_20260325153719/output/loss.bin, op_test/smoothl1loss_float16_sum_20260325153719/output/golden_loss.bin,pass[0m
-case_name: float16_sum, output_name: loss  compare passed
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float16_sum result:
+run case Test_019 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260325153719/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260325153719/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260325153719/output/golden_loss.bin
-[WARNING] msprof is running as root. For security reasons, use a regular user account instead.
-[INFO]  Running case: float16_mean
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-2026-03-25 15:37:53 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-2026-03-25 15:37:53 [INFO]  Op profiling analysis start.
-2026-03-25 15:37:53 [INFO]  Running device task: DeviceProf
-[INFO]  Input preparation success.
-[INFO]  Output preparation success.
-[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_1e9ba1e66c1940c2e456bb1327e9e2d6_high_performance_1100400_mix_aiv
-[INFO] <WarmUp> Warm Up enabled. times:5
-[INFO]  Write output success.
-[INFO]  Successfully generated output for 'float16_mean' !
-2026-03-25 15:37:59 [INFO]  Profiling running finished. All task success.
-2026-03-25 15:37:59 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_1e9ba1e66c1940c2e456bb1327e9e2d6_high_performance_1100400_mix_aiv, name is: 0
-2026-03-25 15:37:59 [INFO]  Save profiling data with metric [PipeUtilization] success.
-2026-03-25 15:37:59 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
-2026-03-25 15:37:59 [INFO]  Save profiling data with metric [L2Cache] success.
-2026-03-25 15:37:59 [INFO]  Save profiling data with metric [Memory] success.
-2026-03-25 15:37:59 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
-2026-03-25 15:37:59 [INFO]  Save profiling data with metric [MemoryL0] success.
-2026-03-25 15:37:59 [INFO]  Save profiling data with metric [MemoryUB] success.
-2026-03-25 15:38:00 [INFO]  Performance Summary Report:
-
-	1) MTE2 bandwidth utilization lower than 80% when active.
-	2) MTE3 bandwidth utilization lower than 80% when active.
-	3) aivector compute usage lower than 20%.
-
-2026-03-25 15:38:00 [INFO]  Operator Basic Information:
-
-	Op Name: SmoothL1LossV2_1e9ba1e66c1940c2e456bb1327e9e2d6_high_performance_1100400_mix_aiv
-	Op Type: vector
-	Task Duration(us): 11.160000
-	Block Dim: 40
-	Mix Block Dim: 
-	Device Id: 0
-	Pid: 1265019
-	Current Freq: 1650
-	Rated Freq: 1650
-
-2026-03-25 15:38:00 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/float16_mean_20260325153719/OPPROF_20260325153753_ZRNZEOVEWQSOLOAF
-2026-03-25 15:38:00 [INFO]  Profiling data parse finished.
-2026-03-25 15:38:00 [INFO]  Op profiling finish. Welcome to next use.
-[32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat16_mean, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260325153719/input/predict.bin,, float16_mean, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260325153719/input/label.bin,, float16_mean, loss, op_test/smoothl1loss_float16_mean_20260325153719/output/loss.bin, op_test/smoothl1loss_float16_mean_20260325153719/output/golden_loss.bin,pass[0m
-case_name: float16_mean, output_name: loss  compare passed
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float16_mean result:
-
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260325153719/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260325153719/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260325153719/output/golden_loss.bin
-[WARNING] msprof is running as root. For security reasons, use a regular user account instead.
-[INFO]  Running case: float32_none
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-2026-03-25 15:38:02 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-2026-03-25 15:38:02 [INFO]  Op profiling analysis start.
-2026-03-25 15:38:02 [INFO]  Running device task: DeviceProf
-[INFO]  Input preparation success.
-[INFO]  Output preparation success.
-[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_5973d0ed81a0cd37dfa10c1d3a2024fc_high_performance_210000000
-[INFO] <WarmUp> Warm Up enabled. times:5
-[INFO]  Write output success.
-[INFO]  Successfully generated output for 'float32_none' !
-2026-03-25 15:38:08 [INFO]  Profiling running finished. All task success.
-2026-03-25 15:38:08 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_5973d0ed81a0cd37dfa10c1d3a2024fc_high_performance_210000000, name is: 0
-2026-03-25 15:38:08 [INFO]  Save profiling data with metric [PipeUtilization] success.
-2026-03-25 15:38:08 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
-2026-03-25 15:38:08 [INFO]  Save profiling data with metric [L2Cache] success.
-2026-03-25 15:38:08 [INFO]  Save profiling data with metric [Memory] success.
-2026-03-25 15:38:08 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
-2026-03-25 15:38:08 [INFO]  Save profiling data with metric [MemoryL0] success.
-2026-03-25 15:38:08 [INFO]  Save profiling data with metric [MemoryUB] success.
-2026-03-25 15:38:09 [INFO]  Performance Summary Report:
-
-	1) MTE2 bandwidth utilization lower than 80% when active.
-	2) MTE3 bandwidth utilization lower than 80% when active.
-	3) aivector compute usage lower than 20%.
-
-2026-03-25 15:38:09 [INFO]  Operator Basic Information:
-
-	Op Name: SmoothL1LossV2_5973d0ed81a0cd37dfa10c1d3a2024fc_high_performance_210000000
-	Op Type: vector
-	Task Duration(us): 8.320000
-	Block Dim: 40
-	Mix Block Dim: 
-	Device Id: 0
-	Pid: 1266748
-	Current Freq: 1650
-	Rated Freq: 1650
-
-2026-03-25 15:38:09 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/float32_none_20260325153719/OPPROF_20260325153802_XMKEIYFOSJOMRLPC
-2026-03-25 15:38:09 [INFO]  Profiling data parse finished.
-2026-03-25 15:38:09 [INFO]  Op profiling finish. Welcome to next use.
-[32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat32_none, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260325153719/input/predict.bin,, float32_none, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260325153719/input/label.bin,, float32_none, loss, op_test/smoothl1loss_float32_none_20260325153719/output/loss.bin, op_test/smoothl1loss_float32_none_20260325153719/output/golden_loss.bin,pass[0m
-case_name: float32_none, output_name: loss  compare passed
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float32_none result:
-
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260325153719/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260325153719/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260325153719/output/golden_loss.bin
-[WARNING] msprof is running as root. For security reasons, use a regular user account instead.
-[INFO]  Running case: float32_sum
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-2026-03-25 15:38:11 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-2026-03-25 15:38:11 [INFO]  Op profiling analysis start.
-2026-03-25 15:38:11 [INFO]  Running device task: DeviceProf
-[INFO]  Input preparation success.
-[INFO]  Output preparation success.
-[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_5e09e6d9eab580bc29fb75948bb046a6_high_performance_50000400_mix_aiv
-[INFO] <WarmUp> Warm Up enabled. times:5
-[INFO]  Write output success.
-[INFO]  Successfully generated output for 'float32_sum' !
-2026-03-25 15:38:17 [INFO]  Profiling running finished. All task success.
-2026-03-25 15:38:17 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_5e09e6d9eab580bc29fb75948bb046a6_high_performance_50000400_mix_aiv, name is: 0
-2026-03-25 15:38:17 [INFO]  Save profiling data with metric [PipeUtilization] success.
-2026-03-25 15:38:17 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
-2026-03-25 15:38:17 [INFO]  Save profiling data with metric [L2Cache] success.
-2026-03-25 15:38:17 [INFO]  Save profiling data with metric [Memory] success.
-2026-03-25 15:38:17 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
-2026-03-25 15:38:17 [INFO]  Save profiling data with metric [MemoryL0] success.
-2026-03-25 15:38:17 [INFO]  Save profiling data with metric [MemoryUB] success.
-2026-03-25 15:38:18 [INFO]  Performance Summary Report:
-
-	1) MTE2 bandwidth utilization lower than 80% when active.
-	2) MTE3 bandwidth utilization lower than 80% when active.
-	3) aivector compute usage lower than 20%.
-
-2026-03-25 15:38:18 [INFO]  Operator Basic Information:
-
-	Op Name: SmoothL1LossV2_5e09e6d9eab580bc29fb75948bb046a6_high_performance_50000400_mix_aiv
-	Op Type: vector
-	Task Duration(us): 6.800000
-	Block Dim: 1
-	Mix Block Dim: 
-	Device Id: 0
-	Pid: 1268863
-	Current Freq: 1650
-	Rated Freq: 1650
-
-2026-03-25 15:38:18 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/float32_sum_20260325153719/OPPROF_20260325153811_GHZTZNPVBIMVJNRS
-2026-03-25 15:38:18 [INFO]  Profiling data parse finished.
-2026-03-25 15:38:18 [INFO]  Op profiling finish. Welcome to next use.
-[32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat32_sum, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260325153719/input/predict.bin,, float32_sum, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260325153719/input/label.bin,, float32_sum, loss, op_test/smoothl1loss_float32_sum_20260325153719/output/loss.bin, op_test/smoothl1loss_float32_sum_20260325153719/output/golden_loss.bin,pass[0m
-case_name: float32_sum, output_name: loss  compare passed
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float32_sum result:
-
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260325153719/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260325153719/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260325153719/output/golden_loss.bin
-[WARNING] msprof is running as root. For security reasons, use a regular user account instead.
-[INFO]  Running case: float32_mean
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-2026-03-25 15:38:19 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-2026-03-25 15:38:19 [INFO]  Op profiling analysis start.
-2026-03-25 15:38:19 [INFO]  Running device task: DeviceProf
-[INFO]  Input preparation success.
-[INFO]  Output preparation success.
-[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_7377417008f388bf63c5844a6911056b_high_performance_50000400_mix_aiv
-[INFO] <WarmUp> Warm Up enabled. times:5
-[INFO]  Write output success.
-[INFO]  Successfully generated output for 'float32_mean' !
-2026-03-25 15:38:24 [INFO]  Profiling running finished. All task success.
-2026-03-25 15:38:24 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_7377417008f388bf63c5844a6911056b_high_performance_50000400_mix_aiv, name is: 0
-2026-03-25 15:38:25 [INFO]  Save profiling data with metric [PipeUtilization] success.
-2026-03-25 15:38:25 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
-2026-03-25 15:38:25 [INFO]  Save profiling data with metric [L2Cache] success.
-2026-03-25 15:38:25 [INFO]  Save profiling data with metric [Memory] success.
-2026-03-25 15:38:25 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
-2026-03-25 15:38:25 [INFO]  Save profiling data with metric [MemoryL0] success.
-2026-03-25 15:38:25 [INFO]  Save profiling data with metric [MemoryUB] success.
-2026-03-25 15:38:25 [INFO]  Performance Summary Report:
-
-	1) MTE2 bandwidth utilization lower than 80% when active.
-	2) MTE3 bandwidth utilization lower than 80% when active.
-	3) aivector compute usage lower than 20%.
-
-2026-03-25 15:38:25 [INFO]  Operator Basic Information:
-
-	Op Name: SmoothL1LossV2_7377417008f388bf63c5844a6911056b_high_performance_50000400_mix_aiv
-	Op Type: vector
-	Task Duration(us): 12.000000
-	Block Dim: 1
-	Mix Block Dim: 
-	Device Id: 0
-	Pid: 1270330
-	Current Freq: 1650
-	Rated Freq: 1650
-
-2026-03-25 15:38:25 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/float32_mean_20260325153719/OPPROF_20260325153819_DJJSWTYAWNEXTBUA
-2026-03-25 15:38:25 [INFO]  Profiling data parse finished.
-2026-03-25 15:38:25 [INFO]  Op profiling finish. Welcome to next use.
-[32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat32_mean, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260325153719/input/predict.bin,, float32_mean, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260325153719/input/label.bin,, float32_mean, loss, op_test/smoothl1loss_float32_mean_20260325153719/output/loss.bin, op_test/smoothl1loss_float32_mean_20260325153719/output/golden_loss.bin,pass[0m
-case_name: float32_mean, output_name: loss  compare passed
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float32_mean result:
-
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260325153719/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260325153719/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260325153719/output/golden_loss.bin
-[WARNING] msprof is running as root. For security reasons, use a regular user account instead.
-[INFO]  Running case: bfloat16_none
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-2026-03-25 15:38:27 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-2026-03-25 15:38:27 [INFO]  Op profiling analysis start.
-2026-03-25 15:38:27 [INFO]  Running device task: DeviceProf
-[INFO]  Input preparation success.
-[INFO]  Output preparation success.
-[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_5973d0ed81a0cd37dfa10c1d3a2024fc_high_performance_210000000
-[INFO] <WarmUp> Warm Up enabled. times:5
-[INFO]  Write output success.
-[INFO]  Successfully generated output for 'bfloat16_none' !
-2026-03-25 15:38:36 [INFO]  Profiling running finished. All task success.
-2026-03-25 15:38:36 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_5973d0ed81a0cd37dfa10c1d3a2024fc_high_performance_210000000, name is: 0
-2026-03-25 15:38:36 [INFO]  Save profiling data with metric [PipeUtilization] success.
-2026-03-25 15:38:36 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
-2026-03-25 15:38:36 [INFO]  Save profiling data with metric [L2Cache] success.
-2026-03-25 15:38:36 [INFO]  Save profiling data with metric [Memory] success.
-2026-03-25 15:38:36 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
-2026-03-25 15:38:36 [INFO]  Save profiling data with metric [MemoryL0] success.
-2026-03-25 15:38:36 [INFO]  Save profiling data with metric [MemoryUB] success.
-2026-03-25 15:38:37 [INFO]  Performance Summary Report:
-
-	1) MTE2 bandwidth utilization lower than 80% when active.
-	2) MTE3 bandwidth utilization lower than 80% when active.
-	3) aivector compute usage lower than 20%.
-
-2026-03-25 15:38:37 [INFO]  Operator Basic Information:
-
-	Op Name: SmoothL1LossV2_5973d0ed81a0cd37dfa10c1d3a2024fc_high_performance_210000000
-	Op Type: vector
-	Task Duration(us): 2.620000
-	Block Dim: 8
-	Mix Block Dim: 
-	Device Id: 0
-	Pid: 1272012
-	Current Freq: 1650
-	Rated Freq: 1650
-
-2026-03-25 15:38:37 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/bfloat16_none_20260325153719/OPPROF_20260325153827_YYZLRSWUJRVTUGDN
-2026-03-25 15:38:37 [INFO]  Profiling data parse finished.
-2026-03-25 15:38:37 [INFO]  Op profiling finish. Welcome to next use.
-[32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mbfloat16_none, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260325153719/input/predict.bin,, bfloat16_none, label, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260325153719/input/label.bin,, bfloat16_none, loss, op_test/smoothl1loss_bfloat16_none_20260325153719/output/loss.bin, op_test/smoothl1loss_bfloat16_none_20260325153719/output/golden_loss.bin,pass[0m
-case_name: bfloat16_none, output_name: loss  compare passed
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case bfloat16_none result:
-
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260325153719/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260325153719/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260325153719/output/golden_loss.bin
-[WARNING] msprof is running as root. For security reasons, use a regular user account instead.
-[INFO]  Running case: bfloat16_sum
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-2026-03-25 15:38:40 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-2026-03-25 15:38:40 [INFO]  Op profiling analysis start.
-2026-03-25 15:38:40 [INFO]  Running device task: DeviceProf
-[INFO]  Input preparation success.
-[INFO]  Output preparation success.
-[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_5e09e6d9eab580bc29fb75948bb046a6_high_performance_50000400_mix_aiv
-[INFO] <WarmUp> Warm Up enabled. times:5
-[INFO]  Write output success.
-[INFO]  Successfully generated output for 'bfloat16_sum' !
-2026-03-25 15:38:49 [INFO]  Profiling running finished. All task success.
-2026-03-25 15:38:49 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_5e09e6d9eab580bc29fb75948bb046a6_high_performance_50000400_mix_aiv, name is: 0
-2026-03-25 15:38:49 [INFO]  Save profiling data with metric [PipeUtilization] success.
-2026-03-25 15:38:49 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
-2026-03-25 15:38:49 [INFO]  Save profiling data with metric [L2Cache] success.
-2026-03-25 15:38:49 [INFO]  Save profiling data with metric [Memory] success.
-2026-03-25 15:38:49 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
-2026-03-25 15:38:49 [INFO]  Save profiling data with metric [MemoryL0] success.
-2026-03-25 15:38:49 [INFO]  Save profiling data with metric [MemoryUB] success.
-2026-03-25 15:38:50 [INFO]  Performance Summary Report:
-
-	1) MTE2 bandwidth utilization lower than 80% when active.
-	2) MTE3 bandwidth utilization lower than 80% when active.
-	3) aivector compute usage lower than 20%.
-
-2026-03-25 15:38:50 [INFO]  Operator Basic Information:
-
-	Op Name: SmoothL1LossV2_5e09e6d9eab580bc29fb75948bb046a6_high_performance_50000400_mix_aiv
-	Op Type: vector
-	Task Duration(us): 6.840000
-	Block Dim: 1
-	Mix Block Dim: 
-	Device Id: 0
-	Pid: 1273994
-	Current Freq: 1650
-	Rated Freq: 1650
-
-2026-03-25 15:38:51 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/bfloat16_sum_20260325153719/OPPROF_20260325153840_QMNDFEGRTFDPORGN
-2026-03-25 15:38:51 [INFO]  Profiling data parse finished.
-2026-03-25 15:38:51 [INFO]  Op profiling finish. Welcome to next use.
-[32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mbfloat16_sum, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260325153719/input/predict.bin,, bfloat16_sum, label, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260325153719/input/label.bin,, bfloat16_sum, loss, op_test/smoothl1loss_bfloat16_sum_20260325153719/output/loss.bin, op_test/smoothl1loss_bfloat16_sum_20260325153719/output/golden_loss.bin,pass[0m
-case_name: bfloat16_sum, output_name: loss  compare passed
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case bfloat16_sum result:
-
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260325153719/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260325153719/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260325153719/output/golden_loss.bin
-[WARNING] msprof is running as root. For security reasons, use a regular user account instead.
-[INFO]  Running case: bfloat16_mean
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
-2026-03-25 15:38:53 [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-2026-03-25 15:38:53 [INFO]  Op profiling analysis start.
-2026-03-25 15:38:53 [INFO]  Running device task: DeviceProf
-[INFO]  Input preparation success.
-[INFO]  Output preparation success.
-[INFO] <ProfData> Start profiling on device 0, kernel: SmoothL1LossV2_7377417008f388bf63c5844a6911056b_high_performance_50000400_mix_aiv
-[INFO] <WarmUp> Warm Up enabled. times:5
-[INFO]  Write output success.
-[INFO]  Successfully generated output for 'bfloat16_mean' !
-2026-03-25 15:38:58 [INFO]  Profiling running finished. All task success.
-2026-03-25 15:38:58 [INFO]  Start analyze kernel on device: device0, kernel: SmoothL1LossV2_7377417008f388bf63c5844a6911056b_high_performance_50000400_mix_aiv, name is: 0
-2026-03-25 15:38:58 [INFO]  Save profiling data with metric [PipeUtilization] success.
-2026-03-25 15:38:58 [INFO]  Save profiling data with metric [ArithmeticUtilization] success.
-2026-03-25 15:38:58 [INFO]  Save profiling data with metric [L2Cache] success.
-2026-03-25 15:38:58 [INFO]  Save profiling data with metric [Memory] success.
-2026-03-25 15:38:58 [INFO]  Save profiling data with metric [ResourceConflictRatio] success.
-2026-03-25 15:38:58 [INFO]  Save profiling data with metric [MemoryL0] success.
-2026-03-25 15:38:58 [INFO]  Save profiling data with metric [MemoryUB] success.
-2026-03-25 15:38:59 [INFO]  Performance Summary Report:
-
-	1) MTE2 bandwidth utilization lower than 80% when active.
-	2) MTE3 bandwidth utilization lower than 80% when active.
-	3) aivector compute usage lower than 20%.
-
-2026-03-25 15:38:59 [INFO]  Operator Basic Information:
-
-	Op Name: SmoothL1LossV2_7377417008f388bf63c5844a6911056b_high_performance_50000400_mix_aiv
-	Op Type: vector
-	Task Duration(us): 12.960000
-	Block Dim: 1
-	Mix Block Dim: 
-	Device Id: 0
-	Pid: 1275935
-	Current Freq: 1650
-	Rated Freq: 1650
-
-2026-03-25 15:38:59 [INFO]  Profiling results saved in /root/zwj/ascendoptest/msprof_builtin_smoothl1lossv2/bfloat16_mean_20260325153719/OPPROF_20260325153853_YOJJLJHGAXFJEPHG
-2026-03-25 15:38:59 [INFO]  Profiling data parse finished.
-2026-03-25 15:38:59 [INFO]  Op profiling finish. Welcome to next use.
-[32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mbfloat16_mean, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260325153719/input/predict.bin,, bfloat16_mean, label, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260325153719/input/label.bin,, bfloat16_mean, loss, op_test/smoothl1loss_bfloat16_mean_20260325153719/output/loss.bin, op_test/smoothl1loss_bfloat16_mean_20260325153719/output/golden_loss.bin,pass[0m
-case_name: bfloat16_mean, output_name: loss  compare passed
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case bfloat16_mean result:
-
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-Executing: aclnngen /root/zwj/case/smooth_l1_loss_v2_op.json /root/zwj/case/smooth_l1_loss_v2_case.json -o aclnn_op --op-path /usr/local/Ascend/ascend-toolkit/latest/opp/vendors/customize/op_api --op-type builtin
-INFO: Runtime ASCEND_CUSTOM_OPP_PATH=/usr/local/Ascend/ascend-toolkit/latest/opp/vendors/customize
-start run case float16_none
-end run case float16_none
-start run case float16_sum
-end run case float16_sum
-start run case float16_mean
-end run case float16_mean
-start run case float32_none
-end run case float32_none
-start run case float32_sum
-end run case float32_sum
-start run case float32_mean
-end run case float32_mean
-start run case bfloat16_none
-end run case bfloat16_none
-start run case bfloat16_sum
-end run case bfloat16_sum
-start run case bfloat16_mean
-end run case bfloat16_mean
+Executing: aclnngen /root/zwj/case/smooth_l1_loss_v2_op1.json /root/zwj/case/smooth_l1_loss_v2_case2.json -o aclnn_op --op-path /usr/local/Ascend/ascend-toolkit/latest/opp/vendors/customize/op_api --op-type builtin
+start run case Test_019
+end run case Test_019

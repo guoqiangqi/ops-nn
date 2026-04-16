@@ -48,6 +48,7 @@ protected:
 private:
     uint64_t tilingKey = 0;
     const char *reducationStr = "";
+    std::string reductionStorage;
     ge::DataType inputDtype;
     uint32_t doutIsScalar = 0;
     float sigma = 1.0f;

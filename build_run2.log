@@ -1,0 +1,27 @@
+[2026-04-15 18:33:35] COMPUTE_UNIT: ascend910b;
+[2026-04-15 18:33:35] CMAKE_ARGS: -DBUILD_PATH=/root/zwj/ops-nn/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=TRUE -DENABLE_STATIC=FALSE -UASCEND_OP_NAME -DVENDOR_NAME=custom -DENABLE_BINARY=TRUE -DENABLE_PACKAGE=FALSE -DENABLE_EXPERIMENTAL=TRUE -DNO_FORCE=FALSE -DBUILD_MODE= -DOP_HOST_UT=FALSE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DASCEND_COMPUTE_UNIT=ascend910b; -DCANN_3RD_LIB_PATH=/root/zwj/ops-nn/build/third_party
+[2026-04-15 18:33:35] ----------------------------------------------------------------
+[2026-04-15 18:33:36] Start to run example,op_name:smooth_l1_loss_v2 example_name:smooth_l1_loss_v2 mode:eager.
+[2026-04-15 18:33:41] [Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file kl_div_v2.cc, line 41
+[2026-04-15 18:33:41] [Warning]: tiling struct [RepeatInterleaveGradTilingData] is conflict with one in file repeat_interleave_grad_tiling.h, line 21
+[2026-04-15 18:33:41] [Warning]: tiling struct [IndexFillTilingData] is conflict with one in file index_fill_tiling.h, line 21
+[2026-04-15 18:33:41] [Warning]: tiling struct [MapIndexTilingData] is conflict with one in file map_index_tiling_arch35.h, line 23
+[2026-04-15 18:33:41] [Warning]: tiling struct [MaskedSelectV3TilingData] is conflict with one in file masked_select_v3_tiling.h, line 27
+[2026-04-15 18:33:41] [Warning]: tiling struct [MaskedSelectV3TilingData] is conflict with one in file masked_select_v3_tiling.h, line 27
+[2026-04-15 18:33:41] [Warning]: tiling struct [ScatterPaKvCacheTilingData] is conflict with one in file scatter_pa_kv_cache_tiling.h, line 35
+[2026-04-15 18:33:41] [Warning]: tiling struct [ScatterPaKvCacheTilingData] is conflict with one in file scatter_pa_kv_cache_tiling.h, line 35
+[2026-04-15 18:33:41] [Warning]: tiling struct [TopKTopPSampleTilingData] is conflict with one in file top_k_top_p_sample_tiling.h, line 26
+[2026-04-15 18:33:41] [Warning]: tiling struct [AvgPool3dGradTilingBlockParam] is conflict with one in file avg_pool_3d_grad_tiling.h, line 99
+[2026-04-15 18:33:41] [Warning]: tiling struct [AvgPool3dGradTilingParam] is conflict with one in file avg_pool_3d_grad_tiling.h, line 125
+[2026-04-15 18:33:41] [Warning]: tiling struct [FusedCrossEntropyLossWithMaxSumTilingData] is conflict with one in file fused_cross_entropy_loss_with_max_sum_tiling.h, line 27
+[2026-04-15 18:33:41] [Warning]: tiling struct [TilingDataBackgroundReplace] is conflict with one in file background_replace_tiling.h, line 22
+[2026-04-15 18:33:41] [Warning]: tiling struct [TilingDataBlendImages] is conflict with one in file blend_images_custom_tiling.h, line 24
+[2026-04-15 18:33:41] aclnnSmoothL1Loss result[0] is: 0.000000
+[2026-04-15 18:33:41] aclnnSmoothL1Loss result[1] is: 0.125000
+[2026-04-15 18:33:41] aclnnSmoothL1Loss result[2] is: 0.000000
+[2026-04-15 18:33:41] aclnnSmoothL1Loss result[3] is: 1.500000
+[2026-04-15 18:33:41] 
+[2026-04-15 18:33:41] ----------------------------------------------------------------
+[2026-04-15 18:33:41] Run test_aclnn_smooth_l1_loss_v2 success.
+[2026-04-15 18:33:41] ----------------------------------------------------------------
+[2026-04-15 18:33:41] 

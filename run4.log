@@ -1,126 +1,140 @@
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260330142112/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260330142112/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260330142112/output/golden_loss.bin
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_021_20260403014238/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_021_20260403014238/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_021_20260403014238/output/golden_grad_input.bin
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat16_none, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260330142112/input/predict.bin,, float16_none, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_none_20260330142112/input/label.bin,, float16_none, loss, op_test/smoothl1loss_float16_none_20260330142112/output/loss.bin, op_test/smoothl1loss_float16_none_20260330142112/output/golden_loss.bin,pass[0m
-case_name: float16_none, output_name: loss  compare passed
+[32mTest_021, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_021_20260403014238/input/predict.bin,, Test_021, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_021_20260403014238/input/label.bin,, Test_021, grad_input, op_test/smoothl1loss_test_021_20260403014238/output/grad_input.bin, op_test/smoothl1loss_test_021_20260403014238/output/golden_grad_input.bin,pass[0m
+case_name: Test_021, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float16_none result:
+run case Test_021 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260330142112/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260330142112/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260330142112/output/golden_loss.bin
+start run case Test_021
+end run case Test_021
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_022_20260403014245/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_022_20260403014245/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_022_20260403014245/output/golden_grad_input.bin
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat16_sum, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260330142112/input/predict.bin,, float16_sum, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_sum_20260330142112/input/label.bin,, float16_sum, loss, op_test/smoothl1loss_float16_sum_20260330142112/output/loss.bin, op_test/smoothl1loss_float16_sum_20260330142112/output/golden_loss.bin,pass[0m
-case_name: float16_sum, output_name: loss  compare passed
+[32mTest_022, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_022_20260403014245/input/predict.bin,, Test_022, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_022_20260403014245/input/label.bin,, Test_022, grad_input, op_test/smoothl1loss_test_022_20260403014245/output/grad_input.bin, op_test/smoothl1loss_test_022_20260403014245/output/golden_grad_input.bin,pass[0m
+case_name: Test_022, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float16_sum result:
+run case Test_022 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260330142112/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260330142112/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260330142112/output/golden_loss.bin
+start run case Test_022
+end run case Test_022
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_023_20260403014252/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_023_20260403014252/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_023_20260403014252/output/golden_grad_input.bin
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat16_mean, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260330142112/input/predict.bin,, float16_mean, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float16_mean_20260330142112/input/label.bin,, float16_mean, loss, op_test/smoothl1loss_float16_mean_20260330142112/output/loss.bin, op_test/smoothl1loss_float16_mean_20260330142112/output/golden_loss.bin,pass[0m
-case_name: float16_mean, output_name: loss  compare passed
+[32mTest_023, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_023_20260403014252/input/predict.bin,, Test_023, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_023_20260403014252/input/label.bin,, Test_023, grad_input, op_test/smoothl1loss_test_023_20260403014252/output/grad_input.bin, op_test/smoothl1loss_test_023_20260403014252/output/golden_grad_input.bin,pass[0m
+case_name: Test_023, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float16_mean result:
+run case Test_023 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260330142112/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260330142112/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260330142112/output/golden_loss.bin
+start run case Test_023
+end run case Test_023
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_024_20260403014300/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_024_20260403014300/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_024_20260403014300/output/golden_grad_input.bin
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat32_none, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260330142112/input/predict.bin,, float32_none, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_none_20260330142112/input/label.bin,, float32_none, loss, op_test/smoothl1loss_float32_none_20260330142112/output/loss.bin, op_test/smoothl1loss_float32_none_20260330142112/output/golden_loss.bin,pass[0m
-case_name: float32_none, output_name: loss  compare passed
+[32mTest_024, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_024_20260403014300/input/predict.bin,, Test_024, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_024_20260403014300/input/label.bin,, Test_024, grad_input, op_test/smoothl1loss_test_024_20260403014300/output/grad_input.bin, op_test/smoothl1loss_test_024_20260403014300/output/golden_grad_input.bin,pass[0m
+case_name: Test_024, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float32_none result:
+run case Test_024 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260330142112/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260330142112/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260330142112/output/golden_loss.bin
+start run case Test_024
+end run case Test_024
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_025_20260403014312/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_025_20260403014312/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_025_20260403014312/output/golden_grad_input.bin
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat32_sum, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260330142112/input/predict.bin,, float32_sum, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_sum_20260330142112/input/label.bin,, float32_sum, loss, op_test/smoothl1loss_float32_sum_20260330142112/output/loss.bin, op_test/smoothl1loss_float32_sum_20260330142112/output/golden_loss.bin,pass[0m
-case_name: float32_sum, output_name: loss  compare passed
+[32mTest_025, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_025_20260403014312/input/predict.bin,, Test_025, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_025_20260403014312/input/label.bin,, Test_025, grad_input, op_test/smoothl1loss_test_025_20260403014312/output/grad_input.bin, op_test/smoothl1loss_test_025_20260403014312/output/golden_grad_input.bin,pass[0m
+case_name: Test_025, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float32_sum result:
+run case Test_025 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260330142112/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260330142112/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260330142112/output/golden_loss.bin
+start run case Test_025
+end run case Test_025
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_026_20260403014320/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_026_20260403014320/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_026_20260403014320/output/golden_grad_input.bin
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mfloat32_mean, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260330142112/input/predict.bin,, float32_mean, label, /root/zwj/ascendoptest/op_test/smoothl1loss_float32_mean_20260330142112/input/label.bin,, float32_mean, loss, op_test/smoothl1loss_float32_mean_20260330142112/output/loss.bin, op_test/smoothl1loss_float32_mean_20260330142112/output/golden_loss.bin,pass[0m
-case_name: float32_mean, output_name: loss  compare passed
+[32mTest_026, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_026_20260403014320/input/predict.bin,, Test_026, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_026_20260403014320/input/label.bin,, Test_026, grad_input, op_test/smoothl1loss_test_026_20260403014320/output/grad_input.bin, op_test/smoothl1loss_test_026_20260403014320/output/golden_grad_input.bin,pass[0m
+case_name: Test_026, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case float32_mean result:
+run case Test_026 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260330142112/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260330142112/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260330142112/output/golden_loss.bin
+start run case Test_026
+end run case Test_026
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_027_20260403014326/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_027_20260403014326/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_027_20260403014326/output/golden_grad_input.bin
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mbfloat16_none, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260330142112/input/predict.bin,, bfloat16_none, label, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_none_20260330142112/input/label.bin,, bfloat16_none, loss, op_test/smoothl1loss_bfloat16_none_20260330142112/output/loss.bin, op_test/smoothl1loss_bfloat16_none_20260330142112/output/golden_loss.bin,pass[0m
-case_name: bfloat16_none, output_name: loss  compare passed
+[32mTest_027, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_027_20260403014326/input/predict.bin,, Test_027, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_027_20260403014326/input/label.bin,, Test_027, grad_input, op_test/smoothl1loss_test_027_20260403014326/output/grad_input.bin, op_test/smoothl1loss_test_027_20260403014326/output/golden_grad_input.bin,pass[0m
+case_name: Test_027, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case bfloat16_none result:
+run case Test_027 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260330142112/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260330142112/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260330142112/output/golden_loss.bin
+start run case Test_027
+end run case Test_027
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_028_20260403014338/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_028_20260403014338/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_028_20260403014338/output/golden_grad_input.bin
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mbfloat16_sum, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260330142112/input/predict.bin,, bfloat16_sum, label, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_sum_20260330142112/input/label.bin,, bfloat16_sum, loss, op_test/smoothl1loss_bfloat16_sum_20260330142112/output/loss.bin, op_test/smoothl1loss_bfloat16_sum_20260330142112/output/golden_loss.bin,pass[0m
-case_name: bfloat16_sum, output_name: loss  compare passed
+[32mTest_028, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_028_20260403014338/input/predict.bin,, Test_028, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_028_20260403014338/input/label.bin,, Test_028, grad_input, op_test/smoothl1loss_test_028_20260403014338/output/grad_input.bin, op_test/smoothl1loss_test_028_20260403014338/output/golden_grad_input.bin,pass[0m
+case_name: Test_028, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case bfloat16_sum result:
+run case Test_028 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260330142112/input/predict.bin
-gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260330142112/input/label.bin
-gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260330142112/output/golden_loss.bin
+start run case Test_028
+end run case Test_028
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_029_20260403014346/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_029_20260403014346/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_029_20260403014346/output/golden_grad_input.bin
 [32mcase_name,name,data_path,golden_path,compare_result[0m
-[32mbfloat16_mean, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260330142112/input/predict.bin,, bfloat16_mean, label, /root/zwj/ascendoptest/op_test/smoothl1loss_bfloat16_mean_20260330142112/input/label.bin,, bfloat16_mean, loss, op_test/smoothl1loss_bfloat16_mean_20260330142112/output/loss.bin, op_test/smoothl1loss_bfloat16_mean_20260330142112/output/golden_loss.bin,pass[0m
-case_name: bfloat16_mean, output_name: loss  compare passed
+[32mTest_029, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_029_20260403014346/input/predict.bin,, Test_029, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_029_20260403014346/input/label.bin,, Test_029, grad_input, op_test/smoothl1loss_test_029_20260403014346/output/grad_input.bin, op_test/smoothl1loss_test_029_20260403014346/output/golden_grad_input.bin,pass[0m
+case_name: Test_029, output_name: grad_input  compare passed
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-run case bfloat16_mean result:
+run case Test_029 result:
 
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
 [32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
-start run case float16_none
-end run case float16_none
-start run case float16_sum
-end run case float16_sum
-start run case float16_mean
-end run case float16_mean
-start run case float32_none
-end run case float32_none
-start run case float32_sum
-end run case float32_sum
-start run case float32_mean
-end run case float32_mean
-start run case bfloat16_none
-end run case bfloat16_none
-start run case bfloat16_sum
-end run case bfloat16_sum
-start run case bfloat16_mean
-end run case bfloat16_mean
+start run case Test_029
+end run case Test_029
+gen data predict  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_030_20260403014355/input/predict.bin
+gen data label  success, data save in  /root/zwj/ascendoptest/op_test/smoothl1loss_test_030_20260403014355/input/label.bin
+gen golden data to:  /root/zwj/ascendoptest/op_test/smoothl1loss_test_030_20260403014355/output/golden_grad_input.bin
+[32mcase_name,name,data_path,golden_path,compare_result[0m
+[32mTest_030, predict, /root/zwj/ascendoptest/op_test/smoothl1loss_test_030_20260403014355/input/predict.bin,, Test_030, label, /root/zwj/ascendoptest/op_test/smoothl1loss_test_030_20260403014355/input/label.bin,, Test_030, grad_input, op_test/smoothl1loss_test_030_20260403014355/output/grad_input.bin, op_test/smoothl1loss_test_030_20260403014355/output/golden_grad_input.bin,pass[0m
+case_name: Test_030, output_name: grad_input  compare passed
+[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
+[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
+run case Test_030 result:
+
+[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
+[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m[32m*[0m
+start run case Test_030
+end run case Test_030

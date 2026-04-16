@@ -26,34 +26,35 @@ namespace MySmoothL1LossV2 {
 
 using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
-template <typename T>
-constexpr bool kIsBFloat16 = std::is_same_v<T, bfloat16_t>;
+constexpr uint64_t BLOCK_BYTES = 32;
+constexpr uint64_t SYNC_WORKSPACE_REGION_NUM = 2;
 
-__aicore__ inline float Bf16ToFloatValue(bfloat16_t val)
+__aicore__ inline uint64_t AlignUpValue(uint64_t value, uint64_t align)
 {
-    uint16_t bf16Bits = 0;
-    __builtin_memcpy(&bf16Bits, &val, sizeof(bf16Bits));
-    uint32_t fp32Bits = static_cast<uint32_t>(bf16Bits) << 16;
-    float out = 0.0f;
-    __builtin_memcpy(&out, &fp32Bits, sizeof(out));
-    return out;
+    if (align == 0) {
+        return value;
+    }
+    return ((value + align - 1) / align) * align;
 }
 
-__aicore__ inline bfloat16_t FloatToBf16Value(float val)
+__aicore__ inline uint64_t AlignDownValue(uint64_t value, uint64_t align)
 {
-    uint32_t fp32Bits = 0;
-    __builtin_memcpy(&fp32Bits, &val, sizeof(fp32Bits));
-    uint16_t bf16Bits = static_cast<uint16_t>((fp32Bits + 0x00008000U) >> 16);
-    bfloat16_t out;
-    __builtin_memcpy(&out, &bf16Bits, sizeof(bf16Bits));
-    return out;
+    if (align == 0) {
+        return value;
+    }
+    return (value / align) * align;
 }
 
 template <typename SRC>
 __aicore__ inline float ToFloatValue(SRC val)
 {
-    if constexpr (kIsBFloat16<SRC>) {
-        return Bf16ToFloatValue(val);
+    if constexpr (std::is_same_v<SRC, bfloat16_t>) {
+        uint16_t bf16Bits = 0;
+        __builtin_memcpy(&bf16Bits, &val, sizeof(bf16Bits));
+        uint32_t fp32Bits = static_cast<uint32_t>(bf16Bits) << 16;
+        float out = 0.0f;
+        __builtin_memcpy(&out, &fp32Bits, sizeof(out));
+        return out;
     }
     return static_cast<float>(val);
 }
@@ -61,8 +62,28 @@ __aicore__ inline float ToFloatValue(SRC val)
 template <typename DST>
 __aicore__ inline DST FromFloatValue(float val)
 {
-    if constexpr (kIsBFloat16<DST>) {
-        return FloatToBf16Value(val);
+    if constexpr (std::is_same_v<DST, bfloat16_t>) {
+        uint32_t fp32Bits = 0;
+        __builtin_memcpy(&fp32Bits, &val, sizeof(fp32Bits));
+        const uint32_t exponentMask = 0x7F800000U;
+        const uint32_t mantissaMask = 0x007FFFFFU;
+
+        uint16_t bf16Bits;
+        // Keep Inf/NaN payload class stable instead of feeding cast with exceptional values.
+        if ((fp32Bits & exponentMask) == exponentMask) {
+            bf16Bits = static_cast<uint16_t>(fp32Bits >> 16);
+            if ((fp32Bits & mantissaMask) != 0) {
+                bf16Bits |= 0x0040U; // force qNaN payload bit
+            }
+        } else {
+            uint32_t lsb = (fp32Bits >> 16) & 0x1U;
+            uint32_t roundingBias = 0x00007FFFU + lsb;
+            bf16Bits = static_cast<uint16_t>((fp32Bits + roundingBias) >> 16);
+        }
+
+        bfloat16_t out;
+        __builtin_memcpy(&out, &bf16Bits, sizeof(bf16Bits));
+        return out;
     }
     return static_cast<DST>(val);
 }
@@ -74,7 +95,7 @@ public:
     __aicore__ inline KernelSmoothL1LossV2(){};
 
     __aicore__ inline void Init(
-        GM_ADDR predict, GM_ADDR label, GM_ADDR loss,
+        GM_ADDR predict, GM_ADDR label, GM_ADDR loss, GM_ADDR workspace,
         uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
         uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum,
         uint64_t tailBlockNum, uint64_t totalDataNum, float sigma, int reduction)
@@ -97,9 +118,12 @@ public:
         constexpr uint64_t ubPoolBytes = 196608;
         constexpr uint64_t ubSafetyBytes = 512;
         const uint64_t usableUbBytes = (ubPoolBytes > ubSafetyBytes) ? (ubPoolBytes - ubSafetyBytes) : ubPoolBytes;
-        const uint64_t bytesPerElem = static_cast<uint64_t>(BUFFER_NUM) *
-            (sizeof(TYPE_PREDICT) + sizeof(TYPE_LABEL) + sizeof(TYPE_LOSS)) +
-            sizeof(float) + sizeof(float) + sizeof(uint8_t);
+        uint64_t bytesPerElem = static_cast<uint64_t>(BUFFER_NUM) *
+            (sizeof(TYPE_PREDICT) + sizeof(TYPE_LABEL)) +
+            sizeof(float) + sizeof(float);
+        if (reduction == 0) {
+            bytesPerElem += static_cast<uint64_t>(BUFFER_NUM) * sizeof(TYPE_LOSS);
+        }
         uint64_t maxTileDataNum = (bytesPerElem == 0) ? 0 : (usableUbBytes / bytesPerElem);
         if (maxTileDataNum == 0) {
             maxTileDataNum = 1;
@@ -108,19 +132,37 @@ public:
         if (this->tileDataNum == 0 || this->tileDataNum > maxTileDataNum) {
             this->tileDataNum = maxTileDataNum;
         }
+        // Keep all vector buffers 32B-friendly to avoid runtime allocator corruption.
+        if (this->alignUnit > 1) {
+            uint64_t alignedTile = AlignDownValue(this->tileDataNum, this->alignUnit);
+            if (alignedTile == 0) {
+                alignedTile = this->alignUnit;
+            }
+            if (alignedTile > maxTileDataNum) {
+                alignedTile = AlignDownValue(maxTileDataNum, this->alignUnit);
+                if (alignedTile == 0) {
+                    alignedTile = maxTileDataNum;
+                }
+            }
+            this->tileDataNum = alignedTile;
+        }
         this->sigma = sigma;
         this->reduction = reduction;
         this->totalDataNum = totalDataNum;
-        if (coreId < tailBlockNum) {
-            this->coreDataNum = bigCoreDataNum;
-        } else {
-            this->coreDataNum = smallCoreDataNum;
-            globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
+        this->coreNum = static_cast<uint64_t>(AscendC::GetBlockNum());
+        this->alignedCoreNum = ((this->coreNum + 7ULL) / 8ULL) * 8ULL;
+        this->totalReduceCount = static_cast<uint32_t>(this->coreNum * 8ULL);
+        this->workspaceFloatOffset = (this->coreNum * BLOCK_BYTES * SYNC_WORKSPACE_REGION_NUM) / sizeof(float);
+        if (this->reduction != 0) {
+            workspaceGm.SetGlobalBuffer((__gm__ float*)workspace + this->workspaceFloatOffset, this->totalReduceCount);
         }
-        if (globalBufferIndex >= this->totalDataNum) {
-            this->coreDataNum = 0;
-        } else if (globalBufferIndex + this->coreDataNum > this->totalDataNum) {
-            this->coreDataNum = this->totalDataNum - globalBufferIndex;
+        // 按元素总数严格均分，避免不同 dtype/对齐组合下出现跨核覆盖空洞。
+        uint64_t baseCoreDataNum = (this->coreNum == 0) ? 0 : (this->totalDataNum / this->coreNum);
+        uint64_t extraCoreNum = (this->coreNum == 0) ? 0 : (this->totalDataNum % this->coreNum);
+        this->coreDataNum = baseCoreDataNum + ((coreId < extraCoreNum) ? 1ULL : 0ULL);
+        globalBufferIndex = coreId * baseCoreDataNum + ((coreId < extraCoreNum) ? coreId : extraCoreNum);
+        if (this->coreDataNum > 0 && this->tileDataNum > this->coreDataNum) {
+            this->tileDataNum = this->coreDataNum;
         }
         if (this->tileDataNum == 0 || this->coreDataNum == 0) {
             this->tileNum = 0;
@@ -134,61 +176,59 @@ public:
         if (reduction == 0) {
             lossGm.SetGlobalBuffer((__gm__ TYPE_LOSS*)loss + globalBufferIndex, this->coreDataNum);
         } else {
+            // Reduced output is a scalar; keeping length at 1 prevents reduction-path overwrite.
             lossGm.SetGlobalBuffer((__gm__ TYPE_LOSS*)loss, 1);
         }
+
         pipe.InitBuffer(inQueuePredict, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_PREDICT));
         pipe.InitBuffer(inQueueLabel, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_LABEL));
-        pipe.InitBuffer(outQueueLoss, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_LOSS));
+        if (this->reduction == 0) {
+            pipe.InitBuffer(outQueueLoss, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_LOSS));
+        } else {
+            pipe.InitBuffer(reduceAccumBuf, sizeof(float) * 8U);
+            pipe.InitBuffer(crossCoreReduceBuf, sizeof(float) * this->totalReduceCount);
+        }
         pipe.InitBuffer(tmp1, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmp2, this->tileDataNum * sizeof(float));
-        pipe.InitBuffer(tmp3, this->tileDataNum * sizeof(uint8_t));
     }
 
     __aicore__ inline void Process()
     {
-        if (this->reduction == 0) {
-            int32_t loopCount = this->tileNum;
-            if (loopCount <= 0) {
-                return;
+        if (this->coreDataNum == 0) {
+            if (this->reduction != 0) {
+                GlobalReduction(0.0f, 0.0f);
             }
-            this->processDataNum = this->tileDataNum;
-            for (int32_t i = 0; i < loopCount - 1; i++) {
-                CopyIn(i);
-                Compute(i);
-                CopyOut(i);
-            }
-            this->processDataNum = this->tailDataNum;
-            CopyIn(loopCount - 1);
-            Compute(loopCount - 1);
-            CopyOut(loopCount - 1);
             return;
         }
 
+        int32_t loopCount = static_cast<int32_t>(this->tileNum);
         float totalSum = 0.0f;
         float totalCompensation = 0.0f;
-        int32_t loopCount = this->tileNum;
-        if (loopCount > 0) {
-            this->processDataNum = this->tileDataNum;
-            for (int32_t i = 0; i < loopCount - 1; i++) {
-                CopyIn(i);
+
+        this->processDataNum = this->tileDataNum;
+        for (int32_t i = 0; i < loopCount - 1; ++i) {
+            CopyIn(i);
+            if (this->reduction == 0) {
+                Compute(i);
+                CopyOut(i);
+            } else {
                 ComputeReduceAccumulate(i, totalSum, totalCompensation);
             }
-            this->processDataNum = this->tailDataNum;
-            CopyIn(loopCount - 1);
-            ComputeReduceAccumulate(loopCount - 1, totalSum, totalCompensation);
         }
 
-        AscendC::LocalTensor<float> reduceBuf = tmp1.Get<float>();
-        reduceBuf.SetValue(0, totalSum);
-        AscendC::WholeReduceSum(reduceBuf, reduceBuf, AscendC::GetBlockNum(), 1, 1, 1, 8);
-        AscendC::PipeBarrier<PIPE_ALL>();
-
-        if (AscendC::GetBlockIdx() == 0) {
-            float finalSum = reduceBuf.GetValue(0);
-            if (this->reduction == 2 && this->totalDataNum != 0) {
-                finalSum = finalSum / static_cast<float>(static_cast<int64_t>(this->totalDataNum));
+        this->processDataNum = this->tailDataNum;
+        if (this->processDataNum > 0) {
+            CopyIn(loopCount - 1);
+            if (this->reduction == 0) {
+                Compute(loopCount - 1);
+                CopyOut(loopCount - 1);
+            } else {
+                ComputeReduceAccumulate(loopCount - 1, totalSum, totalCompensation);
             }
-            StoreReductionResult(finalSum);
+        }
+
+        if (this->reduction != 0) {
+            GlobalReduction(totalSum, totalCompensation);
         }
     }
 
@@ -201,21 +241,9 @@ private:
         if (count == 0) {
             return;
         }
-        if (this->alignUnit != 0 && count < this->alignUnit) {
-            for (uint64_t i = 0; i < count; ++i) {
-                dst.SetValue(i, src.GetValue(i));
-            }
-            return;
-        }
-        uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
-        if (alignedDown > 0) {
-            AscendC::DataCopy(dst, src, alignedDown);
-        }
-        if (count > alignedDown) {
-            for (uint64_t i = alignedDown; i < count; ++i) {
-                dst.SetValue(i, src.GetValue(i));
-            }
-        }
+        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        AscendC::DataCopyPad(dst, src, copyParams, padParams);
     }
 
     template <typename T>
@@ -226,21 +254,8 @@ private:
         if (count == 0) {
             return;
         }
-        if (this->alignUnit != 0 && count < this->alignUnit) {
-            for (uint64_t i = 0; i < count; ++i) {
-                dst.SetValue(i, src.GetValue(i));
-            }
-            return;
-        }
-        uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
-        if (alignedDown > 0) {
-            AscendC::DataCopy(dst, src, alignedDown);
-        }
-        if (count > alignedDown) {
-            for (uint64_t i = alignedDown; i < count; ++i) {
-                dst.SetValue(i, src.GetValue(i));
-            }
-        }
+        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
+        AscendC::DataCopyPad(dst, src, copyParams);
     }
 
     template <typename T>
@@ -273,12 +288,17 @@ private:
                                                 AscendC::LocalTensor<SRC> src,
                                                 uint64_t count)
     {
-        for (uint64_t i = 0; i < count; ++i) {
-            if constexpr (std::is_same_v<DST, float>) {
-                dst.SetValue(i, ToFloatValue(src.GetValue(i)));
-            } else if constexpr (std::is_same_v<SRC, float>) {
-                dst.SetValue(i, FromFloatValue<DST>(src.GetValue(i)));
-            } else {
+        if (count == 0) {
+            return;
+        }
+        if constexpr (std::is_same_v<DST, SRC>) {
+            CopyLocalToLocalAligned(dst, src, count);
+        } else if constexpr (std::is_same_v<DST, float>) {
+            AscendC::Cast(dst, src, AscendC::RoundMode::CAST_NONE, count);
+        } else if constexpr (std::is_same_v<SRC, float>) {
+            AscendC::Cast(dst, src, AscendC::RoundMode::CAST_RINT, count);
+        } else {
+            for (uint64_t i = 0; i < count; ++i) {
                 dst.SetValue(i, static_cast<DST>(src.GetValue(i)));
             }
         }
@@ -346,15 +366,13 @@ private:
         } */
         float sigmaVal = this->sigma;
         float invSigma = (sigmaVal == 0.0f) ? 0.0f : 1.0f / sigmaVal;
-        float halfSigma = 0.5f * sigmaVal;
         //打印sigmaval
         /* if (progress == 0 && this->processDataNum > 0) {
             AscendC::printf("Compute sigmaVal=%f\n", sigmaVal);
         } */
-
+        // Keep elementwise path consistent with builtin: compute in float32 and cast once on output.
         AscendC::LocalTensor<float> diff = tmp1.Get<float>();
         AscendC::LocalTensor<float> absDiff = tmp2.Get<float>();
-        AscendC::LocalTensor<uint8_t> mask = tmp3.Get<uint8_t>();
 
         // 输入为 float 时直接拷贝，否则做类型转换
         if constexpr (std::is_same_v<TYPE_PREDICT, float>) {
@@ -370,62 +388,17 @@ private:
         // diff = predict - label, absDiff = |diff|
         AscendC::Sub(diff, diff, absDiff, this->processDataNum);
         AscendC::Abs(absDiff, diff, this->processDataNum);
-        AscendC::PipeBarrier<PIPE_V>();
-        // 基于 |diff| 与 sigma 生成掩码（手动生成，避免 CMPMASK 覆盖）
-        for (uint64_t i = 0; i < this->processDataNum; ++i) {
-            float absVal = absDiff.GetValue(i);
-            mask.SetValue(i, (absVal < sigmaVal) ? 1 : 0);
-        }
+        // smooth_l1(x)=x-min(x,sigma)+0.5*min(x,sigma)^2/sigma, x=|predict-label|
+        AscendC::Mins(diff, absDiff, sigmaVal, this->processDataNum);
+        AscendC::Sub(absDiff, absDiff, diff, this->processDataNum);
+        AscendC::Mul(diff, diff, diff, this->processDataNum);
+        AscendC::Muls(diff, diff, 0.5f * invSigma, this->processDataNum);
+        AscendC::Add(diff, diff, absDiff, this->processDataNum);
 
-        AscendC::LocalTensor<float> lossFloat = tmp1.Get<float>();
-        // lossFloat = 0.5 * diff^2 / sigma
-        AscendC::Mul(lossFloat, diff, diff, this->processDataNum);
-        AscendC::Muls(lossFloat, lossFloat, 0.5f * invSigma, this->processDataNum);
-        // absDiff = |diff| - 0.5 * sigma
-        AscendC::Adds(absDiff, absDiff, -halfSigma, this->processDataNum);
-        //打印中间计算值
-        /* if (progress == 0) {
-            if (this->processDataNum > 0) {
-                AscendC::printf("Compute mid mask[0]=%d lossFloat[0]=%f absDiff[0]=%f\n",
-                                static_cast<int>(mask.GetValue(0)),
-                                lossFloat.GetValue(0),
-                                absDiff.GetValue(0));
-            }
-            if (this->processDataNum > 1) {
-                AscendC::printf("Compute mid mask[1]=%d lossFloat[1]=%f absDiff[1]=%f\n",
-                                static_cast<int>(mask.GetValue(1)),
-                                lossFloat.GetValue(1),
-                                absDiff.GetValue(1));
-            }
-            if (this->processDataNum > 2) {
-                AscendC::printf("Compute mid mask[2]=%d lossFloat[2]=%f absDiff[2]=%f\n",
-                                static_cast<int>(mask.GetValue(2)),
-                                lossFloat.GetValue(2),
-                                absDiff.GetValue(2));
-            }
-            if (this->processDataNum > 3) {
-                AscendC::printf("Compute mid mask[3]=%d lossFloat[3]=%f absDiff[3]=%f\n",
-                                static_cast<int>(mask.GetValue(3)),
-                                lossFloat.GetValue(3),
-                                absDiff.GetValue(3));
-            }
-        } */
-        // 根据掩码做分段选择（使用张量掩码，避免 CMPMASK 被覆盖）
-        for (uint64_t i = 0; i < this->processDataNum; ++i) {
-            if (mask.GetValue(i) != 0) {
-                lossFloat.SetValue(i, lossFloat.GetValue(i));
-            } else {
-                lossFloat.SetValue(i, absDiff.GetValue(i));
-            }
-        }
-        AscendC::PipeBarrier<PIPE_V>();
-
-        // Cast回原始类型
-        // 输出为 float 时直接拷贝，否则做类型转换
         if constexpr (std::is_same_v<TYPE_LOSS, float>) {
-            CopyLocalToLocalAligned(lossLocal, lossFloat, this->processDataNum);
+            CopyLocalToLocalAligned(lossLocal, diff, this->processDataNum);
         } else {
-            ConvertLocalByScalar(lossLocal, lossFloat, this->processDataNum);
+            ConvertLocalByScalar(lossLocal, diff, this->processDataNum);
         }
         //在计算逻辑执行前打印输入值，计算完成后打印输出值，验证计算结果本身是否正确。
         /* if constexpr (!std::is_same_v<TYPE_LOSS, bfloat16_t>) {
@@ -451,6 +424,35 @@ private:
         inQueueLabel.FreeTensor(labelLocal);
     }
 
+    __aicore__ inline float ReduceSumTile(AscendC::LocalTensor<float>& val, uint64_t processLen)
+    {
+        if (processLen == 0) {
+            return 0.0f;
+        }
+        uint32_t alignLen = static_cast<uint32_t>(AlignUpValue(processLen, 8));
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (uint32_t i = static_cast<uint32_t>(processLen); i < alignLen; ++i) {
+            val.SetValue(i, 0.0f);
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+
+        uint64_t currentLen = alignLen;
+        while (currentLen > 8) {
+            uint64_t half = ((currentLen + 15) >> 4) << 3;
+            uint64_t rightLen = currentLen - half;
+            AscendC::Add<float>(val, val, val[half], rightLen);
+            currentLen = half;
+        }
+
+        AscendC::PipeBarrier<PIPE_ALL>();
+        float tileSum = 0.0f;
+        for (uint64_t i = 0; i < 8; ++i) {
+            tileSum += val.GetValue(i);
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+        return tileSum;
+    }
+
     __aicore__ inline void ComputeReduceAccumulate(int32_t progress, float& sum, float& compensation)
     {
         (void)progress;
@@ -458,42 +460,35 @@ private:
         AscendC::LocalTensor<TYPE_LABEL> labelLocal = inQueueLabel.DeQue<TYPE_LABEL>();
         float sigmaVal = this->sigma;
         float invSigma = (sigmaVal == 0.0f) ? 0.0f : 1.0f / sigmaVal;
-        float halfSigma = 0.5f * sigmaVal;
+        AscendC::LocalTensor<float> diff = tmp1.Get<float>();
+        AscendC::LocalTensor<float> absDiff = tmp2.Get<float>();
 
-        for (uint64_t i = 0; i < this->processDataNum; ++i) {
-            float predictVal;
-            if constexpr (std::is_same_v<TYPE_PREDICT, float>) {
-                predictVal = predictLocal.GetValue(i);
-            } else {
-                predictVal = ToFloatValue(predictLocal.GetValue(i));
-            }
-
-            float labelVal;
-            if constexpr (std::is_same_v<TYPE_LABEL, float>) {
-                labelVal = labelLocal.GetValue(i);
-            } else {
-                labelVal = ToFloatValue(labelLocal.GetValue(i));
-            }
-
-            float diffVal = predictVal - labelVal;
-            float absDiffVal = (diffVal >= 0.0f) ? diffVal : -diffVal;
-            float lossVal;
-            if (absDiffVal < sigmaVal) {
-                lossVal = 0.5f * diffVal * diffVal * invSigma;
-            } else {
-                lossVal = absDiffVal - halfSigma;
-            }
-            if constexpr (std::is_same_v<TYPE_LOSS, float>) {
-                // Keep accumulation behavior consistent with float32 golden generation.
-                sum += lossVal;
-            } else {
-                // Compensated accumulation reduces reduction drift on lower-precision outputs.
-                float y = lossVal - compensation;
-                float t = sum + y;
-                compensation = (t - sum) - y;
-                sum = t;
-            }
+        if constexpr (std::is_same_v<TYPE_PREDICT, float>) {
+            CopyLocalToLocalAligned(diff, predictLocal, this->processDataNum);
+        } else {
+            ConvertLocalByScalar(diff, predictLocal, this->processDataNum);
         }
+        if constexpr (std::is_same_v<TYPE_LABEL, float>) {
+            CopyLocalToLocalAligned(absDiff, labelLocal, this->processDataNum);
+        } else {
+            ConvertLocalByScalar(absDiff, labelLocal, this->processDataNum);
+        }
+
+        AscendC::Sub(diff, diff, absDiff, this->processDataNum);
+        AscendC::Abs(absDiff, diff, this->processDataNum);
+
+        AscendC::Mins(diff, absDiff, sigmaVal, this->processDataNum);
+        AscendC::Sub(absDiff, absDiff, diff, this->processDataNum);
+        AscendC::Mul(diff, diff, diff, this->processDataNum);
+        AscendC::Muls(diff, diff, 0.5f * invSigma, this->processDataNum);
+        AscendC::Add(diff, diff, absDiff, this->processDataNum);
+
+        float tileSum = ReduceSumTile(diff, this->processDataNum);
+        // Compensated accumulation reduces reduction drift on large reductions.
+        float y = tileSum - compensation;
+        float t = sum + y;
+        compensation = (t - sum) - y;
+        sum = t;
 
         inQueuePredict.FreeTensor(predictLocal);
         inQueueLabel.FreeTensor(labelLocal);
@@ -501,18 +496,56 @@ private:
 
     __aicore__ inline void StoreReductionResult(float totalSum)
     {
-        AscendC::LocalTensor<TYPE_LOSS> lossLocal = outQueueLoss.AllocTensor<TYPE_LOSS>();
-        AscendC::LocalTensor<float> outScalar = tmp1.Get<float>();
-        uint64_t scalarCount = 1;
-        outScalar.SetValue(0, totalSum);
+        TYPE_LOSS scalarVal;
         if constexpr (std::is_same_v<TYPE_LOSS, float>) {
-            lossLocal.SetValue(0, totalSum);
+            scalarVal = totalSum;
         } else {
-            lossLocal.SetValue(0, FromFloatValue<TYPE_LOSS>(outScalar.GetValue(0)));
+            scalarVal = FromFloatValue<TYPE_LOSS>(totalSum);
         }
-        outQueueLoss.EnQue<TYPE_LOSS>(lossLocal);
-        this->processDataNum = scalarCount;
-        CopyOut(0);
+        lossGm.SetValue(0, scalarVal);
+    }
+
+    __aicore__ inline void GlobalReduction(float totalSum, float totalCompensation)
+    {
+        (void)totalCompensation;
+        if (this->coreNum == 1) {
+            if (this->reduction == 2 && this->totalDataNum != 0) {
+                totalSum = totalSum / static_cast<float>(static_cast<int64_t>(this->totalDataNum));
+            }
+            StoreReductionResult(totalSum);
+            return;
+        }
+
+        AscendC::LocalTensor<float> accum = reduceAccumBuf.Get<float>();
+        for (uint32_t i = 0; i < 8U; ++i) {
+            accum.SetValue(i, 0.0f);
+        }
+        accum.SetValue(0, totalSum);
+        AscendC::PipeBarrier<PIPE_ALL>();
+
+        AscendC::DataCopy(workspaceGm[AscendC::GetBlockIdx() * 8ULL], accum, 8U);
+        AscendC::SyncAll();
+
+        if (AscendC::GetBlockIdx() != 0) {
+            return;
+        }
+
+        AscendC::LocalTensor<float> allCoreSums = crossCoreReduceBuf.Get<float>();
+        AscendC::DataCopy(allCoreSums, workspaceGm, this->totalReduceCount);
+        AscendC::PipeBarrier<PIPE_ALL>();
+
+        float globalSum = 0.0f;
+        float globalCompensation = 0.0f;
+        for (uint64_t i = 0; i < this->coreNum; ++i) {
+            float y = allCoreSums.GetValue(i * 8ULL) - globalCompensation;
+            float t = globalSum + y;
+            globalCompensation = (t - globalSum) - y;
+            globalSum = t;
+        }
+        if (this->reduction == 2 && this->totalDataNum != 0) {
+            globalSum = globalSum / static_cast<float>(static_cast<int64_t>(this->totalDataNum));
+        }
+        StoreReductionResult(globalSum);
     }
 
 private:
@@ -522,16 +555,22 @@ private:
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueLoss;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> tmp1;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> tmp2;
-    AscendC::TBuf<AscendC::QuePosition::VECCALC> tmp3;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> reduceAccumBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> crossCoreReduceBuf;
     AscendC::GlobalTensor<TYPE_PREDICT> predictGm;
     AscendC::GlobalTensor<TYPE_LABEL> labelGm;
     AscendC::GlobalTensor<TYPE_LOSS> lossGm;
+    AscendC::GlobalTensor<float> workspaceGm;
     uint64_t coreDataNum;
     uint64_t tileNum;
     uint64_t tileDataNum;
     uint64_t tailDataNum;
     uint64_t processDataNum;
     uint64_t totalDataNum;
+    uint64_t coreNum;
+    uint64_t alignedCoreNum;
+    uint32_t totalReduceCount;
+    uint64_t workspaceFloatOffset;
     float sigma;
     int reduction;
     uint64_t alignUnit;

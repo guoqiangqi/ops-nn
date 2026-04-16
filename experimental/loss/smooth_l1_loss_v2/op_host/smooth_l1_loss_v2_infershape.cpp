@@ -14,6 +14,7 @@
  */
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include "register/op_impl_registry.h"
@@ -29,7 +30,7 @@ static constexpr int64_t IDX_OUTPUT  = 0;
 
 static std::string GetReductionAttr(gert::InferShapeContext* context)
 {
-    std::string reduction = "mean";
+        std::string reduction;
     if (context == nullptr) {
         return reduction;
     }
@@ -47,10 +48,84 @@ static std::string GetReductionAttr(gert::InferShapeContext* context)
     }
     std::transform(reduction.begin(), reduction.end(), reduction.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (reduction.empty()) {
-                reduction = "mean";
-        }
     return reduction;
+}
+
+static int32_t GetReductionType(const std::string& reduction)
+{
+        if (reduction == "none" || reduction == "n") {
+                return 0;
+        }
+        if (reduction == "sum" || reduction == "s") {
+                return 1;
+        }
+        if (reduction == "mean" || reduction == "m") {
+                return 2;
+        }
+        return -1;
+}
+
+static int32_t GetReductionType(gert::InferShapeContext* context)
+{
+        if (context == nullptr) {
+                return 2;
+        }
+        auto attrs = context->GetAttrs();
+        if (attrs == nullptr) {
+                return 2;
+        }
+
+        // Eager/op_api path passes reduction as string attr (index 1). Prefer string only when present.
+        std::string reductionStr = GetReductionAttr(context);
+        if (!reductionStr.empty()) {
+                int32_t reductionFromStr = GetReductionType(reductionStr);
+                if (reductionFromStr >= 0) {
+                        return reductionFromStr;
+                }
+        }
+
+        // Compatibility for int-based reduction attrs from aclnn/case flow (0:none, 1:mean, 2:sum).
+        // Only check index 1 (reduction slot). Index 0 is sigma(float) and
+        // can be permissively converted to int by some runtimes.
+        auto pickReductionFromIndex = [&](int idx, bool &ok) -> int32_t {
+                ok = false;
+                auto iv = attrs->GetInt(idx);
+                if (iv == nullptr) {
+                        return -1;
+                }
+                int32_t v = static_cast<int32_t>(*iv);
+                if (v < 0 || v > 2) {
+                        return -1;
+                }
+                auto fv = attrs->GetFloat(idx);
+                if (fv != nullptr) {
+                        float f = *fv;
+                        if (std::fabs(f - static_cast<float>(v)) > 1e-6f) {
+                                return -1;
+                        }
+                }
+                ok = true;
+                return v;
+        };
+
+        bool ok1 = false;
+        int32_t raw1 = pickReductionFromIndex(1, ok1);
+        bool ok0 = false;
+        int32_t raw0 = pickReductionFromIndex(0, ok0);
+
+        int32_t rawReduction = -1;
+        // Prefer op_def slot reduction(1), fall back to index 0 for legacy case order.
+        if (ok1) {
+                rawReduction = raw1;
+        } else if (ok0) {
+                rawReduction = raw0;
+        }
+
+        if (rawReduction >= 0) {
+                return rawReduction;
+        }
+
+        return -1;
 }
 
 static ge::graphStatus InferShapeSmoothL1LossV2(gert::InferShapeContext* context)
@@ -90,20 +165,14 @@ static ge::graphStatus InferShapeSmoothL1LossV2(gert::InferShapeContext* context
         gert::Shape* outShape = context->GetOutputShape(IDX_OUTPUT);
         OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
 
-        std::string reduction = GetReductionAttr(context);
-        if (reduction == "n") {
-                reduction = "none";
-        } else if (reduction == "s") {
-                reduction = "sum";
-        } else if (reduction == "m") {
-                reduction = "mean";
-        }
-        if (reduction == "none") {
+        int32_t reductionType = GetReductionType(context);
+        if (reductionType == 0) {
                 *outShape = *predictShape;
-        } else if (reduction == "sum" || reduction == "mean") {
+        } else if (reductionType == 1 || reductionType == 2) {
+                // Reduction output is scalar for sum/mean.
                 outShape->SetDimNum(0);
         } else {
-                OP_LOGE(context, "Invalid reduction: %s", reduction.c_str());
+                OP_LOGE(context, "Invalid reduction attr");
                 return ge::GRAPH_FAILED;
         }
 

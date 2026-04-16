@@ -1,0 +1,637 @@
+#ifdef __CCE_KT_TEST__
+#define __aicore__ 
+#else
+#define __aicore__ [aicore]
+#endif
+
+extern "C" __global__ __aicore__ void te_smoothl1lossv2_9a80699bb2b4d58f852ca6e05848eb27aa7235eb8051a281f2c44c13a0080db3__kernel0(__gm__ uint16_t* __restrict__ ffts_addr, __gm__ half* __restrict__ predict, __gm__ half* __restrict__ label, __gm__ half* __restrict__ cast_2, __gm__ float* __restrict__ reduce_0_rf, __gm__ int64_t* __restrict__ sync_0) {
+set_ffts_base_addr((uint64_t)ffts_addr);
+set_vector_mask((uint64_t)-1, (uint64_t)-1);
+set_mask_norm();
+set_atomic_none();
+   int32_t inter_block_set_tie_cnt_13[1] = {0};
+   int32_t inter_block_id_cnt_13[1] = {0};
+__ubuf__   float* reduce_0_rf_d_local_UB = (__ubuf__  float *)get_imm(0);
+__ubuf__   float* reduce_0 = (__ubuf__  float *)get_imm(27136);
+__ubuf__   half* cast_2_local_UB = (__ubuf__  half *)get_imm(0);
+// "aicore arch: Ascend910B4"
+  if (((int32_t)block_idx) < 40) {
+__ubuf__     float* reduce_0_rf_local_UB = (__ubuf__  float *)get_imm(0);
+__ubuf__     half* predict_local_UB = (__ubuf__  half *)get_imm(55296);
+__ubuf__     float* cast_0 = (__ubuf__  float *)get_imm(27648);
+__ubuf__     half* label_local_UB = (__ubuf__  half *)get_imm(68864);
+__ubuf__     float* cast_1 = (__ubuf__  float *)get_imm(256);
+__ubuf__     float* abs_4 = (__ubuf__  float *)get_imm(82944);
+__ubuf__     float* add_5 = (__ubuf__  float *)get_imm(55552);
+__ubuf__     float* cmpsel_6 = (__ubuf__  float *)get_imm(27904);
+__ubuf__     float* ScalarToVector0_UB = (__ubuf__  float *)get_imm(110080);
+     int64_t main_extents[1] = {0};
+    copy_gm_to_ubuf_align_b16(((__ubuf__ half *)predict_local_UB), ((__gm__ half *)predict + (((int64_t)((int32_t)block_idx)) * (int64_t)5696)), 0, 1, ((227205 - (int32_t)(max((((int32_t)block_idx) * 5696), 221509))) * 2), 0, 0, 0, 0);
+    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    set_mask_count();
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0x0, ((uint64_t)(((227212 - (int32_t)(max((((int32_t)block_idx) * 5696), 221509))) >> 3) * 8)));
+    vconv_f162f32(((__ubuf__ float *)cast_0), ((__ubuf__ half *)predict_local_UB), 1, 1, 1, 8, 4);
+    set_mask_norm();
+    copy_gm_to_ubuf_align_b16(((__ubuf__ half *)label_local_UB), ((__gm__ half *)label + (((int64_t)((int32_t)block_idx)) * (int64_t)5696)), 0, 1, ((227205 - (int32_t)(max((((int32_t)block_idx) * 5696), 221509))) * 2), 0, 0, 0, 0);
+    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    set_mask_count();
+    pipe_barrier(PIPE_V);
+    vconv_f162f32(((__ubuf__ float *)cast_1), ((__ubuf__ half *)label_local_UB), 1, 1, 1, 8, 4);
+    set_mask_norm();
+    set_mask_count();
+    pipe_barrier(PIPE_V);
+    vsub(((__ubuf__ float *)cast_0), ((__ubuf__ float *)cast_0), ((__ubuf__ float *)cast_1), 1, 1, 1, 1, 8, 8, 8);
+    set_mask_norm();
+    set_mask_count();
+    pipe_barrier(PIPE_V);
+    vabs(((__ubuf__ float *)abs_4), ((__ubuf__ float *)cast_0), 1, 1, 1, 8, 8);
+    set_mask_norm();
+    set_mask_count();
+    pipe_barrier(PIPE_V);
+    vmuls(((__ubuf__ float *)reduce_0_rf_local_UB), ((__ubuf__ float *)cast_0), 5.0000000000000000e-01f, 1, 1, 1, 8, 8);
+    set_mask_norm();
+    set_mask_count();
+    pipe_barrier(PIPE_V);
+    vmul(((__ubuf__ float *)reduce_0_rf_local_UB), ((__ubuf__ float *)reduce_0_rf_local_UB), ((__ubuf__ float *)cast_0), 1, 1, 1, 1, 8, 8, 8);
+    set_mask_norm();
+    set_mask_count();
+    pipe_barrier(PIPE_V);
+    vmuls(((__ubuf__ float *)reduce_0_rf_local_UB), ((__ubuf__ float *)reduce_0_rf_local_UB), 1.0000000000000000e+00f, 1, 1, 1, 8, 8);
+    set_mask_norm();
+    set_mask_count();
+    pipe_barrier(PIPE_V);
+    vadds(((__ubuf__ float *)add_5), ((__ubuf__ float *)abs_4), -5.0000000000000000e-01f, 1, 1, 1, 8, 8);
+    set_mask_norm();
+    set_vector_mask(0x0, 0xff);
+    vector_dup(((__ubuf__ float *)ScalarToVector0_UB), 1.0000000000000000e+00f, 1, 0, 0, 0, 0);
+    pipe_barrier(PIPE_V);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0x0, 0xffffffffffffffff);
+    for (int64_t iter_cut_axis_2 = 0; iter_cut_axis_2 < (((int64_t)227212 - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) >> (int64_t)6); ++iter_cut_axis_2) {
+      pipe_barrier(PIPE_V);
+      vcmp_lt(((__ubuf__ float *)abs_4 + (iter_cut_axis_2 * (int64_t)64)), ((__ubuf__ float *)ScalarToVector0_UB), (int64_t)1, (uint8_t)1ULL, 1, 0, (uint8_t)1ULL, (int64_t)8, (int64_t)0);
+      vsel(((__ubuf__ float *)cmpsel_6 + (iter_cut_axis_2 * (int64_t)64)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_2 * (int64_t)64)), ((__ubuf__ float *)add_5 + (iter_cut_axis_2 * (int64_t)64)), (uint64_t)72066424624972033ULL);
+    }
+    if (((((227212 - (int32_t)(max((((int32_t)block_idx) * 5696), 221509))) >> 3) * 8) % 64) != 0) {
+      pipe_barrier(PIPE_V);
+      set_vector_mask(0x0, ((((uint64_t)1ULL << (((uint64_t)((((227212 - (int32_t)(max((((int32_t)block_idx) * 5696), 221509))) >> 3) * 8) % 64)) - (uint64_t)1ULL)) * (uint64_t)2ULL) - (uint64_t)1ULL));
+      pipe_barrier(PIPE_V);
+      vcmp_lt(((__ubuf__ float *)abs_4 + ((((int64_t)227212 - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) >> (int64_t)6) * (int64_t)64)), ((__ubuf__ float *)ScalarToVector0_UB), (int64_t)1, (uint8_t)1ULL, 1, 0, (uint8_t)1ULL, (int64_t)0, (int64_t)0);
+      vsel(((__ubuf__ float *)cmpsel_6 + ((((int64_t)227212 - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) >> (int64_t)6) * (int64_t)64)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((((int64_t)227212 - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) >> (int64_t)6) * (int64_t)64)), ((__ubuf__ float *)add_5 + ((((int64_t)227212 - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) >> (int64_t)6) * (int64_t)64)), (uint64_t)72057594037993729ULL);
+    }
+    pipe_barrier(PIPE_V);
+    ((int32_t*)main_extents)[0] = 64;
+    for (int64_t loop_var = 0; loop_var < 10; ++loop_var) {
+      if ((main_extents[0] + ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) <= (int64_t)227205) {
+        main_extents[0] = (main_extents[0] * (int64_t)2);
+      }
+    }
+    if ((int64_t)256 <= main_extents[0]) {
+      if ((int64_t)259 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)65535 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var1 = ((main_extents[0] / (int64_t)65280) + ((main_extents[0] % (int64_t)65280) >> (int64_t)63));
+          for (int64_t iter_cut_axis_21 = 0; iter_cut_axis_21 < div_var1; ++iter_cut_axis_21) {
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_21 * (int64_t)16320)), ((__ubuf__ float *)cmpsel_6 + (iter_cut_axis_21 * (int64_t)16320)), ((__ubuf__ float *)cmpsel_6 + ((iter_cut_axis_21 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)2))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)65535) || (((main_extents[0] >> (int64_t)8) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)65535 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)65280) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)cmpsel_6 + (((int64_t)65535 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)65280) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)cmpsel_6 + (((int64_t)65535 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)65280) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)2)) : (main_extents[(int64_t)0] >> (int64_t)2))), (((int64_t)65535 < main_extents[0]) ? ((main_extents[0] >> (int64_t)8) % (int64_t)255) : (main_extents[0] >> (int64_t)8)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)259) || (((main_extents[0] >> (int64_t)2) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp = (((uint64_t)1ULL << (((uint64_t)(((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp = (((uint64_t)1ULL << (((uint64_t)(((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) {
+          set_vector_mask((main_high_temp + ((uint64_t)1ULL << (((uint64_t)(((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp + ((uint64_t)1ULL << (((uint64_t)(((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)259 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)8) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)cmpsel_6 + (((int64_t)259 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)8) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)cmpsel_6 + (((int64_t)259 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)8) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)2)) : (main_extents[(int64_t)0] >> (int64_t)2))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) / (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) / (main_extents[0] >> (int64_t)2)) - (int64_t)1)) == (int64_t)1) {
+      if ((int64_t)259 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)65535 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var2 = ((main_extents[0] / (int64_t)65280) + ((main_extents[0] % (int64_t)65280) >> (int64_t)63));
+          for (int64_t iter_cut_axis_22 = 0; iter_cut_axis_22 < div_var2; ++iter_cut_axis_22) {
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_22 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_22 * (int64_t)16320)), ((__ubuf__ float *)cmpsel_6 + ((iter_cut_axis_22 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)1))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)65535) || (((main_extents[0] >> (int64_t)8) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)65535 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)65280) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)65535 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)65280) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)cmpsel_6 + (((int64_t)65535 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)65280) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)1)) : (main_extents[(int64_t)0] >> (int64_t)1))), (((int64_t)65535 < main_extents[0]) ? ((main_extents[0] >> (int64_t)8) % (int64_t)255) : (main_extents[0] >> (int64_t)8)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)259) || (((main_extents[0] >> (int64_t)2) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp1 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp1 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) {
+          set_vector_mask((main_high_temp1 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp1 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)259 < main_extents[0]) ? ((main_extents[0] >> (int64_t)2) % (int64_t)64) : (main_extents[0] >> (int64_t)2))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)259 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)8) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)259 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)8) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)cmpsel_6 + (((int64_t)259 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)8) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)1)) : (main_extents[(int64_t)0] >> (int64_t)1))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)0 < (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2)))) {
+      if ((int64_t)64 < (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2)))) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)16383 < (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2)))) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var5 = (main_extents[0] >> (int64_t)2);
+          int64_t div_var4 = (main_extents[0] >> (int64_t)1);
+          for (int64_t iter_cut_axis_23 = 0; iter_cut_axis_23 < ((((((div_var5 > (int64_t)0) && (((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) >= (int64_t)0)) || ((div_var5 < (int64_t)0) && (((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) <= (int64_t)0))) ? ((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) : (((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) + div_var5)) / (int64_t)16320) + ((((((div_var5 > (int64_t)0) && (((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) >= (int64_t)0)) || ((div_var5 < (int64_t)0) && (((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) <= (int64_t)0))) ? ((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) : (((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) + div_var5)) % (int64_t)16320) >> (int64_t)63)); ++iter_cut_axis_23) {
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_23 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_23 * (int64_t)16320)), ((__ubuf__ float *)cmpsel_6 + (((iter_cut_axis_23 * (int64_t)16320) + div_var4) + (((((div_var5 > (int64_t)0) && (((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) >= (int64_t)0)) || ((div_var5 < (int64_t)0) && (((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % div_var5) <= (int64_t)0))) ? ((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / div_var5) : (((((int64_t)227205 - div_var4) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / div_var5) - (int64_t)1)) * div_var5))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if (((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) <= (int64_t)16383) || ((((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) >> (int64_t)6) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)16383 < (((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2)))) ? ((((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2))) / (int64_t)16320) + (((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2))) % (int64_t)16320) >> (int64_t)63)) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)16383 < (((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2)))) ? ((((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2))) / (int64_t)16320) + (((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2))) % (int64_t)16320) >> (int64_t)63)) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)cmpsel_6 + (((int64_t)16383 < (((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2)))) ? ((((((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2))) / (int64_t)16320) + (((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2))) % (int64_t)16320) >> (int64_t)63)) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)1)) + ((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / (main_extents[(int64_t)0] >> (int64_t)2)) - (int64_t)1)) * (main_extents[(int64_t)0] >> (int64_t)2))) : ((main_extents[(int64_t)0] >> (int64_t)1) + ((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / (main_extents[(int64_t)0] >> (int64_t)2)) - (int64_t)1)) * (main_extents[(int64_t)0] >> (int64_t)2))))), (((int64_t)16383 < (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2)))) ? (((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) >> (int64_t)6) % (int64_t)255) : ((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) >> (int64_t)6)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if (((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) <= (int64_t)64) || (((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp2 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)64 < (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2)))) ? ((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) % (int64_t)64) : (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp2 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)64 < (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2)))) ? ((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) % (int64_t)64) : (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)64 < (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2)))) ? ((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) % (int64_t)64) : (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))))) {
+          set_vector_mask((main_high_temp2 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)64 < (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2)))) ? ((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) % (int64_t)64) : (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp2 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)64 < (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2)))) ? ((((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))) % (int64_t)64) : (((((main_extents[0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[0] >> (int64_t)1)) - ((int64_t)(int32_t)(max((((int32_t)block_idx) * 5696), 221509)))) % (main_extents[0] >> (int64_t)2)) + (main_extents[0] >> (int64_t)2))))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)64 < (((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2)))) ? (((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2))) >> (int64_t)6) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)64 < (((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2)))) ? (((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2))) >> (int64_t)6) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)cmpsel_6 + (((int64_t)64 < (((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2)))) ? (((((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) + (main_extents[(int64_t)0] >> (int64_t)2))) >> (int64_t)6) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)1)) + ((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / (main_extents[(int64_t)0] >> (int64_t)2)) - (int64_t)1)) * (main_extents[(int64_t)0] >> (int64_t)2))) : ((main_extents[(int64_t)0] >> (int64_t)1) + ((((((main_extents[(int64_t)0] >> (int64_t)2) > (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) >= (int64_t)0)) || (((main_extents[(int64_t)0] >> (int64_t)2) < (int64_t)0) && (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) % (main_extents[(int64_t)0] >> (int64_t)2)) <= (int64_t)0))) ? ((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / (main_extents[(int64_t)0] >> (int64_t)2)) : (((((int64_t)227205 - (main_extents[(int64_t)0] >> (int64_t)1)) - max((((int64_t)((int32_t)block_idx)) * (int64_t)5696), (int64_t)221509)) / (main_extents[(int64_t)0] >> (int64_t)2)) - (int64_t)1)) * (main_extents[(int64_t)0] >> (int64_t)2))))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)512 <= main_extents[0]) {
+      if ((int64_t)519 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)131071 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var6 = ((main_extents[0] / (int64_t)130560) + ((main_extents[0] % (int64_t)130560) >> (int64_t)63));
+          for (int64_t iter_cut_axis_24 = 0; iter_cut_axis_24 < div_var6; ++iter_cut_axis_24) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_24 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_24 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_24 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)3))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)131071) || (((main_extents[0] >> (int64_t)9) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)131071 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)130560) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)131071 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)130560) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)131071 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)130560) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)3)) : (main_extents[(int64_t)0] >> (int64_t)3))), (((int64_t)131071 < main_extents[0]) ? ((main_extents[0] >> (int64_t)9) % (int64_t)255) : (main_extents[0] >> (int64_t)9)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)519) || (((main_extents[0] >> (int64_t)3) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp3 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)519 < main_extents[0]) ? ((main_extents[0] >> (int64_t)3) % (int64_t)64) : (main_extents[0] >> (int64_t)3))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp3 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)519 < main_extents[0]) ? ((main_extents[0] >> (int64_t)3) % (int64_t)64) : (main_extents[0] >> (int64_t)3))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)519 < main_extents[0]) ? ((main_extents[0] >> (int64_t)3) % (int64_t)64) : (main_extents[0] >> (int64_t)3))) {
+          set_vector_mask((main_high_temp3 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)519 < main_extents[0]) ? ((main_extents[0] >> (int64_t)3) % (int64_t)64) : (main_extents[0] >> (int64_t)3))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp3 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)519 < main_extents[0]) ? ((main_extents[0] >> (int64_t)3) % (int64_t)64) : (main_extents[0] >> (int64_t)3))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)519 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)9) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)519 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)9) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)519 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)9) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)3)) : (main_extents[(int64_t)0] >> (int64_t)3))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)1024 <= main_extents[0]) {
+      if ((int64_t)1039 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)262143 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var7 = ((main_extents[0] / (int64_t)261120) + ((main_extents[0] % (int64_t)261120) >> (int64_t)63));
+          for (int64_t iter_cut_axis_25 = 0; iter_cut_axis_25 < div_var7; ++iter_cut_axis_25) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_25 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_25 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_25 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)4))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)262143) || (((main_extents[0] >> (int64_t)10) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)262143 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)261120) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)262143 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)261120) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)262143 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)261120) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)4)) : (main_extents[(int64_t)0] >> (int64_t)4))), (((int64_t)262143 < main_extents[0]) ? ((main_extents[0] >> (int64_t)10) % (int64_t)255) : (main_extents[0] >> (int64_t)10)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)1039) || (((main_extents[0] >> (int64_t)4) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp4 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)1039 < main_extents[0]) ? ((main_extents[0] >> (int64_t)4) % (int64_t)64) : (main_extents[0] >> (int64_t)4))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp4 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)1039 < main_extents[0]) ? ((main_extents[0] >> (int64_t)4) % (int64_t)64) : (main_extents[0] >> (int64_t)4))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)1039 < main_extents[0]) ? ((main_extents[0] >> (int64_t)4) % (int64_t)64) : (main_extents[0] >> (int64_t)4))) {
+          set_vector_mask((main_high_temp4 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)1039 < main_extents[0]) ? ((main_extents[0] >> (int64_t)4) % (int64_t)64) : (main_extents[0] >> (int64_t)4))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp4 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)1039 < main_extents[0]) ? ((main_extents[0] >> (int64_t)4) % (int64_t)64) : (main_extents[0] >> (int64_t)4))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)1039 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)10) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)1039 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)10) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)1039 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)10) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)4)) : (main_extents[(int64_t)0] >> (int64_t)4))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)2048 <= main_extents[0]) {
+      if ((int64_t)2079 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)524287 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var8 = ((main_extents[0] / (int64_t)522240) + ((main_extents[0] % (int64_t)522240) >> (int64_t)63));
+          for (int64_t iter_cut_axis_26 = 0; iter_cut_axis_26 < div_var8; ++iter_cut_axis_26) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_26 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_26 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_26 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)5))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)524287) || (((main_extents[0] >> (int64_t)11) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)524287 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)522240) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)524287 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)522240) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)524287 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)522240) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)5)) : (main_extents[(int64_t)0] >> (int64_t)5))), (((int64_t)524287 < main_extents[0]) ? ((main_extents[0] >> (int64_t)11) % (int64_t)255) : (main_extents[0] >> (int64_t)11)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)2079) || (((main_extents[0] >> (int64_t)5) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp5 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)2079 < main_extents[0]) ? ((main_extents[0] >> (int64_t)5) % (int64_t)64) : (main_extents[0] >> (int64_t)5))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp5 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)2079 < main_extents[0]) ? ((main_extents[0] >> (int64_t)5) % (int64_t)64) : (main_extents[0] >> (int64_t)5))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)2079 < main_extents[0]) ? ((main_extents[0] >> (int64_t)5) % (int64_t)64) : (main_extents[0] >> (int64_t)5))) {
+          set_vector_mask((main_high_temp5 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)2079 < main_extents[0]) ? ((main_extents[0] >> (int64_t)5) % (int64_t)64) : (main_extents[0] >> (int64_t)5))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp5 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)2079 < main_extents[0]) ? ((main_extents[0] >> (int64_t)5) % (int64_t)64) : (main_extents[0] >> (int64_t)5))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)2079 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)11) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)2079 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)11) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)2079 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)11) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)5)) : (main_extents[(int64_t)0] >> (int64_t)5))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)4096 <= main_extents[0]) {
+      if ((int64_t)4159 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)1048575 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var9 = ((main_extents[0] / (int64_t)1044480) + ((main_extents[0] % (int64_t)1044480) >> (int64_t)63));
+          for (int64_t iter_cut_axis_27 = 0; iter_cut_axis_27 < div_var9; ++iter_cut_axis_27) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_27 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_27 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_27 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)6))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)1048575) || (((main_extents[0] >> (int64_t)12) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)1048575 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)1044480) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)1048575 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)1044480) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)1048575 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)1044480) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)6)) : (main_extents[(int64_t)0] >> (int64_t)6))), (((int64_t)1048575 < main_extents[0]) ? ((main_extents[0] >> (int64_t)12) % (int64_t)255) : (main_extents[0] >> (int64_t)12)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)4159) || (((main_extents[0] >> (int64_t)6) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp6 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)4159 < main_extents[0]) ? ((main_extents[0] >> (int64_t)6) % (int64_t)64) : (main_extents[0] >> (int64_t)6))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp6 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)4159 < main_extents[0]) ? ((main_extents[0] >> (int64_t)6) % (int64_t)64) : (main_extents[0] >> (int64_t)6))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)4159 < main_extents[0]) ? ((main_extents[0] >> (int64_t)6) % (int64_t)64) : (main_extents[0] >> (int64_t)6))) {
+          set_vector_mask((main_high_temp6 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)4159 < main_extents[0]) ? ((main_extents[0] >> (int64_t)6) % (int64_t)64) : (main_extents[0] >> (int64_t)6))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp6 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)4159 < main_extents[0]) ? ((main_extents[0] >> (int64_t)6) % (int64_t)64) : (main_extents[0] >> (int64_t)6))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)4159 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)12) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)4159 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)12) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)4159 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)12) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)6)) : (main_extents[(int64_t)0] >> (int64_t)6))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)8192 <= main_extents[0]) {
+      if ((int64_t)8319 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)2097151 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var10 = ((main_extents[0] / (int64_t)2088960) + ((main_extents[0] % (int64_t)2088960) >> (int64_t)63));
+          for (int64_t iter_cut_axis_28 = 0; iter_cut_axis_28 < div_var10; ++iter_cut_axis_28) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_28 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_28 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_28 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)7))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)2097151) || (((main_extents[0] >> (int64_t)13) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)2097151 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)2088960) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)2097151 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)2088960) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)2097151 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)2088960) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)7)) : (main_extents[(int64_t)0] >> (int64_t)7))), (((int64_t)2097151 < main_extents[0]) ? ((main_extents[0] >> (int64_t)13) % (int64_t)255) : (main_extents[0] >> (int64_t)13)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)8319) || (((main_extents[0] >> (int64_t)7) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp7 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)8319 < main_extents[0]) ? ((main_extents[0] >> (int64_t)7) % (int64_t)64) : (main_extents[0] >> (int64_t)7))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp7 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)8319 < main_extents[0]) ? ((main_extents[0] >> (int64_t)7) % (int64_t)64) : (main_extents[0] >> (int64_t)7))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)8319 < main_extents[0]) ? ((main_extents[0] >> (int64_t)7) % (int64_t)64) : (main_extents[0] >> (int64_t)7))) {
+          set_vector_mask((main_high_temp7 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)8319 < main_extents[0]) ? ((main_extents[0] >> (int64_t)7) % (int64_t)64) : (main_extents[0] >> (int64_t)7))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp7 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)8319 < main_extents[0]) ? ((main_extents[0] >> (int64_t)7) % (int64_t)64) : (main_extents[0] >> (int64_t)7))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)8319 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)13) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)8319 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)13) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)8319 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)13) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)7)) : (main_extents[(int64_t)0] >> (int64_t)7))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)16384 <= main_extents[0]) {
+      if ((int64_t)16639 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)4194303 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var11 = ((main_extents[0] / (int64_t)4177920) + ((main_extents[0] % (int64_t)4177920) >> (int64_t)63));
+          for (int64_t iter_cut_axis_29 = 0; iter_cut_axis_29 < div_var11; ++iter_cut_axis_29) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_29 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_29 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_29 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)8))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)4194303) || (((main_extents[0] >> (int64_t)14) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)4194303 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)4177920) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)4194303 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)4177920) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)4194303 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)4177920) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)8)) : (main_extents[(int64_t)0] >> (int64_t)8))), (((int64_t)4194303 < main_extents[0]) ? ((main_extents[0] >> (int64_t)14) % (int64_t)255) : (main_extents[0] >> (int64_t)14)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)16639) || (((main_extents[0] >> (int64_t)8) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp8 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)16639 < main_extents[0]) ? ((main_extents[0] >> (int64_t)8) % (int64_t)64) : (main_extents[0] >> (int64_t)8))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp8 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)16639 < main_extents[0]) ? ((main_extents[0] >> (int64_t)8) % (int64_t)64) : (main_extents[0] >> (int64_t)8))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)16639 < main_extents[0]) ? ((main_extents[0] >> (int64_t)8) % (int64_t)64) : (main_extents[0] >> (int64_t)8))) {
+          set_vector_mask((main_high_temp8 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)16639 < main_extents[0]) ? ((main_extents[0] >> (int64_t)8) % (int64_t)64) : (main_extents[0] >> (int64_t)8))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp8 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)16639 < main_extents[0]) ? ((main_extents[0] >> (int64_t)8) % (int64_t)64) : (main_extents[0] >> (int64_t)8))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)16639 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)14) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)16639 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)14) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)16639 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)14) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)8)) : (main_extents[(int64_t)0] >> (int64_t)8))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)32768 <= main_extents[0]) {
+      if ((int64_t)33279 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)8388607 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var12 = ((main_extents[0] / (int64_t)8355840) + ((main_extents[0] % (int64_t)8355840) >> (int64_t)63));
+          for (int64_t iter_cut_axis_210 = 0; iter_cut_axis_210 < div_var12; ++iter_cut_axis_210) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_210 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_210 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_210 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)9))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)8388607) || (((main_extents[0] >> (int64_t)15) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)8388607 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)8355840) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)8388607 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)8355840) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)8388607 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)8355840) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)9)) : (main_extents[(int64_t)0] >> (int64_t)9))), (((int64_t)8388607 < main_extents[0]) ? ((main_extents[0] >> (int64_t)15) % (int64_t)255) : (main_extents[0] >> (int64_t)15)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)33279) || (((main_extents[0] >> (int64_t)9) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp9 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)33279 < main_extents[0]) ? ((main_extents[0] >> (int64_t)9) % (int64_t)64) : (main_extents[0] >> (int64_t)9))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp9 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)33279 < main_extents[0]) ? ((main_extents[0] >> (int64_t)9) % (int64_t)64) : (main_extents[0] >> (int64_t)9))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)33279 < main_extents[0]) ? ((main_extents[0] >> (int64_t)9) % (int64_t)64) : (main_extents[0] >> (int64_t)9))) {
+          set_vector_mask((main_high_temp9 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)33279 < main_extents[0]) ? ((main_extents[0] >> (int64_t)9) % (int64_t)64) : (main_extents[0] >> (int64_t)9))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp9 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)33279 < main_extents[0]) ? ((main_extents[0] >> (int64_t)9) % (int64_t)64) : (main_extents[0] >> (int64_t)9))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)33279 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)15) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)33279 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)15) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)33279 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)15) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)9)) : (main_extents[(int64_t)0] >> (int64_t)9))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)65536 <= main_extents[0]) {
+      if ((int64_t)66559 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)16777215 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var13 = ((main_extents[0] / (int64_t)16711680) + ((main_extents[0] % (int64_t)16711680) >> (int64_t)63));
+          for (int64_t iter_cut_axis_211 = 0; iter_cut_axis_211 < div_var13; ++iter_cut_axis_211) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_211 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_211 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_211 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)10))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)16777215) || (((main_extents[0] >> (int64_t)16) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)16777215 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)16711680) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)16777215 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)16711680) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)16777215 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)16711680) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)10)) : (main_extents[(int64_t)0] >> (int64_t)10))), (((int64_t)16777215 < main_extents[0]) ? ((main_extents[0] >> (int64_t)16) % (int64_t)255) : (main_extents[0] >> (int64_t)16)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)66559) || (((main_extents[0] >> (int64_t)10) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp10 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)66559 < main_extents[0]) ? ((main_extents[0] >> (int64_t)10) % (int64_t)64) : (main_extents[0] >> (int64_t)10))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp10 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)66559 < main_extents[0]) ? ((main_extents[0] >> (int64_t)10) % (int64_t)64) : (main_extents[0] >> (int64_t)10))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)66559 < main_extents[0]) ? ((main_extents[0] >> (int64_t)10) % (int64_t)64) : (main_extents[0] >> (int64_t)10))) {
+          set_vector_mask((main_high_temp10 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)66559 < main_extents[0]) ? ((main_extents[0] >> (int64_t)10) % (int64_t)64) : (main_extents[0] >> (int64_t)10))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp10 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)66559 < main_extents[0]) ? ((main_extents[0] >> (int64_t)10) % (int64_t)64) : (main_extents[0] >> (int64_t)10))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)66559 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)16) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)66559 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)16) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)66559 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)16) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)10)) : (main_extents[(int64_t)0] >> (int64_t)10))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)131072 <= main_extents[0]) {
+      if ((int64_t)133119 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)33554431 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var14 = ((main_extents[0] / (int64_t)33423360) + ((main_extents[0] % (int64_t)33423360) >> (int64_t)63));
+          for (int64_t iter_cut_axis_212 = 0; iter_cut_axis_212 < div_var14; ++iter_cut_axis_212) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_212 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_212 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_212 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)11))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)33554431) || (((main_extents[0] >> (int64_t)17) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)33554431 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)33423360) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)33554431 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)33423360) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)33554431 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)33423360) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)11)) : (main_extents[(int64_t)0] >> (int64_t)11))), (((int64_t)33554431 < main_extents[0]) ? ((main_extents[0] >> (int64_t)17) % (int64_t)255) : (main_extents[0] >> (int64_t)17)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)133119) || (((main_extents[0] >> (int64_t)11) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp11 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)133119 < main_extents[0]) ? ((main_extents[0] >> (int64_t)11) % (int64_t)64) : (main_extents[0] >> (int64_t)11))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp11 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)133119 < main_extents[0]) ? ((main_extents[0] >> (int64_t)11) % (int64_t)64) : (main_extents[0] >> (int64_t)11))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)133119 < main_extents[0]) ? ((main_extents[0] >> (int64_t)11) % (int64_t)64) : (main_extents[0] >> (int64_t)11))) {
+          set_vector_mask((main_high_temp11 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)133119 < main_extents[0]) ? ((main_extents[0] >> (int64_t)11) % (int64_t)64) : (main_extents[0] >> (int64_t)11))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp11 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)133119 < main_extents[0]) ? ((main_extents[0] >> (int64_t)11) % (int64_t)64) : (main_extents[0] >> (int64_t)11))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)133119 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)17) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)133119 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)17) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)133119 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)17) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)11)) : (main_extents[(int64_t)0] >> (int64_t)11))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    if ((int64_t)262144 <= main_extents[0]) {
+      if ((int64_t)266239 < main_extents[0]) {
+        pipe_barrier(PIPE_V);
+        if ((int64_t)67108863 < main_extents[0]) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          int64_t div_var15 = ((main_extents[0] / (int64_t)66846720) + ((main_extents[0] % (int64_t)66846720) >> (int64_t)63));
+          for (int64_t iter_cut_axis_213 = 0; iter_cut_axis_213 < div_var15; ++iter_cut_axis_213) {
+            pipe_barrier(PIPE_V);
+            pipe_barrier(PIPE_V);
+            vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_213 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + (iter_cut_axis_213 * (int64_t)16320)), ((__ubuf__ float *)reduce_0_rf_local_UB + ((iter_cut_axis_213 * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)12))), (int64_t)255, 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+          }
+        }
+        if ((main_extents[0] <= (int64_t)67108863) || (((main_extents[0] >> (int64_t)18) % (int64_t)255) != (int64_t)0)) {
+          set_vector_mask(0x0, 0xffffffffffffffff);
+          pipe_barrier(PIPE_V);
+          pipe_barrier(PIPE_V);
+          vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)67108863 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)66846720) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)67108863 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] / (int64_t)66846720) * (int64_t)16320) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)67108863 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] / (int64_t)66846720) * (int64_t)16320) + (main_extents[(int64_t)0] >> (int64_t)12)) : (main_extents[(int64_t)0] >> (int64_t)12))), (((int64_t)67108863 < main_extents[0]) ? ((main_extents[0] >> (int64_t)18) % (int64_t)255) : (main_extents[0] >> (int64_t)18)), 1, 1, 1, (int64_t)8, (int64_t)8, (int64_t)8);
+        }
+      }
+      if ((main_extents[0] <= (int64_t)266239) || (((main_extents[0] >> (int64_t)12) % (int64_t)64) != (int64_t)0)) {
+        pipe_barrier(PIPE_V);
+        uint64_t low_temp12 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)266239 < main_extents[0]) ? ((main_extents[0] >> (int64_t)12) % (int64_t)64) : (main_extents[0] >> (int64_t)12))) - (uint64_t)1ULL)) - (uint64_t)1ULL);
+        uint64_t main_high_temp12 = (((uint64_t)1ULL << (((uint64_t)(((int64_t)266239 < main_extents[0]) ? ((main_extents[0] >> (int64_t)12) % (int64_t)64) : (main_extents[0] >> (int64_t)12))) - (uint64_t)65ULL)) - (uint64_t)1ULL);
+        if ((int64_t)64 < (((int64_t)266239 < main_extents[0]) ? ((main_extents[0] >> (int64_t)12) % (int64_t)64) : (main_extents[0] >> (int64_t)12))) {
+          set_vector_mask((main_high_temp12 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)266239 < main_extents[0]) ? ((main_extents[0] >> (int64_t)12) % (int64_t)64) : (main_extents[0] >> (int64_t)12))) - (uint64_t)65ULL))), 0xffffffffffffffff);
+        } else {
+          set_vector_mask(0x0, (low_temp12 + ((uint64_t)1ULL << (((uint64_t)(((int64_t)266239 < main_extents[0]) ? ((main_extents[0] >> (int64_t)12) % (int64_t)64) : (main_extents[0] >> (int64_t)12))) - (uint64_t)1ULL))));
+        }
+        pipe_barrier(PIPE_V);
+        pipe_barrier(PIPE_V);
+        vadd(((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)266239 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)18) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)266239 < main_extents[(int64_t)0]) ? ((main_extents[(int64_t)0] >> (int64_t)18) * (int64_t)64) : (int64_t)0)), ((__ubuf__ float *)reduce_0_rf_local_UB + (((int64_t)266239 < main_extents[(int64_t)0]) ? (((main_extents[(int64_t)0] >> (int64_t)18) * (int64_t)64) + (main_extents[(int64_t)0] >> (int64_t)12)) : (main_extents[(int64_t)0] >> (int64_t)12))), (int64_t)1, 1, 1, 1, 1, 1, 1);
+      }
+      pipe_barrier(PIPE_V);
+    }
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0x0, 0xffffffffffffffff);
+    pipe_barrier(PIPE_V);
+    pipe_barrier(PIPE_V);
+    pipe_barrier(PIPE_V);
+    vcadd(((__ubuf__ float *)reduce_0_rf_local_UB), ((__ubuf__ float *)reduce_0_rf_local_UB), (uint8_t)1ULL, (uint16_t)0ULL, (uint16_t)1ULL, (uint16_t)1ULL, 0);
+    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    pipe_barrier(PIPE_V);
+    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    copy_ubuf_to_gm_align_b32(((__gm__ float *)reduce_0_rf + ((int32_t)block_idx)), ((__ubuf__ float *)reduce_0_rf_local_UB), 0, 1, 4, 0, 0, 0, 0);
+    if (inter_block_id_cnt_13[0] < 15) {
+      inter_block_id_cnt_13[0] = (inter_block_id_cnt_13[0] + 1);
+      ffts_cross_core_sync(PIPE_MTE3, 3329);
+      if (0 < inter_block_set_tie_cnt_13[0]) {
+        for (int64_t loop_index = 0; loop_index < min(((int64_t)15 - ((int64_t)inter_block_id_cnt_13[(int64_t)0])), ((int64_t)inter_block_set_tie_cnt_13[(int64_t)0])); ++loop_index) {
+          ffts_cross_core_sync(PIPE_MTE3, 3329);
+        }
+        inter_block_set_tie_cnt_13[0] = (int32_t)(max(((inter_block_set_tie_cnt_13[0] + inter_block_id_cnt_13[0]) - 15), 0));
+      }
+    } else {
+      inter_block_set_tie_cnt_13[0] = (inter_block_set_tie_cnt_13[0] + 1);
+    }
+    wait_flag_dev(13);
+    inter_block_id_cnt_13[0] = (inter_block_id_cnt_13[0] - 1);
+  }
+  set_flag(PIPE_MTE3, PIPE_V, EVENT_ID0);
+  set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+  wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+  if (((int32_t)block_idx) == 0) {
+    copy_gm_to_ubuf_align_b32(((__ubuf__ float *)reduce_0_rf_d_local_UB), ((__gm__ float *)reduce_0_rf), 0, 1, 160, 0, 0, 0, 0);
+  }
+  set_flag(PIPE_MTE2, PIPE_MTE3, EVENT_ID0);
+  set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+  wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+  if (((int32_t)block_idx) == 0) {
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0x0, 0xffffffffff);
+    pipe_barrier(PIPE_V);
+    pipe_barrier(PIPE_V);
+    vcadd(((__ubuf__ float *)reduce_0), ((__ubuf__ float *)reduce_0_rf_d_local_UB), (uint8_t)1ULL, (uint16_t)0ULL, (uint16_t)1ULL, (uint16_t)0ULL, 0);
+  }
+  if (((int32_t)block_idx) == 0) {
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0x0, 0x1);
+    pipe_barrier(PIPE_V);
+    vmuls(((__ubuf__ float *)reduce_0), ((__ubuf__ float *)reduce_0), 4.4013117985741701e-06f, (int64_t)1, 1, 1, (int64_t)0, (int64_t)0);
+  }
+  wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID0);
+  if (((int32_t)block_idx) == 0) {
+    pipe_barrier(PIPE_V);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0x0, 0x1);
+    pipe_barrier(PIPE_V);
+    vconv_f322f16(((__ubuf__ half *)cast_2_local_UB), ((__ubuf__ float *)reduce_0), (int64_t)1, 1, 1, (int64_t)0, (int64_t)0);
+  }
+  set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+  wait_flag(PIPE_MTE2, PIPE_MTE3, EVENT_ID0);
+  wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+  if (((int32_t)block_idx) == 0) {
+    copy_ubuf_to_gm_align_b16(((__gm__ half *)cast_2), ((__ubuf__ half *)cast_2_local_UB), 0, 1, 2, 0, 0, 0, 0);
+  }
+  pipe_barrier(PIPE_ALL);
+  pipe_barrier(PIPE_ALL);
+
+}
+
+struct BaseTlv { 
+unsigned short type; 
+unsigned short len; 
+}; 
+struct FunMetaKType { 
+BaseTlv head; 
+unsigned int ktype; 
+}; 
+struct FunMetaIsTik { 
+BaseTlv head; 
+unsigned int is_tik; 
+}; 
+struct FunMetaMixTaskRation { 
+BaseTlv head; 
+unsigned short ration[2]; 
+}; 
+struct InfoMetaDFX { 
+FunMetaKType ktype; 
+FunMetaIsTik is_tik; 
+FunMetaMixTaskRation task_ration; 
+BaseTlv head; 
+uint8_t value[224]; 
+}; 
+static const struct InfoMetaDFX op_dfx_info_te_smoothl1lossv2_9a80699bb2b4d58f852ca6e05848eb27aa7235eb8051a281f2c44c13a0080db3__kernel0_mix_aiv __attribute__((used, __section__(".ascend.meta.te_smoothl1lossv2_9a80699bb2b4d58f852ca6e05848eb27aa7235eb8051a281f2c44c13a0080db3__kernel0_mix_aiv"))) = {{{1, 4}, 5}, {{6, 4}, 0}, {{3, 4}, 0, 1}, {4, 224, }, 0, 5, 0, 1, 0, 0, 0, 0, 0, 1, 0, 11, 0, 5, 0, 5, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 6, 239, 10, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 119, 133, 0, 5, 0, 5, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 6, 239, 10, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 119, 133, 0, 5, 0, 4, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 5, 0, 6, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 160, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 40, 0, 0, 0, 0, 0, 0, 0, 1, 0, 5, 0, 4, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 45, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 5, 160, }; 
+计算完成，请查看终端输出的 CCE 代码。
+[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
+[Warning]: tiling struct [ReduceOpTilingDataV2] is conflict with one in file lp_norm_reduce.cc, line 41
