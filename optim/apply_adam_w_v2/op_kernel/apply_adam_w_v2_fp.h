@@ -53,7 +53,7 @@ private:
     GlobalTensor<T> gmGrad_;
     GlobalTensor<U> gmStep_;
 
-    float step_ = 0;
+    double step_ = 0;
 
     int64_t numPerLoop_ = 0;
     int64_t loopNumPerCore_ = 0;
@@ -93,7 +93,7 @@ __aicore__ inline void ApplyAdamWV2Fp<T, U>::Init(
 {
     this->ParseTilingData(tilingData);
     gmStep_.SetGlobalBuffer((__gm__ U*)step, 1);
-    step_ = static_cast<float>(gmStep_.GetValue(0));
+    step_ = static_cast<double>(gmStep_.GetValue(0));
     int64_t gmOffset = blockIdx_ * numPerLoop_;
 
     gmVar_.SetGlobalBuffer((__gm__ T*)var + gmOffset);
@@ -112,8 +112,8 @@ __aicore__ inline void ApplyAdamWV2Fp<T, U>::Init(
     }
 
     step_ += 1;
-    float biasCorrection1 = 1.0f - ScalarPow(beta1_, step_);
-    float biasCorrection2 = 1.0f - ScalarPow(beta2_, step_);
+    double biasCorrection1 = 1.0f - ScalarPow(beta1_, step_);
+    double biasCorrection2 = 1.0f - ScalarPow(beta2_, step_);
 
     stepSize_ = static_cast<T>(lr_ / biasCorrection1);
     biasCorrection2Sqrt_ = static_cast<T>(1.0f / sqrt(biasCorrection2));
