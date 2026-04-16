@@ -492,11 +492,11 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       topkOut = l0op::Sort(selfTranspose, -1, largest, true, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
     } else if (IsSortAndTopK(sorted, k, sortDimValue) && !IsDataTypeDouble(xDType)) {
-      OP_LOGD("sort and tok, positiveDim not equal lastDim.");
+      OP_LOGD("sort and topk, positiveDim not equal lastDim.");
       topkOut = SortAndTopK(selfTranspose, k, lastDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
     } else {
-      OP_LOGD("tok, positiveDim not equal lastDim.");
+      OP_LOGD("topk, positiveDim not equal lastDim.");
       topkOut = l0op::Topk(selfTranspose, k, lastDim, largest, sorted, indicesDType, uniqueExecutor.get());
     }
 
