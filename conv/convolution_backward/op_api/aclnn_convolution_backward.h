@@ -122,8 +122,8 @@ ACLNN_API aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor* self
  * aclIntArray，数组长度为4，数值必须大于0。
  * @param [out] gradInput: 可变形卷积输入梯度在npu device侧的aclTensor。
  * @param [out] gradWeight: 可变形卷积权重梯度在npu device侧的aclTensor。
- * @param [out] gradBias: 可变形卷积偏置梯度在npu device侧的aclTensor。
  * @param [out] gradOffset: 可变形卷积offset梯度在npu device侧的aclTensor。
+ * @param [out] gradBias: 可变形卷积偏置梯度在npu device侧的aclTensor。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
