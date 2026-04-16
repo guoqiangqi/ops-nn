@@ -67,8 +67,10 @@ public:
             invScalarVal = -0.0f;
         } else {
             invScalarVal = 1.0f / scalarValue;
+            if constexpr (IsSameType<ScalarT, float>::value) {
+                invScalarVal = invScalarVal * (2.0f - scalarValue * invScalarVal);
+            }
         }
-
         __VEC_SCOPE__
         {
             MicroAPI::MaskReg maskReg;
