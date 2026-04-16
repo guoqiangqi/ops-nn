@@ -41,6 +41,8 @@ private:
     PatternUniqPtr CreatePattern3_BasicTransposeNoOptional();
 
     PatternUniqPtr CreatePattern4_TransposeWithReshapeNoOptional();
+
+    PatternUniqPtr CreatePattern5_SimplifiedTranspose();
 };
 }  // namespace ops
 

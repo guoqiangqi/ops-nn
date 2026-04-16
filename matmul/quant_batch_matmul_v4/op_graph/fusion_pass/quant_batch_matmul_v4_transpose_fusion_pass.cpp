@@ -302,6 +302,30 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern4_TransposeWi
     return pattern;
 }
 
+
+PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern5_SimplifiedTranspose()
+{
+    auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern6");
+    auto [x1, x2, x2_scale, y_scale] = graph_builder.CreateInputs<4>();
+
+    std::vector<int64_t> perm_shape{2};
+    auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
+    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
+
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, nullptr, nullptr, transpose_x2_scale, y_scale, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false);
+
+    std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
+    auto graph = graph_builder.BuildAndReset(outputs);
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+
+    pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
+           .CaptureTensor({*transpose_x2.GetProducer(), 0})
+           .CaptureTensor({*transpose_x2_scale.GetProducer(), 0});
+
+    return pattern;
+}
 std::vector<PatternUniqPtr> QuantBatchMatmulV4TransposeFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> pattern_graphs;
@@ -310,6 +334,7 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4TransposeFusionPass::Patterns()
     pattern_graphs.push_back(CreatePattern2_TransposeWithReshape());
     pattern_graphs.push_back(CreatePattern3_BasicTransposeNoOptional());
     pattern_graphs.push_back(CreatePattern4_TransposeWithReshapeNoOptional());
+    pattern_graphs.push_back(CreatePattern5_SimplifiedTranspose());
 
     return pattern_graphs;
 }

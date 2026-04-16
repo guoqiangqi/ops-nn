@@ -1420,3 +1420,108 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     EXPECT_EQ(findQuantBatchMatmulV4, true);
     EXPECT_EQ(findTranspose, false);
 }
+
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpose_fusion_pattern5_simplified_ok)
+{
+    std::vector<int64_t> dims_x1{128, 256};
+    std::vector<int64_t> dims_x2{64, 256};
+    std::vector<int64_t> dims_x2_scale{64, 1};
+    std::vector<int64_t> dims_y_scale{64};
+    std::vector<int64_t> dims_y{128, 64};
+    Shape x1_shape(dims_x1);
+    Shape x2_shape(dims_x2);
+    Shape x2_scale_shape(dims_x2_scale);
+    Shape y_scale_shape(dims_y_scale);
+    Shape y_shape(dims_y);
+
+    auto graph_builder = es::EsGraphBuilder("quant_batch_matmul_v4_transpose_fusion_pattern5_simplified");
+    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, x1_shape.GetDims());
+    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, x2_shape.GetDims());
+    auto x2_scale = graph_builder.CreateInput(2, "x2_scale", DT_FLOAT, FORMAT_ND, x2_scale_shape.GetDims());
+    auto y_scale = graph_builder.CreateInput(3, "y_scale", DT_UINT64, FORMAT_ND, y_scale_shape.GetDims());
+
+    std::vector<int64_t> perm_shape{2};
+    auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
+    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
+
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, nullptr, nullptr, transpose_x2_scale, y_scale, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false);
+
+    std::vector<int64_t> dims_transpose_x2{256, 64};
+    Shape x2_transpose_shape(dims_transpose_x2);
+    InferTransposeShapeForTest(DT_FLOAT4_E2M1, x2_transpose_shape, transpose_x2);
+
+    std::vector<int64_t> dims_transpose_x2_scale{1, 64};
+    Shape x2_transpose_shape_scale(dims_transpose_x2_scale);
+    InferTransposeShapeForTest(DT_FLOAT, x2_transpose_shape_scale, transpose_x2_scale);
+
+    TensorDesc x1_desc;
+    x1.GetProducer()->GetOutputDesc(0, x1_desc);
+    x1_desc.SetDataType(DT_FLOAT8_E4M3FN);
+    x1_desc.SetShape(x1_shape);
+    x1.GetProducer()->UpdateOutputDesc(0, x1_desc);
+
+    TensorDesc x2_desc;
+    x2.GetProducer()->GetOutputDesc(0, x2_desc);
+    x2_desc.SetDataType(DT_FLOAT4_E2M1);
+    x2_desc.SetShape(x2_shape);
+    x2.GetProducer()->UpdateOutputDesc(0, x2_desc);
+
+    TensorDesc x2_scale_desc;
+    x2_scale.GetProducer()->GetOutputDesc(0, x2_scale_desc);
+    x2_scale_desc.SetDataType(DT_FLOAT);
+    x2_scale_desc.SetShape(x2_scale_shape);
+    x2_scale.GetProducer()->UpdateOutputDesc(0, x2_scale_desc);
+
+    TensorDesc y_scale_desc;
+    y_scale.GetProducer()->GetOutputDesc(0, y_scale_desc);
+    y_scale_desc.SetDataType(DT_UINT64);
+    y_scale_desc.SetShape(y_scale_shape);
+    y_scale.GetProducer()->UpdateOutputDesc(0, y_scale_desc);
+
+    TensorDesc quant_bmmv4_input_0_desc;
+    quant_bmmv4.GetProducer()->GetInputDesc(0, quant_bmmv4_input_0_desc);
+    quant_bmmv4_input_0_desc.SetDataType(DT_FLOAT8_E4M3FN);
+    quant_bmmv4_input_0_desc.SetShape(x1_shape);
+    quant_bmmv4.GetProducer()->UpdateInputDesc(0, quant_bmmv4_input_0_desc);
+
+    TensorDesc quant_bmmv4_input_1_desc;
+    quant_bmmv4.GetProducer()->GetInputDesc(1, quant_bmmv4_input_1_desc);
+    quant_bmmv4_input_1_desc.SetDataType(DT_FLOAT4_E2M1);
+    quant_bmmv4_input_1_desc.SetShape(x2_transpose_shape);
+    quant_bmmv4.GetProducer()->UpdateInputDesc(1, quant_bmmv4_input_1_desc);
+
+    TensorDesc quant_bmmv4_output_desc;
+    quant_bmmv4.GetProducer()->GetOutputDesc(0, quant_bmmv4_output_desc);
+    quant_bmmv4_output_desc.SetDataType(DT_BF16);
+    quant_bmmv4_output_desc.SetShape(y_shape);
+    quant_bmmv4.GetProducer()->UpdateOutputDesc(0, quant_bmmv4_output_desc);
+
+    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({quant_bmmv4});
+    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_quant_bmmv4_test_pattern5_simplified");
+
+    CustomPassContext pass_context;
+    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+
+    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_afterpass_graph_for_quant_bmmv4_test_pattern5_simplified");
+
+    bool findQuantBatchMatmulV4 = false;
+    bool findTranspose = false;
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (type == "QuantBatchMatmulV4") {
+            findQuantBatchMatmulV4 = true;
+            bool transpose_x2 = false;
+            node.GetAttr("transpose_x2", transpose_x2);
+            EXPECT_EQ(transpose_x2, true);
+        } else if (type == "Transpose") {
+            findTranspose = true;
+        }
+    }
+    EXPECT_EQ(findQuantBatchMatmulV4, true);
+    EXPECT_EQ(findTranspose, false);
+}
