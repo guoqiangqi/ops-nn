@@ -126,7 +126,7 @@ void MaxPoolGradNHWCTilingHelper::InitializationVars(
                                                 inputData->hKernel - inputData->hX);
         inputData->hPad = hPadNeed / DOUBLE;
         int64_t wPadNeed = std::max(int64_t{0}, (inputData->wGrad - 1) * inputData->wStride +
-                                                inputData->wKernel->wX);
+                                                inputData->wKernel - inputData->wX);
         inputData->wPad = wPadNeed / DOUBLE;
     }
 
