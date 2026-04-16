@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -24,7 +24,6 @@ namespace optiling {
 // ============================================================
 int64_t RmsNormDynamicMxQuantRecomputeTiling::GetPowerSplit(int64_t baseN, int64_t numN) const
 {
-    // constexpr int64_t ULONG_BIT_LEN = 64;
     int64_t ubLoops = Ops::Base::CeilDiv(numN, baseN);
     int64_t powerSplit = ubLoops == 0 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(ubLoops)));
     powerSplit = (powerSplit == ubLoops) ? powerSplit / CONST_TWO : powerSplit;
@@ -40,11 +39,11 @@ int64_t RmsNormDynamicMxQuantRecomputeTiling::GetCacheId(int64_t idx) const
 }
 
 // ============================================================
-// IsCapable: recompute 至少需要 numN >= baseN 才能做一次 ub 间二分
+// IsCapable: recompute 至少需要 numN >= baseN(64) 才能做一次 ub 间二分
 // ============================================================
 bool RmsNormDynamicMxQuantRecomputeTiling::IsCapable()
 {
-    return true;
+    return numN_ > baseN_;
 }
 
 // ============================================================
@@ -80,14 +79,13 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
 
         int64_t normOutBufSize = bn * FP16_BYTES;
 
-        // mx quant scale buf（x 仅支持 bf16/fp16，均占 FP16_BYTES）
         int64_t scaleBufSize = static_cast<int64_t>(bn / mxBlockSize) * FP16_BYTES;
         int64_t maxExpBufSize = scaleBufSize;
         int64_t maxHalfScaleBufSize = scaleBufSize;
         int64_t scaleOutBufSize = scaleBufSize * DOUBLE_BUFFER;
 
         // y out buf（fp4 时按 baseN/2 计算）
-        int64_t yOutBufSize = 4 * bn * DOUBLE_BUFFER;
+        int64_t yOutBufSize = CONST_FOUR * bn * DOUBLE_BUFFER;
         if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
             yOutBufSize = bn / CONST_TWO * DOUBLE_BUFFER;
         }
