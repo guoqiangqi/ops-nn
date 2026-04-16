@@ -230,7 +230,7 @@ public:
         self->ctx.ddr2L1LoopKw = CeilDiv(self->ctx.convTilingData->convApiTiling.kernelW, self->ctx.convTilingData->convApiTiling.kwL1);
         self->ctx.maxKwAL1Iter = self->ctx.ddr2L1LoopKw - 1;
         self->ctx.cinBL1 = CeilDiv(self->ctx.convTilingData->convApiTiling.kBL1, self->ctx.convTilingData->convApiTiling.khL1 * self->ctx.convTilingData->convApiTiling.kwL1);
-        self->ctx.cinBL1LoopTimes = CeilDiv(self->ctx.singleCoreCi, self->ctx.cinBL1);
+        self->ctx.cinBL1LoopTimes = CeilDiv(self->ctx.convTilingData->convApiTiling.singleCoreCi, self->ctx.cinBL1);
     }
  
     __aicore__ inline void DmaUpdateLoopInner(Intf *self) {

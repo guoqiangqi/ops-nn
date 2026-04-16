@@ -164,12 +164,12 @@ public:
 
     __aicore__ inline void WeightUbTransInitKValue(Intf *self)
     {
-        self->ctx.kBL1Tail = (self->ctx.convTilingData->convApiTiling.singleCoreCi * self->ctx.convTilingData->convApiTiling.kernelHxkernelW) % self->ctx.convTilingData->convApiTiling.kBL1;
+        self->ctx.kBL1Tail = (self->ctx.singleCoreCi * self->ctx.convTilingData->convApiTiling.kernelHxkernelW) % self->ctx.convTilingData->convApiTiling.kBL1;
         self->ctx.kBL1Tail = self->ctx.kBL1Tail == 0 ? self->ctx.convTilingData->convApiTiling.kBL1 : self->ctx.kBL1Tail;
         self->ctx.kUbTail = self->ctx.kBL1Tail % self->ctx.convTilingData->convApiTiling.bUbKStep;
         self->ctx.kUbTail = self->ctx.kUbTail == 0 ? self->ctx.convTilingData->convApiTiling.bUbKStep : self->ctx.kUbTail;
 
-        self->ctx.ddr2l1LoopKB = CeilDiv(AlignB(self->ctx.convTilingData->convApiTiling.singleCoreCi, Intf::k0) * self->ctx.convTilingData->convApiTiling.kernelHxkernelW,
+        self->ctx.ddr2l1LoopKB = CeilDiv(AlignB(self->ctx.singleCoreCis, Intf::k0) * self->ctx.convTilingData->convApiTiling.kernelHxkernelW,
             self->ctx.convTilingData->convApiTiling.kBL1);
         self->ctx.maxKBL1Iter = self->ctx.ddr2l1LoopKB - 1;
 
