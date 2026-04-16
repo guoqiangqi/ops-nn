@@ -540,7 +540,7 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
     tilingData_.conv3DDxTiling.dk = runInfo_.kernel_d;
     tilingData_.conv3DDxTiling.hk = runInfo_.kernel_h;
     tilingData_.conv3DDxTiling.wk = runInfo_.kernel_w;
-    tilingData_.conv3DDxTiling.group = runInfo_.groups;
+    tilingData_.conv3DDxTiling.group = runInfo_.real_g;
     tilingData_.conv3DDxTiling.oriGroup = runInfo_.groups;
     tilingData_.conv3DDxTiling.strideD = runInfo_.stride_d;
     tilingData_.conv3DDxTiling.strideH = runInfo_.stride_h;
