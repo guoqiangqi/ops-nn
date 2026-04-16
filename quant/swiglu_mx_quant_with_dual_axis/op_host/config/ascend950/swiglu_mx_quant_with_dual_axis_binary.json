@@ -93,6 +93,11 @@
           "name": "activate_left",
           "dtype": "bool",
           "value": null
+        },
+        {
+          "name": "max_dtype_value",
+          "dtype": "float",
+          "value": null
         }
       ]
     },
@@ -187,6 +192,11 @@
         {
           "name": "activate_left",
           "dtype": "bool",
+          "value": null
+        },
+        {
+          "name": "max_dtype_value",
+          "dtype": "float",
           "value": null
         }
       ]
@@ -283,6 +293,11 @@
           "name": "activate_left",
           "dtype": "bool",
           "value": null
+        },
+        {
+          "name": "max_dtype_value",
+          "dtype": "float",
+          "value": null
         }
       ]
     },
@@ -377,6 +392,11 @@
         {
           "name": "activate_left",
           "dtype": "bool",
+          "value": null
+        },
+        {
+          "name": "max_dtype_value",
+          "dtype": "float",
           "value": null
         }
       ]
@@ -473,6 +493,11 @@
           "name": "activate_left",
           "dtype": "bool",
           "value": null
+        },
+        {
+          "name": "max_dtype_value",
+          "dtype": "float",
+          "value": null
         }
       ]
     },
@@ -567,6 +592,11 @@
         {
           "name": "activate_left",
           "dtype": "bool",
+          "value": null
+        },
+        {
+          "name": "max_dtype_value",
+          "dtype": "float",
           "value": null
         }
       ]
@@ -663,6 +693,11 @@
           "name": "activate_left",
           "dtype": "bool",
           "value": null
+        },
+        {
+          "name": "max_dtype_value",
+          "dtype": "float",
+          "value": null
         }
       ]
     },
@@ -757,6 +792,11 @@
         {
           "name": "activate_left",
           "dtype": "bool",
+          "value": null
+        },
+        {
+          "name": "max_dtype_value",
+          "dtype": "float",
           "value": null
         }
       ]
