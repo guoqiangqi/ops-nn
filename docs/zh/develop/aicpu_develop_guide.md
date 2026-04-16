@@ -1,42 +1,40 @@
 # AI CPU算子开发指南
 
-## 概述
+### 使用说明
 
-> 说明：
->
-> 1. 算子开发过程中涉及的基本概念、AI CPU接口等，详细介绍请参考[《TBE&AI CPU算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevWizard)。
-> 2. AI CPU算子是使用C++语言开发，运行在AI CPU硬件单元的算子。
-> 3. build.sh：算子开发过程中涉及的命令可通过`bash build.sh --help`查看，功能参数介绍参考[build参数说明](../install/build.md)。
+算子根据运行的硬件单元不同，可分为AI Core算子和AI CPU算子（少数）。前者使用Ascend C语言开发，运行在AI Core硬件单元；后者使用C++语言开发，运行在AI CPU硬件单元。
 
-开发指南以`AddExample`算子开发为例，介绍新算子开发流程以及涉及的交付件，完整样例代码请访问项目`examples`目录。
+本文重点介绍如何基于标准工程开发AI CPU算子，如果您想贡献AI Core算子，请参考[AI Core算子开发指南](./aicore_develop_guide.md)。
 
-1. [工程创建](#工程创建)：开发算子前，需完成环境部署并创建算子目录，方便后续算子编译和部署。
+算子开发前，请先了解如下信息：
 
-2. [算子定义](#算子定义)：确定算子功能与原型定义。
+- 基础知识：请先学习C++编程语言，了解基本语法和原理，参考[《TBE&AI CPU算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevWizard)熟悉硬件架构、开发API等。
 
-3. [Kernel实现](#Kernel实现)：实现Device侧算子核函数。
+### 开发流程
 
-4. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需提前完成二进制发布。**如采用图模式调用算子**，请参考[图模式适配指南](./graph_develop_guide.md)。
+以`AddExample`算子为例，介绍标准AI CPU算子开发的全流程和交付件，完整样例请访问项目`examples`目录。
 
-5. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。
+1. [前提条件](../../../README.md)：参考项目README完成环境准备和源码下载，此处不再赘述。
+2. [工程创建](#工程创建)：创建标准算子工程目录，方便后续算子编译和部署。
+3. [算子定义](#算子定义)：确定算子功能与原型定义。
 
-6. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。
+4. [Kernel实现](#Kernel实现)：实现Device侧算子核函数。
+
+5. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需提前完成二进制发布。**如采用图模式调用算子**，请参考[图模式适配指南](./graph_develop_guide.md)。
+
+6. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。
+
+7. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。  
 
 ## 工程创建
-
-**1. 环境部署**
-
-开发算子前，请先参考[环境部署](../install/quick_install.md)完成基础环境搭建。
-
-**2. 目录创建**
 
 目录创建是算子开发的重要步骤，为后续代码编写、编译构建和调试提供统一的目录结构和文件组织方式。
 
 可通过`build.sh`快速创建算子目录，进入项目根目录，执行如下命令：
 
 ```bash
-# 创建指定算子目录，如bash build.sh --genop=activation/op_example
-# ${op_class}表示算子类型，如activation类。
+# 创建指定算子目录，如bash build.sh --genop_aicpu=examples/add_example
+# ${op_class}表示算子类型，如nn类。
 # ${op_name}表示算子名的小写下划线形式，如`AddExample`算子对应为add_example，新增算子不允许与已有算子重名。
 bash build.sh --genop_aicpu=${op_class}/${op_name}
 ```
@@ -60,11 +58,23 @@ ${op_name}                              # 替换为实际算子名的小写下�
 │   ├── ${op_name}_aicpu.h              # Kernel头文件，包含函数声明、结构定义、逻辑实现
 │   └── ${op_name}.json                 # 算子信息库，定义算子基本信息，如名称、输入输出、数据类型等
 ├── tests                               # UT实现
-│   └── ut                              # Kernel/aclnn UT实现
-└── CMakeLists.txt                      # 算子Cmakelist入口
+│   └── ut                              # kernel/aclnn UT实现
+└── CMakeLists.txt                      # 算子cmakelist入口
 ```
 
-若```${op_class}```为全新算子分类，需额外在`cmake/variables.cmake`的`OP_CATEGORY_LIST`中添加```${op_class}```，否则无法正常编译。
+ 若```${op_class}```为全新算子分类需额外在`CMakeLists`中添加```add_subdirectory(${op_class})```，否则无法正常编译。
+ 	 
+ 	 ```
+ 	 if(ENABLE_EXPERIMENTAL)
+ 	   # genop新增experimental算子分类
+ 	   # add_subdirectory(${op_class})
+ 	   add_subdirectory(experimental/nn)
+ 	 else()
+ 	   # genop新增非experimental算子分类
+ 	   # add_subdirectory(${op_class})
+ 	   add_subdirectory(nn)
+ 	 endif()
+ 	 ```
 
 ## 算子定义
 
@@ -90,8 +100,8 @@ Kernel是算子在NPU执行的核心部分，Kernel实现包括如下步骤：
 
 ```mermaid
 graph LR
- H([算子类声明]) -->A([Compute函数实现])
- A -->B([注册算子])
+  H([算子类声明]) -->A([Compute函数实现])
+  A -->B([注册算子])
 ```
 
 ### 代码实现
@@ -198,14 +208,15 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
     以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example](../../../examples/add_example_aicpu)目录。
 
     ```bash
-    # 编译指定算子，如bash build.sh --pkg --ops=add_example
-    bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [--experimental]
+    # 编译指定算子，如bash build.sh --pkg --ops=add_example -j16
+    bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [--experimental] [-j${n}]
     ```
 
-   - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
-   - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
-   - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"--ops=add_example"。
-   - --experimental（可选）：若编译的算子为贡献算子，需配置--experimental。
+    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
+    - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
+    - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"--ops=add_example"。
+    - --experimental（可选）：若编译的算子为贡献算子，需配置--experimental。
+    - -j（可选）：指定编译线程数，加快编译速度。
 
     若提示如下信息，说明编译成功：
 
@@ -219,15 +230,14 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
     # 安装run包
     ./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
     ```
-
     自定义算子包安装在```${ASCEND_HOME_PATH}/opp/vendors```路径中，```${ASCEND_HOME_PATH}```表示CANN软件安装目录，可提前在环境变量中配置。
-
+    
 4. **（可选）卸载自定义算子包。**
 
-    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts```目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
-
+    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts```目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
+    
     ```bash
-    bash ${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts/uninstall.sh
+    bash ${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts/uninstall.sh
     ```
 
 ## 算子验证
@@ -241,8 +251,8 @@ export ASCEND_CUSTOM_OPP_PATH=${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn
 
 - **UT验证**
 
-  算子开发过程中，可通过UT验证（如Kernel）方式进行快速验证。
+  算子开发过程中，可通过UT验证（如Kernel）方式进行快速验证，如需查看详细实现，请参考[Kernel UT](../../../examples/add_example_aicpu/tests/ut/op_kernel_aicpu/test_add_example.cpp)。
 
 - **aclnn调用验证**
 
-  开发好的算子完成编译部署后，可通过aclnn方式验证功能，方法请参考[算子调用方式](../invocation/op_invocation.md)。
+  开发好的算子完成编译部署后，可通过aclnn方式验证功能，方法请参考[算子调用方式](../invocation/quick_op_invocation.md)。
