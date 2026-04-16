@@ -259,7 +259,7 @@ protected:
         if (groupFlag_) {
             ReCalSingleShapeWithGroup(groupIdx);
         }
-        // 由于cin和dk分轴，每轮singlecoreDk都为1
+        // 由于cin和dk分轴，每轮singlecoreDk都为1，后续无需再计算实际din应当载入量
     }
 #endif
 
