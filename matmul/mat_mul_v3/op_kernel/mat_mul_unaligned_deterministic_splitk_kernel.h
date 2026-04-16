@@ -182,16 +182,16 @@ __aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK(GM_ADDR aGM, GM_
                                                                          matmulTilingData.matmulRunInfo.isHf32, 
                                                                          &que, tiling, tiling.isBias); 
                 } 
-            } else if (matmulTilingData.matmulRunInfo.nd2nzA && matmulTilingData.matmulRunInfo.nd2nzB) { 
-                using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;	 
-                using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
+            } // else if (matmulTilingData.matmulRunInfo.nd2nzA && matmulTilingData.matmulRunInfo.nd2nzB) { 
+            //     using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;	 
+            //     using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
 
-                MatMulMultiCoreSplitKDivideL2cache<aType, bType, cType, BIAS_TYPE>(alignedworkspaceGM, alignedworkspaceGM +
-                                                                        alignedOriM * alignedKaSize * sizeof(A_T),	 
-                                                                        biasGM, mmOffsetGM, singleSize,	 
-                                                                        matmulTilingData.matmulRunInfo.isHf32,	 
-                                                                        &que, tiling, tiling.isBias); 
-            } 
+            //     MatMulMultiCoreSplitKDivideL2cache<aType, bType, cType, BIAS_TYPE>(alignedworkspaceGM, alignedworkspaceGM +
+            //                                                             alignedOriM * alignedKaSize * sizeof(A_T),	 
+            //                                                             biasGM, mmOffsetGM, singleSize,	 
+            //                                                             matmulTilingData.matmulRunInfo.isHf32,	 
+            //                                                             &que, tiling, tiling.isBias); 
+            // } 
         } else {	 
             if (matmulTilingData.matmulRunInfo.nd2nzA && !matmulTilingData.matmulRunInfo.nd2nzB) {	 
                 using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;	 
@@ -221,15 +221,15 @@ __aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK(GM_ADDR aGM, GM_
                                                                         matmulTilingData.matmulRunInfo.isHf32, 
                                                                         &que, tiling, tiling.isBias); 
                 } 
-            } else if (matmulTilingData.matmulRunInfo.nd2nzA && matmulTilingData.matmulRunInfo.nd2nzB) { 
-                using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>; 
-                using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>; 
-                MatMulMultiCoreSplitKDivide<aType, bType, cType, BIAS_TYPE>(alignedworkspaceGM, alignedworkspaceGM + 
-                                                                        alignedOriM * alignedKaSize * sizeof(A_T), 
-                                                                        biasGM, mmOffsetGM, singleSize, 
-                                                                        matmulTilingData.matmulRunInfo.isHf32, 
-                                                                        &que, tiling, tiling.isBias); 
-            } 
+            } // else if (matmulTilingData.matmulRunInfo.nd2nzA && matmulTilingData.matmulRunInfo.nd2nzB) { 
+            //     using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>; 
+            //     using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>; 
+            //     MatMulMultiCoreSplitKDivide<aType, bType, cType, BIAS_TYPE>(alignedworkspaceGM, alignedworkspaceGM + 
+            //                                                             alignedOriM * alignedKaSize * sizeof(A_T), 
+            //                                                             biasGM, mmOffsetGM, singleSize, 
+            //                                                             matmulTilingData.matmulRunInfo.isHf32, 
+            //                                                             &que, tiling, tiling.isBias); 
+            // } 
         }
         return;
     }
