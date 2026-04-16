@@ -3084,7 +3084,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     Ops::NN::Conv::DeformableConv2dBackwardParams& params, aclOpExecutor* executor)
 {
     Ops::NN::Conv::ConvolutionBackwardResult resultTensor = {
-        outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradBias, outputTensor.gradOffset};
+        outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradOffset, outputTensor.gradBias};
     OP_LOGD("Enter CalculateConvolutionBackward for CalculateDeformableConv2dBackward.");
     auto bp_gradInput = executor->AllocTensor(inputTensor.offsetOut->GetViewShape(), inputTensor.offsetOut->GetDataType());
     FVector<int64_t> newbiasSize = {0};
@@ -3133,14 +3133,14 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
     const aclTensor* input, const aclTensor* gradOutput, const aclTensor* offsetOut,
     const aclTensor* weight, const aclTensor* offset, int64_t groups, int64_t deformableGroups, bool modulated,
     const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
-    aclTensor* gradInput, aclTensor* gradWeight, aclTensor* gradBias, aclTensor* gradOffset, uint64_t* workspaceSize,
+    aclTensor* gradInput, aclTensor* gradWeight, aclTensor* gradOffset, aclTensor* gradBias,  uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
         aclnnDeformableConv2dBackward,
         DFX_IN(input, groups, gradOutput, offsetOut, weight, offset,
            groups, deformableGroups, modulated, kernelSize, stride, padding, dilation),
-        DFX_OUT(gradInput, gradWeight, gradBias, gradOffset));
+        DFX_OUT(gradInput, gradWeight,  gradOffset,  gradBias));
     // OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
