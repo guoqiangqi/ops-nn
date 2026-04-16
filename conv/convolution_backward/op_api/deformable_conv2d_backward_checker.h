@@ -51,8 +51,8 @@ struct ConvolutionBackwardOutput {
 struct ConvolutionBackwardResult {
     const aclTensor* gradInput;
     const aclTensor* gradWeight;
-    const aclTensor* gradBias;
     const aclTensor* gradOffset;
+    const aclTensor* gradBias;
 };
 
 struct DeformableConv2dBackwardParams {
