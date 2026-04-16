@@ -47,9 +47,9 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
     const aclTensorList *params,
     const aclTensorList *hx,
     const aclTensor     *batchSizes,
-    bool                 has_biases,
+    bool                 hasBias,
     int64_t              numLayers,
-    double               droupout,
+    double               dropout,
     bool                 train,
     bool                 bidirectional,        
     bool                 batch_first,
@@ -136,7 +136,7 @@ aclnnStatus aclnnLSTM(
     <ul>
     <li>num_layers：对应参数numLayers，表示LSTM层数；</li>
     <li>D：bidirection=True时D=2，否则D=1；</li>
-    <li>B：has_biases=True时B=2，否则B=1。</li>
+    <li>B：hasBias=True时B=2，否则B=1。</li>
     </ul>
     
     <p><strong>特殊场景（bidirection=True 且 has_biases=True）：</strong></p>
@@ -201,7 +201,7 @@ aclnnStatus aclnnLSTM(
       <td>√</td>
     </tr>
        <tr>
-      <td>droupout</td>
+      <td>dropout</td>
       <td>输入</td>
       <td>表示随机掩码的概率。</td>
       <td>当前不支持该功能</td>
@@ -221,7 +221,7 @@ aclnnStatus aclnnLSTM(
       <td>√</td>
     </tr>
       <tr>
-      <td>bidirection</td>
+      <td>bidirectional</td>
       <td>输入</td>
       <td>表示是否是双向。</td>
       <td>/</td>
@@ -231,7 +231,7 @@ aclnnStatus aclnnLSTM(
       <td>√</td>
     </tr>
        <tr>
-      <td>batchFirst</td>
+      <td>batch_first</td>
       <td>输入</td>
       <td>表示输入数据格式是否是Batch在第一轴（B, T, H）。</td>
       <td>/</td>
