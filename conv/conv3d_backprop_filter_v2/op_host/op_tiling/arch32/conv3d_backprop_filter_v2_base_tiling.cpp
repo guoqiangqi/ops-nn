@@ -14,6 +14,7 @@
  */
 #include "conv3d_backprop_filter_v2_base_tiling.h"
 
+#include <cstdint>
 #include <map>
 #include <numeric>
 #include <util/math_util.h>
