@@ -95,7 +95,7 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     const op::Shape self = selfTensor->GetViewShape();
     const op::Shape other = otherTensor->GetViewShape();
     const op::Shape out = outTensor->GetViewShape();
-    if ((other[1] == 1 || other[2] == 1) && otherTensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+    if ((other[SECOND_DIM] == 1 || other[THIRD_DIM] == 1) && otherTensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
         return false;
     }
@@ -309,10 +309,13 @@ std::shared_ptr<MatmulGraphImpl> CreateBatchMatmulGraphImpl(
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
     // 空tensor
     if (CheckBmmResIsEmpty(self, mat2)) {
-        matmulGraph = std::make_shared<BatchmmEmptyTensorGraph>(self, mat2, nullptr, out, nullptr, nullptr, cubeMathType, executor);
+        matmulGraph = std::make_shared<BatchmmEmptyTensorGraph>(self, mat2, nullptr, out, nullptr, nullptr,
+                                                                cubeMathType, executor);
+    } else {
+        // 正常场景
+        matmulGraph = std::make_shared<BatchMatmulExecBmmOpGraph>(self, mat2, nullptr, out, nullptr, nullptr,
+                                                                  cubeMathType, executor);
     }
-    // 正常场景
-    matmulGraph = std::make_shared<BatchMatmulExecBmmOpGraph>(self, mat2, nullptr, out, nullptr, nullptr, cubeMathType, executor);
     return matmulGraph;
 }
 } // namespace

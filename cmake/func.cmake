@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# 为target link依赖库 useage: add_modules(MODE SUB_LIBS EXTERNAL_LIBS) SUB_LIBS 为内部创建的target, EXTERNAL_LIBS为外部依赖的target
+# 为target link依赖库 usage: add_modules(MODE SUB_LIBS EXTERNAL_LIBS) SUB_LIBS 为内部创建的target, EXTERNAL_LIBS为外部依赖的target
 function(add_modules)
   set(oneValueArgs MODE)
   set(multiValueArgs TARGETS SUB_LIBS EXTERNAL_LIBS)
@@ -353,7 +353,7 @@ macro(add_op_subdirectory)
   endforeach()
 endmacro()
 
-# useage: add_category_subdirectory 根据ASCEND_OP_NAME和ASCEND_COMPILE_OPS添加指定算子工程
+# usage: add_category_subdirectory 根据ASCEND_OP_NAME和ASCEND_COMPILE_OPS添加指定算子工程
 # ASCEND_OP_NAME 指定的算子 ASCEND_COMPILE_OPS  编译需要的算子
 macro(add_category_subdirectory)
   foreach(op_category ${OP_CATEGORY_LIST})
@@ -431,7 +431,7 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   endif()
 endfunction()
 
-# useage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
+# usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
 # COMPUTE_UNIT 设置支持芯片版本号，必须与TILING_DIR一一对应，示例：ascend910b ascend950
 # TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch32 arch35
@@ -479,6 +479,8 @@ function(add_modules_sources)
         CACHE STRING "Compiled Ops Dirs" FORCE
       )
   endif()
+
+  add_tf_plugin_sources()
 
   file(GLOB OPINFER_SRCS ${SOURCE_DIR}/*_infershape*.cpp)
   if(OPINFER_SRCS)
@@ -537,7 +539,92 @@ function(add_modules_sources)
   endif()
 endfunction()
 
-# useage: add_graph_plugin_sources()
+# ######################################################################################################################
+# get op_type from *_def.cpp
+# ######################################################################################################################
+function(get_op_type_from_op_name OP_NAME OP_TYPE)
+  execute_process(
+    COMMAND
+      find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep OP_ADD {} \;
+    OUTPUT_VARIABLE op_type
+    )
+  if(NOT op_type)
+    set(op_type "")
+  else()
+    string(REGEX REPLACE "[\t ]*OP_ADD\\([\t ]*" "" op_type ${op_type})
+    string(REGEX REPLACE "[\t ]*\\).*$" "" op_type ${op_type})
+  endif()
+  set(${OP_TYPE}
+      ${op_type}
+      PARENT_SCOPE
+    )
+endfunction()
+
+# usage: add_kernel_sources(OPTYPE)
+# 1.调用asc_opc 工具 编译二进制kernel时， --simplified_key_mode/--impl_mode 选项中填写的值。
+# 2.调用asc_opc工具 算子名.py 中auto_sync与compile_option中的配置项。
+# 格式如下所示：
+# [COMPUTE_UNITS ascendxx]          soc版本，支持配置多个unit，缺省为配置所有的soc（支持单独配置soc，单独配置优先级更高）
+# [SIMPLIFIED_KEY 0/None]           缺省为0，最终的编译参数则是--simplified_key_mode=0，若设置为None，则不会携带该参数
+# [AUTO_SYNC false]                 同步选项，缺省为true
+# [IMPL_MODE high_performance]      高性能模式，缺省为high_performance[,optional] [optional]是可选的 
+# [OPTIONS "option1" "option2"]     其他编译选项
+function(add_kernel_sources)
+  set(oneValueArgs SIMPLIFIED_KEY AUTO_SYNC IMPL_MODE)
+  set(multiValueArgs COMPUTE_UNITS OPTIONS)
+  cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+  
+  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
+  get_filename_component(OP_NAME ${PARENT_DIR} NAME)
+  set(op_type "")
+  get_op_type_from_op_name("${OP_NAME}" op_type)
+
+  set(simplified_key ${MODULE_SIMPLIFIED_KEY})
+  set(auto_sync ${MODULE_AUTO_SYNC})
+  set(impl_mode ${MODULE_IMPL_MODE})
+  set(options ${MODULE_OPTIONS})
+
+  if(NOT simplified_key)
+    set(simplified_key "0")
+  endif()
+
+  if(NOT impl_mode)
+    set(impl_mode "high_performance,optional")
+  endif()
+
+  set(auto_sync_option "")
+  if(auto_sync STREQUAL "false")
+    set(auto_sync_option ${auto_sync})
+  endif()
+
+  string(JOIN "," unit_options ${options})
+
+  if(NOT MODULE_COMPUTE_UNITS OR MODULE_COMPUTE_UNITS STREQUAL "")
+    set(target_compute_units "ALL")
+  else()
+    set(target_compute_units "${ASCEND_COMPUTE_UNIT}")
+  endif()
+
+  if(NOT MODULE_COMPUTE_UNITS OR "${target_compute_units}" IN_LIST MODULE_COMPUTE_UNITS)
+    set(current_simplified_key_list "${op_type} ${target_compute_units} ${simplified_key}")
+    set(current_impl_mode_list "${op_type} ${target_compute_units} ${impl_mode}")
+    set(current_auto_sync_list "${op_type} ${target_compute_units} ${auto_sync}")
+    set(current_option_list "${op_type} ${target_compute_units} ${unit_options}")
+
+    list(APPEND simplified_key_list ${current_simplified_key_list})
+    list(APPEND impl_mode_list ${current_impl_mode_list})
+    list(APPEND auto_sync_list ${current_auto_sync_list})
+    list(APPEND option_list ${current_option_list})
+
+    set(simplified_key_list ${simplified_key_list} CACHE INTERNAL "simplified_key")
+    set(impl_mode_list ${impl_mode_list} CACHE INTERNAL "impl_mode")
+    set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
+    set(option_list ${option_list} CACHE INTERNAL "options")
+  endif()
+endfunction()
+
+# usage: add_graph_plugin_sources()
 macro(add_graph_plugin_sources)
   set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -821,7 +908,74 @@ macro(add_onnx_plugin_sources)
   else()
     message(STATUS "ONNX_PLUGIN_SRCS is empty")
   endif()
-  endmacro()
+endmacro()
+
+# TF plugin 初始化函数（顶层调用一次，内部条件检查）
+function(init_tf_plugin_modules)
+  # 条件不满足，直接返回，不创建 OBJECT 库（零浪费）
+  if(NOT BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG OR ENABLE_TEST)
+    return()
+  endif()
+
+  # 条件满足，生成 TF protobuf  
+  set(tf_proto_srcs
+    ${ASCEND_DIR}/include/proto/ge_ir.proto
+  )
+
+  protobuf_generate_external(tf tf_proto_cc tf_proto_h ${tf_proto_srcs})
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    npu_op_library(${TF_PLUGIN_NAME}_obj GRAPH ${tf_proto_h} )
+  else()
+    add_library(${TF_PLUGIN_NAME}_obj OBJECT ${tf_proto_h})
+  endif()
+
+  # 配置编译选项
+  set_target_properties(${TF_PLUGIN_NAME}_obj PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+  )
+
+  target_include_directories(${TF_PLUGIN_NAME}_obj PRIVATE ${TF_PLUGIN_INCLUDE})
+  target_compile_definitions(${TF_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="TF_PLUGIN" LOG_CPP)
+
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    target_compile_options(
+      ${TF_PLUGIN_NAME}_obj PRIVATE -Dgoogle=ascend_private -fvisibility=hidden -Wno-shadow -Wno-unused-parameter
+    )
+  else()
+    target_compile_options(
+      ${TF_PLUGIN_NAME}_obj PRIVATE $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
+                                    -fvisibility=hidden -Wno-shadow -Wno-unused-parameter
+    )
+  endif()
+
+  target_link_libraries(
+    ${TF_PLUGIN_NAME}_obj
+    PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
+            $<BUILD_INTERFACE:dlog_headers>
+            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
+            $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+  )
+endfunction()
+
+###################################################################################################
+# 算子遍历时自动编译算子framework目录下_tf_plugin.cpp文件及tf_plugin目录下所有代码，无需主动调用
+###################################################################################################
+function(add_tf_plugin_sources)
+  if(NOT BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG OR ENABLE_TEST)
+    return()
+  endif()
+  if(NOT "${OP_DIR}x" STREQUAL "x")
+    set(FRAMEWORK_DIR ${OP_DIR}/framework)
+  else()
+    set(FRAMEWORK_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
+  file(GLOB TF_PLUGIN_SRCS ${FRAMEWORK_DIR}/*_tf_plugin.cpp ${FRAMEWORK_DIR}/tf_plugin/*.cpp)
+  if(TF_PLUGIN_SRCS)
+    target_sources(${TF_PLUGIN_NAME}_obj PRIVATE ${TF_PLUGIN_SRCS})
+  endif()
+endfunction()
 
 # 添加 cube_utils 插件源文件
 macro(add_cube_utils_plugin_sources)
@@ -910,3 +1064,76 @@ function(add_version_info_targets)
       message(FATAL_ERROR "Generate ${pkg_name} version.info failed!")
   endif()
 endfunction()
+
+# PyTorch extension
+# usage: add_sources()
+# usage: add_sources("file1.cpp;file2.cpp;file3.cpp")
+# 通过环境变量PE_COMPILE_ARGS获取编译参数
+macro(add_sources)
+    # 解析参数
+    set(CUSTOM_SOURCES "")  # 第一个参数为自定义源文件列表（可选）
+    
+    # 检查是否有第一个参数
+    if(${ARGC} GREATER 0)
+        set(CUSTOM_SOURCES "${ARGV0}")
+    endif()
+
+    message(STATUS "CMAKE_CURRENT_SOURCE_DIR = ${CMAKE_CURRENT_SOURCE_DIR}")
+
+    # get parent dir name as OP_NAME
+    get_filename_component(OP_NAME ${CMAKE_CURRENT_SOURCE_DIR} NAME)
+    message(STATUS "OP_NAME: ${OP_NAME}")
+
+    # 从环境变量PE_COMPILE_ARGS获取编译参数
+    if(DEFINED ENV{PE_COMPILE_ARGS})
+        set(COMPILE_ARGS $ENV{PE_COMPILE_ARGS})
+        message(STATUS "PE_COMPILE_ARGS from environment: ${COMPILE_ARGS}")
+    else()
+        set(COMPILE_ARGS "--npu-arch=dav-2201")
+        message(STATUS "PE_COMPILE_ARGS environment variable not set, use default: dav-2201")
+    endif()
+
+    # get compile flags for current op
+    set(COMPILE_FLAGS "${COMPILE_ARGS} -xasc ")
+    message(STATUS "COMPILE FLAGS: ${COMPILE_FLAGS}")
+
+    file(GLOB_RECURSE SOURCE_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+
+    # 根据是否传入自定义源文件列表决定如何获取源文件
+    if(CUSTOM_SOURCES)
+        foreach(SRC ${CUSTOM_SOURCES})
+            # 确保文件存在
+            if(EXISTS ${SRC})
+                # 获取相对于当前源目录的相对路径
+                file(RELATIVE_PATH REL_SRC ${CMAKE_CURRENT_SOURCE_DIR} ${SRC})
+                list(APPEND SOURCE_FILES ${REL_SRC})
+            else()
+                message(WARNING "Source file not found: ${SRC}")
+            endif()
+        endforeach()
+    endif()
+    
+    message(STATUS "SOURCE FILES: ${SOURCE_FILES}")
+    if(SOURCE_FILES STREQUAL "")
+        message(FATAL_ERROR "No source files found")
+    endif()
+
+    # set_source_files_properties
+    set_source_files_properties(
+        ${SOURCE_FILES} PROPERTIES
+        LANGUAGE CXX
+        COMPILE_FLAGS "${COMPILE_FLAGS}"
+    )
+
+    # set target name
+    set(TARGET_NAME ${OP_NAME}_obj)
+    add_library(${TARGET_NAME} OBJECT ${SOURCE_FILES})
+    target_compile_options(${TARGET_NAME} PRIVATE ${COMPILE_OPTIONS})
+    target_include_directories(${TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${INCLUDE_DIRECTORIES})
+
+    # add target obj to PE_OBJECTS_LIST
+    set(NEW_OBJECT_EXPRESSION $<TARGET_OBJECTS:${TARGET_NAME}>)
+    set(TEMP_LIST ${PE_OBJECTS_LIST})
+    list(APPEND TEMP_LIST ${NEW_OBJECT_EXPRESSION})
+    set(PE_OBJECTS_LIST ${TEMP_LIST} CACHE INTERNAL "List of PyTorch extension objects" FORCE)
+endmacro()

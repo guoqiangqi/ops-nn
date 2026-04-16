@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -49,6 +49,7 @@ enum class RoundModeList {
 constexpr int64_t FP32_BYTES = 4;
 constexpr int64_t FP16_BYTES = 2;
 constexpr int64_t MX_BLOCK_SIZE = 32;
+constexpr int64_t MX_BLOCK_SIZE_DOUBLE = 64;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t MAX_DIM_NUM = 7;
 
@@ -71,9 +72,11 @@ constexpr int64_t ROUND_MODE_DEFAULT = static_cast<int64_t>(RoundModeList::MODE_
 constexpr int64_t DST_TYPE_DEFAULT = 40; // DT_FLOAT4_E2M1
 
 // ============== Priority ==============
+constexpr int32_t TEMPLATE_REDUCE_EMPTY_PRIORITY = 50;
 constexpr int32_t TEMPLATE_FULL_LOAD_GENERAL_PRIORITY = 100;
 
 // ============== TilingKey ==============
+constexpr int64_t TILINGKEY_REDUCE_EMPTY = 3000;
 constexpr int64_t TILINGKEY_FULL_LOAD_GENERAL = 1000;
 constexpr int64_t TILING_KEY_FULL_LOAD_OPTIMIZE = 10000;
 
@@ -93,16 +96,13 @@ TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, mTailCores);
 TILING_DATA_FIELD_DEF(int64_t, numM);
 TILING_DATA_FIELD_DEF(int64_t, numN);
-TILING_DATA_FIELD_DEF(int64_t, numNUbAligned);
 TILING_DATA_FIELD_DEF(int64_t, binAddFoldPoint);
 TILING_DATA_FIELD_DEF(int64_t, mPerCore);
 TILING_DATA_FIELD_DEF(int64_t, mUbFactor);
 TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
 TILING_DATA_FIELD_DEF(int64_t, nMxblockAligned);
 TILING_DATA_FIELD_DEF(int64_t, nMxblockNumAlignedTwo);
-TILING_DATA_FIELD_DEF(int64_t, nMxblockNum);
 TILING_DATA_FIELD_DEF(int64_t, needPadN);
-TILING_DATA_FIELD_DEF(int64_t, needPadScale);
 TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
 TILING_DATA_FIELD_DEF(int64_t, roundMode);
 TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
@@ -111,8 +111,23 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 
+// ============== ReduceEmpty TilingData ==============
+BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantReduceEmptyTilingData)
+TILING_DATA_FIELD_DEF(uint64_t, perCoreElements);
+TILING_DATA_FIELD_DEF(uint64_t, lastCoreElements);
+TILING_DATA_FIELD_DEF(uint64_t, perCoreLoops);
+TILING_DATA_FIELD_DEF(uint64_t, perCorePerLoopElements);
+TILING_DATA_FIELD_DEF(uint64_t, perCoreLastLoopElements);
+TILING_DATA_FIELD_DEF(uint64_t, lastCoreLoops);
+TILING_DATA_FIELD_DEF(uint64_t, lastCorePerLoopElements);
+TILING_DATA_FIELD_DEF(uint64_t, lastCoreLastLoopElements);
+TILING_DATA_FIELD_DEF(uint64_t, hasOutputRstd);
+TILING_DATA_FIELD_DEF(uint64_t, numM);
+END_TILING_DATA_DEF;
+
 // ============== Register TilingData ==============
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTilingData);
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_3000, RmsNormDynamicMxQuantReduceEmptyTilingData);
 
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {
@@ -232,6 +247,31 @@ protected:
 
 private:
     RmsNormDynamicMxQuantFullLoadTilingData tilingData_;
+};
+
+// ============== ReduceEmpty Template ==============
+class RmsNormDynamicMxQuantReduceEmptyTiling : virtual public RmsNormDynamicMxQuantTilingBase {
+public:
+    explicit RmsNormDynamicMxQuantReduceEmptyTiling(gert::TilingContext* context)
+        : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
+    {}
+    ~RmsNormDynamicMxQuantReduceEmptyTiling() override = default;
+
+    void Reset(gert::TilingContext* context) override
+    {
+        RmsNormDynamicMxQuantTilingBase::Reset(context);
+    }
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    RmsNormDynamicMxQuantReduceEmptyTilingData td_;
+    uint64_t usedCoreNum_{0};
 };
 
 // ============== Entry Functions ==============
