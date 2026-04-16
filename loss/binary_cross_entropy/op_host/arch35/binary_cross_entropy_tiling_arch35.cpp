@@ -24,7 +24,7 @@
 #include "platform/platform_info.h"
 #include "log/log.h"
 
-using namespace Ops::Base;
+using namespace Ops::Base
 
 namespace optiling
 {
