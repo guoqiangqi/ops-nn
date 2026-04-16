@@ -275,18 +275,21 @@ public:
 
 private:
 
-    ge::graphStatus CheckForeachCopyDtype(ge::DataType dataType, ge::DataType dstDataType)
+    ge::graphStatus CheckForeachCopyDtype(ge::DataType dstDtype)
     {
-        if (dataType == dstDataType) {
+        if (dstDtype != dstDataType) {
+            return ge::GRAPH_FAILED;
+        }
+        if (dataType == dstDtype) {
             return ge::GRAPH_SUCCESS;
         }
-        if (dataType == ge::DT_FLOAT && dstDataType == ge::DT_FLOAT16) {
+        if (dataType == ge::DT_FLOAT && dstDtype == ge::DT_FLOAT16) {
             return ge::GRAPH_SUCCESS;
-        } else if (dataType == ge::DT_FLOAT16 && dstDataType == ge::DT_FLOAT) {
+        } else if (dataType == ge::DT_FLOAT16 && dstDtype == ge::DT_FLOAT) {
             return ge::GRAPH_SUCCESS;
-        } else if (dataType == ge::DT_FLOAT && dstDataType == ge::DT_BF16) {
+        } else if (dataType == ge::DT_FLOAT && dstDtype == ge::DT_BF16) {
             return ge::GRAPH_SUCCESS;
-        } else if (dataType == ge::DT_BF16 && dstDataType == ge::DT_FLOAT) {
+        } else if (dataType == ge::DT_BF16 && dstDtype == ge::DT_FLOAT) {
             return ge::GRAPH_SUCCESS;
         } else {
             return ge::GRAPH_FAILED;
@@ -315,7 +318,7 @@ private:
             auto dstDtype = tempDesc->GetDataType();
             if (opCode == FOREACH_COPY_OP_CODE) {
                 OP_CHECK_IF(
-                    CheckForeachCopyDtype(dataType, dstDtype) != ge::GRAPH_SUCCESS,
+                    CheckForeachCopyDtype(dstDtype) != ge::GRAPH_SUCCESS,
                     OP_LOGE(tilingContext->GetNodeName(), "The tensor %u of output datatype should meet the conditions with input.", i),
                     return ge::GRAPH_FAILED);
             } else {
