@@ -272,19 +272,27 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
     SetFlag<AscendC::HardEvent::V_S>(eventIDVToS);
     WaitFlag<AscendC::HardEvent::V_S>(eventIDVToS);
 
-    float globalAmaxFp32 = dstLocal.GetValue(0);
-
-    // if constexpr (IsSameType<T, float>::value) {
-    //     amaxGm_.SetValue(0, globalAmaxFp32);
-    // } else if constexpr (IsSameType<T, half>::value) {
-    //     amaxGm_.SetValue(0, static_cast<half>(globalAmaxFp32));
-    // } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-    //     amaxGm_.SetValue(0, static_cast<bfloat16_t>(globalAmaxFp32));
-    // }
-
-    // int32_t eventIDSToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
-    // SetFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
-    // WaitFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
+    if constexpr (IsSameType<T, float>::value) {
+        float globalAmaxFp32 = dstLocal.GetValue(0);
+        amaxGm_.SetValue(0, globalAmaxFp32);
+        int32_t eventIDSToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
+        SetFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
+        WaitFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
+    } else if constexpr (IsSameType<T, half>::value) {
+        float globalAmaxFp32 = dstLocal.GetValue(0);
+        amaxGm_.SetValue(0, static_cast<half>(globalAmaxFp32));
+        int32_t eventIDSToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
+        SetFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
+        WaitFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        LocalTensor<T> amaxCastLocal = dstLocal.ReinterpretCast<T>();
+        AscendC::Cast<T, float>(amaxCastLocal, dstLocal, RoundMode::CAST_RINT, 1);
+        int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+        SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+        WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+        DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+        DataCopyPad(amaxGm_, amaxCastLocal, amaxCopyParams);
+    }
 }
 
 }  // namespace QuantMax
