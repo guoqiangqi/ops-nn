@@ -30,8 +30,6 @@ struct SwigluMxQuantWithDualAxisTilingData {
     int64_t splitBlockH;            // 行方向基本块高度=64
     int64_t dimNBlockNum;           // N 方向切分基本块数 = ceil(N/blockW)
     int64_t dimNTail;               // N 方向尾块列数
-    int64_t dimNIsOdd;              // N 方向 scale block 数是否为奇数 不需要
-    int64_t dimNIsPad;              // N 是否需要 32 对齐 pad  不需要
 };
 
 #endif // OPS_NN_SWIGLU_MX_QUANT_WITH_DUAL_AXIS_TILINGDATA_H

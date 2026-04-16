@@ -26,6 +26,8 @@ namespace ops {
 constexpr size_t INDEX_ATTR_DST_TYPE = 0;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t UNKNOWN_DIM_VALUE = -1;
+constexpr int64_t CONST_2 = 2;
+constexpr int64_t CONST_3 = 3;
 constexpr int64_t UNKNOWN_DIM_RANK = -2;
 constexpr int64_t INDEX_INPUT_X = 0;
 constexpr int64_t INDEX_INPUT_GROUP_INDEX = 1;
@@ -82,47 +84,53 @@ static graphStatus InferShapeForSwigluMxQuantWithDualAxis(gert::InferShapeContex
             dim2N % 2 != 0,
             OP_LOGE(context->GetNodeName(), "Input x dim[1]=%ld must be even (2N).", dim2N),
             return ge::GRAPH_FAILED);
-        dimN = dim2N / 2;
+        dimN = dim2N / CONST_2;
     }
 
     // y1: [M, N]
-    y1Shape->SetDimNum(2);
+    y1Shape->SetDimNum(CONST_2);
     y1Shape->SetDim(0, dimM);
     y1Shape->SetDim(1, dimN);
 
     // y2: [M, N]
-    y2Shape->SetDimNum(2);
+    y2Shape->SetDimNum(CONST_2);
     y2Shape->SetDim(0, dimM);
     y2Shape->SetDim(1, dimN);
 
     // mx_scale1: [M, ceil(N/32)]
     int64_t scaleN = UNKNOWN_DIM_VALUE;
     if (dimN != UNKNOWN_DIM_VALUE) {
-        scaleN = Ops::Base::CeilDiv(dimN, BLOCK_SIZE*2);
+        scaleN = Ops::Base::CeilDiv(dimN, BLOCK_SIZE * CONST_2);
     }
-    mxScale1Shape->SetDimNum(3);
+    mxScale1Shape->SetDimNum(CONST_3);
     mxScale1Shape->SetDim(0, dimM);
     mxScale1Shape->SetDim(1, scaleN);
-    mxScale1Shape->SetDim(3, 2);
+    mxScale1Shape->SetDim(2, CONST_2);
 
     // mx_scale2: [ceil(M/32) + 2*numGroups, N]
     // Each group independently produces scale2 rows; group boundaries may cause partial
     // 64-row blocks, so we add 2*numGroups as an upper-bound padding.
     const gert::Shape* groupIndexShape = context->GetOptionalInputShape(INDEX_INPUT_GROUP_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, groupIndexShape);
-    OP_CHECK_IF(groupIndexShape->GetDimNum() != 1,
+    int64_t numGroups = UNKNOWN_DIM_VALUE;
+    bool isGroup = false;
+    if (groupIndexShape != nullptr) {
+        isGroup = true;
+        OP_CHECK_IF(groupIndexShape->GetDimNum() != 1,
         OP_LOGE(context->GetNodeName(), "the rank of group_index must be 1, but is %d", groupIndexShape->GetDimNum()),
         return ge::GRAPH_FAILED);
-    int64_t numGroups = groupIndexShape->GetDim(0);
-
-    int64_t scaleM = UNKNOWN_DIM_VALUE;
-    if (dimM != UNKNOWN_DIM_VALUE && (numGroups != UNKNOWN_DIM_VALUE && numGroups != UNKNOWN_DIM_RANK)) {
-        scaleM = (dimM / (BLOCK_SIZE*2)) + numGroups;
+        numGroups = groupIndexShape->GetDim(0);
     }
-    mxScale2Shape->SetDimNum(3);
+    int64_t scaleM = UNKNOWN_DIM_VALUE;
+    if (isGroup && dimM != UNKNOWN_DIM_VALUE && (numGroups != UNKNOWN_DIM_VALUE && numGroups != UNKNOWN_DIM_RANK)) {
+        scaleM = (dimM / (BLOCK_SIZE * CONST_2)) + numGroups;
+    }
+    if ((!isGroup) && (dimM != UNKNOWN_DIM_VALUE)) {
+        scaleM = Ops::Base::CeilDiv(dimM, BLOCK_SIZE * CONST_2);
+    }
+    mxScale2Shape->SetDimNum(CONST_3);
     mxScale2Shape->SetDim(0, scaleM);
     mxScale2Shape->SetDim(1, dimN);
-    mxScale2Shape->SetDim(2, 2);
+    mxScale2Shape->SetDim(2, CONST_2);
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeForSwigluMxQuantWithDualAxis");
     return ge::GRAPH_SUCCESS;
