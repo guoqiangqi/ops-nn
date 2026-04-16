@@ -29,6 +29,7 @@ constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_64 = 64UL;
+constexpr uint64_t BASIC_BLOCK_K_512_BYTE = 512UL;
 constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256UL;
 constexpr uint64_t BASIC_BLOCK_K_128_BYTE = 128UL;
 constexpr uint64_t NUM_ONE = 1UL;
