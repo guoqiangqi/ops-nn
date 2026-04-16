@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -37,13 +37,11 @@ BEGIN_TILING_DATA_DEF(RmsNormSDmqFullLoadTilingData)
     TILING_DATA_FIELD_DEF(float,    avgFactor);
     TILING_DATA_FIELD_DEF(int64_t,  scaleAlg);
     TILING_DATA_FIELD_DEF(int64_t,  roundMode);
-    TILING_DATA_FIELD_DEF(uint32_t, rowFactor);  // UB 一次处理的行数（多行批处理）
-    // 新增：二分累加折叠点 与 xTmpBuf per sub-row 间距
     TILING_DATA_FIELD_DEF(uint64_t, colFlodFactor);
     TILING_DATA_FIELD_DEF(uint64_t, firstVcaddNumCeilAlign);
-    // 新增：2 对齐的 mx-block 数 与 UB 批量化因子（每次 Process 迭代处理的 quant 行数）
     TILING_DATA_FIELD_DEF(uint64_t, nMxBlockAligned);
     TILING_DATA_FIELD_DEF(uint64_t, mUbFactor);
+    TILING_DATA_FIELD_DEF(uint64_t, normOutPerRowElems);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RmsNormSDynamicMxQuant, RmsNormSDmqFullLoadTilingData)
@@ -69,7 +67,7 @@ struct RmsNormSDmqRegbaseTilingParams {
     int64_t quantRowLen{0};
     int64_t headDimAligned{0};
     int64_t nMxBlock{0};
-    int64_t nMxBlockAligned{0};  // = CeilAlign(nMxBlock, 2)，匹配 infershape 的 ceil(nMx/2)*2
+    int64_t nMxBlockAligned{0};
 
     // Dtype
     int64_t xDtypeSize{0};
@@ -82,9 +80,9 @@ struct RmsNormSDmqRegbaseTilingParams {
     int64_t firstVcaddNumCeilAlign{0};
     int64_t blockFactor{0};
     int64_t usedCoreNum{0};
-    int64_t rowFactor{1};
     int64_t rowFactorMaxByUb{1};
-    int64_t mUbFactor{1};  // 每次 Process 迭代处理的 quant 行数
+    int64_t mUbFactor{1};
+    int64_t normOutPerRowElems{0};
 
     // Attrs
     float epsilon{1e-6f};

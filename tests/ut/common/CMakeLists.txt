@@ -56,6 +56,7 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         ${CMAKE_CURRENT_SOURCE_DIR}/infer_shape_context_faker.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/infer_shaperange_context_faker.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/infer_datatype_context_faker.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/infershape_case_executor.cpp
     )
     target_sources(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
         ${OP_INFERSHAPE_UT_COMMON_SRC}

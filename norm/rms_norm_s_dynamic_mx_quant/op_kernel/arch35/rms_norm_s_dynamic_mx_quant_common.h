@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -71,7 +71,6 @@ __aicore__ inline void StoreTensorForDtypeTOut(
 }
 
 // ---------- ComputeRstd (Newton refinement) ----------
-// Verbatim port of rms_norm_quant_v2_regbase_full_load.h::ComputeRstd,
 // adapted to take raw __local_mem__ pointers and explicit VL (= VL_FP32).
 // Input and output buffers may alias (in-place is supported).
 template <uint32_t VL>
@@ -139,7 +138,6 @@ __aicore__ inline void ComputeRstd(
 }
 
 // ======================== MX Quant Constants ========================
-// Aligned with dynamic_mx_quant_common.h from reference operator.
 // BF16-domain constants (used in ComputeMaxExp/ComputeScale)
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
 constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;
@@ -164,8 +162,47 @@ constexpr uint32_t NAN_CUSTOMIZATION_PACK = 0x00007f81;
 constexpr uint32_t FP8_E4M3_MAX = 0x3b124925;   // float32 of 1/448
 constexpr uint32_t FP8_E5M2_MAX = 0x37924925;   // float32 of 1/57344
 
-// CalcElement functions removed — FP8 quant now uses ComputeData
-// following the dynamic_mx_quant_tail_axis_fp8.h reference pattern.
+// ======================== DeletePadDataBytes ========================
+// Copies `rowNum` rows from padded-stride source to tight destination.
+__aicore__ inline void DeletePadDataBytes(
+    __ubuf__ int8_t* outAddr, __ubuf__ int8_t* inAddr,
+    uint16_t rowNum, uint32_t colNum, uint32_t colStride)
+{
+    constexpr uint32_t vl_b8 = 256;
+    if (colNum == 0 || rowNum == 0) return;
+    uint16_t nloops = static_cast<uint16_t>((colNum + vl_b8 - 1) / vl_b8);
+    uint32_t remain = colNum - (nloops - 1) * vl_b8;
+
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::UnalignReg uIn;
+        AscendC::MicroAPI::UnalignReg uOut;
+        AscendC::MicroAPI::RegTensor<int8_t> inputRegTensor;
+
+        for (uint16_t i = 0; i < rowNum; i++) {
+            __ubuf__ int8_t* currInAddr = inAddr + i * colStride;
+            __ubuf__ int8_t* currOutAddr = outAddr + i * colNum;
+            for (uint16_t j = 0; j < static_cast<uint16_t>(nloops - 1); j++) {
+                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
+                AscendC::MicroAPI::DataCopyUnAlign<int8_t,
+                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    inputRegTensor, uIn, currInAddr, vl_b8);
+                AscendC::MicroAPI::DataCopyUnAlign<int8_t,
+                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    currOutAddr, inputRegTensor, uOut, vl_b8);
+                AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
+            }
+            AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
+            AscendC::MicroAPI::DataCopyUnAlign<int8_t,
+                AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                inputRegTensor, uIn, currInAddr, remain);
+            AscendC::MicroAPI::DataCopyUnAlign<int8_t,
+                AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                currOutAddr, inputRegTensor, uOut, remain);
+            AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
+        }
+    }
+}
 
 }  // namespace RmsNormSDynMxQ
 #endif  // RMS_NORM_S_DYNAMIC_MX_QUANT_COMMON_H
