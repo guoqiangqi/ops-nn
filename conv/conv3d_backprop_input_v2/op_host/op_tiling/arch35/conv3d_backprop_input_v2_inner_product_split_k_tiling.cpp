@@ -57,6 +57,7 @@ bool Conv3DDXV2InnerProductSplitKTiling::IsCapable()
 
 void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
 {
+    // 拦截c04和超大kernel
     if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || tilingRunInfo_.enableC04Flag) {
         splitKMode_ = 0;
         tilingRunInfo_.enableSplitK = splitKMode_;
