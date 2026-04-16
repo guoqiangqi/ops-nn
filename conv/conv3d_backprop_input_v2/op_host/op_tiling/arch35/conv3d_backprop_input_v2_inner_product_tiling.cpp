@@ -1076,7 +1076,7 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfo(CoreTilingParams& coreParam
     SetSingleCoreInfoCore(coreParams, l0Params, hwI, kernelDHW, kSCnt);
 }
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2InnerProductTiling, 101);
+REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2InnerProductTiling, 102);
 
 } // namespace Conv
 } // namespace NN
