@@ -59,16 +59,16 @@ public:
 
         quantOutput_.SetGlobalBuffer((__gm__ uint8_t*)workspace);
 
-        Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactor_ * sizeof(float));
-        Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * sizeof(float));
-        Ppipe_->InitBuffer(inQueueRstd_, DB_NUM, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));
-        Ppipe_->InitBuffer(outQueueDx_, DB_NUM, ubFactor_ * sizeof(float));
-        Ppipe_->InitBuffer(gammaBuf_, ubFactor_ * sizeof(float));
-        Ppipe_->InitBuffer(reduceBuf_, ubFactorN_ * colsAlign2VL_ * sizeof(float));
-        Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));
-
+        Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactor_ * sizeof(float)); //3520*2*4
+        Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * sizeof(float)); // 3520*2*4
+        Ppipe_->InitBuffer(inQueueRstd_, DB_NUM, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float)); // 2*64*4
+        Ppipe_->InitBuffer(outQueueDx_, DB_NUM, ubFactor_ * sizeof(float));// 3520*2*4
+        Ppipe_->InitBuffer(gammaBuf_, ubFactor_ * sizeof(float));// 3520*4
+        Ppipe_->InitBuffer(reduceBuf_, ubFactorN_ * colsAlign2VL_ * sizeof(float));//2560*4
+        Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));//64*4
+        // use size 109568B
         // Quant
-        InitParams();
+        InitParams(); // 256          64
         inBufferSize_ = ubRowLen_ * ubRowCount_ * sizeof(T_X);
         // -2轴scalebuffersize
         mxScale2BufferSize_ = ubRowLen_ * (ops::CeilDiv(ubRowCount_, DIGIT_TWO * blockSize_) * DIGIT_TWO);
@@ -84,13 +84,14 @@ public:
         // -1轴 1/scale
         tmpScale1BufferSize_ = ubRowCount_ * UBBlockSize_;
 
-        Ppipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_);
-        Ppipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_);
-        Ppipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_);
-        Ppipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);
-        Ppipe_->InitBuffer(outQueue2, DB_BUFFER, outBufferSize);
-        Ppipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);
-        Ppipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);
+        Ppipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_); // 256*64*2*2
+        Ppipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_); // 64*32*2
+        Ppipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_); // 256*2
+        Ppipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);// 256*64*2*2
+        Ppipe_->InitBuffer(outQueue2, DB_BUFFER, outBufferSize);// 256*64*2*2
+        Ppipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);// 64*32
+        Ppipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);// 64*2*4
+        // use size:203776B
     }
     __aicore__ inline void Process()
     {
@@ -297,34 +298,34 @@ public:
     __aicore__ inline void InitParams()
     {
         blockIdx_ = GetBlockIdx();
-        int64_t headCoreNum = tilingData_->headCoreNum;
+        int64_t headCoreNum = tilingData_.headCoreNum;
         if (blockIdx_ < headCoreNum) {
-            loopPerCore_ = tilingData_->blockPerHeadCore;
+            loopPerCore_ = tilingData_.blockPerHeadCore;
             // 切分基本块个数偏移
             blockOffset_ = blockIdx_ * loopPerCore_;
         } else {
-            loopPerCore_ = tilingData_->blockPerTailCore;
-            blockOffset_ = headCoreNum * tilingData_->blockPerHeadCore + (blockIdx_ - headCoreNum) * loopPerCore_;
+            loopPerCore_ = tilingData_.blockPerTailCore;
+            blockOffset_ = headCoreNum * tilingData_.blockPerHeadCore + (blockIdx_ - headCoreNum) * loopPerCore_;
         }
 
-        blockSize_ = tilingData_->blockSize;
+        blockSize_ = tilingData_.blockSize;
 
         // 一次vf计算的行长度，如果是tail后续处理,256
-        ubRowLen_ = tilingData_->blockW;
-        ubRowLenTail_ = tilingData_->dimNeg1Tail;
+        ubRowLen_ = tilingData_.blockW;
+        ubRowLenTail_ = tilingData_.dimNeg1Tail;
 
         // 一次UB计算的行数，如果是tail后续处理
-        ubRowCount_ = tilingData_->splitBlockH;
-        ubRowCountTail_ = tilingData_->dimNeg2Tail;
+        ubRowCount_ = tilingData_.splitBlockH;
+        ubRowCountTail_ = tilingData_.dimNeg2Tail;
 
         // 一个batch总共多少个切分基本块
-        blockCountPerPage_ = tilingData_->blockCountPerBatch;
+        blockCountPerPage_ = tilingData_.blockCountPerBatch;
 
         // 一个batch的-2轴scale行数
-        dimNeg2ScaleNum_ = tilingData_->scale2RowCountPerBatch;
+        dimNeg2ScaleNum_ = tilingData_.scale2RowCountPerBatch;
 
         // 一个batch的-1轴scale列数
-        dimNeg1ScaleNum_ = tilingData_->scale1ColCountPerBatch;
+        dimNeg1ScaleNum_ = tilingData_.scale1ColCountPerBatch;
 
         if constexpr (IsSameType<fp8_e4m3fn_t, fp8_e4m3fn_t>::value) {
             dtypeYMaxExp_ = FP8_E4M3_MAX_EXP;
@@ -379,8 +380,8 @@ public:
         int64_t scale2ReciprocalOffset = 0;
 
         // -2轴有多少个block块循环
-        int64_t calcBlockLoop = (blockCount + tilingData_->blockSize - 1) / tilingData_->blockSize;
-        int64_t calcBlockTail = blockCount % tilingData_->blockSize;
+        int64_t calcBlockLoop = (blockCount + tilingData_.blockSize - 1) / tilingData_.blockSize;
+        int64_t calcBlockTail = blockCount % tilingData_.blockSize;
         int64_t calcLoop = calcBlockTail == 0 ? calcBlockLoop : (calcBlockLoop - 1);
         // block循环
         for (int64_t i = 0; i < calcLoop; i++) {
@@ -994,7 +995,7 @@ public:
             ops::CeilAlign(static_cast<int64_t>(dataLen * sizeof(T_X)), UBBlockSize_) / sizeof(T_X) - dataLen;
         DataCopyExtParams copyInParams = {
             static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(T_X)),
-            static_cast<uint32_t>((tilingData_->dimNeg1 - dataLen) * sizeof(T_X)),
+            static_cast<uint32_t>((tilingData_.dimNeg1 - dataLen) * sizeof(T_X)),
             static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(T_X) / UBBlockSize_), static_cast<uint32_t>(0)};
         DataCopyPadExtParams<T_X> padParams{true, 0, static_cast<uint8_t>(rightPadding), 0};
 
@@ -1025,13 +1026,13 @@ public:
             outBurst = blockCount;
             outBlockLen = dataLen / DIGIT_TWO * sizeof(uint8_t);
             srcStride = ((ubRowLen_ - dataLen) / DIGIT_TWO * sizeof(uint8_t) / UBBlockSize_);
-            dstStride = (tilingData_->dimNeg1 - dataLen) / DIGIT_TWO * sizeof(uint8_t);
+            dstStride = (tilingData_.dimNeg1 - dataLen) / DIGIT_TWO * sizeof(uint8_t);
             YOffset = yOffset / DIGIT_TWO;
         } else {
             outBurst = blockCount;
             outBlockLen = dataLen * sizeof(uint8_t);
             srcStride = ((ubRowLen_ - dataLen) * sizeof(fp8_e4m3fn_t) / UBBlockSize_);
-            dstStride = (tilingData_->dimNeg1 - dataLen) * sizeof(uint8_t);
+            dstStride = (tilingData_.dimNeg1 - dataLen) * sizeof(uint8_t);
             YOffset = yOffset;
         }
         DataCopyExtParams yCopyOutParams = {
@@ -1045,14 +1046,14 @@ public:
             static_cast<uint16_t>(outBurst), static_cast<uint32_t>(scale1OutLen * sizeof(uint8_t)),
             static_cast<uint32_t>(0),
             static_cast<uint32_t>(
-                ops::CeilAlign(tilingData_->dimNeg1, blockSize_ * DIGIT_TWO) / blockSize_ -
+                ops::CeilAlign(tilingData_.dimNeg1, blockSize_ * DIGIT_TWO) / blockSize_ -
                 ops::CeilAlign(dataLen, blockSize_ * DIGIT_TWO) / blockSize_),
             static_cast<uint32_t>(0)};
 
         DataCopyExtParams scale2CopyOutParams = {
             static_cast<uint16_t>(ops::CeilDiv(blockCount, DIGIT_TWO * blockSize_)),
             static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
-            static_cast<uint32_t>(DIGIT_TWO * (tilingData_->dimNeg1 - dataLen) * sizeof(uint8_t)),
+            static_cast<uint32_t>(DIGIT_TWO * (tilingData_.dimNeg1 - dataLen) * sizeof(uint8_t)),
             static_cast<uint32_t>(0)};
 
         LocalTensor<uint8_t> y1Local = outQueue1.template DeQue<uint8_t>();
@@ -1074,37 +1075,37 @@ public:
 
     __aicore__ inline void DynamicMxQuantWithDualAxis()
     {
-        if (blockIdx_ >= tilingData_->usedCoreNum) {
+        if (blockIdx_ >= tilingData_.usedCoreNum) {
             return;
         }
 
         for (int64_t i = 0; i < loopPerCore_; i++) {
             // 由本次ub计算的block块数推导列数
-            int64_t calcCol = ((blockOffset_ + i) % tilingData_->dimNeg1BlockNum == tilingData_->dimNeg1BlockNum - 1) ?
+            int64_t calcCol = ((blockOffset_ + i) % tilingData_.dimNeg1BlockNum == tilingData_.dimNeg1BlockNum - 1) ?
                                 ubRowLenTail_ :
                                 ubRowLen_;
             // 本次ub计算的行数
-            int64_t calcRow = ((blockOffset_ + i) / tilingData_->dimNeg1BlockNum % tilingData_->dimNeg2SplitBlockNum) ==
-                                    (tilingData_->dimNeg2SplitBlockNum - 1) ?
+            int64_t calcRow = ((blockOffset_ + i) / tilingData_.dimNeg1BlockNum % tilingData_.dimNeg2SplitBlockNum) ==
+                                    (tilingData_.dimNeg2SplitBlockNum - 1) ?
                                 ubRowCountTail_ :
                                 ubRowCount_;
             // 单batch偏移+单行偏移+单列偏移
-            int64_t xUbOffset = (blockOffset_ + i) / blockCountPerPage_ * tilingData_->dimNeg1 * tilingData_->dimNeg2 + // 单batch偏移
-                                (blockOffset_ + i) % blockCountPerPage_ / tilingData_->dimNeg1BlockNum * ubRowCount_ *
-                                    tilingData_->dimNeg1 + // (blockOffset_ + i) % blockCountPerPage_  = 当前batch有几个block,/ tilingData_->dimNeg1BlockNum 表示有几个dimNeg2BLock
-                                (blockOffset_ + i) % blockCountPerPage_ % tilingData_->dimNeg1BlockNum * ubRowLen_;
+            int64_t xUbOffset = (blockOffset_ + i) / blockCountPerPage_ * tilingData_.dimNeg1 * tilingData_.dimNeg2 + // 单batch偏移
+                                (blockOffset_ + i) % blockCountPerPage_ / tilingData_.dimNeg1BlockNum * ubRowCount_ *
+                                    tilingData_.dimNeg1 + // (blockOffset_ + i) % blockCountPerPage_  = 当前batch有几个block,/ tilingData_.dimNeg1BlockNum 表示有几个dimNeg2BLock
+                                (blockOffset_ + i) % blockCountPerPage_ % tilingData_.dimNeg1BlockNum * ubRowLen_;
             // -2轴偏移
             int64_t scale2Offset =
-                (blockOffset_ + i) / blockCountPerPage_ * dimNeg2ScaleNum_ * tilingData_->dimNeg1 +
-                (blockOffset_ + i) % blockCountPerPage_ / tilingData_->dimNeg1BlockNum * tilingData_->splitBlockH /
-                    tilingData_->blockSize * tilingData_->dimNeg1 +
-                (blockOffset_ + i) % blockCountPerPage_ % tilingData_->dimNeg1BlockNum * ubRowLen_ * DIGIT_TWO;
+                (blockOffset_ + i) / blockCountPerPage_ * dimNeg2ScaleNum_ * tilingData_.dimNeg1 +
+                (blockOffset_ + i) % blockCountPerPage_ / tilingData_.dimNeg1BlockNum * tilingData_.splitBlockH /
+                    tilingData_.blockSize * tilingData_.dimNeg1 +
+                (blockOffset_ + i) % blockCountPerPage_ % tilingData_.dimNeg1BlockNum * ubRowLen_ * DIGIT_TWO;
             // -1轴偏移
             int64_t scale1Offset =
-                (blockOffset_ + i) / blockCountPerPage_ * dimNeg1ScaleNum_ * tilingData_->dimNeg2 +
-                (blockOffset_ + i) % blockCountPerPage_ / tilingData_->dimNeg1BlockNum * tilingData_->splitBlockH *
+                (blockOffset_ + i) / blockCountPerPage_ * dimNeg1ScaleNum_ * tilingData_.dimNeg2 +
+                (blockOffset_ + i) % blockCountPerPage_ / tilingData_.dimNeg1BlockNum * tilingData_.splitBlockH *
                     dimNeg1ScaleNum_ +
-                (blockOffset_ + i) % blockCountPerPage_ % tilingData_->dimNeg1BlockNum * ubRowLen_ / tilingData_->blockSize;
+                (blockOffset_ + i) % blockCountPerPage_ % tilingData_.dimNeg1BlockNum * ubRowLen_ / tilingData_.blockSize;
 
             // 尾轴reduce后是否是奇数
             int64_t dimNeg1IsOdd = ubRowLenTail_ < ubRowLen_;
@@ -1143,7 +1144,7 @@ private:
 
     // Quant
         // tiling data
-    const DynamicMxQuantWithDualAxisTilingData* tilingData_;
+    DynamicMxQuantWithDualAxisTilingData tilingData_;
     static constexpr MicroAPI::CastTrait castTraitXdtypetoFp32Zero = {
         MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
         AscendC::RoundMode::UNKNOWN};
