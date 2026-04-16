@@ -8,14 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/**
- * NOTE: Portions of this code were AI-generated and have been
- * technically reviewed for functional accuracy and security
- */
-
 /*!
  * @file shrink_tiling.cpp
- * @brief Shrink Tiling implementation
+ * @brief Shrink Tiling implementation (arch35)
  */
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
@@ -34,10 +29,16 @@ using Ops::Base::FloorAlign;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
+// Double buffer switching threshold.
+// 1024 elements is the minimum threshold; fp16 1024 elems = 2KB, fp32 1024 elems = 4KB.
+// The actual optimal threshold should be determined by performance profiling;
+// a higher threshold (e.g., 4096~8192) may yield better throughput.
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
 
+// 0-dim scalar tensors are treated as 1-dim with 1 element for Tiling.
+// The inferShape preserves the original 0-dim shape, so output shape matches input.
 static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape) {
     if (in_shape.GetDimNum() == 0) {
         return g_vec_1_shape;
@@ -115,9 +116,17 @@ static int64_t CalcUbFactor(int64_t totalIdx, ge::DataType dataType, uint64_t ub
     int64_t typeSize = (dataType == ge::DT_FLOAT16) ? 2 : 4;
     int64_t computeAlignment = 256 / typeSize;
 
-    int64_t availableUb = static_cast<int64_t>(ubSize) / 2;
+    // Reserve for TPipe, queue management, Select mode 2 internal buffer, system overhead.
+    // Ascend950 may need more headroom than Ascend910B.
+    constexpr int64_t UB_RESERVED_BYTES = 48 * 1024;
+    int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_BYTES;
+    if (availableUb <= 0) {
+        availableUb = static_cast<int64_t>(ubSize) / 2;
+    }
+
+    // Buffer layout: 2 TQue (input+output) × BUFFER_NUM + 1 TBuf (mid) × 1
     int64_t numTQueBuffers = useDoubleBuffer ? 2 : 1;
-    int64_t bufferBytes = 3 * numTQueBuffers * typeSize;
+    int64_t bufferBytes = (2 * numTQueBuffers + 1) * typeSize;
 
     int64_t rawUbFactor = FloorDiv(availableUb, bufferBytes);
     int64_t alignFactor = (ubBlockSize > computeAlignment) ? ubBlockSize : computeAlignment;

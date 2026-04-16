@@ -12,7 +12,7 @@
  * NOTE: Portions of this code were AI-generated and have been
  * technically reviewed for functional accuracy and security
  */
-
+ 
 /*!
  * @file shrink.h
  * @brief Shrink Kernel class (arch35)
@@ -26,7 +26,7 @@
  *   out = self + bias,  if self < -lambd
  *   out = 0,            if -lambd <= self <= lambd
  *
- * Strategy (3 data buffers: input, mid, output):
+ * Strategy (2 queues + 1 compute buffer: input, output, midBuf):
  *   1. Compares(self < -lambd) -> maskNeg
  *   2. Compares(self > lambd) -> maskPos
  *   3. outLocal = self + (-bias) using Adds
@@ -67,10 +67,12 @@ private:
 
 private:
     TPipe pipe_;
-    // 3 queues: input(self), intermediate(computation), output
+    // 2 queues (input, output) + 1 compute buffer (mid)
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQueue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> midQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueue_;
+
+    // Mid buffer: pure compute, no MTE pipeline needed, saves double-buffer overhead
+    TBuf<TPosition::VECCALC> midBuf_;
 
     // Mask buffers for Compares output (bitmask: 1 bit per element)
     TBuf<TPosition::VECCALC> maskBuf1_;
@@ -100,10 +102,10 @@ __aicore__ inline void Shrink<T, BUFFER_MODE>::Init(
     gmIn_.SetGlobalBuffer((__gm__ T*)self + offset, blockLength_);
     gmOut_.SetGlobalBuffer((__gm__ T*)out + offset, blockLength_);
 
-    // 3 data queues: input(self), mid(computation), output
+    // 2 data queues + 1 compute buffer
     pipe_.InitBuffer(inputQueue_, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe_.InitBuffer(midQueue_, BUFFER_NUM, ubLength_ * sizeof(T));
     pipe_.InitBuffer(outputQueue_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(midBuf_, ubLength_ * sizeof(T));
 
     // Mask buffers: ubLength/8 bytes, 32-byte aligned, minimum 32 bytes
     int64_t maskBytes = (ubLength_ / 8 + 31) & ~31;
@@ -141,7 +143,7 @@ template <typename T, int BUFFER_MODE>
 __aicore__ inline void Shrink<T, BUFFER_MODE>::Compute(int64_t currentNum)
 {
     LocalTensor<T> inLocal = inputQueue_.template DeQue<T>();
-    LocalTensor<T> midLocal = midQueue_.template AllocTensor<T>();
+    LocalTensor<T> midLocal = midBuf_.template Get<T>();
     LocalTensor<T> outLocal = outputQueue_.template AllocTensor<T>();
     LocalTensor<uint8_t> maskNeg = maskBuf1_.template Get<uint8_t>();
     LocalTensor<uint8_t> maskPos = maskBuf2_.template Get<uint8_t>();
@@ -179,7 +181,6 @@ __aicore__ inline void Shrink<T, BUFFER_MODE>::Compute(int64_t currentNum)
 
     outputQueue_.template EnQue<T>(outLocal);
     inputQueue_.FreeTensor(inLocal);
-    midQueue_.FreeTensor(midLocal);
 }
 
 template <typename T, int BUFFER_MODE>
