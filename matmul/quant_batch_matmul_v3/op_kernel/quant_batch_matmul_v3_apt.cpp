@@ -181,7 +181,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
         return;
     }
 
-    REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
+    REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 
 #ifdef IS_A4W4I
 #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
