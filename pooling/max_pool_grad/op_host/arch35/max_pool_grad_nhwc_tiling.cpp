@@ -28,6 +28,8 @@ static constexpr int64_t EXTRA_BUFFER_SIZE = 256;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t KERNEL_OFFSET = 1;
+static constexpr int64_t CACHE_LINE_SIZE = 128;
+static constexpr int64_t PADDING_ATTR_INDEX = 2;
 
 
 void MaxPoolGradNHWCTilingHelper::DoBufferCalculate()
@@ -120,11 +122,11 @@ void MaxPoolGradNHWCTilingHelper::InitializationVars(
         inputData->hPad = 0;
         inputData->wPad = 0;
     } else if (padModeStr == "SAME") {
-        int64_t hPadNeed = std::max(int64_t{0}, (inputData.hGrad - 1) * inputData.hStride +
-                                                inputData.hKernel - inputData.hX);
+        int64_t hPadNeed = std::max(int64_t{0}, (inputData->hGrad - 1) * inputData->hStride +
+                                                inputData->hKernel - inputData->hX);
         inputData->hPad = hPadNeed / DOUBLE;
-        int64_t wPadNeed = std::max(int64_t{0}, (inputData.wGrad - 1) * inputData.wStride +
-                                                inputData.wKernel - inputData.wX);
+        int64_t wPadNeed = std::max(int64_t{0}, (inputData->wGrad - 1) * inputData->wStride +
+                                                inputData->wKernel->wX);
         inputData->wPad = wPadNeed / DOUBLE;
     }
 
