@@ -34,7 +34,7 @@ protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
-    void SetTilingData() override;
+    virtual void SetTilingData() override;
     uint64_t GetTilingKey() const override;
     void DumpTilingInfo() override;
 

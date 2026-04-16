@@ -46,7 +46,6 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
 
 void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
 {
-    IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
     int64_t indicesDtypeSize = static_cast<int64_t>(inputData.indicesDtypeSize);
     int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / indicesDtypeSize;
 
@@ -57,9 +56,9 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
         int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / N_BUFFER / indicesDtypeSize, oneBlockNum);
         int64_t indicesUbFactor = maxUbIndicesNum;
 
-        tilingData->indicesProcessMode = 0;
-        tilingData->maskUbFactor = maskUbFactor;
-        tilingData->indicesUbFactor = indicesUbFactor;
+        inputData.indicesProcessMode = 0;
+        inputData.maskUbFactor = maskUbFactor;
+        inputData.indicesUbFactor = indicesUbFactor;
     } else {
         // 切n场景: n太大，ub中承载不下，n需切分后多核分段处理.
         int64_t tailN = inputData.N / usedCoreNum_;
@@ -70,13 +69,13 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
         int64_t maskUbFactor = std::min(frontN, INDICES_UB_LENGTH);
         int64_t indicesUbFactor = INDICES_UB_LENGTH;
 
-        tilingData->indicesProcessMode = 1;
-        tilingData->maskUbFactor = maskUbFactor;
-        tilingData->indicesUbFactor = indicesUbFactor;
-        tilingData->frontN = frontN;
-        tilingData->tailN = tailN;
-        tilingData->frontCoreNumN = frontCoreNumN;
-        tilingData->tailCoreNumN = tailCoreNumN;
+        inputData.indicesProcessMode = 1;
+        inputData.maskUbFactor = maskUbFactor;
+        inputData.indicesUbFactor = indicesUbFactor;
+        inputData.frontN = frontN;
+        inputData.tailN = tailN;
+        inputData.frontCoreNumN = frontCoreNumN;
+        inputData.tailCoreNumN = tailCoreNumN;
     }
 }
 
@@ -100,6 +99,21 @@ ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
     // 涉及到核间同步，需要设置该模式.
     context_->SetScheduleMode(1);
     return ge::GRAPH_SUCCESS;
+}
+
+void IndexFillSimtDenseIndicesTiling::SetTilingData()
+{
+    IndexFillSimtTiling::SetTilingData();
+
+    // 设置该模板新增的tiling字段
+    IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
+    tilingData->indicesProcessMode = inputData.indicesProcessMode;
+    tilingData->maskUbFactor = inputData.maskUbFactor;
+    tilingData->indicesUbFactor = inputData.indicesUbFactor;
+    tilingData->frontN = inputData.frontN;
+    tilingData->tailN = inputData.tailN;
+    tilingData->frontCoreNumN = inputData.frontCoreNumN;
+    tilingData->tailCoreNumN = inputData.tailCoreNumN;
 }
 
 uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const

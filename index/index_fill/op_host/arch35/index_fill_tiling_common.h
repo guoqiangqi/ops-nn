@@ -54,6 +54,14 @@ struct IndexFillInputInfo {
     int64_t tailBlockSize;          // 表示尾块中有多少个元素
     int64_t loopsPerFrontCore;      // 前frontCoreNum个核的单核循环次数
     int64_t loopsPerTailCore;       // 尾部这(usedCoreNum-frontCoreNum)个核的单核循环次数
+
+    int64_t indicesProcessMode;     // 索引处理模式, 0:表示n全载到ub中. 1:表示n切分，分段分配给不同核处理.
+    int64_t maskUbFactor;           // ub中加载的索引位图分段大小
+    int64_t indicesUbFactor;        // ub中每次加载的indicesNum数量
+    int64_t frontN;
+    int64_t tailN;
+    int64_t frontCoreNumN;
+    int64_t tailCoreNumN;
 };
 
 class IndexFillCommonTiling : public Ops::NN::Optiling::TilingBaseClass
