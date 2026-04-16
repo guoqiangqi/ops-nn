@@ -30,7 +30,6 @@ using AscendC::DataCopyPad;
 using AscendC::DataCopyParams;
 using AscendC::DataCopyPadParams;
 using AscendC::DataCopyExtParams;
-using AscendC::BinaryRepeatParams;
 using AscendC::Cast;
 using AscendC::Adds;
 
@@ -492,10 +491,6 @@ static __aicore__ inline void LoadL0c2UbBiasForNz2Dn(Intf *self, const LocalTens
     fixPipeParams.quantPre = QuantMode_t::NoQuant;
     Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb, useC1Buf, fixPipeParams);
 
-    event_t eventIdFixToVec = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::FIX_V));
-    SetFlag<HardEvent::FIX_V>(eventIdFixToVec);
-    WaitFlag<HardEvent::FIX_V>(eventIdFixToVec);
-
     const uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
     const uint32_t biasBlockBytes = self->ctx.baseUseN_ * blockBytes;
     DataCopyParams copyParams(1, biasBlockBytes, 0, 0);
@@ -506,6 +501,7 @@ static __aicore__ inline void LoadL0c2UbBiasForNz2Dn(Intf *self, const LocalTens
     event_t eventIdMte2ToVec = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
     WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+    PipeBarrier<PIPE_V>();
 }
 
 template <class Intf>
@@ -514,8 +510,10 @@ static __aicore__ inline void AddBiasInUbForNz2Dn(Intf *self, const LocalTensor<
 {
     const uint32_t alignM = AlignUp16(self->ctx.baseUseM_);
     for (uint32_t nIdx = 0; nIdx < self->ctx.baseUseN_; ++nIdx) {
-        Adds<float>(outUb[nIdx * alignM], outUb[nIdx * alignM], biasUb.GetValue(nIdx), self->ctx.baseUseM_);
+        const float biasVal = biasUb.GetValue(nIdx);
+        Adds<float>(outUb[nIdx * alignM], outUb[nIdx * alignM], biasVal, self->ctx.baseUseM_);
     }
+    PipeBarrier<PIPE_V>();
 }
 
 template <class Intf>
@@ -543,6 +541,7 @@ static __aicore__ inline void CopyUbBiasOutToGmForNz2Dn(Intf *self, const Global
         const uint64_t castOffset = AlignB(castBytes, ONE_BLK_SIZE) / sizeof(typename Intf::DstT);
         LocalTensor<typename Intf::DstT> castUb = self->ctx.vecBuf_.template Get<typename Intf::DstT>()[castOffset];
         Cast<typename Intf::DstT, float>(castUb, outUb, RoundMode::CAST_RINT, alignM * self->ctx.baseUseN_);
+        PipeBarrier<PIPE_V>();
 
         event_t eventIdVecToMte3 = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
