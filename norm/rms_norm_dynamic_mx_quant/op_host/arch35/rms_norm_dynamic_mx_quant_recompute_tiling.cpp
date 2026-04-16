@@ -22,6 +22,40 @@ namespace optiling {
 // ============================================================
 // helpers
 // ============================================================
+int64_t RmsNormDynamicMxQuantRecomputeTiling::GetUbSize(int64_t baseN)
+{
+    constexpr int64_t RESERVED_UB_SIZE = 1024;
+    int64_t mxBlockSize = MX_BLOCK_SIZE;
+
+    int64_t xBufSize = baseN * FP16_BYTES * DOUBLE_BUFFER;
+    int64_t xFoldBufSize = xBufSize;
+    int64_t xFp32TmpBufSize = baseN * FP32_BYTES;
+    int64_t binaryAddBufSize = vlFp32_ * CONST_TWO * FP32_BYTES;
+
+    int64_t powerSplit = GetPowerSplit(baseN, numN_);
+    int64_t cacheId = GetCacheId(powerSplit - 1);
+    int64_t cacheBufSize = (cacheId + 1) * ubBlockSize_;
+
+    int64_t rstdOutBufSize = baseM_ * FP32_BYTES * DOUBLE_BUFFER;
+    int64_t gammaAlignedSize = baseN * gammaDtypeSize_ * DOUBLE_BUFFER;
+    int64_t gammaBetaUbSize = hasInputBeta_ ? gammaAlignedSize * CONST_TWO : gammaAlignedSize;
+
+    int64_t normOutBufSize = baseN * FP16_BYTES;
+    int64_t scaleBufSize = static_cast<int64_t>(baseN / mxBlockSize) * FP16_BYTES;
+    int64_t maxExpBufSize = scaleBufSize;
+    int64_t maxHalfScaleBufSize = scaleBufSize;
+    int64_t scaleOutBufSize = scaleBufSize * DOUBLE_BUFFER;
+
+    int64_t yOutBufSize = CONST_FOUR * baseN * DOUBLE_BUFFER;
+    if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
+        yOutBufSize = baseN / CONST_TWO * DOUBLE_BUFFER;
+    }
+
+    return RESERVED_UB_SIZE + xBufSize + xFoldBufSize + xFp32TmpBufSize + binaryAddBufSize + cacheBufSize +
+           rstdOutBufSize + gammaBetaUbSize + normOutBufSize + maxExpBufSize + maxHalfScaleBufSize + scaleOutBufSize +
+           yOutBufSize;
+}
+
 int64_t RmsNormDynamicMxQuantRecomputeTiling::GetPowerSplit(int64_t baseN, int64_t numN) const
 {
     int64_t ubLoops = Ops::Base::CeilDiv(numN, baseN);
@@ -47,62 +81,27 @@ bool RmsNormDynamicMxQuantRecomputeTiling::IsCapable()
 }
 
 // ============================================================
-// DoOpTiling
+// CalcMxQuantParams: 计算 mx quant 相关参数
 // ============================================================
-ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
+void RmsNormDynamicMxQuantRecomputeTiling::CalcMxQuantParams(MxQuantParams& params)
 {
-    OP_LOGD(context_->GetNodeName(), "Enter RmsNormDynamicMxQuantRecomputeTiling DoOpTiling.");
-
-    // ---------- mx quant 常量 ----------
-    int64_t mxBlockSize = MX_BLOCK_SIZE;
+    params.mxBlockSize = MX_BLOCK_SIZE;
     int64_t nMxblockAligned = Ops::Base::CeilAlign(numN_, MX_BLOCK_SIZE_DOUBLE);
-    int64_t nMxblockNumAlignedTwo = nMxblockAligned / MX_BLOCK_SIZE;
-    int64_t needPadN = (nMxblockAligned == numN_) ? 0 : 1;
+    params.nMxblockNumAlignedTwo = nMxblockAligned / MX_BLOCK_SIZE;
+    params.needPadN = (nMxblockAligned == numN_) ? 0 : 1;
+}
 
-    constexpr int64_t RESERVED_UB_SIZE = 1024;
-
-    auto GetUbSize = [&](int64_t bn) -> int64_t {
-        int64_t xBufSize = bn * FP16_BYTES * DOUBLE_BUFFER;
-        int64_t xFoldBufSize = xBufSize;
-        int64_t xFp32TmpBufSize = bn * FP32_BYTES;
-        int64_t binaryAddBufSize = vlFp32_ * CONST_TWO * FP32_BYTES;
-
-        // cache buf
-        int64_t powerSplit = GetPowerSplit(bn, numN_);
-        int64_t cacheId = GetCacheId(powerSplit - 1);
-        int64_t cacheBufSize = (cacheId + 1) * ubBlockSize_;
-
-        int64_t rstdOutBufSize = baseM_ * FP32_BYTES * DOUBLE_BUFFER;
-
-        int64_t gammaAlignedSize = bn * gammaDtypeSize_ * DOUBLE_BUFFER;
-        int64_t gammaBetaUbSize = hasInputBeta_ ? gammaAlignedSize * CONST_TWO : gammaAlignedSize;
-
-        int64_t normOutBufSize = bn * FP16_BYTES;
-
-        int64_t scaleBufSize = static_cast<int64_t>(bn / mxBlockSize) * FP16_BYTES;
-        int64_t maxExpBufSize = scaleBufSize;
-        int64_t maxHalfScaleBufSize = scaleBufSize;
-        int64_t scaleOutBufSize = scaleBufSize * DOUBLE_BUFFER;
-
-        // y out buf（fp4 时按 baseN/2 计算）
-        int64_t yOutBufSize = CONST_FOUR * bn * DOUBLE_BUFFER;
-        if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-            yOutBufSize = bn / CONST_TWO * DOUBLE_BUFFER;
-        }
-
-        return RESERVED_UB_SIZE + xBufSize + xFoldBufSize + xFp32TmpBufSize + binaryAddBufSize + cacheBufSize +
-               rstdOutBufSize + gammaBetaUbSize + +normOutBufSize + maxExpBufSize + maxHalfScaleBufSize +
-               scaleOutBufSize + yOutBufSize;
-    };
-
-    // 尽量扩大 baseN（保持 2 的幂次）
+// ============================================================
+// ExpandBaseN: 尽量扩大 baseN（保持 2 的幂次）
+// ============================================================
+ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::ExpandBaseN()
+{
     while (baseN_ * CONST_TWO <= numN_ && GetUbSize(baseN_ * CONST_TWO) <= ubSize_) {
         baseN_ *= CONST_TWO;
         OP_LOGI(
             context_->GetNodeName(), "baseN*2: %ld, GetUbSize: %ld, ubSize_: %ld.", baseN_ * 2, GetUbSize(baseN_ * 2),
             ubSize_);
     }
-
     OP_LOGI(context_->GetNodeName(), "baseN: %ld, GetUbSize: %ld, ubSize_: %ld.", baseN_, GetUbSize(baseN_), ubSize_);
 
     OP_CHECK_IF(
@@ -112,74 +111,113 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
             "recompute_template: input shape (%ld, %ld) too large, UB required %ld > UB size %ld.", numM_, numN_,
             GetUbSize(baseN_), ubSize_),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // ---------- 分核 ----------
-    usedCoreNum_ = std::min(numM_, totalCoreNum_);
-    if (usedCoreNum_ == 0) {
-        OP_LOGD(
-            context_->GetNodeName(),
-            "DoOpTiling failed, usedCoreNum must not be 0, input shape: (%ld, %ld), total core num: %ld.", numM_,
-            numN_, totalCoreNum_);
-        return ge::GRAPH_FAILED;
-    }
-    int64_t mPerCore = numM_ / usedCoreNum_;
-    int64_t mTailCores = numM_ - usedCoreNum_ * mPerCore;
+// ============================================================
+// CalcCoreSplit: 分核计算
+// ============================================================
+void RmsNormDynamicMxQuantRecomputeTiling::CalcCoreSplit(CoreSplitResult& result)
+{
+    result.mPerCore = numM_ / usedCoreNum_;
+    result.mTailCores = numM_ - usedCoreNum_ * result.mPerCore;
+}
 
-    // ---------- R 轴切分 ----------
-    int64_t nUbLoops = Ops::Base::CeilDiv(numN_, baseN_);
-    int64_t baseNTail = numN_ - (nUbLoops - 1) * baseN_;
-    int64_t baseNTailAligned = nMxblockAligned - (nUbLoops - 1) * baseN_; // 64对齐
+// ============================================================
+// CalcNSplit: R 轴切分计算
+// ============================================================
+void RmsNormDynamicMxQuantRecomputeTiling::CalcNSplit(NSplitResult& result)
+{
+    int64_t nMxblockAligned = Ops::Base::CeilAlign(numN_, MX_BLOCK_SIZE_DOUBLE);
+    result.nUbLoops = Ops::Base::CeilDiv(numN_, baseN_);
+    result.baseNTail = numN_ - (result.nUbLoops - 1) * baseN_;
+    result.baseNTailAligned = nMxblockAligned - (result.nUbLoops - 1) * baseN_;
 
-    // UB 内二分折叠点（小于 baseN 的最大 2 次幂）
-    int64_t binAddQuotient = baseN_ <= 1 ? 0 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(baseN_ - 1)));
-    if (binAddQuotient == baseN_) {
-        binAddQuotient /= CONST_TWO;
+    result.binAddQuotient = baseN_ <= 1 ? 0 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(baseN_ - 1)));
+    if (result.binAddQuotient == baseN_) {
+        result.binAddQuotient /= CONST_TWO;
     }
     if (baseN_ <= CONST_TWO) {
-        binAddQuotient = (baseN_ == CONST_TWO) ? CONST_ONE : CONST_ZERO;
+        result.binAddQuotient = (baseN_ == CONST_TWO) ? CONST_ONE : CONST_ZERO;
     }
 
-    // UB 间二分累加
-    int64_t powerSplit = GetPowerSplit(baseN_, numN_);
-    int64_t mainFoldCount =
-        (static_cast<int64_t>(powerSplit) * baseN_ > numN_) ? 0 : (numN_ - powerSplit * baseN_) / baseN_;
-    int64_t foldTail = numN_ % baseN_;
+    result.powerSplit = GetPowerSplit(baseN_, numN_);
+    result.mainFoldCount =
+        (static_cast<int64_t>(result.powerSplit) * baseN_ > numN_) ? 0 : (numN_ - result.powerSplit * baseN_) / baseN_;
+    result.foldTail = numN_ % baseN_;
+    result.resultCacheId = GetCacheId(result.powerSplit - 1);
+}
 
-    int64_t resultCacheId = GetCacheId(powerSplit - 1);
-
-    // ---------- 填充 tiling data ----------
+// ============================================================
+// FillTilingData: 填充 tiling data
+// ============================================================
+void RmsNormDynamicMxQuantRecomputeTiling::FillTilingData(
+    const MxQuantParams& mxParams, const CoreSplitResult& coreSplit, const NSplitResult& nSplit)
+{
     tilingData_.set_usedCoreNum(usedCoreNum_);
-    tilingData_.set_mPerCore(mPerCore);
-    tilingData_.set_mTailCores(mTailCores);
+    tilingData_.set_mPerCore(coreSplit.mPerCore);
+    tilingData_.set_mTailCores(coreSplit.mTailCores);
     tilingData_.set_numM(numM_);
     tilingData_.set_numN(numN_);
     tilingData_.set_baseM(baseM_);
     tilingData_.set_baseN(baseN_);
-    tilingData_.set_baseNTail(baseNTail);
-    tilingData_.set_baseNTailAligned(baseNTailAligned);
-    tilingData_.set_nUbLoops(nUbLoops);
-    tilingData_.set_binAddQuotient(binAddQuotient);
-    tilingData_.set_powerSplit(powerSplit);
-    tilingData_.set_mainFoldCount(mainFoldCount);
-    tilingData_.set_foldTail(foldTail);
-    tilingData_.set_resultCacheId(resultCacheId);
-    tilingData_.set_mxBlockSize(mxBlockSize);
-    tilingData_.set_nMxblockNumAlignedTwo(nMxblockNumAlignedTwo);
-    tilingData_.set_needPadN(needPadN);
+    tilingData_.set_baseNTail(nSplit.baseNTail);
+    tilingData_.set_baseNTailAligned(nSplit.baseNTailAligned);
+    tilingData_.set_nUbLoops(nSplit.nUbLoops);
+    tilingData_.set_binAddQuotient(nSplit.binAddQuotient);
+    tilingData_.set_powerSplit(nSplit.powerSplit);
+    tilingData_.set_mainFoldCount(nSplit.mainFoldCount);
+    tilingData_.set_foldTail(nSplit.foldTail);
+    tilingData_.set_resultCacheId(nSplit.resultCacheId);
+    tilingData_.set_mxBlockSize(mxParams.mxBlockSize);
+    tilingData_.set_nMxblockNumAlignedTwo(mxParams.nMxblockNumAlignedTwo);
+    tilingData_.set_needPadN(mxParams.needPadN);
     tilingData_.set_scaleAlg(scaleAlg_);
     tilingData_.set_roundMode(roundMode_);
     tilingData_.set_hasInputBeta(hasInputBeta_);
     tilingData_.set_hasOutputRstd(hasOutputRstd_);
     tilingData_.set_epsilon(epsilon_);
     tilingData_.set_avgFactor(avgFactor_);
+}
+
+// ============================================================
+// DoOpTiling
+// ============================================================
+ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
+{
+    OP_LOGD(context_->GetNodeName(), "Enter RmsNormDynamicMxQuantRecomputeTiling DoOpTiling.");
+
+    MxQuantParams mxParams;
+    CalcMxQuantParams(mxParams);
+
+    auto ret = ExpandBaseN();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+
+    usedCoreNum_ = std::min(numM_, totalCoreNum_);
+    if (usedCoreNum_ == 0) {
+        OP_LOGD(
+            context_->GetNodeName(),
+            "DoOpTiling failed, usedCoreNum must not be 0, input shape: (%ld, %ld), total core num: %ld.", numM_, numN_,
+            totalCoreNum_);
+        return ge::GRAPH_FAILED;
+    }
+
+    CoreSplitResult coreSplit;
+    CalcCoreSplit(coreSplit);
+
+    NSplitResult nSplit;
+    CalcNSplit(nSplit);
+
+    FillTilingData(mxParams, coreSplit, nSplit);
 
     OP_LOGI(
         context_->GetNodeName(),
-        "Recompute Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, baseM: %ld, baseN: %ld, mPerCore: %ld, mTailCores: "
-        "%ld,  nUbLoops: %ld, binAddQuotient: %ld, powerSplit: %ld, mainFoldCount: %ld, foldTail: %ld, needPadN: "
-        "%ld, ",
-        usedCoreNum_, numM_, numN_, baseM_, baseN_, mPerCore, mTailCores, nUbLoops, binAddQuotient, powerSplit,
-        mainFoldCount, foldTail, needPadN);
+        "Recompute Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, baseM: %ld, baseN: %ld, mPerCore: %ld, "
+        "mTailCores: %ld, nUbLoops: %ld, binAddQuotient: %ld, powerSplit: %ld, mainFoldCount: %ld, foldTail: %ld.",
+        usedCoreNum_, numM_, numN_, baseM_, baseN_, coreSplit.mPerCore, coreSplit.mTailCores, nSplit.nUbLoops,
+        nSplit.binAddQuotient, nSplit.powerSplit, nSplit.mainFoldCount, nSplit.foldTail);
 
     return ge::GRAPH_SUCCESS;
 }

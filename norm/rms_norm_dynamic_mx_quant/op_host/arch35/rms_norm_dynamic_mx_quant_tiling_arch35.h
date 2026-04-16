@@ -312,11 +312,39 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
+    struct MxQuantParams {
+        int64_t mxBlockSize;
+        int64_t nMxblockNumAlignedTwo;
+        int64_t needPadN;
+    };
+
+    struct CoreSplitResult {
+        int64_t mPerCore;
+        int64_t mTailCores;
+    };
+
+    struct NSplitResult {
+        int64_t nUbLoops;
+        int64_t baseNTail;
+        int64_t baseNTailAligned;
+        int64_t binAddQuotient;
+        int64_t powerSplit;
+        int64_t mainFoldCount;
+        int64_t foldTail;
+        int64_t resultCacheId;
+    };
+
+    int64_t GetUbSize(int64_t baseN);
     int64_t GetPowerSplit(int64_t baseN, int64_t numN) const;
     int64_t GetCacheId(int64_t idx) const;
+    ge::graphStatus ExpandBaseN();
+    void CalcMxQuantParams(MxQuantParams& params);
+    void CalcCoreSplit(CoreSplitResult& result);
+    void CalcNSplit(NSplitResult& result);
+    void FillTilingData(const MxQuantParams& mxParams, const CoreSplitResult& coreSplit, const NSplitResult& nSplit);
 
-    int64_t baseN_{64};  // 确保 baseN_ 是 2 次幂
-    int64_t baseM_{128}; // 确保 baseM 32B 对齐
+    int64_t baseN_{64};
+    int64_t baseM_{128};
     RmsNormDynamicMxQuantRecomputeTilingData tilingData_;
 };
 
