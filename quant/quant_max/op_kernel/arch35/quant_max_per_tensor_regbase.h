@@ -36,6 +36,7 @@ private:
 private:
     constexpr static int32_t bufferNum_ = 2;
     constexpr static int32_t REDUCE_TMP_SIZE = 8 * 1024;  // ReduceMax 临时空间 8KB
+    constexpr static int64_t WS_RESERVE = 1024 * 1024;    // 跳过框架预留的 workspace 头部
     TPipe pipe_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
     TQue<QuePosition::VECOUT, bufferNum_> outQueueY_;
@@ -44,7 +45,6 @@ private:
     TBuf<TPosition::VECCALC> reduceDstBuf_;       // ReduceMax输出 (1个float)
     TBuf<TPosition::VECCALC> reduceTmpBuf_;       // ReduceMax临时buffer
     GlobalTensor<T> xGm_;
-    GlobalTensor<float> scaleGm_;
     GlobalTensor<U> yGm_;
     GlobalTensor<T> amaxGm_;
     GlobalTensor<float> gmWorkspaceFp32_;         // workspace (各核局部amax，统一用fp32)
@@ -54,6 +54,7 @@ private:
     int32_t blockIdx_ = 0;
     int64_t gmXOffset_ = 0;
     int64_t blockLen_ = 1;
+    float scaleValue_ = 0.0f;                     // scale 标量值，Init 中读取一次
     float localAmaxFp32_ = 0.0f;                  // 局部amax，统一用fp32累积
 };
 
@@ -64,12 +65,13 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Init(
 {
     blockIdx_ = GetBlockIdx();
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
-    scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale));
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
     amaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(amax));
 
     gmWorkspaceFp32_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), 64);
-    gmCounter_.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(workspace + 64 * sizeof(float)), 1);
+    gmCounter_.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(workspace  + 64 * sizeof(float)), 1);
+
+    scaleValue_ = (reinterpret_cast<__gm__ float*>(scale))[0];
 
     if (blockIdx_ == tilingData_->numCore - 1) {
         blockLen_ = tilingData_->blockTailFactor;
@@ -80,8 +82,10 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Init(
     // Buffer初始化
     pipe_.InitBuffer(inQueueX_, bufferNum_, tilingData_->baseLen * sizeof(T));
     pipe_.InitBuffer(outQueueY_, bufferNum_, tilingData_->baseLen * sizeof(U));
-    pipe_.InitBuffer(tileMaxBuf_, this->BLOCK_SIZE);  // Compute中累积tile max，32字节对齐
-    pipe_.InitBuffer(amaxBuf_, tilingData_->numCore * sizeof(float));  // 存储各核amax
+    pipe_.InitBuffer(tileMaxBuf_, AscendC::VECTOR_REG_WIDTH);  // Reg::DataCopy 写整个寄存器宽度
+    int64_t amaxBufSize = tilingData_->numCore * static_cast<int64_t>(sizeof(float));
+    amaxBufSize = amaxBufSize < this->BLOCK_SIZE ? this->BLOCK_SIZE : amaxBufSize;
+    pipe_.InitBuffer(amaxBuf_, amaxBufSize);  // 至少32字节对齐
     pipe_.InitBuffer(reduceDstBuf_, this->BLOCK_SIZE);   // ReduceMax输出，1个float
     pipe_.InitBuffer(reduceTmpBuf_, REDUCE_TMP_SIZE); // ReduceMax临时空间
 }
@@ -113,10 +117,12 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Process()
 
     gmWorkspaceFp32_.SetValue(blockIdx_, localAmaxFp32_);
 
-    // 等待 SetValue 完成
+    // 等待 SetValue 完成，刷 D-cache 保证其他核 MTE2 可见
     int32_t eventIDSToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
     SetFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
     WaitFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
+    DataCacheCleanAndInvalid<float, AscendC::CacheLine::SINGLE_CACHE_LINE,
+        AscendC::DcciDst::CACHELINE_OUT>(gmWorkspaceFp32_);
 
     MergeAmax();
 }
@@ -149,8 +155,6 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
 
-    float scaleValue = scaleGm_.GetValue(0);
-
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ U* outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
 
@@ -172,7 +176,7 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
         mask = AscendC::Reg::CreateMask<float>();
 
         AscendC::Reg::Duplicate<float>(vregTileMaxFp32, localAmaxFp32_, mask);
-        AscendC::Reg::Duplicate<float>(vregS, scaleValue, mask);
+        AscendC::Reg::Duplicate<float>(vregS, scaleValue_, mask);
 
         uint32_t count = dataCount;
         for (uint16_t i = 0; i < vfLoopNum; i++) {
@@ -275,15 +279,9 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
     if constexpr (IsSameType<T, float>::value) {
         float globalAmaxFp32 = dstLocal.GetValue(0);
         amaxGm_.SetValue(0, globalAmaxFp32);
-        int32_t eventIDSToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
-        SetFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
-        WaitFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
     } else if constexpr (IsSameType<T, half>::value) {
         float globalAmaxFp32 = dstLocal.GetValue(0);
         amaxGm_.SetValue(0, static_cast<half>(globalAmaxFp32));
-        int32_t eventIDSToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
-        SetFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
-        WaitFlag<AscendC::HardEvent::S_MTE3>(eventIDSToMTE3);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         LocalTensor<T> amaxCastLocal = dstLocal.ReinterpretCast<T>();
         AscendC::Cast<T, float>(amaxCastLocal, dstLocal, RoundMode::CAST_RINT, 1);
@@ -293,6 +291,10 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
         DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
         DataCopyPad(amaxGm_, amaxCastLocal, amaxCopyParams);
     }
+
+    int32_t eventIDMTE3End = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+    SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3End);
+    WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3End);
 }
 
 }  // namespace QuantMax
