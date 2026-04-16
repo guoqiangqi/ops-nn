@@ -267,11 +267,6 @@ public:
     {}
     ~RmsNormDynamicMxQuantFullLoadTiling() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormDynamicMxQuantTilingBase::Reset(context);
-    }
-
 protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
@@ -289,11 +284,6 @@ public:
         : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
     {}
     ~RmsNormDynamicMxQuantReduceEmptyTiling() override = default;
-
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormDynamicMxQuantTilingBase::Reset(context);
-    }
 
 protected:
     bool IsCapable() override;
@@ -314,11 +304,6 @@ public:
         : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
     {}
     ~RmsNormDynamicMxQuantRecomputeTiling() override = default;
-
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormDynamicMxQuantTilingBase::Reset(context);
-    }
 
 protected:
     bool IsCapable() override;
