@@ -86,7 +86,7 @@ private:
     int64_t totalSize_{1};
     bool isInt64_{false};
     
-    //UbTiling nums
+    // ubTiling nums
     int64_t adjUbTileLength_{1};
     int64_t tileLength_{1};
     int64_t valueQueueSize_{1};
@@ -99,14 +99,12 @@ private:
     int64_t byteSize_{1};
     int64_t tempUbSize_{1};
 
-    // BlockTiling nums
+    // blockTiling nums
     int64_t useCoreNums_{1};
     int64_t tileLengthPerCore_{1};
     int64_t tileLengthTailCore_{1};
 
     // worksapce vars
-    int64_t idxWorkSpace_{1};
-    int64_t valueWorkSpace_{1};
     int64_t coreWorkSpace_{1};
 
     // debug vars

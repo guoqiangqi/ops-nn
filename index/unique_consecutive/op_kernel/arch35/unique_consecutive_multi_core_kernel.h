@@ -30,8 +30,9 @@ public:
         pipe_ = pipe;
     }
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR idx, GM_ADDR count, GM_ADDR shape_out, GM_ADDR workspace,
-                                const UniqueConsecutiveTilingData* tilingData)
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR y, GM_ADDR idx, GM_ADDR count, GM_ADDR shape_out, GM_ADDR workspace,
+        const UniqueConsecutiveTilingData* tilingData)
     {
         coreIdx_ = GetBlockIdx();
         isFinalCore_ = (coreIdx_ == GetBlockNum() - 1);
@@ -44,8 +45,10 @@ public:
         adjUbTileLength_ = tilingData->adjUbTileLength;
         ubTileLength_ = adjUbTileLength_ - 1;
 
-        xGm_.SetGlobalBuffer((__gm__ T*)(x) + tilingData->tileLengthPerCore * coreIdx_);
+        xGm_.SetGlobalBuffer((__gm__ T*)(x));
         yGm_.SetGlobalBuffer((__gm__ T*)(y));
+        idxGm_.SetGlobalBuffer((__gm__ int32_t*)(idx));
+        countGm_.SetGlobalBuffer((__gm__ int32_t*)(count));
 
         if (isFinalCore_) {
             shapeGm_.SetGlobalBuffer((__gm__ uint64_t*)shape_out);
@@ -53,8 +56,6 @@ public:
 
         pipe_->InitBuffer(xQueue_, BUFFER_NUM_MULTI, tilingData->valueQueueSize);
         pipe_->InitBuffer(yQueue_, BUFFER_NUM_MULTI, tilingData->valueQueueSize);
-
-        countGm_.SetGlobalBuffer((__gm__ int32_t*)(count));
         pipe_->InitBuffer(countQueue_, BUFFER_NUM_MULTI, tilingData->countQueueSize);
         pipe_->InitBuffer(idxCopyInQueue_, BUFFER_NUM_MULTI, tilingData->idxCopyInQueueSize);
 
@@ -63,23 +64,7 @@ public:
         pipe_->InitBuffer(prevIdxBuf_, tilingData->prevIdxBufSize);
         pipe_->InitBuffer(shapeBuf_, tilingData->shapeBufSize);
 
-        // init workspace
         collectNumGm_.SetGlobalBuffer((__gm__ int64_t*)(workspace));
-        valueWorkspaceGm_.SetGlobalBuffer((__gm__ T*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum()) +
-                                          coreIdx_ * tilingData->tileLengthPerCore);
-        if constexpr (ISINT64) {
-            idxWorkspaceGm_.SetGlobalBuffer(
-            (__gm__ int32_t*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum() + tilingData->totalSize * sizeof(T)) +
-            coreIdx_ * tilingData->tileLengthPerCore * DOUBLE_OFFSET);
-        } else {
-            idxWorkspaceGm_.SetGlobalBuffer(
-            (__gm__ int32_t*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum() + tilingData->totalSize * sizeof(T)) +
-            coreIdx_ * tilingData->tileLengthPerCore);
-        }
-        idxWorkspaceStartGm_.SetGlobalBuffer(
-            (__gm__ int32_t*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum() + tilingData->totalSize * sizeof(T)));
-
-        idxGm_.SetGlobalBuffer((__gm__ int32_t*)(idx) + tilingData->tileLengthPerCore * coreIdx_);
     }
 
     __aicore__ inline void Process()
@@ -90,7 +75,8 @@ public:
         }
 
         int64_t coreCollectNums = 0;
-        ProcessCollecting(coreCollectNums);
+        int64_t coreLastIdx = 0;
+        ProcessCollecting(coreCollectNums, coreLastIdx);
 
         PipeBarrier<PIPE_ALL>();
         SyncAll();
@@ -101,7 +87,7 @@ public:
 
         int64_t yOffset = 0;
         int64_t prevTailCount = 0;
-        FindOffset(yOffset, prevTailCount, coreCollectNums);  // Get merging offset and prevTailCount
+        FindOffset(yOffset, prevTailCount, coreCollectNums);
 
         ProcessMerging(yOffset, coreCollectNums, prevTailCount);
 
@@ -111,90 +97,81 @@ public:
         }
     }
 
-    __aicore__ inline void ProcessMerging(int64_t yOffset, int64_t collectNums, int64_t prevTailCount)
+    __aicore__ inline void ProcessCollecting(int64_t& coreCollectNums, int64_t& coreLastIdx)
     {
-        int64_t mergingLoops = collectNums / ubTileLength_;
-        int64_t mergingTails = collectNums % ubTileLength_;
+        int64_t copyLength = isFinalCore_ ? coreTileLength_ : coreTileLength_ + 1;
 
-        int64_t copyInOffset = 0;
-        int64_t copyOutOffset = yOffset;
-
-        for (int64_t i = 0; i < mergingLoops; ++i) {
-            CopyInAndComputeCount(copyInOffset, copyOutOffset, ubTileLength_,
-                                  prevTailCount);  // find unique, store into workspace.
-            copyInOffset += ubTileLength_;
-            copyOutOffset += ubTileLength_;
-        }
-
-        // tail process
-        if (mergingTails > 0) {
-            CopyInAndComputeCount(copyInOffset, copyOutOffset, mergingTails,
-                                  prevTailCount);  // find unique, store into workspace.
-        }
-    }
-
-    __aicore__ inline void ProcessCollecting(int64_t& coreCollectNums)
-    {
-        int64_t ubLoops = CEIL_DIV(coreTileLength_, ubTileLength_) - 1;
+        int64_t ubLoops = CEIL_DIV(copyLength, ubTileLength_) - 1;
         int64_t ubMainLength = ubTileLength_ + 1;
-        int64_t ubTailLength = coreTileLength_ - ubTileLength_ * ubLoops;
-        ubTailLength = (isFinalCore_) ? ubTailLength : ubTailLength + 1;
+        int64_t ubTailLength = copyLength - ubTileLength_ * ubLoops;
 
-        int64_t offsetXGm = 0;
+        int64_t offsetXGm = coreIdx_ * tileLengthPerCore_;
         int64_t gatherCnt = 0;
         int64_t innerBaseCount = baseCount_;
+        int64_t loopOffset = coreIdx_ * tileLengthPerCore_;
+
+        coreCollectNums = 0;
+        coreLastIdx = 0;
 
         for (int64_t i = 0; i < ubLoops; ++i) {
             CopyInX(offsetXGm, ubMainLength);
-            CollectUniques<false>(innerBaseCount, ubMainLength, gatherCnt, i);  // find unique, store into workspace.
-            CopyOutCollecteds2Worksapce(coreCollectNums, gatherCnt);
+            ComputeCollectNumsAndLastIdx<false>(innerBaseCount, ubMainLength, loopOffset, gatherCnt, coreLastIdx);
             offsetXGm += ubTileLength_;
             coreCollectNums += gatherCnt;
             innerBaseCount += ubTileLength_;
+            loopOffset += ubTileLength_;
         }
-        // alg always have tails
+
         CopyInX(offsetXGm, ubTailLength);
         if (isFinalCore_) {
-            CollectUniques<true>(innerBaseCount, ubTailLength, gatherCnt, ubLoops);
+            ComputeCollectNumsAndLastIdx<true>(innerBaseCount, ubTailLength, loopOffset, gatherCnt, coreLastIdx);
         } else {
-            CollectUniques<false>(innerBaseCount, ubTailLength, gatherCnt, ubLoops);
+            ComputeCollectNumsAndLastIdx<false>(innerBaseCount, ubTailLength, loopOffset, gatherCnt, coreLastIdx);
         }
-
-        CopyOutCollecteds2Worksapce(coreCollectNums, gatherCnt);
         coreCollectNums += gatherCnt;
 
-        CopyOutCnt2Workspace(coreCollectNums);
+        CopyOutCntAndLastIdx2Workspace(coreCollectNums, coreLastIdx);
     }
 
     template <bool TAIL_LOOP>
-    __aicore__ inline void CollectUniques(int64_t innerBaseCount, int64_t nums, int64_t& gatherCnt, int64_t i)
+    __aicore__ inline void ComputeCollectNumsAndLastIdx(
+        int64_t innerBaseCount, int64_t nums, int64_t loopOffset, int64_t& gatherCnt, int64_t& lastIdx)
     {
         LocalTensor<T> xLocal = xQueue_.template DeQue<T>();
         LocalTensor<T> outTensor = yQueue_.template AllocTensor<T>();
         uint64_t reduceCntValue = -1;
+
         CollectPostUniqueValue<T, T1, TAIL_LOOP>(outTensor, xLocal, nums, reduceCntValue);
         yQueue_.EnQue(outTensor);
+        gatherCnt = reduceCntValue;
 
         if constexpr (COUNT_OUT) {
+            uint64_t reduceCntIdx = -1;
             if constexpr (ISINT64) {
-                int64_t offset = coreIdx_ * tileLengthPerCore_ + i * ubTileLength_;
                 LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
-                uint64_t reduceCntIdx = -1;   // use for debug only
                 uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
                 CollectPostUniqueIdx<T, T1, TAIL_LOOP>(countLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition);
                 LocalTensor<int64_t> outCount = countLocal.template ReinterpretCast<int64_t>();
-                CastAndAddsOffsets(outCount, countLocal, reduceCntIdx, alignPosition, offset);
+                CastAndAddsOffsets(outCount, countLocal, reduceCntIdx, alignPosition, loopOffset);
                 countQueue_.EnQue(outCount);
+                if (reduceCntIdx > 0) {
+                    lastIdx = outCount.GetValue(reduceCntIdx - 1);
+                }
+                countQueue_.FreeTensor(outCount);
             } else {
-                LocalTensor<int32_t> outCount = countQueue_.template AllocTensor<int32_t>();
-                uint64_t reduceCntIdx = -1;  // use for debug only
-                CollectPostUniqueIdx<T, T1, TAIL_LOOP>(outCount, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
-                countQueue_.EnQue(outCount);
+                LocalTensor<int32_t> idxLocal = idxCopyInQueue_.template AllocTensor<int32_t>();
+                CollectPostUniqueIdx<T, T1, TAIL_LOOP>(
+                    idxLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
+                idxCopyInQueue_.EnQue(idxLocal);
+                if (reduceCntIdx > 0) {
+                    lastIdx = static_cast<int64_t>(idxLocal.GetValue(reduceCntIdx - 1));
+                }
+                idxCopyInQueue_.FreeTensor(idxLocal);
             }
         }
 
-        gatherCnt = reduceCntValue;
         xQueue_.FreeTensor(xLocal);
+        yQueue_.FreeTensor(outTensor);
     }
 
     __aicore__ inline void CopyInX(int64_t offset, int64_t copyLen)
@@ -207,185 +184,189 @@ public:
         xQueue_.EnQue(xLocal);
     }
 
-    __aicore__ inline void CopyOutCollecteds2Worksapce(int64_t offset, int64_t copyLen)
+    __aicore__ inline void CopyOutCntAndLastIdx2Workspace(int64_t coreCollectNums, int64_t coreLastIdx)
     {
-        LocalTensor<T> yLocal = yQueue_.template DeQue<T>();
-
+        LocalTensor<int64_t> cntLocal = collectingCntBuf_.Get<int64_t>();
+        cntLocal.SetValue(0, coreCollectNums);
         if constexpr (COUNT_OUT) {
-            if constexpr (ISINT64) {
-                LocalTensor<int32_t> countLocal = countQueue_.template DeQue<int32_t>();
-                Copy2GmEx<int32_t>(idxWorkspaceGm_[offset * DOUBLE_OFFSET], countLocal, 1, copyLen * DOUBLE_OFFSET, 0, 0);
-                countQueue_.FreeTensor(countLocal);
-            } else {
-                LocalTensor<int32_t> countLocal = countQueue_.template DeQue<int32_t>();
-                Copy2GmEx<int32_t>(idxWorkspaceGm_[offset], countLocal, 1, copyLen, 0, 0);
-                countQueue_.FreeTensor(countLocal);
-            }
+            cntLocal.SetValue(1, coreLastIdx);
         }
-
-        Copy2GmEx<T>(valueWorkspaceGm_[offset], yLocal, 1, copyLen, 0, 0);
-        yQueue_.FreeTensor(yLocal);
-    }
-
-    __aicore__ inline void CopyOutCnt2Workspace(int64_t coreCollectNums)
-    {
-        LocalTensor<int64_t> countLocal = collectingCntBuf_.Get<int64_t>();
-        countLocal.SetValue(0, coreCollectNums);
         SimpleNativePipeSync<HardEvent::S_MTE3>();
-        Copy2GmEx<int64_t>(collectNumGm_[(MAGIC_GM_PAGE_SIZE / sizeof(int64_t)) * coreIdx_], countLocal, 1, 1, 0, 0);
-    }
 
-    __aicore__ inline void CopyInCounts(LocalTensor<int64_t>& countLocal)
-    {
-        DataCopyPadExtParams<int64_t> padParams{false, 0, 0, 0};
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = coreIdx_ + 1;
-        dataCopyParams.blockLen = sizeof(int64_t);
-        dataCopyParams.srcStride = MAGIC_GM_PAGE_SIZE - sizeof(int64_t);
-        dataCopyParams.dstStride = 0;
-
-        DataCopyPad<int64_t, PaddingMode::Compact>(countLocal, collectNumGm_, dataCopyParams, padParams);
+        int64_t workspaceOffset = (MAGIC_GM_PAGE_SIZE / sizeof(int64_t)) * coreIdx_;
+        Copy2GmEx<int64_t>(collectNumGm_[workspaceOffset], cntLocal, 1, COUNT_OUT ? DOUBLE_OFFSET : 1, 0, 0);
     }
 
     __aicore__ inline void FindOffset(int64_t& yOffset, int64_t& prevTail, int64_t coreCollectNums)
     {
         LocalTensor<int64_t> countLocal = collectingCntBuf_.Get<int64_t>();
         LocalTensor<int64_t> offsetLocal = offsetCntBuf_.Get<int64_t>();
-        CopyInCounts(countLocal);
+
+        CopyInCollectNums(countLocal);
+
         SimpleNativePipeSync<HardEvent::MTE2_V>();
         ReduceSum(offsetLocal, countLocal, offsetLocal, coreIdx_);
         SimpleNativePipeSync<HardEvent::V_S>();
         yOffset = offsetLocal.GetValue(0);
+
         if constexpr (COUNT_OUT) {
-            bool first = true;
-            for (int i = coreIdx_ - 1; i >= 0; i--) {
-                int64_t coreCount = countLocal.GetValue(i);
-                if (coreCount != 0) {
-                    first = false;
-                    CopyInCoreFinal(i, coreCount, prevTail);
-                    break;
-                }
-            }
-            if (first) {
+            if (coreIdx_ > 0) {
+                LocalTensor<int64_t> prevIdxLocal = prevIdxBuf_.Get<int64_t>();
+                int64_t prevWorkspaceOffset = (MAGIC_GM_PAGE_SIZE / sizeof(int64_t)) * (coreIdx_ - 1) + 1;
+                DataCopyPadExtParams<int64_t> padParams{false, 0, 0, 0};
+                DataCopyExtParams dataCopyParams{1, static_cast<uint32_t>(sizeof(int64_t)), 0, 0, 0};
+                DataCopyPad(prevIdxLocal, collectNumGm_[prevWorkspaceOffset], dataCopyParams, padParams);
+                SimpleNativePipeSync<HardEvent::MTE2_S>();
+                prevTail = prevIdxLocal.GetValue(0);
+            } else {
                 prevTail = 0;
             }
         }
         PipeBarrier<PIPE_ALL>();
     }
 
-    __aicore__ inline void CopyInCoreFinal(int64_t prevCoreIdx, int64_t prevCoreCount, int64_t& prevTail)
+    __aicore__ inline void CopyInCollectNums(LocalTensor<int64_t>& countLocal)
     {
-        // we use MTE2 here, maybe better to use GlobalTenosr.GetValue()
-        int64_t offset = prevCoreIdx * tileLengthPerCore_ + prevCoreCount - 1;
-        LocalTensor<int32_t> prevIdxLocal = prevIdxBuf_.Get<int32_t>();
-        if constexpr (ISINT64) {
-            DataCopyPrevIdx(prevIdxLocal, offset, DOUBLE_OFFSET);
-            SimpleNativePipeSync<HardEvent::MTE2_S>();
-            LocalTensor<int64_t> prevIdxLocalInt64 = prevIdxLocal.template ReinterpretCast<int64_t>();
-            prevTail = prevIdxLocalInt64.GetValue(0);
-        } else {
-            DataCopyPrevIdx(prevIdxLocal, offset, SINGLE_OFFSET);
-            SimpleNativePipeSync<HardEvent::MTE2_S>();
-            prevTail = static_cast<int64_t>(prevIdxLocal.GetValue(0));
-        }
-    }
-
-    __aicore__ inline void DataCopyPrevIdx(LocalTensor<int32_t> prevIdxLocal, int64_t offset, int64_t copyLen)
-    {
-        DataCopyPadExtParams<int32_t> padParams{false, 0, 0, 0};
+        DataCopyPadExtParams<int64_t> padParams{false, 0, 0, 0};
         DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = sizeof(int32_t) * copyLen;
-        dataCopyParams.srcStride = 0;
+        dataCopyParams.blockCount = coreIdx_ + 1;
+        dataCopyParams.blockLen = sizeof(int64_t);
+        dataCopyParams.srcStride = (MAGIC_GM_PAGE_SIZE / sizeof(int64_t)) - 1;
         dataCopyParams.dstStride = 0;
-        DataCopyPad(prevIdxLocal, idxWorkspaceStartGm_[offset * copyLen], dataCopyParams, padParams);
+
+        DataCopyPad<int64_t, PaddingMode::Compact>(countLocal, collectNumGm_, dataCopyParams, padParams);
     }
 
-    __aicore__ inline void CopyInAndComputeCount(int64_t wsOffset, int64_t yOffset, int64_t nums,
-                                                 int64_t& prevTailCount)
+    __aicore__ inline void ProcessMerging(int64_t yOffset, int64_t collectNums, int64_t prevTailCount)
     {
-        LocalTensor<T> xLocal = xQueue_.template AllocTensor<T>();
-        CopyInUniqueValues(xLocal, wsOffset, nums);
+        int64_t copyLength = isFinalCore_ ? coreTileLength_ : coreTileLength_ + 1;
+
+        int64_t ubLoops = CEIL_DIV(copyLength, ubTileLength_) - 1;
+        int64_t ubMainLength = ubTileLength_ + 1;
+        int64_t ubTailLength = copyLength - ubTileLength_ * ubLoops;
+
+        int64_t offsetXGm = coreIdx_ * tileLengthPerCore_;
+        int64_t innerBaseCount = baseCount_;
+        int64_t loopOffset = coreIdx_ * tileLengthPerCore_;
+        int64_t copyOutOffset = yOffset;
+
+        for (int64_t i = 0; i < ubLoops; ++i) {
+            CopyInX(offsetXGm, ubMainLength);
+            CopyInAndComputeCount(copyOutOffset, innerBaseCount, ubMainLength, loopOffset, prevTailCount, false);
+            offsetXGm += ubTileLength_;
+            copyOutOffset += ubTileLength_;
+            innerBaseCount += ubTileLength_;
+            loopOffset += ubTileLength_;
+        }
+
+        CopyInX(offsetXGm, ubTailLength);
+        CopyInAndComputeCount(copyOutOffset, innerBaseCount, ubTailLength, loopOffset, prevTailCount, isFinalCore_);
+    }
+
+    __aicore__ inline void CopyInAndComputeCount(
+        int64_t yOffset, int64_t innerBaseCount, int64_t nums, int64_t loopOffset, int64_t& prevTailCount, bool isTail)
+    {
+        LocalTensor<T> xLocal = xQueue_.template DeQue<T>();
+        LocalTensor<T> outTensor = yQueue_.template AllocTensor<T>();
+        uint64_t reduceCntValue = -1;
+        uint64_t reduceCntIdx = -1;
+
+        CollectUniqueValue(outTensor, xLocal, nums, reduceCntValue, isTail);
+
         if constexpr (COUNT_OUT) {
-            if constexpr (ISINT64) {
-                CopyInUniqueIdx(wsOffset * DOUBLE_OFFSET, nums * DOUBLE_OFFSET);
-                LocalTensor<int64_t> idxLocal = idxCopyInQueue_.template DeQue<int64_t>();
-                LocalTensor<int64_t> outCount = countQueue_.template AllocTensor<int64_t>();
-                int64_t firstValue = idxLocal.GetValue(0) - prevTailCount;
-                prevTailCount = idxLocal.GetValue(nums - 1);
-                PostAdjDiff<int64_t>(outCount, idxLocal, firstValue, nums, START_POSITION);
-                idxCopyInQueue_.FreeTensor(idxLocal);
-                countQueue_.EnQue(outCount);
-                CopyOutCount(yOffset, nums);
-            } else {
-                if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t) ) {
-                    CopyInUniqueIdx(wsOffset, nums);
-                    LocalTensor<int32_t> idxLocal = idxCopyInQueue_.template DeQue<int32_t>();
-                    LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
-                    int32_t firstValue = idxLocal.GetValue(0) - prevTailCount;
-                    prevTailCount = idxLocal.GetValue(nums - 1);
-                    uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
-                    PostAdjDiff<int32_t>(countLocal, idxLocal, firstValue, nums, alignPosition);
-                    idxCopyInQueue_.FreeTensor(idxLocal);
-                    LocalTensor<int64_t> outCount = countLocal.template ReinterpretCast<int64_t>();
-                    Cast(outCount, countLocal[alignPosition], RoundMode::CAST_NONE, nums);
-                    countQueue_.EnQue(outCount);
-                    CopyOutCount(yOffset, nums);
-                } else {
-                    CopyInUniqueIdx(wsOffset, nums);
-                    LocalTensor<int32_t> idxLocal = idxCopyInQueue_.template DeQue<int32_t>();
-                    LocalTensor<int32_t> outCount = countQueue_.template AllocTensor<int32_t>();
-                    int32_t firstValue = idxLocal.GetValue(0) - prevTailCount;
-                    prevTailCount = idxLocal.GetValue(nums - 1);
-                    PostAdjDiff<int32_t>(outCount, idxLocal, firstValue, nums, START_POSITION);
-                    idxCopyInQueue_.FreeTensor(idxLocal);
-                    countQueue_.EnQue(outCount);
-                    CopyOutCount(yOffset, nums);
-                } 
-            }
+            ComputeAndOutputCount(
+                yOffset, innerBaseCount, nums, loopOffset, prevTailCount, isTail, xLocal, reduceCntIdx);
         }
-        SimpleNativePipeSync<HardEvent::MTE2_MTE3>();
-        Copy2GmEx<T>(yGm_[yOffset], xLocal, 1, nums, 0, 0);
-        SimpleNativePipeSync<HardEvent::MTE3_MTE2>();
-        xQueue_.FreeTensor(xLocal);
+
+        OutputUniqueValue(yOffset, outTensor, xLocal, reduceCntValue);
     }
 
-    __aicore__ inline void CopyOutCount(int64_t offset, int64_t copyLen)
+    __aicore__ inline void CollectUniqueValue(
+        LocalTensor<T>& outTensor, LocalTensor<T>& xLocal, int64_t nums, uint64_t& reduceCntValue, bool isTail)
     {
-        if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t)) {
-            LocalTensor<int32_t> outCount = countQueue_.template DeQue<int32_t>();
-            Copy2GmEx<int32_t>(countGm_[offset * DOUBLE_OFFSET], outCount, 1, copyLen * DOUBLE_OFFSET, 0, 0);
-            countQueue_.FreeTensor(outCount);
+        if (isTail) {
+            CollectPostUniqueValue<T, T1, true>(outTensor, xLocal, nums, reduceCntValue);
         } else {
-            LocalTensor<int32_t> outCount = countQueue_.template DeQue<int32_t>();
-            Copy2GmEx<int32_t>(countGm_[offset], outCount, 1, copyLen, 0, 0);
-            countQueue_.FreeTensor(outCount);
-        }   
+            CollectPostUniqueValue<T, T1, false>(outTensor, xLocal, nums, reduceCntValue);
+        }
     }
 
-    __aicore__ inline void CopyInUniqueValues(LocalTensor<T>& xLocal, int64_t offset, int64_t nums)
+    __aicore__ inline void ComputeAndOutputCount(
+        int64_t yOffset, int64_t innerBaseCount, int64_t nums, int64_t loopOffset, int64_t& prevTailCount, bool isTail,
+        LocalTensor<T>& xLocal, uint64_t& reduceCntIdx)
     {
-        DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = nums * sizeof(T);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-        DataCopyPad(xLocal, valueWorkspaceGm_[offset], dataCopyParams, padParams);
+        if constexpr (ISINT64) {
+            ComputeAndOutputCountInt64(yOffset, nums, loopOffset, prevTailCount, isTail, xLocal, reduceCntIdx);
+        } else {
+            ComputeAndOutputCountInt32(yOffset, innerBaseCount, nums, prevTailCount, isTail, xLocal, reduceCntIdx);
+        }
     }
 
-    __aicore__ inline void CopyInUniqueIdx(int64_t offset, int64_t nums)
+    __aicore__ inline void ComputeAndOutputCountInt64(
+        int64_t yOffset, int64_t nums, int64_t loopOffset, int64_t& prevTailCount, bool isTail, LocalTensor<T>& xLocal,
+        uint64_t& reduceCntIdx)
+    {
+        LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+        uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
+        if (isTail) {
+            CollectPostUniqueIdx<T, T1, true>(countLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition);
+        } else {
+            CollectPostUniqueIdx<T, T1, false>(countLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition);
+        }
+
+        LocalTensor<int64_t> idxLocalInt64 = countLocal.template ReinterpretCast<int64_t>();
+        CastAndAddsOffsets(idxLocalInt64, countLocal, reduceCntIdx, alignPosition, loopOffset);
+        countQueue_.EnQue(idxLocalInt64);
+        countQueue_.FreeTensor(idxLocalInt64);
+
+        LocalTensor<int64_t> idxLocal = countQueue_.template AllocTensor<int64_t>();
+        int64_t firstValue = idxLocalInt64.GetValue(0) - prevTailCount;
+        prevTailCount = idxLocalInt64.GetValue(reduceCntIdx - 1);
+        PostAdjDiff<int64_t>(idxLocal, idxLocalInt64, firstValue, reduceCntIdx, START_POSITION);
+        countQueue_.EnQue(idxLocal);
+
+        LocalTensor<int32_t> outCount = countQueue_.template DeQue<int32_t>();
+        Copy2GmEx<int32_t>(countGm_[yOffset * DOUBLE_OFFSET], outCount, 1, reduceCntIdx * DOUBLE_OFFSET, 0, 0);
+        countQueue_.FreeTensor(outCount);
+    }
+
+    __aicore__ inline void ComputeAndOutputCountInt32(
+        int64_t yOffset, int64_t innerBaseCount, int64_t nums, int64_t& prevTailCount, bool isTail,
+        LocalTensor<T>& xLocal, uint64_t& reduceCntIdx)
     {
         LocalTensor<int32_t> idxLocal = idxCopyInQueue_.template AllocTensor<int32_t>();
-        DataCopyPadExtParams<int32_t> padParams{false, 0, 0, 0};
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = nums * sizeof(int32_t);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-        DataCopyPad(idxLocal, idxWorkspaceGm_[offset], dataCopyParams, padParams);
+        if (isTail) {
+            CollectPostUniqueIdx<T, T1, true>(
+                idxLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
+        } else {
+            CollectPostUniqueIdx<T, T1, false>(
+                idxLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
+        }
         idxCopyInQueue_.EnQue(idxLocal);
-        SimpleNativePipeSync<HardEvent::MTE2_S>();
+
+        LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
+        int32_t firstValue = idxLocal.GetValue(0) - static_cast<int32_t>(prevTailCount);
+        prevTailCount = static_cast<int64_t>(idxLocal.GetValue(reduceCntIdx - 1));
+        PostAdjDiff<int32_t>(countLocal, idxLocal, firstValue, reduceCntIdx, START_POSITION);
+        countQueue_.EnQue(countLocal);
+
+        LocalTensor<int32_t> outCount = countQueue_.template DeQue<int32_t>();
+        Copy2GmEx<int32_t>(countGm_[yOffset], outCount, 1, reduceCntIdx, 0, 0);
+        countQueue_.FreeTensor(outCount);
+        idxCopyInQueue_.FreeTensor(idxLocal);
+    }
+
+    __aicore__ inline void OutputUniqueValue(
+        int64_t yOffset, LocalTensor<T>& outTensor, LocalTensor<T>& xLocal, uint64_t reduceCntValue)
+    {
+        xQueue_.FreeTensor(xLocal);
+        yQueue_.EnQue(outTensor);
+
+        SimpleNativePipeSync<HardEvent::V_MTE3>();
+        Copy2GmEx<T>(yGm_[yOffset], outTensor, 1, reduceCntValue, 0, 0);
+        yQueue_.FreeTensor(outTensor);
+
+        SimpleNativePipeSync<HardEvent::MTE3_MTE2>();
     }
 
     __aicore__ inline void CopyOutShape(uint64_t dimNumValue, uint64_t dimNumIdx)
@@ -433,10 +414,7 @@ private:
     GlobalTensor<int32_t> idxGm_;
     GlobalTensor<uint64_t> shapeGm_;
 
-    GlobalTensor<int64_t> collectNumGm_;
-    GlobalTensor<T> valueWorkspaceGm_;
-    GlobalTensor<int32_t> idxWorkspaceGm_;
-    GlobalTensor<int32_t> idxWorkspaceStartGm_;
+    GlobalTensor<int64_t> collectNumGm_; // 核间协调 workspace：存储各核的 collectNums 和 lastIdx
 
     int64_t ubTileLength_;
     int64_t adjUbTileLength_;
