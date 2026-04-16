@@ -45,7 +45,7 @@ static const uint64_t MAX_CHANNEL_SIZE = 4096;
 static const uint64_t MAX_NUM_PER_CORE = 2048;
 static const float DEFAULT_EPS = 1e-5;
 
-inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
+inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(const gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
   OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
   std::unique_ptr<nlohmann::json> parsed_object_cinfo =
@@ -214,7 +214,7 @@ static uint64_t GetOptionalInputTensorSize(const gert::TilingContext *context, u
     if (tensorDesc == nullptr) {
         return 0;
     }
-    auto compileInfo = reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     uint32_t blockSize = BLOCK_SIZE;
     auto dtypeSize = ge::GetSizeByDataType(tensorDesc->GetDataType());
     if (specifiedValue != 0) {
@@ -235,7 +235,7 @@ static uint64_t GetOptionalInputTensorSize(const gert::TilingContext *context, u
 static void GetDichotomyAddParams(const gert::TilingContext *context, uint64_t r, uint64_t &power, uint64_t &dichotomyK,
     uint64_t &extraSize, uint64_t &lastNum)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     uint32_t vl = VECTOR_LENGTH / FLOAT32_BYTES;
     uint32_t blockSize = BLOCK_SIZE;
     uint64_t basePower = (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(r)));
@@ -287,7 +287,7 @@ static ge::graphStatus SetTilingParams(const gert::TilingContext *context, Group
 
 static ge::graphStatus SetBlockTiling(const gert::TilingContext *context, GroupNormV2TilingData &tilingData)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     auto inputX = context->GetInputTensor(INPUT_IDX_X);
     auto xShape = inputX->GetStorageShape();
     uint64_t shapeN = xShape.GetDim(DIM_0);
@@ -329,7 +329,7 @@ static void SetUbTiling(GroupNormV2TilingData &tilingData)
 static void SetTilingKey4Ascend950(const gert::TilingContext *context, uint64_t &maxReduceCount, uint64_t &ubRemain,
     bool &isReduceFullLoad, GroupNormV2TilingData &tilingData)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     uint64_t ubSize = compileInfo->ubSize;
     uint32_t blockSize = BLOCK_SIZE;
     uint64_t reduceCount = tilingData.get_shapeD() * tilingData.get_hwNum();
@@ -427,7 +427,7 @@ static void SetDichotomyAddParams(const gert::TilingContext *context, GroupNormV
 static void SetWelfordParallelN(const gert::TilingContext *context, uint64_t xDtypeSize, uint64_t ubRemain,
     GroupNormV2TilingData &tilingData)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     uint32_t blockSize = BLOCK_SIZE;
     OP_CHECK_IF((xDtypeSize == 0),
         OP_LOGE(context->GetNodeName(), "XDtypeSize is zero."), return);
@@ -468,7 +468,7 @@ static void SetWelfordParallelN(const gert::TilingContext *context, uint64_t xDt
 static void SetUbTiling4TwoPass(const gert::TilingContext *context, GroupNormV2TilingData &tilingData,
     uint64_t maxReduceCount, uint32_t xDtypeSize)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     uint32_t blockSize = BLOCK_SIZE;
     uint64_t elemNum = tilingData.get_elemNum();
     OP_CHECK_IF((xDtypeSize == 0),
@@ -498,7 +498,7 @@ static WelfordTilingInitResult InitWelfordTilingCommon(const gert::TilingContext
 static void SetUbTiling4WelfordPerf(const gert::TilingContext *context, GroupNormV2TilingData &tilingData,
     uint64_t maxReduceCount, uint32_t ubRemain, uint32_t xDtypeSize)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     uint32_t blockSize = BLOCK_SIZE;
     SetWelfordParallelN(context, xDtypeSize, ubRemain, tilingData);
     WelfordTilingInitResult result = InitWelfordTilingCommon(context, tilingData, blockSize, xDtypeSize);
@@ -527,7 +527,7 @@ static void SetUbTiling4WelfordPerf(const gert::TilingContext *context, GroupNor
 static void SetUbTiling4WelfordGeneralized(const gert::TilingContext *context, GroupNormV2TilingData &tilingData,
     uint32_t ubRemain, uint32_t xDtypeSize)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     uint32_t blockSize = BLOCK_SIZE;
     WelfordTilingInitResult result = InitWelfordTilingCommon(context, tilingData, blockSize, xDtypeSize);
     OP_CHECK_IF((result.checkResult == false),
@@ -582,7 +582,7 @@ static void SetUbTiling4Welford(const gert::TilingContext *context, GroupNormV2T
 static void SetUbTiling4Ascend950(const gert::TilingContext *context, uint64_t maxReduceCount, uint64_t ubRemain,
     bool isReduceFullLoad, GroupNormV2TilingData &tilingData)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     int32_t ubSize = compileInfo->ubSize;
     uint64_t xDtypeSize = ge::GetSizeByDataType(context->GetInputDesc(INPUT_IDX_X)->GetDataType());
     tilingData.set_ubSize(ubSize);
@@ -631,8 +631,7 @@ ge::graphStatus SetTilingData(gert::TilingContext *context)
 
 static ge::graphStatus Tiling4GroupNormV2(gert::TilingContext *context)
 {
-    const GroupNormV2CompileInfo *compile_info =
-        reinterpret_cast<const GroupNormV2CompileInfo *>(context->GetCompileInfo());
+    auto compile_info = context->GetCompileInfo<GroupNormV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
 
     // get input shape info
