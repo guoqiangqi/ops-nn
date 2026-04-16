@@ -62,7 +62,9 @@ static ge::graphStatus InferShape4AddRmsNormCast(gert::InferShapeContext* contex
     }
  
     OP_CHECK_IF(
-        xDimNum < gammaDimNum, OP_LOGE(context, "x dim num should not be smaller than gamma dim num."),
+        xDimNum < gammaDimNum, OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x and gamma",
+            (std::to_string(xDimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
+            "x dim num should not be less than gamma dim num."),
         return GRAPH_FAILED);
 
     rstdShape->SetDimNum(xDimNum);

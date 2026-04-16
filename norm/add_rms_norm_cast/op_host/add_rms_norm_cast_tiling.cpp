@@ -70,27 +70,51 @@ static bool CheckDimMaxMin(const gert::TilingContext* context, size_t x1DimNum, 
 {
     OP_CHECK_IF(
         x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
-        OP_LOGE(context, "Input x1's dim num should not greater than 8 or smaller than 1."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context->GetNodeName(), "x1", std::to_string(x1DimNum).c_str(), "between 1 and 8."),
         return false);
     OP_CHECK_IF(
         gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-        OP_LOGE(context, "Input gamma's dim num should not greater than 8 or smaller than 1."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(), "between 1 and 8."),
         return false);
     OP_CHECK_IF(
-        x1DimNum != y1DimNum, OP_LOGE(context, "Input x's dim num must equal to output y1's dim num."),
+        x1DimNum != y1DimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "x1 and y1",
+            (std::to_string(x1DimNum) + " and " + std::to_string(y1DimNum)).c_str(),
+            "x1 dim num must equal to output y1 dim num."),
         return false);
     OP_CHECK_IF(
-        x1DimNum != y2DimNum, OP_LOGE(context, "Input x's dim num must equal to output y2's dim num."),
+        x1DimNum != y2DimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "x1 and y2",
+            (std::to_string(x1DimNum) + " and " + std::to_string(y2DimNum)).c_str(),
+            "x1 dim num must equal to output y2 dim num."),
         return false);
     // check x1/x2/yOut/xOut dim equal
     OP_CHECK_IF(
         x1DimNum != x2DimNum,
-        OP_LOGE(context, "Input x2/x1 shape invaild, dim num is not equal x1 dim."), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "x1 and x2",
+            (std::to_string(x1DimNum) + " and " + std::to_string(x2DimNum)).c_str(),
+            "x1 dim num must equal to x2 dim num."),
+        return false);
     OP_CHECK_IF(
         (y1DimNum != xDimNum) || (xDimNum != x1DimNum) || (y2DimNum != xDimNum),
-        OP_LOGE(context, "Output y/x shape invaild, dim num is not equal x1 dim."), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "y1, y2, x and x1",
+            (std::to_string(y1DimNum) + ", " + std::to_string(y2DimNum) + ", " + std::to_string(xDimNum) + " and " +
+             std::to_string(x1DimNum))
+                .c_str(),
+            "y1, y2 and x dim nums should be equal to x1 dim num"),
+        return false);
     OP_CHECK_IF(
-        x1DimNum < gammaDimNum, OP_LOGE(context, "X1 dim num should not be smaller than gamma dim num."),
+        x1DimNum < gammaDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "x1 and gamma",
+            (std::to_string(x1DimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
+            "x1 dim num should not be smaller than gamma dim num."),
         return false);
     return true;
 }
@@ -109,7 +133,9 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
     for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         OP_CHECK_IF(
             rstd_shape->GetStorageShape().GetDim(i) != x2_shape->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Output rstd shape invaild, shape is not equal x1 first few dim."),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x2",
+                (Ops::Base::ToString(rstd_shape) + " and " + Ops::Base::ToString(x2_shape)).c_str(),
+                (std::string(i) + "th dim value of rstd and x2 should be equal.").c_str()),
             return false);
         if (rstd_shape->GetStorageShape().GetDim(i) == 0) {
             rstdEmpty = true;
@@ -118,25 +144,43 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
     for (uint32_t i = 0; i < gammaDimNum; i++) {
         OP_CHECK_IF(
             gamma_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(x1DimNum - gammaDimNum + i),
-            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal x1 last few dim."),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "gamma and x1",
+                (Ops::Base::ToString(gamma_shape) + " and " + Ops::Base::ToString(x1_shape)).c_str(),
+                "gamma shape should be equal to x1 last few dim."),
             return false);
     }
 
     for (uint32_t i = 0; i < x1DimNum; i++) {
         if (x1_shape->GetStorageShape().GetDim(i) == 0) {
             if (!rstdEmpty) {
-                OP_LOGE(context, "When x1 shape is 0 , rstd shape should be 0.");
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                    context->GetNodeName(), "x1 and rstd", "0 and 0",
+                    "when x1 shape size is 0, rstd shape size should be 0 too.");
                 return false;
             }
-            OP_LOGE(context, "Input x1 shape can not be 0.");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1",
+                Ops::Base::ToString(x1_shape).c_str(),
+                "x1 shape can not be 0.");
             return false;
         }
-        OP_CHECK_IF(x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i), OP_LOGE(context, "Input x2/x1 shape invaild, shape is not equal x1 shape."), return false);
+        OP_CHECK_IF(
+            x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "x2 and x1",
+                (Ops::Base::ToString(x2_shape) + " and " + Ops::Base::ToString(x1_shape)).c_str(),
+                "shape of x1 and x2 should be the same."),
+            return false);
         OP_CHECK_IF(
             (y1_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)) ||
                 (y2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)) ||
                 (x_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)),
-            OP_LOGE(context, "Output y1/y2/x shape invaild, shape is not equal x1 shape."), return false);
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "y1, y2, x and x1",
+                (std::to_string(y1_shape->GetStorageShape().GetDim(i)) + ", " +
+                 std::to_string(y2_shape->GetStorageShape().GetDim(i)) + ", " +
+                 std::to_string(x_shape->GetStorageShape().GetDim(i)) + " and " +
+                 std::to_string(x1_shape->GetStorageShape().GetDim(i))).c_str(),
+                "y1, y2 and x shape should be equal to x1 shape."), return false);
     }
     return true;
 }
@@ -220,7 +264,9 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
     const float* epsilon = attrs->GetFloat(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, epsilon);
     OP_CHECK_IF(
-        *epsilon < 0, OP_LOGE(context, "Epsilon less than zero, please check."),
+        *epsilon < 0, 
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon", std::to_string(*epsilon).c_str(),
+            "epsilon should not be less than zero."),
         return ge::GRAPH_FAILED);
     uint32_t numCol = gamma_shape.GetShapeSize();
     float avgFactor = (numCol == 0U) ? 0 : 1.0 / numCol;

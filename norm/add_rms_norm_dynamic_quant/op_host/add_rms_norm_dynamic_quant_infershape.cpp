@@ -107,8 +107,13 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext
     }
 
     auto ret = InferReduceShape(x1Shape, gammaShape, outScale1Shape);
-    OP_CHECK_IF(!ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support gammaDimNum > xDimNum."),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        !ret,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "gamma and x1",
+            (std::to_string(gammaShape->GetDimNum()) + " and " + std::to_string(x1Shape->GetDimNum())).c_str(),
+            "gamma dim num should not be greater than x1 dim num."),
+        return GRAPH_FAILED);
     if (smooth2Exist) {
         *outScale2Shape = *outScale1Shape;
         *y2Shape = *x1Shape;
@@ -132,9 +137,9 @@ static graphStatus InferDataType4AddRmsNormDynamicQuant(gert::InferDataTypeConte
             yDtype = static_cast<ge::DataType>(dstDtype);
             OP_CHECK_IF(
                 std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
-                OP_LOGE(
-                    context,
-                    "attr dst_type only support 2(int8), 3(int4), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type",
+                    std::to_string(dstDtype).c_str(),
+                    "attr dst_type only support 2(int8), 3(int4), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)."),
                 return ge::GRAPH_FAILED);
         }
     }
