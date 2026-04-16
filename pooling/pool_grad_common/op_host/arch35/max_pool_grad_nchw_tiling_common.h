@@ -74,7 +74,7 @@ struct MaxPoolGradNCHWSplitInfo {
 
 class MaxPoolGradNCHWTilingCommon {
 public:
-    MaxPoolGradNCHWTilingCommon(PoolGradInputInfoCommon* input) : inputData(input)
+    MaxPoolGradNCHWTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input) : inputData(input)
     {}
     void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
@@ -101,7 +101,7 @@ protected:
 
     MaxPoolGradNCHWBaseInfo baseData;
     MaxPoolGradNCHWSplitInfo splitData;
-    PoolGradInputInfoCommon* inputData;
+    MaxPoolGradWithArgmaxInputInfoCommon* inputData;
 };
 
 } // namespace optiling

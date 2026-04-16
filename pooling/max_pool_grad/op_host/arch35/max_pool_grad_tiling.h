@@ -20,7 +20,6 @@
 #include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
 #include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "../../../pool_grad_common/op_host/arch35/max_pool_grad_nchw_tiling_common.h"
-#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_nhwc_tiling_common.h"
 #include "../../../pool_grad_common/op_host/arch35/util.h"
 #include "platform/platform_info.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
@@ -42,7 +41,7 @@ public:
     const std::string nodeName = "MaxPoolGrad";
     MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ =
         context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData>();
-    PoolGradInputInfoCommon inputData;
+    MaxPoolGradWithArgmaxInputInfoCommon inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
 
@@ -61,7 +60,7 @@ protected:
 
 class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
 public:
-    MaxPoolGradNCHWTilingHelper(PoolGradInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
+    MaxPoolGradNCHWTilingHelper(MaxPoolGradWithArgmaxInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
     {}
 
 protected:
@@ -79,28 +78,6 @@ public:
 private:
     MaxPoolGradNCHWTilingHelper commonTiling{&inputData};
     MaxPoolGradWithArgmaxHardwareInfo hwInfo;
-    uint64_t GetTilingKey() const override;
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus PostTiling() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus GetPlatformInfo() override;
-};
-
-class MaxPoolGradNHWCTiling : public MaxPoolGradTilingBase {
-public:
-    explicit MaxPoolGradNHWCTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
-    {}
-
-    ~MaxPoolGradNHWCTiling() override
-    {}
-
-private:
-    MaxPoolGradWithArgmaxNHWCTilingCommon nhwcCommonTiling{&inputData};
-    MaxPoolGradWithArgmaxHardwareInfo nhwcHwInfo;
-
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
