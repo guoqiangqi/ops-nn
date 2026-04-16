@@ -88,6 +88,7 @@
     {"name":"GridSample", "compute_units": ["ascend310p", "ascend310b", "ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"L1LossGrad", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]},"impl_mode" : ""},
     {"name":"BinaryCrossEntropy", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
+    {"name":"Bnll", "compute_units": ["ascend950"], "auto_sync" : false},
     {"name":"AngleV2", "compute_units": ["ascend910", "ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"LpLoss", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"FakeQuantAffineCachemask", "compute_units": ["ascend910", "ascend910b", "ascend910_93", "kirinx90", "kirin9030"], "auto_sync" : true},
