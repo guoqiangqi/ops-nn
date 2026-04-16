@@ -99,6 +99,10 @@ static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
 
+    if (rotK == 0) {
+        OP_LOGE(context, "rot K dimension cannot be zero");
+        return GRAPH_FAILED;
+    }
     if (xN % rotK != 0) {
         OP_LOGE(context, "x N dimension (%ld) must be divisible by rot K dimension (%ld)", xN, rotK);
         return GRAPH_FAILED;

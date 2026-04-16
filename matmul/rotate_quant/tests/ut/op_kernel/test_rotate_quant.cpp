@@ -45,11 +45,14 @@ TEST_F(rotate_quant_test, test_case_bf16_int8)
     int32_t K = 64;
     int32_t numBlocks = 1;
 
+    // In 1C2V mode, two AIV cores write interleaved results, so output buffers
+    // need to be sized for aivCoreNum (2) × the logical size.
+    int32_t aivCoreNum = 2;
     size_t xSize = static_cast<size_t>(M) * K * sizeof(uint16_t);
     size_t rotSize = static_cast<size_t>(K) * N * sizeof(uint16_t);
-    size_t ySize = static_cast<size_t>(M) * N * sizeof(int8_t);
-    size_t scaleSize = static_cast<size_t>(M) * sizeof(float);
-    size_t workspaceSize = static_cast<size_t>(M) * N * numBlocks * sizeof(uint16_t);
+    size_t ySize = static_cast<size_t>(aivCoreNum) * M * N * sizeof(int8_t);
+    size_t scaleSize = static_cast<size_t>(aivCoreNum) * M * sizeof(float);
+    size_t workspaceSize = static_cast<size_t>(M) * N * sizeof(float);
     size_t tilingDataSize = sizeof(RotateQuantOpt::RotateQuantTilingData);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
@@ -76,7 +79,7 @@ TEST_F(rotate_quant_test, test_case_bf16_int8)
     tilingData->stepLoop = 1;
     tilingData->numBlocks = numBlocks;
     tilingData->aicCoreNum = 1;
-    tilingData->aivCoreNum = 2;
+    tilingData->aivCoreNum = aivCoreNum;
     tilingData->multiRowNumHeadCore = static_cast<uint32_t>(M);
     tilingData->headCoreNum = 1;
     tilingData->rowPerHeadCore = static_cast<uint32_t>(M);
@@ -86,6 +89,34 @@ TEST_F(rotate_quant_test, test_case_bf16_int8)
     tilingData->rowPerVectorLastCore = static_cast<uint32_t>(M);
     tilingData->lastUbRows = static_cast<uint32_t>(M);
     tilingData->ubSize = 196608;
+
+    // Initialize matmulTiling (TCubeTiling)
+    int32_t rowsPerCore = tilingData->stepLoop * aivCoreNum * tilingData->multiRowNumHeadCore;
+    int32_t matmulM = rowsPerCore * numBlocks;
+    tilingData->matmulTiling.usedCoreNum = 1;
+    tilingData->matmulTiling.M = matmulM;
+    tilingData->matmulTiling.N = K;
+    tilingData->matmulTiling.Ka = K;
+    tilingData->matmulTiling.Kb = K;
+    tilingData->matmulTiling.singleCoreM = matmulM;
+    tilingData->matmulTiling.singleCoreN = K;
+    tilingData->matmulTiling.singleCoreK = K;
+    tilingData->matmulTiling.baseM = 128;
+    tilingData->matmulTiling.baseN = 256;
+    tilingData->matmulTiling.baseK = 64;
+    tilingData->matmulTiling.depthA1 = 8;
+    tilingData->matmulTiling.depthB1 = 4;
+    tilingData->matmulTiling.stepKa = 4;
+    tilingData->matmulTiling.stepKb = 2;
+    tilingData->matmulTiling.stepM = 1;
+    tilingData->matmulTiling.stepN = 1;
+    tilingData->matmulTiling.iterateOrder = 1;
+    tilingData->matmulTiling.shareMode = 0;
+    tilingData->matmulTiling.isBias = 0;
+    tilingData->matmulTiling.transLength = 0;
+    tilingData->matmulTiling.dbL0A = 2;
+    tilingData->matmulTiling.dbL0B = 2;
+    tilingData->matmulTiling.dbL0C = 1;
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
@@ -105,12 +136,13 @@ TEST_F(rotate_quant_test, test_case_fp16_int8)
     int32_t N = 64;
     int32_t K = 64;
     int32_t numBlocks = 1;
+    int32_t aivCoreNum = 2;
 
     size_t xSize = static_cast<size_t>(M) * K * sizeof(uint16_t);
     size_t rotSize = static_cast<size_t>(K) * N * sizeof(uint16_t);
-    size_t ySize = static_cast<size_t>(M) * N * sizeof(int8_t);
-    size_t scaleSize = static_cast<size_t>(M) * sizeof(float);
-    size_t workspaceSize = static_cast<size_t>(M) * N * numBlocks * sizeof(uint16_t);
+    size_t ySize = static_cast<size_t>(aivCoreNum) * M * N * sizeof(int8_t);
+    size_t scaleSize = static_cast<size_t>(aivCoreNum) * M * sizeof(float);
+    size_t workspaceSize = static_cast<size_t>(M) * N * sizeof(float);
     size_t tilingDataSize = sizeof(RotateQuantOpt::RotateQuantTilingData);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
@@ -137,7 +169,7 @@ TEST_F(rotate_quant_test, test_case_fp16_int8)
     tilingData->stepLoop = 1;
     tilingData->numBlocks = numBlocks;
     tilingData->aicCoreNum = 1;
-    tilingData->aivCoreNum = 2;
+    tilingData->aivCoreNum = aivCoreNum;
     tilingData->multiRowNumHeadCore = static_cast<uint32_t>(M);
     tilingData->headCoreNum = 1;
     tilingData->rowPerHeadCore = static_cast<uint32_t>(M);
@@ -147,6 +179,34 @@ TEST_F(rotate_quant_test, test_case_fp16_int8)
     tilingData->rowPerVectorLastCore = static_cast<uint32_t>(M);
     tilingData->lastUbRows = static_cast<uint32_t>(M);
     tilingData->ubSize = 196608;
+
+    // Initialize matmulTiling (TCubeTiling)
+    int32_t rowsPerCore2 = tilingData->stepLoop * aivCoreNum * tilingData->multiRowNumHeadCore;
+    int32_t matmulM2 = rowsPerCore2 * numBlocks;
+    tilingData->matmulTiling.usedCoreNum = 1;
+    tilingData->matmulTiling.M = matmulM2;
+    tilingData->matmulTiling.N = K;
+    tilingData->matmulTiling.Ka = K;
+    tilingData->matmulTiling.Kb = K;
+    tilingData->matmulTiling.singleCoreM = matmulM2;
+    tilingData->matmulTiling.singleCoreN = K;
+    tilingData->matmulTiling.singleCoreK = K;
+    tilingData->matmulTiling.baseM = 128;
+    tilingData->matmulTiling.baseN = 256;
+    tilingData->matmulTiling.baseK = 64;
+    tilingData->matmulTiling.depthA1 = 8;
+    tilingData->matmulTiling.depthB1 = 4;
+    tilingData->matmulTiling.stepKa = 4;
+    tilingData->matmulTiling.stepKb = 2;
+    tilingData->matmulTiling.stepM = 1;
+    tilingData->matmulTiling.stepN = 1;
+    tilingData->matmulTiling.iterateOrder = 1;
+    tilingData->matmulTiling.shareMode = 0;
+    tilingData->matmulTiling.isBias = 0;
+    tilingData->matmulTiling.transLength = 0;
+    tilingData->matmulTiling.dbL0A = 2;
+    tilingData->matmulTiling.dbL0B = 2;
+    tilingData->matmulTiling.dbL0C = 1;
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);

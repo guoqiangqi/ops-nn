@@ -62,7 +62,7 @@ private:
     ge::graphStatus CheckOpShape();
     ge::graphStatus CheckInputShape();
     ge::graphStatus CheckOutputShape();
-    void CaclVecTilingData();
+    ge::graphStatus CaclVecTilingData();
     void FillVecTilingData();
     ge::graphStatus DoMatmulTiling();
     void PrintTilingData();
@@ -246,7 +246,7 @@ ge::graphStatus RotateQuantTilingClass::ParseInputAndAttr()
     return ge::GRAPH_SUCCESS;
 }
 
-void RotateQuantTilingClass::CaclVecTilingData()
+ge::graphStatus RotateQuantTilingClass::CaclVecTilingData()
 {
     auto compileInfoPtr = tilingContext->GetCompileInfo<RotateQuantCompileInfo>();
     uint32_t aivCoreNum = compileInfoPtr->aivNum;
@@ -288,12 +288,15 @@ void RotateQuantTilingClass::CaclVecTilingData()
             : STEP_LOOP_LARGE_GROUP_SIZE;
         stepLoop_ = std::max(CeilDiv<uint32_t>(loopPerHeadCubeCore, groupSize), 1U);
     } else {
-        stepLoop_ = BASE_M / (numBlocks_ * maxHandleRowsPerUb_ * STEP_LOOP_UB_COEFF);
+        stepLoop_ = std::max(BASE_M / (numBlocks_ * maxHandleRowsPerUb_ * STEP_LOOP_UB_COEFF), 1U);
         if (loopPerHeadCore / stepLoop_ >= STEP_LOOP_MIN_ITERS_PER_CORE) {
             stepLoop_ = BASE_M / (numBlocks_ * maxHandleRowsPerUb_);
         }
     }
+
+    return ge::GRAPH_SUCCESS;
 }
+
 void RotateQuantTilingClass::FillVecTilingData()
 {
     tilingData_.headCoreNum = headCoreNum_;
@@ -355,7 +358,7 @@ ge::graphStatus RotateQuantTilingClass::DoMatmulTiling()
     tilingData_.matmulTiling.shareMode = 0;
     tilingData_.matmulTiling.dbL0C = 1;
     tilingData_.matmulTiling.dbL0A = 2;   // 2: 开启double buffer
-    tilingData_.matmulTiling.dbL0B = 2;   // 2: 开启doubel buffer
+    tilingData_.matmulTiling.dbL0B = 2;   // 2: 开启double buffer
     tilingData_.matmulTiling.baseM = BASE_M;
     tilingData_.matmulTiling.baseN = BASE_N;
     tilingData_.matmulTiling.baseK = BASE_K;
@@ -402,7 +405,10 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
         return ge::GRAPH_FAILED;
     }
 
-    CaclVecTilingData();
+    if (CaclVecTilingData() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
     FillVecTilingData();
 
     if (DoMatmulTiling() != ge::GRAPH_SUCCESS) {
@@ -413,7 +419,7 @@ ge::graphStatus RotateQuantTilingClass::RunTiling()
 
     auto rawTilingData = tilingContext->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTilingData);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTilingData->GetData());   
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTilingData->GetData());
     auto tilingDataSize = sizeof(RotateQuantOpt::RotateQuantTilingData);
     OP_CHECK_IF(rawTilingData->GetCapacity() < tilingDataSize,
                 OP_LOGE(tilingContext->GetNodeName(), "raw tiling data capacity %zu is smaller than tiling data size %zu",

@@ -36,4 +36,4 @@ auto CeilDiv(T a, T b) -> T
 
 } // namespace optiling
 
-#endif // __OP_HOST_ROTATE_QUANT_TILING_H__
+#endif // __OP_HOST_ROTATE_QUANT_TILING_H

@@ -96,16 +96,17 @@ static aclnnStatus CheckShape(const RotateQuantParams& params)
     int64_t xM = xShape.GetDim(0);     // M
     int64_t xN = xShape.GetDim(1);     // N
     int64_t rotK = rotShape.GetDim(0); // K
-    int64_t rotN = rotShape.GetDim(1); // K
+    int64_t rotK2 = rotShape.GetDim(1); // K
 
-    CHECK_COND(rotK == rotN, ACLNN_ERR_PARAM_INVALID, "The rotation matrix must be a square matrix.");
+    CHECK_COND(rotK == rotK2, ACLNN_ERR_PARAM_INVALID, "The rotation matrix must be a square matrix.");
 
     CHECK_COND(yShape.GetDimNum() == DIM_MIN, ACLNN_ERR_PARAM_INVALID, "The dimNum of y should be 2.");
     CHECK_COND(
         yShape.GetDim(0) == xM, ACLNN_ERR_PARAM_INVALID, "The first dim of y (%ld) should equal M (%ld).",
         yShape.GetDim(0), xM);
 
-    CHECK_COND(xN % rotK == 0, ACLNN_ERR_PARAM_INVALID, "N must be an integer mutiple of K.");
+    CHECK_COND(rotK != 0, ACLNN_ERR_PARAM_INVALID, "rotK cannot be zero.");
+    CHECK_COND(xN % rotK == 0, ACLNN_ERR_PARAM_INVALID, "N must be an integer multiple of K.");
     CHECK_COND(xN % N_DIM_ALIGNMENT == 0, ACLNN_ERR_PARAM_INVALID, "N must be divisible by alignment size.");
     CHECK_COND(scaleShape.GetDimNum() == 1, ACLNN_ERR_PARAM_INVALID, "The dimNum of scale should be 1.");
     CHECK_COND(

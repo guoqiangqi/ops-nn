@@ -42,14 +42,7 @@ KERNEL_LINKAGE __global__
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     TPipe pipe;
 
-    RotateQuantOpt::InitParams params;
-    params.x = x;
-    params.rot = rot;
-    params.y = y;
-    params.scale = scale;
-    params.workspace = userWorkspace;
-    params.pipe = &pipe;
-    params.tilingData = &tilingData;
+    RotateQuantOpt::InitParams params {x, rot, y, scale, userWorkspace, &pipe, &tilingData};
 
     if (TILING_KEY_IS(0UL)) {
         using aType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
