@@ -117,6 +117,7 @@ do
 
 done
 
+ops_name=("conv3d_v2" "conv2d_v2")
 
 #自定义算子包验证run_example
 for name in "${ops_name[@]}"
@@ -127,11 +128,11 @@ do
     ./single/cann-ops-nn-${name}_linux*.run
     echo "[EXECUTE_COMMAND] bash build.sh --run_example $name eager cust --vendor_name=$name"
     bash build.sh --run_example $name eager cust --vendor_name=$name
-    status=$?
-    if [ $status -ne 0 ]; then
+    # status=$?
+    # if [ $status -ne 0 ]; then
         echo "${name} example fail"
         exit 1
-    fi
+    # fi
 done
 
 echo "==================================="

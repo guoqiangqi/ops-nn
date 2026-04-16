@@ -171,6 +171,7 @@ do
 done
 
 
+ops_name=("conv3d_v2" "conv2d_v2")
 #自定义算子包验证
 
 for name in "${ops_name[@]}"
