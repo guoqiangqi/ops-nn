@@ -14,8 +14,8 @@
  */
 
 /*!
- * \file hard_shrink_arch32.cpp
- * \brief HardShrink 算子 Kernel 入口（arch32 架构）
+ * \file hard_shrink_apt.cpp
+ * \brief HardShrink 算子 Kernel 入口（arch35 架构，Ascend950）
  *
  * 模板参数（与 hard_shrink_tiling_key.h 中 ASCENDC_TPL_ARGS_DECL 定义对应）：
  *   - D_T: 计算数据类型 (half/float/bfloat16_t)
@@ -25,7 +25,7 @@
  * 注：lambd 作为 Attr 通过 TilingData 传递，不作为 kernel 参数
  */
 
-#include "hard_shrink.h"
+#include "arch35/hard_shrink.h"
 
 template <typename D_T, int BUFFER_MODE, int IS_BF16>
 __global__ __aicore__ void hard_shrink(GM_ADDR self, GM_ADDR out,
