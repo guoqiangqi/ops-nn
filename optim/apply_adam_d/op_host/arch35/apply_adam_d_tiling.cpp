@@ -95,15 +95,24 @@ ge::graphStatus ApplyAdamDTiling::CheckDtype() {
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, varDesc);
 
     this->varDtype_ = varDesc->GetDataType();
+    static const char* kInputNames[] = {"var", "m", "v", "beta1_power", "beta2_power", "lr", "beta1", 
+                                        "beta2", "epsilon", "grad"};
+    static const char* kOutputNames[] = {"var", "m", "v"};
 
     for (int32_t inputIdx = M_INDEX; inputIdx < INPUT_NUM; inputIdx++) {
         auto inputDesc = tilingContext_->GetInputDesc(inputIdx);
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputDesc);
 
         auto curDtype = inputDesc->GetDataType();
-        OP_CHECK_IF(curDtype != varDtype_,
-                        OP_LOGE(tilingContext_->GetNodeName(), "Input %d dtype not match with var dtype.", inputIdx),
-                        return ge::GRAPH_FAILED);
+        if (curDtype != varDtype_) {
+            std::string paramNames = std::string(kInputNames[inputIdx]) + " and var";
+            std::string incorrectDtypes = std::string(ge::TypeUtils::DataTypeToSerialString(curDtype)) + " and " +
+                                          ge::TypeUtils::DataTypeToSerialString(varDtype_);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                tilingContext_->GetNodeName(), paramNames.c_str(), incorrectDtypes.c_str(),
+                "their dtypes should be the same");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     for (int32_t outputIdx = 0; outputIdx < OUTPUT_NUM; outputIdx++) {
@@ -111,9 +120,16 @@ ge::graphStatus ApplyAdamDTiling::CheckDtype() {
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outputDesc);
 
         auto curDtype = outputDesc->GetDataType();
-        OP_CHECK_IF(curDtype != varDtype_,
-                        OP_LOGE(tilingContext_->GetNodeName(), "Output %d dtype not match with var dtype.", outputIdx),
-                        return ge::GRAPH_FAILED);
+        if (curDtype != varDtype_) {
+            std::string paramNames = 
+                std::string(kOutputNames[outputIdx]) + "(output parameter) and var(input parameter)";
+            std::string incorrectDtypes = std::string(ge::TypeUtils::DataTypeToSerialString(curDtype)) + " and " +
+                                          ge::TypeUtils::DataTypeToSerialString(varDtype_);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                tilingContext_->GetNodeName(), paramNames.c_str(), incorrectDtypes.c_str(),
+                "their dtypes should be the same");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     return ge::GRAPH_SUCCESS;
@@ -181,7 +197,9 @@ ge::graphStatus ApplyAdamDTiling::RunTiling() {
                             OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32 with nesterov"),
                             return ge::GRAPH_FAILED);
         } else {
-            OP_LOGE(tilingContext_->GetNodeName(), "current dtype not supported");
+            OP_LOGE_FOR_INVALID_DTYPE(
+                tilingContext_->GetNodeName(), "var",
+                ge::TypeUtils::DataTypeToSerialString(this->varDtype_), "fp16, bf16 or fp32");
             return ge::GRAPH_FAILED;
         }
     } else {
@@ -194,7 +212,9 @@ ge::graphStatus ApplyAdamDTiling::RunTiling() {
                             OP_LOGE(tilingContext_->GetNodeName(), "do tiling failed for fp32"),
                             return ge::GRAPH_FAILED);
         } else {
-            OP_LOGE(tilingContext_->GetNodeName(), "current dtype not supported");
+            OP_LOGE_FOR_INVALID_DTYPE(
+                tilingContext_->GetNodeName(), "var",
+                ge::TypeUtils::DataTypeToSerialString(this->varDtype_), "fp16, bf16 or fp32");
             return ge::GRAPH_FAILED;
         }
     }

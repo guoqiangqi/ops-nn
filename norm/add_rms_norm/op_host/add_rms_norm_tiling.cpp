@@ -146,27 +146,44 @@ static bool CheckInputOutputDim(const gert::TilingContext* context)
     size_t xDimNum = x_shape->GetStorageShape().GetDimNum();
 
     OP_CHECK_IF(x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
-        OP_LOGE(context, "Input x1's dim num should not greater than 8 or smaller than 1."), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x1", std::to_string(x1DimNum).c_str(),
+            "between 1 and 8."), return false);
     if (norm_key == RMS_NORM_KEY) {
         OP_CHECK_IF(gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-            OP_LOGE(context, "Input gamma's dim num should not greater than 8 or smaller than 1."), return false);
-        OP_CHECK_IF(x1DimNum < gammaDimNum, OP_LOGE(context, "X1 dim num should not be smaller than gamma dim num."),
-            return false);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(),
+                "between 1 and 8."), return false);
+        OP_CHECK_IF(x1DimNum < gammaDimNum,
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x1 and gamma",
+                (std::to_string(x1DimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
+                "x1 dim num should not be smaller than gamma dim num."), return false);
     } else if (norm_key == PRE_RMS_NORM || norm_key == POST_RMS_NORM) {
-        OP_CHECK_IF(gammaDimNum != 2, OP_LOGE(context, "Input gamma's dim num should be equal to 2."), return false);
+        OP_CHECK_IF(gammaDimNum != 2,
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(), "2"),
+            return false);
     }
-    OP_CHECK_IF(x1DimNum != yDimNum, OP_LOGE(context, "Input x's dim num must equal to output y's dim num."),
-        return false);
+    OP_CHECK_IF(x1DimNum != yDimNum,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x1 and y",
+            (std::to_string(x1DimNum) + " and " + std::to_string(yDimNum)).c_str(),
+            "x1 dim num must equal to output y dim num."), return false);
 
     OP_CHECK_IF(x1DimNum != x2DimNum,
-        OP_LOGE(context, "Input x2/x1 shape invaild, dim num is not equal x1 dim."), return false);
-    
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x1 and x2",
+            (std::to_string(x1DimNum) + " and " + std::to_string(x2DimNum)).c_str(),
+            "x1 dim num must equal to x2 dim num."), return false);
+
     if(norm_key == RMS_NORM_KEY){
         OP_CHECK_IF((yDimNum != xDimNum) || (xDimNum != x1DimNum) || (rstdDimNum != x1DimNum),
-                OP_LOGE(context, "Output y/x/rstd shape invaild, dim num is not equal x1 dim."), return false);
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "y, x, rstd and x1",
+                (std::to_string(yDimNum) + ", " + std::to_string(xDimNum) + ", " +
+                 std::to_string(rstdDimNum) + " and " + std::to_string(x1DimNum)).c_str(),
+                "y, x and rstd dim nums should be equal to x1 dim num "),
+            return false);
     } else if (norm_key == PRE_RMS_NORM) {
         OP_CHECK_IF((yDimNum != xDimNum) || (xDimNum != x1DimNum),
-                OP_LOGE(context, "Output y/x shape invaild, dim num is not equal x1 dim."), return false);
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "y, x and x1",
+                (std::to_string(yDimNum) + ", " + std::to_string(xDimNum) + " and " + std::to_string(x1DimNum)).c_str(),
+                "y and x dim nums should be equal to x1 dim num"),
+            return false);
     }
     return true;
 }
@@ -263,8 +280,9 @@ static ge::graphStatus GetEpsilonParameter(gert::TilingContext* context, float& 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     epsilon = *attrs->GetFloat(0);
-    OP_CHECK_IF(
-        epsilon < 0, OP_LOGE(context, "Epsilon less than zero, please check."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(epsilon < 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon", std::to_string(epsilon).c_str(),
+            "epsilon should not be less than zero."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

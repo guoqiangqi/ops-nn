@@ -115,7 +115,9 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeDim()
     size_t x2DimNum = x2Shape->GetStorageShape().GetDimNum();
     OP_CHECK_IF(
         (x1DimNum > MAX_DIM_CNT) || (x2DimNum > MAX_DIM_CNT),
-        OP_LOGE(nodeName.c_str(), "Input x1/x2 dim should not bigger than %u.", MAX_DIM_CNT), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(nodeName.c_str(), "x1 and x2",
+            (std::to_string(x1DimNum) + " and " + std::to_string(x2DimNum)).c_str(),
+            "dim num should not be bigger than 8."), return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x1"), , return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x2Shape, x2DimNum, nodeName, "x2"), , return false);
     OP_CHECK_IF(1 != gammaShape->GetStorageShape().GetDimNum(),  ,return false);
@@ -200,21 +202,34 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckInputDtype()
         smoothScale2Dtype = context_->GetOptionalInputTensor(SMOOTH_SCALE2_INDEX)->GetDataType();
     }
     if ((x1Dtype != x2Dtype) || (x1Dtype != gammaDtype)) {
-        OP_LOGE(nodeName.c_str(), "Input x1/gamma/xout dtype should be equal.");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2 and gamma",
+            (std::string(ge::TypeUtils::DataTypeToSerialString(x1Dtype)) + ", " +
+             ge::TypeUtils::DataTypeToSerialString(x2Dtype) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(gammaDtype)).c_str(),
+            "dtype of x1, x2 and gamma should be the same.");
         return false;
     }
     if (tilingParams.hasSmoothScale1 && (x1Dtype != smoothScale1Dtype)) {
-        OP_LOGE(nodeName.c_str(), "Input smoothScale1/x1 dtype should be equal.");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1 and smoothScale1",
+            (std::string(ge::TypeUtils::DataTypeToSerialString(x1Dtype)) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(smoothScale1Dtype)).c_str(),
+            "dtype of x1 and smoothScale1 should be the same.");
         return false;
     }
     if (tilingParams.hasSmoothScale2 && (x1Dtype != smoothScale2Dtype)) {
-        OP_LOGE(nodeName.c_str(), "Input smoothScale2/x1 dtype should be equal.");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1 and smoothScale2",
+            (std::string(ge::TypeUtils::DataTypeToSerialString(x1Dtype)) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(smoothScale2Dtype)).c_str(),
+            "dtype of x1 and smoothScale2 should be the same.");
         return false;
     }
     if (tilingParams.hasBeta) {
         ge::DataType betaDtype = context_->GetOptionalInputTensor(BETA_INDEX)->GetDataType();
         if (gammaDtype != betaDtype) {
-            OP_LOGE(nodeName.c_str(), "Input gammaDtype/betaDtype dtype should be equal.");
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "gamma and beta",
+                (std::string(ge::TypeUtils::DataTypeToSerialString(gammaDtype)) + " and " +
+                 ge::TypeUtils::DataTypeToSerialString(betaDtype)).c_str(),
+                "dtype of gamma and beta should be the same.");
             return false;
         }
     }

@@ -226,8 +226,8 @@ bool AddRmsNormDynamicQuantTilingHelper::ValidateBaseParameters()
 {
     OP_TILING_CHECK(
         this->eps_ <= 0,
-        OP_LOGE(context_->GetNodeName(), "Epsilon less or equal than precision threshold, please check."),
-        return false);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "epsilon", std::to_string(this->eps_).c_str(),
+            "epsilon should not be less or equal than zero."), return false);
     OP_TILING_CHECK(
         (this->ubSize_ <= 0), OP_LOGE(context_->GetNodeName(), "ubSize less or equal than zero, please check."),
         return false);
@@ -526,9 +526,12 @@ bool AddRmsNormDynamicQuantTilingHelper::CheckInputOutputShape()
         return false);
     OP_TILING_CHECK(
         ((x1DimNum != x2DimNum)),
-        OP_LOGE(this->context_->GetNodeName(), "Input x1/x2 shape dims not equal. Tiling failed. "), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(this->context_->GetNodeName(), "x1 and x2",
+            (std::to_string(x1DimNum) + " and " + std::to_string(x2DimNum)).c_str(),
+            "x1 and x2 dim nums should be equal."), return false);
     OP_TILING_CHECK(
-        ((gammaDimNum != 1)), OP_LOGE(this->context_->GetNodeName(), "gamma shape dims not equal to 1. Tiling failed."),
+        ((gammaDimNum != 1)),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(this->context_->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(), "1"),
         return false);
     gert::Shape shapeOfX = xShape->GetStorageShape();
     gert::Shape shapeOfGamma = gammaShape->GetStorageShape();

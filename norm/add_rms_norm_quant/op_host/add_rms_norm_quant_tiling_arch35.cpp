@@ -146,7 +146,12 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeDim()
             (scales1DimNum > MAX_DIM_CNT) || (scales2DimNum > MAX_DIM_CNT && tilingParams.hasScales2) ||
             (zp1DimNum > MAX_DIM_CNT && tilingParams.hasZeroPoints1) ||
             (zp2DimNum > MAX_DIM_CNT && tilingParams.hasZeroPoints2),
-        OP_LOGE(nodeName.c_str(), "All input dim should not bigger than %u.", MAX_DIM_CNT), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName.c_str(), 
+            "x1, x2, gamma, scales1, scales2, zero_points1, zero_points2",
+            (std::to_string(x1DimNum) + ", " + std::to_string(x2DimNum) + ", " + std::to_string(gammaDimNum) + ", " +
+             std::to_string(scales1DimNum) + ", " + std::to_string(scales2DimNum) + ", " +
+             std::to_string(zp1DimNum) + " and " + std::to_string(zp2DimNum)).c_str(),
+            "all input dim nums should not be bigger than 8."), return false);
     return true;
 }
 
@@ -288,15 +293,25 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
         hasZeroPoints = true;
     }    
     if ((x1Dtype != x2Dtype) || (x1Dtype != gammaDtype)) {
-        OP_LOGE(nodeName.c_str(), "Input x1/gamma/xout dtype should be equal.");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2 and gamma",
+            (std::string(ge::TypeUtils::DataTypeToSerialString(x1Dtype)) + ", " +
+             ge::TypeUtils::DataTypeToSerialString(x2Dtype) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(gammaDtype)).c_str(),
+            "dtype of x1, x2 and gamma should be the same.");
         return false;
     }
     if ((x1Dtype != scales1Dtype) && (scales1Dtype != ge::DataType::DT_FLOAT)) {
-        OP_LOGE(nodeName.c_str(), "Input x1/scalse1 dtype should be equal or scalse1 be fp32.");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1 and scales1",
+            (std::string(ge::TypeUtils::DataTypeToSerialString(x1Dtype)) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(scales1Dtype)).c_str(),
+            "dtype of x1 and scales1 should be fp32.");
         return false;
     }
     if (tilingParams.hasScales2 && (scales1Dtype != scales2Dtype)) {
-        OP_LOGE(nodeName.c_str(), "Input scalse1/scalse2 dtype should be equal.");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "scales1 and scales2",
+            (std::string(ge::TypeUtils::DataTypeToSerialString(scales1Dtype)) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(scales2Dtype)).c_str(),
+            "dtype of scales1 and scales2 should be the same when scales2 is existed.");
         return false;
     }
     //check support dtypes 
