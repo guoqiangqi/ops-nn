@@ -234,7 +234,11 @@ __aicore__ inline void CalcCoutIndexAndSizeB1(Intf *self, uint64_t kIdx,
     curCoutSize = DivHkWk<Intf>(self, kbL1Size);
 
     if (self->ctx.enableSplitK_) {
+        curCoutIdx += self->ctx.curCoutStartIdx_;
         curCoutSize = curCoutSize < self->ctx.singleShapeCout_ ? curCoutSize : self->ctx.singleShapeCout_;
+    } else {
+        uint32_t curCoutRemain = self->ctx.singleShapeCout_ - curCoutIdx;
+        curCoutSize = curCoutSize < curCoutRemain ? curCoutSize : curCoutRemain;
     }
 }
 

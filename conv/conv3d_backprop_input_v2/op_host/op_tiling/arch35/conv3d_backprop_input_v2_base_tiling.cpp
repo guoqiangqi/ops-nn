@@ -1139,7 +1139,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
 }
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 103);
+REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 102);
 
 } // namespace Conv
 } // namespace NN
