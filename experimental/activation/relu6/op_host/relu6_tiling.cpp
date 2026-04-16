@@ -36,8 +36,8 @@
 namespace optiling {
 
 using Ops::Base::CeilDiv;
-using Ops::Base::FloorDiv;
 using Ops::Base::FloorAlign;
+using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
@@ -81,9 +81,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto outShapeY = EnsureNotScalar(outY->GetStorageShape());
 
     // Shape 校验：输入输出元素数一致
-    OP_CHECK_IF(inputShapeX.GetShapeSize() != outShapeY.GetShapeSize(),
-        OP_LOGE(context, "Relu6: input and output shape size mismatch"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputShapeX.GetShapeSize() != outShapeY.GetShapeSize(),
+        OP_LOGE(context, "Relu6: input and output shape size mismatch"), return ge::GRAPH_FAILED);
 
     totalNum = inputShapeX.GetShapeSize();
 
@@ -114,23 +114,27 @@ static ge::graphStatus Relu6TilingFunc(gert::TilingContext* context)
     // 1. 获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
 
     // 2. 获取 shape、dtype 信息
     int64_t totalNum;
     ge::DataType dataType;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(
+        GetShapeAttrsInfo(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 3. 获取 WorkspaceSize
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
 
     // 4. 设置 TilingData
     Relu6TilingData* tiling = context->GetTilingData<Relu6TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(Relu6TilingData), 0, sizeof(Relu6TilingData)) != EOK,
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(Relu6TilingData), 0, sizeof(Relu6TilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     // 多核切分：将总元素按核数均分
@@ -142,6 +146,7 @@ static ge::graphStatus Relu6TilingFunc(gert::TilingContext* context)
     // 公式：(UB总大小 / 类型大小) / buffer数量，然后按 UB 块大小对齐
     // bufferNum = 3（inputLocal + tmpLocal + outputLocal）
     int64_t typeSize = ge::GetSizeByDataType(dataType);
+    OP_CHECK_IF(typeSize == 0, OP_LOGE(context, "typeSize is 0, invalid dataType"), return ge::GRAPH_FAILED);
     int64_t ubBlockSize = GetUbBlockSize(context);
     tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, BUFFER_NUM), ubBlockSize);
 
@@ -162,7 +167,7 @@ static ge::graphStatus TilingParseForRelu6([[maybe_unused]] gert::TilingParseCon
     return ge::GRAPH_SUCCESS;
 }
 
-struct Relu6CompileInfo {};  // 必须定义，入图场景依赖
+struct Relu6CompileInfo {}; // 必须定义，入图场景依赖
 
 // Tiling 注册入口
 IMPL_OP_OPTILING(Relu6).Tiling(Relu6TilingFunc).TilingParse<Relu6CompileInfo>(TilingParseForRelu6);
