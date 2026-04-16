@@ -415,6 +415,7 @@ protected:
     const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape);
 
     ge::graphStatus CheckInputDtypeValid();
+    void BuildDtypeMismatchInfo(std::string& incorrectDtypeStr, std::string& expectedDtypesStr);
     ge::graphStatus CheckSmallShapesValid();
     ge::graphStatus CheckBigShapesValid();
     ge::graphStatus GetShapesAndCheckValid();
