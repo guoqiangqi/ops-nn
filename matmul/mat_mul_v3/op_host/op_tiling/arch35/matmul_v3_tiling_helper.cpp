@@ -209,13 +209,13 @@ uint64_t GetStepSmallKDav3510(const MatMulV3Args& args, const MatMulV3RunInfo& r
 
 uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
                              const MatMulV3RunInfo &runInfo,
-                             uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMaatrix)
+                             uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix)
 {
-    uint64_t shapeValue = isRightMaatrix ? args.nValue : args.mValue;
-    uint64_t minKL0 = BASIC_BLOCK_SIZE_16 * args.aDtypeSize;
+    uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
+    uint64_t minKL0 = BASIC_BLOCK_SIZE_64; // 避免baseK太小，生成的baseMN太大
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseBlock = std::min(compileInfo.l0ASize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
-    if (isRightMaatrix && args.hasBias) {
+    if (isRightMatrix && args.hasBias) {
         maxBaseBlock = std::min(maxBaseBlock, compileInfo.btSize / DATA_SIZE_FP32);
     }
 
@@ -294,7 +294,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
 
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = singleCoreComputePower * compileInfo.aicNum;
-    runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr;
+    runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr - (1 + l2BW / hbmBW) / args.kValue;
 
     runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
     runInfo.baseN = std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit));

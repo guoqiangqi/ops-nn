@@ -49,10 +49,7 @@ private:
     bool CheckBL1FullLoad() const;
     bool CheckAL1FullLoad() const;
 
-    uint64_t biasSize_ {0};
     bool isSingleRound_ {false};
-    bool isAFullLoad_ {false};
-    bool isBFullLoad_ {false};
 };
 } // namespace matmul_v3
 } // namespace optiling
