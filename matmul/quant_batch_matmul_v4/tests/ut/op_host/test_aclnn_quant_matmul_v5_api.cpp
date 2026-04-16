@@ -57,7 +57,6 @@ struct QuantBatchMatmulV5TestParam {
     bool transposeX1;
     bool transposeX2;
     int64_t groupSize;
-    // out
     aclnnStatus expect_ret;
     bool check_ret = true;
     aclFormat x1Format = aclFormat::ACL_FORMAT_ND;
@@ -90,8 +89,6 @@ vector<int64_t> GenerateNZShape(const vector<int64_t> &viewShape, const aclDataT
     int64_t c0 = 32;
     vector<int64_t> storageShape(viewShape.size() + 2, 0);
     copy(viewShape.begin(), viewShape.end() - 2, storageShape.begin());
-    // nd: (b1, b2, x, y)
-    // Nz: (b1, b2, ceil(y / c0), ceil(x / 16), 16, c0)
     int64_t x = viewShape[viewShape.size() - 2];
     int64_t y = viewShape[viewShape.size() - 1];
     storageShape[storageShape.size() - 4] = ceil(static_cast<double>(y) / c0);
@@ -400,45 +397,10 @@ static void TestMultiThread(const QuantBatchMatmulV5TestParam *params, size_t te
     }
 }
 
-// TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_multi_thread)
-// {
-//     // 用3个线程测试
-//     TestMultiThread(kCasesParams950.data(), kCasesParams950.size(), 3);
-// }
-
 TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_multi_thread)
 {
-    // 用3个线程测试
     TestMultiThread(kCasesParams910B2.data(), kCasesParams910B2.size(), 3);
 }
-
-// TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_case_torch_int8_in_pertensor)
-// {
-//     TensorDesc x1_desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND, {32, 1}, 0, {12 * 32}).ValueRange(-1, 1);
-//     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_INT8, ACL_FORMAT_ND, {64, 1}, 0, {32 * 64}).ValueRange(-1, 1);
-//     TensorDesc scale_desc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
-//     TensorDesc out_desc = TensorDesc({16, 64}, ACL_INT8, ACL_FORMAT_ND);
-//     auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-//                         OUTPUT(out_desc));
-//     uint64_t workspace_size = 0;
-//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-//     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-// }
-
-
-// TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_case_torch_fp8e4m3_in_fp32_out_double_scale)
-// {
-//     TensorDesc x1_desc = TensorDesc({16, 32}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, {32, 1}, 0, {12 * 32}).ValueRange(-1, 1);
-//     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, {64, 1}, 0, {32 * 64}).ValueRange(-1, 1);
-//     TensorDesc scale_x1_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
-//     TensorDesc scale_x2_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
-//     TensorDesc out_desc = TensorDesc({16, 64}, ACL_FLOAT, ACL_FORMAT_ND);
-//     auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, scale_x1_desc, scale_x2_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-//                         OUTPUT(out_desc));
-//     uint64_t workspace_size = 0;
-//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-//     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-// }
 
 
 
