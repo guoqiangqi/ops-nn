@@ -35,12 +35,6 @@ def args_parse():
                         nargs='?',
                         required=True,
                         help='Build path.')
-    
-    parser.add_argument('--peo',
-                        nargs='?',
-                        required=False,
-                        default=None,
-                        help='All PyTorch extension operators.')
 
     return parser.parse_args()
 
@@ -52,13 +46,13 @@ def set_dict_value(dict_value, key, value):
 
 
 class OpDependenciesParser:
-    def __init__(self, build_path, pytorch_extension_ops=None):
+    def __init__(self, build_path):
         self.all_ops_dependency = {}
         self.all_ops_reverse_dependency = {}
         self.all_ops = ["add_example", "add_example_aicpu"]
         self.all_category_ops = {}
         self.parse_dependency(build_path)
-        self.set_pe_ops(pytorch_extension_ops)
+        self.scan_pe_ops_from_experimental(build_path)
         pass
 
     def find_all_dependency(self, op, result_dependencies, all_dependencies, src_op):
@@ -114,13 +108,35 @@ class OpDependenciesParser:
                     set_dict_value(self.all_ops_dependency, op, common_name)
 
 
-    def set_pe_ops(self, pe_ops):
-        if pe_ops:
-            for pe_op in pe_ops.strip().split(';'):
-                op_category = pe_op.strip().split(',')[0]
-                op_type = pe_op.strip().split(',')[1]
-                set_dict_value(self.all_category_ops, op_category, op_type)
-                self.all_ops.append(op_type)
+    def scan_pe_ops_from_experimental(self, build_path):
+        import re
+        experimental_path = os.path.join(os.path.dirname(build_path), 'experimental')
+        if not os.path.exists(experimental_path):
+            logging.warning('experimental directory not found: %s', experimental_path)
+            return
+
+        add_sources_pattern = re.compile(r'add_sources\s*\([^)]*\)')
+        comment_pattern = re.compile(r'#[^\n]*')
+
+        for op_class in os.listdir(experimental_path):
+            op_class_path = os.path.join(experimental_path, op_class)
+            if not os.path.isdir(op_class_path):
+                continue
+            for op_name in os.listdir(op_class_path):
+                op_name_path = os.path.join(op_class_path, op_name)
+                if not os.path.isdir(op_name_path):
+                    continue
+                cmake_file = os.path.join(op_name_path, 'CMakeLists.txt')
+                if not os.path.exists(cmake_file):
+                    continue
+                with open(cmake_file, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                    content_no_comment = comment_pattern.sub('', content)
+                    if add_sources_pattern.search(content_no_comment):
+                        set_dict_value(self.all_category_ops, op_class, op_name)
+                        if op_name not in self.all_ops:
+                            self.all_ops.append(op_name)
+                        logging.info('Found PyTorch extension operator: %s/%s', op_class, op_name)
 
 
     def get_dependencies_by_ops(self, ops):
@@ -149,7 +165,7 @@ def find_category(ops_list, all_category_ops):
 
 def main():
     args = args_parse()
-    parser = OpDependenciesParser(args.path, args.peo)
+    parser = OpDependenciesParser(args.path)
     (op_dependencies, reverse_op_dependencies) = parser.get_dependencies_by_ops(args.ops.split(';'))
     op_dependencies = ';'.join(op_dependencies)
     reverse_op_dependencies = ';'.join(reverse_op_dependencies)
