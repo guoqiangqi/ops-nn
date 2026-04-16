@@ -35,7 +35,8 @@ namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 using Ops::NN::Optiling::TilingRegistry;
 
-enum class RoundModeList {
+enum class RoundModeList
+{
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
     MODE_CEIL = 2,
@@ -73,7 +74,7 @@ constexpr int64_t DST_TYPE_DEFAULT = 40; // DT_FLOAT4_E2M1
 
 // ============== Priority ==============
 constexpr int32_t TEMPLATE_REDUCE_EMPTY_PRIORITY = 50;
-constexpr int32_t TEMPLATE_FULL_LOAD_GENERAL_PRIORITY = 100;
+constexpr int32_t TEMPLATE_FULL_LOAD_PRIORITY = 100;
 constexpr int32_t TEMPLATE_RECOMPUTE_PRIORITY = 200;
 
 // ============== TilingKey ==============
@@ -161,8 +162,6 @@ REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_1000, RmsNormDynamicMxQuantFull
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadTilingData);
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantRecomputeTilingData);
 
-
-
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {
     int64_t coreNum = 0;
@@ -241,7 +240,6 @@ protected:
     int64_t ubBlockFp32Num_ = {0};
     int64_t ubBlockB16Num_ = {0};
     int64_t vlFp32_ = {0};
-    int64_t vlFp16_ = {0};
     int64_t totalCoreNum_{0};
     int64_t usedCoreNum_{0};
     int64_t ubSize_{0};
@@ -308,8 +306,6 @@ private:
     RmsNormDynamicMxQuantReduceEmptyTilingData td_;
     uint64_t usedCoreNum_{0};
 };
-
-
 
 // ============== Recompute Template ==============
 class RmsNormDynamicMxQuantRecomputeTiling : virtual public RmsNormDynamicMxQuantTilingBase {
