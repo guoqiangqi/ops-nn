@@ -82,12 +82,10 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
 ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()
 {
     OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoOpTiling enter 01");
-    ge::graphStatus status = IndexFillSimtTiling::DoOpTiling();
-    if (status != ge::GRAPH_SUCCESS) {
-        return status;
-    }
+    DoUBTiling();
     OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoOpTiling enter 02");
     DoIndicesTilingTask();
+    SetTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
