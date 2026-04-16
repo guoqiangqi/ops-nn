@@ -223,9 +223,6 @@ void Conv3DDXV2InnerProductSplitKTiling::AdjustBaseMNK(L0TilingParams& l0Params,
 
 uint64_t Conv3DDXV2InnerProductSplitKTiling::GetTilingKey() const
 {
-    // TilingKey用于区分不同的tiling策略组合
-    // splitKMode: 0-不分段，1-分段
-    // 不同的splitKMode会对应不同的kernel实现逻辑
     const uint64_t tilingKey =
         GET_TPL_TILING_KEY(loadB2Condition_, 0, groupConvMode_, true, loadB1Condition_, splitKMode_);
     OP_LOGD(
