@@ -19,7 +19,6 @@
 #include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
 #include "ascendc/host_api/tiling/template_argument.h"
-#include "../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 
 namespace PoolGradNameSpace {
 #define TPL_INT32 1
@@ -34,13 +33,13 @@ ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY), ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32),
         ASCENDC_TPL_BOOL_SEL(IS_SIMT, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1),
-        ASCENDC_TPL_BOOL_SEL(IS_BIGGER_THAN_INT32, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_BIG_KERNEL, 0, 1)),
+        ASCENDC_TPL_BOOL_SEL(IS_BIGGER_THAN_INT32, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_BIG_KERNEL, 1)),
         ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolGradWithArgmaxSimtTilingCommonData),
 
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY), ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT64),
         ASCENDC_TPL_BOOL_SEL(IS_SIMT, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1),
-        ASCENDC_TPL_BOOL_SEL(IS_BIGGER_THAN_INT32, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_BIG_KERNEL, 0, 1)),
+        ASCENDC_TPL_BOOL_SEL(IS_BIGGER_THAN_INT32, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_BIG_KERNEL, 1)),
         ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolGradWithArgmaxSimtTilingCommonData),
         
     ASCENDC_TPL_ARGS_SEL(
@@ -59,7 +58,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0),
         ASCENDC_TPL_BOOL_SEL(IS_BIGGER_THAN_INT32, 0, 1), 
         ASCENDC_TPL_BOOL_DECL(IS_BIG_KERNEL, 0)),
-        ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData));
+        ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData),);
 
 } // namespace PoolGradNameSpace
 #endif // MAX_POOL_GRAD_STRUCT_H
