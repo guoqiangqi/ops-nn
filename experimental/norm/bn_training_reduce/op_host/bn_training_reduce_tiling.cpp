@@ -5,14 +5,25 @@
 namespace optiling {
 BEGIN_TILING_DATA_DEF(BnTrainingReduceTilingData)
   TILING_DATA_FIELD_DEF(uint32_t, core_num);
+  TILING_DATA_FIELD_DEF(uint32_t, channels);
+  TILING_DATA_FIELD_DEF(uint32_t, reduceDim);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(BnTrainingReduce, BnTrainingReduceTilingData)
 }
 
 namespace optiling {
 static ge::graphStatus TilingFunc(gert::TilingContext* context) {
+  auto x_shape = context->GetInputShape(0)->GetStorageShape();
+  uint32_t channels_val = x_shape.GetDimNum() > 0 ? x_shape.GetDim(0) : 1;
+  uint32_t reduce_val = 1;
+  for (size_t i = 1; i < x_shape.GetDimNum(); ++i) {
+      reduce_val *= x_shape.GetDim(i);
+  }
+
   BnTrainingReduceTilingData tiling;
   tiling.set_core_num(1);
+  tiling.set_channels(channels_val);
+  tiling.set_reduceDim(reduce_val);
   context->SetBlockDim(1);
   tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
   context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
@@ -24,9 +35,9 @@ static ge::graphStatus InferShape(gert::InferShapeContext* context) { return GRA
 }
 
 namespace ops {
-class BnTrainingReduce_experimental : public OpDef {
+class BnTrainingReduce : public OpDef {
 public:
-    explicit BnTrainingReduce_experimental(const char* name) : OpDef(name)
+    explicit BnTrainingReduce(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -57,5 +68,5 @@ public:
     }
 };
 
-OP_ADD(BnTrainingReduce_experimental);
+OP_ADD(BnTrainingReduce);
 }
