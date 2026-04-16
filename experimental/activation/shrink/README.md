@@ -17,6 +17,7 @@ out_i = 0,              if -lambd <= self_i <= lambd
 | 平台 | 支持 |
 |------|------|
 | Ascend950 | Yes |
+| Ascend910b | Yes |
 
 ## 数据类型
 
