@@ -253,37 +253,41 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputShape()
     auto input = context_->GetInputShape(INPUT_DATA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, input);
     auto inputShape = input->GetStorageShape();
-    OP_CHECK_IF(
-        inputShape.GetDimNum() != DIM_2,
+    if (inputShape.GetDimNum() != DIM_2) {
+        std::string incorrectDim = std::to_string(inputShape.GetDimNum());
         OP_LOGE_FOR_INVALID_SHAPEDIM(
             context_->GetNodeName(), "x",
-            std::to_string(inputShape.GetDimNum()).c_str(),
-            "2"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        inputShape.GetDim(DIM_0) != 0 && inputShape.GetDim(DIM_1) == 0,
+            incorrectDim.c_str(),
+            "2");
+        return ge::GRAPH_FAILED;
+    }
+    if (inputShape.GetDim(DIM_0) != 0 && inputShape.GetDim(DIM_1) == 0) {
+        std::string incorrectShape = std::to_string(inputShape.GetDim(DIM_0)) + ", " + std::to_string(inputShape.GetDim(DIM_1));
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeName(), "x",
-            (std::to_string(inputShape.GetDim(DIM_0)) + ", " + std::to_string(inputShape.GetDim(DIM_1))).c_str(),
-            "When the N dimension(first dimension) of x is not empty and the C dimension(second dimension) of x is empty, not support."),
-        return ge::GRAPH_FAILED);
+            incorrectShape.c_str(),
+            "When the N dimension(first dimension) of x is not empty and the C dimension(second dimension) of x is empty, not support.");
+        return ge::GRAPH_FAILED;
+    }
     auto target = context_->GetInputShape(INPUT_TARGET_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, target);
     auto targetShape = target->GetStorageShape();
-    OP_CHECK_IF(
-        targetShape.GetDimNum() != DIM_1,
+    if (targetShape.GetDimNum() != DIM_1) {
+        std::string incorrectDim = std::to_string(targetShape.GetDimNum());
         OP_LOGE_FOR_INVALID_SHAPEDIM(
             context_->GetNodeName(), "target",
-            std::to_string(targetShape.GetDimNum()).c_str(),
-            "1"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (targetShape.GetDim(0) != inputShape.GetDim(DIM_0)),
+            incorrectDim.c_str(),
+            "1");
+        return ge::GRAPH_FAILED;
+    }
+    if (targetShape.GetDim(0) != inputShape.GetDim(DIM_0)) {
+        std::string incorrectShapes = std::to_string(inputShape.GetDim(DIM_0)) + " and " + std::to_string(targetShape.GetDim(0));
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context_->GetNodeName(), "x and target",
-            (std::to_string(inputShape.GetDim(DIM_0)) + " and " + std::to_string(targetShape.GetDim(0))).c_str(),
-            "The dim 0 of input0 should be equal to the size of target."),
-        return ge::GRAPH_FAILED);
+            incorrectShapes.c_str(),
+            "The dim 0 of input0 should be equal to the size of target.");
+        return ge::GRAPH_FAILED;
+    }
 
     auto weight = context_->GetOptionalInputShape(INPUT_WEIGHT_IDX);
     if (weight != nullptr) {
