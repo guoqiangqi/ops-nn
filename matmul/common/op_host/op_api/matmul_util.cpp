@@ -319,9 +319,21 @@ static aclnnStatus SetMatmulOpSupportInfo(
     // self=nd, mat2=nz不支持切K
     bool isNdNzIn =
         self->GetStorageFormat() == Format::FORMAT_ND && mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ;
+    // 支持weightnz16进32出
+    bool sameLowPrecisionInput =
+        (self->GetDataType() == op::DataType::DT_FLOAT16 &&
+         mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
+        (self->GetDataType() == op::DataType::DT_BF16 &&
+         mat2->GetDataType() == op::DataType::DT_BF16);
+    bool is16tocast =
+        sameLowPrecisionInput &&
+        (mmOpInfo.support_info.output_dtype == op::DataType::DT_FLOAT) &&
+        (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510);
     mmOpInfo.support_info.mat2_format = isNdNzIn ? Format::FORMAT_FRACTAL_NZ : mmOpInfo.support_info.mat2_format;
     mmOpInfo.support_info.output_dtype =
         isNdNzIn ? mmOpInfo.support_info.mat2_dtype : mmOpInfo.support_info.output_dtype;
+    mmOpInfo.support_info.output_dtype =
+        is16tocast ? op::DataType::DT_FLOAT : mmOpInfo.support_info.output_dtype;
     return ACLNN_SUCCESS;
 }
 
