@@ -14,7 +14,9 @@
  */
 #include <vector>
 #include <algorithm>
+#include <graph/utils/type_utils.h>
 #include "batch_norm_v3_tiling.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
 
@@ -121,34 +123,39 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::GetShapeAttrsInfo()
     if (format == FORMAT_NCHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NCHW_DIM_NUM,
-            OP_LOGE(context_->GetNodeName(), "Dims should be 4 with NCHW format."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
+                std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NCHW format"), return ge::GRAPH_FAILED);
         r1 = xStorageShape.GetDim(DIM_0);
         a = xStorageShape.GetDim(DIM_1);
         r0 = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
     } else if (format == FORMAT_NCDHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NCDHW_DIM_NUM,
-            OP_LOGE(context_->GetNodeName(), "Dims should be 5 with NCDHW format."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
+                std::to_string(xStorageShape.GetDimNum()).c_str(), "5D with NCDHW format"), return ge::GRAPH_FAILED);
         r1 = xStorageShape.GetDim(DIM_0);
         a = xStorageShape.GetDim(DIM_1);
         r0 = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3) * xStorageShape.GetDim(DIM_4);
     } else if (format == FORMAT_NHWC) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NHWC_DIM_NUM,
-            OP_LOGE(context_->GetNodeName(), "Dims should be 4 with NHWC format."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
+                std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NHWC format"), return ge::GRAPH_FAILED);
         r1 = xStorageShape.GetDim(DIM_0) * xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
         a = xStorageShape.GetDim(DIM_3);
         r0 = 0;
     } else if (format == FORMAT_NDHWC) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NDHWC_DIM_NUM,
-            OP_LOGE(context_->GetNodeName(), "Dims should be 5 with NDHWC format."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
+                std::to_string(xStorageShape.GetDimNum()).c_str(), "5D with NDHWC format"), return ge::GRAPH_FAILED);
         r1 = xStorageShape.GetDim(DIM_0) * xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) *
              xStorageShape.GetDim(DIM_3);
         a = xStorageShape.GetDim(DIM_4);
         r0 = 0;
     } else {
-        OP_LOGE(context_->GetNodeName(), "Not supported format.");
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x",
+            ge::TypeUtils::FormatToSerialString(format).c_str(), "NCHW, NCDHW, NHWC or NDHWC");
         return ge::GRAPH_FAILED;
     }
 
@@ -171,12 +178,15 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckOneInputShape(int64_t idx)
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
     auto xStorageShape = xShape->GetStorageShape();
     OP_CHECK_IF(
-        xStorageShape.GetDimNum() != 1, OP_LOGE(context_->GetNodeName(), "Dims of input %ld should be 1.", idx),
+        xStorageShape.GetDimNum() != 1, OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "input",
+            std::to_string(xStorageShape.GetDimNum()).c_str(), "1"),
         return ge::GRAPH_FAILED);
     int64_t actualA = xStorageShape.GetDim(DIM_0);
     OP_CHECK_IF(
         a != actualA,
-        OP_LOGE(context_->GetNodeName(), "Shape of input %ld expect %ld, but actual %ld.", idx, a, actualA),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "input",
+            std::to_string(actualA).c_str(),
+            (std::string("Shape of input ") + std::to_string(idx) + " expect " + std::to_string(a)).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -187,12 +197,15 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckOneOutputShape(int64_t idx)
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
     auto outputStorageShape = outputShape->GetStorageShape();
     OP_CHECK_IF(
-        outputStorageShape.GetDimNum() != 1, OP_LOGE(context_->GetNodeName(), "Dims of output %ld should be 1.", idx),
+        outputStorageShape.GetDimNum() != 1, OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "output",
+            std::to_string(outputStorageShape.GetDimNum()).c_str(), "1"),
         return ge::GRAPH_FAILED);
     int64_t actualA = outputStorageShape.GetDim(DIM_0);
     OP_CHECK_IF(
         a != actualA,
-        OP_LOGE(context_->GetNodeName(), "Shape of output %ld expect %ld, but actual %ld.", idx, a, actualA),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "output",
+            std::to_string(actualA).c_str(),
+            (std::string("Shape of output ") + std::to_string(idx) + " expect " + std::to_string(a)).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -206,15 +219,16 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckInputValid()
     }
     OP_CHECK_IF(
         std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), dataType) == DTYPE_LIST.end(),
-        OP_LOGE(context_->GetNodeName(), "Unsupported dtype %s for input 0.",
-            ge::TypeUtils::DataTypeToSerialString(dataType).c_str()), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
+            ge::TypeUtils::DataTypeToSerialString(dataType).c_str(), "DT_FLOAT16, DT_BF16, DT_FLOAT"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         // 支持weight和x的混合数据类型
         (weightDataType != dataType) && (weightDataType != ge::DT_FLOAT),
-        OP_LOGE(context_->GetNodeName(), "Dtype of input weight expect %s, but actual %s.",
-            ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(weightDataType).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "weight",
+            ge::TypeUtils::DataTypeToSerialString(weightDataType).c_str(),
+            "weight dtype must be same as x dtype or DT_FLOAT"),
         return ge::GRAPH_FAILED);
 
     auto biasDesc = context_->GetInputDesc(BIAS_INDEX);
@@ -222,9 +236,10 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckInputValid()
     ge::DataType biasDataType = biasDesc->GetDataType();
     OP_CHECK_IF(
         (biasDataType != weightDataType),
-        OP_LOGE(context_->GetNodeName(), "Dtype of input bias expect %s, but actual %s.",
-            ge::TypeUtils::DataTypeToSerialString(weightDataType).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(biasDataType).c_str()), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "bias",
+            ge::TypeUtils::DataTypeToSerialString(biasDataType).c_str(),
+            "bias dtype must be same as weight dtype"),
+        return ge::GRAPH_FAILED);
 
     auto runningMeanDesc = context_->GetInputDesc(RUNNING_MEAN_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, runningMeanDesc);
@@ -232,18 +247,21 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckInputValid()
     OP_CHECK_IF(
         // 支持runningMean和x的混合数据类型
         (runningMeanDataType != dataType) && (runningMeanDataType != ge::DT_FLOAT),
-        OP_LOGE(context_->GetNodeName(), "Dtype of runningMean expect %s, but actual %s.",
-            ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(runningMeanDataType).c_str()), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "running_mean",
+            ge::TypeUtils::DataTypeToSerialString(runningMeanDataType).c_str(),
+            "running_mean dtype must be same as x dtype or DT_FLOAT"),
+        return ge::GRAPH_FAILED);
     
     auto runningVarDesc = context_->GetInputDesc(RUNNING_VAR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, runningVarDesc);
     ge::DataType runningVarDataType = runningVarDesc->GetDataType();
     OP_CHECK_IF(
         runningMeanDataType != runningVarDataType,
-        OP_LOGE(context_->GetNodeName(), "Dtype of runningMean is %s, not equal with runningVar's Dtype %s.",
-            ge::TypeUtils::DataTypeToSerialString(runningMeanDataType).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(runningVarDataType).c_str()), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "running_mean and running_var",
+            (ge::TypeUtils::DataTypeToSerialString(runningMeanDataType) + " and " +
+             ge::TypeUtils::DataTypeToSerialString(runningVarDataType)).c_str(),
+            "running_mean dtype must be same as running_var dtype"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -270,9 +288,9 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckOutputDtypeValid()
     auto yDataType = yDesc->GetDataType();
     OP_CHECK_IF(
         dataType != yDataType,
-        OP_LOGE(context_->GetNodeName(), "Output y dtype %s is not same as input x dtype %s.",
-                ge::TypeUtils::DataTypeToSerialString(yDataType).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(dataType).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "output_y",
+            ge::TypeUtils::DataTypeToSerialString(yDataType).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(dataType).c_str()),
         return ge::GRAPH_FAILED);
     
     // Step2：校验输出runningMean/Var参数的类型与输入runningMean是否一致
@@ -287,10 +305,9 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckOutputDtypeValid()
         OP_CHECK_IF(
             // 校验输出runningMean/Var参数类型是否与输入一致
             subDataType != runningMeanDataType,
-            OP_LOGE(
-                context_->GetNodeName(), "Dtype of output %ld expect %s, but actual %s.", i,
-                ge::TypeUtils::DataTypeToSerialString(runningMeanDataType).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(subDataType).c_str()),
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "output",
+                ge::TypeUtils::DataTypeToSerialString(subDataType).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(runningMeanDataType).c_str()),
             return ge::GRAPH_FAILED);
     }
 
@@ -301,10 +318,9 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckOutputDtypeValid()
         ge::DataType subDataType = xDesc->GetDataType();
         OP_CHECK_IF(
             subDataType != ge::DT_FLOAT,
-            OP_LOGE(
-                context_->GetNodeName(), "Dtype of output %ld expect %s, but actual %s.", i,
-                ge::TypeUtils::DataTypeToSerialString(ge::DT_FLOAT).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(subDataType).c_str()),
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "output",
+                ge::TypeUtils::DataTypeToSerialString(subDataType).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(ge::DT_FLOAT).c_str()),
             return ge::GRAPH_FAILED);
     }
 
@@ -330,22 +346,21 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckOutputShapeValid()
 
     OP_CHECK_IF(
         (xShapeSize != yShapeSize),
-        OP_LOGE(
-            context_->GetNodeName(), "Input X dim size [%ld] is not equal to Output Y dim size [%ld]",
-            xShapeSize, yShapeSize), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "output_y",
+            std::to_string(yShapeSize).c_str(), std::to_string(xShapeSize).c_str()),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (format != yFormat),
-        OP_LOGE(
-            context_->GetNodeName(), "Input X format [%s] does not match Output Y format [%s]",
-            ge::TypeUtils::FormatToAscendString(format).GetString(), ge::TypeUtils::FormatToAscendString(yFormat).GetString()),
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "output_y",
+            ge::TypeUtils::FormatToSerialString(yFormat).c_str(),
+            ge::TypeUtils::FormatToSerialString(format).c_str()),
         return ge::GRAPH_FAILED);
 
     for (int64_t i = 0; i < xShapeSize; i++) {
         OP_CHECK_IF((xStorageShape.GetDim(i) != yStorageShape.GetDim(i)),
-            OP_LOGE(
-                context_->GetNodeName(),
-                "Output Y dim [%ld] is [%ld] and Input X dim [%ld] is [%ld] should be same", i,
-                yStorageShape.GetDim(i), i, xStorageShape.GetDim(i)),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "output_y",
+                (std::string("dim[") + std::to_string(i) + "]=" + std::to_string(yStorageShape.GetDim(i))).c_str(),
+                (std::string("output_y dim[") + std::to_string(i) + "] should be " + std::to_string(xStorageShape.GetDim(i))).c_str()),
             return ge::GRAPH_FAILED);
     }
     OP_LOGI(context_->GetNodeName(), "CheckXYShapeValid success.");
@@ -366,8 +381,9 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckShapeAllPositive(gert::Shape&
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
         OP_CHECK_IF(
             shape.GetDim(i) <= 0,
-            OP_LOGE(
-                context_->GetNodeName(), "Dim %lu of input expect be positive, but actual %ld.", i, shape.GetDim(i)),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
+                (std::string("dim[") + std::to_string(i) + "]=" + std::to_string(shape.GetDim(i))).c_str(),
+                "all dims of input x should be positive"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
