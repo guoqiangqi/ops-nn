@@ -29,8 +29,8 @@
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include <cmath>
-#include "../../op_kernel/arch35/hard_shrink_tiling_data.h"
-#include "../../op_kernel/arch35/hard_shrink_tiling_key.h"
+#include "../op_kernel/hard_shrink_tiling_data.h"
+#include "../op_kernel/hard_shrink_tiling_key.h"
 
 namespace optiling {
 
@@ -39,6 +39,7 @@ using Ops::Base::FloorAlign;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
+constexpr int64_t UB_RESERVED_BYTE = 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -129,20 +130,21 @@ static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSiz
 {
     int64_t mainBufBytesPerElem;
     if (isBf16) {
-        mainBufBytesPerElem = 2 * 2 * BM + computeTypeSize * 3;
+        // bf16: inputQueue(bf16)*BM + outputQueue(bf16)*BM + lambdBuf(f32) + negLambdBuf(f32) + tmpBuf(f32) + tmp2Buf(f32)
+        mainBufBytesPerElem = 2 * 2 * BM + computeTypeSize * 4;
     } else {
+        // fp16/fp32: inputQueue*BM + outputQueue*BM + lambdBuf + negLambdBuf + tmpBuf
         mainBufBytesPerElem = computeTypeSize * 2 * BM + computeTypeSize * 3;
     }
-    int64_t pipeOverhead = 8192;
     constexpr uint64_t MAX_UB_SIZE = 512 * 1024 * 1024ULL;
     OP_CHECK_IF(ubSize > MAX_UB_SIZE,
         OP_LOGE(context, "ubSize=%lu exceeds max expected size %lu", ubSize, MAX_UB_SIZE),
         return ge::GRAPH_FAILED);
-    int64_t ubFactorRaw = ((static_cast<int64_t>(ubSize) - pipeOverhead) * 8) / (mainBufBytesPerElem * 8 + 1);
+    int64_t ubFactorRaw = ((static_cast<int64_t>(ubSize) - UB_RESERVED_BYTE) * 8) / (mainBufBytesPerElem * 8 + 1);
     ubFactor = FloorAlign(ubFactorRaw, alignElems);
     OP_CHECK_IF(ubFactor <= 0,
-        OP_LOGE(context, "ubFactor is %ld, invalid (ubSize=%lu, pipeOverhead=%ld)",
-                ubFactor, ubSize, pipeOverhead),
+        OP_LOGE(context, "ubFactor is %ld, invalid (ubSize=%lu, UB_RESERVED_BYTE=%ld)",
+                ubFactor, ubSize, UB_RESERVED_BYTE),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

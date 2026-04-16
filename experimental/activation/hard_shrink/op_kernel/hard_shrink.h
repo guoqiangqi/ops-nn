@@ -65,6 +65,7 @@ private:
     TBuf<QuePosition::VECCALC> lambdBuf;      // lambd 常量 (COMPUTE_T)
     TBuf<QuePosition::VECCALC> negLambdBuf;   // -lambd 常量 (COMPUTE_T)
     TBuf<QuePosition::VECCALC> tmpBuf;         // 中间结果（两次 Select）(COMPUTE_T)
+    TBuf<QuePosition::VECCALC> tmp2Buf;        // bf16 路径额外中间结果 (COMPUTE_T)
     TBuf<QuePosition::VECCALC> cmpMaskBuf;     // Compare 输出 bit mask
 
     GlobalTensor<IO_T> selfGM;
@@ -95,6 +96,9 @@ __aicore__ inline void HardShrink<T, BUFFER_MODE, IS_BF16>::Init(
     pipe.InitBuffer(lambdBuf, ubLength_ * sizeof(COMPUTE_T));
     pipe.InitBuffer(negLambdBuf, ubLength_ * sizeof(COMPUTE_T));
     pipe.InitBuffer(tmpBuf, ubLength_ * sizeof(COMPUTE_T));
+    if constexpr (IS_BF16 == 1) {
+        pipe.InitBuffer(tmp2Buf, ubLength_ * sizeof(COMPUTE_T));
+    }
     // cmpMask 大小 = ubLength / 8 字节，向上 32B 对齐
     int64_t maskBytes = ((ubLength_ / 8) + 31) / 32 * 32;
     pipe.InitBuffer(cmpMaskBuf, maskBytes);
@@ -146,27 +150,25 @@ __aicore__ inline void HardShrink<T, BUFFER_MODE, IS_BF16>::Compute(
 
     if constexpr (IS_BF16 == 1) {
         // bf16 路径：Cast bf16 → float → 计算 → Cast float → bf16
+        AscendC::LocalTensor<COMPUTE_T> tmp2Local = tmp2Buf.Get<COMPUTE_T>();
+
         // Cast inputLocal(bf16) → tmpLocal(float)
         AscendC::Cast(tmpLocal, inputLocal, AscendC::RoundMode::CAST_NONE, currentNum);
 
         // Step 1: mask = (floatInput > lambd)
         AscendC::Compare(maskLocal, tmpLocal, lambdLocal, AscendC::CMPMODE::GT, alignedNum);
-        // Select: mask ? floatInput : 0.0f → result1 (存入 lambdLocal, 覆盖原 lambd)
-        AscendC::Select(lambdLocal, maskLocal, tmpLocal, static_cast<COMPUTE_T>(0),
+        // Select: mask ? floatInput : 0.0f → tmp2Local
+        AscendC::Select(tmp2Local, maskLocal, tmpLocal, static_cast<COMPUTE_T>(0),
                         AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedNum);
 
         // Step 2: mask = (floatInput < -lambd)
         AscendC::Compare(maskLocal, tmpLocal, negLambdLocal, AscendC::CMPMODE::LT, alignedNum);
-        // Select: mask ? floatInput : result1 → finalResult (存入 negLambdLocal, 覆盖原 -lambd)
-        AscendC::Select(negLambdLocal, maskLocal, tmpLocal, lambdLocal,
+        // Select: mask ? floatInput : tmp2Local → tmpLocal
+        AscendC::Select(tmpLocal, maskLocal, tmpLocal, tmp2Local,
                         AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
 
         // Cast float result → bf16 output
-        AscendC::Cast(outputLocal, negLambdLocal, AscendC::RoundMode::CAST_RINT, currentNum);
-
-        // 重新填充 lambd / negLambd（因为被覆盖了）
-        AscendC::Duplicate(lambdLocal, static_cast<COMPUTE_T>(lambd_), ubLength_);
-        AscendC::Duplicate(negLambdLocal, static_cast<COMPUTE_T>(-lambd_), ubLength_);
+        AscendC::Cast(outputLocal, tmpLocal, AscendC::RoundMode::CAST_RINT, currentNum);
     } else {
         // 非 bf16 路径（fp16/fp32）：直接使用 COMPUTE_T 类型计算
         // inputLocal 和 outputLocal 类型都是 COMPUTE_T（=T=IO_T）
