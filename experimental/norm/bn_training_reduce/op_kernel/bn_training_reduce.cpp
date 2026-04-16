@@ -109,26 +109,26 @@ private:
         // Calculate squares
         Mul(x_sq_fp32, x_fp32, x_fp32, copy_len_fp32);
 
-        // Vector Reduce: use BlockReduceSum if appropriate or fallback
-        // Or simply we can loop through the aligned portions just over the tile limits if complex workspaces are needed.
-        // But the document asks to use vector APIs. We can simulate ReduceSum using Dot vector if needed, or loop inside tile for now.
-        // Actually, Ascend C has ReduceSum without workspace in simple case if output is localtensor.
-        // But ReduceSum needs workspace. BlockReduceSum is easier.
-        // Let's use simple scalar loop inside the kernel over the vector tile for now to ensure the math is correct, 
-        // then replace with BlockReduceSum.
+        LocalTensor<float> shared_tmp = buf_ones_.Get<float>();
+        ReduceSum(sums_local, x_fp32, shared_tmp, valid_len);
         
-        for (uint32_t i = 0; i < valid_len; ++i) {
-            float v = x_fp32.GetValue(i);
-            float v_sq = x_sq_fp32.GetValue(i);
-            sum_val += v;
-            sq_sum_val += v_sq;
-        }
+        LocalTensor<float> sq_sums_local = buf_sq_sums_.Get<float>();
+        // We reuse the x_sq_fp32 buffer offset by some amount, wait buf_sq_sums_ size is alloc_len_fp32,
+        // Wait, x_sq_fp32 *is* buf_sq_sums_.Get<float>().
+        // If we reduce x_sq_fp32 and place the result in some other buffer, we could use sums_local which we already read!
+        // But let's avoid overriding. Let's just use part of shared_tmp for dst.
+        LocalTensor<float> sq_sums_dst = shared_tmp[16]; // just somewhat offset to avoid taking space of x_sq_fp32, actually we can just read from sums_local.
+
+        sum_val += sums_local.GetValue(0);
+        
+        ReduceSum(sums_local, x_sq_fp32, shared_tmp, valid_len);
+        sq_sum_val += sums_local.GetValue(0);
 
         in_queue_x_.FreeTensor(x_comp);
     }
 
     TPipe pipe_;
-    TQue<QuePosition::VECIN, 1> in_queue_x_;
+    TQue<QuePosition::VECIN, 2> in_queue_x_;
     TBuf<TPosition::VECCALC> buf_fp32_;
     TBuf<TPosition::VECCALC> buf_sums_;
     TBuf<TPosition::VECCALC> buf_sq_sums_;

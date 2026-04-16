@@ -143,6 +143,7 @@ void compute_ground_truth(const std::vector<float>& x, std::vector<float>& sum, 
 }
 
 int bench_format(aclFormat format, std::vector<int64_t> xShape, int C, aclrtStream stream) {
+    printf("Starting format %d\n", format); fflush(stdout);aclFormat format, std::vector<int64_t> xShape, int C, aclrtStream stream) {
     void* xDeviceAddr = nullptr;
     void* sumDeviceAddr = nullptr;
     void* squareSumDeviceAddr = nullptr;
