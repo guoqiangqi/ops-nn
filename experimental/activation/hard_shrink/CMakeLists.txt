@@ -11,21 +11,12 @@
  # NOTE: Portions of this code were AI-generated and have been
  # technically reviewed for functional accuracy and security
 
-# 设置算子定义时支持的芯片类型
-set(SUPPORT_COMPUTE_UNIT "ascend950")
-# 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件夹下的tiling文件编译
-set(SUPPORT_TILING_DIR "arch35")
-
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
-if(NOT ENABLE_TEST AND NOT BENCHMARK)
+if(NOT ENABLE_TEST)
     list(REMOVE_ITEM CURRENT_DIRS tests)
 endif()
 foreach(SUB_DIR ${CURRENT_DIRS})
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
         add_subdirectory(${SUB_DIR})
-    else()
-        if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/op_host/CMakeLists.txt")
-            add_subdirectory(${SUB_DIR}/op_host)
-        endif()
     endif()
 endforeach()

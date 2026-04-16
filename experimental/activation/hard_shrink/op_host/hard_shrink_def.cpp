@@ -40,15 +40,16 @@ public:
         // lambd 作为 Attr 传递到 Tiling
         this->Attr("lambd").AttrType(OPTIONAL).Float(0.5f);
 
-        OpAICoreConfig aicoreConfig950;
-        aicoreConfig950.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "hard_shrink_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig950);
+        this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 OP_ADD(HardShrink);

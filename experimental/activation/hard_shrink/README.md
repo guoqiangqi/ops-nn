@@ -2,9 +2,10 @@
 
 ## 产品支持情况
 
-| 产品 | 是否支持 |
-| :--- | :------:|
-| Atlas A2 训练系列产品/Atlas A2 推理系列产品 | √ |
+| 芯片 | 状态 |
+|-----|------|
+| Ascend 950PR | 支持 |
+| Ascend 950DT | 支持 |
 
 ## 功能说明
 
@@ -22,48 +23,25 @@ $$
 
 ```
 hard_shrink/
-├── op_host/                    # Host 侧代码
-│   ├── hard_shrink_def.cpp     # 算子定义
+├── op_host/                        # Host 侧代码
+│   ├── CMakeLists.txt              # Host 侧构建配置
+│   ├── hard_shrink_def.cpp         # 算子定义
 │   ├── hard_shrink_infershape.cpp  # 形状推导
-│   └── arch32/                 # arch32 架构 Tiling (Ascend910B)
-├── op_kernel/                  # Kernel 侧代码
-│   ├── hard_shrink_arch32.cpp  # Kernel 入口
-│   └── arch32/                 # arch32 架构实现
-│       ├── hard_shrink.h           # Kernel 类定义
-│       ├── hard_shrink_tiling_data.h # TilingData 结构体
-│       └── hard_shrink_tiling_key.h  # TilingKey 定义
-├── op_api/                     # ACLNN 接口
-│   ├── aclnn_hard_shrink.cpp   # L2 API 实现
-│   ├── aclnn_hard_shrink.h     # L2 API 头文件
-│   ├── hard_shrink.cpp         # L0 API 实现
-│   └── hard_shrink.h           # L0 API 头文件
-├── examples/                   # 调用示例
+│   └── hard_shrink_tiling.cpp      # Tiling 实现
+├── op_kernel/                      # Kernel 侧代码
+│   ├── hard_shrink_apt.cpp         # Kernel 入口
+│   ├── hard_shrink.h               # Kernel 类定义
+│   ├── hard_shrink_tiling_data.h   # TilingData 结构体
+│   └── hard_shrink_tiling_key.h    # TilingKey 定义
+├── docs/                           # 接口文档
+│   └── aclnnHardShrink.md          # aclnnHardShrink 接口文档
+├── examples/                       # 调用示例
 │   └── test_aclnn_hard_shrink.cpp  # aclnn 两段式调用示例
-├── tests/                      # 测试代码
-│   ├── ut/                     # 单元测试
-│   └── st/                     # 系统测试
-├── CMakeLists.txt              # 构建配置
-└── build.sh                    # 构建脚本
+├── tests/                          # 测试代码
+├── CMakeLists.txt                  # 构建配置
+└── README.md                       # 说明文档
 ```
 
-## 快速验证
-
-```bash
-# 1. 设置环境变量
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
-
-# 2. 编译算子
-bash build.sh --soc=ascend910b -j8
-
-# 3. 运行 UT 测试
-bash build.sh -u --soc=ascend910b
-
-# 4. 运行 ST 测试（Real 模式，需 NPU）
-bash build.sh -s --soc=ascend910b
-
-# 5. 运行调用示例（需 NPU）
-bash build.sh -e --soc=ascend910b
-```
 
 ## 参数说明
 

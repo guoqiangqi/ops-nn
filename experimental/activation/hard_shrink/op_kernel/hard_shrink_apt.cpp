@@ -25,7 +25,7 @@
  * 注：lambd 作为 Attr 通过 TilingData 传递，不作为 kernel 参数
  */
 
-#include "arch35/hard_shrink.h"
+#include "hard_shrink.h"
 
 template <typename D_T, int BUFFER_MODE, int IS_BF16>
 __global__ __aicore__ void hard_shrink(GM_ADDR self, GM_ADDR out,
