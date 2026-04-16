@@ -103,10 +103,20 @@ ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
 
 void IndexFillSimtDenseIndicesTiling::SetTilingData()
 {
-    IndexFillSimtTiling::SetTilingData();
-
-    // 设置该模板新增的tiling字段
     IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
+    tilingData->p = static_cast<int64_t>(inputData.P);
+    tilingData->n = static_cast<int64_t>(inputData.N);
+    tilingData->q = static_cast<int64_t>(inputData.Q);
+    tilingData->indicesNum = static_cast<int64_t>(inputData.indicesNum);
+    tilingData->coreNum = coreNum_;
+    tilingData->usedCoreNum = usedCoreNum_;
+    tilingData->simdUsedCoreNum = simdUsedCoreNum_;
+    tilingData->simtUsedCoreNum = simtUsedCoreNum_;
+    tilingData->frontCoreNum = inputData.frontCoreNum;
+    tilingData->blockSize = inputData.blockSize;
+    tilingData->tailBlockSize = inputData.tailBlockSize;
+    tilingData->loopsPerFrontCore = inputData.loopsPerFrontCore;
+    tilingData->loopsPerTailCore = inputData.loopsPerTailCore;
     tilingData->indicesProcessMode = inputData.indicesProcessMode;
     tilingData->maskUbFactor = inputData.maskUbFactor;
     tilingData->indicesUbFactor = inputData.indicesUbFactor;
@@ -114,6 +124,7 @@ void IndexFillSimtDenseIndicesTiling::SetTilingData()
     tilingData->tailN = inputData.tailN;
     tilingData->frontCoreNumN = inputData.frontCoreNumN;
     tilingData->tailCoreNumN = inputData.tailCoreNumN;
+    tilingData->tilingKey = GetTilingKey();
 }
 
 uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
