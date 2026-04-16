@@ -131,7 +131,6 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     int64_t baseNTailAligned = nMxblockAligned - (nUbLoops - 1) * baseN_; // 64对齐
 
     // UB 内二分折叠点（小于 baseN 的最大 2 次幂）
-    // constexpr int64_t ULONG_BIT_LEN = 64;
     int64_t binAddQuotient = baseN_ <= 1 ? 0 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(baseN_ - 1)));
     if (binAddQuotient == baseN_) {
         binAddQuotient /= CONST_TWO;
@@ -152,7 +151,6 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
     tilingData_.set_usedCoreNum(usedCoreNum_);
     tilingData_.set_mPerCore(mPerCore);
     tilingData_.set_mTailCores(mTailCores);
-
     tilingData_.set_numM(numM_);
     tilingData_.set_numN(numN_);
     tilingData_.set_baseM(baseM_);

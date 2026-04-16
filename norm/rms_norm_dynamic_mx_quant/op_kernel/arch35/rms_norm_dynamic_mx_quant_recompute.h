@@ -643,17 +643,13 @@ private:
 
         DataCopyExtParams copyOutYParam;
         copyOutYParam.blockCount = 1;
-        copyOutYParam.srcStride = 0; //单行时不需要考虑stride
+        copyOutYParam.srcStride = 0;
         copyOutYParam.dstStride = 0;
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             yOffset = yOffset / NUM_TWO;
             copyOutYParam.blockLen = static_cast<uint32_t>(curN / NUM_TWO);
-            copyOutYParam.srcStride = ySrcStride / NUM_TWO / UB_BLOCK_SIZE;
-            copyOutYParam.dstStride = yDstStride / NUM_TWO;
         } else {
             copyOutYParam.blockLen = static_cast<uint32_t>(curN);
-            copyOutYParam.srcStride = ySrcStride / UB_BLOCK_SIZE;
-            copyOutYParam.dstStride = yDstStride;
         }
 
         LocalTensor<uint8_t> outLocal = yOutQueue_.DeQue<uint8_t>();
@@ -667,7 +663,7 @@ private:
         copyOutScale.blockCount = 1;
         copyOutScale.blockLen = curNMxblockNum;
         copyOutScale.srcStride = 0;
-        copyOutScale.dstStride = tilingData_->nMxblockNumAlignedTwo - curNMxblockNum;
+        copyOutScale.dstStride = 0;
 
         LocalTensor<uint8_t> scaleLocal = scaleOutQueue_.DeQue<uint8_t>();
         DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[scaleOutOffset], scaleLocal, copyOutScale);
