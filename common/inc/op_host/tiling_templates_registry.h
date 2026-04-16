@@ -130,19 +130,6 @@ public:
 
     const std::map<int32_t, TilingClassCase>& GetTilingTemplates(const std::string& opType, int32_t arch)
     {
-        OP_LOGD(opType, "=== RegistryMap Debug Info ===");
-        for (const auto& archEntry : registryMap_) {
-            OP_LOGD(opType, "  Arch ID: %d", archEntry.first);
-            for (const auto& opEntry : archEntry.second) {
-                OP_LOGD(opType, "    OpType: %s", opEntry.first.c_str());
-                const auto& tilingCases = opEntry.second->GetTilingCases();
-                for (const auto& caseEntry : tilingCases) {
-                    OP_LOGD(opType, "      Priority: %d", caseEntry.first);
-                }
-            }
-        }
-        OP_LOGD(opType, "=== End RegistryMap Debug Info ===");
-
         auto archIter = registryMap_.find(arch);
         OP_CHECK_IF(archIter == registryMap_.end(),
             OP_LOGE(opType, "Get op tiling func failed, please check the npu arch %d", arch),
