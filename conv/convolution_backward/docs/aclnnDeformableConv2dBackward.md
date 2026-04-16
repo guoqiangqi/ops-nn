@@ -83,8 +83,8 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
   const aclIntArray* dilation,
   aclTensor*         gradInput,
   aclTensor*         gradWeight,
-  aclTensor*         gradBias,
   aclTensor*         gradOffset,
+  aclTensor*         gradBias,
   uint64_t*          workspaceSize,
   aclOpExecutor**    executor)
 ```
@@ -264,16 +264,6 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>gradBias</td>
-      <td>输出</td>
-      <td>表示偏置的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[outC]。</li></ul></td>
-      <td>与input保持一致</td>
-      <td>ND</td>
-      <td>1</td>
-      <td>√</td>
-    </tr>
-    <tr>
       <td>gradOffset</td>
       <td>输出</td>
       <td>表示偏移量的梯度。</td>
@@ -281,6 +271,16 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>gradBias</td>
+      <td>输出</td>
+      <td>表示偏置的梯度。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[outC]。</li></ul></td>
+      <td>与input保持一致</td>
+      <td>ND</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>
@@ -600,7 +600,7 @@ int main()
     ret = aclnnDeformableConv2dBackwardGetWorkspaceSize(
         input, gradOutput, offsetOut, weight, offset, groups, deformableGroups, true,
         kernelSizeArray, strideArray, paddingArray, dilationArray,
-        gradInput, gradWeight, gradBias, gradOffset, &workspaceSize, &executor);
+        gradInput, gradWeight, gradOffset, gradBias, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
