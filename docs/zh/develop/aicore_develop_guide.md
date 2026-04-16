@@ -2,50 +2,47 @@
 
 ## 概述
 
-> **说明：**
->
-> 1. 算子开发过程中涉及的基本概念如Tiling、Kernel、硬件架构等请参考[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)，涉及的接口请参考[《Ascend C算子开发接口》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)、[《基础数据结构和接口》](https://hiascend.com/document/redirect/CannCommunitybasicopapi)。
-> 2. AI Core算子是使用Ascend C语言开发，运行在AI Core硬件单元算子；AI CPU算子是使用C++语言开发，运行在AI CPU硬件单元算子。如果您想贡献AI CPU算子，请参考[AI CPU算子开发指南](./aicpu_develop_guide.md)。
-> 3. 针对基于[Ascend/samples](https://gitee.com/ascend/samples/tree/master)仓贡献的算子，请参考[附录 > 算子工程迁移](#算子工程迁移)完成存量算子往本项目工程迁移。
-> 4. build.sh：算子开发过程中涉及的命令可通过`bash build.sh --help`查看，功能参数介绍参考[build参数说明](../install/build.md)。
-> 5. 涉及多平台间算子迁移（如将Atlas A2上已实现算子功能迁移适配至Ascend 950）时，可参考[跨平台迁移指导](./cross_platform_migration_guide.md)。
+### 使用说明
 
-开发指南以`AddExample`算子开发为例，介绍新算子开发流程以及涉及的交付件，完整样例代码请访问项目`examples`目录。
+算子根据运行的硬件单元不同，可分为AI Core算子和AI CPU算子（少数）。AI Core算子使用Ascend C语言开发，运行在AI Core硬件单元；AI CPU算子使用C++语言开发，运行在AI CPU硬件单元。
 
-1. [工程创建](#工程创建)：开发算子前，需完成环境部署并创建算子目录，方便后续算子编译和部署。
+本文旨在介绍如何基于标准工程开发AI Core算子，如果您想贡献AI CPU算子，请参考[AI CPU算子开发指南](./aicpu_develop_guide.md)。
 
-2. [算子定义](#算子定义)：确定算子功能与原型定义。
+算子开发前，请先了解如下信息：
 
-3. [Tiling实现](#Tiling实现)：实现Host侧算子Tiling函数。
+- 基础知识：请先学习Ascend C编程语言，了解基本语法和原理，参考[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)熟悉硬件架构、算子Tiling/Kernel等概念。
+- 开发API：算子开发过程中使用到的接口请参考[《Ascend C算子开发接口》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)、[《基础数据结构和接口》](https://hiascend.com/document/redirect/CannCommunitybasicopapi)。
+- 算子工程迁移：针对[Ascend/samples](https://gitee.com/ascend/samples/tree/master)仓已贡献的算子，请参考[附录 > 算子工程迁移](#算子工程迁移)完成存量算子往本项目工程迁移。
+- 算子跨平台迁移：针对涉及多平台算子实现迁移的场景，例如将Atlas A2上已实现的算子功能迁移到Ascend 950平台，请参考[附录 > 算子跨平台迁移](#算子跨平台迁移)完成适配。
 
-4. [Kernel实现](#Kernel实现)：实现Device侧算子核函数。
+### 开发流程
 
-5. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需提前完成二进制发布。**如采用图模式调用算子**，请参考[图模式适配指南](./graph_develop_guide.md)。
+以`AddExample`算子为例，介绍标准AI Core算子开发的全流程和交付件，完整样例请访问项目`examples`目录。
 
-6. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。
-
-7. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。
+1. [前提条件](../../../README.md)：参考项目README完成环境准备和源码下载，此处不再赘述。
+2. [工程创建](#工程创建)：创建标准算子工程目录，方便后续算子编译和部署。
+3. [算子定义](#算子定义)：算子功能说明与原型定义
+4. [Tiling实现](#Tiling实现)：实现Host侧算子Tiling函数。
+5. [Kernel实现](#Kernel实现)：实现Device侧算子核函数。
+6. [图模式适配](#图模式适配)：自定义算子实现运行图模式。
+7. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需完成二进制发布。如需入图，请参考[附录](#附录)。
+8. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。 
+9. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。  
 
 ## 工程创建
 
-**1. 环境部署**
-
-开发算子前，请先参考[环境部署](../install/quick_install.md)完成基础环境搭建。
-
-**2. 目录创建**
-
 目录创建是算子开发的重要步骤，为后续代码编写、编译构建和调试提供统一的目录结构和文件组织方式。
 
-可通过`build.sh`快速创建算子目录，进入项目根目录，执行如下命令：
+本项目`build.sh`，支持快速创建算子目录。进入项目根目录，执行以下命令：
 
 ```bash
-# 创建指定算子目录，如bash build.sh --genop=activation/op_example
-# ${op_class}表示算子类型，如activation类。
-# ${op_name}表示算子名的小写下划线形式，如`AddExample`算子对应为add_example，新增算子不允许与已有算子重名。
+# 创建指定算子目录，如bash build.sh --genop=examples/example_ops
+# ${op_class}表示算子类型，如nn类。
+# ${op_name}表示算子名的小写下划线形式，如`ExampleOps`算子对应为example_ops，新增算子不允许与已有算子重名。
 bash build.sh --genop=${op_class}/${op_name}
 ```
 
-命令执行成功，会看到如下提示信息：
+如果命令执行成功，会看到如下提示信息：
 
 ```bash
 Create the initial directory for ${op_name} under ${op_class} success
@@ -71,11 +68,25 @@ ${op_name}                              # 替换为实际算子名的小写下�
 └── CMakeLists.txt                      # 算子cmakelist入口
 ```
 
-若```${op_class}```为全新算子分类，需额外在`cmake/variables.cmake`的`OP_CATEGORY_LIST`中添加```${op_class}```，否则无法正常编译。
+若`${op_class}`为全新算子分类需额外在`CMakeLists.txt`中添加`add_subdirectory(${op_class})`，否则无法正常编译。
+
+```
+if(ENABLE_EXPERIMENTAL)
+ 	# genop新增experimental算子分类
+ 	# add_subdirectory(${op_class})
+ 	add_subdirectory(experimental/nn)
+else()
+ 	# genop新增非experimental算子分类
+ 	# add_subdirectory(${op_class})
+ 	add_subdirectory(nn)
+endif()
+```
 
 ## 算子定义
 
 算子定义需要完成两个交付件：`README.md` ```${op_name}_def.cpp```
+
+> 💡 **进阶内容**：关于算子原型定义的详细说明，包括输入/输出/属性定义、AI处理器配置、多硬件平台差异化注册等，请参考[《AI Core算子开发进阶指南 - 算子原型定义》](./aicore_develop_advanced_guide.md#算子原型定义)。
 
 **交付件1：README.md**
 
@@ -91,6 +102,8 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 ## Tiling实现
 
+> 💡 **进阶内容**：关于Host侧Tiling实现的详细说明，包括基本流程、Tiling结构体定义、Tiling模板编程等，请参考[《AI Core算子开发进阶指南 - Host侧Tiling实现》](./aicore_develop_advanced_guide.md#host侧tiling实现)。
+
 ### Tiling简介
 
 因NPU中AI Core内部存储空间有限，无法一次性将整个张量数据加载到计算单元中处理，因此需要将输入张量切分为多个小块（Tile），逐块进行计算，这一过程称为Tiling。
@@ -100,9 +113,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
 ### 代码实现
 
 Tiling一共需要三个交付件：```${op_name}_tiling.cpp``` ```${op_name}_tiling_key.h``` ```${op_name}_tiling_data.h```
-
 > 说明：
->
 > 1. `${op_name}_tiling.cpp`放在`${op_name}/op_host`目录下；
 > 2. `${op_name}_tiling_key.h`和`${op_name}_tiling_data.h`放在`${op_name}/op_kernel`目录下；
 > 3. 如果`${op_name}_tiling.cpp`中需要引用`${op_name}_tiling_data.h`，请使用相对路径的方式，例如：`#incldue "../op_kernel/${op_name}_tiling_data.h"`。
@@ -114,7 +125,7 @@ Tiling主要切分逻辑。
 如需查看详细实现，请参考[add_example_tiling.cpp](../../../examples/add_example/op_host/add_example_tiling.cpp)。
 
 > **样例中函数空实现说明：**
->
+
 > 1. **TilingParse**：图模式标准交付件，保留函数定义以满足框架调用规范，无实际逻辑时可置空。
 > 2. **CompileInfo**：图模式标准交付件，保留函数定义以满足框架调用规范，无实际逻辑时可置空。
 
@@ -148,7 +159,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context){
     OP_CHECK_IF(
         GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
         return ge::GRAPH_FAILED);
-
+    
     // 2.2获取输入信息
     // 获取输入张量shape信息
     auto inputX = context->GetInputShape(0);
@@ -185,15 +196,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context){
 // 3.Tiling注册入口
 IMPL_OP_OPTILING(${op_name}).Tiling(TilingFunc).TilingParse<CompileInfo>(TilingParse);
 ```
-
 **交付件2：${op_name}_tiling_key.h**
 
 TilingKey是一个算子内为了区分不同的实现而将kernel代码进行区分的方法，kernel侧可以通过TilingKey来选择不同的算法逻辑。
 
 如需查看详细实现，请参考[add_example_tiling_key.h](../../../examples/add_example/op_kernel/add_example_tiling_key.h)。
 
-> **说明：**
-> 如需实现复杂参数组合完成分支选择（涉及多TilingKey场景），请参考[《Ascend C算子开发接口》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)中“Utils API > Tiling模版编程 > 模版参数含义”。
+> **说明：** 如需实现复杂参数组合完成分支选择（涉及多TilingKey场景），请参考[《Ascend C算子开发接口》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)中“Utils API > Tiling模版编程 > 模版参数含义”。
 
 ```CPP
 // ${op_name}_tiling_key.h
@@ -221,6 +230,8 @@ struct ${op_name}TilingData {
 
 ## Kernel实现
 
+> 💡 **进阶内容**：关于Kernel侧算子实现的详细说明，包括核函数定义、GET_TILING_DATA获取Tiling参数、核函数内推导输入数据类型和格式等，请参考[《AI Core算子开发进阶指南 - Kernel侧算子实现》](./aicore_develop_advanced_guide.md#kernel侧算子实现)。
+
 ### Kernel简介
 
 Kernel是算子在NPU执行的核心部分，负责张量数据的加载、计算和存储，是算子功能实现的最终载体。Kernel的实现需要与Tiling策略紧密配合，根据Tiling提供的`TilingData`、`TilingKey`信息进行内存分配和计算调度。
@@ -229,8 +240,8 @@ Kernel实现包括如下步骤，整个流程通过`Process`函数串联，实�
 
 ```mermaid
 graph LR
-    H([核函数定义]) -->A([定义Kernel类])
-    A -->B([初始化函数<br>Init])
+	H([核函数定义]) -->A([定义Kernel类])
+	A -->B([初始化函数<br>Init])
     B -->C([主处理函数<br>Process])
     subgraph C [主处理函数 Process]
         D([数据搬入<br>CopyIn]) -->E([计算<br>Compute]) -->F([数据搬出<br>CopyOut])
@@ -241,9 +252,7 @@ graph LR
 ### 代码实现
 
 Kernel一共需要两个交付件：```${op_name}.cpp``` ```${op_name}.h```
-
 > 说明：
->
 > 1. `${op_name}.cpp`为kernel的入口函数只能放在`${op_name}/op_kernel`目录下；
 > 2. `${op_name}.h`文件可以按照不同SoC或模板放在对应目录下，例如：`${op_name}/op_kernel/arch32`、`${op_name}/op_kernel/arch35`或`${op_name}/op_kernel/impl`等目录下；
 
@@ -289,7 +298,7 @@ class AddExample
 {
 public:
     // 默认构造函数，__aicore__表示该函数在AI Core上运行
-    __aicore__ inline AddExample(){};
+    __aicore__ inline AddExample(){};     
     // 初始化函数，用于设置输入输出地址和Tiling切分信息计算
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, const AddExampleTilingData* tilingData);
     // 主处理函数，执行数据拷贝和计算
@@ -319,7 +328,7 @@ private:
     GlobalTensor<T> inputGMY_;
     // 输入Z的GM地址
     GlobalTensor<T> outputGMZ_;
-
+    
     // 总数据长度
     int64_t blockLength_ = 0;
     // 每个block被划分多少块
@@ -359,63 +368,91 @@ __aicore__ inline void AddExample<T>::Process()
 ...
 ```
 
+## 图模式适配
+
+> 💡 **进阶内容**：关于GE图模式原型定义的详细说明，包括REG_OP接口、TensorType类等，请参考[《AI Core算子开发进阶指南 - GE图模式原型定义》](./aicore_develop_advanced_guide.md#ge图模式原型定义)。
+
+图模式一共需要三个交付件：```${op_name}_graph_infer.cpp``` ```${op_name}_infershape.cpp``` ```${op_name}_proto.h```
+详细说明见图模式适配指南[graph_develop_guide.md](./graph_develop_guide.md)。
+
 ## aclnn适配
+
+> 💡关于Aclnn接口的详细说明，包括自动生成配置方式、动态库路径等，请参考[《AI Core算子开发进阶指南 - Aclnn指导》](./aicore_develop_advanced_guide.md#aclnn指导)。
 
 通常算子开发和编译完成后，会自动生成aclnn接口（一套基于C 的API），可直接在应用程序中调用aclnn接口实现调用算子。
 
-为实现该调用方式，需提前生成算子对应的二进制包，配置二进制编译json文件。
+为实现该调用方式，需提前生成算子对应的二进制包，增加二进制编译json文件，以`AddExample`算子为例：
 
-以`AddExample`算子为例，在`scripts/kernel/binary_config`目录[ascendc_config.json](../../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下，输入实际name和compute_units即可。
+在`scripts/kernel/binary_config`目录[ascendc_config.json](../../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下，输入实际name和compute_units即可。
 
 ```json
-{"name":"AddExample", "compute_units": ["${soc_version}"], "auto_sync":true, "impl_mode" : "high_performance"}
+{"name":"AddExample", "compute_units": ["${soc_version}"], "auto_sync":true, "impl_mode" : "high_performance"},
 ```
 
 ## 编译部署
 
-算子开发完成后，需对算子工程进行编译，生成自定义算子安装包\*\.run，具体操作如下：
+算子开发完成后，需对算子工程进行编译，生成自定义算子安装包\*\.run，详细的编译操作如下：
 
 1. **准备工作。**
 
     参考[工程创建](#工程创建)完成基础环境搭建，同时检查算子开发交付件是否完备，是否在对应算子分类目录下。
 
-2. **编译自定义算子包。**
-
-    以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example](../../../examples/add_example)目录。
-
-    > 说明：编译过程依赖第三方开源软件，联网场景会自动下载，离线编译场景需要自行安装，具体参考[未联网编译](../invocation/quick_op_invocation.md#未联网编译)。
+2. **配置环境变量。**
+	
+	根据实际场景，选择合适的命令。
 
     ```bash
-    # 编译指定算子，如bash build.sh --pkg --ops=add_example
-    bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [--experimental]
+    # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
+    source /usr/local/Ascend/cann/set_env.sh
+    # 指定路径安装
+    # source ${install_path}/cann/set_env.sh
     ```
 
-    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
-    - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
-    - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"--ops=add_example"。
-    - --experimental（可选）：若编译的算子为贡献算子，需配置--experimental。
+3. **编译自定义算子包。**
 
-    若提示如下信息，说明编译成功：
+   以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example](../../../examples/add_example)目录。若编译`experimental`目录下用户自定义算子，编译命令需增加编译参数`--experimental`。
 
-    ```bash
+   > 说明：编译过程依赖第三方开源软件，联网场景会自动下载，离线编译场景需要自行安装，具体参考[未联网编译](../invocation/quick_op_invocation.md#未联网编译)。
+
+   进入项目根目录，执行如下编译命令。
+
+   ```bash
+   # 编译指定算子，如bash build.sh --pkg --ops=add_example -j16
+   bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [-j${n}]
+   
+   # 编译experimental目录下指定算子
+   bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [--experimental] [-j${n}]
+   ```
+
+   - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
+   - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
+   - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"--ops=add_example"。
+   - --experimental（可选）：若编译的算子为贡献算子，需配置--experimental。
+   - -j（可选）：指定编译线程数，加快编译速度。
+
+   若提示如下信息，说明编译成功：
+
+   ```bash
     Self-extractable archive "cann-ops-nn-${vendor_name}_linux-${arch}.run" successfully created.
-    ```
+   ```
 
-3. **安装自定义算子包。**
+4. **安装自定义算子包。**
 
+    执行以下命令进行安装：
+    
     ```bash
     # 安装run包
     ./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
     ```
 
-    自定义算子包安装在```${ASCEND_HOME_PATH}/opp/vendors```路径中，```${ASCEND_HOME_PATH}```表示CANN软件安装目录，可提前在环境变量中配置。
+     自定义算子包安装在```${ASCEND_HOME_PATH}/opp/vendors```路径中，```${ASCEND_HOME_PATH}```表示CANN软件安装目录，可提前在环境变量中配置。
 
-4. **（可选）卸载自定义算子包。**
+5. **（可选）卸载自定义算子包。**
 
-    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts```目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
+    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts```目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
 
     ```bash
-    bash ${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts/uninstall.sh
+    bash ${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts/uninstall.sh
     ```
 
 ## 算子验证
@@ -704,18 +741,24 @@ clipped_swiglu_data/gen_data.py)、
 export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/op_api/lib:${LD_LIBRARY_PATH}
 ```
 
-开发好的算子完成编译部署后，可通过aclnn方式验证功能，方法请参考[算子调用方式](../invocation/op_invocation.md)。
+开发好的算子完成编译部署后，可通过aclnn方式验证功能，方法请参考[算子调用方式](../invocation/quick_op_invocation.md)。
 
 ## 附录
 
+自定义算子如需运行图模式，不需要aclnn适配，详细内容请参考[图模式开发指南](./graph_develop_guide.md)。
+
+> 💡 **进阶内容**：
+>
+> - 关于多芯片代际隔离的详细说明，包括芯片架构映射、隔离位置清单、Kernel入口配置等，请参考[《AI Core算子开发进阶指南 - 代际隔离说明》](./aicore_develop_advanced_guide.md#代际隔离说明)。
+
 ### 算子工程迁移
 
-由于[Ascend/samples](https://gitee.com/ascend/samples/tree/master)工程与本项目工程（参考[工程创建](#工程创建)）有差异，因此算子实现交付件和数量不同，可参考下表迁移`operator`目录中的算子样例。
+由于Ascend/samples工程与本项目工程有差异，在本项目创建工程后（参考[工程创建](#工程创建)），迁移请参考下表中的迁移方法。
 
 <table border="1">
   <tr>
-    <th>Ascend/samples</th>
-    <th>本项目</th>
+    <th>cann-ops</th>
+    <th>gitcode</th>
     <th>迁移方法</th>
     <th>代码示例</th>
   </tr>
@@ -751,14 +794,14 @@ export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/op_api/
   <tr>
     <td rowspan="2">op_kernel/{op_name}.cpp</td>
     <td>op_kernel/{op_name}.h</td>
-    <td>保留原有op_host/{op_name}.cpp中Kernel实现的算子类定义部分</td>
+    <td>保留原有op_host/{op_name}.cpp中kernel实现的算子类定义部分</td>
     <td><a href="#op_kernel/{op_name}.h">op_kernel/{op_name}.h</a></td>
   </tr>
   <tr>
     <td>op_kernel/{op_name}.cpp</td>
-    <td>将原有op_host/{op_name}.cpp中Kernel实现的核函数迁移至cpp文件，同时:
-      <li>新增REGISTER_TILING_DEFAULT调用注册Tiling结构体，使用GET_TILING_DATA_WITH_STRUCT获取TilingData</li>
-      <li>添加Tiling模板，支持模板参数的传入，根据模板参数的分支选择不同的Kernel侧实现</li>
+    <td>将原有op_host/{op_name}.cpp中kernel实现的核函数实现迁移至cpp文件，同时：
+      <br>. 新增REGISTER_TILING_DEFAULT调用注册Tiling结构体，使用GET_TILING_DATA_WITH_STRUCT获取TilingData
+      <br>. 添加tiling模板，支持模板参数的传入，根据模板参数的分支判断，选择不同的kernel侧是实现
     </td>
     <td><a href="#op_kernel/{op_name}.cpp">op_kernel/{op_name}.cpp</a></td>
   </tr>
@@ -1027,4 +1070,10 @@ template<int D_T_X, int D_T_Y, int D_T_Z, int TILE_NUM, int IS_SPLIT>
 <p style="font-size:18px;"><b>op_kernel/{op_name}_tiling_key.h</b></p>
 </div>
 
-保留原有op_kernel/tiling_key_{op_name}.h中算子的模板参数定义，若不存在op_kernel/tiling_key_{op_name}.h，请参考[add_example_tiling_key.h](../../../examples/add_example/op_kernel/add_example_tiling_key.h)新增定义模板参数和模板参数组合。
+保留原有op\_kernel/tiling\_key\_{op\_name}.h中算子的模板参数定义，若不存在op\_kernel/tiling\_key\_{op\_name}.h，请参考[add_example_tiling_key.h](../../../examples/add_example/op_kernel/add_example_tiling_key.h)新增定义模板参数和模板参数组合。
+
+###  算子跨平台迁移
+
+完成算子代码开发后，如需实现多平台间（如Atlas A2/A3等）的算子代码迁移，需考虑硬件结构差异引发的软件实现变更。
+
+您可以参考[算子跨平台迁移指导](./cross_platform_migration_guide.md)，该文档提供了常见的适配要点与方法论，并提供相关算子的适配样例。
