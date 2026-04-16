@@ -85,7 +85,7 @@ ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()
     DoUBTiling();
     OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoOpTiling enter 02");
     DoIndicesTilingTask();
-    SetTilingData()
+    SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
