@@ -18,6 +18,7 @@
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 #include "infershape_test_util.h"
+#include "test_cube_util.h"
 #include "runtime/infer_shape_range_context.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
