@@ -31,7 +31,7 @@ public:
 
     __aicore__ inline void Init(
         __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* dx,
-        __gm__ uint8_t* dgamma)
+        __gm__ uint8_t* dgamma, __gm__ uint8_t* workspace)
     {
         usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
@@ -56,6 +56,8 @@ public:
         rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + coreIdx * blockFactor_);
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
         dxGm_.SetGlobalBuffer((__gm__ T_X*)dx + coreIdx * blockFactor_ * cols_);
+
+        quantOutput_.SetGlobalBuffer((__gm__ uint8_t*)workspace);
 
         Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactor_ * sizeof(float));
         Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * sizeof(float));
@@ -104,6 +106,7 @@ public:
             SubProcess(rowIdx, calcRowNumSub);
             calcRowNumRemain -= ubFactorN_;
         }
+        DynamicMxQuantWithDualAxis();
     }
 
     __aicore__ inline void SubProcess(int64_t rowIdx, int64_t calcRowNumSub)
@@ -1053,19 +1056,19 @@ public:
             static_cast<uint32_t>(0)};
 
         LocalTensor<uint8_t> y1Local = outQueue1.template DeQue<uint8_t>();
-        DataCopyPad(dyGm_[YOffset], y1Local, yCopyOutParams);
+        DataCopyPad(quantOutput_[YOffset], y1Local, yCopyOutParams);
         outQueue1.FreeTensor(y1Local);
 
         LocalTensor<uint8_t> y2Local = outQueue2.template DeQue<uint8_t>();
-        DataCopyPad(dyGm_[YOffset], y2Local, yCopyOutParams);
+        DataCopyPad(quantOutput_[YOffset], y2Local, yCopyOutParams);
         outQueue2.FreeTensor(y2Local);
 
         LocalTensor<uint8_t> mxScale1Local = mxScaleQueue1.template DeQue<uint8_t>();
-        DataCopyPad(dyGm_[scale1OutOffset], mxScale1Local, scale1CopyOutParams);
+        DataCopyPad(quantOutput_[scale1OutOffset], mxScale1Local, scale1CopyOutParams);
         mxScaleQueue1.FreeTensor(mxScale1Local);
 
         LocalTensor<uint8_t> mxScale2Local = mxScaleQueue2.template DeQue<uint8_t>();
-        DataCopyPad(dyGm_[scale2OutOffset], mxScale2Local, scale2CopyOutParams);
+        DataCopyPad(quantOutput_[scale2OutOffset], mxScale2Local, scale2CopyOutParams);
         mxScaleQueue2.FreeTensor(mxScale2Local);
     }
 
@@ -1116,6 +1119,9 @@ private:
     GlobalTensor<T_GAMMA> gammaGm_;
     GlobalTensor<float> rstdGm_;
     GlobalTensor<T_X> dxGm_;
+
+    GlobalTensor<uint8_t> quantOutput_;
+
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueDy_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueRstd_;
