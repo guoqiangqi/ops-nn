@@ -215,8 +215,11 @@ public:
 
         uint64_t ubSizePlatForm = 0;
         platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-
-        tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
+        if (opCode == FOREACH_COPY_OP_CODE) {
+            tilingContext->SetTilingKey(GetTilingKeyForForeachCopy(dataType, dstDataType));
+        } else {
+            tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
+        }
 
         uint32_t needCoreNum = GetNeedCoreNum(platformInfo.GetCoreNumAiv());
         needCoreNum = needCoreNum > MAX_CORE_CONT ? MAX_CORE_CONT : needCoreNum;
@@ -257,11 +260,6 @@ public:
         }
         needCoreNum = needCoreNum > MAX_CORE_CONT ? MAX_CORE_CONT : needCoreNum;
         tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
-        if (opCode == FOREACH_COPY_OP_CODE) {
-            tilingContext->SetTilingKey(GetTilingKeyForForeachCopy(dataType, dstDataType));
-        } else {
-            tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
-        }
         AssignDataToEachCore(static_cast<int64_t>(needCoreNum));
         DivideUbMemory(ubSizePlatForm);
         FillTilingData();
@@ -1101,16 +1099,13 @@ private:
             // The remaining UB size is one buffer enabled, and rounded down 32 bytes.
             // foreach_copy
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());
-            if (dataType == ge::DT_BF16) {
-                totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
-            }
+            // if (dataType == ge::DT_BF16) {
+            //     totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
+            // }
             uint32_t canUseUbSize = totalSize;
             inputsTensorUbSize = static_cast<uint64_t>(canUseUbSize / BYTE_BLOCK * BYTE_BLOCK);
-            printf("totalSize = %d\n", totalSize);
-            printf("dataType = %d\n", dataType);
-            printf("inputsTensorUbSize = %d\n", inputsTensorUbSize);
             if (dataType != dstDataType) {
-                inputsTensorUbSize /= 2;
+                inputsTensorUbSize /= 3;
             }
         }
     }
