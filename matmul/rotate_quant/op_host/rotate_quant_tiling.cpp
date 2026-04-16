@@ -289,6 +289,10 @@ ge::graphStatus RotateQuantTilingClass::CaclVecTilingData()
         stepLoop_ = std::max(CeilDiv<uint32_t>(loopPerHeadCubeCore, groupSize), 1U);
     } else {
         stepLoop_ = std::max(BASE_M / (numBlocks_ * maxHandleRowsPerUb_ * STEP_LOOP_UB_COEFF), 1U);
+        if (stepLoop_ == 0) {
+            OP_LOGE(tilingContext->GetNodeName(), "stepLoop_ cannot be zero.");
+            return ge::GRAPH_FAILED;
+        }
         if (loopPerHeadCore / stepLoop_ >= STEP_LOOP_MIN_ITERS_PER_CORE) {
             stepLoop_ = BASE_M / (numBlocks_ * maxHandleRowsPerUb_);
         }
