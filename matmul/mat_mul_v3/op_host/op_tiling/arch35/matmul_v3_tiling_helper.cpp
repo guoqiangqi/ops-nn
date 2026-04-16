@@ -212,7 +212,7 @@ uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMu
                              uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix)
 {
     uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
-    uint64_t minKL0 = BASIC_BLOCK_SIZE_64; // 避免baseK太小，生成的baseMN太大
+    uint64_t minKL0 = BASIC_BLOCK_SIZE_64; // baseK最小为64B，避免baseK太小，生成的baseMN太大
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseBlock = std::min(compileInfo.l0ASize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
     if (isRightMatrix && args.hasBias) {
@@ -222,7 +222,7 @@ uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMu
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
     uint64_t maxBaseMNWithKInner = totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE;
     maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
-    maxBaseBlock = std::min(MathUtil::CeilDivision(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock,
+    maxBaseBlock = std::min(ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock,
         baseAlignUnit));
     return maxBaseBlock;
 }
@@ -283,7 +283,12 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
 {
     double hbmBW = 1.6;
     double l2BW = 5.2;
-    double singleCoreComputePower = 1.65 * 8;
+    double aicFreq = 1.65;
+    double singleCoreComputePower = aicFreq * BASIC_BLOCK_SIZE_16 / args.aDtypeSize;
+    // FP32 compute power
+    if (args.aDtypeSize == 4 && !args.isHf32) {
+        singleCoreComputePower = aicFreq;
+    }
     double balanceRateEdge = 0.9;
     uint64_t baseMNBufferLimit = compileInfo.l0CSize;
 
