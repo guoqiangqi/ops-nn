@@ -42,6 +42,7 @@ constexpr int64_t INDEX_OUTPUT_MX_SCALE2 = 3;
 
 // Numeric constants
 constexpr int64_t DIGIT_TWO = 2;
+constexpr int64_t DB = 2; // 开db
 constexpr int64_t DIGIT_FOUR = 4;
 constexpr int64_t DIGIT_256 = 256;
 constexpr int64_t BLOCK_SIZE = 32;
@@ -146,9 +147,13 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckDtype()
         return ge::GRAPH_FAILED);
 
     // Check group_index dtype
+    auto groupIndexDtype = ge::DT_INT64;
+    tilingParams_.isGroupIdx = 0;
     auto groupIndexPtr = context_->GetOptionalInputDesc(INDEX_INPUT_GROUP_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexPtr);
-    auto groupIndexDtype = groupIndexPtr->GetDataType();
+    if (groupIndexPtr != nullptr) {
+        groupIndexDtype = groupIndexPtr->GetDataType();
+        tilingParams_.isGroupIdx = 1;
+    }
     OP_CHECK_IF(
         GROUP_INDEX_DTYPE_SET.count(groupIndexDtype) == 0,
         OP_LOGE(
@@ -240,16 +245,18 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
 
     // Check group_index is 1D
     auto groupIndexShapePtr = context_->GetOptionalInputShape(INDEX_INPUT_GROUP_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexShapePtr);
-    auto groupIndexShape = groupIndexShapePtr->GetStorageShape();
-    OP_CHECK_IF(
-        groupIndexShape.GetDimNum() != 1,
-        OP_LOGE(
-            context_->GetNodeName(),
-            "group_index must be 1-D, but got %lu dims.",
-            static_cast<unsigned long>(groupIndexShape.GetDimNum())),
-        return ge::GRAPH_FAILED);
-    tilingParams_.numGroups = groupIndexShape.GetDim(0);
+    tilingParams_.numGroups = 1;
+    if (groupIndexShapePtr != nullptr) {
+        auto groupIndexShape = groupIndexShapePtr->GetStorageShape();
+        OP_CHECK_IF(
+            groupIndexShape.GetDimNum() != 1,
+            OP_LOGE(
+                context_->GetNodeName(),
+                "group_index must be 1-D, but got %lu dims.",
+                static_cast<unsigned long>(groupIndexShape.GetDimNum())),
+            return ge::GRAPH_FAILED);
+        tilingParams_.numGroups = groupIndexShape.GetDim(0);
+    }
     tilingParams_.blockW = DIGIT_256;
     tilingParams_.splitBlockH = SPLIT_BLOCK_H;
 
@@ -289,28 +296,33 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::ComputeTilingParams()
     OP_LOGI(context_->GetNodeName(), "Enter ComputeTilingParams.");
     // Core distribution:
     // nSplitNum = CeilDiv(N, 256)
-    // if nSplitNum < allCore: usedCoreNum = (allCore / nSplitNum) * nSplitNum (对齐到 nSplitNum 的整数倍)
-    // if nSplitNum >= allCore: usedCoreNum = allCore
     tilingParams_.dimNBlockNum = Ops::Base::CeilDiv(tilingParams_.dimN, tilingParams_.blockW);
 
     int64_t nSplitNum = tilingParams_.dimNBlockNum;
-    int64_t allCore = tilingParams_.totalCoreNum;
-    tilingParams_.usedCoreNum = allCore;
-    /*
-    if (nSplitNum < allCore) {
-        tilingParams_.usedCoreNum = (allCore / nSplitNum) * nSplitNum;
-    } else {
-        tilingParams_.usedCoreNum = allCore;
+    tilingParams_.usedCoreNum = tilingParams_.totalCoreNum;
+    if (tilingParams_.isGroupIdx == 0) {
+        int64_t countM = Ops::Base::CeilDiv(tilingParams_.dimM, tilingParams_.splitBlockH);
+        int64_t allCount = countM * nSplitNum;
+        tilingParams_.usedCoreNum = allCount < tilingParams_.totalCoreNum ? allCount : tilingParams_.totalCoreNum;
     }
-    */
-
     tilingParams_.dimNTail = tilingParams_.dimN % tilingParams_.blockW == 0 ?
                                 tilingParams_.blockW :
                                 tilingParams_.dimN % tilingParams_.blockW;
-
-    tilingParams_.dimNIsPad = (tilingParams_.dimN % BLOCK_SIZE != 0) ? 1 : 0;
-    tilingParams_.dimNIsOdd =
-        Ops::Base::CeilDiv(tilingParams_.dimN, BLOCK_SIZE) % DIGIT_TWO == 0 ? 0 : 1;
+    // 检查下64， 256基本块是否可以放的下，如果放不下就报错，此处是做ub越界的保护
+    int64_t inHalfSize = tilingParams_.blockW * tilingParams_.splitBlockH;
+    int64_t swigluUb = inHalfSize * tilingParams_.dtypeSize;
+    int64_t xUb = swigluUb * DIGIT_TWO * DB;
+    int64_t y1Ub = inHalfSize * DB;
+    int64_t y2Ub = y1Ub;
+    int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB;
+    int64_t scale2Ub = tilingParams_.blockW * DIGIT_TWO * DB;
+    int64_t tmpScale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE;
+    int64_t tmpScale2Ub = tilingParams_.blockW * DIGIT_TWO * tilingParams_.dtypeSize;
+    int64_t allNeedUb = xUb + swigluUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
+    OP_CHECK_IF(
+        (allNeedUb > tilingParams_.ubSize),
+        OP_LOGE(context_->GetNodeName(), "The basic split block (64, 256) cannot fit, allNeedUb is %ld, ubSize is %ld", allNeedUb, tilingParams_.ubSize),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -326,10 +338,13 @@ void SwigluMxQuantWithDualAxisTiling::SetTilingKeyAndCore()
     scaleAlg_ = tilingParams_.scaleAlg;
     // mode determined by SplitCore: ROTATE(0) if dimNBlockNum < allCore, BLOCK(1) otherwise
     mode_ = (tilingParams_.dimNBlockNum < tilingParams_.totalCoreNum) ? TPL_MODE_ROTATE : TPL_MODE_BLOCK;
-
-    int64_t tilingKey = GET_TPL_TILING_KEY(mode_, roundMode_, scaleAlg_);
-    OP_LOGI(context_->GetNodeName(), "mode=%ld, roundMode=%ld, scaleAlg=%ld, tilingKey=%ld",
-            mode_, roundMode_, scaleAlg_, tilingKey);
+    if (tilingParams_.isGroupIdx == 0) {
+        mode_ = TPL_MODE_BLOCK;
+    }
+    isGroupIdx_ = (tilingParams_.isGroupIdx == 0) ? TPL_NO_GROUP_INDEX : TPL_GROUP_INDEX;
+    int64_t tilingKey = GET_TPL_TILING_KEY(mode_, roundMode_, scaleAlg_, isGroupIdx_);
+    OP_LOGI(context_->GetNodeName(), "mode=%ld, roundMode=%ld, scaleAlg=%ld, isGroupIdx_=%ld, tilingKey=%ld",
+            mode_, roundMode_, scaleAlg_, isGroupIdx_, tilingKey);
     context_->SetTilingKey(tilingKey);
     OP_LOGI(context_->GetNodeName(), "Tiling usedCoreNum is %ld.", tilingParams_.usedCoreNum);
     context_->SetBlockDim(tilingParams_.usedCoreNum);
@@ -357,8 +372,6 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::SetTilingData()
     tilingData_->splitBlockH = tilingParams_.splitBlockH;
     tilingData_->dimNBlockNum = tilingParams_.dimNBlockNum;
     tilingData_->dimNTail = tilingParams_.dimNTail;
-    tilingData_->dimNIsOdd = tilingParams_.dimNIsOdd;
-    tilingData_->dimNIsPad = tilingParams_.dimNIsPad;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -369,12 +382,12 @@ void SwigluMxQuantWithDualAxisTiling::PrintTilingData()
         "TilingData usedCoreNum: %ld, roundMode: %ld, dstType: %ld, "
         "scaleAlg: %ld, activateLeft: %ld, blockW: %ld, splitBlockH: %ld, "
         "dimM: %ld, dimN: %ld, numGroups: %ld, "
-        "dimNBlockNum: %ld, dimNTail: %ld, dimNIsOdd: %ld, dimNIsPad: %ld",
+        "dimNBlockNum: %ld, dimNTail: %ld",
         tilingData_->usedCoreNum, tilingData_->roundMode, tilingData_->dstType,
         tilingData_->scaleAlg, tilingData_->activateLeft,
         tilingData_->blockW, tilingData_->splitBlockH,
         tilingData_->dimM, tilingData_->dimN, tilingData_->numGroups,
-        tilingData_->dimNBlockNum, tilingData_->dimNTail, tilingData_->dimNIsOdd, tilingData_->dimNIsPad);
+        tilingData_->dimNBlockNum, tilingData_->dimNTail);
 }
 
 ge::graphStatus SwigluMxQuantWithDualAxisTiling::DoTiling()

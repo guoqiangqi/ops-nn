@@ -43,6 +43,7 @@ struct SwigluMxQuantWithDualAxisTilingParam {
     int64_t roundMode{0};
     int64_t dstType{0};
     int64_t scaleAlg{0};
+    int64_t isGroupIdx{0};
     int64_t activateLeft{1};
     int64_t blockW{0};
     int64_t splitBlockH{0};
@@ -51,9 +52,8 @@ struct SwigluMxQuantWithDualAxisTilingParam {
     int64_t numGroups{0};
     int64_t dimNBlockNum{0};
     int64_t dimNTail{0};
-    int64_t dimNIsOdd{0};
-    int64_t dimNIsPad{0};
     int64_t workspaceSize{0};
+    int64_t dtypeSize{2}; // 输入是fp16/bf16
     ge::DataType yDtype{ge::DT_UNDEFINED};
 };
 
@@ -95,6 +95,7 @@ private:
     uint64_t roundMode_ = 0;
     uint64_t scaleAlg_ = 0;
     uint64_t mode_ = 0;
+    uint64_t isGroupIdx_ = 0;
     gert::TilingContext* context_ = nullptr;
     SwigluMxQuantWithDualAxisTilingData* tilingData_ = nullptr;
     SwigluMxQuantWithDualAxisTilingParam tilingParams_;
