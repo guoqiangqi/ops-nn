@@ -2214,36 +2214,36 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor &input
     aclIntArray *stride5 = adptParams.adaptStride;   // Conv3d stride维度为5
     aclIntArray *dilation5 = adptParams.adaptDilation; // Conv3d dilation维度为5
     aclIntArray *pad6 = adptParams.adaptPad;          // conv3d pad维度为6
-
-    if (Ops::NN::AclnnUtil::IsRegbase() && CheckN2HEnable(inputTensor.weight, inputTensor.input, stride5, dilation5, pad6, params.groups)) {
-      auto ret = N2HOptimize(inputTensor.weight, inputTensor.gradOutput, &adptParams, executor);
+    auto tempTensor = inputTensor;
+    if (Ops::NN::AclnnUtil::IsRegbase() && CheckN2HEnable(tempTensor.weight, tempTensor.input, stride5, dilation5, pad6, params.groups)) {
+      auto ret = N2HOptimize(tempTensor.weight, tempTensor.gradOutput, &adptParams, executor);
       if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropInput N2HOptimize failed.");
         return ACLNN_ERR_INNER_NULLPTR;
       }
     }
 
-    if (CheckWeightPreTransposeEnable(inputTensor.weight, params.groups)) {
+    if (CheckWeightPreTransposeEnable(tempTensor.weight, params.groups)) {
       OP_LOGD("Conv3d backpropInput v2 support weight pre transpose.");
       // transpose weight NCDHW -> NDHWC
       auto permAfter = executor->AllocIntArray(WEIGHT_TRANSPOSE_SHAPE_DIMS.data(), WEIGHT_TRANSPOSE_SHAPE_DIMS.size());
       CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.weight = l0op::Transpose(inputTensor.weight, permAfter, executor);
+      tempTensor.weight = l0op::Transpose(tempTensor.weight, permAfter, executor);
 
       // change weight format
-      CHECK_RET(inputTensor.weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      const_cast<aclTensor*>(inputTensor.weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
-      const_cast<aclTensor*>(inputTensor.weight)->SetStorageFormat(Format::FORMAT_NDHWC);
-      const_cast<aclTensor*>(inputTensor.weight)->SetViewFormat(Format::FORMAT_NDHWC);
+      CHECK_RET(tempTensor.weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      const_cast<aclTensor*>(tempTensor.weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
+      const_cast<aclTensor*>(tempTensor.weight)->SetStorageFormat(Format::FORMAT_NDHWC);
+      const_cast<aclTensor*>(tempTensor.weight)->SetViewFormat(Format::FORMAT_NDHWC);
     }
 
     if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
       useV2Flag = true;
-      gradInputNDC1HWC0 = l0op::Conv3DBackpropInput(inputTensor, params, executor, useHf32, &adptParams);
+      gradInputNDC1HWC0 = l0op::Conv3DBackpropInput(tempTensor, params, executor, useHf32, &adptParams);
     } else {
-      gradInputNDC1HWC0 = GetGradInputNDC1HWC0(inputTensor, params, executor, useHf32, &adptParams);
+      gradInputNDC1HWC0 = GetGradInputNDC1HWC0(tempTensor, params, executor, useHf32, &adptParams);
     }
-    if (useV2Flag && !useHf32 && inputTensor.weight->GetDataType() != DataType::DT_FLOAT) {
+    if (useV2Flag && !useHf32 && tempTensor.weight->GetDataType() != DataType::DT_FLOAT) {
       outputTransdataFlag = false; // V2，非HF32，非FP32，不在黑名单
     }
     OP_CHECK(
