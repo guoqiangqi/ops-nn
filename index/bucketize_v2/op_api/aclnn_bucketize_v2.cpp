@@ -99,13 +99,13 @@ static op::DataType CombineCategoriesWithComplex(const op::DataType higher, cons
   return lower;
 }
 
-aclnnStatus aclnnBucketizeV2GetWorkspaceSize(const aclTensor *self, const aclTensor *boundaries, const bool out_int32,
+aclnnStatus aclnnBucketizeGetWorkspaceSize(const aclTensor *self, const aclTensor *boundaries, const bool out_int32,
                                             const bool right, aclTensor *out, uint64_t *workspaceSize, 
                                             aclOpExecutor **executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor); 
 
   // 固定写法，参数检查
-  L2_DFX_PHASE_1(aclnnBucketizeV2, DFX_IN(self, boundaries, out_int32, right), DFX_OUT(out));
+  L2_DFX_PHASE_1(aclnnBucketize, DFX_IN(self, boundaries, out_int32, right), DFX_OUT(out));
   // 固定写法，创建OpExecutor
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -133,7 +133,12 @@ aclnnStatus aclnnBucketizeV2GetWorkspaceSize(const aclTensor *self, const aclTen
   CHECK_RET(boundariesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // self和boundaries输入类型支持不同，进行类型合并转换
-  auto promoteType = CombineCategoriesWithComplex(self->GetDataType(), boundaries->GetDataType());
+  op::dataType promoteType = op::dataType::DT_UNDEFINED;
+  if (self->GetViewShape().GetDimNum() == 0) {
+    promoteType = boundaries->GetDataType();
+  } else {
+    promoteType = CombineCategoriesWithComplex(self->GetDataType(), boundaries->GetDataType());
+  }
   auto selfCasted = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
   CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
   auto  boundariesCasted = l0op::Cast(boundariesContiguous, promoteType, uniqueExecutor.get());
@@ -152,10 +157,10 @@ aclnnStatus aclnnBucketizeV2GetWorkspaceSize(const aclTensor *self, const aclTen
   return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnBucketizeV2(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
+aclnnStatus aclnnBucketize(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
                                     aclrtStream stream) {
   // 固定写法，调用框架能力，完成计算
-  L2_DFX_PHASE_2(aclnnBucketizeV2);
+  L2_DFX_PHASE_2(aclnnBucketize);
   return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 

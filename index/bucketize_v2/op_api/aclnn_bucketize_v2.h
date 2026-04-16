@@ -21,14 +21,14 @@ extern "C" {
  * @brief aclnnIndexAdd的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  */
-ACLNN_API aclnnStatus aclnnBucketizeV2GetWorkspaceSize(const aclTensor *self, const aclTensor *boundaries, 
+ACLNN_API aclnnStatus aclnnBucketizeGetWorkspaceSize(const aclTensor *self, const aclTensor *boundaries, 
                                                         const bool out_int32, const bool right, aclTensor* out, 
                                                         uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnIndexAdd的第二段接口，用于执行计算。
  */
-ACLNN_API aclnnStatus aclnnBucketizeV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+ACLNN_API aclnnStatus aclnnBucketize(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                     aclrtStream stream);
 
 #ifdef __cplusplus
