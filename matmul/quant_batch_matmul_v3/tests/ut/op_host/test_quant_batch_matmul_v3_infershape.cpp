@@ -133,7 +133,6 @@ static std::vector<QuantBatchMatmulV3InferShapeParam> GetParams()
                          "matmul/quant_batch_matmul_v3/tests/ut/op_host/test_quant_batch_matmul_v3_infershape.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
-        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
         return params;
     }
 
@@ -177,12 +176,10 @@ class TestQuantBatchMatmulV3InferShape : public testing::TestWithParam<QuantBatc
 protected:
     static void SetUpTestCase()
     {
-        std::cout << "TestQuantBatchMatmulV3InferShape CSV Test SetUp" << std::endl;
     }
 
     static void TearDownTestCase()
     {
-        std::cout << "TestQuantBatchMatmulV3InferShape CSV Test TearDown" << std::endl;
     }
 };
 
