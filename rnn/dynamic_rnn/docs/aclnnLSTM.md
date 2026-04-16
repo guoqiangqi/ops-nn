@@ -47,9 +47,9 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
     const aclTensorList *params,
     const aclTensorList *hx,
     const aclTensor     *batchSizes,
-    bool                 has_biases,
+    bool                 hasBias,
     int64_t              numLayers,
-    double               droupout,
+    double               dropout,
     bool                 train,
     bool                 bidirectional,        
     bool                 batch_first,
@@ -201,7 +201,7 @@ aclnnStatus aclnnLSTM(
       <td>√</td>
     </tr>
        <tr>
-      <td>droupout</td>
+      <td>dropout</td>
       <td>输入</td>
       <td>表示随机掩码的概率。</td>
       <td>当前不支持该功能</td>
@@ -221,7 +221,7 @@ aclnnStatus aclnnLSTM(
       <td>√</td>
     </tr>
       <tr>
-      <td>bidirection</td>
+      <td>bidirectional</td>
       <td>输入</td>
       <td>表示是否是双向。</td>
       <td>/</td>
@@ -231,7 +231,7 @@ aclnnStatus aclnnLSTM(
       <td>√</td>
     </tr>
        <tr>
-      <td>batchFirst</td>
+      <td>batch_first</td>
       <td>输入</td>
       <td>表示输入数据格式是否是Batch在第一轴（B, T, H）。</td>
       <td>/</td>
@@ -254,7 +254,7 @@ aclnnStatus aclnnLSTM(
       <td>hy</td>
       <td>输出</td>
       <td>表示进行LSTM运算中每层最后一个时间步的隐藏层（公式（7）的输出）。</td>
-      <td>shape支持三维（D * num_layers, batch_size, hidden_size</td>
+      <td>shape支持三维（D * num_layers, batch_size, hidden_size）</td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -264,7 +264,7 @@ aclnnStatus aclnnLSTM(
       <td>cy</td>
       <td>输出</td>
       <td>表示进行LSTM运算中每层最后一个时间步的Cell状态（公式（5）的输出）。</td>
-      <td>shape支持三维（D * num_layers, batch_size, hidden_size</td>
+      <td>shape支持三维（D * num_layers, batch_size, hidden_size）</td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -274,7 +274,7 @@ aclnnStatus aclnnLSTM(
       <td>hy</td>
       <td>输出</td>
       <td>表示进行LSTM运算中每层最后一个时间步的隐藏层（公式（7）的输出）。</td>
-      <td>shape支持三维（D * num_layers, batch_size, hidden_size</td>
+      <td>shape支持三维（D * num_layers, batch_size, hidden_size）</td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -284,7 +284,7 @@ aclnnStatus aclnnLSTM(
       <td>cy</td>
       <td>输出</td>
       <td>表示进行LSTM运算中每层最后一个时间步的Cell状态（公式（5）的输出）。</td>
-      <td>shape支持三维（D * num_layers, batch_size, hidden_size</td>
+      <td>shape支持三维（D * num_layers, batch_size, hidden_size）</td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>3</td>
