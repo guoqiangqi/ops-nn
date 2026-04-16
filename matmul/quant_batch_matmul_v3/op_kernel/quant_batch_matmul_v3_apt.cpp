@@ -93,14 +93,7 @@ using namespace matmul;
 #define IS_MX false
 #endif
 
-#if defined(ORIG_DTYPE_SCALE)
-#define CUBE_TEMPLATE_ND                                                                              \
-    (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64 || ORIG_DTYPE_SCALE == DT_FLOAT || \
-     ORIG_DTYPE_SCALE == DT_BF16) &&                                                                  \
-        FORMAT_X2 == FORMAT_ND
-#else
 #define CUBE_TEMPLATE_ND false
-#endif
 
 #if defined(FORMAT_X1) && FORMAT_X1 == FORMAT_FRACTAL_NZ
     constexpr CubeFormat format_x1 = CubeFormat::NZ;
