@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef INCLUDE_MATMUL_BLOCK_BLOCK_MMAD_STREAMK_DEMO_H
-#define INCLUDE_MATMUL_BLOCK_BLOCK_MMAD_STREAMK_DEMO_H
+#pragma once
+
 #include "./block_mmad.h"
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
@@ -54,9 +54,9 @@ public:
     using Bias_T = typename BiasType::T;
     using DispatchPolicy = DispatchPolicy_;
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
-    uint64_t m_;
-    uint64_t n_;
-    uint64_t k_;
+    uint64_t m_{1};
+    uint64_t n_{1};
+    uint64_t k_{1};
     uint64_t mL1_{1};
     uint64_t nL1_{1};
     uint64_t kL1_{1};
@@ -142,7 +142,7 @@ public:
     template <typename TensorC, typename TensorA, typename TensorB, typename TensorBias, typename TensorWorkspace>
     __aicore__ inline void operator()(
         TensorC gmC, TensorA gmA, TensorB gmB, TensorBias gmBias, TensorWorkspace gmWorkspace, TupleShape tileShape,
-        int64_t kCntIndex, bool checkIsSkScene, bool nzFlag)
+        int64_t kCntIndex, bool checkIsSkScene)
     {
         // mL1_ == ml0, nL1_ == nl0
         uint64_t curML1 = Get<0>(tileShape);
@@ -157,7 +157,7 @@ public:
         mmadParams.disableGemv = true;
         uint64_t l0cOffset = 0;
         auto layoutL0C = AscendC::Te::FrameLayoutFormat<
-            AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<AscendC::AuxGetC0Size<float>()>>{}(curML1, curNL1);
+            AscendC::Te::NzLayoutPtn, AscendC::Std::Int<16>>{}(curML1, curNL1);
         auto tensorL0C =
             AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
         for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
@@ -176,7 +176,7 @@ public:
                 AscendC::Te::Copy(copyGM2L1, tensorBiasL1, gmBias);
             }
 
-            auto layoutAL1 = MakeLayoutAL1{}(static_cast<int64_t>(curML1), static_cast<int64_t>(curKL1));
+            auto layoutAL1 = MakeLayoutAL1{}(curML1, curKL1);
             auto tensorAL1 =
                 AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<A_T>(offsetAl1 * sizeof(A_T)), layoutAL1);
             auto gmAL1 = gmA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curML1, curKL1));
@@ -186,17 +186,8 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
 
             uint64_t offsetBl1 = bL1Init_ + bL1OneBuffer_ * l1BufId;
-            // bl1Local = l1Local_[bL1Init_ + bL1OneBuffer_ * l1BufId];
-            uint64_t offsetB = BType::isTrans ? iter0 * kL1_ : iter0 * kL1_ * n_;
-            if (nzFlag) {
-                if constexpr (BType::isTrans) {
-                    offsetB = iter0 * kL1_ * Cmct::Gemm::Align(n_, AscendC::BLOCK_CUBE);
-                } else {
-                    offsetB = iter0 * kL1_ * C0_SIZE;
-                }
-            }
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId + L1_EVENT_ID_OFFSET);
-            auto layoutBL1 = MakeLayoutBL1{}(static_cast<int64_t>(curKL1), static_cast<int64_t>(curNL1));
+            auto layoutBL1 = MakeLayoutBL1{}(curKL1, curNL1);
             auto tensorBL1 =
                 AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<B_T>(offsetBl1 * sizeof(B_T)), layoutBL1);
             auto gmBL1 = gmB(AscendC::Te::MakeCoord(iter0 * kL1_, 0), AscendC::Te::MakeShape(curKL1, curNL1));
@@ -205,7 +196,7 @@ public:
 
             uint64_t kL0Iter = (curKL1 + baseK_ - 1) / baseK_;
             for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
-                auto CopyL12L0A = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0A{});
+                auto copyL12L0A = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0A{});
                 uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
@@ -215,7 +206,7 @@ public:
                     AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr<A_T>(l0Offset * sizeof(A_T)), layoutAL0);
                 auto tensorBlockAL1 =
                     tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curML1, curK0));
-                AscendC::Te::Copy(CopyL12L0A, tensorAL0, tensorBlockAL1);
+                AscendC::Te::Copy(copyL12L0A, tensorAL0, tensorBlockAL1);
                 if (iter1 == 0) {
                     AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId + L1_EVENT_ID_OFFSET);
                 }
@@ -230,15 +221,14 @@ public:
                 }
 
                 uint64_t offsetBl1 = BType::isTrans ? iter1 * baseK_ * nl1Align : iter1 * baseK_ * C0_SIZE;
-                auto CopyL12L0B = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0B{});
+                auto copyL12L0B = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0B{});
                 auto layoutBL0 =
                     AscendC::Te::MakeFrameLayout<AscendC::Te::ZnLayoutPtn, AscendC::Std::Int<C0_SIZE>>(curK0, curNL1);
                 auto tensorBL0 =
                     AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr<B_T>(l0Offset * sizeof(B_T)), layoutBL0);
                 auto tensorBlockBL1 =
                     tensorBL1(AscendC::Te::MakeCoord(iter1 * baseK_, 0), AscendC::Te::MakeShape(curK0, curNL1));
-                AscendC::Te::Copy(CopyL12L0B, tensorBL0, tensorBlockBL1);
-                // CopyInB2(l0bLocal_[l0Offset], bl1Local[offsetBl1], curNL1, curKL1, curK0);
+                AscendC::Te::Copy(copyL12L0B, tensorBL0, tensorBlockBL1);
 
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
@@ -302,11 +292,6 @@ private:
     uint64_t bL1Init_ = 0;
     uint64_t aL1OneBuffer_ = 0;
     uint64_t bL1OneBuffer_ = 0;
-    AscendC::LocalTensor<A_T> l0aLocal_{AscendC::TPosition::A2, 0, L0A_SIZE};
-    AscendC::LocalTensor<B_T> l0bLocal_{AscendC::TPosition::B2, 0, L0B_SIZE};
-    AscendC::LocalTensor<float> c1Local_{AscendC::TPosition::CO1, 0, AscendC::TOTAL_L0C_SIZE};
-    AscendC::LocalTensor<float> biasBt_{AscendC::TPosition::C2, 0, BT_SIZE};
-    AscendC::LocalTensor<A_T> l1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
 };
 } // namespace Block
 } // namespace Gemm

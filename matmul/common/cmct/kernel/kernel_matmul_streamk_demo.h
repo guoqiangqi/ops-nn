@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef CMCT_INCLUDE_MATMUL_KERNEL_KERNEL_MATMUL_STREAMK_DEMO_H
-#define CMCT_INCLUDE_MATMUL_KERNEL_KERNEL_MATMUL_STREAMK_DEMO_H
+#pragma once
 
 #define ASCENDC_CUBE_ONLY
 #if ASC_DEVKIT_MAJOR >= 9
@@ -213,6 +212,9 @@ public:
     {
         // Init
         Init(params);
+        if (usedCoreNum_ <= 0) {
+            return;
+        }
         BlockSchedulerOp bs(params.problemShape, params.schParams);
         TupleShape tileL1 = bs.GetTileL1Shape();
         int64_t mL1 = Get<MNK_M>(tileL1);
@@ -299,8 +301,7 @@ public:
                     AscendC::Te::MakeShape(1L, Get<MNK_N>(singleCoreShape)));
                 blockMmadOp(
                     gmBlockC, gmBlockA, gmBlockB, gmBlockBias, gmWorkSpace, singleCoreShape,
-                    Get<MNK_K>(singleCoreCoord), bs.CheckIsSkScene(tmpTileIdx),
-                    BlockMmadBuilder::formatB == CubeFormat::NZ);
+                    Get<MNK_K>(singleCoreCoord), bs.CheckIsSkScene(tmpTileIdx));
                 if (tmpTileIdx + usedCoreNum_ >= tileNum) {
                     CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
                     CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
@@ -328,64 +329,6 @@ public:
                 params.epilogueParams, problemShape_, tileL1, bs.GetMNKTileNum(), usedCoreNum_, bs.CheckIsSkScene(0));
             epilogueOp();
         }
-    }
-
-    __host_aicore__ static Status CheckShape(ProblemShape const& shape)
-    {
-        int64_t m = shape.m;
-        int64_t n = shape.n;
-        int64_t k = shape.k;
-        int64_t b = shape.b;
-        if (b > INT32_MAX) {
-            return Status::batchErrorExcceedsLimit;
-        }
-        // Check m, n, k overlimit data type
-        if (m > INT32_MAX || n > INT32_MAX || k > INT32_MAX) {
-            return Status::mnkErrorExceedsLimit;
-        }
-        // Check matrix size exceeds limit
-        if (!transA && k > MATRIX_INNER_DIM_LIMIT_SIZE) { // mk matrix k limit
-            return Status::mkErrorMatrixExceedsLimit;
-        }
-
-        if (transA && m > MATRIX_INNER_DIM_LIMIT_SIZE) { // km matrix m limit
-            return Status::kmErrorMatrixExceedsLimit;
-        }
-        if (!transB && n > MATRIX_INNER_DIM_LIMIT_SIZE) { // kn matrix n limit
-            return Status::knErrorMatrixExceedsLimit;
-        }
-
-        if (transB && k > MATRIX_INNER_DIM_LIMIT_SIZE) { // nk matrix k limit
-            return Status::nkErrorMatrixExceedsLimit;
-        }
-        return Status::success;
-    }
-
-    __host_aicore__ static Status CheckArgs(Arguments const& args)
-    {
-        // Check shape in kernel
-        CHECK_AND_RETURN(CheckShape(args.problemShape));
-        // Check mmad args
-        CHECK_AND_RETURN(BlockMmadBuilder::CheckArgs(args.mmadArgs));
-
-        return Status::success;
-    }
-
-    __host_aicore__ static size_t GetWorkspaceSize(ProblemShape shape, int64_t blockNum)
-    {
-        size_t workSpaceSize = 0;
-        // Calculate extra workspace size for mmad
-        workSpaceSize += BlockMmadBuilder::GetWorkspaceSize();
-
-        return workSpaceSize;
-    }
-
-    __host_aicore__ static Params InitParams(Arguments const& args, GM_ADDR workspace)
-    {
-        BlockMmadParams mmadParams = BlockMmadBuilder::InitParams(args.mmadArgs);
-        // mmad params with epiligue takes workspaceGm as output
-        Params params = {args.problemShape, mmadParams, {}};
-        return params;
     }
 
     __aicore__ inline void operator()(Params const& params)
