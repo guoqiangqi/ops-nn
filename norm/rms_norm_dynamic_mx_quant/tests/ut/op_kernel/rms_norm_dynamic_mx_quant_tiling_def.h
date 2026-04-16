@@ -44,6 +44,33 @@ struct RmsNormDynamicMxQuantFullLoadTilingData {
     float avgFactor;
 };
 
+struct RmsNormDynamicMxQuantRecomputeTilingData {
+    int64_t usedCoreNum;
+    int64_t mPerCore;
+    int64_t mTailCores;
+    int64_t numM;
+    int64_t numN;
+    int64_t baseM;
+    int64_t baseN;
+    int64_t baseNTail;
+    int64_t baseNTailAligned;
+    int64_t nUbLoops;
+    int64_t binAddQuotient;
+    int64_t powerSplit;
+    int64_t mainFoldCount;
+    int64_t foldTail;
+    int64_t resultCacheId;
+    int64_t mxBlockSize;
+    int64_t nMxblockNumAlignedTwo;
+    int64_t needPadN;
+    int64_t scaleAlg;
+    int64_t roundMode;
+    int64_t hasInputBeta;
+    int64_t hasOutputRstd;
+    float epsilon;
+    float avgFactor;
+};
+
 struct RmsNormDynamicMxQuantReduceEmptyTilingData {
     uint64_t perCoreElements;
     uint64_t lastCoreElements;
