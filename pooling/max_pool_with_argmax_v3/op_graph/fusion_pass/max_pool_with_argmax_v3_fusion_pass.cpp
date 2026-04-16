@@ -97,11 +97,6 @@ bool GetAttrVector4(const GNode &node, const char *attrName, std::vector<int64_t
     return true;
 }
 
-<<<<<<< HEAD:pooling/max_pool_with_argmax_v3/op_graph/fussion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
-bool BuildV3Attrs(const GNode &source_node, const Format input_format, const bool is_v0, const bool is_v2,
-    std::vector<int64_t> &ksize_v3, std::vector<int64_t> &strides_v3, std::vector<int64_t> &pads_v3,
-    std::vector<int64_t> &dilation_v3, AscendString &data_format, bool &has_dilation)
-=======
 void ComputeSamePadding(const int64_t inputSize, const int64_t ksize, const int64_t stride,
     int64_t &padBegin, int64_t &padEnd)
 {
@@ -115,7 +110,6 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
     const std::vector<int64_t> &inputDims,
     std::vector<int64_t> &ksizeV3, std::vector<int64_t> &stridesV3, std::vector<int64_t> &padsV3,
     std::vector<int64_t> &dilationV3, AscendString &dataFormat, bool &hasDilation)
->>>>>>> 504c0a819 (fix format):pooling/max_pool_with_argmax_v3/op_graph/fusion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
 {
     std::vector<int64_t> ksize;
     if (!GetAttrVector4(sourceNode, "ksize", ksize)) {
@@ -126,21 +120,11 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
         return false;
     }
 
-<<<<<<< HEAD:pooling/max_pool_with_argmax_v3/op_graph/fussion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
-    if ((input_format == FORMAT_NCHW) && is_v2) {
-        ksize_v3 = {ksize[2], ksize[3]};
-        strides_v3 = {strides[2], strides[3]};
-    } else {
-        ksize_v3 = {ksize[1], ksize[2]};
-        strides_v3 = {strides[1], strides[2]};
-    }
-=======
     const bool isNchwV2 = (inputFormat == FORMAT_NCHW) && isV2;
     const size_t hIdx = isNchwV2 ? 2U : 1U;
     const size_t wIdx = isNchwV2 ? 3U : 2U;
     ksizeV3 = {ksize[hIdx], ksize[wIdx]};
     stridesV3 = {strides[hIdx], strides[wIdx]};
->>>>>>> 504c0a819 (fix format):pooling/max_pool_with_argmax_v3/op_graph/fusion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
 
     if (isV0) {
         AscendString paddingMode;
@@ -150,9 +134,6 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
         }
         const std::string padding = paddingMode.GetString();
         if (padding == "VALID") {
-<<<<<<< HEAD:pooling/max_pool_with_argmax_v3/op_graph/fussion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
-            pads_v3 = {0, 0};
-=======
             padsV3 = {0, 0};
         } else if (padding == "SAME") {
             const size_t hDim = isNchwV2 ? 2U : 1U;
@@ -164,7 +145,6 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
             ComputeSamePadding(inputDims[hDim], ksizeV3[0], stridesV3[0], padHBegin, padHEnd);
             ComputeSamePadding(inputDims[wDim], ksizeV3[1], stridesV3[1], padWBegin, padWEnd);
             padsV3 = {padHBegin + padHEnd, padWBegin + padWEnd};
->>>>>>> 504c0a819 (fix format):pooling/max_pool_with_argmax_v3/op_graph/fusion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
         } else {
             OPS_LOG_D(kPassName.c_str(), "Padding mode %s is not supported.", padding.c_str());
             return false;
@@ -280,19 +260,11 @@ bool MaxPoolWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<Match
     bool hasDilation = false;
 
     AscendString type;
-<<<<<<< HEAD:pooling/max_pool_with_argmax_v3/op_graph/fussion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
-    pool_node.GetType(type);
-    const bool is_v0 = (type == "MaxPoolWithArgmax");
-    const bool is_v2 = (type == "MaxPoolWithArgmaxV2");
-    if (!BuildV3Attrs(pool_node, input_desc.GetFormat(), is_v0, is_v2, dummy_ksize, dummy_strides, dummy_pads,
-            dummy_dilation, data_format, has_dilation)) {
-=======
     poolNode.GetType(type);
     const bool isV0 = (type == "MaxPoolWithArgmax");
     const bool isV2 = (type == "MaxPoolWithArgmaxV2");
     if (!BuildV3Attrs(poolNode, inputDesc.GetFormat(), isV0, isV2, inputDesc.GetShape().GetDims(),
             dummyKsize, dummyStrides, dummyPads, dummyDilation, dataFormat, hasDilation)) {
->>>>>>> 504c0a819 (fix format):pooling/max_pool_with_argmax_v3/op_graph/fusion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
         return false;
     }
     return true;
@@ -321,17 +293,10 @@ GraphUniqPtr MaxPoolWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<Ma
     std::vector<int64_t> strides;
     std::vector<int64_t> pads;
     std::vector<int64_t> dilation;
-<<<<<<< HEAD:pooling/max_pool_with_argmax_v3/op_graph/fussion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
-    AscendString data_format;
-    bool has_dilation = false;
-    if (!BuildV3Attrs(source_node, input_desc.GetFormat(), is_v0, is_v2, ksize, strides, pads, dilation, data_format,
-            has_dilation)) {
-=======
     AscendString dataFormat;
     bool hasDilation = false;
     if (!BuildV3Attrs(sourceNode, inputDesc.GetFormat(), isV0, isV2, inputDesc.GetShape().GetDims(),
             ksize, strides, pads, dilation, dataFormat, hasDilation)) {
->>>>>>> 504c0a819 (fix format):pooling/max_pool_with_argmax_v3/op_graph/fusion_pass/max_pool_with_argmax_v3_fusion_pass.cpp
         return nullptr;
     }
 
