@@ -16,8 +16,9 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/epilogue/block_epilogue_empty.h"
-#include "cmct/block/block_mmad_mx.h"
-#include "cmct/kernel/kernel_qbmm_mx.h"
+#include "cmct_tensor/block/block_mmad_mx.h"
+#include "cmct_tensor/block/block_mmad_mx_full_load_A.h"
+#include "cmct_tensor/kernel/kernel_qbmm_mx.h"
 using namespace Cmct;
 using namespace Cmct::Gemm;
 template <
@@ -46,9 +47,14 @@ __aicore__ inline void QbmmMxBasicApiKernel(
 
     // 定义MMAD类型
     using DispatchPolicy = MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE>;
-    using BlockMmad = Block::BlockMmadMx<
-        DispatchPolicy, L1TileShape, L0TileShape, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout,
-        void>;
+    using BlockMmad = AscendC::Std::conditional_t<
+        FULL_LOAD_MODE == 0,
+        Block::BlockMmadMx<
+            DispatchPolicy, L1TileShape, L0TileShape, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType,
+            cLayout, void>,
+        Block::BlockMmadMxFullLoad<
+            DispatchPolicy, L1TileShape, L0TileShape, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType,
+            cLayout, void>>;
 
     // 定义Kernel类型
     using MatmulKernel =
@@ -59,22 +65,25 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
     DequantBmm::SlidingWindowParams slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
-    QBMMTiling qbmmParams{quantBmmTilingData_->params.batchA1,
-                          quantBmmTilingData_->params.batchA2,
-                          quantBmmTilingData_->params.batchA3,
-                          quantBmmTilingData_->params.batchA4,
-                          quantBmmTilingData_->params.batchB1,
-                          quantBmmTilingData_->params.batchB2,
-                          quantBmmTilingData_->params.batchB3,
-                          quantBmmTilingData_->params.batchB4,
-                          quantBmmTilingData_->params.batchC1,
-                          quantBmmTilingData_->params.batchC2,
-                          quantBmmTilingData_->params.batchC3,
-                          quantBmmTilingData_->params.batchC4,
-                          quantBmmTilingData_->params.biasThreeDim,
-                          matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-                          static_cast<uint32_t>(matmulTiling.isBias),
-                          static_cast<uint32_t>(matmulTiling.dbL0C)};
+    QBMMTiling qbmmParams{
+        quantBmmTilingData_->params.batchA1,
+        quantBmmTilingData_->params.batchA2,
+        quantBmmTilingData_->params.batchA3,
+        quantBmmTilingData_->params.batchA4,
+        quantBmmTilingData_->params.batchB1,
+        quantBmmTilingData_->params.batchB2,
+        quantBmmTilingData_->params.batchB3,
+        quantBmmTilingData_->params.batchB4,
+        quantBmmTilingData_->params.batchC1,
+        quantBmmTilingData_->params.batchC2,
+        quantBmmTilingData_->params.batchC3,
+        quantBmmTilingData_->params.batchC4,
+        quantBmmTilingData_->params.biasThreeDim,
+        matmulTiling.baseM,
+        matmulTiling.baseN,
+        matmulTiling.baseK,
+        static_cast<uint32_t>(matmulTiling.isBias),
+        static_cast<uint32_t>(matmulTiling.dbL0C)};
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale}, // gm addr
