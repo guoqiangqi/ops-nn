@@ -62,17 +62,11 @@ public:
         pipe_->InitBuffer(xInQueue_, DOUBLE_BUFFER, xBufSize);
         pipe_->InitBuffer(xFoldInQueue_, DOUBLE_BUFFER, xBufSize);
 
-        int64_t xFp32TmpBufSize = tilingData_->baseN * sizeof(float);
-        pipe_->InitBuffer(xFp32TmpBuf_, xFp32TmpBufSize);
+        pipe_->InitBuffer(xFp32TmpBuf_, tilingData_->baseN * sizeof(float));
+        pipe_->InitBuffer(binaryAddBuf_, VL_FP32 * NUM_TWO * sizeof(float));
+        pipe_->InitBuffer(cacheBuf_, (tilingData_->resultCacheId + 1) * UB_BLOCK_SIZE);
 
-        int64_t binaryAddBufSize = VL_FP32 * NUM_TWO * sizeof(float);
-        pipe_->InitBuffer(binaryAddBuf_, binaryAddBufSize);
-
-        int64_t cacheBufSize = (tilingData_->resultCacheId + 1) * UB_BLOCK_SIZE;
-        pipe_->InitBuffer(cacheBuf_, cacheBufSize);
-
-        int64_t rstdBufSize = tilingData_->baseM * sizeof(float);
-        pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, rstdBufSize);
+        pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, tilingData_->baseM * sizeof(float));
 
         int64_t gammaBufSize = tilingData_->baseN * sizeof(T_GAMMA);
         pipe_->InitBuffer(gammaInQueue_, DOUBLE_BUFFER, gammaBufSize);
@@ -634,8 +628,7 @@ private:
         CopyOutScaleAndYOneRow(xOffset, scaleOutOffset, curN, isLastN);
     }
 
-    __aicore__ inline void CopyOutScaleAndYOneRow(
-        int64_t xOffset, int64_t scaleOutOffset, int64_t curN, bool isLastN)
+    __aicore__ inline void CopyOutScaleAndYOneRow(int64_t xOffset, int64_t scaleOutOffset, int64_t curN, bool isLastN)
     {
         int64_t yOffset = xOffset;
         int64_t ySrcStride = isLastN ? (tilingData_->baseNTailAligned - curN) : 0;
@@ -687,11 +680,11 @@ private:
     // UB queues & buffers
     TQue<QuePosition::VECIN, 1> gammaInQueue_;
     TQue<QuePosition::VECIN, 1> betaInQueue_;
-    TQue<QuePosition::VECIN, 2> xInQueue_;
-    TQue<QuePosition::VECIN, 2> xFoldInQueue_;
-    TQue<QuePosition::VECOUT, 2> yOutQueue_;
-    TQue<QuePosition::VECOUT, 2> scaleOutQueue_;
-    TQue<QuePosition::VECOUT, 2> rstdOutQueue_;
+    TQue<QuePosition::VECIN, 1> xInQueue_;
+    TQue<QuePosition::VECIN, 1> xFoldInQueue_;
+    TQue<QuePosition::VECOUT, 1> yOutQueue_;
+    TQue<QuePosition::VECOUT, 1> scaleOutQueue_;
+    TQue<QuePosition::VECOUT, 1> rstdOutQueue_;
 
     TBuf<TPosition::VECCALC> xFp32TmpBuf_;
     TBuf<TPosition::VECCALC> binaryAddBuf_;
