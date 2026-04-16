@@ -17,7 +17,7 @@
  * @file shrink.cpp
  * @brief Shrink kernel entry
  */
-#include "shrink.h"
+#include "arch35/shrink.h"
 
 template <typename D_T_X, int BUFFER_MODE>
 __global__ __aicore__ void shrink(
