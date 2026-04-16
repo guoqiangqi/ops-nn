@@ -21,7 +21,7 @@ namespace optiling {
 
 bool RmsNormDynamicMxQuantFullLoadTiling::IsCapable()
 {
-    return false;
+    return true;
 }
 
 ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
@@ -73,7 +73,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
 
     OP_CHECK_IF(
         mUbFactorMax < 1,
-        OP_LOGE(
+        OP_LOGI(
             context_->GetNodeName(), "fused input shape (%ld, %ld) too large, full_load_template out of ub[%ld].",
             numM_, numN_, ubSize_),
         return ge::GRAPH_PARAM_INVALID);
@@ -123,6 +123,6 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::PostTiling()
 }
 
 REGISTER_OPS_TILING_TEMPLATE(
-    RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTiling, TEMPLATE_FULL_LOAD_GENERAL_PRIORITY);
+    RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTiling, TEMPLATE_FULL_LOAD_PRIORITY);
 
 } // namespace optiling

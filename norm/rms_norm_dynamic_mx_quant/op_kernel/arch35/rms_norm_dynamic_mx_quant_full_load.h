@@ -516,11 +516,12 @@ public:
                     srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
             }
         } else {
-            uint16_t loopNumScale4NV = (totalScaleInUB + VL_FP32 - 1) / VL_FP32;
+            
             if (tilingData_->scaleAlg == 0) {
                 ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
                 ComputeScaleOCP<T_X, T_Y>(maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
             } else {
+                uint16_t loopNumScale4NV = (totalScaleInUB + VL_FP32 - 1) / VL_FP32;
                 ComputeMaxExpcuBLAS<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
                 ComputeScalecuBLAS<T_X, T_Y>(
                     maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale4NV);

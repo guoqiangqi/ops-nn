@@ -58,7 +58,6 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetPlatformInfo()
 
     ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
     vlFp32_ = Ops::Base::GetVRegSize(context_) / sizeof(float);
-    vlFp16_ = vlFp32_ * CONST_TWO;
 
     ubBlockFp32Num_ = ubBlockSize_ / FP32_BYTES;
     ubBlockB16Num_ = ubBlockSize_ / FP16_BYTES;
@@ -204,7 +203,6 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
             return ge::GRAPH_FAILED);
 
         roundMode_ = static_cast<int64_t>(roundMode);
-
     } else {
         roundMode_ = ROUND_MODE_DEFAULT;
     }
