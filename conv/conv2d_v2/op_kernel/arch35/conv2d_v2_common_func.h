@@ -178,7 +178,7 @@ struct Init {
         self->ctx.dilatedKernelW = 1 + (self->ctx.convTilingData->convApiTiling.kernelW - 1) * self->ctx.convTilingData->convApiTiling.dilationW;
         self->ctx.singleCoreCi = self->ctx.convTilingData->convApiTiling.singleCoreCi; // Cin Size in Single Core
         uint64_t alignCinKhKw =
-            AlignB(self->ctx.singleCoreCi, Intf::k0) * self->ctx.convTilingData->convApiTiling.kernelHxkernelW;
+            AlignB(self->ctx.convTilingData->convApiTiling.singleCoreCi, Intf::k0) * self->ctx.convTilingData->convApiTiling.kernelHxkernelW;
         self->ctx.kAL1fullload = alignCinKhKw == self->ctx.convTilingData->convApiTiling.kAL1;
         self->ctx.kBL1fullload = alignCinKhKw == self->ctx.convTilingData->convApiTiling.kBL1;
         self->ctx.singleCoreCo = self->ctx.convTilingData->convApiTiling.singleCoreCo; // Cout Size in Single Core
