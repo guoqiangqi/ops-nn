@@ -14,10 +14,45 @@ REGISTER_TILING_DATA_CLASS(BnTrainingReduce, BnTrainingReduceTilingData)
 namespace optiling {
 static ge::graphStatus TilingFunc(gert::TilingContext* context) {
   auto x_shape = context->GetInputShape(0)->GetStorageShape();
-  uint32_t channels_val = x_shape.GetDimNum() > 0 ? x_shape.GetDim(0) : 1;
+  auto format = context->GetInputTensor(0)->GetOriginFormat();
+  
+  uint32_t channels_val = 1;
   uint32_t reduce_val = 1;
-  for (size_t i = 1; i < x_shape.GetDimNum(); ++i) {
-      reduce_val *= x_shape.GetDim(i);
+  size_t dim_num = x_shape.GetDimNum();
+
+  if (dim_num > 0) {
+      if (format == ge::FORMAT_NHWC) {
+          channels_val = x_shape.GetDim(dim_num - 1);
+          for (size_t i = 0; i < dim_num - 1; ++i) {
+              reduce_val *= x_shape.GetDim(i);
+          }
+      } else if (format == ge::FORMAT_NCHW) {
+          channels_val = dim_num > 1 ? x_shape.GetDim(1) : 1;
+          if (dim_num > 3) {
+              reduce_val = x_shape.GetDim(0) * x_shape.GetDim(2) * x_shape.GetDim(3);
+          }
+      } else if (format == ge::FORMAT_NC1HWC0) {
+          channels_val = dim_num > 1 ? x_shape.GetDim(1) : 1;
+          if (dim_num > 3) {
+              reduce_val = x_shape.GetDim(0) * x_shape.GetDim(2) * x_shape.GetDim(3);
+          }
+      } else if (format == ge::FORMAT_NCDHW) {
+          channels_val = dim_num > 1 ? x_shape.GetDim(1) : 1;
+          if (dim_num > 4) {
+              reduce_val = x_shape.GetDim(0) * x_shape.GetDim(2) * x_shape.GetDim(3) * x_shape.GetDim(4);
+          }
+      } else if (format == ge::FORMAT_NDC1HWC0) {
+          channels_val = dim_num > 2 ? x_shape.GetDim(2) : 1;
+          if (dim_num > 4) {
+              reduce_val = x_shape.GetDim(0) * x_shape.GetDim(1) * x_shape.GetDim(3) * x_shape.GetDim(4);
+          }
+      } else {
+          // Default fallback (e.g. FORMAT_ND)
+          channels_val = x_shape.GetDim(0);
+          for (size_t i = 1; i < dim_num; ++i) {
+              reduce_val *= x_shape.GetDim(i);
+          }
+      }
   }
 
   BnTrainingReduceTilingData tiling;
