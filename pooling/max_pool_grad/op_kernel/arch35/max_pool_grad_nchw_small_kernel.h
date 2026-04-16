@@ -21,10 +21,10 @@
 
 namespace MaxPoolGradNCHWSmallKernelNameSpace {
 using namespace AscendC;
-using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using MaxPoolGradNCHWNameSpace::GenInitial1DIndices;
 using MaxPoolGradNCHWNameSpace::GenInitial2DIndices;
 using MaxPoolGradNCHWNameSpace::GenInitial3DIndices;
+using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
@@ -36,7 +36,8 @@ class PoolGradNCHWSmallKernel : public MaxPoolGradNCHWBackwardBaseNameSpace::Max
         MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>;
 
 public:
-    __aicore__ inline PoolGradNCHWSmallKernel(TPipe& pipeIn, const MaxPoolGradNCHWTilingCommonData& tilingData)
+    __aicore__ inline PoolGradNCHWSmallKernel(
+        TPipe& pipeIn, const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
         : pipe_(pipeIn), tilingData_(tilingData)
     {}
 
@@ -72,7 +73,7 @@ public:
     __aicore__ inline void Backward();
 
     TPipe& pipe_;
-    const MaxPoolGradNCHWTilingCommonData& tilingData_;
+    const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> inputCalcBuff_;
     TBuf<TPosition::VECCALC> argmaxBuff_;

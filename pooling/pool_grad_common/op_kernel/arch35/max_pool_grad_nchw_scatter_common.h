@@ -21,10 +21,8 @@
 #include "max_pool_grad_with_argmax_base_common.h"
 
 namespace MaxPoolGradNCHWNameSpace {
-// 使用已有的Tiling数据结构
-using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
+using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 
-// argmaxReg输入为T3 输出为int32_t
 template <typename T, const uint32_t IS_MUL_NC = 0>
 __aicore__ inline void IndexConvNchw(
     MicroAPI::RegTensor<T>& argmaxReg, MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
@@ -247,8 +245,8 @@ public:
     __aicore__ inline MaxPoolGradKernelNCHWBase(void){};
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
-        const MaxPoolGradNCHWTilingCommonData& tilingData);
-    __aicore__ inline void ParseTilingData(const MaxPoolGradNCHWTilingCommonData& tilingData);
+        const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData);
+    __aicore__ inline void ParseTilingData(const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData);
     __aicore__ inline void Process();
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void ProcessPerLoop();
@@ -350,7 +348,7 @@ public:
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::ParseTilingData(
-    const MaxPoolGradNCHWTilingCommonData& tilingData)
+    const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
 {
     hArgmax_ = tilingData.hArgmax;
     wArgmax_ = tilingData.wArgmax;
@@ -397,7 +395,7 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::Pa
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::Init(
     GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
-    const MaxPoolGradNCHWTilingCommonData& tilingData)
+    const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
 {
     ParseTilingData(tilingData);
 

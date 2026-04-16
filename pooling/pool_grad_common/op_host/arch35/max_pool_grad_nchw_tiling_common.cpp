@@ -366,7 +366,8 @@ void MaxPoolGradNCHWTilingCommon::PrintSplitData() const
 
 void MaxPoolGradNCHWTilingCommon::SetTilingData(gert::TilingContext* context_, uint64_t key)
 {
-    MaxPoolGradNCHWTilingCommonData* tilingData = context_->GetTilingData<MaxPoolGradNCHWTilingCommonData>();
+    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData* tilingData =
+        context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
     tilingData->hArgmax = inputData->hGrad;
     tilingData->wArgmax = inputData->wGrad;
     tilingData->hOutput = inputData->hX;
@@ -412,7 +413,8 @@ MaxPoolGradNCHWBaseInfo MaxPoolGradNCHWTilingCommon::GetBaseData()
 
 ge::graphStatus MaxPoolGradNCHWTilingCommon::PostTiling(gert::TilingContext* context_)
 {
-    MaxPoolGradNCHWTilingCommonData* tilingData = context_->GetTilingData<MaxPoolGradNCHWTilingCommonData>();
+    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData* tilingData =
+        context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
     context_->SetTilingKey(tilingData->tilingKey);
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;

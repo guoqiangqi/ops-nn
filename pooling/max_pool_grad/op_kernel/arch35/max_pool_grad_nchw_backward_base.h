@@ -20,7 +20,7 @@
 
 namespace MaxPoolGradNCHWBackwardBaseNameSpace {
 using namespace AscendC;
-using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
+using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 
 using ::PEnd;
 using ::PStart;
@@ -44,7 +44,7 @@ public:
     {}
 
 protected:
-    __aicore__ inline void ParseTilingData(const MaxPoolGradNCHWTilingCommonData& tilingData);
+    __aicore__ inline void ParseTilingData(const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData);
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void CopyInGrad();
     __aicore__ inline void CopyOut();
@@ -128,7 +128,7 @@ protected:
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::ParseTilingData(
-    const MaxPoolGradNCHWTilingCommonData& tilingData)
+    const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
 {
     hArgmax_ = tilingData.hArgmax;
     wArgmax_ = tilingData.wArgmax;

@@ -61,26 +61,34 @@ extern "C" __global__ __aicore__ void max_pool_grad_with_argmax_v3(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxNHWCTilingCommonData);
     if (TILING_KEY_IS(NO_CHECK_RANGE_TILING_KEY_NCHW)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 100", MaxPoolGradNCHWTilingCommonData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradNCHWTilingCommonData, tilingDataIn, tiling);
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TILING_KEY_VAR == 100", MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData);
+        GET_TILING_DATA_WITH_STRUCT(
+            MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingDataIn, tiling);
         MaxPoolGradWithArgmaxV3NCHWNameSpace::MaxPoolGradWithArgmaxV3NCHWKernel<DTYPE_X, DTYPE_ARGMAX, int32_t, 0> op;
         op.Init(x, grad, argmax, y, pipeBase, tilingDataIn);
         op.Process();
     } else if (TILING_KEY_IS(CHECK_RANGE_TILING_KEY_NCHW)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 101", MaxPoolGradNCHWTilingCommonData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradNCHWTilingCommonData, tilingDataIn, tiling);
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TILING_KEY_VAR == 101", MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData);
+        GET_TILING_DATA_WITH_STRUCT(
+            MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingDataIn, tiling);
         MaxPoolGradWithArgmaxV3NCHWNameSpace::MaxPoolGradWithArgmaxV3NCHWKernel<DTYPE_X, DTYPE_ARGMAX, int32_t, 1> op;
         op.Init(x, grad, argmax, y, pipeBase, tilingDataIn);
         op.Process();
     } else if (TILING_KEY_IS(NO_CHECK_RANGE_TILING_KEY_NCHW_INT64)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 110", MaxPoolGradNCHWTilingCommonData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradNCHWTilingCommonData, tilingDataIn, tiling);
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TILING_KEY_VAR == 110", MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData);
+        GET_TILING_DATA_WITH_STRUCT(
+            MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingDataIn, tiling);
         MaxPoolGradWithArgmaxV3NCHWNameSpace::MaxPoolGradWithArgmaxV3NCHWKernel<DTYPE_X, DTYPE_ARGMAX, int64_t, 0> op;
         op.Init(x, grad, argmax, y, pipeBase, tilingDataIn);
         op.Process();
     } else if (TILING_KEY_IS(CHECK_RANGE_TILING_KEY_NCHW_INT64)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 111", MaxPoolGradNCHWTilingCommonData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradNCHWTilingCommonData, tilingDataIn, tiling);
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TILING_KEY_VAR == 111", MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData);
+        GET_TILING_DATA_WITH_STRUCT(
+            MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingDataIn, tiling);
         MaxPoolGradWithArgmaxV3NCHWNameSpace::MaxPoolGradWithArgmaxV3NCHWKernel<DTYPE_X, DTYPE_ARGMAX, int64_t, 1> op;
         op.Init(x, grad, argmax, y, pipeBase, tilingDataIn);
         op.Process();

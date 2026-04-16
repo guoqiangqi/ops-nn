@@ -21,7 +21,7 @@
 
 namespace MaxPoolGradNCHWBigKernelNameSpace {
 using namespace AscendC;
-using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
+using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using PoolBigKernelUtils::CalcRealIndex;
 using PoolBigKernelUtils::DuplicateNegInf;
 using PoolBigKernelUtils::LoadOneElement;
@@ -44,7 +44,7 @@ public:
     {}
 
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR grad, GM_ADDR y, TPipe& pipeIn, const MaxPoolGradNCHWTilingCommonData& tilingData)
+        GM_ADDR x, GM_ADDR grad, GM_ADDR y, TPipe& pipeIn, const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
     {
         Base::ParseTilingData(tilingData);
         Base::blockIdx_ = GetBlockIdx();
