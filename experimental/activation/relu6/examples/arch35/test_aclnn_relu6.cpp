@@ -52,7 +52,7 @@
             std::cerr << "[ERROR] " << #call << " failed, ret = " << ret  \
                       << ", file = " << __FILE__                          \
                       << ", line = " << __LINE__ << std::endl;            \
-            return false;                                                 \
+            goto cleanup;                                                 \
         }                                                                 \
     } while (0)
 
@@ -64,7 +64,7 @@
             std::cerr << "[ERROR] " << #call << " failed, ret = " << ret  \
                       << ", file = " << __FILE__                          \
                       << ", line = " << __LINE__ << std::endl;            \
-            return false;                                                 \
+            goto cleanup;                                                 \
         }                                                                 \
     } while (0)
 
@@ -94,7 +94,7 @@ void relu6_cpu_reference(const float* input, float* output, size_t size)
  * @param name 张量名称
  * @param data 数据指针
  * @param size 元素数量
- * @param max_print 最大打印元素数
+ * @param max_print 最大打印元素数 
  */
 template <typename T>
 void print_tensor(const char* name, const T* data, size_t size, size_t max_print = 16)
@@ -229,7 +229,7 @@ bool run_relu6_example()
     );
     if (x == nullptr) {
         std::cerr << "[ERROR] 创建输入 Tensor 描述符失败" << std::endl;
-        return false;
+        goto cleanup;
     }
     std::cout << "  - 输入 Tensor 描述符创建成功" << std::endl;
 
@@ -245,7 +245,7 @@ bool run_relu6_example()
     );
     if (y == nullptr) {
         std::cerr << "[ERROR] 创建输出 Tensor 描述符失败" << std::endl;
-        return false;
+        goto cleanup;
     }
     std::cout << "  - 输出 Tensor 描述符创建成功" << std::endl;
 
@@ -306,38 +306,55 @@ bool run_relu6_example()
     // ========================================================================
     // 9. 释放资源
     // ========================================================================
+cleanup:
     std::cout << "\n[Step 9] 释放资源..." << std::endl;
 
-    // 释放 Tensor 描述符
-    aclDestroyTensor(x);
-    aclDestroyTensor(y);
-    std::cout << "  - Tensor 描述符已释放" << std::endl;
+    // 释放 Tensor 描述符（若已创建）
+    if (x != nullptr) {
+        aclDestroyTensor(x);
+    }
+    if (y != nullptr) {
+        aclDestroyTensor(y);
+    }
+    if (x != nullptr || y != nullptr) {
+        std::cout << "  - Tensor 描述符已释放" << std::endl;
+    }
 
-    // 释放 workspace
+    // 释放 workspace（若已分配）
     if (workspace != nullptr) {
         aclrtFree(workspace);
         std::cout << "  - workspace 已释放" << std::endl;
     }
 
-    // 释放设备内存
-    aclrtFree(d_input);
-    aclrtFree(d_output);
-    std::cout << "  - 设备内存已释放" << std::endl;
+    // 释放设备内存（若已分配）
+    if (d_input != nullptr) {
+        aclrtFree(d_input);
+    }
+    if (d_output != nullptr) {
+        aclrtFree(d_output);
+    }
+    if (d_input != nullptr || d_output != nullptr) {
+        std::cout << "  - 设备内存已释放" << std::endl;
+    }
 
-    // 销毁流
-    aclrtDestroyStream(stream);
-    std::cout << "  - Stream 已销毁" << std::endl;
+    // 销毁流（若已创建）
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
+        std::cout << "  - Stream 已销毁" << std::endl;
+    }
 
-    // 销毁 Context
-    aclrtDestroyContext(context);
-    std::cout << "  - Context 已销毁" << std::endl;
+    // 销毁 Context（若已创建）
+    if (context != nullptr) {
+        aclrtDestroyContext(context);
+        std::cout << "  - Context 已销毁" << std::endl;
+    }
 
-    // 释放设备
-    ACL_CHECK(aclrtResetDevice(deviceId));
+    // 释放设备（若已设置）
+    aclrtResetDevice(deviceId);
     std::cout << "  - 设备已重置" << std::endl;
 
     // 反初始化 ACL
-    ACL_CHECK(aclFinalize());
+    aclFinalize();
     std::cout << "  - ACL 已反初始化" << std::endl;
 
     PRINT_SEPARATOR();

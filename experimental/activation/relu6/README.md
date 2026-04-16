@@ -49,7 +49,7 @@ y = { 0,   if x < 0
 ```
 relu6/
 ├── examples/                       # 调用示例
-│   └── relu6_example.cpp          # C++ 调用示例
+│   └── test_aclnn_relu6.cpp          # C++ 调用示例
 ├── op_host/                        # 主机端算子注册代码
 │   ├── relu6_def.cpp              # 算子定义
 │   └── relu6_tiling.cpp           # Tiling 策略
