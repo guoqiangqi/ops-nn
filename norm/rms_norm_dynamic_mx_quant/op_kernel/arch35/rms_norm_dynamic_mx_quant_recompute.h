@@ -107,61 +107,71 @@ public:
             int64_t batchOffset = batchIdx * tilingData_->baseM * tilingData_->numN;
 
             LocalTensor<float> rstdLocal = rstdOutQueue_.AllocTensor<float>();
-            for (int64_t rowIdx = 0; rowIdx < curM; ++rowIdx) {
-                int64_t rowGmOffset = batchOffset + rowIdx * tilingData_->numN;
-                ComputeOneLineXSquareSum(rstdLocal, rowGmOffset, rowIdx);
-            }
-
-            ComputeRstd(
-                rstdLocal, rstdLocal, static_cast<uint64_t>(curM), tilingData_->epsilon, tilingData_->avgFactor);
-
-            rstdOutQueue_.EnQue(rstdLocal);
-            rstdLocal = rstdOutQueue_.DeQue<float>();
-
-            if (tilingData_->hasOutputRstd) {
-                int64_t rstdGmOffset = batchIdx * tilingData_->baseM;
-                DataCopyExtParams copyRstdOut;
-                copyRstdOut.blockCount = 1;
-                copyRstdOut.blockLen = static_cast<uint32_t>(curM * sizeof(float));
-                copyRstdOut.srcStride = 0;
-                copyRstdOut.dstStride = 0;
-                DataCopyPad(rstdGm_[rstdGmOffset], rstdLocal, copyRstdOut);
-            }
+            ComputeBatchRstd(rstdLocal, batchOffset, curM);
+            CopyOutRstd(batchIdx, curM, rstdLocal);
 
             int64_t batchScaleOffset = batchIdx * tilingData_->baseM * tilingData_->nMxblockNumAlignedTwo;
-
-            for (int64_t nIdx = 0; nIdx < tilingData_->nUbLoops; ++nIdx) {
-                bool isLastN = nIdx == (tilingData_->nUbLoops - 1) ? true : false;
-                int64_t curN = isLastN ? tilingData_->baseNTail : tilingData_->baseN;
-                int64_t nOffset = nIdx * tilingData_->baseN;
-
-                CopyInGammaBeta(nOffset, curN);
-                LocalTensor<T_GAMMA> gammaLocal = gammaInQueue_.DeQue<T_GAMMA>();
-                LocalTensor<T_GAMMA> betaLocal;
-                if (tilingData_->hasInputBeta) {
-                    betaLocal = betaInQueue_.DeQue<T_GAMMA>();
-                }
-
-                for (int64_t rowIdx = 0; rowIdx < curM; ++rowIdx) {
-                    int64_t yOutOffset = batchOffset + rowIdx * tilingData_->numN + nOffset;
-                    int64_t scaleOutOffset = batchScaleOffset + rowIdx * tilingData_->nMxblockNumAlignedTwo +
-                                             nOffset / tilingData_->mxBlockSize;
-
-                    ComputeNormAndQuantOneRow(
-                        rstdLocal, gammaLocal, betaLocal, rowIdx, isLastN, curN, yOutOffset, scaleOutOffset);
-                }
-
-                gammaInQueue_.FreeTensor(gammaLocal);
-                if (tilingData_->hasInputBeta) {
-                    betaInQueue_.FreeTensor(betaLocal);
-                }
-            }
+            ProcessNSplitLoop(batchOffset, batchScaleOffset, curM, rstdLocal);
 
             rstdOutQueue_.FreeTensor(rstdLocal);
         }
     }
 
 private:
+    __aicore__ inline void ComputeBatchRstd(LocalTensor<float>& rstdLocal, int64_t batchOffset, int64_t curM)
+    {
+        for (int64_t rowIdx = 0; rowIdx < curM; ++rowIdx) {
+            int64_t rowGmOffset = batchOffset + rowIdx * tilingData_->numN;
+            ComputeOneLineXSquareSum(rstdLocal, rowGmOffset, rowIdx);
+        }
+        ComputeRstd(rstdLocal, rstdLocal, static_cast<uint64_t>(curM), tilingData_->epsilon, tilingData_->avgFactor);
+        rstdOutQueue_.EnQue(rstdLocal);
+        rstdLocal = rstdOutQueue_.DeQue<float>();
+    }
+
+    __aicore__ inline void CopyOutRstd(int64_t batchIdx, int64_t curM, LocalTensor<float>& rstdLocal)
+    {
+        if (tilingData_->hasOutputRstd) {
+            int64_t rstdGmOffset = batchIdx * tilingData_->baseM;
+            DataCopyExtParams copyRstdOut;
+            copyRstdOut.blockCount = 1;
+            copyRstdOut.blockLen = static_cast<uint32_t>(curM * sizeof(float));
+            copyRstdOut.srcStride = 0;
+            copyRstdOut.dstStride = 0;
+            DataCopyPad(rstdGm_[rstdGmOffset], rstdLocal, copyRstdOut);
+        }
+    }
+
+    __aicore__ inline void ProcessNSplitLoop(
+        int64_t batchOffset, int64_t batchScaleOffset, int64_t curM, LocalTensor<float>& rstdLocal)
+    {
+        for (int64_t nIdx = 0; nIdx < tilingData_->nUbLoops; ++nIdx) {
+            bool isLastN = nIdx == (tilingData_->nUbLoops - 1) ? true : false;
+            int64_t curN = isLastN ? tilingData_->baseNTail : tilingData_->baseN;
+            int64_t nOffset = nIdx * tilingData_->baseN;
+
+            CopyInGammaBeta(nOffset, curN);
+            LocalTensor<T_GAMMA> gammaLocal = gammaInQueue_.DeQue<T_GAMMA>();
+            LocalTensor<T_GAMMA> betaLocal;
+            if (tilingData_->hasInputBeta) {
+                betaLocal = betaInQueue_.DeQue<T_GAMMA>();
+            }
+
+            for (int64_t rowIdx = 0; rowIdx < curM; ++rowIdx) {
+                int64_t yOutOffset = batchOffset + rowIdx * tilingData_->numN + nOffset;
+                int64_t scaleOutOffset =
+                    batchScaleOffset + rowIdx * tilingData_->nMxblockNumAlignedTwo + nOffset / tilingData_->mxBlockSize;
+                ComputeNormAndQuantOneRow(
+                    rstdLocal, gammaLocal, betaLocal, rowIdx, isLastN, curN, yOutOffset, scaleOutOffset);
+            }
+
+            gammaInQueue_.FreeTensor(gammaLocal);
+            if (tilingData_->hasInputBeta) {
+                betaInQueue_.FreeTensor(betaLocal);
+            }
+        }
+    }
+
     // ============================================================
     // 辅助：获取 ub 间二分合并的 cache slot id
     // ============================================================
