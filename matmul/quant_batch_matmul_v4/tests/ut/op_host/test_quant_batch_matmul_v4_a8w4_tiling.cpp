@@ -12,6 +12,7 @@
 #include <stdlib.h>
 
 #include <iostream>
+#include <fstream>
 #include <thread>
 #include <vector>
 
@@ -59,6 +60,62 @@ static void SplitStr2Vec(const string &input, const string &delimiter, vector<st
     if (currPos < input.size()) {
         output.emplace_back(input.substr(currPos));
     }
+}
+
+static string Trim(const string &input)
+{
+    const auto beginPos = input.find_first_not_of(" \t\r\n");
+    if (beginPos == string::npos) {
+        return "";
+    }
+    const auto endPos = input.find_last_not_of(" \t\r\n");
+    return input.substr(beginPos, endPos - beginPos + 1);
+}
+
+static ge::graphStatus ParseGraphStatus(const string &statusStr)
+{
+    return Trim(statusStr) == "GRAPH_SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+}
+
+static std::vector<QuantBatchMatmulV4TilingMsdTestParam> GetParams()
+{
+    std::vector<QuantBatchMatmulV4TilingMsdTestParam> params;
+    const std::string rootPath(GetExeDirPath() + "../../../../");
+    const std::string casePath(
+        rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_a8w4_tiling.csv");
+    std::ifstream csvData(casePath, std::ios::in);
+    if (!csvData.is_open()) {
+        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
+        return params;
+    }
+
+    std::string line;
+    bool skipHeader = true;
+    while (std::getline(csvData, line)) {
+        line = Trim(line);
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+        if (skipHeader) {
+            skipHeader = false;
+            continue;
+        }
+
+        std::vector<std::string> cols;
+        SplitStr2Vec(line, ",", cols);
+        if (cols.size() < 5UL) {
+            continue;
+        }
+
+        QuantBatchMatmulV4TilingMsdTestParam param;
+        param.socVersion = Trim(cols[0]);
+        param.caseName = Trim(cols[1]);
+        param.blockDim = static_cast<uint32_t>(std::stoul(Trim(cols[2])));
+        param.tilingResult = ParseGraphStatus(cols[3]);
+        param.tilingKey = std::stoull(Trim(cols[4]));
+        params.push_back(param);
+    }
+    return params;
 }
 namespace {
     void InitPlatformInfo(const std::string &socVersion,  string &compileInfoStr)
@@ -263,7 +320,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
     ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
-    ge:graphStatus ret = tilingFunc(tilingContext);
+    ge::graphStatus ret = tilingFunc(tilingContext);
     ASSERT_EQ(ret, param.tilingResult);
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
@@ -280,11 +337,4 @@ TEST_P(TestQuantBatchMatmulV4TilingMsd, generalTest)
 // format: platform
 //         caseName m k n transA transB groupSize x1Format x2Format x1Dtype x2Dtype biasDtype x1ScaleDtype x2ScaleDtype yScaleDtype yOffset yDtype aicNum aivNum
 //         bolckdim, result, tilingkey
-static QuantBatchMatmulV4TilingMsdTestParam casesParams[] = {
-    // A int8 W int4
-    {"Ascend910B4", "UT-A8W4-MSD-ND-Testcase-0_16_256_256_0_0_256_ND_ND_INT8_INT4_NULL_FP32_UINT64_NULL_FP32_BF16_20_40", 20, ge::GRAPH_SUCCESS, 24UL},
-    {"Ascend910B4", "UT-A8W4-MSD-ND-Testcase-1_16_256_256_0_0_256_ND_ND_INT8_INT4_NULL_FP32_UINT64_NULL_FP32_FP16_20_40", 20, ge::GRAPH_SUCCESS, 24UL},
-    {"Ascend910B4", "UT-A8W4-MSD-ND-Testcase-2_16_256_256_0_0_0_ND_ND_INT8_INT4_NULL_FP32_UINT64_NULL_FP32_FP16_20_40", 1, ge::GRAPH_SUCCESS, 20UL}
- };
-
-INSTANTIATE_TEST_CASE_P(MMA8W4MSD, TestQuantBatchMatmulV4TilingMsd, testing::ValuesIn(casesParams));
+INSTANTIATE_TEST_CASE_P(MMA8W4MSD, TestQuantBatchMatmulV4TilingMsd, testing::ValuesIn(GetParams()));
