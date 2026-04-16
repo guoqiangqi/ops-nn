@@ -92,6 +92,13 @@ public:
     bool splitM_{false};
     uint64_t fullLoadMode_{0};
 
+    struct L1Params {
+        uint64_t mL1;
+        uint64_t nL1;
+        uint64_t kL1;
+        uint64_t l1BufNum;
+    };
+
     __aicore__ inline BlockMmad()
     {
         if ASCEND_IS_AIC {
@@ -158,16 +165,16 @@ public:
     // }
 
     __aicore__ inline void Init(
-        const TupleShape& problemShape, const BlockShape& l0TileShape, const L1Params& l1Params, bool isBias,
-        bool dbL0C)
+        const TupleShape& problemShape, const BlockShape& l0TileShape, const L1Params& l1Params, bool isBias, bool dbL0C)
     {
-        m_ = Get<IDX_M_IDX>(problemShape);
-        n_ = Get<IDX_N_IDX>(problemShape);
-        k_ = Get<IDX_K_IDX>(problemShape);
+        m_ = Get<MNK_M>(problemShape);
+        n_ = Get<MNK_N>(problemShape);
+        k_ = Get<MNK_K>(problemShape);
         kL1_ = l1Params.kL1;
         baseM_ = Get<IDX_M_IDX>(l0TileShape);
         baseN_ = Get<IDX_N_IDX>(l0TileShape);
         baseK_ = Get<IDX_K_IDX>(l0TileShape);
+        kAlign_ = Cmct::Gemm::Align(k_, AscendC::BLOCK_CUBE);
         isBias_ = isBias;
         l1BufNum_ = l1Params.l1BufNum;
         enableL0cPingPong_ = dbL0C;
@@ -175,7 +182,8 @@ public:
         if (isBias_) {
             biasL1OneBuffer_ = baseN_ * sizeof(BiasType);
         }
-        aL1OneBuffer_ = baseM_ * Cmct::Gemm::Align(kL1_, 64);
+        // aL1OneBuffer_ = baseM_ * Cmct::Gemm::Align(kL1_, MXFP_DIVISOR_SIZE);
+        aL1OneBuffer_ = baseM_ * kL1_;
         for (int32_t bufferId = 0; bufferId < l1BufNum_; bufferId++) {
             // 2 buffer: L1 space is : A0|B0|bias0|...|A1|B1|bias1|...
             // 4 buffer: L1 space is : A0A2|B0B2|bias0|...|A1A3|B1B3|bias1|...

@@ -54,8 +54,8 @@ public:
     int64_t nBaseTailLast_{0};
     int64_t mCoreNum_{0};
     int64_t mTailCoreNum_{0};
-    int64_t blockIdx_{0};
-    int64_t blockNum_{0};
+    int64_t blockIdx_{AscendC::GetBlockIdx() / AscendC::GetTaskRation()};
+    int64_t blockNum_{AscendC::GetBlockNum()};
     int64_t startBlockIdx_{0};
     int64_t endBlockIdx_{0};
     int64_t roundIdx_{0};
@@ -91,14 +91,12 @@ public:
 
 public:
     __aicore__ inline BmmBlockSchedulerAswtBuiltIn(
-        const ProblemShape& shape, int64_t blockIdx, int64_t blockNum, const Params& params, bool isFp32=false, bool isNdFormat=true)
+        const ProblemShape& shape, const Params& params, bool isFp32=false, bool isNdFormat=true)
         : blockIdx_(blockIdx), blockNum_(blockNum), isFp32_(isFp32), isNdFormat_(isNdFormat)
     {
         m_ = shape.m;
         n_ = shape.n;
         k_ = shape.k;
-        blockIdx_ = blockIdx;
-        blockNum_ = blockNum;
         baseM_ = static_cast<int64_t>(params.baseM);
         baseN_ = static_cast<int64_t>(params.baseN);
         mCnt_ = Cmct::Gemm::CeilDiv(m_, baseM_);
@@ -343,13 +341,13 @@ public:
 };
 
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_, class AType_>
-struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::QuantBatchMatmulV3Scheduler<>,
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInAswtScheduler<>,
                               TransA_, TransB_, AType_> {
     using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, 0, TransA_, TransB_, AType_>;
 };
 
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_, class AType_>
-struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::QuantBatchMatmulV3Scheduler<A_FULL_LOAD_MODE>,
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInAswtScheduler<A_FULL_LOAD_MODE>,
                               TransA_, TransB_, AType_> {
     using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE, TransA_, TransB_, AType_>;
 };

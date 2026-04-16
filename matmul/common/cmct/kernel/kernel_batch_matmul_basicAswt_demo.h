@@ -81,6 +81,7 @@ public:
     using CType = typename BlockMmadBuilder::CType;
     using BiasType = typename BlockMmadBuilder::BiasType;
     using TupleL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
+    using L1Params = typename BlockMmad::L1Params;
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
@@ -127,8 +128,9 @@ public:
     struct Params {
         ProblemShape problemShape;  // shape
         BlockMmadParams mmadParams;// gm addr
-        BacthInfo batchInfoParams;  // batchInfo
+        L1Params l1Params;// L1 params
         BlockSchedulerParams schParams;// tilingData
+        BacthInfo batchInfoParams;  // batchInfo
         Params() = default;
     };
 
@@ -173,7 +175,7 @@ public:
         int64_t curBlockIdx = AscendC::GetBlockIdx();
         int64_t blockNum = AscendC::GetBlockNum();
         Init(params);
-        BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
+        BlockSchedulerOp bs(params.problemShape params.schParams);
         BlockShape l0TileShape{params.batchInfoParams.baseM, params.batchInfoParams.baseN, params.batchInfoParams.baseK, 0};
         bool enableL0CPingPong = (params.batchInfoParams.dbL0C > 1);
         // int64_t tileNum = bs.GetTileNum();

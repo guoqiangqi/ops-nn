@@ -64,6 +64,10 @@ __aicore__ inline void BatchMatMulActKernelDemo(
     // 定义Kernel类型
     using MatmulKernel = Kernel::KernelBatchMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
+    const BatchMatMulV3BasicTilingData* bmmTilingData_;
+    bmmTilingData_ = static_cast<const BatchMatMulV3BasicTilingData*>(tilingData);
+    MatMulV3BasicTilingData matmulTilingData = bmmTilingData_->matMulTilingData;
+
     using bacthInfo = typename MatmulKernel::BacthInfo;
     bacthInfo batchInfoParams{
         batchA1,
@@ -85,10 +89,14 @@ __aicore__ inline void BatchMatMulActKernelDemo(
         isBias,
         dbL0C};
     Params params = {
-        {tilingData.matMulTilingData.m, tilingData.matMulTilingData.n, tilingData.matMulTilingData.k, tilingData.batchDimAll}, // shape
-        {aGM, bGM, cGM, biasGM},                           // gm addr
-        {batchInfoParams},                                 // batchInfo
-        {&tilingData}};
+        {matmulTilingData.m, matmulTilingData.n, matmulTilingData.k, tilingData.batchDimAll}, // shape
+        {aGM, bGM, cGM, biasGM}, // gm addr     
+        // {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},// L1params               
+        {matmulTilingData.mL1, matmulTilingData.nL1, matmulTilingData.kL1, matmulTilingData.l1BufferNum},// L1params
+        {matmulTilingData.baseM, matmulTilingData.baseN, matmulTilingData.mTailCnt, matmulTilingData.nTailCnt,
+         matmulTilingData.mBaseTailSplitCnt, matmulTilingData.nBaseTailSplitCnt, matmulTilingData.mTailMain,
+         matmulTilingData.nTailMain},// schParams
+        batchInfoParams};// batchInfo
     MatmulKernel bmm;
     bmm(params);
 }
