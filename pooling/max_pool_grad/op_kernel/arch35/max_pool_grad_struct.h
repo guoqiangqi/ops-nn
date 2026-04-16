@@ -19,7 +19,7 @@
 #include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
 #include "ascendc/host_api/tiling/template_argument.h"
-#include "pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 
 namespace PoolGradNameSpace {
 #define TPL_INT32 1
