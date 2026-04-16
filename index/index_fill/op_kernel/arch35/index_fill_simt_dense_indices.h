@@ -206,7 +206,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
                 INDEX_TYPE indicesValue = indicesLocal.GetValue(j);
                 indicesValue = (indicesValue < 0 ? indicesValue + tilingData_->n : indicesValue);
                 if (indicesValue >= offset && indicesValue < offset + tilingData_->maskUbFactor) {
-                    maskUb.SetValue(indicesValue, 1);
+                    maskUb.SetValue(indicesValue - offset, 1);
                 }
             }
         }
@@ -237,7 +237,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
             INDEX_TYPE indicesValue = indicesLocal.GetValue(j);
             indicesValue = (indicesValue < 0 ? indicesValue + tilingData_->n : indicesValue);
             if (indicesValue >= offset && indicesValue < offset + tailMaskUbFactor) {
-                maskUb.SetValue(indicesValue, 1);
+                maskUb.SetValue(indicesValue - offset, 1);
             }
         }
     }
