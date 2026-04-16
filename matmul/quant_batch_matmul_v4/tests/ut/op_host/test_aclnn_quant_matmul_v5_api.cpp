@@ -57,6 +57,7 @@ struct QuantBatchMatmulV5TestParam {
     int64_t groupSize;
     // out
     aclnnStatus expect_ret;
+    bool check_ret = true;
     aclFormat x2Format = aclFormat::ACL_FORMAT_ND;
 };
 
@@ -153,6 +154,7 @@ static aclDataType ParseAclDataType(const string &value)
         {"ACL_FLOAT", ACL_FLOAT},
         {"ACL_FLOAT16", ACL_FLOAT16},
         {"ACL_BF16", ACL_BF16},
+        {"ACL_INT4", ACL_INT4},
         {"ACL_INT8", ACL_INT8},
         {"ACL_INT32", ACL_INT32},
         {"ACL_UINT64", ACL_UINT64},
@@ -164,6 +166,15 @@ static aclDataType ParseAclDataType(const string &value)
     };
     const auto it = typeMap.find(Trim(value));
     return it == typeMap.end() ? ACL_FLOAT : it->second;
+}
+
+static vector<int64_t> MakeDefaultStride(const vector<int64_t> &shape)
+{
+    vector<int64_t> stride(shape.size(), 1);
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
+        stride[static_cast<size_t>(i)] = stride[static_cast<size_t>(i + 1)] * shape[static_cast<size_t>(i + 1)];
+    }
+    return stride;
 }
 
 static aclnnStatus ParseAclnnStatus(const string &value)
@@ -250,6 +261,9 @@ static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &
         param.transposeX2 = ParseBool(row["transposeX2"]);
         param.groupSize = row["groupSize"].empty() ? 0 : stoll(row["groupSize"]);
         param.expect_ret = ParseAclnnStatus(row["expectRet"]);
+        if (row.find("checkRet") != row.end() && !row["checkRet"].empty()) {
+            param.check_ret = ParseBool(row["checkRet"]);
+        }
         param.x2Format = ParseAclFormat(row["x2Format"]);
         params.push_back(param);
     }
@@ -259,13 +273,16 @@ static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &
 static void TestOneParamCase(const QuantBatchMatmulV5TestParam &param)
 {
     std::cout << "run case " << param.caseName << std::endl;
-    std::string npuArchStr = "ascend950";
-    op::NpuArchManager archManager(param.caseName.compare(0, npuArchStr.length(), npuArchStr) == 0 ? NpuArch::DAV_3510 : NpuArch::DAV_2201);
+    const bool isDav3510 = param.caseName.rfind("ascend950", 0) == 0 ||
+                           param.caseName.rfind("ascend3510", 0) == 0 ||
+                           param.caseName.rfind("ascend910D", 0) == 0;
+    op::NpuArchManager archManager(isDav3510 ? NpuArch::DAV_3510 : NpuArch::DAV_2201);
     vector<int64_t> stride;
     void* deviceAddr = nullptr;
     aclTensor* x1Desc = nullptr;
     if (param.x1Shape.size() > 0) {
-        x1Desc = aclCreateTensor(param.x1Shape.data(), param.x1Shape.size(), param.x1Type, param.x1_stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.x1Shape.data(), param.x1Shape.size(), deviceAddr);
+        const vector<int64_t> x1Stride = param.x1_stride.empty() ? MakeDefaultStride(param.x1Shape) : param.x1_stride;
+        x1Desc = aclCreateTensor(param.x1Shape.data(), param.x1Shape.size(), param.x1Type, x1Stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.x1Shape.data(), param.x1Shape.size(), deviceAddr);
     }
     aclTensor* x2Desc = nullptr;
     if (param.x2Shape.size() > 0) {
@@ -278,7 +295,8 @@ static void TestOneParamCase(const QuantBatchMatmulV5TestParam &param)
             storageShape = param.x2Shape;
         }
 
-        x2Desc = aclCreateTensor(param.x2Shape.data(), param.x2Shape.size(), param.x2Type, param.x2_stride.data(), 0, format, storageShape.data(), storageShape.size(), deviceAddr);
+        const vector<int64_t> x2Stride = param.x2_stride.empty() ? MakeDefaultStride(param.x2Shape) : param.x2_stride;
+        x2Desc = aclCreateTensor(param.x2Shape.data(), param.x2Shape.size(), param.x2Type, x2Stride.data(), 0, format, storageShape.data(), storageShape.size(), deviceAddr);
     }
     aclTensor* scaleDesc = nullptr;
     if (param.scaleShape.size() > 0) {
@@ -320,7 +338,11 @@ static void TestOneParamCase(const QuantBatchMatmulV5TestParam &param)
                         OUTPUT(outDesc));
     uint64_t workspace_size = 0;
     aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    ASSERT_EQ(aclRet, param.expect_ret);
+    if (param.check_ret) {
+        ASSERT_EQ(aclRet, param.expect_ret);
+    } else {
+        std::cout << "skip ret check for case " << param.caseName << ", actual ret " << aclRet << std::endl;
+    }
     std::cout << "end case " << param.caseName << std::endl;
 }
 
@@ -402,176 +424,16 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_multi_thread)
 //     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 // }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_0)
-{
-    TensorDesc x1_desc = TensorDesc({64, 8}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({8, 280}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({280}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 280}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_1)
-{
-    TensorDesc x1_desc = TensorDesc({64, 8}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({280, 8}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({280}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 280}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, true, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
 
-// MXFP4 + E8M0，x1/x2 均为 ND
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend3510_test_mxfp4_nd_micro_scaling_ok)
-{
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
-    TensorDesc x1_desc = TensorDesc({2, 3072}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({1608, 3072}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x1_scale_desc = TensorDesc({2, 48, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    TensorDesc x2_scale_desc = TensorDesc({1608, 48, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({2, 1608}, ACL_BF16, ACL_FORMAT_ND);
-    const int64_t groupSizeMx = 32;
-    auto ut = OP_API_UT(aclnnQuantMatmulV5,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr,
-                              false, true, groupSizeMx),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
 
-// MXFP4 + E8M0，x2 为 ND：允许 transposeX1=true（逻辑 m/k 与 x1 为 [2,3072]、transpose false 等价）
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend3510_test_mxfp4_nd_micro_scaling_ok_transpose_x1)
-{
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
-    TensorDesc x1_desc = TensorDesc({3072, 2}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({1608, 3072}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x1_scale_desc = TensorDesc({48, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    TensorDesc x2_scale_desc = TensorDesc({1608, 48, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({2, 1608}, ACL_BF16, ACL_FORMAT_ND);
-    const int64_t groupSizeMx = 32;
-    auto ut = OP_API_UT(aclnnQuantMatmulV5,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr,
-                              true, true, groupSizeMx),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
 
-// FLOAT4+E8M0：x1/x2 内轴（view 最后一维）须为偶数 — 本例 x1 最后一维为 63
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend3510_test_mxfp4_nd_invalid_odd_inner_axis)
-{
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
-    TensorDesc x1_desc = TensorDesc({16, 63}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({128, 63}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x1_scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    TensorDesc x2_scale_desc = TensorDesc({128, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({16, 128}, ACL_BF16, ACL_FORMAT_ND);
-    const int64_t groupSizeMx = 32;
-    auto ut = OP_API_UT(aclnnQuantMatmulV5,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr,
-                              false, true, groupSizeMx),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
-// FLOAT4+E8M0：k 维须大于 2
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend3510_test_mxfp4_nd_invalid_k_le_2)
-{
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
-    TensorDesc x1_desc = TensorDesc({8, 2}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({16, 2}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x1_scale_desc = TensorDesc({8, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    TensorDesc x2_scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({8, 16}, ACL_BF16, ACL_FORMAT_ND);
-    const int64_t groupSizeMx = 32;
-    auto ut = OP_API_UT(aclnnQuantMatmulV5,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr,
-                              false, true, groupSizeMx),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_2)
-{
-    // A4W4场景无pertoken_scale时不支持transposeX1=true
-    TensorDesc x1_desc = TensorDesc({8, 64}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({8, 280}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({280}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 280}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, true, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_3)
-{
-    TensorDesc x1_desc = TensorDesc({64, 1}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({8, 280}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({280}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 280}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_4)
-{
-    // A4W4场景scale_dim需要和展开成int4后的n_dim匹配
-    TensorDesc x1_desc = TensorDesc({64, 1}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({8, 35}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({35}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 280}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_5)
-{
-    // A4W4场景不支持INT8输出
-    TensorDesc x1_desc = TensorDesc({64, 1}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({8, 35}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({280}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 280}, ACL_INT8, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_6)
-{
-    // A4W4场景无pertoken_scale时暂时只支持2维的x2输入
-    TensorDesc x1_desc = TensorDesc({64, 1}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({2, 8, 35}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({280}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({2, 64, 280}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
 TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_7)
 {
@@ -587,73 +449,10 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_7)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_8)
-{
-    TensorDesc x1_desc = TensorDesc({64, 8}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({8, 4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({32}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_9)
-{
-    TensorDesc x1_desc = TensorDesc({64, 1}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({8, 8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({64}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_10)
-{
-    // x1和x2的数据类型必须一致
-    TensorDesc x1_desc = TensorDesc({64, 8}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({8, 280}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({280}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 280}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_11)
-{
-    // x1 int4输入时内轴需要为偶数
-    TensorDesc x1_desc = TensorDesc({64, 7}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({7, 8}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({8}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
-TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_12)
-{
-    // x2 int4输入时内轴需要为偶数
-    TensorDesc x1_desc = TensorDesc({64, 8}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({8, 13}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc scale_desc = TensorDesc({13}, ACL_UINT64, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({64, 13}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, nullptr, scale_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
-                        OUTPUT(out_desc));
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
 TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_13)
 {
