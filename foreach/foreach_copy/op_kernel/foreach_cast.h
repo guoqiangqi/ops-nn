@@ -41,10 +41,10 @@ private:
         return (a + b - 1) / b;
     };
     __aicore__ inline void ParseTilingData(const ForeachCommonTilingData* tilingData);
-    __aicore__ inline void SingleTensorProcess(int64_t dataCount, LocalTensor<float>& float32Tensor);
+    __aicore__ inline void SingleTensorProcess(int64_t dataCount);
     __aicore__ inline void CopyIn(uint16_t index, int64_t dataCount, bool isRemainder);
     __aicore__ inline void ComputeAndCopyOut(
-        uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder);
+        uint16_t index, int64_t dataCount, bool isRemainder);
     __aicore__ inline __gm__ T_in* GetInputTensorAddr(uint16_t index, GM_ADDR tensorPtr);
     __aicore__ inline __gm__ T_out* GetOutputTensorAddr(uint16_t index, GM_ADDR tensorPtr);
 
@@ -61,7 +61,6 @@ private:
 
     int64_t blockIdx = 0;
     uint32_t maxDataCount = {0};
-    uint32_t maxOutDataCount = {0};
     uint64_t inputsTensorUbSize = 0;
     uint64_t outputsTensorUbSize = 0;
     const int64_t* tensorDataCountList = nullptr;
@@ -69,10 +68,6 @@ private:
     uint16_t tensorEnd = {0};
     int64_t tensorStartOffset = {0};
     int64_t tensorEndOffset = {0};
-
-    TQue<QuePosition::VECIN, 1> float32Queue;
-
-    uint32_t maxCastDataCount = {0};
 };
 
 template <typename T_in, typename T_out>
@@ -83,7 +78,6 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::Init(
     inTensorsPtr = x;
     outTensorsPtr = y;
     ParseTilingData(tilingData);
-    pipe.InitBuffer(float32Queue, 1, inputsTensorUbSize);
     pipe.InitBuffer(dataQueue, BUFFER_NUM, inputsTensorUbSize);
     pipe.InitBuffer(outQueue, BUFFER_NUM, outputsTensorUbSize);
     maxDataCount = inputsTensorUbSize / sizeof(float);
@@ -92,9 +86,6 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::Init(
 template <typename T_in, typename T_out>
 __aicore__ inline void ForeachCastND<T_in, T_out>::Process()
 {
-    LocalTensor<float> float32Tensor;
-    float32Tensor = float32Queue.AllocTensor<float>();
-
     for (uint16_t i = tensorStart; i <= tensorEnd; i++) {
         int64_t cursorStart = 0;
         int64_t cursorEnd = tensorDataCountList[i] - 1;
@@ -109,12 +100,12 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::Process()
         dataCount = cursorEnd - cursorStart + 1;
         inTensorsGM.SetGlobalBuffer(GetInputTensorAddr(i, inTensorsPtr) + cursorStart);
         outTensorsGM.SetGlobalBuffer(GetOutputTensorAddr(i, outTensorsPtr) + cursorStart);
-        SingleTensorProcess(dataCount, float32Tensor);
+        SingleTensorProcess(dataCount);
     }
 }
 
 template <typename T_in, typename T_out>
-__aicore__ inline void ForeachCastND<T_in, T_out>::SingleTensorProcess(int64_t dataCount, LocalTensor<float>& float32Tensor)
+__aicore__ inline void ForeachCastND<T_in, T_out>::SingleTensorProcess(int64_t dataCount)
 {
     uint32_t copyTimes = dataCount / maxDataCount;
     uint32_t copyTimesRemainder = dataCount % maxDataCount;
@@ -131,7 +122,7 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::SingleTensorProcess(int64_t d
             isRemainder = true;
         }
         CopyIn(i, tempDataCount, isRemainder);
-        ComputeAndCopyOut(i, tempDataCount, float32Tensor, isRemainder);
+        ComputeAndCopyOut(i, tempDataCount, isRemainder);
     }
 }
 
@@ -163,7 +154,7 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::CopyIn(uint16_t index, int64_
 
 template <typename T_in, typename T_out>
 __aicore__ inline void ForeachCastND<T_in, T_out>::ComputeAndCopyOut(
-    uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder)
+    uint16_t index, int64_t dataCount, bool isRemainder)
 {
     LocalTensor<T_in> dataLocal = dataQueue.DeQue<T_in>();
     LocalTensor<T_out> outLocal = outQueue.AllocTensor<T_out>();
