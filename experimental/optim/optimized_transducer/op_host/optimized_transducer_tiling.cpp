@@ -15,8 +15,8 @@
 
 #include "log/log.h"
 #include "util/math_util.h"
-#include "tiling_base/tiling_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "optimized_transducer/op_kernel/optimized_transducer_tiling_data.h"
 #include "optimized_transducer/op_kernel/optimized_transducer_tiling_key.h"
