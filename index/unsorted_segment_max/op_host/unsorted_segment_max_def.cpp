@@ -78,4 +78,4 @@ public:
 };
 
 OP_ADD(UnsortedSegmentMax);
-} // namespace ops
+} // namespace ops

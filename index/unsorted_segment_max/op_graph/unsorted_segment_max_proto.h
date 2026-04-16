@@ -8,15 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef UNSPRTED_SEGMENT_MAX_PROTO_H_
-#define UNSPRTED_SEGMENT_MAX_PROTO_H_
+#ifndef UNSORTED_SEGMENT_MAX_PROTO_H
+#define UNSORTED_SEGMENT_MAX_PROTO_H
 #include "graph/operator_reg.h"
 
 namespace ge {
 /**
 * @brief Computes the maximum along segments of a tensor.
     Computes a tensor such that (output[i] = max_{j...} x[j...].
-    the value of segment_ids must be  in [0, num_segments - 1].
+    the value of segment_ids must be in [0, num_segments - 1].
     for example:x = [[0,1,2],[3,4,5],[6,7,8]], segment_ids = [0,0,1] num_segments = 5
     output[0] = [3, 4, 5]
     output[1] = [6, 7, 8]
@@ -45,4 +45,4 @@ REG_OP(UnsortedSegmentMax)
     .OP_END_FACTORY_REG(UnsortedSegmentMax)
 } // namespace ge
 
-#endif  // UNSPRTED_SEGMENT_MAX_PROTO_H_
+#endif  // UNSORTED_SEGMENT_MAX_PROTO_H
