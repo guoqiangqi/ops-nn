@@ -21,7 +21,6 @@
 #include <fstream>
 #include <map>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #if defined(_WIN32)
@@ -232,40 +231,14 @@ ge::graphStatus ParseGraphStatus(const string &status)
     return Trim(status) == "SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
 }
 
-template<typename...>
-using VoidT = void;
-
-template<typename T, typename = VoidT<>>
-struct HasAscend950 : std::false_type {};
-
-template<typename T>
-struct HasAscend950<T, VoidT<decltype(T::ASCEND950)>> : std::true_type {};
-
-template<typename T, bool Has950 = HasAscend950<T>::value>
-struct Soc950Resolver {
-    static T Resolve()
-    {
-        return T::RESERVED_VERSION;
-    }
-};
-
-template<typename T>
-struct Soc950Resolver<T, true> {
-    static T Resolve()
-    {
-        return T::ASCEND950;
-    }
-};
-
 platform_ascendc::SocVersion ParseSocVersion(const string &socVersion)
 {
-    const platform_ascendc::SocVersion soc950 = Soc950Resolver<platform_ascendc::SocVersion>::Resolve();
     static const map<string, platform_ascendc::SocVersion> socMap = {
         {"Ascend910B", platform_ascendc::SocVersion::ASCEND910B},
-        {"Ascend950", soc950},
+        {"Ascend950", platform_ascendc::SocVersion::ASCEND950},
     };
     auto it = socMap.find(Trim(socVersion));
-    return it == socMap.end() ? soc950 : it->second;
+    return it == socMap.end() ? platform_ascendc::SocVersion::ASCEND950 : it->second;
 }
 
 struct QuantBatchMatmulInplaceAddTilingCase {
