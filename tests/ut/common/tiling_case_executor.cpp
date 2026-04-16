@@ -121,7 +121,7 @@
         {"Short_SoC_version", tilingContextPara.socVersion_}                                                           \
     };                                                                                                                 \
     GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);                                     \
-    auto tilingContext = contextHolder.GetContext();                                                                   \
+    auto tilingContext = contextHolder.GetContext<gert::TilingContext>();                                             \
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);                                             \
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);                                        \
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");                                                  \
