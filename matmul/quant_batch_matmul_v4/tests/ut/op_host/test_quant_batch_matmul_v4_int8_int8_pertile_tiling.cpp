@@ -13,6 +13,7 @@
 #include <stdlib.h>
 
 #include <iostream>
+#include <fstream>
 #include <thread>
 #include <vector>
 
@@ -61,6 +62,60 @@ static void SplitStr2Vec(const string& input, const string& delimiter, vector<st
     if (currPos < input.size()) {
         output.emplace_back(input.substr(currPos));
     }
+}
+
+static string Trim(const string &input)
+{
+    const auto beginPos = input.find_first_not_of(" \t\r\n");
+    if (beginPos == string::npos) {
+        return "";
+    }
+    const auto endPos = input.find_last_not_of(" \t\r\n");
+    return input.substr(beginPos, endPos - beginPos + 1);
+}
+
+static ge::graphStatus ParseGraphStatus(const string &statusStr)
+{
+    return Trim(statusStr) == "GRAPH_SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+}
+
+static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
+{
+    std::vector<QuantBatchMatmulV4TilingTestParam> params;
+    const std::string rootPath(GetExeDirPath() + "../../../../");
+    const std::string casePath(
+        rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_int8_int8_pertile_tiling.csv");
+    std::ifstream csvData(casePath, std::ios::in);
+    if (!csvData.is_open()) {
+        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
+        return params;
+    }
+
+    std::string line;
+    bool skipHeader = true;
+    while (std::getline(csvData, line)) {
+        line = Trim(line);
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+        if (skipHeader) {
+            skipHeader = false;
+            continue;
+        }
+        std::vector<std::string> cols;
+        SplitStr2Vec(line, ",", cols);
+        if (cols.size() < 4UL) {
+            continue;
+        }
+
+        QuantBatchMatmulV4TilingTestParam param;
+        param.caseName = Trim(cols[0]);
+        param.blockDim = static_cast<uint32_t>(std::stoul(Trim(cols[1])));
+        param.tilingResult = ParseGraphStatus(cols[2]);
+        param.tilingKey = std::stoull(Trim(cols[3]));
+        params.push_back(param);
+    }
+    return params;
 }
 
 static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
@@ -299,8 +354,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
-ge:
-    graphStatus ret = tilingFunc(tilingContext);
+    ge::graphStatus ret = tilingFunc(tilingContext);
     ASSERT_EQ(ret, param.tilingResult);
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
@@ -316,39 +370,4 @@ TEST_P(TestQuantBatchMatmulV4PerTileTiling, generalTest)
 
 // format: caseName m k n transA transB groupSize x1Format x2Format x1Dtype x2Dtype biasDtype x1ScaleDtype
 //         x2ScaleDtype yScaleDtype x2TableDtype yDtype aicNum aivNum platform weightFormat
-static QuantBatchMatmulV4TilingTestParam casesParams[] = {
-    // PERGROUP ND
-    /**
-     * m
-     * k
-     * n
-     * tran A
-     * tran B
-     * groupsize
-     * x1 format
-     * x2 format
-     * x1 type
-     * x2 type
-     * bias type
-     * x1 scale type
-     * x2 scale type
-     * y scale type
-     * y type
-     * aicNum
-     * aivNum
-     */
-    {"UT-A8W4-PerGroup-ND-Testcase-0_Ascend950_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
-     "BF16_32_64",
-     32, ge::GRAPH_SUCCESS, 533UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-1_Ascend950_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
-     "BF16_32_50",
-     32, ge::GRAPH_FAILED, 533UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-2_Ascend950_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
-     "BF16_32_0",
-     32, ge::GRAPH_FAILED, 533UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-2_Ascend950_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
-     "BF16_0_50",
-     32, ge::GRAPH_FAILED, 533UL},
-
-};
-INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PerTileTiling, testing::ValuesIn(casesParams));
+INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PerTileTiling, testing::ValuesIn(GetParams()));
