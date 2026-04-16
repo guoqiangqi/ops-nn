@@ -18,7 +18,7 @@
 
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../..//op_kernel/arch35/pool3d_grad_struct_common.h"
+#include "../../../max_pool3d_grad/op_kernel/arch35/pool3d_grad_struct_common.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
