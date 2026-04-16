@@ -25,13 +25,9 @@
 
 #include "../utils/common_utils.h"
 #include "../utils/layout_utils.h"
-#include "../utils/tuple_utils.h"
-#include "../utils/coord_utils.h"
 #include "../utils/tensor_utils.h"
 #include "../utils/status_utils.h"
-// #include "../block/block_mmad_streamk.h"
 #include "../block/block_mmad_streamk_demo.h"
-#include "../block/block_mmad_builder.h"
 #include "../epilogue/block_epilogue_streamk.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"

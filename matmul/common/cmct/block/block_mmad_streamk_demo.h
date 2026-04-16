@@ -16,7 +16,6 @@
 #pragma once
 
 #include "../utils/layout_utils.h"
-#include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
 #include "include/tensor_api/tensor.h"
 
