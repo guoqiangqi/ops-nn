@@ -49,12 +49,12 @@ private:
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue1, tmpQueue2, tmpQueueMask;
 
     AscendC::GlobalTensor<TYPE_INPUT_GRADIENT> input_gradientGm, input_featureGm, output_backpropsGm;
-    uint64_t coreDataNum;
-    uint64_t tileNum;
-    uint64_t tileDataNum;
-    uint64_t tailDataNum;
-    uint64_t processDataNum;
-    float thresholdValue;
+    uint64_t coreDataNum = 0;
+    uint64_t tileNum = 0;
+    uint64_t tileDataNum = 0;
+    uint64_t tailDataNum = 0;
+    uint64_t processDataNum = 0;
+    float thresholdValue = 0.0f;
 };
 
 template <typename TYPE_INPUT_GRADIENT>
