@@ -3,12 +3,11 @@
 #include "register/tilingdata_base.h"
 
 namespace optiling {
-BEGIN_TILING_DATA_DEF(BnTrainingReduceTiling)
-  TILING_DATA_FIELD_DEF(uint32_t, coreNum)
-  TILING_DATA_FIELD_DEF(uint32_t, channels)
-  TILING_DATA_FIELD_DEF(uint32_t, reduceDim)
-  TILING_DATA_FIELD_DEF(uint32_t, dtype)
+BEGIN_TILING_DATA_DEF(BnTrainingReduceTilingData)
+  TILING_DATA_FIELD_DEF(uint32_t, core_num);
+  TILING_DATA_FIELD_DEF(uint32_t, channels);
+  TILING_DATA_FIELD_DEF(uint32_t, reduceDim);
 END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(BnTrainingReduce, BnTrainingReduceTiling)
+REGISTER_TILING_DATA_CLASS(BnTrainingReduce, BnTrainingReduceTilingData)
 }
 #endif
