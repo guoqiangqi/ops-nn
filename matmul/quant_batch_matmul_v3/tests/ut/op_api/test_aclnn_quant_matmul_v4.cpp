@@ -229,10 +229,8 @@ static vector<QuantBatchMatmulV4CsvRow> GetCsvRows()
     vector<QuantBatchMatmulV4CsvRow> rows;
     string rootPath(GetExeDirPath() + "../../../../");
     string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v4.csv");
-    std::cout << "[CSV_UT][V4] loading cases from: " << casePath << std::endl;
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
-        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
         return rows;
     }
 
@@ -291,7 +289,6 @@ static vector<QuantBatchMatmulV4CsvRow> GetCsvRows()
         row.checkRet = checkRetStr.empty() ? true : ParseBool(checkRetStr);
         rows.push_back(row);
     }
-    std::cout << "[CSV_UT][V4] loaded total row count: " << rows.size() << std::endl;
     return rows;
 }
 
@@ -319,8 +316,6 @@ static vector<QuantBatchMatmulV4TestParam> GetParams(const string &socVersion)
         param.expect_ret = row.expectRet;
         params.push_back(param);
     }
-    std::cout << "[CSV_UT][V4][GENERAL] loaded case count: " << params.size()
-              << ", socVersion=" << socVersion << std::endl;
     return params;
 }
 
@@ -370,40 +365,38 @@ static vector<QuantBatchMatmulV4SpecialTestParam> GetSpecialParams()
         p.checkRet = row.checkRet;
         params.push_back(p);
     }
-    std::cout << "[CSV_UT][V4][SPECIAL] loaded case count: " << params.size() << std::endl;
     return params;
 }
 
 class l2_QuantBatchMatmulV4_test : public testing::TestWithParam<QuantBatchMatmulV4TestParam> {
  protected:
-  static void SetUpTestCase() { cout << "l2_QuantBatchMatmulV4_test SetUp" << endl; }
+  static void SetUpTestCase() { }
 
-  static void TearDownTestCase() { cout << "l2_QuantBatchMatmulV4_test TearDown" << endl; }
+  static void TearDownTestCase() { }
 };
 
 class l2_QuantBatchMatmulV4_test_310P : public testing::TestWithParam<QuantBatchMatmulV4TestParam> {
  protected:
-  static void SetUpTestCase() { cout << "l2_QuantBatchMatmulV4_test_310P SetUp" << endl; }
+  static void SetUpTestCase() { }
 
-  static void TearDownTestCase() { cout << "l2_QuantBatchMatmulV4_test_310P TearDown" << endl; }
+  static void TearDownTestCase() { }
 };
 
 class l2_QuantBatchMatmulV4_test_950 : public testing::TestWithParam<QuantBatchMatmulV4TestParam> {
   protected:
-      static void SetUpTestCase() { cout << "l2_QuantBatchMatmulV4_test_950 SetUp" << endl; }
+      static void SetUpTestCase() { }
 
-      static void TearDownTestCase() { cout << "l2_QuantBatchMatmulV4_test_950 TearDown" << endl; }
+      static void TearDownTestCase() { }
   };
 
 class l2_QuantBatchMatmulV4_special_test : public testing::TestWithParam<QuantBatchMatmulV4SpecialTestParam> {
  protected:
-  static void SetUpTestCase() { cout << "l2_QuantBatchMatmulV4_special_test SetUp" << endl; }
-  static void TearDownTestCase() { cout << "l2_QuantBatchMatmulV4_special_test TearDown" << endl; }
+  static void SetUpTestCase() { }
+  static void TearDownTestCase() { }
 };
 
 static void TestOneParamCase(const QuantBatchMatmulV4TestParam &param)
 {
-  std::cout << "run case " << param.caseName << std::endl;
   TensorDesc x1_desc = TensorDesc(param.x1, ACL_INT8, ACL_FORMAT_ND, param.x1_stride);
   TensorDesc x2_desc = TensorDesc(param.x2, ACL_INT8, ACL_FORMAT_ND, param.x2_stride);
   TensorDesc scale_desc = TensorDesc(param.scale, param.scaleType, ACL_FORMAT_ND);
@@ -438,7 +431,6 @@ static void TestOneParamCase(const QuantBatchMatmulV4TestParam &param)
     aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   }
   // EXPECT_EQ(aclRet, param.expect_ret);
-  std::cout << "end case " << param.caseName << std::endl;
 }
 
 TEST_P(l2_QuantBatchMatmulV4_test, ascend910B2_generalTest)
@@ -510,9 +502,7 @@ TEST_P(l2_QuantBatchMatmulV4_special_test, ascend_special_csv_test)
     if (param.checkRet) {
         EXPECT_EQ(aclRet, param.expectRet);
     } else {
-        std::cout << "[CSV_UT][V4][SPECIAL] skip expect check: " << param.caseName
-                  << ", aclRet=" << aclRet << std::endl;
-    }
+        }
 }
 
 INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test, testing::ValuesIn(GetParams("Ascend910B2")));
