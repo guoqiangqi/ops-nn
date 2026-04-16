@@ -377,7 +377,7 @@ int main() {
   std::vector<float> scaleHostData{1};
   std::vector<int32_t> zeroPointHostData{1};
   std::vector<float> outHostData{1};
-  std::vector<char> maskHostData{1};
+  std::vector<bool> maskHostData{true};
   int64_t quantMin = 1;
   int64_t quantMax = 3;
   int axis = 0;
