@@ -89,7 +89,7 @@ int main() {
   std::vector<int> gradOutputHostData = {1, 1, 1, 1, 1, 1, 1, 1};
   std::vector<int> gradInputHostData = {0, 0, 0, 0, 0, 0, 0, 0};
 
-  char *approximate = "tanh";
+  const char *approximate = "tanh";
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
