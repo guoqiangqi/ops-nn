@@ -1989,7 +1989,7 @@ aclnnStatus SetMmSupportDType(MmOpInfo &mmOpInfo, int8_t cubeMathType) {
   } else if (IsInputSupportFp32() && cubeMathType == USE_HIGH_PREC_MODE && lowPrecisionInput) {
     mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
   } else if (npuArch == NpuArch::DAV_3510 && lowPrecisionInput &&
-    (mmOpInfo.ori_info.output_dtype == DataType::DT_FLOAT || cubeMathType == USE_FP32_ADD)) {
+    (mmOpInfo.ori_info.output_dtype == DataType::DT_FLOAT)) {
     mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
   } 
   return ACLNN_SUCCESS;
