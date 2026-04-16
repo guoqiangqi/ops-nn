@@ -83,18 +83,16 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::Init(
     inTensorsPtr = x;
     outTensorsPtr = y;
     ParseTilingData(tilingData);
+    pipe.InitBuffer(float32Queue, 1, inputsTensorUbSize);
     pipe.InitBuffer(dataQueue, BUFFER_NUM, inputsTensorUbSize);
     pipe.InitBuffer(outQueue, BUFFER_NUM, outputsTensorUbSize);
-    maxDataCount = inputsTensorUbSize / sizeof(T_in);
-    maxOutDataCount = outputsTensorUbSize / sizeof(T_out);
-    maxCastDataCount = inputsTensorUbSize / sizeof(float);
+    maxDataCount = inputsTensorUbSize / sizeof(float);
 }
 
 template <typename T_in, typename T_out>
 __aicore__ inline void ForeachCastND<T_in, T_out>::Process()
 {
     LocalTensor<float> float32Tensor;
-    pipe.InitBuffer(float32Queue, 1, inputsTensorUbSize);
     float32Tensor = float32Queue.AllocTensor<float>();
 
     for (uint16_t i = tensorStart; i <= tensorEnd; i++) {
@@ -171,14 +169,13 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::ComputeAndCopyOut(
     LocalTensor<T_out> outLocal = outQueue.AllocTensor<T_out>();
 
     PipeBarrier<PIPE_V>();
-
-    Cast(float32Tensor, dataLocal, RoundMode::CAST_NONE, dataCount);
-
-    PipeBarrier<PIPE_V>();
-
-    Cast(outLocal, float32Tensor, RoundMode::CAST_RINT, dataCount);
-
-    PipeBarrier<PIPE_V>();
+    if constexpr (IsSameType<T_out, float>::value) {
+        Cast(outLocal, dataLocal, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+    } else {
+        Cast(outLocal, dataLocal, RoundMode::CAST_RINT, dataCount);
+        PipeBarrier<PIPE_V>();
+    }
 
     event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -186,9 +183,9 @@ __aicore__ inline void ForeachCastND<T_in, T_out>::ComputeAndCopyOut(
 
     if (isRemainder) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T_out)), 0, 0, 0};
-        DataCopyPad(outTensorsGM[1ULL * index * maxOutDataCount], outLocal, copyParams);
+        DataCopyPad(outTensorsGM[1ULL * index * maxDataCount], outLocal, copyParams);
     } else {
-        DataCopy(outTensorsGM[1ULL * index * maxOutDataCount], outLocal, dataCount);
+        DataCopy(outTensorsGM[1ULL * index * maxDataCount], outLocal, dataCount);
     }
 
     event_t eventIDMTE3ToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
