@@ -510,7 +510,7 @@ bool MaxPoolGradNHWCTiling::IsCapable()
 
     base->InitializationVars(context_, ubSize_, coreNum_);
 
-    // Minimum UB check 是否要加
+    // Minimum UB check
     base->GetSplitData().highAxisInner = 1;
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = 1;
