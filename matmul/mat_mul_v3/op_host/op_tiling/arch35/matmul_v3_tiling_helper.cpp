@@ -238,25 +238,20 @@ void GetBasek(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, 
 {
     uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_16);
     uint64_t maxBaseK = compileInfo.l0ASize / DB_SIZE / args.aDtypeSize / std::max(runInfo.baseM, runInfo.baseN);
+    maxBaseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_16);
     if (kValueAlign <= maxBaseK) {
         runInfo.baseK = kValueAlign;
         return;
     }
     if (args.isATrans && !args.isBTrans) {
-        runInfo.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_16);
+        runInfo.baseK = maxBaseK;
         return;
     }
     if (maxBaseK * args.aDtypeSize >= BASIC_BLOCK_SIZE_256) {
         runInfo.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_256 / args.aDtypeSize);
         return;
     }
-    std::vector<uint64_t> baseKCandidate = {kValueAlign, maxBaseK};
-    for (uint64_t baseK : baseKCandidate) {
-        if (maxBaseK >= baseK) {
-            runInfo.baseK = baseK;
-            return;
-        }
-    }
+    runInfo.baseK = maxBaseK;
 }
 
 using GetStepSmallKFunc = uint64_t (*)(const MatMulV3Args&, const MatMulV3RunInfo&, bool);
