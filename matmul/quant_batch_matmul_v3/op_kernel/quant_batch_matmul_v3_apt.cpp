@@ -180,8 +180,11 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     if (user1 == nullptr) {
         return;
     }
-
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && (CUBE_TEMPLATE_ND || IS_MX || SUPPORT_PERTILE) && !defined(IS_A4W4I)
+    REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+#else
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
+#endif
 
 #ifdef IS_A4W4I
 #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
