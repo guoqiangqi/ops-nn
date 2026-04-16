@@ -27,7 +27,7 @@ BnTrainingReduce算子（TBE）原型路径、kernel路径和算子信息库路�
 
 ###### 1）数据类型（dtype）
 
-- 输入 x：float16、float32、bfloat16  
+- 输入 x：float16、float32、bfloat16
 - 输出 sum、squareSum：固定 float32  
 
 ###### 2）数据格式（format）
