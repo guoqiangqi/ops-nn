@@ -51,7 +51,7 @@ constexpr uint32_t FLOAT_NUM_2VL = 128;
 constexpr uint32_t DB_NUM = 2;
 constexpr uint32_t DEPTH_TWO = 2;
 constexpr uint32_t NUM_TWO = 2;
-constexpr uint32_t UB_FACTOR_DX_FULL_LOAD = 6144;
+constexpr uint32_t UB_FACTOR_DX_FULL_LOAD = 3520;
 constexpr uint32_t UB_FACTOR_DX_SPLIT_D = 4096;
 // Quant
 constexpr int64_t DB_BUFFER = 2;
@@ -87,31 +87,31 @@ constexpr uint16_t EXP_MASK_BF16 = 0x7f80;    // 0111 1111 1000 0000
 constexpr uint16_t EXP_MASK_FP16 = 0x7c00;    // 0111 1100 0000 0000
 
 struct DynamicMxQuantWithDualAxisTilingData {
-    int64_t totalCoreNum;           // 总核数
-    int64_t usedCoreNum;            // 实际使用的核数
-    int64_t roundMode;              // 数据类型转换的模式
-    int64_t dstType;                // 输出y的数据类型
-    int64_t scaleAlg;               // CuBlas实现或OCP实现，默认OCP实现
-    int64_t blockSize;              //
-    int64_t dim0;                   //
-    int64_t dimNeg2;                //
-    int64_t dimNeg1;                //
-    int64_t blockW;                 // 所切基本块的宽
-    int64_t splitBlockH;            // 所切基本块的高
-    int64_t tilingKey;              //
-    int64_t dimNeg2Tail;            // -2轴方向尾块
-    int64_t dimNeg1Tail;            // -1轴方向尾块
-    int64_t dimNeg2SplitBlockNum;   // -2轴切分基本块的个数
-    int64_t dimNeg1BlockNum;        // 尾轴切分基本块的个数
-    int64_t blockPerHeadCore;       // 正常核计算的task数
-    int64_t blockPerTailCore;       // 尾核计算的task数
-    int64_t headCoreNum;            // 正常核个数
-    int64_t dimNeg2IsOdd;           // 量化轴block数是否是奇数
-    int64_t dimNeg1IsOdd;           // 尾轴block数是否为奇数
-    int64_t dimNeg1IsPad;           // 尾轴是否需要32对齐
-    int64_t blockCountPerBatch;     // 一个batch轴切分块数
-    int64_t scale1ColCountPerBatch; // 一个batch轴-1轴的scale列数
-    int64_t scale2RowCountPerBatch; // 一个batch轴-2轴的scale的行数
+    int64_t totalCoreNum{64};           // 总核数
+    int64_t usedCoreNum{64};            // 实际使用的核数
+    int64_t roundMode{4};               // 数据类型转换的模式 (MODE_RINT)
+    int64_t dstType{36};                // 输出y的数据类型 (FP8_E4M3FN=36, 可按实际类型调整)
+    int64_t scaleAlg{0};                // CuBlas实现或OCP实现，默认OCP实现
+    int64_t blockSize{32};              //
+    int64_t dim0{2048};                 //
+    int64_t dimNeg2{3};                 //
+    int64_t dimNeg1{2560};              //
+    int64_t blockW{256};                // 所切基本块的宽
+    int64_t splitBlockH{64};            // 所切基本块的高
+    int64_t tilingKey{0};               // 由模板生成，请按实际模板匹配值调整
+    int64_t dimNeg2Tail{3};             // -2轴方向尾块
+    int64_t dimNeg1Tail{256};           // -1轴方向尾块
+    int64_t dimNeg2SplitBlockNum{1};    // -2轴切分基本块的个数
+    int64_t dimNeg1BlockNum{10};        // 尾轴切分基本块的个数
+    int64_t blockPerHeadCore{320};      // 正常核计算的task数
+    int64_t blockPerTailCore{320};      // 尾核计算的task数
+    int64_t headCoreNum{0};             // 正常核个数
+    int64_t dimNeg2IsOdd{1};            // 量化轴block数是否是奇数
+    int64_t dimNeg1IsOdd{0};            // 尾轴block数是否为奇数
+    int64_t dimNeg1IsPad{0};            // 尾轴是否需要32对齐
+    int64_t blockCountPerBatch{10};     // 一个batch轴切分块数
+    int64_t scale1ColCountPerBatch{80}; // 一个batch轴-1轴的scale列数
+    int64_t scale2RowCountPerBatch{2};  // 一个batch轴-2轴的scale的行数
 };
 
 constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {

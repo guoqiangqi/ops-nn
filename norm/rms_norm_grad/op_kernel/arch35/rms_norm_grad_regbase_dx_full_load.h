@@ -82,13 +82,13 @@ public:
         // -1轴 1/scale
         tmpScale1BufferSize_ = ubRowCount_ * UBBlockSize_;
 
-        pipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_);
-        pipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_);
-        pipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_);
-        pipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);
-        pipe_->InitBuffer(outQueue2, DB_BUFFER, outBufferSize);
-        pipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);
-        pipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);
+        Ppipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_);
+        Ppipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_);
+        Ppipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_);
+        Ppipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);
+        Ppipe_->InitBuffer(outQueue2, DB_BUFFER, outBufferSize);
+        Ppipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);
+        Ppipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);
     }
     __aicore__ inline void Process()
     {
@@ -1154,7 +1154,7 @@ private:
     static constexpr MicroAPI::CastTrait castTraitFp32toYdtype = {
         MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
     // pipe & queue & buf
-    TPipe* pipe_;
+
     TQue<QuePosition::VECIN, DB_BUFFER> inQueue;
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue1;
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue2;
