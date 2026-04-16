@@ -21,7 +21,6 @@
 #include "op_host/tiling_util.h"
 
 constexpr int64_t SCALE_SPACE = 20480;
-constexpr int64_t UB_PART = 4;
 constexpr int64_t MIN_UB_SIZE = 1024;
 
 namespace optiling {
@@ -40,6 +39,7 @@ private:
     uint64_t workspaceSize_ = 0;
     uint64_t tilingKey_ = 0;
     uint64_t ubSize_ = 0;
+    uint64_t totalCoreNum_ = 0;
     uint64_t usedCoreNum_ = 0;
     uint64_t tensorId_ = 0;
     uint64_t formerCoreNum_ = 0;
@@ -57,9 +57,21 @@ ge::graphStatus IndexCheckTiling::Init()
         OP_LOGE(tilingContext_, "tilingContext is nullptr");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = static_cast<const IndexCheckCompileInfo*>(tilingContext_->GetCompileInfo());
+
+    auto platformInfo = tilingContext_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    totalCoreNum_ = ascendcPlatform.GetCoreNumAiv();
+    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    uint64_t ubSizePlatForm;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
+    ubSize_ = ubSizePlatForm - SCALE_SPACE;
+    OP_CHECK_IF(
+        (ubSize_ < MIN_UB_SIZE), OP_LOGE(tilingContext_, "ub size %lu is less than 1024", ubSize_),
+        return ge::GRAPH_FAILED);
+    OP_LOGD(tilingContext_, "totalCoreNum: %lu, ubSize: %lu, workspaceSize: %lu", totalCoreNum_, ubSize_, workspaceSize_);
+
     auto computeNodeInfoPtr = tilingContext_->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, computeNodeInfoPtr);
     
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(1);
@@ -98,15 +110,9 @@ ge::graphStatus IndexCheckTiling::Init()
         idxNum *= idxTensorShape.GetDim(i);
     }
 
-    usedCoreNum_ = std::min(static_cast<uint64_t>(compileInfo->totalCoreNum), idxNum);
+    usedCoreNum_ = std::min(totalCoreNum_, idxNum);
     OP_CHECK_IF(
         (usedCoreNum_ == 0), OP_LOGE(tilingContext_, "coreNum in common must greater than 0."),
-        return ge::GRAPH_FAILED);
-
-    workspaceSize_ = compileInfo->workspaceSize;
-    ubSize_ = compileInfo->ubSizePlatForm - SCALE_SPACE;
-    OP_CHECK_IF(
-        (ubSize_ < MIN_UB_SIZE), OP_LOGE(tilingContext_, "ub size %lu is less than 1024", ubSize_),
         return ge::GRAPH_FAILED);
     
     formerCoreNum_ = idxNum % usedCoreNum_;
@@ -167,30 +173,6 @@ ge::graphStatus TilingIndexCheck(gert::TilingContext* context)
     return tilingObject.RunKernelTiling();
 }
 
-ge::graphStatus TilingPrepareForIndexCheck(gert::TilingParseContext* context)
-{
-    OP_LOGD(context, "TilingPrepareForIndexCheck start");
-    auto compileInfo = context->GetCompiledInfo<IndexCheckCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    compileInfo->workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    uint64_t ubSizePlatForm;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-    compileInfo->ubSizePlatForm = ubSizePlatForm;
-    OP_CHECK_IF(
-        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
-    OP_LOGD(context, "ub_size_platform is %lu", compileInfo->ubSizePlatForm);
-    uint64_t totalUbSize = 0;
-    platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);
-    OP_LOGD(context, "total_ub_size is %lu.", totalUbSize);
-    OP_LOGD(context, "TilingPrepareForIndexCheck end");
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_OPTILING(IndexCheck)
-    .Tiling(TilingIndexCheck)
-    .TilingParse<IndexCheckCompileInfo>(TilingPrepareForIndexCheck);
+    .Tiling(TilingIndexCheck);
 } // namespace optiling
