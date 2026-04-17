@@ -89,7 +89,7 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskUb(int64_t indicesNum, LocalTensor<int8_t>& maskUb)
 {
     LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
-    for (int32_t i = 0; i < indicesNum; i++) {
+    for (uint32_t i = 0; i < indicesNum; i++) {
         INDEX_TYPE index = indicesLocal.GetValue(i);
         index = (index < 0 ? index + tilingData_->n : index);
         if (index >= 0 && index < tilingData_->n) {
@@ -145,7 +145,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
     int64_t loop = (indicesNumForCurrentCore + indicesUbFactor - 1) / indicesUbFactor;
     int64_t offset = indicesBaseOffset;
     for (int64_t i = 0; i < loop - 1; i++) {
-        offset += i * indicesUbFactor;
+        offset = indicesBaseOffset + i * indicesUbFactor;
         CopyInIndices(offset, indicesUbFactor);
         Unique(); // 索引去重
         FillMaskUb(indicesUbFactor, maskUb);
@@ -176,7 +176,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
             break;
         }
         uint64_t indicesNums = (i == indicesBlocks ? indicesLeft : tilingData_->indicesUbFactor);
-        uint64_t indicesOffset = tilingData_->indicesUbFactor * i * sizeof(INDEX_TYPE);
+        uint64_t indicesOffset = tilingData_->indicesUbFactor * i;
         CopyInIndices(indicesOffset, indicesNums);
         Unique();
         LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
@@ -218,7 +218,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
     // 对当前核要处理的mask[n]中的片段:[nStart, nEnd]，进行ub切分
     int64_t loop = (nBlockSize + tilingData_->maskUbFactor - 1) / tilingData_->maskUbFactor;
     for (int64_t i = 0; i < loop - 1; i++) {
-        offset += i * tilingData_->maskUbFactor;
+        offset = nStart + i * tilingData_->maskUbFactor;
         ProcessMaskFragment(offset, tilingData_->maskUbFactor);
     }
 
