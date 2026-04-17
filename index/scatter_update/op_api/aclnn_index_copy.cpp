@@ -216,15 +216,29 @@ static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t 
   std::vector<int64_t> perm(dimSize);
   // OP_CHECK(dimSize > axis, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dimSize is invalid"), return nullptr);
 
+  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "xdxd test scatterupdate dimsize: %ld.", dimSize);
   for (int64_t i = 0; i < dimSize; i++) {
     perm[i] = i;
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "xdxd test scatterupdate i: %ld, permi: %ld", i, perm[i]);
   }
 
   std::swap(perm[axis], perm[0]);
+  for (int64_t i = 0; i < dimSize; i++) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "xdxd test scatterupdate swap i: %ld, permi: %ld", i, perm[i]);
+  }
   auto valuePerm = executor->AllocIntArray(perm.data(), dimSize);
+  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "xdxd test scatterupdate value1  valuepermi: %s", valuePerm.toString());
+  for (int64_t i = 0; i < dimSize; i++) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "xdxd test scatterupdate value i: %ld, valuepermi: %ld", i, valuePerm->GetData(i));
+  }
   OP_CHECK(valuePerm != nullptr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "selfTransposed is nullptr"), return nullptr);
 
   auto selfTransposed = l0op::Transpose(self, valuePerm, executor);
+  auto sourceDimSize1AfTrans = (int64_t)(selfTransposed->GetViewShape().GetDimNum());
+  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "xdxd test scatterupdate transdimsize valuepermi: %ld", sourceDimSize1AfTrans);
+  for (int64_t i = 0; i < sourceDimSize1AfTrans; i++) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "xdxd test scatterupdate transfor i: %ld, valuepermi: %ld", i, selfTransposed->GetViewShape().GetDim(i));
+  }
   OP_CHECK(selfTransposed != nullptr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "selfTransposed is nullptr"), return nullptr);
 
   return selfTransposed;
