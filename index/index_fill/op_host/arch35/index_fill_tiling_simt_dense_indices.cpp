@@ -99,12 +99,14 @@ ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()
 
 ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
 {
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::GetWorkspaceSize enter 01");
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = (inputData.N * sizeof(int8_t)) + sysWorkspaceSize_; // workspace上申请额外申请一片内存，用于存放索引位图
 
     // 涉及到核间同步，需要设置该模式.
     context_->SetScheduleMode(1);
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::GetWorkspaceSize enter 02");
     return ge::GRAPH_SUCCESS;
 }
 
@@ -138,6 +140,7 @@ void IndexFillSimtDenseIndicesTiling::SetTilingData()
 
 uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
 {
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::GetTilingKey enter 01");
     uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES);
     uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
     uint64_t totalDataSize = inputData.numel;
@@ -149,6 +152,7 @@ uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
         dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     }
     const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::GetTilingKey enter 02");
     return tilingKey;
 }
 
