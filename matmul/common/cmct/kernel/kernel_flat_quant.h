@@ -51,8 +51,10 @@ __aicore__ inline uint64_t GetCurrentBlockIdx()
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
 class KernelFlatQuant {
 public:
-    __aicore__ inline KernelFlatQuant(){}
-    __aicore__ inline ~KernelFlatQuant(){}
+    __aicore__ inline KernelFlatQuant()
+    {}
+    __aicore__ inline ~KernelFlatQuant()
+    {}
 
     using BlockMmadBuilder = BlockMmadBuilder_;
     using ProblemShape = ProblemShape_;
@@ -146,22 +148,29 @@ public:
         // Init
         Init(params);
 
-        BlockSchedulerOp bs(params.problemShape, curBlockIdx, params.schParams);
+        BlockSchedulerOp bs(params.problemShape, blockNum, params.schParams);
         int64_t tileNum = bs.GetTileNum();
         bool hasP2 = bs.GetP2Flag();
 
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
+        int64_t realBlockNum = bs.GetBlockNum(blockNum);
+        if (curBlockIdx >= realBlockNum) {
+            return;
+        }
+
         blockMmadOp.Init(problemShape_, tileL1, tileL0, hasP2);
         uint64_t curML1 = Get<MNK_M>(tileL1);
         uint64_t curKL1 = Get<MNK_K>(tileL1);
-        uint64_t iterBatch = Get<MNK_B>(tileL1);
+        // uint64_t iterBatch = Get<MNK_B>(tileL1);
 
         epilogueOp.Init(params.epilogueParams, problemShape_);
         auto ubLocal = epilogueOp.GetTensor();
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
+            uint64_t iterBatch = Get<MNK_B>(blockShape);
             uint64_t roundIdx = tileIdx / blockNum;
+            int64_t batchOffset = bs.GetBatchOffset(tileIdx, curBlockIdx);
             if ASCEND_IS_AIC {
                 // sync with aiv
                 if (roundIdx > 0) {
@@ -171,7 +180,7 @@ public:
                         CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
                     }
                 }
-                int64_t offsetA = tileIdx * curML1 * curKL1;
+                int64_t offsetA = batchOffset * m_ * k_;
                 blockMmadOp.template operator()<AscendC::LocalTensor<AType>>(
                     ubLocal, aGlobal_[offsetA], p1Global_, p2Global_, blockShape, tileIdx < blockNum);
                 // skip last round
@@ -187,10 +196,9 @@ public:
                     // sync with aic
                     CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
                     // epilogue calc
-                    int64_t batchIdx = tileIdx * iterBatch;
-                    epilogueOp(batchIdx, iterBatch);
+                    epilogueOp(batchOffset, iterBatch);
                     if (tileIdx + blockNum < CeilAlign(tileNum, blockNum)) {
-                        CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG );
+                        CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
                     }
                 }
             }
