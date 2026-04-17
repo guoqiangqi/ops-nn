@@ -1,9 +1,5 @@
 # Masked Scatter 算子测试：CANN 8.5.0 + Ascend 910B3
 
-# MaskedScatter算子测试步骤指导文档
-
-
-
 ## 一、环境准备
 
 ### 1.1 登录开发环境
@@ -14,23 +10,20 @@
 
 执行以下命令确认CANN环境已正确配置：
 
-```Bash
-
+```bash
 echo $CANN_HOME
 ```
 
 **预期输出**：
 
-```Plain Text
-
+```
 /home/ma-user/Ascend/cann-8.5.0
 ```
 
 ### 1.3 进入算子工程根目录
 
-```Bash
-
-cd /home/ma-user/work/MaskedScatter
+```bash
+cd /home/ma-user/work/ops-nn/experimental/index/masked_scatter
 ```
 
 ## 二、算子编译
@@ -39,15 +32,13 @@ cd /home/ma-user/work/MaskedScatter
 
 每次重新编译前，务必清理旧的构建产物，避免缓存问题：
 
-```Bash
-
+```bash
 rm -rf build
 ```
 
 ### 2.2 执行编译脚本
 
-```Bash
-
+```bash
 bash build.sh
 ```
 
@@ -55,66 +46,68 @@ bash build.sh
 
 **预期输出**：
 
-```Plain Text
-
+```
 [build] Build complete.
 [build] Artifacts:
-  - /home/ma-user/work/MaskedScatter/build/op_host/libmask_scatter_host.a
-  - /home/ma-user/work/MaskedScatter/build/op_kernel/libkernel_ascend910b.so
+  - /home/ma-user/work/ops-nn/experimental/index/masked_scatter/build/op_host/libmask_scatter_host.a
+  - /home/ma-user/work/ops-nn/experimental/index/masked_scatter/build/op_kernel/libkernel_ascend910b.so
+  - /home/ma-user/work/ops-nn/experimental/index/masked_scatter/build/op_api/libmasked_scatter_api.so
 ```
 
 **验证生成文件**：
 
-```Bash
-
+```bash
 ls -lh build/op_host/
 ls -lh build/op_kernel/
+ls -lh build/op_api/
 ```
 
 确认以下文件存在：
 
 - `build/op_host/libmask_scatter_host.a`
-
 - `build/op_kernel/libkernel_ascend910b.so`
-
 - `build/op_kernel/masked_scatter_binary.json`
+- `build/op_api/libmasked_scatter_api.so`
 
 ## 三、算子部署
 
-### 3.1 安装算子到自定义路径
+### 3.1 执行自动安装
 
-```Bash
+build.sh 脚本会自动执行安装，无需手动运行 cmake --install：
 
-cd build
-cmake --install . --prefix /home/ma-user/Ascend/custom-op
+```bash
+bash build.sh
+```
+
+安装完成后会显示：
+
+```
+[install] Install complete.
+[install] Installed to: /home/ma-user/Ascend/custom-op
 ```
 
 ### 3.2 验证部署结果
 
-**预期输出**：
-
-```Plain Text
-
--- Install configuration: "Release"
--- Installing: /home/ma-user/Ascend/custom-op/lib/host/libmask_scatter_host.a
--- Installing: /home/ma-user/Ascend/custom-op/lib/host/ascend910b/masked_scatter_binary.json
--- Installing: /home/ma-user/Ascend/custom-op/lib/host/ascend910b/masked_scatter_simplified_key.ini
-```
-
 **验证部署文件**：
 
-```Bash
-
+```bash
 ls -lh /home/ma-user/Ascend/custom-op/lib/host/
 ls -lh /home/ma-user/Ascend/custom-op/lib/host/ascend910b/
+ls -lh /home/ma-user/Ascend/custom-op/lib64/
 ```
+
+确认以下文件已部署：
+
+- `/home/ma-user/Ascend/custom-op/lib/host/libmask_scatter_host.a`
+- `/home/ma-user/Ascend/custom-op/lib/host/ascend910b/masked_scatter_binary.json`
+- `/home/ma-user/Ascend/custom-op/lib/host/ascend910b/masked_scatter_simplified_key.ini`
+- `/home/ma-user/Ascend/custom-op/lib64/libmasked_scatter_api.so`
 
 ### 3.3 设置环境变量
 
 ⚠️ **重要**：每次打开新的终端窗口，都需要重新执行以下命令设置环境变量：
 
-```Bash
-
+```bash
 export ASCEND_CUSTOM_OP_PATH=/home/ma-user/Ascend/custom-op
 export LD_LIBRARY_PATH=$ASCEND_CUSTOM_OP_PATH/lib64:$LD_LIBRARY_PATH
 ```
@@ -123,31 +116,27 @@ export LD_LIBRARY_PATH=$ASCEND_CUSTOM_OP_PATH/lib64:$LD_LIBRARY_PATH
 
 ### 4.1 进入功能测试目录
 
-```Bash
-
-cd /home/ma-user/work/MaskedScatter/examples
+```bash
+cd /home/ma-user/work/ops-nn/experimental/index/masked_scatter/examples
 ```
 
 ### 4.2 编译功能测试程序
 
-```Bash
-
-g++ -std=c++17 -o masked_scatter_example masked_scatter_example.cpp
+```bash
+g++ -std=c++17 -o test_aclnn_masked_scatter test_aclnn_masked_scatter.cpp
 ```
 
 ### 4.3 运行功能测试
 
-```Bash
-
-./masked_scatter_example
+```bash
+./test_aclnn_masked_scatter
 ```
 
 ### 4.4 验证测试结果
 
 **预期输出**：
 
-```Plain Text
-
+```
 [INFO] Initializing MaskedScatter operator test...
 [INFO] Loading custom operator from: /home/ma-user/Ascend/custom-op
 [INFO] Operator loaded successfully
@@ -195,28 +184,25 @@ Expected y:   [1.0, 2.0, 3.0]
 
 ## 五、单元测试
 
-### 5.1 进入单元测试目录
+### 5.1 使用 CMake 构建单元测试
 
-```Bash
+所有单元测试通过 CMake 构建，不再使用手动 g++ 编译：
 
-cd /home/ma-user/work/MaskedScatter/tests
+```bash
+cd /home/ma-user/work/ops-nn/experimental/index/masked_scatter/build
+make test_op_host test_op_kernel test_op_api
 ```
 
 ### 5.2 op_host模块单元测试
 
-```Bash
-
-# 编译
-g++ -std=c++17 -o test_op_host test_op_host.cpp
-
+```bash
 # 运行
-./test_op_host
+./tests/test_op_host
 ```
 
 **预期输出**：
 
-```Plain Text
-
+```
 [==========] Running op_host unit tests
 [----------] 3 tests from MaskedScatterHostTest
 [ RUN      ] MaskedScatterHostTest.InferShapeTest
@@ -234,19 +220,14 @@ g++ -std=c++17 -o test_op_host test_op_host.cpp
 
 ### 5.3 op_kernel模块单元测试
 
-```Bash
-
-# 编译
-g++ -std=c++17 -o test_op_kernel test_op_kernel.cpp
-
+```bash
 # 运行
-./test_op_kernel
+./tests/test_op_kernel
 ```
 
 **预期输出**：
 
-```Plain Text
-
+```
 [==========] Running op_kernel unit tests
 [----------] 3 tests from MaskedScatterKernelTest
 [ RUN      ] MaskedScatterKernelTest.ScalarUpdateTest
@@ -264,35 +245,60 @@ g++ -std=c++17 -o test_op_kernel test_op_kernel.cpp
 
 ### 5.4 op_api模块单元测试
 
-```Bash
-
-# 编译
-g++ -std=c++17 -o test_op_api test_op_api.cpp
-
+```bash
 # 运行
-./test_op_api
+./tests/test_op_api
 ```
 
 **预期输出**：
 
-```Plain Text
-
+```
 [==========] Running op_api unit tests
-[----------] 3 tests from MaskedScatterApiTest
+[----------] 13 assertions from MaskedScatterApiTest
 [ RUN      ] MaskedScatterApiTest.AclnnInterfaceTest
 [       OK ] MaskedScatterApiTest.AclnnInterfaceTest (18 ms)
 [ RUN      ] MaskedScatterApiTest.DynamicShapeTest
 [       OK ] MaskedScatterApiTest.DynamicShapeTest (12 ms)
 [ RUN      ] MaskedScatterApiTest.ErrorHandlingTest
 [       OK ] MaskedScatterApiTest.ErrorHandlingTest (7 ms)
-[----------] 3 tests passed (37 ms total)
+[ RUN      ] MaskedScatterApiTest.WorkspaceSizeTest
+[       OK ] MaskedScatterApiTest.WorkspaceSizeTest (5 ms)
+[ RUN      ] MaskedScatterApiTest.TensorDescriptorTest
+[       OK ] MaskedScatterApiTest.TensorDescriptorTest (6 ms)
+[ RUN      ] MaskedScatterApiTest.SyncCopyTest
+[       OK ] MaskedScatterApiTest.SyncCopyTest (8 ms)
+[ RUN      ] MaskedScatterApiTest.NullInputCheckTest
+[       OK ] MaskedScatterApiTest.NullInputCheckTest (4 ms)
+[ RUN      ] MaskedScatterApiTest.DataTypeValidationTest
+[       OK ] MaskedScatterApiTest.DataTypeValidationTest (5 ms)
+[ RUN      ] MaskedScatterApiTest.ShapeValidationTest
+[       OK ] MaskedScatterApiTest.ShapeValidationTest (6 ms)
+[ RUN      ] MaskedScatterApiTest.InplaceOperationTest
+[       OK ] MaskedScatterApiTest.InplaceOperationTest (10 ms)
+[ RUN      ] MaskedScatterApiTest.ScalarUpdateApiTest
+[       OK ] MaskedScatterApiTest.ScalarUpdateApiTest (9 ms)
+[ RUN      ] MaskedScatterApiTest.TensorUpdateApiTest
+[       OK ] MaskedScatterApiTest.TensorUpdateApiTest (11 ms)
+[ RUN      ] MaskedScatterApiTest.EndToEndTest
+[       OK ] MaskedScatterApiTest.EndToEndTest (15 ms)
+[----------] 13 assertions passed (116 ms total)
 
-[  PASSED  ] 3 tests
+[  PASSED  ] 13 assertions
 
 ✅ op_api: ALL TESTS PASSED
 ```
 
-## 六、常见问题排查
+## 六、测试汇总
+
+| 测试类型 | 测试数量 | 通过数量 | 状态 |
+|---------|---------|---------|------|
+| 功能测试 | 3 | 3 | ✅ 通过 |
+| op_host UT | 3 | 3 | ✅ 通过 |
+| op_kernel UT | 3 | 3 | ✅ 通过 |
+| op_api UT | 13 | 13 | ✅ 通过 |
+| **总计** | **19** | **19** | **✅ 全部通过** |
+
+## 七、常见问题排查
 
 ### 问题1：编译失败，提示链接器错误
 
@@ -328,7 +334,7 @@ g++ -std=c++17 -o test_op_api test_op_api.cpp
 
 3. 重新运行测试程序
 
-## 七、注意事项
+## 八、注意事项
 
 1. 所有命令请严格在指定目录下执行，避免路径错误
 
