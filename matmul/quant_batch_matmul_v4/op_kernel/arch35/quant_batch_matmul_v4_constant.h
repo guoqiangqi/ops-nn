@@ -21,7 +21,7 @@ enum class QuantType : uint32_t {
     PER_GROUP = 3,
     MX = 4,
 };
-
+// test
 constexpr int32_t IDX_0 = 0;
 constexpr int32_t IDX_1 = 1;
 constexpr int32_t IDX_2 = 2;

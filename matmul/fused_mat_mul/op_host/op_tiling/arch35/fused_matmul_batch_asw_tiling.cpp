@@ -21,6 +21,7 @@
 namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
+//debug
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswTiling, DAV_RESV, BASE_INHERITED_FROM_BMMV3);
 
 uint64_t FusedMatMulBatchAswTiling::GetTilingKey() const
