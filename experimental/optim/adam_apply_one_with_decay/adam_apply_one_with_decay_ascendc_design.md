@@ -125,19 +125,18 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 - Double Buffer开启时(BUFFER_NUM=2): 18个buffer = 72 bytes/element
 - Double Buffer关闭时(BUFFER_NUM=1): 11个buffer = 44 bytes/element
 
-**float16/bfloat16（Cast计算路径）**：
+**float16/bfloat16（Cast计算路径 - 仅Sqrt时Cast）**：
 
 | Buffer | 数量 | 单位大小 | 说明 |
 |--------|:----:|--------|------|
 | input0-3Queue | 4*BUFFER_NUM | 2B | TIn类型输入队列 |
 | output0-2Queue | 3*BUFFER_NUM | 2B | TIn类型输出队列 |
-| castIn0-3Buf | 各1 | 4B | Cast输入float缓冲 |
-| tmpBuf0-3 | 各1 | 4B | 中间计算float缓冲 |
-| calcOut0-2Buf | 各1 | 4B | 计算输出float缓冲 |
-| **合计** | 7*BUFFER_NUM*2B + 11*4B | — | |
+| tmpBuf0-3 | 各1 | 2B | 中间计算TIn缓冲 |
+| sqrtBuf | 1 | 4B | Sqrt计算float缓冲 |
+| **合计** | 11*BUFFER_NUM*2B + 1*4B | — | |
 
-- Double Buffer开启时: 28B + 44B = 72 bytes/element
-- Double Buffer关闭时: 14B + 44B = 58 bytes/element
+- Double Buffer开启时: 44B + 4B = 48 bytes/element
+- Double Buffer关闭时: 22B + 4B = 26 bytes/element
 
 具体实现公式：
 ```cpp
@@ -158,7 +157,9 @@ constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
 ```
 ##### 3.2.1.3 tilingKey规划策略
-不设置tilingKey，kernel侧通过编译期数据类型决定使用哪个模板类对象
+不设置tilingKey，使用tiling结构体中的`useDoubleBuffer`字段来控制是否启用双缓冲：
+- kernel侧通过运行时读取`tilingData->useDoubleBuffer`来决定buffer模式
+- 编译期通过数据类型决定使用哪个模板类对象（float直接计算或half/bf16 cast计算）
 
 #### 3.2.2 kernel侧设计
 
@@ -173,8 +174,10 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 
 2. **float16/bfloat16（Cast计算路径 AdamApplyOneWithDecayCastKernel）**：
    - 标量输入通过 tiling data 传递（host侧读取并转为float32，kernel直接从tiling获取）
-   - 广播张量输入先通过 `DataCopyPad` 拷贝TIn类型到UB，在需要的时候 `Cast` 到float
-   - 所有中间计算除了`Sqrt`计算前先Cast到float精度下计算，计算完再`Cast`回原数据类型外，其他计算逻辑均在原数据类型下进行
+   - 广播张量输入通过 `DataCopyPad` 拷贝TIn类型到UB
+   - **大部分计算保持原精度（half/bf16）**：output0、output1的计算直接在TIn类型下进行
+   - **仅在Sqrt计算时临时cast到float**：计算output2需要sqrt时，将output0/output1 cast到float32，计算sqrt和除法后再cast回TIn
+   - 这种方式相比全cast到float计算，减少了类型转换开销，同时保证sqrt计算的数值精度
 
 ##### 3.2.2.2 AscendC实现流程图
 
@@ -201,8 +204,6 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
               ┌───────────────────────▼───────────────────────┐
               │                 Compute()                      │
               │                                               │
-              │  [fp16/bf16路径: Cast TIn→float]              │
-              │                                               │
               │  // output0 = input0² × mul3_x + input1×mul2_x│
               │  Mul(tmp0, in0, in0)        // tmp0 = in0²    │
               │  Muls(tmp0, tmp0, mul3_x)   // ×mul3_x        │
@@ -214,16 +215,17 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
               │  Muls(tmp1, in0, mul1_x)                      │
               │  Add(out1, tmp0, tmp1)      // output1         │
               │                                               │
-              │  // output2 = input3 - (...)                   │
-              │  Sqrt(tmp0, out0)           // √output0        │
-              │  Adds(tmp0, tmp0, add2_y)   // +epsilon        │
-              │  Div(tmp1, out1, tmp0)      // output1/√...    │
-              │  Muls(tmp2, in3, mul4_x)    // in3×decay       │
-              │  Add(tmp1, tmp1, tmp2)                        │
-              │  Muls(tmp1, tmp1, lr)       // ×learning_rate  │
+              │  [fp16/bf16路径: Cast out0/out1→float for sqrt]│
+              │  Cast(fOut0, out0)           // Cast to float  │
+              │  Sqrt(sqrtTmp, fOut0)        // √output0 (fp32)│
+              │  Adds(sqrtTmp, sqrtTmp, add2_y)               │
+              │  Cast(fOut1, out1)           // Cast to float  │
+              │  Div(sqrtTmp, fOut1, sqrtTmp) // output1/√...  │
+              │  Cast(sqrtTmp, sqrtTmp)      // Cast back to TIn│
+              │  Muls(tmp3, in3, mul4_x)                       │
+              │  Add(tmp1, sqrtTmp, tmp3)                     │
+              │  Muls(tmp1, tmp1, lr)                          │
               │  Sub(out2, in3, tmp1)       // output2         │
-              │                                               │
-              │  [fp16/bf16路径: Cast float→TIn]              │
               └───────────────────────┬───────────────────────┘
                                       │
               ┌───────────────────────▼───────────────────────┐
@@ -261,7 +263,7 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 | **形状分类** | `classify()` 自动 | 无需分类 | TBE支持多shape自动处理 |
 | **多核切分** | `auto_schedule()` 自动 | 手动计算 `blockFactor` | TBE自动，AscendC手动 |
 | **UB切分** | `auto_schedule()` 自动 | 手动计算 `ubFactor` | TBE自动，AscendC手动 |
-| **双缓冲** | 框架自动管理 | 模板参数 `BUFFER_MODE` | TBE自动，AscendC手动 |
+| **双缓冲** | 框架自动管理 | tiling结构体 `useDoubleBuffer` 字段 | TBE自动，AscendC通过tiling控制 |
 | **编译产物** | `.o` / `.json` / `.bin` | `.o` / `.bin` | 构建产物略有差异 |
 
 **数据流对比：**
@@ -311,7 +313,7 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
 | **类型转换** | DAG `Vec::Cast` 自动 | 手动 `Cast` + `PipeBarrier` | 需要显式同步 |
 | **标量读取** | DAG自动处理 | tiling data传递 | host侧转float存入tiling，kernel直接获取 |
 | **Tiling** | `BroadcastBaseTiling` 自动 | 手动计算 `blockFactor`/`ubFactor` | 更简单的分核策略 |
-| **双缓冲** | DAG框架管理 | 模板参数 `BUFFER_MODE` | 手动控制 |
+| **双缓冲** | DAG框架管理 | tiling结构体 `useDoubleBuffer` 字段 | 运行时从tiling读取 |
 
 ### 3.3 支持硬件
 
