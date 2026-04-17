@@ -124,7 +124,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_001_s
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000);
+    ASSERT_EQ(tiling_key, 16);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_002_medium_fp16)
@@ -210,7 +210,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_002_m
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000);
+    ASSERT_EQ(tiling_key, 16);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_003_2d_fp16)
@@ -296,7 +296,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_003_2
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000);
+    ASSERT_EQ(tiling_key, 16);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_004_fp8_output)
@@ -382,7 +382,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_004_f
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1000);
+    ASSERT_EQ(tiling_key, 0);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_005_bf16_input)
@@ -468,7 +468,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_005_b
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1000);
+    ASSERT_EQ(tiling_key, 0);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_006_with_beta)
@@ -556,7 +556,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_006_w
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000);
+    ASSERT_EQ(tiling_key, 16);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_007_with_rstd)
@@ -644,7 +644,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_007_w
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000);
+    ASSERT_EQ(tiling_key, 16);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_011_recompute_fp8_output)
@@ -730,7 +730,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_011_r
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 2000);
+    ASSERT_EQ(tiling_key, 1);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_012_recompute_optimize_fp4)
@@ -816,7 +816,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_012_r
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 20000);
+    ASSERT_EQ(tiling_key, 17);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_013_recompute_bf16_input)
@@ -902,7 +902,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_013_r
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 2000);
+    ASSERT_EQ(tiling_key, 1);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_008_3d_shape)
@@ -988,7 +988,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_008_3
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000);
+    ASSERT_EQ(tiling_key, 16);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_009_fp4_e1m2)
@@ -1074,7 +1074,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_009_f
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000);
+    ASSERT_EQ(tiling_key, 16);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_010_round_mode)
@@ -1160,5 +1160,5 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_010_r
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000);
+    ASSERT_EQ(tiling_key, 16);
 }
