@@ -170,7 +170,6 @@ static bool CheckIndicesDtypeAndShape(const aclTensorList* indices) {
 static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef, 
     const aclTensorList* indices, const aclTensor* values) {
     constexpr int64_t MIN_TAIL_AXIS_ELEMENTS = 2048;
-    constexpr int64_t AVG_BYTES_PER_ELEMENT = 2;
     constexpr int64_t MEMORY_LIMIT_BYTES = 64 * 1024 * 1024; // 64MB
 
     auto selfShape = selfRef->GetViewShape();
@@ -190,11 +189,49 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     }
     // self和values总大小>=64M
     auto valueShape = values->GetViewShape();
+    auto selfDataType = values->GetDataType();
+    int64_t selfTypeSize = ge::GetSizeByDataType(selfDataType);
     int64_t dataNums = static_cast<int64_t>(selfShape.GetShapeSize() + valueShape.GetShapeSize());
-    if (dataNums < MEMORY_LIMIT_BYTES / AVG_BYTES_PER_ELEMENT) {
+    if (dataNums < MEMORY_LIMIT_BYTES / selfDataType) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: total data size is less than %ld bytes!", MEMORY_LIMIT_BYTES);
         return false;
     }
+    return true;
+}
+
+bool IsSortV2Scene(const aclTensor* selfRef, 
+    const aclTensorList* indices, const aclTensor* values)
+{
+    constexpr int64_t REPEAT_DEGREE = 1024;
+    constexpr int64_t MIN_INDEX_NUM = 1024;
+    int64_t headElementsCount = 1;
+    int64_t indexNums = 0;
+
+    auto indexCount = indices->Size();
+    auto selfShape = selfRef->GetViewShape();
+
+    for (size_t i = 0; i < indexCount; i++) {
+        headElementsCount *= static_cast<int64_t>(selfShape.GetDim(i));
+    }
+    for (int64_t i = 0; i < indicesSize; i++) {
+      if ((*indices)[i]) {
+          indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
+          if (indexNums > 0) {
+            break;
+          }
+      }
+    }
+
+    if (indexNums < MIN_INDEX_NUM) {
+        OP_LOGD("IndexPutWithSortV2 Opt skip: The number of indexes is too small!");
+        return false;
+    }
+
+    if ((indexNums / headElementsCount) < REPEAT_DEGREE) {
+        OP_LOGD("IndexPutWithSortV2 Opt skip: Too few repetitions!");
+        return false;
+    }
+
     return true;
 }
 
@@ -202,7 +239,7 @@ bool IsUseSortedV2OptScene(
     const bool isAiCpu, const aclTensor* self, const aclTensorList* indices, const aclTensor* values,
     const bool deterministicValue, const bool accumulate, const bool isNonContiguous) {
     // 1. 基本判断
-    if (isAiCpu || deterministicValue || !accumulate || isNonContiguous) {
+    if (isAiCpu || deterministicValue || isNonContiguous) {
         return false;
     }
     // 2. self, indices和values数据类型限制
@@ -230,7 +267,7 @@ bool IsUseSortedV2OptScene(
         return false;
     }
     // 8. sortv2优化判断
-    if (!IsSortV2PerformanceOptimal(self, indices, values)) {
+    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2Scene(self, indices, values)) {
         return false;
     }
 
