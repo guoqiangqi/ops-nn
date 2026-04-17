@@ -548,7 +548,20 @@ static __aicore__ inline void DataCopyUbToGmForKernelSplit(Intf *self, const Glo
 }
 
 template <class Intf>
-static __aicore__ inline void LoadUbToGmForKernelSplit(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
+static __aicore__ inline void LoadUbToGmForKernelSplit(
+    Intf* self, const GlobalTensor<typename Intf::DstT>& output, const uint32_t curUseN, const int64_t hwSize,
+    const int64_t usedNSize, const uint32_t crossBlockNum)
+{
+    if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+        LoadUbToGmDnForKernelSplit(
+            self, output, self->ctx.baseUseN_, hwSize, usedNSize * self->ctx.diHiWi_, crossBlockNum);
+    } else {
+        LoadUbToGmNdForKernelSplit(self, output, self->ctx.baseUseN_, hwSize, usedNSize, crossBlockNum);
+    }
+}
+
+template <class Intf>
+static __aicore__ inline void LoadUbToGmDnForKernelSplit(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     const uint32_t curUseN, const int64_t hwSize, const int64_t dstNOffset, const uint32_t crossBlockNum)
 {
     uint32_t wiUsed = AlignUp(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
@@ -565,6 +578,72 @@ static __aicore__ inline void LoadUbToGmForKernelSplit(Intf *self, const GlobalT
     int64_t dataLen = curUseN * hwSize;
     int64_t srcOffset = (static_cast<uint64_t>(dataLen) << crossBlockNum);
     DataCopyUbToGmForKernelSplit(self, output, srcOffset, dstOffset, crossBlockNum);
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+}
+
+template <class Intf>
+static __aicore__ inline void LoadUbToGmNdForKernelSplit(
+    Intf* self, const GlobalTensor<typename Intf::DstT>& output, const uint32_t curUseN, const int64_t hwSize,
+    const int64_t usedNSize, const uint32_t crossBlockNum)
+{
+    uint32_t wiUsed = AlignUp(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
+    uint32_t mSize = self->ctx.curML0Idx_ * self->ctx.tiling_->baseM << crossBlockNum;
+    uint32_t hiUsed = mSize / wiUsed;
+    uint32_t mUseSize = hiUsed * self->ctx.tiling_->wi + mSize - hiUsed * wiUsed;
+    uint32_t curSkipMSize = (mSize / wiUsed) * self->ctx.tiling_->wi; // GM上隔行需要空开的数量
+    uint64_t dstOffset =
+        static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin + // di offset
+        (mUseSize + curSkipMSize + self->ctx.rearrangeHIndex_ * self->ctx.tiling_->wi) *
+            self->ctx.tiling_->cin + // hi&wi offset
+        static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN +
+        usedNSize; // cin offset
+    int64_t dataLen = curUseN * hwSize;
+    int64_t srcOffset = (static_cast<uint64_t>(dataLen) << crossBlockNum);
+    LoopModeParams loopParams;
+    if (self->ctx.headWi_ != 0) { // 需要首块
+        uint32_t realHeadWi = self->ctx.headWi_;
+        // 奇数场景下，首块的最后一个不搬
+        if (self->ctx.rearrangeWIndex_ == 1 && (self->ctx.tiling_->wi & 0x1) == 1) {
+            realHeadWi -= 1;
+        }
+        loopParams.loop2Size = 1; // not use loop2Size
+        loopParams.loop2SrcStride = 0;
+        loopParams.loop2DstStride = 0;
+        loopParams.loop1Size = realHeadWi;
+        loopParams.loop1SrcStride = sizeof(typename Intf::DstT);
+        loopParams.loop1DstStride = self->ctx.tiling_->cin * sizeof(typename Intf::DstT);
+        SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
+
+        ub2GmParams.blockLen = sizeof(typename Intf::DstT);
+        ub2GmParams.blockCount = curUseN;
+        ub2GmParams.srcStride = hwSize << crossBlockNum >> ONE_BLK_SHIFT_SIZE;
+        ub2GmParams.dstStride = 0;
+        DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcOffset], ub2GmParams);
+        srcOffset += (AlignUpByDtype(self->ctx.headWi_ >> crossBlockNum, align32Byte) << crossBlockNum);
+        dstOffset += (realHeadWi + self->ctx.tiling_->wi) * self->ctx.tiling_->cin;
+    }
+    if (self->ctx.midHi_ != 0) {                             // 搬运中间块，重新设置循环参数
+        loopParams.loop2Size = ctx.midHi_;                   // loop2Size 循环搬运整行的wi
+        loopParams.loop2SrcStride = hwSize << crossBlockNum; // 整行wi在ub所占的大小
+        loopParams.loop2DstStride = self->ctx.tiling_->wi * self->ctx.tiling_->cin
+                                    << crossBlockNum; // 目的地址需要跳两行wici
+        loopParams.loop1Size = self->ctx.tiling_->wi;
+        SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
+
+        uint32_t srcWi = (self->ctx.baseUseM_ < self->ctx.splitWi_) ? self->ctx.baseUseM_ : self->ctx.splitWi_;
+        uint32_t alignWi = AlignUpByDtype(srcWi, align32Byte);
+        DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcOffset], ub2GmParams);
+        srcOffset += (alignWi * self->ctx.midHi_ << crossBlockNum);
+        dstOffset += (self->ctx.tiling_->wi * self->ctx.midHi_ * self->ctx.tiling_->cin << crossBlockNum);
+    }
+    if (self->ctx.tailWi_ != 0) { // 搬运尾块,重新设置循环参数
+        loopParams.loop2Size = 1; // not use loop2Size
+        loopParams.loop2SrcStride = 0;
+        loopParams.loop2DstStride = 0;
+        loopParams.loop1Size = ctx.tailWi_;
+        SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
+        DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcOffset], ub2GmParams);
+    }
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 }
 
@@ -670,7 +749,7 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf *self, const GlobalTen
     int32_t hi = DivCeil(self->ctx.tiling_->baseM, self->ctx.splitWi_);
     int64_t hwAlign = static_cast<int64_t>(AlignUpByDtype(self->ctx.splitWi_, align32Byte)) * hi * self->ctx.tiling_->baseN;
     int64_t srcNOffset = GetAicBlockIdx() * hwAlign << crossBlockNum;
-    int64_t dstNOffset = 0;
+    int64_t usedNSize = 0;
 
     event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
@@ -691,9 +770,9 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf *self, const GlobalTen
 
         SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
-        LoadUbToGmForKernelSplit(self, output, curUseN, hwSize, dstNOffset, crossBlockNum);
+        LoadUbToGmForKernelSplit(self, output, curUseN, hwSize, usedNSize, crossBlockNum);
         srcNOffset += baseUseN * hwSize;
-        dstNOffset += baseUseN * self->ctx.diHiWi_;
+        usedNSize += baseUseN;
         if (likely(i != loopIter - 1)) {
             SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
         }
