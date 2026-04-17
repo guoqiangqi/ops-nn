@@ -18,13 +18,27 @@ __global__ __aicore__ void lp_loss(
     AscendC::TPipe pipe;
 
     if constexpr (schMode == static_cast<uint32_t>(LpLossTilingKey::TILING_KEY_DB)) {
-        MyLpLoss::KernelLpLoss<DTYPE_PREDICT, DTYPE_Y, DOUBLE_BUFFER_NUM> op;
-        op.Init(predict, label, output, &tilingData, &pipe);
-        op.Process();
+        if (tilingData.reduction == 0) {
+            MyLpLoss::KernelLpLoss<DTYPE_PREDICT, DTYPE_Y, DOUBLE_BUFFER_NUM, 0> op;
+            op.Init(predict, label, output, nullptr, &tilingData, &pipe);
+            op.Process();
+        } else {
+            GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+            MyLpLoss::KernelLpLoss<DTYPE_PREDICT, DTYPE_Y, DOUBLE_BUFFER_NUM, 1> op;
+            op.Init(predict, label, output, usrWorkspace, &tilingData, &pipe);
+            op.Process();
+        }
     }
     if constexpr (schMode == static_cast<uint32_t>(LpLossTilingKey::TILING_KEY_NDB)) {
-        MyLpLoss::KernelLpLoss<DTYPE_PREDICT, DTYPE_Y, SINGLE_BUFFER_NUM> op;
-        op.Init(predict, label, output, &tilingData, &pipe);
-        op.Process();
+        if (tilingData.reduction == 0) {
+            MyLpLoss::KernelLpLoss<DTYPE_PREDICT, DTYPE_Y, SINGLE_BUFFER_NUM, 0> op;
+            op.Init(predict, label, output, nullptr, &tilingData, &pipe);
+            op.Process();
+        } else {
+            GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+            MyLpLoss::KernelLpLoss<DTYPE_PREDICT, DTYPE_Y, SINGLE_BUFFER_NUM, 1> op;
+            op.Init(predict, label, output, usrWorkspace, &tilingData, &pipe);
+            op.Process();
+        }
     }
 }
