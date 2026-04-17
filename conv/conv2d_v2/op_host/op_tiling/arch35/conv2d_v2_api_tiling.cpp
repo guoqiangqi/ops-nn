@@ -493,9 +493,9 @@ void Conv2dTiling::SetOrgWeightShape(int64_t orgCo, int64_t orgkH, int64_t orgkW
     shapeInfo.orgkW = orgkW;
     shapeInfo.orgCo = orgCo;
     attrInfo.unionDataXt.bf.kernelW = static_cast<uint64_t>(orgkW);
-    attrInfo.unionDataXt.bf.kernelW_highest_bit = static_cast<uint64_t>(orgkW) & 0x100;
+    attrInfo.unionDataXt.bf.kernelW_highest_bit = (static_cast<uint64_t>(orgkW) & 0x100) >> 8; // 8 kernelW lower 8 bit
     attrInfo.unionDataXt.bf.kernelH = static_cast<uint64_t>(orgkH);
-    attrInfo.unionDataXt.bf.kernelH_highest_bit = static_cast<uint64_t>(orgkH) & 0x100;
+    attrInfo.unionDataXt.bf.kernelH_highest_bit = (static_cast<uint64_t>(orgkH) & 0x100) >> 8; // 8 kernelH lower 8 bit
 }
 
 void Conv2dTiling::SetSingleWeightShape(int64_t singleCi, int64_t singlekH, int64_t singlekW)
