@@ -66,6 +66,7 @@ private:
     bool CheckShapes();
     bool CheckClipRatio() const;
     void GetKernelMode(int64_t aivNum);
+    //void PrintTilingdata(FlatQuantTilingData tilingData);
     ge::graphStatus GetTCubeTiling();
 
     template <typename T1, typename T2>
@@ -142,13 +143,13 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     if (mmMode == MM_HIGH_MODE && GetTCubeTiling() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    uint64_t p1Size = nAlign_ * nAlign_ * sizeof(dataType_);
-    uint64_t p2Size = mAlign_ * mAlign_ * sizeof(dataType_);
-    uint64_t xInputSize = mAlign_ * nAlign_ * sizeof(dataType_);
+    uint64_t p1Size = nAlign_ * nAlign_ * 2;
+    uint64_t p2Size = mAlign_ * mAlign_ * 2;
+    uint64_t xInputSize = mAlign_ * nAlign_ * 2;
     uint64_t xL0CSize = mAlign_ * nAlign_ * sizeof(float);
     uint64_t iterBatchL1 = (L1_SIZE - p1Size - p2Size) / xInputSize / FACTOR_TWO;
     uint64_t baseK = tilingData.matmulTilingL.get_baseK();
-    uint64_t iterBatchL0 = L0_SIZE / std::max(mAlign_, nAlign_) / 64 / sizeof(dataType_) / FACTOR_TWO;
+    uint64_t iterBatchL0 = L0_SIZE / std::max(mAlign_, nAlign_) / 64 / 2 / FACTOR_TWO;
     uint64_t iterBatchL0C = L0C_SIZE / xL0CSize / FACTOR_TWO;
     iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C}), 1UL);
     tilingData.set_iterBatch(iterBatch_);
@@ -156,7 +157,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingContext->SetBlockDim(compileInfo->coreNum);
     tilingContext->SetTilingKey(mmMode);
 
-    // PrintTilingdata(tilingData);
+    PrintTilingdata(tilingData);
     tilingData.SaveToBuffer(
         tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
