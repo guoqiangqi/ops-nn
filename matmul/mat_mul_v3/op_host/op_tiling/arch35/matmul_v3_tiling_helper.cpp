@@ -24,41 +24,37 @@ using namespace optiling::matmul_v3_advanced;
 // ------------------------------ CalL1Tiling -------------------------------------------//
 void CalL1TilingDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
 {
-    uint64_t totalL1Size = compileInfo.l1Size;
-    if (args.hasScale) {
-        totalL1Size -= runInfo.baseN * sizeof(uint64_t);
-    }
-    uint64_t reserveBTSize = args.hasBias ? BIAS_TABLE_NUM * DATA_SIZE_FP32 : 0UL;
-    runInfo.depthA1 = totalL1Size / NUM_TWO / runInfo.baseM / runInfo.baseK / args.aDtypeSize;  // 2: half of l1
-    runInfo.depthB1 = totalL1Size / NUM_TWO / runInfo.baseN / runInfo.baseK / args.bDtypeSize;  // 2: half of l1
-
-    uint64_t depthASize = runInfo.depthA1 * runInfo.baseM * runInfo.baseK * args.aDtypeSize;
-    uint64_t depthBSize = runInfo.depthB1 * runInfo.baseN * runInfo.baseK * args.bDtypeSize;
-    if (depthASize + depthBSize > totalL1Size - reserveBTSize) {
-        if (runInfo.baseM <= runInfo.baseN) {
-            runInfo.depthA1 = std::max(runInfo.depthA1 / NUM_TWO, 1UL);  // 2: adjust deptch for l1 buffer
-        } else {
-            runInfo.depthB1 = std::max(runInfo.depthB1 / NUM_TWO, 1UL);  // 2: adjust deptch for l1 buffer
+bool isKInner = !args.isATrans || args.isBTrans;
+    uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DB_SIZE * DATA_SIZE_FP32 : 0UL);
+    // L1 buffer约束
+    uint64_t maxStepKWithBufferLimit =
+        totalL1Size / NUM_TWO / DB_SIZE / args.aDtypeSize / std::max(runInfo.baseM, runInfo.baseN) / runInfo.baseK;
+    // Shape约束 && issue queue约束
+    uint64_t maxStepK =
+        std::min(std::min(MathUtil::CeilDivision(args.kValue, runInfo.baseK), maxStepKWithBufferLimit), 8UL);
+    uint64_t kAlignUnit = isKInner ?
+                              (args.kValue % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) == 0 ? BASIC_BLOCK_K_256_BYTE :
+                                                                                               BASIC_BLOCK_K_512_BYTE) /
+                                  args.aDtypeSize :
+                              BASIC_BLOCK_SIZE_16;
+    uint64_t stepK = 1;
+    for (; stepK < maxStepK; stepK++) {
+        uint64_t curKL1 = runInfo.baseK * stepK;
+        uint64_t usedL1Size = std::max(runInfo.baseM, runInfo.baseN) * curKL1 * args.aDtypeSize;
+        // L1单次搬运量约束
+        if (usedL1Size < L1_SINGLE_SIZE_LIMIT) {
+            continue;
         }
+        // 内轴约束；K为内轴非256B对齐时，kL1需要512B才能打满带宽，否则256B即可
+        if (curKL1 % kAlignUnit != 0) {
+            continue;
+        }
+        break;
     }
-    runInfo.stepKa = std::max(runInfo.depthA1 / DB_SIZE, 1UL);
-    runInfo.stepKb = std::max(runInfo.depthB1 / DB_SIZE, 1UL);
-    // 对齐且基本块为[256, 256]则stepK改为2
-    if (runInfo.baseM == BASIC_BLOCK_SIZE_256 && runInfo.baseN == BASIC_BLOCK_SIZE_256 &&
-        args.mValue % BASIC_BLOCK_SIZE_16 == 0 && args.nValue % BASIC_BLOCK_SIZE_16 == 0 &&
-        args.kValue % BASIC_BLOCK_SIZE_16 == 0 && runInfo.singleCoreK <= BASIC_BLOCK_SIZE_256) {
-        runInfo.stepKa = std::min(runInfo.stepKa, 2UL);
-        runInfo.stepKb = std::min(runInfo.stepKb, 2UL);
-    }
-    // 调整stepKa和stepKb为整数倍关系
-    if (runInfo.stepKa >= runInfo.stepKb) {
-        runInfo.stepKa = runInfo.stepKa / runInfo.stepKb * runInfo.stepKb;
-    } else {
-        runInfo.stepKb = runInfo.stepKb / runInfo.stepKa * runInfo.stepKa;
-    }
-    // 默认开启double buffer
-    runInfo.depthA1 = runInfo.stepKa * DB_SIZE;  // depth % (stepKa * stepM) == 0
-    runInfo.depthB1 = runInfo.stepKb * DB_SIZE;  // depth % (stepKb * stepN) == 0
+    runInfo.stepKa = stepK;
+    runInfo.stepKb = stepK;
+    runInfo.depthA1 = runInfo.stepKa * DB_SIZE;
+    runInfo.depthB1 = runInfo.stepKb * DB_SIZE;
     runInfo.singleCoreM = runInfo.baseM;
     runInfo.singleCoreN = runInfo.baseN;
     return;
@@ -227,7 +223,9 @@ uint64_t GetMaxBaseBlockWithLimit(const MatmulV3CompileInfo& compileInfo, const 
         maxBaseBlock = std::min(maxBaseBlock, compileInfo.btSize / DATA_SIZE_FP32);
     }
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
-    uint64_t maxBaseMNWithKInner = totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE;
+    uint64_t maxBaseMNWithKInner = args.kValue % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) == 0 ?
+        totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE ?
+        totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_512_BYTE;
     maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
     maxBaseBlock = std::min(ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, alignUnit));
     return maxBaseBlock;
@@ -401,7 +399,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     double computePower = singleCoreComputePower * compileInfo.aicNum;
     uint64_t l2CacheUsage =
         MathUtil::CeilDivision(args.batchInfo->batchA * (args.mValue + args.nValue) * args.kValue * args.aDtypeSize, compileInfo.l2Size);
-    runInfo.cubeBoundEdge = (l2Bw / computePower) + l2CacheUsage * (1 - l2Bw / hbmBw) * cmr;
+    runInfo.cubeBoundEdge =
+        (l2Bw / computePower) + l2CacheUsage * (1 - l2Bw / hbmBw) * cmr - (1 + l2Bw / hbmBw) / args.kValue;
 
     // 计算当前基本块的cubeBound参数，负载均衡率；期望cubeBound参数小，负载均衡率大
     runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
