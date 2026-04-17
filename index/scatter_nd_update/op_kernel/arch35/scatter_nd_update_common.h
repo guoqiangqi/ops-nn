@@ -45,7 +45,7 @@ constexpr uint32_t THREAD_NUM_DETERMINISTIC = 1024;
 
 static constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
 
-template <typename T, typename U>
+template <typename T, typename U, typename OFFSET_T = U>
 class ScatterNdUpdateBase {
 public:
     int64_t indicesFactor_ = 0;
@@ -92,13 +92,13 @@ public:
 
         pipe.InitBuffer(strideBuf_, MAX_RANK_COUNT * sizeof(U));
         pipe.InitBuffer(dataQueue_, DOUBLE_BUFFER, indicesFactor_ * afterAxisFactor_ * sizeof(T));
-        pipe.InitBuffer(outOfstBuf_, indicesFactor_ * sizeof(U));
+        pipe.InitBuffer(outOfstBuf_, indicesFactor_ * sizeof(OFFSET_T));
         pipe.InitBuffer(indicesBuf_, indicesFactor_ * indexRankSize_ * sizeof(U));
         pipe.InitBuffer(maxScoreBuf_, HASH_SCORE_BUF_SIZE * sizeof(float));
 
         pipe.InitBuffer(
             sortIndicesQue_,
-            Ops::Base::CeilAlign(indicesFactor_ * sizeof(U) + SORT_PAD_NUM * UB_AGLIN_VALUE, UB_AGLIN_VALUE));
+            Ops::Base::CeilAlign(indicesFactor_ * sizeof(OFFSET_T) + SORT_PAD_NUM * UB_AGLIN_VALUE, UB_AGLIN_VALUE));
         pipe.InitBuffer(updatesOriginIdexQue_, DOUBLE_BUFFER, indicesFactor_ * sizeof(uint32_t));
         pipe.InitBuffer(
             uniqueIdCountQue_, DOUBLE_BUFFER, Ops::Base::CeilAlign((indicesFactor_ + 1) * sizeof(int32_t), UB_AGLIN_VALUE));
@@ -127,12 +127,12 @@ public:
     }
 
     __aicore__ inline void ComputeOutOfset(
-        const LocalTensor<U> indicesLocal, const LocalTensor<U> outOfstLocal, int32_t indicesLen, int32_t rankSize)
+        const LocalTensor<U> indicesLocal, const LocalTensor<OFFSET_T> outOfstLocal, int32_t indicesLen, int32_t rankSize)
     {
         LocalTensor<U> strideLocal = strideBuf_.Get<U>();
 
         __local_mem__ U* indicesLocalPtr = ((__local_mem__ U*)indicesLocal.GetPhyAddr());
-        __local_mem__ U* outOfstLocalPtr = ((__local_mem__ U*)outOfstLocal.GetPhyAddr());
+        __local_mem__ OFFSET_T* outOfstLocalPtr = ((__local_mem__ OFFSET_T*)outOfstLocal.GetPhyAddr());
 
         uint32_t dataLen = indicesLen;
         uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(int32_t);
@@ -172,19 +172,19 @@ public:
     }
 
     __aicore__ inline uint32_t
-    ComputeUniqueIdNum(LocalTensor<U> indicesLocal, LocalTensor<int32_t> uniqueIdCountLocal, int64_t dataLen)
+    ComputeUniqueIdNum(LocalTensor<OFFSET_T> indicesLocal, LocalTensor<int32_t> uniqueIdCountLocal, int64_t dataLen)
     {
-        __local_mem__ U* indicesAddr = (__local_mem__ U*)indicesLocal[shiftOffset_].GetPhyAddr();
+        __local_mem__ OFFSET_T* indicesAddr = (__local_mem__ OFFSET_T*)indicesLocal[shiftOffset_].GetPhyAddr();
         __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
-        int64_t vfLen = Ops::Base::GetVRegSize() / sizeof(U);
+        int64_t vfLen = Ops::Base::GetVRegSize() / sizeof(OFFSET_T);
         uint16_t loopCnt = Ops::Base::CeilDiv(dataLen + 1, vfLen);
         uint32_t counter = dataLen + 1;
         __VEC_SCOPE__
         {
             AscendC::MicroAPI::RegTensor<int32_t> orderReg;
-            AscendC::MicroAPI::RegTensor<U> sortedIdxReg;
-            AscendC::MicroAPI::RegTensor<U> sortedIdxShiftOneReg;
+            AscendC::MicroAPI::RegTensor<OFFSET_T> sortedIdxReg;
+            AscendC::MicroAPI::RegTensor<OFFSET_T> sortedIdxShiftOneReg;
             AscendC::MicroAPI::RegTensor<int32_t> selReg;
             AscendC::MicroAPI::MaskReg cmpMask;
             AscendC::MicroAPI::MaskReg maskReg;
@@ -194,13 +194,13 @@ public:
 
             for (uint16_t i = 0; i < loopCnt; ++i) {
                 AscendC::MicroAPI::Arange(orderReg, i * vfLen);
-                maskReg = AscendC::MicroAPI::UpdateMask<U>(counter);
+                maskReg = AscendC::MicroAPI::UpdateMask<OFFSET_T>(counter);
                 auto startAddr = indicesAddr + i * vfLen;
                 DataCopy(sortedIdxReg, startAddr);
                 AscendC::MicroAPI::DataCopyUnAlignPre(u0, startAddr - 1);
-                AscendC::MicroAPI::DataCopyUnAlign<U>(sortedIdxShiftOneReg, u0, startAddr - 1);
-                AscendC::MicroAPI::Compare<U, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
-                if constexpr (std::is_same<int64_t, U>::value) {
+                AscendC::MicroAPI::DataCopyUnAlign<OFFSET_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
+                AscendC::MicroAPI::Compare<OFFSET_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
+                if constexpr (std::is_same<int64_t, OFFSET_T>::value) {
                     AscendC::MicroAPI::MaskReg maskHalf;
                     AscendC::MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
                     AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(
@@ -218,15 +218,15 @@ public:
         return uniqueIdNum;
     }
 
-    __aicore__ inline void SortAndComputeUniqueIdx(LocalTensor<U> outOfstLocal, int64_t rowLen)
+    __aicore__ inline void SortAndComputeUniqueIdx(LocalTensor<OFFSET_T> outOfstLocal, int64_t rowLen)
     {
-        LocalTensor<U> sortIndicesLocal = sortIndicesQue_.Get<U>();
+        LocalTensor<OFFSET_T> sortIndicesLocal = sortIndicesQue_.Get<OFFSET_T>();
         LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.AllocTensor<int32_t>();
         LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.AllocTensor<uint32_t>();
-        LocalTensor<U> shiftSortLocal = sortIndicesLocal[shiftOffset_];
-        AscendC::Sort<U, true, sortConfig>(
+        LocalTensor<OFFSET_T> shiftSortLocal = sortIndicesLocal[shiftOffset_];
+        AscendC::Sort<OFFSET_T, true, sortConfig>(
             shiftSortLocal, updatesOriginIdexLocal, outOfstLocal, static_cast<uint32_t>(rowLen));
-        Duplicate(sortIndicesLocal, (U)-1, shiftOffset_);
+        Duplicate(sortIndicesLocal, (OFFSET_T)-1, shiftOffset_);
         shiftSortLocal(rowLen) = -1;
 
         event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
@@ -241,7 +241,7 @@ public:
     __aicore__ inline void CopyIndiceInSplitAfter(int64_t rowIdx, int64_t rowLen)
     {
         LocalTensor<U> indicesLocal = indicesBuf_.Get<U>();
-        LocalTensor<U> outOfstLocal = outOfstBuf_.Get<U>();
+        LocalTensor<OFFSET_T> outOfstLocal = outOfstBuf_.Get<OFFSET_T>();
         LocalTensor<float> dstLocal = maxScoreBuf_.Get<float>();
 
         int64_t rankSize = indexRankSize_;
@@ -251,7 +251,7 @@ public:
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         ComputeOutOfset(indicesLocal, outOfstLocal, rowLen, rankSize);
-        if constexpr (IsSameType<U, int32_t>::value) {
+        if constexpr (IsSameType<OFFSET_T, int32_t>::value) {
             IndexStatisticInt32(outOfstLocal, dstLocal, maxScore_, rowLen, afterAxis_);
         } else {
             IndexStatisticInt64(outOfstLocal, dstLocal, maxScore_, rowLen, afterAxis_);
@@ -276,7 +276,7 @@ public:
     __aicore__ inline void CopyOutSplitAfter(int64_t rowLen, int64_t colLen, int64_t colIdx)
     {
         LocalTensor<T> dataLocal = dataQueue_.DeQue<T>();
-        LocalTensor<U> outOfstLocal = outOfstBuf_.Get<U>();
+        LocalTensor<OFFSET_T> outOfstLocal = outOfstBuf_.Get<OFFSET_T>();
         int64_t colLenAlignSize = Ops::Base::CeilAlign(colLen * sizeof(T), UB_AGLIN_VALUE) / sizeof(T);
 
         event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -296,8 +296,8 @@ public:
     __aicore__ inline void CopyOutSplitAfterWithSort(int64_t rowLen, int64_t colLen, int64_t colIdx)
     {
         LocalTensor<T> dataLocal = dataQueue_.DeQue<T>();
-        LocalTensor<U> sortIndicesLocal = sortIndicesQue_.Get<U>();
-        LocalTensor<U> shiftSortLocal = sortIndicesLocal[shiftOffset_];
+        LocalTensor<OFFSET_T> sortIndicesLocal = sortIndicesQue_.Get<OFFSET_T>();
+        LocalTensor<OFFSET_T> shiftSortLocal = sortIndicesLocal[shiftOffset_];
         LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.DeQue<uint32_t>();
         LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.DeQue<int32_t>();
         int64_t colLenAlignSize = Ops::Base::CeilAlign(colLen * sizeof(T), UB_AGLIN_VALUE) / sizeof(T);
@@ -346,13 +346,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCalcMask(
     }
 }
 
-template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void ScatterNdUpdateSimtCalcMaskUnSort(
     uint32_t indicesCount, int64_t varFullDimSize, uint64_t indicesStartGmOffset, __gm__ TYPE_T* workspaceMaskAddr,
-    __gm__ TYPE_T* varIdxGmAddr, __local_mem__ INDICES_T* indicesLocalAddr, uint32_t sliceSize)
+    __gm__ TYPE_T* varIdxGmAddr, __local_mem__ OFFSET_T* indicesLocalAddr, uint32_t sliceSize)
 {
     for (uint32_t i = Simt::GetThreadIdx(); i < indicesCount; i += Simt::GetThreadNum()) {
-        INDICES_T indicesValue = indicesLocalAddr[i];
+        OFFSET_T indicesValue = indicesLocalAddr[i];
         if (!(indicesValue >= 0 && indicesValue < varFullDimSize)) {
             continue;
         }
@@ -361,16 +361,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
     }
 }
 
-template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void ScatterNdUpdateSimtCalcMaskSort(
     uint32_t uniqueIdNum, int64_t varFirstDimSize, uint64_t indicesStartGmOffset, __gm__ TYPE_T* workspaceMaskAddr,
-    __local_mem__ INDICES_T* indicesSortedPtr, __local_mem__ uint32_t* updatesOriginIdxAddr,
+    __local_mem__ OFFSET_T* indicesSortedPtr, __local_mem__ uint32_t* updatesOriginIdxAddr,
     __local_mem__ int32_t* uniqueIdCountAddr,uint32_t sliceSize)
 {
     for (uint32_t i = Simt::GetThreadIdx(); i < uniqueIdNum; i += Simt::GetThreadNum()) {
         int32_t repeatTimes = uniqueIdCountAddr[i + 1] - uniqueIdCountAddr[i];
         int32_t lastIndicesIdx = uniqueIdCountAddr[i] + repeatTimes - 1;
-        INDICES_T indicesValue = indicesSortedPtr[lastIndicesIdx];
+        OFFSET_T indicesValue = indicesSortedPtr[lastIndicesIdx];
         indicesValue /= sliceSize;
         if (!(indicesValue >= 0 && indicesValue < varFirstDimSize)) {
             continue;
@@ -382,21 +382,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
     }
 }
 
-template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void ScatterNdUpdateSimtWriteVarIdx(
     uint32_t indicesCount, int64_t varFullDimSize, uint64_t indicesStartGmOffset, __gm__ TYPE_T* varIdxGmAddr,
-    __local_mem__ INDICES_T* indicesLocalAddr)
+    __local_mem__ OFFSET_T* indicesLocalAddr)
 {
     for (uint32_t i = Simt::GetThreadIdx(); i < indicesCount; i += Simt::GetThreadNum()) {
-        INDICES_T indicesValue = indicesLocalAddr[i];
+        OFFSET_T indicesValue = indicesLocalAddr[i];
         if (indicesValue >= 0 && indicesValue < varFullDimSize) {
             varIdxGmAddr[indicesStartGmOffset + i] = static_cast<TYPE_T>(indicesValue);
         }
     }
 }
 
-template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-class ScatterNdUpdateDeterministicCommon : public ScatterNdUpdateBase<PARAMS_T, INDICES_T> {
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
+class ScatterNdUpdateDeterministicCommon : public ScatterNdUpdateBase<PARAMS_T, INDICES_T, OFFSET_T> {
 public:
     __aicore__ inline ScatterNdUpdateDeterministicCommon(
         const ScatterNdUpdateRegBaseTilingData& tilingData, TPipe& pipe)
@@ -406,7 +406,7 @@ public:
     __aicore__ inline void InitUpdateBuffer();
     __aicore__ inline void CopyInIndices(uint64_t indicesGmOffset, uint32_t indicesCount);
     __aicore__ inline uint32_t DeterministicSortAndComputeUniqueIdx(
-        int64_t rowLen, LocalTensor<INDICES_T> indicesSrcLocal, LocalTensor<INDICES_T> sortIndicesLocal,
+        int64_t rowLen, LocalTensor<OFFSET_T> indicesSrcLocal, LocalTensor<OFFSET_T> sortIndicesLocal,
         LocalTensor<int32_t> uniqueIdCountLocal, LocalTensor<uint32_t> updatesOriginIdexLocal);
 
 protected:
@@ -433,8 +433,8 @@ protected:
     uint64_t indicesTailLoopSize_{0};
 };
 
-template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T>::InitBase(
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
+__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::InitBase(
     GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace)
 {
     blockIdx = GetBlockIdx();
@@ -472,7 +472,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
 
     pipe_.InitBuffer(this->strideBuf_, MAX_RANK_COUNT * sizeof(INDICES_T));
     pipe_.InitBuffer(
-        this->outOfstBuf_, Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(INDICES_T), UB_AGLIN_VALUE));
+        this->outOfstBuf_, Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(OFFSET_T), UB_AGLIN_VALUE));
 
     pipe_.InitBuffer(this->maxScoreBuf_, HASH_SCORE_BUF_SIZE * sizeof(float));
 
@@ -485,7 +485,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
 
     pipe_.InitBuffer(
         this->sortIndicesQue_,
-        Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(INDICES_T), UB_AGLIN_VALUE) + SORT_PAD_NUM * UB_AGLIN_VALUE);
+        Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(OFFSET_T), UB_AGLIN_VALUE) + SORT_PAD_NUM * UB_AGLIN_VALUE);
     pipe_.InitBuffer(
         deterUpdatesOriginIdxBuf_, Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(uint32_t), UB_AGLIN_VALUE));
     pipe_.InitBuffer(
@@ -493,8 +493,8 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         Ops::Base::CeilAlign(tiling_.indicesUbFactor * sizeof(int32_t), UB_AGLIN_VALUE) + SORT_PAD_NUM * UB_AGLIN_VALUE);
 }
 
-template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T>::CopyInIndices(
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
+__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::CopyInIndices(
     uint64_t indicesGmOffset, uint32_t indicesCount)
 {
     LocalTensor<INDICES_T> indicesLocal = indicesQue_.AllocTensor<INDICES_T>();
@@ -505,19 +505,19 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     indicesQue_.EnQue<INDICES_T>(indicesLocal);
 }
 
-template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 __aicore__ inline uint32_t
-ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T>::DeterministicSortAndComputeUniqueIdx(
-    int64_t rowLen, LocalTensor<INDICES_T> indicesSrcLocal, LocalTensor<INDICES_T> sortIndicesLocal,
+ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::DeterministicSortAndComputeUniqueIdx(
+    int64_t rowLen, LocalTensor<OFFSET_T> indicesSrcLocal, LocalTensor<OFFSET_T> sortIndicesLocal,
     LocalTensor<int32_t> uniqueIdCountLocal, LocalTensor<uint32_t> updatesOriginIdexLocal)
 {
     event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIDVToS);
     WaitFlag<HardEvent::V_S>(eventIDVToS);
-    LocalTensor<INDICES_T> shiftSortLocal = sortIndicesLocal[this->shiftOffset_];
-    AscendC::Sort<INDICES_T, true, sortConfig>(
+    LocalTensor<OFFSET_T> shiftSortLocal = sortIndicesLocal[this->shiftOffset_];
+    AscendC::Sort<OFFSET_T, true, sortConfig>(
         shiftSortLocal, updatesOriginIdexLocal, indicesSrcLocal, static_cast<uint32_t>(rowLen));
-    Duplicate(sortIndicesLocal, (INDICES_T)-1, this->shiftOffset_);
+    Duplicate(sortIndicesLocal, (OFFSET_T)-1, this->shiftOffset_);
     SetFlag<HardEvent::V_S>(eventIDVToS);
     WaitFlag<HardEvent::V_S>(eventIDVToS);
     shiftSortLocal(rowLen) = -1;
@@ -528,8 +528,8 @@ ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T>::DeterministicSo
     return this->ComputeUniqueIdNum(sortIndicesLocal, uniqueIdCountLocal, rowLen);
 }
 
-template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T>::CalcMask()
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
+__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::CalcMask()
 {
     if (blockIdx >= tiling_.calcMaskUsedCoreNum) {
         return;
@@ -552,11 +552,11 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         }
         uint64_t indicesStartGmOffset = blockIdx * tiling_.normCoreHandleIdx + idx * tiling_.indicesUbFactor;
 
-        LocalTensor<INDICES_T> flatOfstLocal;
+        LocalTensor<OFFSET_T> flatOfstLocal;
         CopyInIndices(indicesStartGmOffset * rankSize_, indicesCount * rankSize_);
         LocalTensor<INDICES_T> indicesLocal = indicesQue_.DeQue<INDICES_T>();
 
-        flatOfstLocal = this->outOfstBuf_.template Get<INDICES_T>();
+        flatOfstLocal = this->outOfstBuf_.template Get<OFFSET_T>();
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -565,43 +565,43 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
 
         LocalTensor<float> hashLocal = this->maxScoreBuf_.template Get<float>();
         float maxScore = 0.0f;
-        if constexpr (IsSameType<INDICES_T, int32_t>::value) {
+        if constexpr (IsSameType<OFFSET_T, int32_t>::value) {
             IndexStatisticInt32(flatOfstLocal, hashLocal, maxScore, indicesCount, tiling_.afterAxis);
         } else {
             IndexStatisticInt64(flatOfstLocal, hashLocal, maxScore, indicesCount, tiling_.afterAxis);
         }
 
-        __local_mem__ INDICES_T* flatOfstAddr = (__local_mem__ INDICES_T*)(flatOfstLocal.GetPhyAddr());
+        __local_mem__ OFFSET_T* flatOfstAddr = (__local_mem__ OFFSET_T*)(flatOfstLocal.GetPhyAddr());
 
         if (maxScore > SORT_HIST_THRESHOLD) {
-            Simt::VF_CALL<ScatterNdUpdateSimtWriteVarIdx<PARAMS_T, INDICES_T, TYPE_T>>(
+            Simt::VF_CALL<ScatterNdUpdateSimtWriteVarIdx<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>>(
                 Simt::Dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFullDimSize, indicesStartGmOffset, varIdxGmAddr,
                 flatOfstAddr);
 
-            LocalTensor<INDICES_T> indicesSortedLocal = this->sortIndicesQue_.template Get<INDICES_T>();
+            LocalTensor<OFFSET_T> indicesSortedLocal = this->sortIndicesQue_.template Get<OFFSET_T>();
             LocalTensor<uint32_t> updatesOriginIdxLocal = deterUpdatesOriginIdxBuf_.template Get<uint32_t>();
             LocalTensor<int32_t> uniqueIdCountLocal = deterUniqueIdCountBuf_.template Get<int32_t>();
-            __local_mem__ INDICES_T* indicesSortedPtr =
-                (__local_mem__ INDICES_T*)(indicesSortedLocal.GetPhyAddr()) + this->shiftOffset_;
+            __local_mem__ OFFSET_T* indicesSortedPtr =
+                (__local_mem__ OFFSET_T*)(indicesSortedLocal.GetPhyAddr()) + this->shiftOffset_;
             __local_mem__ uint32_t* updatesOriginIdxAddr =
                 (__local_mem__ uint32_t*)(updatesOriginIdxLocal.GetPhyAddr());
             __local_mem__ int32_t* uniqueIdCountAddr = (__local_mem__ int32_t*)(uniqueIdCountLocal.GetPhyAddr());
             uint32_t uniqueIdNum = this->DeterministicSortAndComputeUniqueIdx(
                 indicesCount, flatOfstLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
 
-            Simt::VF_CALL<ScatterNdUpdateSimtCalcMaskSort<PARAMS_T, INDICES_T, TYPE_T>>(
+            Simt::VF_CALL<ScatterNdUpdateSimtCalcMaskSort<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>>(
                 Simt::Dim3(THREAD_NUM_DETERMINISTIC), uniqueIdNum, varFirstDimSize, indicesStartGmOffset,
                 workspaceMaskAddr, indicesSortedPtr, updatesOriginIdxAddr, uniqueIdCountAddr, this->tiling_.sliceSize);
         } else {
-            Simt::VF_CALL<ScatterNdUpdateSimtCalcMaskUnSort<PARAMS_T, INDICES_T, TYPE_T>>(
+            Simt::VF_CALL<ScatterNdUpdateSimtCalcMaskUnSort<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>>(
                 Simt::Dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFullDimSize, indicesStartGmOffset,
                 workspaceMaskAddr, varIdxGmAddr, flatOfstAddr, this->tiling_.sliceSize);
         }
     }
 }
 
-template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T>::InitUpdateBuffer()
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
+__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::InitUpdateBuffer()
 {
     pipe_.Reset();
     pipe_.InitBuffer(inQueX, DOUBLE_BUFFER, Ops::Base::CeilAlign(tiling_.afterAxisFactor * sizeof(PARAMS_T), UB_AGLIN_VALUE));
