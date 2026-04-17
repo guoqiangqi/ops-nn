@@ -93,6 +93,8 @@ private:
     ge::DataType varDtype_;
     ge::DataType updateDtype_;
     ge::DataType indiceDtype_;
+    ge::DataType outOfSetDtype_;
+
     uint64_t updateShapeSize {0};
     uint64_t indiceShapeSize {0};
     uint64_t outputStorageShapeSize_ = 1;
@@ -115,6 +117,7 @@ private:
     int64_t afterAxis_ = 1;
     int64_t varTypeSize_ = 0;
     int64_t indicesTypeSize_ = 0;
+    int64_t outOfSetTypeSize_ = 0;
     int64_t indicesFactor_ = 0;
     int64_t ubRowFactor_ = 0;
     int64_t afterAxisFactor_ = 0;
@@ -158,6 +161,7 @@ private:
     int64_t maskNormBlockLen_ = 0;
     int64_t maskTailBlockLen_ = 0;
     int64_t isDeterminSimt_ = 0;
+    int64_t needInt64_ = 0;
 
     const char* opName = "ScatterNdUpdate";
 };
