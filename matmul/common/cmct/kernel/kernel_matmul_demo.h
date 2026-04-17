@@ -238,7 +238,7 @@ public:
             auto gmBlockB = gmB(AscendC::MakeCoord(0L, coordN), AscendC::MakeShape(shapeK, shapeN));
             auto gmBlockC = gmC(AscendC::MakeCoord(coordM, coordN), AscendC::MakeShape(shapeM, shapeN));
             auto gmBlockBias = gmBias(AscendC::MakeCoord(0L, coordN), AscendC::MakeShape(1L, shapeN));
-            blockMmadOp(gmBlockC, gmBlockA, gmBlockB, gmBlockBias, tileShape, tileIdx == curBlockIdx);
+            blockMmadOp(gmBlockC, gmBlockA, gmBlockB, gmBlockBias, tileShape);
         }
         SetMMLayoutTransform(false);
         UnsetHf32(isHf32);
