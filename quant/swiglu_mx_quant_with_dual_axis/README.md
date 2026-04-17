@@ -181,5 +181,5 @@
 
 | 调用方式 | 调用样例 | 说明 |
 | :------- | :------- | :--- |
-| aclnn调用 | 待补充 | 通过 aclnnSwigluMxQuantWithDualAxis 接口方式调用 SwigluMxQuantWithDualAxis 算子。 |
-| 图模式 | - | 通过算子 IR 构图方式调用 SwigluMxQuantWithDualAxis 算子。 |
+| aclnn调用 | 待补充 | 通过[aclnnSwigluMxQuantWithDualAxis](./docs/aclnnSwigluMxQuantWithDualAxis.md)接口方式调用SwigluMxQuantWithDualAxis算子。 |
+| 图模式 | - | 通过算子IR构图方式调用SwigluMxQuantWithDualAxis算子。 |
