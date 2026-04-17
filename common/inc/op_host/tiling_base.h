@@ -86,20 +86,26 @@ public:
         if (ret != ge::GRAPH_SUCCESS) {
             return ret;
         }
+        OP_LOGI(context_, "-----------------DoLibApiTiling enter");
         ret = DoLibApiTiling();
         if (ret != ge::GRAPH_SUCCESS) {
             return ret;
         }
+        OP_LOGI(context_, "-----------------DoLibApiTiling exit");
         ret = GetWorkspaceSize();
         if (ret != ge::GRAPH_SUCCESS) {
             return ret;
         }
+        OP_LOGI(context_, "-----------------GetWorkspaceSize exit");
         ret = PostTiling();
         if (ret != ge::GRAPH_SUCCESS) {
             return ret;
         }
+        OP_LOGI(context_, "-----------------PostTiling exit");
         context_->SetTilingKey(GetTilingKey());
+        OP_LOGI(context_, "-----------------GetTilingKey exit");
         DumpTilingInfo();
+        OP_LOGI(context_, "-----------------DumpTilingInfo exit");
         return ge::GRAPH_SUCCESS;
     }
 
