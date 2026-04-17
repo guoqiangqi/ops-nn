@@ -174,9 +174,8 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 
 2. **float16/bfloat16（Cast计算路径 AdamApplyOneWithDecayCastKernel）**：
    - 标量输入通过 tiling data 传递（host侧读取并转为float32，kernel直接从tiling获取）
-   - 广播张量输入先通过 `DataCopyPad` 拷贝TIn类型到UB，再 `Cast` 到float
-   - 所有中间计算在float精度下进行
-   - 最终通过 `Cast` 将float结果转回TIn类型
+   - 广播张量输入先通过 `DataCopyPad` 拷贝TIn类型到UB，在需要的时候 `Cast` 到float
+   - 所有中间计算除了`Sqrt`计算前先Cast到float精度下计算，计算完再`Cast`回原数据类型外，其他计算逻辑均在原数据类型下进行
 
 ##### 3.2.2.2 AscendC实现流程图
 
@@ -243,54 +242,6 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 
 本节对比910B芯片上同一算子的两种实现：原有的TBE（Python DSL）实现与新的AscendC（C++）实现。
 
-**整体架构对比：**
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                          实现架构对比                                       │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                             │
-│  TBE架构:                         910B AscendC架构:                         │
-│  ┌──────────┐                    ┌──────────┐                               │
-│  │ 用户代码  │                    │ 用户代码  │                               │
-│  │(Python)  │                    │  (C++)   │                               │
-│  └────┬─────┘                    └────┬─────┘                               │
-│       │                               │                                     │
-│       ▼                               ▼                                     │
-│  ┌──────────┐                    ┌──────────┐                               │
-│  │TBE DSL   │                    │AscendC   │                               │
-│  │ vmul/    │                    │API调用   │                               │
-│  │ vadd/    │                    │Mul/Muls/ │                               │
-│  │ vsqrt/   │                    │Add/Sub/  │                               │
-│  │ vdiv/    │                    │Sqrt/Div  │                               │
-│  │ vsub     │                    │          │                               │
-│  └────┬─────┘                    └────┬─────┘                               │
-│       │                               │                                     │
-│       ▼                               ▼                                     │
-│  ┌──────────┐                    ┌──────────┐                               │
-│  │  TVM     │                    │ 编译器   │                               │
-│  │IR生成    │                    │直接编译  │                               │
-│  └────┬─────┘                    └────┬─────┘                               │
-│       │                               │                                     │
-│       ▼                               ▼                                     │
-│  ┌──────────┐                    ┌──────────┐                               │
-│  │自动调度  │                    │手动调度  │                               │
-│  │auto_     │                    │TilingData│                               │
-│  │schedule  │                    │驱动      │                               │
-│  └────┬─────┘                    └────┬─────┘                               │
-│       │                               │                                     │
-│       └──────────┬────────────────────┘                                     │
-│                  ▼                                                          │
-│          ┌──────────────┐                                                   │
-│          │ CCE向量指令  │                                                   │
-│          │ vmul/vadd/   │                                                   │
-│          │ vsqrt/vdiv/  │                                                   │
-│          │ vsub         │                                                   │
-│          └──────────────┘                                                   │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
-
 **详细对比表：**
 
 | 对比维度 | TBE实现 | AscendC实现 | 说明 |
@@ -343,12 +294,7 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
    - TBE: 通过`tbe.broadcast`将标量广播为与张量相同shape后再`vmul`
    - AscendC: 使用`Muls`直接乘标量，避免了广播带来的额外内存和计算开销
 
-5. **精度提升方式**：
-   - TBE: `sqrt_compute`中对fp16输入，通过`cast_to`提升到fp32计算`vsqrt`，再cast回fp16
-   - AscendC: fp16/bf16路径统一通过Cast路径，在float32精度下执行全部计算
-   - 底层精度行为一致：都先提升到float32再计算
-
-6. **底层实现相同**：
+5. **底层实现相同**：
    - 两者最终都调用相同的CCE向量指令（vmul/vadd/vsqrt/vdiv/vsub）
 
 差异的原因，TBE实现分核逻辑是框架`auto_schedule`自动调优的，910B芯片上原有的算子即为TBE实现。AscendC实现参考的库上softsign算子，目的是在910B芯片上用AscendC替代TBE实现。
@@ -373,14 +319,12 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
 | 支持的芯片版本 | 是否支持 |
 |---------|---------|
 | Atlas 800I/T A2（ascend910b） | 支持 |
-| Atlas 200I/500 A2推理产品 | 不支持 |
-| Atlas 800I/D A2（ascend950） | 不支持（使用950专用DAG版本） |
 
 ### 3.4 算子约束限制
 
 - 所有输入输出数据类型必须一致
 - input0-input3必须满足广播规则
-- 标量输入（input4/mul0_x-mul4_x/add2_y）shape为[1]或标量
+- 标量输入（input4/mul0_x-mul4_x/add2_y）
 - 不支持动态广播（input0-input3需要shape一致或可广播）
 - 支持 aclnn 接口自动生成，可直调使用
 
@@ -392,7 +336,7 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
 
 ### 5.1 精度标准/性能标准
 
-精度方面，TBE实现仅对`sqrt`操作通过`cast_to`提升到float32计算后cast回原始类型，其余`vmul`/`vadd`/`vdiv`/`vsub`均在原始精度下执行。当前AscendC实现将所有输入统一Cast到float32后执行全部计算，再Cast回原始类型。因此AscendC实现的中间计算精度高于TBE实现（TBE在非sqrt操作上存在fp16/bf16中间结果的精度截断），最终数值结果可能与TBE存在微小差异。
+精度方面，和TBE对齐
 
 性能参考AdamApplyOneWithDecay算子任务书，有如下要求：
 - 算子整体性能需与910B芯片原TBE实现持平
