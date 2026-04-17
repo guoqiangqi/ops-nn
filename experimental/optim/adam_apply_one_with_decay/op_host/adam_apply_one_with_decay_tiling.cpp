@@ -23,11 +23,11 @@
  *     double buffer: (4+3)*2 + 4 = 18 buffers * 4 bytes = 72 bytes/element
  *     single buffer: (4+3)*1 + 4 = 11 buffers * 4 bytes = 44 bytes/element
  *
- *   half/bf16 (cast path):
- *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) [2-byte TIn]
- *     + 4 castInBufs(1) + 4 tmpBufs(1) + 3 calcOutBufs(1) [4-byte float]
- *     double buffer: 7*2*2 + 11*4 = 28 + 44 = 72 bytes/element
- *     single buffer: 7*1*2 + 11*4 = 14 + 44 = 58 bytes/element
+ *   half/bf16 (cast path - only cast for sqrt):
+ *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) + 4 tmpBufs(1) [2-byte TIn]
+ *     + 1 sqrtBuf(1) [4-byte float]
+ *     double buffer: 11*2*2 + 1*4 = 44 + 4 = 48 bytes/element
+ *     single buffer: 11*1*2 + 1*4 = 22 + 4 = 26 bytes/element
  */
 
 #include "register/op_def_registry.h"
@@ -36,7 +36,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_common/op_host/util/fp16.h"
 #include "../op_kernel/adam_apply_one_with_decay_tiling_data.h"
-#include "../op_kernel/adam_apply_one_with_decay_tiling_key.h"
 
 namespace optiling {
 
@@ -78,15 +77,14 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
         memset_s(tiling, sizeof(AdamApplyOneWithDecayTilingData), 0, sizeof(AdamApplyOneWithDecayTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     context->SetBlockDim(1);
-    uint64_t useDoubleBuffer = 0;
-    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
+    tiling->useDoubleBuffer = false;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 
-static int64_t CalcBytesPerElement(ge::DataType dataType, uint64_t useDoubleBuffer)
+static int64_t CalcBytesPerElement(ge::DataType dataType, bool useDoubleBuffer)
 {
     int64_t bufferNum = useDoubleBuffer ? 2 : 1;
     if (dataType == ge::DT_FLOAT) {
@@ -95,9 +93,9 @@ static int64_t CalcBytesPerElement(ge::DataType dataType, uint64_t useDoubleBuff
         int64_t tmpBufs = 4; // tmpBuf0-3
         return static_cast<int64_t>(sizeof(float)) * (queueBufs + tmpBufs);
     }
-    // Cast path (fp16/bf16): 4 input + 3 output queues (2-byte) + 4 castIn + 4 tmp + 3 calcOut (4-byte float)
-    int64_t tinBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));
-    int64_t floatBufs = (4 + 4 + 3) * static_cast<int64_t>(sizeof(float)); // castIn0-3 + tmp0-3 + calcOut0-2
+    // Cast path (fp16/bf16): 4 input + 3 output queues + 4 tmp bufs (2-byte) + 1 sqrt buf (4-byte float)
+    int64_t tinBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM + 4) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));
+    int64_t floatBufs = 1 * static_cast<int64_t>(sizeof(float)); // sqrtBuf only
     return tinBufs + floatBufs;
 }
 
@@ -174,13 +172,11 @@ static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* cont
     tiling->scalar_add2_y = ReadScalarAsFloat(10);
     std::cout << "88888888888888888888888888888888888888888888" << std::endl;
 
-    uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
+    tiling->useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? true : false;
     int64_t ubBlockSize = GetUbBlockSize(context);
-    int64_t bytesPerElement = CalcBytesPerElement(dataType, useDoubleBuffer);
+    int64_t bytesPerElement = CalcBytesPerElement(dataType, tiling->useDoubleBuffer);
     tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElement), ubBlockSize);
     context->SetBlockDim(usedCoreNum);
-
-    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
