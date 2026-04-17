@@ -43,13 +43,7 @@ struct SimtComputeSegmentMin {
 // Identity value for min reduction (max of type), used as F0/F3
 template <typename T>
 struct GetInitMaxValue {
-    __simt_callee__ __aicore__ inline GetInitMaxValue()
-    {}
-    __simt_callee__ __aicore__ inline operator T() const
-    {
-        return GetDtypeMax<T>();
-    }
-    __simt_callee__ __aicore__ inline T operator()()
+    static __aicore__ inline constexpr T Get()
     {
         return GetDtypeMax<T>();
     }
@@ -58,9 +52,9 @@ struct GetInitMaxValue {
 // GM initialization: fill with max value (F4)
 template <typename T>
 struct InitGmMaxValue {
-    __simt_callee__ __aicore__ inline InitGmMaxValue()
+    __aicore__ inline InitGmMaxValue()
     {}
-    __simt_callee__ __aicore__ inline void operator()(GlobalTensor<T> yGmInit, uint64_t initCoreReal)
+    __aicore__ inline void operator()(GlobalTensor<T> yGmInit, uint64_t initCoreReal)
     {
         InitGlobalMemory(yGmInit, initCoreReal, GetDtypeMax<T>());
     }

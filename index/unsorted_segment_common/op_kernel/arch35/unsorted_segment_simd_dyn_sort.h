@@ -122,7 +122,7 @@ __aicore__ inline void KernelSimdDynSort<X_T, IDS_T, InitValueType, GmInitFunc, 
     LocalTensor<X_T> xLocal = xQue_.DeQue<X_T>();
     LocalTensor<X_T> resLocal = outQueueRes_.AllocTensor<X_T>();
 
-    Duplicate(resLocal, InitValueType(), arNum * colsAlign);
+    Duplicate(resLocal, InitValueType::Get(), arNum * colsAlign);
     outQueueRes_.EnQue<X_T>(resLocal);
     resLocal = outQueueRes_.DeQue<X_T>();
 
@@ -150,7 +150,7 @@ __aicore__ inline void KernelSimdDynSort<X_T, IDS_T, InitValueType, GmInitFunc, 
 
     int32_t tmpIndex = shiftOffset_;
 
-    SetAtomicModeFunc();
+    SetAtomicModeFunc()();
     for (uint32_t i = 0; i < static_cast<uint32_t>(arNum); i++) {
         uint64_t dstIdx = sortedKeyLocal(tmpIndex);
         uint64_t offset = dstIdx * td_->innerDim + ubOffset;

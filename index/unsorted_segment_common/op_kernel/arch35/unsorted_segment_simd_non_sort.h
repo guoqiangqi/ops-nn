@@ -92,7 +92,7 @@ __aicore__ inline void KernelSimdNonSort<X_T, IDS_T, GmInitFunc, SetAtomicModeFu
             event_t eventIDMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
             SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
             WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
-            SetAtomicModeFunc();
+            SetAtomicModeFunc()();
             for (uint64_t i = 0; i < rows; i++) {
                 uint64_t dstIdx = idsLocal.GetValue(i);
                 if (dstIdx < 0 || dstIdx >= td_->outputOuterDim) {

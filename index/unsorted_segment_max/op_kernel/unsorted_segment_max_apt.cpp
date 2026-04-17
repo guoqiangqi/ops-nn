@@ -112,10 +112,10 @@ extern "C" __global__ __aicore__ void unsorted_segment_max(GM_ADDR x, GM_ADDR se
         if constexpr (
             std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value ||
             std::is_same<int64_t, DTYPE_X>::value) {
-            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, SimtGatherMaxValue<DTYPE_X>, GetInitMinValue<DTYPE_X>, InitGmMinValue<DTYPE_X>> op(&pipe);
+            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, SimtGatherMaxValue<DTYPE_X>, GetInitMinValue<DTYPE_X>, InitGmMinValue<DTYPE_X>, ComputeMax<DTYPE_X, int32_t>, SetAtomicMaxOp<DTYPE_X>> op(&pipe);
             op.Init(x, segment_ids, output, &tilingData);
         } else {
-            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, SimtGatherMaxValue<DTYPE_X>, GetInitMinValue<DTYPE_X>, InitGmMinValue<DTYPE_X>> op(&pipe);
+            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, SimtGatherMaxValue<DTYPE_X>, GetInitMinValue<DTYPE_X>, InitGmMinValue<DTYPE_X>, ComputeMax<DTYPE_X, int32_t>, SetAtomicMaxOp<DTYPE_X>> op(&pipe);
             op.Init(x, segment_ids, output, &tilingData);
             op.Process();
         }

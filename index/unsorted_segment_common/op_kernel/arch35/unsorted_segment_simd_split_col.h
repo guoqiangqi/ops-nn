@@ -70,7 +70,7 @@ __aicore__ inline void KernelSimdSplitCol<X_T, IDS_T, InitValueType, VectorCompu
         uint64_t colsAlign = Aligned(static_cast<uint64_t>(cols * sizeof(X_T)), ONE_BLOCK_SIZE) / sizeof(X_T);
 
         LocalTensor<X_T> yLocal = yQue_.AllocTensor<X_T>();
-        Duplicate(yLocal, InitValueType(), td_->outputOuterDim * colsAlign);
+        Duplicate(yLocal, InitValueType::Get(), td_->outputOuterDim * colsAlign);
         yQue_.EnQue<X_T>(yLocal);
         yLocal = yQue_.DeQue<X_T>();
         for (uint64_t sLoop = 0; sLoop < sLoopNum; sLoop++) {

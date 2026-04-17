@@ -17,7 +17,7 @@ namespace UnsortedSegment
 {
 using namespace AscendC;
 
-template <typename TX, typename Index, typename SimtGatherFunc, typename InitValueType, typename GmInitFunc>
+template <typename TX, typename Index, typename SimtGatherFunc, typename InitValueType, typename GmInitFunc, typename VectorComputeFunc, typename SetAtomicModeFunc>
 class KernelUnsortedSegmentFL
 {
 public:
@@ -105,7 +105,7 @@ public:
         uint32_t oneRowOutNumAlign = RoundUpOneBlock(oneRowOutNum * sizeof(TX)) / sizeof(TX);
         uint32_t bufAlign32 = oneRowOutNumAlign * ROW_NUM;
         LocalTensor<TX> midRes = tmpBuf.Get<TX>();
-        Duplicate(midRes, InitValueType(), bufAlign32);
+        Duplicate(midRes, InitValueType::Get(), bufAlign32);
         PipeBarrier<PIPE_V>();
         for (uint32_t loop = 0; loop < oneCoreUbLoop; ++loop) {
             int64_t startIndex = block_idx * maxIndexNum + loop * rowNumOneUb;
@@ -142,18 +142,14 @@ public:
             for (int32_t first = 0; first < stepStride; ++first) {
                 int32_t OneOffset = first * oneRowOutNumAlign;
                 int32_t TwoOffset = (first + stepStride) * oneRowOutNumAlign;
-                if constexpr (Mode == 0) {
-                    AscendC::Min(midRes[OneOffset], midRes[OneOffset], midRes[TwoOffset], oneRowOutNumAlign);
-                }
+                VectorComputeFunc()(midRes, midRes, OneOffset, TwoOffset, oneRowOutNumAlign);
             }
             stepStride /= TWO;
         }
         event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventId);
         WaitFlag<HardEvent::V_MTE3>(eventId);
-        if constexpr (Mode == 0) {
-            SetAtomicMin<TX>();
-        }
+        SetAtomicModeFunc()();
         DataCopyExtParams extParams{
             static_cast<uint16_t>(1),         // blockCount
             static_cast<uint32_t>(oneRowOutNum * sizeof(TX)),  // blockLen

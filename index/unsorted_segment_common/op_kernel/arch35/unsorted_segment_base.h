@@ -179,7 +179,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void Se
             continue;
         }
 
-        TX result = InitValueType();
+        TX result = InitValueType::Get();
         for (int32_t tid = 0; tid < cumSumAddr[i + 1] - cumSumAddr[i]; tid++) {
             int32_t srcOffset = sortedOriginIndexAddr[cumSumAddr[i] + tid] * lastDim + innerOffset;
             TX inputRes = inputAddr[srcOffset];
