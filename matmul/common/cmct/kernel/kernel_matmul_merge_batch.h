@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef MATMUL_KERNEL_KERNEL_MATMUL_MERGE_BATCH_H
+#define MATMUL_KERNEL_KERNEL_MATMUL_MERGE_BATCH_H
 
 #define ASCENDC_CUBE_ONLY
 #if ASC_DEVKIT_MAJOR >= 9
@@ -229,4 +230,4 @@ public:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

@@ -12,7 +12,8 @@
  * \file compile_info.h
  * \brief
  */
-#pragma once
+#ifndef OPS_MATMUL_COMPILE_INFO_H_
+#define OPS_MATMUL_COMPILE_INFO_H_
 
 #include "exe_graph/runtime/tiling_context.h"
 
@@ -23,3 +24,4 @@ std::string DebugTilingData(gert::TilingContext *context);
 }  // namespace NN
 }  // namespace Ops
 
+#endif  // OPS_MATMUL_COMPILE_INFO_H_

@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef WEIGHT_QUANT_BMMV2_ASW_ITERBATCH_BLOCK_H
+#define WEIGHT_QUANT_BMMV2_ASW_ITERBATCH_BLOCK_H
 
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -250,4 +251,4 @@ __aicore__ inline void WeightQuantBmmIterBatchBlock::CalcGMOffset()
     offset_.offsetBias = 0;
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-
+#endif  // WEIGHT_QUANT_BMMV2_ITERBATCH_BLOCK_H

@@ -12,7 +12,8 @@
  * \file tool.h
  * \brief
  */
-#pragma once
+#ifndef TOOL_H
+#define TOOL_H
 
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -238,4 +239,4 @@ public:
     };
 };
 }
-
+#endif

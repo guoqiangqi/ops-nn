@@ -7,7 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#pragma once
+#ifndef MATMUL_COMMON_OP_API_CUBE_UTIL_H_
+#define MATMUL_COMMON_OP_API_CUBE_UTIL_H_
 
 #include "aclnn/aclnn_base.h"
 #include "op_api/op_api_def.h"
@@ -65,3 +66,4 @@ bool CheckUnSupportDtype(const aclTensor *input, const aclTensor *weight);
 } // namespace NN
 } // namespace Ops
 
+#endif

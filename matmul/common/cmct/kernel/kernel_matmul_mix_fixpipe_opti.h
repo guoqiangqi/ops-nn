@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef CMCT_INCLUDE_MATMUL_KERNEL_KERNEL_MATMUL_MIX_FIXPIPE_OPTI_H
+#define CMCT_INCLUDE_MATMUL_KERNEL_KERNEL_MATMUL_MIX_FIXPIPE_OPTI_H
 
 #define ASCENDC_CUBE_ONLY
 #if ASC_DEVKIT_MAJOR >= 9
@@ -324,4 +325,4 @@ public:
 }  // namespace Kernel
 }  // namespace Gemm
 }  // namespace Cmct
-
+#endif

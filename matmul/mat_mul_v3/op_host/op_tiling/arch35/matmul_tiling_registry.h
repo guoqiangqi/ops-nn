@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef __OP_HOST_MATMUL_TILING_REGISTRY_H__
+#define __OP_HOST_MATMUL_TILING_REGISTRY_H__
 
 #include <map>
 #include <string>
@@ -187,3 +188,4 @@ private:
         MMRegister(#opType).tiling<className>(static_cast<int32_t>(priority), NpuArch::npuArch)
 } // namespace optiling
 
+#endif // __OP_HOST_MATMUL_TILING_REGISTRY_H__

@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef UTILS_STATUS_UTILS_H
+#define UTILS_STATUS_UTILS_H
 
 namespace Cmct {
 namespace Gemm {
@@ -91,4 +92,4 @@ constexpr const char* GetStatusString(Status status)
 
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

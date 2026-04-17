@@ -12,7 +12,8 @@
  * \file block_prologue_b_cast_scsc.h
  * \brief
  */
-#pragma once
+#ifndef CMCT_INCLUDE_PROLOGUE_BLOCK_PROLOGUE_B_CAST_SCSC_H
+#define CMCT_INCLUDE_PROLOGUE_BLOCK_PROLOGUE_B_CAST_SCSC_H
 
 #include "../utils/common_utils.h"
 #include "../utils/integral_constant.h"
@@ -697,3 +698,4 @@ private:
 };
 } // namespace Cmct::Prologue
 
+#endif

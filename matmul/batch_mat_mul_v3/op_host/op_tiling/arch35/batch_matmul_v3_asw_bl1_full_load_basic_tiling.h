@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef __OP_HOST_BATCH_MATMUL_V3_ASW_BL1_FULL_LOAD_BASIC_TILING_H__
+#define __OP_HOST_BATCH_MATMUL_V3_ASW_BL1_FULL_LOAD_BASIC_TILING_H__
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_aswt_tiling.h"
@@ -39,4 +40,4 @@ protected:
 };
 }
 }
-
+#endif // __OP_HOST_BATCH_MATMUL_V3_ASW_BL1_FULL_LOAD_BASIC_TILING_H__

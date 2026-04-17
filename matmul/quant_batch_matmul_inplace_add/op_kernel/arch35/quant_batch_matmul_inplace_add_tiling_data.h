@@ -11,7 +11,8 @@
  * \file quant_matmul_inplace_add_tiling_data.h
  * \brief
  */
-#pragma once
+#ifndef QUANT_BATCH_MATMUL_INPLACE_ADD_TILING_DATA_H
+#define QUANT_BATCH_MATMUL_INPLACE_ADD_TILING_DATA_H
 #include "kernel_tiling/kernel_tiling.h"
 
 #ifndef __CCE_AICORE__
@@ -85,4 +86,4 @@ struct QuantBatchMatmulInplaceAddTilingData {
 };
 #pragma pack(pop)
 } // namespace QMMIA
-
+#endif // QUANT_BATCH_MATMUL_INPLACE_ADD_TILING_DATA_H

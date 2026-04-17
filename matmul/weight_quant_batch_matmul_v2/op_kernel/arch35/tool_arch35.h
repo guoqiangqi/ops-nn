@@ -12,7 +12,8 @@
  * \file tool_arch35.h
  * \brief
  */
-#pragma once
+#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_ARCH35_H
+#define WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_ARCH35_H
 
 #include <limits>
 
@@ -131,4 +132,4 @@ struct MatmulL1GmType : MatmulType<POSITION, FORMAT, TYPE, ISTRANS, LAYOUT, IBSH
     constexpr static TPosition srcPos = TPosition::GM;
 };
 } // namespace WeightQuantBatchMatmulV2::Arch35
-
+#endif

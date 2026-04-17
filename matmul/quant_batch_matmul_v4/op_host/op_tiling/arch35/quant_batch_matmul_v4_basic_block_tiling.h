@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef QUANT_BATCH_MATMUL_V4_BASIC_BLOCK_TILING_H
+#define QUANT_BATCH_MATMUL_V4_BASIC_BLOCK_TILING_H
 
 #include <algorithm>
 #include <limits>
@@ -335,3 +336,4 @@ protected:
 }  // namespace matmul_v4
 }  // namespace optiling
 
+#endif  // QUANT_BATCH_MATMUL_V4_BASIC_BLOCK_TILING_H

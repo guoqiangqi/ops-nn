@@ -12,7 +12,8 @@
  * \file fused_quant_matmul_checker.h
  * \brief
  */
-#pragma once
+#ifndef FUSED_QUANT_MATMUL_CHECKER_H
+#define FUSED_QUANT_MATMUL_CHECKER_H
 
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
@@ -47,4 +48,4 @@ protected:
                        const gert::StorageShape *offsetShape, const std::vector<int64_t> &dimValueOfMKN) const;
 };
 } // namespace optiling
-
+#endif // FUSED_QUANT_MATMUL_CHECKER_H

@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef MATMUL_KERNEL_KERNEL_MATMUL_MN_EQUAL_ONE_H
+#define MATMUL_KERNEL_KERNEL_MATMUL_MN_EQUAL_ONE_H
 
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -248,4 +249,4 @@ public:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

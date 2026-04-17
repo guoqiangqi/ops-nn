@@ -12,7 +12,8 @@
  * \file qbmm_custom_mm_policy.h
  * \brief
  */
-#pragma once
+#ifndef QBMM_CUSTOM_MM_POLICY_H
+#define QBMM_CUSTOM_MM_POLICY_H
 
 #include "lib/matmul_intf.h"
 #include "qbmm_copy_cube_out.h"
@@ -25,4 +26,4 @@ public:
     using CopyCubeOut = QBmmCustomCopyCubeOut<IMPL, A_TYPE, B_TYPE, C_TYPE, MM_CFG, McgShfMode::DUAL_DST_SPLIT_M>;
 };
 }  // namespace AscendC
-
+#endif  // QBMM_CUSTOM_MM_POLICY_H

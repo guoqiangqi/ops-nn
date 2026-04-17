@@ -12,7 +12,8 @@
  * \file matmul_base_tiling.h
  * \brief
  */
-#pragma once
+#ifndef __OP_HOST_MATMUL_BASE_TILING_H__
+#define __OP_HOST_MATMUL_BASE_TILING_H__
 
 #include "exe_graph/runtime/tiling_context.h"
 #include "log/log.h"
@@ -91,3 +92,4 @@ protected:
 };
 } // namespace optiling
 
+#endif // __OP_HOST_MATMUL_BASE_TILING_H__

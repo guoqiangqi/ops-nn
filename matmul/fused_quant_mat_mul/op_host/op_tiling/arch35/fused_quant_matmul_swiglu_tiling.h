@@ -12,7 +12,8 @@
  * \file fused_quant_matmul_swiglu_tiling.h
  * \brief
  */
-#pragma once
+#ifndef FUSED_QUANT_MATMUL_SWIGLU_H
+#define FUSED_QUANT_MATMUL_SWIGLU_H
 #include "fused_quant_matmul_asw_tiling.h"
 
 namespace optiling {
@@ -72,4 +73,4 @@ protected:
     ge::graphStatus PostTiling() override;
 };
 }
-
+#endif // FUSED_QUANT_MATMUL_SWIGLU_H

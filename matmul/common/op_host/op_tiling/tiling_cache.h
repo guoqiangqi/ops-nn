@@ -12,7 +12,8 @@
  * \file tiling_cache.h
  * \brief
  */
-#pragma once
+#ifndef OPS_BUILT_IN_OP_TILING_CUBE_ALGORITHM_HASH_TILING_CACHE_H_
+#define OPS_BUILT_IN_OP_TILING_CUBE_ALGORITHM_HASH_TILING_CACHE_H_
 
 #include <map>
 #include <shared_mutex>
@@ -76,4 +77,4 @@ class TilingCache {
 };
 }  // namespace NN
 }  // namespace Ops
-
+#endif  // OPS_BUILT_IN_OP_TILING_CUBE_ALGORITHM_HASH_TILING_CACHE_H_

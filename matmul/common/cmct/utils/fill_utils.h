@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef UTILS_FILL_UTILS_H
+#define UTILS_FILL_UTILS_H
 #include "common_utils.h"
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -72,4 +73,4 @@ __aicore__ inline void InitOutputWithZero(AscendC::GlobalTensor<T> yInitGlobal, 
 #endif
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

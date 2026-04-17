@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_BASIC_BLOCK_TABLE_H
+#define WEIGHT_QUANT_BATCH_MATMUL_V2_BASIC_BLOCK_TABLE_H
 
 #include <array>
 #include <cstdint>
@@ -217,3 +218,4 @@ private:
 };
 } // namespace optiling
 
+#endif // WEIGHT_QUANT_BATCH_MATMUL_V2_BASIC_BLOCK_TABLE_H

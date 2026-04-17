@@ -13,7 +13,8 @@
  * \brief
  */
 
- #pragma once
+ #ifndef QBMM_PERBLOCK_API_PARAM_UTILS_H
+ #define QBMM_PERBLOCK_API_PARAM_UTILS_H
 
  #include "qbmm_asw_block.h"
  #include "../quant_batch_matmul_v3_base.h"
@@ -238,4 +239,4 @@
      }
  }
  }  // namespace QuantBatchMatmulV3
-
+ #endif  // QBMM_PERBLOCK_API_PARAM_UTILS_H

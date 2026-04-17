@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef WEIGHT_QUANT_BATCHMATMUL_V2_REG_BASE_H
+#define WEIGHT_QUANT_BATCHMATMUL_V2_REG_BASE_H
 
 #include "weight_quant_batch_matmul_v2_reg_base_common.h"
 
@@ -62,4 +63,4 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseKernel<
     this->EndSync(eventIdsMte1ToMte2, biasEventIdsMte1ToMte2);
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-
+#endif // WEIGHT_QUANT_BATCHMATMUL_V2_REG_BASE_H

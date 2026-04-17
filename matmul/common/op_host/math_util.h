@@ -12,7 +12,8 @@
  * \file math_util.h
  * \brief
  */
-#pragma once
+#ifndef MATMUL_COMMON_MATH_UTIL_H_
+#define MATMUL_COMMON_MATH_UTIL_H_
 
 #include "util/math_util.h"
 
@@ -66,3 +67,4 @@ static T CeilDiv(T num1, T num2)
 }
 }
 
+#endif

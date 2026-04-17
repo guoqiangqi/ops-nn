@@ -12,7 +12,8 @@
  * \file matmul_tiling_cfg.h
  * \brief
  */
-#pragma once
+#ifndef __OP_HOST_MATMUL_TILING_CFG_H__
+#define __OP_HOST_MATMUL_TILING_CFG_H__
 
 #include <cstdint>
 #include <cstddef>
@@ -50,3 +51,4 @@ public:
 };
 } // namespace optiling
 
+#endif // __OP_HOST_MATMUL_TILING_CFG_H__

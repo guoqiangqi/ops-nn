@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef EPILOGUE_BLOCK_EPILOGUE_PERTILE_H
+#define EPILOGUE_BLOCK_EPILOGUE_PERTILE_H
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #else
@@ -889,4 +890,4 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-
+#endif // EPILOGUE_BLOCK_EPILOGUE_PERTILE_H
