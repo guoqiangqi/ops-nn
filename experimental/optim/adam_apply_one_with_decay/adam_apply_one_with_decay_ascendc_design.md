@@ -175,9 +175,10 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 2. **float16/bfloat16（Cast计算路径 AdamApplyOneWithDecayCastKernel）**：
    - 标量输入通过 tiling data 传递（host侧读取并转为float32，kernel直接从tiling获取）
    - 广播张量输入通过 `DataCopyPad` 拷贝TIn类型到UB
-   - **大部分计算保持原精度（half/bf16）**：output0、output1的计算直接在TIn类型下进行
-   - **仅在Sqrt计算时临时cast到float**：计算output2需要sqrt时，将output0/output1 cast到float32，计算sqrt和除法后再cast回TIn
+   - **大部分计算保持原精度（half/bf16）**：output0、output1、除法、加法等计算直接在TIn类型下进行
+   - **仅在Sqrt计算时临时cast到float**：计算output2时，将output0 cast到float32计算sqrt，**sqrt后立即cast回TIn**，然后adds在TIn下进行
    - 这种方式相比全cast到float计算，减少了类型转换开销，同时保证sqrt计算的数值精度
+   - **与TBE流程完全一致**：TBE的sqrt_compute中cast→sqrt→立即cast back，add_compute在原精度下进行
 
 ##### 3.2.2.2 AscendC实现流程图
 

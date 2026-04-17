@@ -87,6 +87,7 @@ TEST_F(adam_apply_one_with_decay_test, test_case_float32)
     tilingData->totalNum = totalNum;
     tilingData->blockFactor = totalNum;
     tilingData->ubFactor = totalNum;
+    tilingData->useDoubleBuffer = false;  // UT场景使用单buffer
     tilingData->scalar_input4 = val_input4;
     tilingData->scalar_mul0_x = val_mul0_x;
     tilingData->scalar_mul1_x = val_mul1_x;
