@@ -119,128 +119,6 @@ __simt_callee__ __aicore__ inline static DIV_T EndIndexOut2In(
     return CeilDivMul<DIV_T>(outIdx + 1, isize, osize - 1, magicOsize, shiftOsize);
 }
 
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static void DecomposeNcdhwLinearIndex64(
-    uint64_t index,
-    DIV_T cDims,
-    DIV_T inD,
-    DIV_T inH,
-    DIV_T inW,
-    DIV_T magicC,
-    DIV_T shiftC,
-    DIV_T magicInD,
-    DIV_T shiftInD,
-    DIV_T magicInH,
-    DIV_T shiftInH,
-    DIV_T magicInW,
-    DIV_T shiftInW,
-    DIV_T &n,
-    DIV_T &c,
-    DIV_T &d,
-    DIV_T &h,
-    DIV_T &w)
-{
-    const DIV_T linearIdx = static_cast<DIV_T>(index);
-    DIV_T temp1 = FastDivRem<DIV_T>(linearIdx, inW, magicInW, shiftInW, w);
-    DIV_T temp2 = FastDivRem<DIV_T>(temp1, inH, magicInH, shiftInH, h);
-    DIV_T temp3 = FastDivRem<DIV_T>(temp2, inD, magicInD, shiftInD, d);
-    n = FastDivRem<DIV_T>(temp3, cDims, magicC, shiftC, c);
-}
-
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static void DecomposeNcdhwLinearIndex32(
-    uint64_t index,
-    DIV_T cDims,
-    DIV_T inD,
-    DIV_T inH,
-    DIV_T inW,
-    DIV_T &n,
-    DIV_T &c,
-    DIV_T &d,
-    DIV_T &h,
-    DIV_T &w)
-{
-    using INDEX_T = uint64_t;
-    const INDEX_T inW64 = static_cast<INDEX_T>(inW);
-    const INDEX_T inH64 = static_cast<INDEX_T>(inH);
-    const INDEX_T inD64 = static_cast<INDEX_T>(inD);
-    const INDEX_T cDims64 = static_cast<INDEX_T>(cDims);
-
-    const INDEX_T temp1 = index / inW64;
-    w = static_cast<DIV_T>(index - temp1 * inW64);
-
-    const INDEX_T temp2 = temp1 / inH64;
-    h = static_cast<DIV_T>(temp1 - temp2 * inH64);
-
-    const INDEX_T temp3 = temp2 / inD64;
-    d = static_cast<DIV_T>(temp2 - temp3 * inD64);
-
-    const INDEX_T n64 = temp3 / cDims64;
-    n = static_cast<DIV_T>(n64);
-    c = static_cast<DIV_T>(temp3 - n64 * cDims64);
-}
-
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static void DecomposeNdhwcLinearIndex64(
-    uint64_t index,
-    DIV_T cDims,
-    DIV_T inD,
-    DIV_T inH,
-    DIV_T inW,
-    DIV_T magicC,
-    DIV_T shiftC,
-    DIV_T magicInD,
-    DIV_T shiftInD,
-    DIV_T magicInH,
-    DIV_T shiftInH,
-    DIV_T magicInW,
-    DIV_T shiftInW,
-    DIV_T &n,
-    DIV_T &c,
-    DIV_T &d,
-    DIV_T &h,
-    DIV_T &w)
-{
-    const DIV_T linearIdx = static_cast<DIV_T>(index);
-    DIV_T temp1 = FastDivRem<DIV_T>(linearIdx, cDims, magicC, shiftC, c);
-    DIV_T temp2 = FastDivRem<DIV_T>(temp1, inW, magicInW, shiftInW, w);
-    DIV_T temp3 = FastDivRem<DIV_T>(temp2, inH, magicInH, shiftInH, h);
-    n = FastDivRem<DIV_T>(temp3, inD, magicInD, shiftInD, d);
-}
-
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static void DecomposeNdhwcLinearIndex32(
-    uint64_t index,
-    DIV_T cDims,
-    DIV_T inD,
-    DIV_T inH,
-    DIV_T inW,
-    DIV_T &n,
-    DIV_T &c,
-    DIV_T &d,
-    DIV_T &h,
-    DIV_T &w)
-{
-    using INDEX_T = uint64_t;
-    const INDEX_T cDims64 = static_cast<INDEX_T>(cDims);
-    const INDEX_T inW64 = static_cast<INDEX_T>(inW);
-    const INDEX_T inH64 = static_cast<INDEX_T>(inH);
-    const INDEX_T inD64 = static_cast<INDEX_T>(inD);
-
-    const INDEX_T temp1 = index / cDims64;
-    c = static_cast<DIV_T>(index - temp1 * cDims64);
-
-    const INDEX_T temp2 = temp1 / inW64;
-    w = static_cast<DIV_T>(temp1 - temp2 * inW64);
-
-    const INDEX_T temp3 = temp2 / inH64;
-    h = static_cast<DIV_T>(temp2 - temp3 * inH64);
-
-    const INDEX_T n64 = temp3 / inD64;
-    n = static_cast<DIV_T>(n64);
-    d = static_cast<DIV_T>(temp3 - n64 * inD64);
-}
-
 template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNcdhw(
     __ubuf__ OFFSET_T* simtParams,
@@ -274,13 +152,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     const DIV_T magicOsizeW = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX]);
     const DIV_T shiftOsizeW = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX + 1]);
 
-    const INDEX_T cDims64 = static_cast<INDEX_T>(cDims);
-    const INDEX_T inD64 = static_cast<INDEX_T>(inD);
-    const INDEX_T inH64 = static_cast<INDEX_T>(inH);
     const INDEX_T inW64 = static_cast<INDEX_T>(inW);
-    const INDEX_T outD64 = static_cast<INDEX_T>(outD);
-    const INDEX_T outH64 = static_cast<INDEX_T>(outH);
+    const INDEX_T inH64 = static_cast<INDEX_T>(inH);
+    const INDEX_T inD64 = static_cast<INDEX_T>(inD);
+    const INDEX_T cDims64 = static_cast<INDEX_T>(cDims);
     const INDEX_T outW64 = static_cast<INDEX_T>(outW);
+    const INDEX_T outH64 = static_cast<INDEX_T>(outH);
+    const INDEX_T outD64 = static_cast<INDEX_T>(outD);
 
     const INDEX_T outHW = outH64 * outW64;
     const INDEX_T outDHW = outD64 * outHW;
@@ -299,24 +177,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
         static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
 
     for (INDEX_T index = threadStart; index < count; index += threadStride) {
-        DIV_T n = 0;
-        DIV_T c = 0;
-        DIV_T d = 0;
-        DIV_T h = 0;
-        DIV_T w = 0;
+        const DIV_T linearIdx = static_cast<DIV_T>(index);
 
-        if constexpr (sizeof(DIV_T) == sizeof(uint64_t)) {
-            DecomposeNcdhwLinearIndex64<DIV_T>(
-                index, cDims, inD, inH, inW,
-                magicC, shiftC,
-                magicInD, shiftInD,
-                magicInH, shiftInH,
-                magicInW, shiftInW,
-                n, c, d, h, w);
-        } else {
-            DecomposeNcdhwLinearIndex32<DIV_T>(
-                index, cDims, inD, inH, inW, n, c, d, h, w);
-        }
+        DIV_T w = 0;
+        const DIV_T temp1 = FastDivRem<DIV_T>(linearIdx, inW, magicInW, shiftInW, w);
+
+        DIV_T h = 0;
+        const DIV_T temp2 = FastDivRem<DIV_T>(temp1, inH, magicInH, shiftInH, h);
+
+        DIV_T d = 0;
+        const DIV_T temp3 = FastDivRem<DIV_T>(temp2, inD, magicInD, shiftInD, d);
+
+        DIV_T c = 0;
+        const DIV_T n = FastDivRem<DIV_T>(temp3, cDims, magicC, shiftC, c);
 
         const DIV_T odStarts = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
         const DIV_T odEnds = EndIndexIn2Out<DIV_T>(d, inD, outD, magicInD, shiftInD);
@@ -340,17 +213,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
                 const DIV_T ih0 = StartIndexOut2In<DIV_T>(oh, inH, magicOsizeH, shiftOsizeH);
                 const DIV_T ih1 = EndIndexOut2In<DIV_T>(oh, outH, inH, magicOsizeH, shiftOsizeH);
                 const DIV_T kH = ih1 - ih0;
-                const DIV_T kDH = kD * kH;
                 const INDEX_T ohBase = odBase + static_cast<INDEX_T>(oh) * outW64;
 
-                INDEX_T outputIdx = ohBase + static_cast<INDEX_T>(owStarts);
-                for (DIV_T ow = owStarts; ow < owEnds; ++ow, ++outputIdx) {
+                for (DIV_T ow = owStarts; ow < owEnds; ++ow) {
                     const DIV_T iw0 = StartIndexOut2In<DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
                     const DIV_T iw1 = EndIndexOut2In<DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
                     const DIV_T kW = iw1 - iw0;
-                    const DIV_T div = kDH * kW;
+                    const DIV_T div = kD * kH * kW;
+                    const float divFp = static_cast<float>(div);
 
-                    gradient += static_cast<float>(gradY[outputIdx]) / static_cast<float>(div);
+                    const INDEX_T outputIdx = ohBase + static_cast<INDEX_T>(ow);
+                    gradient += static_cast<float>(gradY[outputIdx]) / divFp;
                 }
             }
         }
@@ -391,13 +264,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     const DIV_T magicOsizeW = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX]);
     const DIV_T shiftOsizeW = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX + 1]);
 
-    const INDEX_T cDims64 = static_cast<INDEX_T>(cDims);
-    const INDEX_T inD64 = static_cast<INDEX_T>(inD);
-    const INDEX_T inH64 = static_cast<INDEX_T>(inH);
     const INDEX_T inW64 = static_cast<INDEX_T>(inW);
-    const INDEX_T outD64 = static_cast<INDEX_T>(outD);
-    const INDEX_T outH64 = static_cast<INDEX_T>(outH);
+    const INDEX_T inH64 = static_cast<INDEX_T>(inH);
+    const INDEX_T inD64 = static_cast<INDEX_T>(inD);
+    const INDEX_T cDims64 = static_cast<INDEX_T>(cDims);
     const INDEX_T outW64 = static_cast<INDEX_T>(outW);
+    const INDEX_T outH64 = static_cast<INDEX_T>(outH);
+    const INDEX_T outD64 = static_cast<INDEX_T>(outD);
 
     const INDEX_T outWC = outW64 * cDims64;
     const INDEX_T outHWC = outH64 * outWC;
@@ -417,24 +290,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
         static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
 
     for (INDEX_T index = threadStart; index < count; index += threadStride) {
-        DIV_T n = 0;
-        DIV_T c = 0;
-        DIV_T d = 0;
-        DIV_T h = 0;
-        DIV_T w = 0;
+        const DIV_T linearIdx = static_cast<DIV_T>(index);
 
-        if constexpr (sizeof(DIV_T) == sizeof(uint64_t)) {
-            DecomposeNdhwcLinearIndex64<DIV_T>(
-                index, cDims, inD, inH, inW,
-                magicC, shiftC,
-                magicInD, shiftInD,
-                magicInH, shiftInH,
-                magicInW, shiftInW,
-                n, c, d, h, w);
-        } else {
-            DecomposeNdhwcLinearIndex32<DIV_T>(
-                index, cDims, inD, inH, inW, n, c, d, h, w);
-        }
+        DIV_T c = 0;
+        const DIV_T temp1 = FastDivRem<DIV_T>(linearIdx, cDims, magicC, shiftC, c);
+
+        DIV_T w = 0;
+        const DIV_T temp2 = FastDivRem<DIV_T>(temp1, inW, magicInW, shiftInW, w);
+
+        DIV_T h = 0;
+        const DIV_T temp3 = FastDivRem<DIV_T>(temp2, inH, magicInH, shiftInH, h);
+
+        DIV_T d = 0;
+        const DIV_T n = FastDivRem<DIV_T>(temp3, inD, magicInD, shiftInD, d);
 
         const DIV_T odStarts = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
         const DIV_T odEnds = EndIndexIn2Out<DIV_T>(d, inD, outD, magicInD, shiftInD);
@@ -457,18 +325,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
                 const DIV_T ih0 = StartIndexOut2In<DIV_T>(oh, inH, magicOsizeH, shiftOsizeH);
                 const DIV_T ih1 = EndIndexOut2In<DIV_T>(oh, outH, inH, magicOsizeH, shiftOsizeH);
                 const DIV_T kH = ih1 - ih0;
-                const DIV_T kDH = kD * kH;
                 const INDEX_T ohBase = odBase + static_cast<INDEX_T>(oh) * outWC;
 
-                INDEX_T outputIdx =
-                    ohBase + static_cast<INDEX_T>(owStarts) * cDims64 + cBase;
-                for (DIV_T ow = owStarts; ow < owEnds; ++ow, outputIdx += cDims64) {
+                for (DIV_T ow = owStarts; ow < owEnds; ++ow) {
                     const DIV_T iw0 = StartIndexOut2In<DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
                     const DIV_T iw1 = EndIndexOut2In<DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
                     const DIV_T kW = iw1 - iw0;
-                    const DIV_T div = kDH * kW;
+                    const DIV_T div = kD * kH * kW;
+                    const float divFp = static_cast<float>(div);
 
-                    gradient += static_cast<float>(gradY[outputIdx]) / static_cast<float>(div);
+                    const INDEX_T outputIdx =
+                        ohBase + static_cast<INDEX_T>(ow) * cDims64 + cBase;
+                    gradient += static_cast<float>(gradY[outputIdx]) / divFp;
                 }
             }
         }
