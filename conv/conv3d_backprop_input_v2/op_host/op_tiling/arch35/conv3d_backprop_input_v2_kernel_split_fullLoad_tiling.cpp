@@ -76,7 +76,7 @@ ge::graphStatus Conv3DDXV2KernelSplitFullLoadTiling::DoLibApiTiling()
     }
     Conv3DDXV2KernelSplitTiling::UpdateWorkSpaceSize(l0Params);
     Conv3DDXV2KernelSplitTiling::SetTilingData(coreParams, l1Params, l0Params);
-    PrintTilingData();
+    Conv3DDXV2KernelSplitTiling::PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
