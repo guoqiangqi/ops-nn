@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -40,9 +40,11 @@ protected:
     }
 
     static void InferQbmmv4InputShapeForTest(
-        DataType x1_dtype, DataType x2_dtype, Shape& x1_shape, Shape& x2_shape, Shape& shape_bias, Shape& x1_scale_shape, Shape& x2_scale_shape, Shape& table_shape,
-        es::EsTensorHolder& x1, es::EsTensorHolder& x2, es::EsTensorHolder& bias, es::EsTensorHolder& x1_scale, es::EsTensorHolder& x2_scale, es::EsTensorHolder& y_scale,
-        es::EsTensorHolder& x1_offset, es::EsTensorHolder& x2_offset, es::EsTensorHolder& y_offset, es::EsTensorHolder& x2_table)
+        DataType x1_dtype, DataType x2_dtype, Shape& x1_shape, Shape& x2_shape, Shape& shape_bias,
+        Shape& x1_scale_shape, Shape& x2_scale_shape, Shape& table_shape, es::EsTensorHolder& x1,
+        es::EsTensorHolder& x2, es::EsTensorHolder& bias, es::EsTensorHolder& x1_scale, es::EsTensorHolder& x2_scale,
+        es::EsTensorHolder& y_scale, es::EsTensorHolder& x1_offset, es::EsTensorHolder& x2_offset,
+        es::EsTensorHolder& y_offset, es::EsTensorHolder& x2_table)
     {
         TensorDesc x1_output_desc;
         x1.GetProducer()->GetOutputDesc(0, x1_output_desc);
@@ -120,7 +122,8 @@ protected:
         transpose.GetProducer()->UpdateInputDesc(0, transpose_x_input_desc);
     }
 
-    static void InferReshapeShapeForTest(DataType x_dtype, Shape& input_shape, Shape& output_shape, es::EsTensorHolder& reshape)
+    static void InferReshapeShapeForTest(
+        DataType x_dtype, Shape& input_shape, Shape& output_shape, es::EsTensorHolder& reshape)
     {
         TensorDesc reshape_output_desc;
         reshape.GetProducer()->GetOutputDesc(0, reshape_output_desc);
@@ -135,7 +138,9 @@ protected:
         reshape.GetProducer()->UpdateInputDesc(0, reshape_input_desc);
     }
 
-    static void InferQbmmv4ShapeForTest(DataType x1_dtype, DataType x2_dtype, Shape& x1_shape, Shape& x2_shape, Shape& y_shape, es::EsTensorHolder& quant_bmmv4, DataType output_dtype = DT_BF16)
+    static void InferQbmmv4ShapeForTest(
+        DataType x1_dtype, DataType x2_dtype, Shape& x1_shape, Shape& x2_shape, Shape& y_shape,
+        es::EsTensorHolder& quant_bmmv4, DataType output_dtype = DT_BF16)
     {
         TensorDesc quant_bmmv4_input_0_desc;
         quant_bmmv4.GetProducer()->GetInputDesc(0, quant_bmmv4_input_0_desc);
@@ -156,8 +161,9 @@ protected:
         quant_bmmv4.GetProducer()->UpdateOutputDesc(0, quant_bmmv4_output_desc);
     }
 
-    bool IsQuantBatchMatmulV4InputRight(GNode& node, const std::vector<int64_t>& x1_shape,
-                                        const std::vector<int64_t>& x2_shape, DataType x1_dtype, DataType x2_dtype)
+    bool IsQuantBatchMatmulV4InputRight(
+        GNode& node, const std::vector<int64_t>& x1_shape, const std::vector<int64_t>& x2_shape, DataType x1_dtype,
+        DataType x2_dtype)
     {
         TensorDesc x1_desc;
         TensorDesc x2_desc;
@@ -207,12 +213,13 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     std::vector<int64_t> perm_shape{2};
     auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
-    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto perm_x2_scale_tensor =
+        graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale,
-                                              y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                              DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table,
+        DT_BF16, -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -288,12 +295,13 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     std::vector<int64_t> perm_shape{2};
     auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
-    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto perm_x2_scale_tensor =
+        graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table,
+        DT_BF16, -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{64, 256};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -369,12 +377,13 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     std::vector<int64_t> perm_shape{2};
     auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
-    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto perm_x2_scale_tensor =
+        graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table,
+        DT_BF16, -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{64, 256};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -385,8 +394,8 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     InferTransposeShapeForTest(DT_FLOAT, x2_transpose_shape_scale, transpose_x2_scale);
 
     InferQbmmv4InputShapeForTest(
-        DT_FLOAT16, DT_FLOAT4_E2M1, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape,
-        x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
+        DT_FLOAT16, DT_FLOAT4_E2M1, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape, x1, x2,
+        bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
 
     InferQbmmv4ShapeForTest(DT_FLOAT16, DT_FLOAT4_E2M1, x1_shape, x2_transpose_shape, y_shape, quant_bmmv4);
 
@@ -431,12 +440,13 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     std::vector<int64_t> perm_shape{2};
     auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
-    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto perm_x2_scale_tensor =
+        graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table,
+        DT_BF16, -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{64, 256};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -447,8 +457,8 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     InferTransposeShapeForTest(DT_FLOAT, x2_transpose_shape_scale, transpose_x2_scale);
 
     InferQbmmv4InputShapeForTest(
-        DT_FLOAT8_E4M3FN, DT_FLOAT16, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape,
-        x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
+        DT_FLOAT8_E4M3FN, DT_FLOAT16, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape, x1,
+        x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
 
     InferQbmmv4ShapeForTest(DT_FLOAT8_E4M3FN, DT_FLOAT16, x1_shape, x2_transpose_shape, y_shape, quant_bmmv4);
 
@@ -493,12 +503,13 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     std::vector<int64_t> perm_shape{2};
     auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
-    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto perm_x2_scale_tensor =
+        graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table,
+        DT_BF16, -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{64, 256};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -512,7 +523,8 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
         DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape,
         x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
 
-    InferQbmmv4ShapeForTest(DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, x1_shape, x2_transpose_shape, y_shape, quant_bmmv4, DT_FLOAT);
+    InferQbmmv4ShapeForTest(
+        DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, x1_shape, x2_transpose_shape, y_shape, quant_bmmv4, DT_FLOAT);
 
     std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({quant_bmmv4});
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_quant_bmmv4_test5");
@@ -555,12 +567,13 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     std::vector<int64_t> perm_shape{2};
     auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
-    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto perm_x2_scale_tensor =
+        graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table,
+        DT_BF16, -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{64, 256};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -622,9 +635,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -709,9 +722,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -794,9 +807,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{4096, 128};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -831,7 +844,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     EXPECT_EQ(findQuantBatchMatmulV4, true);
 }
 
-TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpose_fusion_pattern2_invalid_reshape_shape_fail)
+TEST_F(
+    QuantBatchMatmulV4TransposeFusionPassTest,
+    quant_batch_matmul_v4_transpose_fusion_pattern2_invalid_reshape_shape_fail)
 {
     std::vector<int64_t> dims_x1{128, 256};
     std::vector<int64_t> dims_x2{64, 256};
@@ -868,9 +883,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -932,9 +947,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -996,9 +1011,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -1009,8 +1024,8 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     InferReshapeShapeForTest(DT_FLOAT, x2_scale_shape, x2_reshape_shape_scale, reshape_x2_scale);
 
     InferQbmmv4InputShapeForTest(
-        DT_FLOAT16, DT_FLOAT4_E2M1, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape,
-        x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
+        DT_FLOAT16, DT_FLOAT4_E2M1, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape, x1, x2,
+        bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
 
     InferQbmmv4ShapeForTest(DT_FLOAT16, DT_FLOAT4_E2M1, x1_shape, x2_transpose_shape, y_shape, quant_bmmv4);
 
@@ -1060,9 +1075,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -1073,8 +1088,8 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     InferReshapeShapeForTest(DT_FLOAT, x2_scale_shape, x2_reshape_shape_scale, reshape_x2_scale);
 
     InferQbmmv4InputShapeForTest(
-        DT_FLOAT8_E4M3FN, DT_FLOAT16, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape,
-        x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
+        DT_FLOAT8_E4M3FN, DT_FLOAT16, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape, x1,
+        x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
 
     InferQbmmv4ShapeForTest(DT_FLOAT8_E4M3FN, DT_FLOAT16, x1_shape, x2_transpose_shape, y_shape, quant_bmmv4);
 
@@ -1124,9 +1139,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_FLOAT, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_FLOAT,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -1140,7 +1155,8 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
         DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, x1_shape, x2_shape, shape_bias, x1_scale_shape, x2_scale_shape, table_shape,
         x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table);
 
-    InferQbmmv4ShapeForTest(DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, x1_shape, x2_transpose_shape, y_shape, quant_bmmv4, DT_FLOAT);
+    InferQbmmv4ShapeForTest(
+        DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, x1_shape, x2_transpose_shape, y_shape, quant_bmmv4, DT_FLOAT);
 
     std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({quant_bmmv4});
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_quant_bmmv4_test_pattern2_output_dtype");
@@ -1188,9 +1204,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -1227,7 +1243,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     // x2_scale has 2D shape where first dimension can be 1 (equivalent to transpose)
     // For dynamic shape with actual unknown dimension, the pattern matching will
     // work through the reshape node (which represents the pack->gather->shape chain)
-    std::vector<int64_t> dims_x2_scale{1, 64};  // first dimension is 1, equivalent to transpose
+    std::vector<int64_t> dims_x2_scale{1, 64}; // first dimension is 1, equivalent to transpose
     std::vector<int64_t> dims_table{256, 16};
     std::vector<int64_t> dims_y{128, 64};
     Shape x1_shape(dims_x1);
@@ -1261,9 +1277,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     auto reshape_shape_tensor = graph_builder.CreateConst(reshape_shape, {1}, DT_INT32, FORMAT_ND);
     auto reshape_x2_scale = es::Reshape(x2_scale, reshape_shape_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -1351,12 +1367,13 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     std::vector<int64_t> perm_shape{2};
     auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
-    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto perm_x2_scale_tensor =
+        graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale,
-                                               y_scale, x1_offset, x2_offset, y_offset, x2_table,
-                                               DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table,
+        DT_BF16, -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
@@ -1374,9 +1391,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
 
     std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
     std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(outputs);
-    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_quant_bmmv4_test_optional_not_provided");
 
-    // Remove data edges for optional inputs: bias(2), x1_scale(3), y_scale(5), x1_offset(6), x2_offset(7), y_offset(8), x2_table(9)
+    // Remove data edges for optional inputs: bias(2), x1_scale(3), y_scale(5), x1_offset(6), x2_offset(7), y_offset(8),
+    // x2_table(9)
     GNode quant_bmmv4_node;
     for (auto node : graph->GetAllNodes()) {
         AscendString type;
@@ -1395,6 +1412,9 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
             graph->RemoveEdge(*in_nodes.first, in_nodes.second, quant_bmmv4_node, idx);
         }
     }
+
+    // Dump after removing edges (before fusion)
+    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_quant_bmmv4_test_optional_not_provided");
 
     CustomPassContext pass_context;
     ops::QuantBatchMatmulV4TransposeFusionPass pass;
@@ -1443,10 +1463,13 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     std::vector<int64_t> perm_shape{2};
     auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
-    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto perm_x2_scale_tensor =
+        graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, nullptr, nullptr, transpose_x2_scale, y_scale, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(
+        x1, transpose_x2, nullptr, nullptr, transpose_x2_scale, y_scale, nullptr, nullptr, nullptr, nullptr, DT_BF16,
+        -1, false, false);
 
     std::vector<int64_t> dims_transpose_x2{256, 64};
     Shape x2_transpose_shape(dims_transpose_x2);
