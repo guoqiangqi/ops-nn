@@ -7,5 +7,5 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
-
+# test
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE fused_quant_mat_mul ACLNNTYPE aclnn_exclude DEPENDENCIES quant_batch_matmul_v3 batch_mat_mul_v3 quant_batch_matmul_v4)

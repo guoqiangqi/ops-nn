@@ -23,7 +23,7 @@
 
 using namespace FusedQuantMatMulTilingKey;
 namespace {
-
+// test
 static constexpr int8_t OUTPUT_INFER_FAIL = static_cast<int8_t>(-1);
 static constexpr int8_t OUTPUT_INFER_SUCCESS = 1;
 constexpr size_t MIN_DIM_NUM_ND = 2;
