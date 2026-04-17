@@ -218,13 +218,13 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::CopyIn(const LocalTensor<floa
         AscendC::DataCopyPad(this->inputLocal, inputGm[offset], copyParams, padParams);
     }
     event_t eventMTE2V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_V));
-    set_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
-    wait_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
+    SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+    WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
     AscendC::Cast(castLocal, this->inputLocal, AscendC::RoundMode::CAST_NONE, len);
     event_t eventVMTE2 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE2));
-    set_flag(PIPE_V, PIPE_MTE2, eventVMTE2);
-    wait_flag(PIPE_V, PIPE_MTE2, eventVMTE2);
+    SetFlag<HardEvent::V_MTE2>(eventVMTE2);
+    WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
     pipe_barrier(PIPE_V);
 }
 
@@ -232,8 +232,8 @@ template <>
 __aicore__ inline void CrossEntropyLossBase<float>::CopyIn(const LocalTensor<float>& castLocal, const uint64_t offset, const uint32_t len)
 {
     event_t eventVMTE2 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE2));
-    set_flag(PIPE_V, PIPE_MTE2, eventVMTE2);
-    wait_flag(PIPE_V, PIPE_MTE2, eventVMTE2);
+    SetFlag<HardEvent::V_MTE2>(eventVMTE2);
+    WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
     if (len == FP32_128_REPEAT || len % BLOCK_32 == 0) {
         DataCopy(this->inputLocal, inputGm[offset], len);
     } else {
@@ -242,16 +242,16 @@ __aicore__ inline void CrossEntropyLossBase<float>::CopyIn(const LocalTensor<flo
         AscendC::DataCopyPad(this->inputLocal, inputGm[offset], copyParams, padParams);
     }
     event_t eventMTE2V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_V));
-    set_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
-    wait_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
+    SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+    WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 }
 
 template <typename OriT>
 __aicore__ inline void CrossEntropyLossBase<OriT>::CopyWeightIn(const uint64_t offset, const uint32_t len)
 {
     event_t eventVMTE2 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE2));
-    set_flag(PIPE_V, PIPE_MTE2, eventVMTE2);
-    wait_flag(PIPE_V, PIPE_MTE2, eventVMTE2);
+    SetFlag<HardEvent::V_MTE2>(eventVMTE2);
+    WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
     if (len == FP32_128_REPEAT || len % BLOCK_32 == 0) {
         DataCopy(this->weight4SmoothingBuf, weightGm[offset], len);
     } else {
@@ -260,8 +260,8 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::CopyWeightIn(const uint64_t o
         AscendC::DataCopyPad(this->weight4SmoothingBuf, weightGm[offset], copyParams, padParams);
     }
     event_t eventMTE2V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_V));
-    set_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
-    wait_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
+    SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+    WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 }
 
 template <typename OriT>
@@ -269,12 +269,12 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::CopyOut(const LocalTensor<flo
                                                            const uint64_t offset, const uint32_t len)
 {
     event_t eventMTE3V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE3_V));
-    set_flag(PIPE_MTE3, PIPE_V, eventMTE3V);
-    wait_flag(PIPE_MTE3, PIPE_V, eventMTE3V);
+    SetFlag<HardEvent::MTE3_V>(eventMTE3V);
+    WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
     AscendC::Cast(dstLocal, srcLocal, AscendC::RoundMode::CAST_RINT, len);
     event_t eventVMTE3 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
-    set_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
-    wait_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+    SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
     if (len == FP32_128_REPEAT || len % BLOCK_32 == 0) {
         AscendC::DataCopy(this->logProbGm[offset], dstLocal, len);
     } else {
@@ -288,8 +288,8 @@ __aicore__ inline void CrossEntropyLossBase<float>::CopyOut(const LocalTensor<fl
                                                            const uint64_t offset, const uint32_t len)
 {
     event_t eventVMTE3 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
-    set_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
-    wait_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+    SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
     if (len == FP32_128_REPEAT || len % BLOCK_32 == 0) {
         AscendC::DataCopy(this->logProbGm[offset], srcLocal, len);
     } else {
@@ -297,8 +297,8 @@ __aicore__ inline void CrossEntropyLossBase<float>::CopyOut(const LocalTensor<fl
         AscendC::DataCopyPad(this->logProbGm[offset], srcLocal, copyParams);
     }
     event_t eventMTE3V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE3_V));
-    set_flag(PIPE_MTE3, PIPE_V, eventMTE3V);
-    wait_flag(PIPE_MTE3, PIPE_V, eventMTE3V);
+    SetFlag<HardEvent::MTE3_V>(eventMTE3V);
+    WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
 }
 
 template <typename OriT>
