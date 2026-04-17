@@ -213,7 +213,7 @@ bool IsSortV2Scene(const aclTensor* selfRef,
     for (size_t i = 0; i < indexCount; i++) {
         headElementsCount *= static_cast<int64_t>(selfShape.GetDim(i));
     }
-    for (int64_t i = 0; i < indicesSize; i++) {
+    for (int64_t i = 0; i < indexCount; i++) {
       if ((*indices)[i]) {
           indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
           if (indexNums > 0) {
