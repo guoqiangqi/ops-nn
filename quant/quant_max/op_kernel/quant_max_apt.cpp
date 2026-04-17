@@ -11,7 +11,7 @@ __global__ __aicore__ void quant_max(
 {
     REGISTER_TILING_DEFAULT(QuantMaxTilingData);
     GET_TILING_DATA_WITH_STRUCT(QuantMaxTilingData, tilingData, tiling);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     QuantMaxPerTensorRegbase<DTYPE_X, DTYPE_Y, RoundMode> op(&tilingData);
     op.Init(x, scale, y, amax, workspace);
     op.Process();
