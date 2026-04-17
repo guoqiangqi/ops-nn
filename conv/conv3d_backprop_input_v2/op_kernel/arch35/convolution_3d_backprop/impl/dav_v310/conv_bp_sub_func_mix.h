@@ -599,6 +599,12 @@ static __aicore__ inline void LoadUbToGmNdForKernelSplit(
         usedNSize; // cin offset
     int64_t dataLen = curUseN * hwSize;
     int64_t srcOffset = (static_cast<uint64_t>(dataLen) << crossBlockNum);
+    uint32_t align32Byte = 4; // 4: b16 需要对齐到16，2的4次方
+    if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value ||
+        std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
+        std::is_same<typename Intf::DstT, int8_t>::value) {
+        align32Byte = 5; // 5: b8 需要对齐到32，2的5次方
+    }
     LoopModeParams loopParams;
     DataCopyExtParams ub2GmParams;
     if (self->ctx.headWi_ != 0) { // 需要首块
@@ -624,7 +630,7 @@ static __aicore__ inline void LoadUbToGmNdForKernelSplit(
         dstOffset += (realHeadWi + self->ctx.tiling_->wi) * self->ctx.tiling_->cin;
     }
     if (self->ctx.midHi_ != 0) {                             // 搬运中间块，重新设置循环参数
-        loopParams.loop2Size = ctx.midHi_;                   // loop2Size 循环搬运整行的wi
+        loopParams.loop2Size = self->ctx.midHi_;                   // loop2Size 循环搬运整行的wi
         loopParams.loop2SrcStride = hwSize << crossBlockNum; // 整行wi在ub所占的大小
         loopParams.loop2DstStride = self->ctx.tiling_->wi * self->ctx.tiling_->cin
                                     << crossBlockNum; // 目的地址需要跳两行wici
@@ -641,7 +647,7 @@ static __aicore__ inline void LoadUbToGmNdForKernelSplit(
         loopParams.loop2Size = 1; // not use loop2Size
         loopParams.loop2SrcStride = 0;
         loopParams.loop2DstStride = 0;
-        loopParams.loop1Size = ctx.tailWi_;
+        loopParams.loop1Size = self->ctx.tailWi_;
         SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
         DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcOffset], ub2GmParams);
     }
