@@ -37,7 +37,16 @@ public:
             (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormer : tilingData->blockTail;
         int64_t curBlockLength = curRowsNum * tilingData->col;
         colAlign = tilingData->colAlignV;
-        int64_t wsLenPerBlock = colAlign * WORKSPACE_NUM;
+        
+        // Initialize chunk parameters
+        needChunk = tilingData->need_chunk;
+        chunkSize = tilingData->chunk_size;
+        chunkNum = tilingData->chunk_num;
+        chunkTail = tilingData->chunk_tail;
+        
+        // Use chunk_size for workspace allocation when chunk processing is needed
+        int64_t workspaceColSize = needChunk ? chunkSize : colAlign;
+        int64_t wsLenPerBlock = workspaceColSize * WORKSPACE_NUM;
 
         pdGammaOutTensorGM.SetGlobalBuffer((__gm__ float*)pdGamma, tilingData->col);
         pdBetaOutTensorGM.SetGlobalBuffer((__gm__ float*)pdBeta, tilingData->col);
@@ -52,18 +61,18 @@ public:
             // init gm outputs
             pdXOutTensorGM.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curBlockLength);
 
-            // init workspace
+            // init workspace with chunk optimization
             colLen = tilingData->col;
             workspaceGM.SetGlobalBuffer((__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx(), wsLenPerBlock);
             dGammaWorkspaceGM.SetGlobalBuffer(
-                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + colAlign, colAlign);
+                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + workspaceColSize, workspaceColSize);
             mul1WorkspaceGM.SetGlobalBuffer(
-                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + colAlign * 2, colAlign);
+                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + workspaceColSize * 2, workspaceColSize);
             mul3WorkspaceGM.SetGlobalBuffer(
-                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + colAlign * 3, colAlign);
+                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + workspaceColSize * 3, workspaceColSize);
 
             // clear workspace and pdGamma/pdBeta outputs
-            InitOutput<float>(workspaceGM, colAlign + colAlign, 0.0);
+            InitOutput<float>(workspaceGM, workspaceColSize + workspaceColSize, 0.0);
             if constexpr (!isDeterministic) {
                 if (GetBlockIdx() == 0) {
                     InitOutput<float>(pdGammaOutTensorGM, tilingData->col, 0.0);
@@ -436,6 +445,12 @@ private:
 
     int64_t colLen;
     int64_t colAlign;
+    
+    // Chunk processing parameters for workspace optimization
+    int64_t needChunk{0};
+    int64_t chunkSize{0};
+    int64_t chunkNum{0};
+    int64_t chunkTail{0};
 };
 } // namespace LayerNormGradV3
 #endif

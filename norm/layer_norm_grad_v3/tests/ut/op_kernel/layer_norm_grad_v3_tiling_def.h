@@ -94,6 +94,11 @@ struct LayerNormGradV3TilingDataWorkspace {
     int64_t ubTail = 0;
     int64_t colAlignM = 0;
     int64_t colAlignV = 0;
+    // Workspace optimization fields for chunk processing
+    int64_t chunk_size = 0;      // 单次处理的列维度大小
+    int64_t chunk_num = 0;       // chunk 总数
+    int64_t chunk_tail = 0;      // 最后一个 chunk 的大小
+    int64_t need_chunk = 0;      // 是否需要分块处理标志
 };
 
 #pragma pack()

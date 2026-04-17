@@ -88,6 +88,11 @@ TILING_DATA_FIELD_DEF(int64_t, ubFormer);
 TILING_DATA_FIELD_DEF(int64_t, ubTail);
 TILING_DATA_FIELD_DEF(int64_t, colAlignM);
 TILING_DATA_FIELD_DEF(int64_t, colAlignV);
+// Workspace optimization fields for chunk processing
+TILING_DATA_FIELD_DEF(int64_t, chunk_size);      // 单次处理的列维度大小
+TILING_DATA_FIELD_DEF(int64_t, chunk_num);       // chunk 总数
+TILING_DATA_FIELD_DEF(int64_t, chunk_tail);      // 最后一个 chunk 的大小
+TILING_DATA_FIELD_DEF(int64_t, need_chunk);      // 是否需要分块处理标志
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormGradV3_201, LayerNormGradV3TilingDataWorkspace)
