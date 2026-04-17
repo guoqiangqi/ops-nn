@@ -181,6 +181,8 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 
 ##### 3.2.2.2 AscendC实现流程图
 
+**1. Float32数据类型（直接计算路径）**
+
 ```
                          ┌─────────────────────────┐
                          │        Init()           │
@@ -198,7 +200,7 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
               ┌───────────────────────▼───────────────────────┐
               │                  CopyIn()                      │
               │  DataCopyPad: input0/input1/input2/input3     │
-              │  从GM拷贝到inputQueue                         │
+              │  从GM拷贝到inputQueue（float32）              │
               └───────────────────────┬───────────────────────┘
                                       │
               ┌───────────────────────▼───────────────────────┐
@@ -215,29 +217,97 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
               │  Muls(tmp1, in0, mul1_x)                      │
               │  Add(out1, tmp0, tmp1)      // output1         │
               │                                               │
-              │  // output2 = input3 - ((out1/√out0 + add2_y) + input3×mul4_x) × input4│
-              │  [fp16/bf16路径: Cast→sqrt→Cast back, adds在原精度, 与TBE一致]│
-              │  Cast(fOut0, out0)           // Cast to float  │
-              │  Sqrt(fOut0, fOut0)          // √output0 (fp32)│
-              │  Cast(tmp0, fOut0)           // 立即Cast回TIn  │
-              │  Adds(tmp0, tmp0, add2_y)    // +epsilon (TIn) │
-              │  Div(tmp2, out1, tmp0)       // out1/result (TIn)│
-              │  Muls(tmp3, in3, mul4_x)     // in3×decay (TIn)│
-              │  Add(tmp2, tmp2, tmp3)       // (TIn)          │
-              │  Muls(tmp2, tmp2, lr)        // ×lr (TIn)      │
-              │  Sub(out2, in3, tmp2)        // output2 (TIn)  │
+              │  // output2 = input3 - ((out1/√out0 + add2_y) + in3×mul4_x) × in4│
+              │  Sqrt(tmp0, out0)            // √output0        │
+              │  Adds(tmp0, tmp0, add2_y)    // +epsilon        │
+              │  Div(tmp1, out1, tmp0)       // out1/√...      │
+              │  Muls(tmp2, in3, mul4_x)     // in3×decay       │
+              │  Add(tmp1, tmp1, tmp2)                        │
+              │  Muls(tmp1, tmp1, input4)      // ×lr            │
+              │  Sub(out2, in3, tmp1)        // output2         │
               └───────────────────────┬───────────────────────┘
                                       │
               ┌───────────────────────▼───────────────────────┐
               │                 CopyOut()                      │
               │  DataCopyPad: output0/output1/output2         │
-              │  从outputQueue拷贝到GM                        │
+              │  从outputQueue拷贝到GM（float32）              │
               └───────────────────────┬───────────────────────┘
                                       │
                          ┌────────────▼────────────┐
                          │     下一次循环或结束      │
                          └─────────────────────────┘
 ```
+
+**2. Float16/BFloat16数据类型（Cast计算路径，与TBE一致）**
+
+```
+                         ┌─────────────────────────┐
+                         │        Init()           │
+                         │  读取tiling数据          │
+                         │  设置GM buffer offset   │
+                         │  从tiling获取7个float标量│
+                         │  初始化UB buffer        │
+                         │  额外分配1个sqrtBuf(float)│
+                         └────────────┬────────────┘
+                                      │
+                         ┌────────────▼────────────┐
+                         │      Process()          │
+                         │  循环: i = 0..loopCount  │
+                         └────────────┬────────────┘
+                                      │
+              ┌───────────────────────▼───────────────────────┐
+              │                  CopyIn()                      │
+              │  DataCopyPad: input0/input1/input2/input3     │
+              │  从GM拷贝到inputQueue（TIn=fp16/bf16）        │
+              └───────────────────────┬───────────────────────┘
+                                      │
+              ┌───────────────────────▼───────────────────────┐
+              │                 Compute()                      │
+              │                                               │
+              │  // output0 = input0² × mul3_x + input1×mul2_x│
+              │  Mul(tmp0, in0, in0)        // tmp0 = in0² (TIn)│
+              │  Muls(tmp0, tmp0, mul3_x)   // ×mul3_x (TIn)  │
+              │  Muls(tmp1, in1, mul2_x)    // in1×mul2_x (TIn)│
+              │  Add(out0, tmp0, tmp1)      // output0 (TIn)   │
+              │                                               │
+              │  // output1 = input2×mul0_x + input0×mul1_x   │
+              │  Muls(tmp0, in2, mul0_x)                      │
+              │  Muls(tmp1, in0, mul1_x)                      │
+              │  Add(out1, tmp0, tmp1)      // output1 (TIn)   │
+              │                                               │
+              │  // output2 = input3 - ((out1/√out0 + add2_y) + in3×mul4_x) × in4│
+              │  // TBE流程: Cast→sqrt→Cast back, adds在原精度  │
+              │  Cast(fOut0, out0)           // Cast to float32│
+              │  Sqrt(fOut0, fOut0)          // √output0 (fp32) │
+              │  Cast(tmp0, fOut0)           // 立即Cast回TIn  │
+              │  Adds(tmp0, tmp0, add2_y)    // +epsilon (TIn) │
+              │  Div(tmp2, out1, tmp0)       // out1/result(TIn)│
+              │  Muls(tmp3, in3, mul4_x)     // in3×decay (TIn) │
+              │  Add(tmp2, tmp2, tmp3)       // (TIn)          │
+              │  Muls(tmp2, tmp2, input4)     // ×lr (TIn)      │
+              │  Sub(out2, in3, tmp2)        // output2 (TIn)   │
+              └───────────────────────┬───────────────────────┘
+                                      │
+              ┌───────────────────────▼───────────────────────┐
+              │                 CopyOut()                      │
+              │  DataCopyPad: output0/output1/output2         │
+              │  从outputQueue拷贝到GM（TIn=fp16/bf16）        │
+              └───────────────────────┬───────────────────────┘
+                                      │
+                         ┌────────────▼────────────┐
+                         │     下一次循环或结束      │
+                         └─────────────────────────┘
+```
+
+**两种路径的关键差异：**
+
+| 特性 | Float32路径 | Float16/BFloat16路径 |
+|------|------------|---------------------|
+| **数据传输** | 直接拷贝float32 | 直接拷贝TIn(fp16/bf16) |
+| **中间计算** | 全程float32 | 大部分TIn，仅sqrt临时cast |
+| **Sqrt处理** | 直接Sqrt(fp32) | Cast→Sqrt(fp32)→立即Cast回TIn |
+| **Adds处理** | Adds(fp32) | Adds(TIn，sqrt后cast回）|
+| **Buffer占用** | 11个float buffer | 11个TIn buffer + 1个sqrt float buffer |
 
 ##### 3.2.2.3 910B芯片TBE与AscendC实现流程图存在的差异点和原因
 
