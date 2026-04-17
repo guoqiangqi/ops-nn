@@ -109,12 +109,12 @@ static const aclTensor *PreDilation(ConvolutionBackwardInputTensorForAvgPool2d &
   int64_t preDilationPadLeft = 0;
   int64_t preDilationPadH = 0;
   int64_t preDilationPadW = 0;
-  if (params.padding->Size() == 4) {
+  if (params.padding->Size() == NUM4) {
     preDilationPadH = (*params.padding)[kPadding4UpIdx] + (*params.padding)[kPadding4DownIdx];
     preDilationPadW = (*params.padding)[kPadding4LeftIdx] + (*params.padding)[kPadding4RightIdx];
   } else {
-    preDilationPadH = 2 * (*params.padding)[kPADDINGUPIdx];
-    preDilationPadW = 2 * (*params.padding)[kPADDINGLEFTIdx];
+    preDilationPadH = NUM2 * (*params.padding)[kPADDINGUPIdx];
+    preDilationPadW = NUM2 * (*params.padding)[kPADDINGLEFTIdx];
   }
 
   /* 当输出的h/w为1时，把传给Dilation算子的dilation值修正为fmap_h/w + pad，避免在dilation值超大时，Dilation算子超时 */
@@ -231,7 +231,7 @@ static const aclTensor *PostDilation(const aclTensor *dxGradInputNC1HWC0, Convol
   int64_t padLeft = 0;
   int64_t padH = 0;
   int64_t padW = 0;
-  if (params.padding->Size() == 4) {
+  if (params.padding->Size() == NUM4) {
     postDilationPadUp = -(*params.padding)[kPadding4UpIdx];
     postDilationPadLeft = -(*params.padding)[kPadding4LeftIdx];
     padUp = (*params.padding)[kPadding4UpIdx];
@@ -243,8 +243,8 @@ static const aclTensor *PostDilation(const aclTensor *dxGradInputNC1HWC0, Convol
     postDilationPadLeft = -(*params.padding)[kPADDINGLEFTIdx];
     padUp = (*params.padding)[kPADDINGUPIdx];
     padLeft = (*params.padding)[kPADDINGLEFTIdx];
-    padH = 2 * (*params.padding)[kPADDINGUPIdx];
-    padW = 2 * (*params.padding)[kPADDINGLEFTIdx];
+    padH = NUM2 * (*params.padding)[kPADDINGUPIdx];
+    padW = NUM2 * (*params.padding)[kPADDINGLEFTIdx];
   }
   /* 当输出的h/w为1时，把传给Dilation算子的dilation值修正为fmap_h/w + pad，避免在dilation值超大时，Dilation算子超时 */
   if (inputTensor.gradOutput->GetViewShape().GetDim(kHDimNCHWIdx) == 1 &&
