@@ -52,6 +52,11 @@ void MaxPoolGradNCHWTilingCommon::InitializationVars(
         baseData.isPad = 1;
     }
 
+    if (((inputData->wGrad - 1) * inputData->wStride + inputData->wKernel) != inputData->wX ||
+        ((inputData->hGrad - 1) * inputData->hStride + inputData->hKernel) != inputData->hX) {
+        baseData.isPad = 1;
+    }
+    
     baseData.hProBatchSize = 1;
     if (inputData->hKernel > inputData->hStride) {
         baseData.hProBatchSize = Ops::Base::CeilDiv(inputData->hKernel, inputData->hStride);
@@ -302,11 +307,14 @@ void MaxPoolGradNCHWTilingCommon::DoUBTiling()
 
 void MaxPoolGradNCHWTilingCommon::DoBlockTiling()
 {
-    splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter;  //外层循环需要的总次数
-    splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);  //totalCoreNum下需要的次数
-    splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);  //向上取整后需要的核数
-    splitData.tailCoreProcessNum =
-        splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);  //尾核循环需要的次数
+    splitData.totalBaseBlockNum =
+        splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter; // 外层循环需要的总次数
+    splitData.normalCoreProcessNum =
+        Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum); // totalCoreNum下需要的次数
+    splitData.usedCoreNum =
+        Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum); // 向上取整后需要的核数
+    splitData.tailCoreProcessNum = splitData.totalBaseBlockNum -
+                                   splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1); // 尾核循环需要的次数
 }
 
 void MaxPoolGradNCHWTilingCommon::PrintBaseData() const
