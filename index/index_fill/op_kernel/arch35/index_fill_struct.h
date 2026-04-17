@@ -102,10 +102,10 @@ public:
     int64_t indicesProcessMode;     // 索引处理模式, 0:表示n全载到ub中. 1:表示n切分，分段分配给不同核处理.
     int64_t maskUbFactor;           // ub中加载的索引位图分段大小
     int64_t indicesUbFactor;        // ub中每次加载的indicesNum数量
-    int64_t frontN;
-    int64_t tailN;
-    int64_t frontCoreNumN;
-    int64_t tailCoreNumN;
+    int64_t frontN = 0;
+    int64_t tailN = 0;
+    int64_t frontCoreNumN = 0;
+    int64_t tailCoreNumN = 0;
 
 public:
     std::string ToString() const {
