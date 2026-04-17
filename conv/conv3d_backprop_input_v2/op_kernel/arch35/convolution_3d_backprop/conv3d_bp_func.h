@@ -502,10 +502,11 @@ static __aicore__ inline void ComputeStart(Intf *self, LocalTensor<typename Intf
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
+        // [REPRO] 去掉AllocTensor同步，直接裸取L0C地址，复现读写同地址冲突
         if (self->ctx.l0cPingPongFlag_) {
-            l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
+            l0c = self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
         } else {
-            l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
+            l0c = self->ctx.l0cPong_.template Get<typename Intf::L0cT>();
         }
     }
 
@@ -516,11 +517,13 @@ template <class Intf>
 static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::L0cT> &l0c, uint8_t l0PingPongFlag)
 {
     if ASCEND_IS_AIC_SCALAR {
-        if (self->ctx.l0cPingPongFlag_) {
-            self->ctx.l0cPing_.EnQue(l0c);
-        } else {
-            self->ctx.l0cPong_.EnQue(l0c);
-        }
+        // [REPRO] 去掉EnQue同步，Cube写完L0C不通知Fixpipe，制造读写竞争
+        // 原代码:
+        // if (self->ctx.l0cPingPongFlag_) {
+        //     self->ctx.l0cPing_.EnQue(l0c);
+        // } else {
+        //     self->ctx.l0cPong_.EnQue(l0c);
+        // }
     }
 
     self->ctx.l0PingPongFlag_ = l0PingPongFlag;
