@@ -22,7 +22,7 @@ namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
-constexpr uint64_t BUFFER_NUM = 2;
+constexpr uint64_t BUFFER_NUM = 1;
 constexpr uint64_t KERNEL_SIZE_MAX = 256;
 constexpr uint64_t HIGH_THRESHOLD = 128;
 constexpr uint64_t WINSIZE_THRESHOLD = 16;
@@ -137,7 +137,6 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
 
-    //魔鬼数字
     if (kernelD * kernelH * kernelW >= KERNEL_SIZE_MAX ||
         baseData.inputNCSize < HIGH_THRESHOLD ||
         gradInputW * gradInputH * gradInputD < WINSIZE_THRESHOLD) {
@@ -158,7 +157,6 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
     splitData.wOutputInner = 1;
-
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
