@@ -91,7 +91,7 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::ProcessSplitAfter()
     for (int64_t rowIdx = 0; rowIdx < rowLoopNum; rowIdx++) {
         int64_t rowDataLen = (rowIdx == rowLoopNum - 1) ? rowTailDataLen : rowMainDataLen;
         this->CopyIndiceInSplitAfter(rowIdx, rowDataLen);
-        if (this->maxScore_ > SORT_HIST_THRESHOLD) {
+        if (SORT_HIST_THRESHOLD > SORT_HIST_THRESHOLD) {
             LocalTensor<U> outOfstLocal = this->outOfstBuf_.template Get<U>();
             this->SortAndComputeUniqueIdx(outOfstLocal, rowDataLen);
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
