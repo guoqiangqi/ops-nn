@@ -1,0 +1,16 @@
+test_id,op_type,dtype,format,dim,input_shape,output_shape,expected_data_type,desc
+1,glu,float32,ND,0,[2,4,6],[2,2,6],float32,basic test - small shape
+2,glu,float32,ND,0,[4,8,12],[4,4,12],float32,basic test - medium shape
+3,glu,float32,ND,0,[8,16,24],[8,8,24],float32,basic test - large shape
+4,glu,float16,ND,0,[2,4,6],[2,2,6],float16,float16 test - small shape
+5,glu,float16,ND,0,[4,8,12],[4,4,12],float16,float16 test - medium shape
+6,glu,float16,ND,0,[8,16,24],[8,8,24],float16,float16 test - large shape
+7,glu,bfloat16,ND,0,[2,4,6],[2,2,6],bfloat16,bfloat16 test - small shape
+8,glu,bfloat16,ND,0,[4,8,12],[4,4,12],bfloat16,bfloat16 test - medium shape
+9,glu,bfloat16,ND,0,[8,16,24],[8,8,24],bfloat16,bfloat16 test - large shape
+10,glu,float32,ND,1,[2,4,6],[2,2,6],float32,dim=1 test - small shape
+11,glu,float32,ND,1,[4,8,12],[4,4,12],float32,dim=1 test - medium shape
+12,glu,float32,ND,1,[8,16,24],[8,8,24],float32,dim=1 test - large shape
+13,glu,float32,ND,-1,[2,4,6],[2,2,6],float32,dim=-1 test - small shape
+14,glu,float32,ND,-1,[4,8,12],[4,4,12],float32,dim=-1 test - medium shape
+15,glu,float32,ND,-1,[8,16,24],[8,8,24],float32,dim=-1 test - large shape
