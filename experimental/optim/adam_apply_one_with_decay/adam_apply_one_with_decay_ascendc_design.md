@@ -147,19 +147,18 @@ int64_t bytesPerElement = CalcBytesPerElement(dataType, useDoubleBuffer);
 int64_t ubFactor = FloorAlign(FloorDiv(ubSize, bytesPerElement), ubBlockSize);
 ```
 
-##### 3.2.1.3 tilingKey规划策略
-
-根据是否启用Double Buffer确定tilingKey
-
-| 场景 | schMode | tilingKey |
-|------|---------|-----------|
-| 单缓冲（totalNum <= 1024） | 0 | 0 |
-| 双缓冲（totalNum > 1024） | 1 | 1 |
+是否启用Double Buffer
+| 场景 | 是否启用 |
+|------|---------|
+| 单缓冲（totalNum <= 1024） | 不启用 |
+| 双缓冲（totalNum > 1024） | 启用 |
 
 ```cpp
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
 ```
+##### 3.2.1.3 tilingKey规划策略
+不设置tilingKey，kernel侧通过编译期数据类型决定使用哪个模板类对象
 
 #### 3.2.2 kernel侧设计
 
