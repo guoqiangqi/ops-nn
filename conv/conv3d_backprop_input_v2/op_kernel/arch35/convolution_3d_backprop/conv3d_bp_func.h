@@ -307,7 +307,6 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.curStepKa_ = self->ctx.tiling_->stepKa;
     self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
     InitParamsForSplitDkSplit<Intf>(self);
-
     self->ctx.kSegment_ = self->ctx.tiling_->kSegment;
     self->ctx.kSegmentTail_ = self->ctx.tiling_->kSegmentTail;
     self->ctx.kValueSegment_ = self->ctx.tiling_->kValueSegment;
@@ -320,7 +319,6 @@ __aicore__ inline void InitParams(Intf *self)
     } else  {
         InitParamsForNormal<Intf>(self);
     }
-
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
     self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dk) * self->ctx.hkWk_;
     self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
