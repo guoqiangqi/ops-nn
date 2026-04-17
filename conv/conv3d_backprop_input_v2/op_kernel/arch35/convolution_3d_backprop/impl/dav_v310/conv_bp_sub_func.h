@@ -463,55 +463,75 @@ static __aicore__ inline constexpr bool EnableUbBiasForNz2Dn()
            Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
            std::is_same<typename Intf::BiasT, float>::value &&
            std::is_same<typename Intf::L0cT, float>::value &&
-           (std::is_same<typename Intf::DstT, float>::value ||
-            std::is_same<typename Intf::DstT, half>::value ||
-            std::is_same<typename Intf::DstT, bfloat16_t>::value);
+           std::is_same<typename Intf::DstT, float>::value;
 }
 
 template <class Intf>
 static __aicore__ inline void LoadL0c2UbBiasForNz2Dn(Intf *self, const LocalTensor<typename Intf::L0cT> &useC1Buf,
     LocalTensor<float> &outUb, LocalTensor<float> &biasUb)
 {
-    constexpr uint32_t blockBytes = sizeof(float);
+    printf("hxh LoadL0c2UbBiasForNz2Dn");
     const uint32_t alignM = AlignUp16(self->ctx.baseUseM_);
+    // 先放l0c的out，再放bias
     const uint64_t biasUbOffset = static_cast<uint64_t>(alignM) * self->ctx.baseUseN_;
+    printf("hxh alignM=%u, biasUbOffset=%u, self->ctx.baseUseN_=%d", alignM, biasUbOffset, self->ctx.baseUseN_);
 
+    // self->ctx.pipe_.InitBuffer(self->ctx.biasUbBuf_, self->ctx.tiling_->cin * sizeof(typename Intf::BiasT));
+    self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, (biasUbOffset + self->ctx.tiling_->cin) * sizeof(float));
+    // outUb = self->ctx.biasUbBuf_.template Get<float>();
+    // biasUb = self->ctx.biasUbBuf_.template Get<typename Intf::BiasT>();
+    printf("hxh get outUb");
+    
     outUb = self->ctx.vecBuf_.template Get<float>();
     biasUb = outUb[biasUbOffset];
 
+    // FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fixPipeParams;
+    // 复用 别的搬用
     FixpipeParamsC310<CFG_COLUMN_MAJOR_UB.format> fixPipeParams;
-    fixPipeParams.params.dnNum = 1;
-    fixPipeParams.params.srcNzMatrixStride = 0;
-    fixPipeParams.params.dstDnMatrixStride = 0;
-    fixPipeParams.params.srcNzC0Stride = 1;
-    fixPipeParams.mSize = self->ctx.baseUseM_;
-    fixPipeParams.nSize = self->ctx.baseUseN_;
-    fixPipeParams.srcStride = alignM;
-    fixPipeParams.dstStride = alignM;
-    fixPipeParams.quantPre = QuantMode_t::NoQuant;
-    Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb, useC1Buf, fixPipeParams);
 
-    const uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
-    const uint32_t biasBlockBytes = self->ctx.baseUseN_ * blockBytes;
+    fixPipeParams.params.dnNum = 1; // not use
+    fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
+    fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
+
+    fixPipeParams.mSize = self->ctx.baseUseM_; // M: hi&wi
+    fixPipeParams.params.srcNzC0Stride = 1; // src M stride, loop0_src_stride (unit: 32B)
+
+    fixPipeParams.nSize = self->ctx.baseUseN_; // N: cin
+    // loop1_src_stride, c0_size, cin1
+    fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
+    uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
+    // fixPipeParams.dstStride = alignM;
+    fixPipeParams.quantPre = QuantMode_t::NoQuant;
+    Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb[dstOffset], useC1Buf, fixPipeParams);
+    printf("hxh end Fixpipe");
+
+    // bias长度待定
+    const uint32_t biasBlockBytes = self->ctx.tiling_->cin * sizeof(typename Intf::BiasT);
     DataCopyParams copyParams(1, biasBlockBytes, 0, 0);
-    uint8_t rightPadding = DivCeil(biasBlockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / blockBytes - self->ctx.baseUseN_;
+    //bias offset? 待定
+    uint8_t rightPadding = DivCeil(biasBlockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - self->ctx.tiling_->cin;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
-    DataCopyPad<float>(biasUb, self->ctx.biasGlobal_[biasOffset], copyParams, padParams);
+
+    DataCopyPad<float>(biasUb, self->ctx.biasGlobal_, copyParams, padParams);
+    printf("hxh end DataCopyPad");
 
     event_t eventIdMte2ToVec = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
     WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
     PipeBarrier<PIPE_V>();
+    printf("hxh end LoadL0c2UbBiasForNz2Dn");
 }
 
 template <class Intf>
 static __aicore__ inline void AddBiasInUbForNz2Dn(Intf *self, const LocalTensor<float> &outUb,
     const LocalTensor<float> &biasUb)
 {
+    printf("AddBiasInUbForNz2Dn");
     const uint32_t alignM = AlignUp16(self->ctx.baseUseM_);
+    printf("hxh alignM=%u, self->ctx.baseUseM_=%u, self->ctx.baseUseN_=%d", alignM, self->ctx.baseUseM_, self->ctx.baseUseN_);
     for (uint32_t nIdx = 0; nIdx < self->ctx.baseUseN_; ++nIdx) {
-        const float biasVal = biasUb.GetValue(nIdx);
-        Adds<float>(outUb[nIdx * alignM], outUb[nIdx * alignM], biasVal, self->ctx.baseUseM_);
+        // const float biasVal = biasUb.GetValue(nIdx);
+        Adds<float>(outUb[nIdx * alignM], outUb[nIdx * alignM], biasUb[nIdx], self->ctx.baseUseM_);
     }
     PipeBarrier<PIPE_V>();
 }
@@ -520,10 +540,13 @@ template <class Intf>
 static __aicore__ inline void CopyUbBiasOutToGmForNz2Dn(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     const LocalTensor<float> &outUb)
 {
+    printf("hxh CopyUbBiasOutToGmForNz2Dn");
     const uint32_t alignM = AlignUp16(self->ctx.baseUseM_);
     const uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ +
         static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ +
         static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM;
+    
+    printf("hxh dstOffset=%u", dstOffset);
 
     if constexpr (std::is_same<typename Intf::DstT, float>::value) {
         event_t eventIdVecToMte3 = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::V_MTE3));
@@ -535,11 +558,12 @@ static __aicore__ inline void CopyUbBiasOutToGmForNz2Dn(Intf *self, const Global
         copyParams.blockLen = self->ctx.baseUseM_ * sizeof(float);
         copyParams.srcStride = (alignM - self->ctx.baseUseM_) * sizeof(float) >> ONE_BLK_SHIFT_SIZE;
         copyParams.dstStride = self->ctx.diHiWi_ * sizeof(float) - copyParams.blockLen;
+        printf("hxh copyParams.blockCount=%u, copyParams.blockLen=%u, copyParams.srcStride=%d, copyParams.dstStride=%d", copyParams.blockCount, copyParams.blockLen, copyParams.srcStride, copyParams.dstStride);
         DataCopyPad<float, PaddingMode::Compact>(output[dstOffset], outUb, copyParams);
     } else {
         const uint64_t castBytes = static_cast<uint64_t>(alignM) * self->ctx.baseUseN_ * sizeof(float);
-        const uint64_t castOffset = AlignB(castBytes, ONE_BLK_SIZE) / sizeof(typename Intf::DstT);
-        LocalTensor<typename Intf::DstT> castUb = self->ctx.vecBuf_.template Get<typename Intf::DstT>()[castOffset];
+        const uint64_t castOffset = AlignUp(castBytes, ONE_BLK_SIZE) / sizeof(typename Intf::DstT);
+        LocalTensor<typename Intf::DstT> castUb = self->ctx.biasUbBuf_.template Get<typename Intf::DstT>()[castOffset];
         Cast<typename Intf::DstT, float>(castUb, outUb, RoundMode::CAST_RINT, alignM * self->ctx.baseUseN_);
         PipeBarrier<PIPE_V>();
 
@@ -799,16 +823,19 @@ static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         LoadL0c2GmForKernelSplitH<Intf>(self, output, useC1Buf);
     } else if constexpr (EnableUbBiasForNz2Dn<Intf>()) {
+        printf("hxh EnableUbBiasForNz2Dn");
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT ||
             self->ctx.enableSplitDk_ ||
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
         } else {
+            printf("hxh start bias");
             LocalTensor<float> outUb;
             LocalTensor<float> biasUb;
             LoadL0c2UbBiasForNz2Dn<Intf>(self, useC1Buf, outUb, biasUb);
             AddBiasInUbForNz2Dn<Intf>(self, outUb, biasUb);
             CopyUbBiasOutToGmForNz2Dn<Intf>(self, output, outUb);
+            printf("hxh end bias");
         }
     } else {
         LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
