@@ -285,7 +285,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckGammaBettaShapeValid()
 {
     // 依次对gamma、betta的format和shape进行校验
     const std::vector<std::pair<int, std::string>> gammaBetta = {
-        {INPUT_GAMMA_INDEX, "gamma"}, {INPUT_BETA_INDEX, "betta"}
+        {INPUT_GAMMA_INDEX, "gamma"}, {INPUT_BETA_INDEX, "beta"}
     };
     for (const auto& [inputIdx, inputName] : gammaBetta) {
         auto gammaBettaShape = context_->GetInputShape(inputIdx);
