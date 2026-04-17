@@ -34,8 +34,11 @@ public:
     int64_t mL1_{0};
     int64_t kL1_{0};
     int64_t nL1_{0};
-    int64_t tileNum_{0};
-    int64_t iterBatch_{0};
+    int64_t iterBatch_{1};
+    int64_t blockNum_{1};
+    int64_t mainBatchLoop_{1};
+    int64_t mainTailBatch_{1};
+    int64_t mainTailBlock_{1};
     static constexpr uint64_t BLOCK_SIZE_16 = 16UL;
     static constexpr uint64_t BLOCK_SIZE_32 = 32UL;
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -48,7 +51,7 @@ public:
     };
 
 public:
-    __aicore__ inline BlockSchedulerFlatQuantBuiltIn(const ProblemShape& shape, int64_t blockIdx, const Params& params)
+    __aicore__ inline BlockSchedulerFlatQuantBuiltIn(const ProblemShape& shape, int64_t blockNum, const Params& params)
     {
         m_ = shape.m;
         n_ = shape.n;
@@ -60,16 +63,20 @@ public:
         mL1_ = m_;
         kL1_ = n_;
         nL1_ = n_;
-        iterBatch_ = hasP2_ ? params.tilingData->iterBatch : 1;
+        iterBatch_ = params.tilingData->iterBatch;
+        blockNum_ = blockNum;
         mL1_ *= iterBatch_;
         baseM_ *= iterBatch_;
-        tileNum_ = CeilDiv(k_, iterBatch_);
+        mainBatchLoop_ = k_ / iterBatch_ / blockNum_;
+        int64_t remainderBatch = k_ - mainBatchLoop_ * blockNum_ * iterBatch_;
+        mainTailBatch_ = CeilDiv(remainderBatch, blockNum_);
+        mainTailBlock_ = remainderBatch % blockNum_;
         // AscendC::printf("zhangyushan_debug============,%lld,%lld,%lld",k_,iterBatch_,tileNum_);
     }
 
     __aicore__ inline int64_t GetTileNum()
     {
-        return tileNum_;
+        return CeilAlign(CeilDiv(k_, iterBatch_), blockNum_);
     }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape()
@@ -87,11 +94,11 @@ public:
         return hasP2_;
     }
 
-    __aicore__ inline int64_t GetBlockNum(ProblemShape shape, int64_t blockNum)
+    __aicore__ inline int64_t GetBlockNum(int64_t blockNum)
     {
         int64_t tilingBlockNum = 0;
-        if (tileNum_ < blockNum) {
-            tilingBlockNum = tileNum_;
+        if (GetTileNum() < blockNum) {
+            tilingBlockNum = GetTileNum();
         } else {
             tilingBlockNum = blockNum;
         }
@@ -103,10 +110,44 @@ public:
         int64_t blkM = mL1_;
         int64_t blkN = nL1_;
         int64_t blkK = kL1_;
-        if (tileIdx == tileNum_ - 1) {
-            blkM = k_ * m_ - tileIdx * mL1_;
+        int64_t curLoopIdx = tileIdx / blockNum_;
+        // 主块
+        if (curLoopIdx < mainBatchLoop_) {
+            return {blkM, blkN, blkK, iterBatch_, baseM_, baseN_};
+        } else if (mainTailBatch_ > 0) {
+            int64_t mainTailIdx = tileIdx % blockNum_;
+            if (mainTailBlock_ > 0 && mainTailIdx >= mainTailBlock_) {
+                // 尾轮尾核
+                blkM = blkM / iterBatch_ * (mainTailBatch_ - 1);
+                baseM_ = baseM_ / iterBatch_ * (mainTailBatch_ - 1);
+                return {blkM, blkN, blkK, mainTailBatch_ - 1, baseM_, baseN_};
+            } else {
+                // 尾轮主核
+                blkM = blkM / iterBatch_ * mainTailBatch_;
+                baseM_ = baseM_ / iterBatch_ * mainTailBatch_;
+                return {blkM, blkN, blkK, mainTailBatch_, baseM_, baseN_};
+            }
         }
-        return {blkM, blkN, blkK,1, baseM_, baseN_};
+        return {blkM, blkN, blkK, iterBatch_, baseM_, baseN_};
+    }
+
+    __aicore__ inline BlockL1L0Shape GetBatchOffset(int64_t tileIdx,int64_t curBlockIdx)
+    {
+        const int64_t curLoopIdx = tileIdx / blockNum_;
+        const int64_t mainBatchTotal = mainBatchLoop_ * blockNum_ * iterBatch_;
+        // 主轮
+        if (curLoopIdx < mainBatchLoop_) {
+            return tileIdx * iterBatch_;
+        }
+        if (mainTailBatch_ > 0) {
+            if (mainTailBlock_ > 0 && curBlockIdx >= mainTailBlock_) {
+                // 尾核处理
+                return mainBatchTotal + mainTailBlock_ * mainTailBatch_ +
+                       (curBlockIdx - mainTailBlock_) * (mainTailBatch_ - 1);
+            }
+            return mainBatchTotal + curBlockIdx * mainTailBatch_;
+        }
+        return tileIdx * iterBatch_;
     }
 
     __aicore__ inline BlockCoord GetBlockCoord(int tileIdx)
