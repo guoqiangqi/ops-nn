@@ -548,19 +548,6 @@ static __aicore__ inline void DataCopyUbToGmForKernelSplit(Intf *self, const Glo
 }
 
 template <class Intf>
-static __aicore__ inline void LoadUbToGmForKernelSplit(
-    Intf* self, const GlobalTensor<typename Intf::DstT>& output, const uint32_t curUseN, const int64_t hwSize,
-    const int64_t usedNSize, const uint32_t crossBlockNum)
-{
-    if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-        LoadUbToGmDnForKernelSplit(
-            self, output, self->ctx.baseUseN_, hwSize, usedNSize * self->ctx.diHiWi_, crossBlockNum);
-    } else {
-        LoadUbToGmNdForKernelSplit(self, output, self->ctx.baseUseN_, hwSize, usedNSize, crossBlockNum);
-    }
-}
-
-template <class Intf>
 static __aicore__ inline void LoadUbToGmDnForKernelSplit(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     const uint32_t curUseN, const int64_t hwSize, const int64_t dstNOffset, const uint32_t crossBlockNum)
 {
@@ -652,6 +639,19 @@ static __aicore__ inline void LoadUbToGmNdForKernelSplit(
         DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcOffset], ub2GmParams);
     }
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+}
+
+template <class Intf>
+static __aicore__ inline void LoadUbToGmForKernelSplit(
+    Intf* self, const GlobalTensor<typename Intf::DstT>& output, const uint32_t curUseN, const int64_t hwSize,
+    const int64_t usedNSize, const uint32_t crossBlockNum)
+{
+    if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+        LoadUbToGmDnForKernelSplit(
+            self, output, self->ctx.baseUseN_, hwSize, usedNSize * self->ctx.diHiWi_, crossBlockNum);
+    } else {
+        LoadUbToGmNdForKernelSplit(self, output, self->ctx.baseUseN_, hwSize, usedNSize, crossBlockNum);
+    }
 }
 
 template <class Intf, class ReDstT>
