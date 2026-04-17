@@ -40,7 +40,7 @@ public:
             .AutoContiguous();
 
         this->Input("group_index")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType(
                 {ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
                  ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64})
