@@ -250,16 +250,22 @@ uint64_t AdaptiveSlidingWindowBasicAPITiling::GetTilingKey() const
 
 ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::PostTiling()
 {
-    if (AdaptiveSlidingWindowTiling::PostTiling() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(inputParams_.opName, "Call AdaptiveSlidingWindowTiling PostTiling failed!");
-        return ge::GRAPH_FAILED;
-    }
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), tilingDataSize_);
+    OP_TILING_CHECK(
+        tilingDataSize_ % sizeof(uint64_t) != 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.", tilingDataSize_),
+        return ge::GRAPH_FAILED);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
+    context_->SetBlockDim(basicTiling_.usedCoreNum);
+    context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
+    size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
 
