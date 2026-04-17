@@ -16,7 +16,7 @@
 #pragma once
 
 #include "ascendc/host_api/tiling/template_argument.h"
-
+// test
 #define QBMMV4_NOT_TRANS 0
 #define QBMMV4_B_TRANS 1
 #define QBMMV4_A_TRANS 2
