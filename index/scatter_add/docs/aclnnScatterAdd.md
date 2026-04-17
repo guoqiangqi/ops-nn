@@ -20,7 +20,7 @@
   用例：
   对于一个3D tensor，self会按照如下的规则进行更新：
 
-  ```
+  ```text
   self[index[i][j][k]][j][k] += src[i][j][k] # 如果 dim == 0
   self[i][index[i][j][k]][k] += src[i][j][k] # 如果 dim == 1
   self[i][j][index[i][j][k]] += src[i][j][k] # 如果 dim == 2
@@ -186,6 +186,7 @@ aclnnStatus aclnnScatterAdd(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
+  ```text
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
