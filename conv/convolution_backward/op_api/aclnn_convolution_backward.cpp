@@ -3130,17 +3130,18 @@ static aclnnStatus CalculateDeformableConv2dBackward(
 }
 
 aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
-    const aclTensor* input, const aclTensor* gradOutput, const aclTensor* offsetOut,
-    const aclTensor* weight, const aclTensor* offset, int64_t groups, int64_t deformableGroups, bool modulated,
-    const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
-    aclTensor* gradInput, aclTensor* gradWeight, aclTensor* gradOffset, aclTensor* gradBias,  uint64_t* workspaceSize,
+    const aclTensor* input, const aclTensor* gradOutput, const aclTensor* offsetOut, const aclTensor* weight,
+    const aclTensor* offset, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding,
+    const aclIntArray* dilation, int64_t groups, int64_t deformableGroups, bool modulated, aclTensor* gradInput,
+    aclTensor* gradWeight, aclTensor* gradOffset, aclTensor* gradBias, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
         aclnnDeformableConv2dBackward,
-        DFX_IN(input, groups, gradOutput, offsetOut, weight, offset,
-           groups, deformableGroups, modulated, kernelSize, stride, padding, dilation),
-        DFX_OUT(gradInput, gradWeight,  gradOffset,  gradBias));
+        DFX_IN(
+            input, gradOutput, offsetOut, weight, offset, kernelSize, stride, padding, dilation, groups,
+            deformableGroups, modulated),
+        DFX_OUT(gradInput, gradWeight, gradOffset, gradBias));
     // OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);

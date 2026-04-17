@@ -130,8 +130,8 @@ ACLNN_API aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor* self
  */
 ACLNN_API aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
     const aclTensor* input, const aclTensor* gradOutput, const aclTensor* offsetOut, const aclTensor* weight,
-    const aclTensor* offset, int64_t groups, int64_t deformableGroups, bool modulated, const aclIntArray* kernelSize,
-    const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, aclTensor* gradInput,
+    const aclTensor* offset,  const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, 
+    const aclIntArray* dilation, int64_t groups, int64_t deformableGroups, bool modulated, aclTensor* gradInput,
     aclTensor* gradWeight, aclTensor* gradOffset, aclTensor* gradBias, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
