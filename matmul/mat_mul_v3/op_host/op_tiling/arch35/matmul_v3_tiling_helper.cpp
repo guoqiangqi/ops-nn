@@ -216,7 +216,9 @@ uint64_t GetMaxBaseBlockWithLimit(const MatmulV3CompileInfo& compileInfo, const 
                                   bool isRightMatrix)
 {
     uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
-    uint64_t minKL0 = BASIC_BLOCK_SIZE_16 * args.aDtypeSize;
+    uint64_t kAlignValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
+    uint64_t kLimitValue = runInfo.cubeBoundEdge < 0 ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_K_128_BYTE / args.aDtypeSize;
+    uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * args.aDtypeSize;
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseBlock = std::min(compileInfo.l0ASize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
     if (isRightMatrix && args.hasBias) {
@@ -224,8 +226,8 @@ uint64_t GetMaxBaseBlockWithLimit(const MatmulV3CompileInfo& compileInfo, const 
     }
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
     uint64_t maxBaseMNWithKInner = args.kValue % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) == 0 ?
-        totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE :
-        totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_512_BYTE;
+        totalL1Size / NUM_TWO / DB_SIZE / std::min(BASIC_BLOCK_K_256_BYTE, kAlignValue) :
+        totalL1Size / NUM_TWO / DB_SIZE / std::min(BASIC_BLOCK_K_512_BYTE, kAlignValue);
     maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
     maxBaseBlock = std::min(ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, alignUnit));
     return maxBaseBlock;
