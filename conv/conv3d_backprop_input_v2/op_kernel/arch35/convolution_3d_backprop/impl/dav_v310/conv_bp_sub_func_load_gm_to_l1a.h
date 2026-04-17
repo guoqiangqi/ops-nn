@@ -359,13 +359,11 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
     uint32_t curCoutIdx = 0;
     if constexpr (!Intf::conv3dConfig.enableC04Flag) {
         curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
-        // 当splitK启用时(kSegment < singleShapeCout_)，需要加上当前段的Cout起始偏移
         if (self->ctx.enableSplitK_) {
             curCoutIdx += self->ctx.curCoutStartIdx_;
         }
     }
     coOffset = curCoutIdx * self->ctx.doHoWo_;
-
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         CalcLoadToA1Dn2NzParams4KernelSplit(self, kIdx, dn2NzParams, curOriHoIdx, woOffset);
     } else {
@@ -430,11 +428,9 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf *self, LocalTensor<typename Intf::S
         if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf);
         }
-
         uint32_t curCoutIdx = 0;
         if constexpr (!Intf::conv3dConfig.enableC04Flag) {
             curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
-            // 当splitK启用时(kSegment < singleShapeCout_)，需要加上当前段的Cout起始偏移
             if (self->ctx.enableSplitK_) {
                 curCoutIdx += self->ctx.curCoutStartIdx_;
             }
