@@ -434,10 +434,11 @@ __aicore__ inline void InitTque(Intf *self)
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
 
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, (TOTAL_L0C_SIZE >> 1));
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, (TOTAL_L0C_SIZE >> 1));
+            // [REPRO] TBuf::InitBuffer(size) 无队列深度参数
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, (TOTAL_L0C_SIZE >> 1));
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, (TOTAL_L0C_SIZE >> 1));
         } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, TOTAL_L0C_SIZE);
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
@@ -492,10 +493,11 @@ static __aicore__ inline void ComputeStart(Intf *self, LocalTensor<typename Intf
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
+        // [REPRO] 去掉AllocTensor同步，直接裸取L0C地址，复现读写同地址冲突
         if (self->ctx.l0cPingPongFlag_) {
-            l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
+            l0c = self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
         } else {
-            l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
+            l0c = self->ctx.l0cPong_.template Get<typename Intf::L0cT>();
         }
     }
 
@@ -506,11 +508,13 @@ template <class Intf>
 static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::L0cT> &l0c, uint8_t l0PingPongFlag)
 {
     if ASCEND_IS_AIC_SCALAR {
-        if (self->ctx.l0cPingPongFlag_) {
-            self->ctx.l0cPing_.EnQue(l0c);
-        } else {
-            self->ctx.l0cPong_.EnQue(l0c);
-        }
+        // [REPRO] 去掉EnQue同步，Cube写完L0C不通知Fixpipe，制造读写竞争
+        // 原代码:
+        // if (self->ctx.l0cPingPongFlag_) {
+        //     self->ctx.l0cPing_.EnQue(l0c);
+        // } else {
+        //     self->ctx.l0cPong_.EnQue(l0c);
+        // }
     }
 
     self->ctx.l0PingPongFlag_ = l0PingPongFlag;
@@ -988,11 +992,10 @@ struct End {
 
         self->ctx.inQueL1A_.FreeAllEvent();
         self->ctx.inQueL1B_.FreeAllEvent();
-        
-        self->ctx.l0cPing_.FreeAllEvent();
-        if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.l0cPong_.FreeAllEvent();
-        }
+
+        // [REPRO] TBuf无FreeAllEvent，已去掉同步控制
+        // self->ctx.l0cPing_.FreeAllEvent();
+        // self->ctx.l0cPong_.FreeAllEvent();
 #if (__NPU_ARCH__ == 5102)
         if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             self->ctx.biasL1Que_.FreeAllEvent();

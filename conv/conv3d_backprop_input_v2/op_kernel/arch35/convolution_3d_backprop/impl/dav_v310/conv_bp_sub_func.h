@@ -585,12 +585,13 @@ template <class Intf>
 static __aicore__ inline void FreeTensorC1Buf(Intf *self, LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
     if ASCEND_IS_AIC_SCALAR {
-        // l0c不搬运数据，需释放l0c的空间，否则会等待卡死
-        if (self->ctx.l0cPingPongFlag_) {
-            self->ctx.l0cPing_.FreeTensor(useC1Buf);
-        } else {
-            self->ctx.l0cPong_.FreeTensor(useC1Buf);
-        }
+        // [REPRO] 去掉FreeTensor，不释放L0C空间，配合去掉Alloc使下轮Cube直接覆盖同地址
+        // 原代码:
+        // if (self->ctx.l0cPingPongFlag_) {
+        //     self->ctx.l0cPing_.FreeTensor(useC1Buf);
+        // } else {
+        //     self->ctx.l0cPong_.FreeTensor(useC1Buf);
+        // }
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPingPongFlag_ = !self->ctx.l0cPingPongFlag_;
         }
@@ -604,10 +605,11 @@ static __aicore__ inline void L0CDeQue(Intf *self, LocalTensor<typename Intf::L0
         return;
     }
     
+    // [REPRO] 去掉DeQue同步等待，Fixpipe不等Cube写完就读L0C，制造读写竞争
     if (self->ctx.l0cPingPongFlag_) {
-        useC1Buf = self->ctx.l0cPing_.template DeQue<typename Intf::L0cT>();
+        useC1Buf = self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
     } else {
-        useC1Buf = self->ctx.l0cPong_.template DeQue<typename Intf::L0cT>();
+        useC1Buf = self->ctx.l0cPong_.template Get<typename Intf::L0cT>();
     }
 }
 
