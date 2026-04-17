@@ -14,6 +14,7 @@
  */
 #include "aclnn_index.h"
 #include "index.h"
+#include "index/index_check/op_host/op_api/index_check.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -427,6 +428,7 @@ const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const I
         auto indicesDimNum = indicesInfo.allDefinedIndices[0]->GetViewShape().GetDimNum();
         auto perm = GetPerm(indicesInfo.masksNum, indicesInfo.indicesNum, selfDimNum, executor);
         selfContiguous = l0op::Transpose(selfContiguous, perm, executor);
+        l0op::IndexCheck(selfContiguous, IndicesTensorList, executor);
         opOut = l0op::IndexAiCore(
             selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
         auto permBack = GetPermBack(indicesInfo.masksNum - indicesInfo.indicesNum, indicesDimNum, outDimNum, executor);
@@ -441,9 +443,11 @@ const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const I
         } else if (chooseInfo.isNonContiguous) {
             auto newself = executor->CreateView(
                 self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
+            l0op::IndexCheck(newself, IndicesTensorList, executor);
             opOut = l0op::IndexAiCore(
                 newself, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
         } else {
+            l0op::IndexCheck(selfContiguous, IndicesTensorList, executor);
             opOut = l0op::IndexAiCore(
                 selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
         }
