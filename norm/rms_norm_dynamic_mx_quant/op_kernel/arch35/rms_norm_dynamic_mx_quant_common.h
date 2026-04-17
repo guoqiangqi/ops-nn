@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "../inc/kernel_utils.h"
+#include "rms_norm_dynamic_mx_quant_tiling_data.h"
 
 namespace RmsNormDynamicMxQuantNs {
 

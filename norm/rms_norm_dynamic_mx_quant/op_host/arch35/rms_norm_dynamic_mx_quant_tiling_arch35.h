@@ -30,6 +30,12 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "op_common/op_host/util/platform_util.h"
 
+#if defined(__CCE_AICORE__)
+#include "rms_norm_dynamic_mx_quant_tiling_data.h"
+#else
+#include "../../op_kernel/arch35/rms_norm_dynamic_mx_quant_tiling_data.h"
+#endif
+
 namespace optiling {
 
 using Ops::NN::Optiling::TilingBaseClass;
@@ -77,13 +83,6 @@ constexpr int32_t TEMPLATE_REDUCE_EMPTY_PRIORITY = 50;
 constexpr int32_t TEMPLATE_FULL_LOAD_PRIORITY = 100;
 constexpr int32_t TEMPLATE_RECOMPUTE_PRIORITY = 200;
 
-// ============== TilingKey ==============
-constexpr int64_t TILINGKEY_REDUCE_EMPTY = 3000;
-constexpr int64_t TILINGKEY_FULL_LOAD_GENERAL = 1000;
-constexpr int64_t TILING_KEY_FULL_LOAD_OPTIMIZE = 10000;
-constexpr int64_t TILINGKEY_RECOMPUTE = 2000;
-constexpr int64_t TILINGKEY_RECOMPUTE_OPTIMIZE = 20000;
-
 // ============== Dtype Support ==============
 const std::set<ge::DataType> X_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
 const std::set<ge::DataType> GAMMA_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
@@ -93,74 +92,6 @@ const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 const std::set<ge::DataType> MXSCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
 const std::set<ge::DataType> RSTD_SUPPORT_DTYPE_SET = {ge::DT_FLOAT};
-
-// ============== TilingData Definitions ==============
-BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantFullLoadTilingData)
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, mTailCores);
-TILING_DATA_FIELD_DEF(int64_t, numM);
-TILING_DATA_FIELD_DEF(int64_t, numN);
-TILING_DATA_FIELD_DEF(int64_t, binAddFoldPoint);
-TILING_DATA_FIELD_DEF(int64_t, mPerCore);
-TILING_DATA_FIELD_DEF(int64_t, mUbFactor);
-TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
-TILING_DATA_FIELD_DEF(int64_t, nMxblockAligned);
-TILING_DATA_FIELD_DEF(int64_t, nMxblockNumAlignedTwo);
-TILING_DATA_FIELD_DEF(int64_t, needPadN);
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
-TILING_DATA_FIELD_DEF(int64_t, roundMode);
-TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
-TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
-TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(float, avgFactor);
-END_TILING_DATA_DEF;
-
-BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantRecomputeTilingData)
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, mPerCore);
-TILING_DATA_FIELD_DEF(int64_t, mTailCores);
-TILING_DATA_FIELD_DEF(int64_t, numM);
-TILING_DATA_FIELD_DEF(int64_t, numN);
-TILING_DATA_FIELD_DEF(int64_t, baseM);
-TILING_DATA_FIELD_DEF(int64_t, baseN);
-TILING_DATA_FIELD_DEF(int64_t, baseNTail);
-TILING_DATA_FIELD_DEF(int64_t, baseNTailAligned);
-TILING_DATA_FIELD_DEF(int64_t, nUbLoops);
-TILING_DATA_FIELD_DEF(int64_t, binAddQuotient);
-TILING_DATA_FIELD_DEF(int64_t, powerSplit);
-TILING_DATA_FIELD_DEF(int64_t, mainFoldCount);
-TILING_DATA_FIELD_DEF(int64_t, foldTail);
-TILING_DATA_FIELD_DEF(int64_t, resultCacheId);
-TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
-TILING_DATA_FIELD_DEF(int64_t, nMxblockNumAlignedTwo);
-TILING_DATA_FIELD_DEF(int64_t, needPadN);
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
-TILING_DATA_FIELD_DEF(int64_t, roundMode);
-TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
-TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
-TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(float, avgFactor);
-END_TILING_DATA_DEF;
-
-// ============== ReduceEmpty TilingData ==============
-BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantReduceEmptyTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, perCoreElements);
-TILING_DATA_FIELD_DEF(uint64_t, lastCoreElements);
-TILING_DATA_FIELD_DEF(uint64_t, perCoreLoops);
-TILING_DATA_FIELD_DEF(uint64_t, perCorePerLoopElements);
-TILING_DATA_FIELD_DEF(uint64_t, perCoreLastLoopElements);
-TILING_DATA_FIELD_DEF(uint64_t, lastCoreLoops);
-TILING_DATA_FIELD_DEF(uint64_t, lastCorePerLoopElements);
-TILING_DATA_FIELD_DEF(uint64_t, lastCoreLastLoopElements);
-TILING_DATA_FIELD_DEF(uint64_t, hasOutputRstd);
-TILING_DATA_FIELD_DEF(uint64_t, numM);
-END_TILING_DATA_DEF;
-
-// ============== Register TilingData ==============
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_3000, RmsNormDynamicMxQuantReduceEmptyTilingData);
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_1000, RmsNormDynamicMxQuantFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantRecomputeTilingData);
 
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {

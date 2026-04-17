@@ -14,8 +14,10 @@
  */
 
 #include "rms_norm_dynamic_mx_quant_tiling_arch35.h"
+#include "rms_norm_dynamic_mx_quant_tiling_key.h"
 
 using namespace ge;
+using namespace optiling::rms_norm_dynamic_mx_quant;
 
 namespace optiling {
 
@@ -98,7 +100,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::ExpandBaseN()
 {
     while (baseN_ * CONST_TWO <= numN_ && GetUbSize(baseN_ * CONST_TWO) <= ubSize_) {
         baseN_ *= CONST_TWO;
-        OP_LOGI(
+        OP_LOGD(
             context_->GetNodeName(), "baseN*2: %ld, GetUbSize: %ld, ubSize_: %ld.", baseN_ * 2, GetUbSize(baseN_ * 2),
             ubSize_);
     }
@@ -154,30 +156,30 @@ void RmsNormDynamicMxQuantRecomputeTiling::CalcNSplit(NSplitResult& result)
 void RmsNormDynamicMxQuantRecomputeTiling::FillTilingData(
     const MxQuantParams& mxParams, const CoreSplitResult& coreSplit, const NSplitResult& nSplit)
 {
-    tilingData_.set_usedCoreNum(usedCoreNum_);
-    tilingData_.set_mPerCore(coreSplit.mPerCore);
-    tilingData_.set_mTailCores(coreSplit.mTailCores);
-    tilingData_.set_numM(numM_);
-    tilingData_.set_numN(numN_);
-    tilingData_.set_baseM(baseM_);
-    tilingData_.set_baseN(baseN_);
-    tilingData_.set_baseNTail(nSplit.baseNTail);
-    tilingData_.set_baseNTailAligned(nSplit.baseNTailAligned);
-    tilingData_.set_nUbLoops(nSplit.nUbLoops);
-    tilingData_.set_binAddQuotient(nSplit.binAddQuotient);
-    tilingData_.set_powerSplit(nSplit.powerSplit);
-    tilingData_.set_mainFoldCount(nSplit.mainFoldCount);
-    tilingData_.set_foldTail(nSplit.foldTail);
-    tilingData_.set_resultCacheId(nSplit.resultCacheId);
-    tilingData_.set_mxBlockSize(mxParams.mxBlockSize);
-    tilingData_.set_nMxblockNumAlignedTwo(mxParams.nMxblockNumAlignedTwo);
-    tilingData_.set_needPadN(mxParams.needPadN);
-    tilingData_.set_scaleAlg(scaleAlg_);
-    tilingData_.set_roundMode(roundMode_);
-    tilingData_.set_hasInputBeta(hasInputBeta_);
-    tilingData_.set_hasOutputRstd(hasOutputRstd_);
-    tilingData_.set_epsilon(epsilon_);
-    tilingData_.set_avgFactor(avgFactor_);
+    tilingData_.usedCoreNum = usedCoreNum_;
+    tilingData_.mPerCore = coreSplit.mPerCore;
+    tilingData_.mTailCores = coreSplit.mTailCores;
+    tilingData_.numM = numM_;
+    tilingData_.numN = numN_;
+    tilingData_.baseM = baseM_;
+    tilingData_.baseN = baseN_;
+    tilingData_.baseNTail = nSplit.baseNTail;
+    tilingData_.baseNTailAligned = nSplit.baseNTailAligned;
+    tilingData_.nUbLoops = nSplit.nUbLoops;
+    tilingData_.binAddQuotient = nSplit.binAddQuotient;
+    tilingData_.powerSplit = nSplit.powerSplit;
+    tilingData_.mainFoldCount = nSplit.mainFoldCount;
+    tilingData_.foldTail = nSplit.foldTail;
+    tilingData_.resultCacheId = nSplit.resultCacheId;
+    tilingData_.mxBlockSize = mxParams.mxBlockSize;
+    tilingData_.nMxblockNumAlignedTwo = mxParams.nMxblockNumAlignedTwo;
+    tilingData_.needPadN = mxParams.needPadN;
+    tilingData_.scaleAlg = scaleAlg_;
+    tilingData_.roundMode = roundMode_;
+    tilingData_.hasInputBeta = hasInputBeta_;
+    tilingData_.hasOutputRstd = hasOutputRstd_;
+    tilingData_.epsilon = epsilon_;
+    tilingData_.avgFactor = avgFactor_;
 }
 
 // ============================================================
@@ -224,10 +226,14 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::DoOpTiling()
 
 uint64_t RmsNormDynamicMxQuantRecomputeTiling::GetTilingKey() const
 {
+    RmsNormDynamicMxQuantTilingKey tilingKey;
+    tilingKey.SetComputeMode(ComputeMode::RECOMPUTE);
     if (IsOptimizeCondition()) {
-        return TILINGKEY_RECOMPUTE_OPTIMIZE;
+        tilingKey.SetOptimizeMode(OptimizeMode::OPTIMIZE);
+    } else {
+        tilingKey.SetOptimizeMode(OptimizeMode::NORMAL);
     }
-    return TILINGKEY_RECOMPUTE;
+    return tilingKey.GetTilingKey();
 }
 
 ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::PostTiling()
@@ -237,8 +243,12 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::PostTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
 
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    size_t tilingDataSize = sizeof(tilingData_);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData_), tilingDataSize);
+    OP_CHECK_IF(ret != EOK, OP_LOGE(context_->GetNodeName(), "memcpy_s failed."), return ge::GRAPH_FAILED);
+    context_->GetRawTilingData()->SetDataSize(tilingDataSize);
 
     return ge::GRAPH_SUCCESS;
 }
