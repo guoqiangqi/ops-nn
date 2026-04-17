@@ -636,17 +636,6 @@ static const aclTensor *PreDilation(ConvolutionBackwardInputTensor &inputTensor,
                                     aclOpExecutor *executor) {
   const aclTensor *preDilationGradOutputNC1HWC0 = nullptr;
   int64_t preDilationDilationsVector[] = {1, 1, (*params.stride)[kSTRIDEHIdx], (*params.stride)[kSTRIDEWIdx], 1};
-  /* 当输出的h/w为1时，把传给Dilation算子的dilation值修正为fmap_h/w，避免在dilation值超大时，Dilation算子超时 */
-  if (inputTensor.gradOutput->GetViewShape().GetDim(kHDimNCHWIdx) == 1 &&
-      (*params.stride)[kSTRIDEHIdx] > inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx)) {
-    preDilationDilationsVector[kHDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx);
-  }
-  if (inputTensor.gradOutput->GetViewShape().GetDim(kWDimNCHWIdx) == 1 &&
-      (*params.stride)[kSTRIDEWIdx] > inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx)) {
-    preDilationDilationsVector[kWDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx);
-  }
-  aclIntArray *preDilationDilations = executor->AllocIntArray(preDilationDilationsVector, 5);
-  CHECK_RET(preDilationDilations != nullptr, nullptr);
   int64_t preDilationPadUp = 0;
   int64_t preDilationPadLeft = 0;
   int64_t preDilationPadH = 0;
@@ -658,6 +647,19 @@ static const aclTensor *PreDilation(ConvolutionBackwardInputTensor &inputTensor,
     preDilationPadH = 2 * (*params.padding)[kPADDINGUPIdx];
     preDilationPadW = 2 * (*params.padding)[kPADDINGLEFTIdx];
   }
+
+  /* 当输出的h/w为1时，把传给Dilation算子的dilation值修正为fmap_h/w + pad，避免在dilation值超大时，Dilation算子超时 */
+  if (inputTensor.gradOutput->GetViewShape().GetDim(kHDimNCHWIdx) == 1 &&
+      (*params.stride)[kSTRIDEHIdx] > inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx) + preDilationPadH) {
+    preDilationDilationsVector[kHDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx) + preDilationPadH;
+  }
+  if (inputTensor.gradOutput->GetViewShape().GetDim(kWDimNCHWIdx) == 1 &&
+      (*params.stride)[kSTRIDEWIdx] > inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx) + preDilationPadW) {
+    preDilationDilationsVector[kWDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx) + preDilationPadW;
+  }
+  aclIntArray *preDilationDilations = executor->AllocIntArray(preDilationDilationsVector, 5);
+  CHECK_RET(preDilationDilations != nullptr, nullptr);
+
   int64_t preDilationPadDown =
       inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx) -
       (inputTensor.weight->GetViewShape().GetDim(kHDimNCHWIdx) - 1) * (*params.dilation)[kDILATIONHIdx] +
