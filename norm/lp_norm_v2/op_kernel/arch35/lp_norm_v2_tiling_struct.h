@@ -17,12 +17,10 @@
 
 #include "atvoss/reduce/reduce_tiling_data.h"
 
-using namespace Ops::Base;
-
 namespace optiling
 {
 struct LpNormV2TilingData {
-    ReduceOpTilingData reduceTiling;
+    Ops::Base::ReduceOpTilingData reduceTiling;
     float epsilon;
     float p;
     float recp;
