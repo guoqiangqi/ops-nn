@@ -113,7 +113,8 @@ static uint32_t SelectBlockDim(uint32_t totalLength, uint32_t maxCoreNum, ge::Da
 
 static uint32_t SelectTileLength(uint32_t totalLength, uint32_t blockDim, ge::DataType inputDtype)
 {
-    uint32_t dataPerCore = (totalLength + blockDim - 1) / blockDim;
+    const uint32_t safeBlockDim = (blockDim == 0) ? 1 : blockDim;
+    uint32_t dataPerCore = (totalLength + safeBlockDim - 1) / safeBlockDim;
     if (dataPerCore == 0) {
         return 128;
     }
@@ -328,8 +329,10 @@ static ge::graphStatus SigmoidCrossEntropyWithLogitsV2TilingFunc(gert::TilingCon
     uint32_t maxCoreNum = GetMaxAivCoreNum(context);
     uint32_t blockDim = SelectBlockDim(totalLength, maxCoreNum, input_dtype);
     uint32_t tileLength = SelectTileLength(totalLength, blockDim, input_dtype);
-    uint32_t dataPerCore = (totalLength + blockDim - 1) / blockDim;
-    uint32_t tileNum = (dataPerCore + tileLength - 1) / tileLength;
+    const uint32_t safeBlockDim = (blockDim == 0) ? 1 : blockDim;
+    const uint32_t safeTileLength = (tileLength == 0) ? 1 : tileLength;
+    uint32_t dataPerCore = (totalLength + safeBlockDim - 1) / safeBlockDim;
+    uint32_t tileNum = (dataPerCore + safeTileLength - 1) / safeTileLength;
 
     context->SetBlockDim(blockDim);
 

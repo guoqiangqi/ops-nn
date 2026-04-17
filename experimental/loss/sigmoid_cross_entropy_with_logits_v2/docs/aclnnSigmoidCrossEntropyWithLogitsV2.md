@@ -278,7 +278,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
@@ -375,19 +375,24 @@ int main() {
   ret = CreateAclTensor(outHostData, commonShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用 CANN 算子库 API
+  // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
   int64_t reduction = 0; // 0:none, 1:mean, 2:sum
+
+  // 调用aclnnBinaryCrossEntropyWithLogitsGet第一段接口
   ret = aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize(
       self, target, weight, posWeight, reduction, out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize failed. ERROR: %d\\n", ret); return ret);
 
+  // 根据第一段接口返回的 workspaceSize 申请 device 内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\\n", ret); return ret);
   }
+
+  // 调用aclnnBinaryCrossEntropyWithLogitsGet第二段接口
   ret = aclnnBinaryCrossEntropyWithLogits(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyWithLogits failed. ERROR: %d\\n", ret); return ret);
 
