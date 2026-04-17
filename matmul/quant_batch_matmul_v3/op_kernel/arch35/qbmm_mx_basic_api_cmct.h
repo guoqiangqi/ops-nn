@@ -12,7 +12,8 @@
  * \file qbmm_mx_basic_api_cmct.h
  * \brief
  */
-#pragma once
+#ifndef QBMM_MX_BAISC_API_CMCT_H
+#define QBMM_MX_BAISC_API_CMCT_H
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/epilogue/block_epilogue_empty.h"
@@ -86,4 +87,4 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     MatmulKernel qbmm;
     qbmm(params);
 }
-
+#endif

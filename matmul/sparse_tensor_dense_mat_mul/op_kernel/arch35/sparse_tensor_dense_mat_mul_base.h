@@ -12,7 +12,8 @@
  * \file sparse_tensor_dense_mat_mul_base.h
  * \brief
  */
-#pragma once
+#ifndef SPARSE_TENSOR_DENSE_MAT_MUL_BASE_H
+#define SPARSE_TENSOR_DENSE_MAT_MUL_BASE_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -26,3 +27,4 @@ constexpr int32_t INDICES_DIM_1 = 2;
 
 } // namespace SparseTensorDenseMatMul
 
+#endif // SPARSE_TENSOR_DENSE_MAT_MUL_BASE_H

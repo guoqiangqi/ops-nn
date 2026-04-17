@@ -12,7 +12,8 @@
  * \file tuple_utils.h
  * \brief
  */
-#pragma once
+#ifndef UTILS_TUPLE_UTILS_H
+#define UTILS_TUPLE_UTILS_H
 
 #include "lib/std/tuple.h"
 #include "./integral_constant.h"
@@ -41,4 +42,4 @@ __aicore__ constexpr inline decltype(auto) GetIntegralConstant()
 }
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

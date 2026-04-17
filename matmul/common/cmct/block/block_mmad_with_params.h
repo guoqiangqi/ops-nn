@@ -12,7 +12,8 @@
  * \file block_mmad_with_params.h
  * \brief
  */
-#pragma once
+#ifndef MATMUL_BLOCK_BLOCK_MMAD_WITH_PARAMS_H
+#define MATMUL_BLOCK_BLOCK_MMAD_WITH_PARAMS_H
 
 #include <type_traits>
 #include "./block_mmad.h"
@@ -111,4 +112,4 @@ public:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

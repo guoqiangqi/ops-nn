@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef MATMUL_BLOCK_BLOCK_BATCH_MATMUL_TO_MUL_H
+#define MATMUL_BLOCK_BLOCK_BATCH_MATMUL_TO_MUL_H
 #include "./block_mmad.h"
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
@@ -319,4 +320,4 @@ private:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

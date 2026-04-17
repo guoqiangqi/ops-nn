@@ -12,7 +12,8 @@
  * \file quant_batch_matmul_v4_checker_for_mmads8s4.h
  * \brief
  */
-#pragma once
+#ifndef QUANT_BATCH_MATMUL_V4_CHECKER_FOR_MMADS8S4_H
+#define QUANT_BATCH_MATMUL_V4_CHECKER_FOR_MMADS8S4_H
 #include "../../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_checker_for_mmads8s4.h"
 
 namespace optiling {
@@ -73,4 +74,4 @@ protected:
     bool CheckOffset(const gert::StorageShape* offsetShape) const override;
 };
 }  // namespace optiling
-
+#endif  // QUANT_BATCH_MATMUL_V4_CHECKER_FOR_MMADS8S4_H

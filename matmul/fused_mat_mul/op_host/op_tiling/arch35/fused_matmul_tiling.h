@@ -12,7 +12,8 @@
  * \file fused_matmul_tiling.h
  * \brief
  */
-#pragma once
+#ifndef __OP_HOST_FUSED_MATMUL_TILING_H__
+#define __OP_HOST_FUSED_MATMUL_TILING_H__
 
 #include <nlohmann/json.hpp>
 
@@ -47,4 +48,4 @@ private:
 };
 } // namespace fused_matmul
 } // namespace optiling
-
+#endif // __OP_HOST_FUSED_MATMUL_TILING_H__

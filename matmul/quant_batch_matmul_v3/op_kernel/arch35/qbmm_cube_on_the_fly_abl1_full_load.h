@@ -12,7 +12,8 @@
  * \file qbmm_cube_on_the_fly_abl1_full_load.h
  * \brief
  */
-#pragma once
+#ifndef QBMM_CUBE_ON_THE_FLY_ABL1_FULL_LOAD_H
+#define QBMM_CUBE_ON_THE_FLY_ABL1_FULL_LOAD_H
 
 #include "../quant_batch_matmul_v3_base.h"
 #include "qbmm_api_utils.h"
@@ -208,3 +209,4 @@ __aicore__ inline void MatmulAswKernelABL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::
 
 }  // namespace QuantBatchMatmulV3
 
+#endif  // QBMM_CUBE_ON_THE_FLY_ABL1_FULL_LOAD_H

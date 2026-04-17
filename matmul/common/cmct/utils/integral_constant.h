@@ -12,7 +12,8 @@
  * \file integral_constant.h
  * \brief
  */
-#pragma once
+#ifndef UTILS_INTEGRAL_CONSTANT_H
+#define UTILS_INTEGRAL_CONSTANT_H
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #else
@@ -194,4 +195,4 @@ __host_aicore__ inline constexpr Int<(t <= u)> operator<=(Int<t>, Int<u>)
 }
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

@@ -13,7 +13,8 @@
  * \file gemmv3_tiling_key.h
  * \brief
  */
-#pragma once
+#ifndef __OP_HOST_GEMM_V3_TILING_KEY_H__
+#define __OP_HOST_GEMM_V3_TILING_KEY_H__
 
 #include <sstream>
 #include "op_host/tiling_key.h"
@@ -28,3 +29,4 @@ public:
 } // namespace matmul_v3_advanced
 } // namespace optiling
 
+#endif // __OP_HOST_GEMM_V3_TILING_KEY_H__

@@ -12,7 +12,8 @@
  * \file batch_mat_mul_v3_iterbatch_basicapi_cmct.h
  * \brief
  */
-#pragma once
+#ifndef BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_CMCT_H
+#define BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_CMCT_H
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
@@ -94,4 +95,4 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(
     MatmulKernel mm;
     mm(params);
 }
-
+#endif

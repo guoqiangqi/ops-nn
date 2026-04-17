@@ -12,7 +12,8 @@
  * \file weight_quant_batch_matmul_v2_cube_compute.h
  * \brief
  */
-#pragma once
+#ifndef WEIGHT_QUANT_BATCHMATMUL_V2_CUBE_COMPUTE_H
+#define WEIGHT_QUANT_BATCHMATMUL_V2_CUBE_COMPUTE_H
 
 #include "basic_block_config.h"
 #if ASC_DEVKIT_MAJOR >= 9
@@ -425,4 +426,4 @@ __aicore__ inline void WQBMM_CUBE_COMPUTE_CLASS::GetTensorC(LocalTensor<yType>& 
 #endif
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-
+#endif

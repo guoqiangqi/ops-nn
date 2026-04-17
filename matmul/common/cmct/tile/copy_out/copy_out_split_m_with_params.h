@@ -12,7 +12,8 @@
  * \file copy_out_split_m_with_params.h
  * \brief
  */
-#pragma once
+#ifndef MATMUL_TILE_COPY_OUT_COPY_OUT_SPLIT_M_WITH_PARAMS_H
+#define MATMUL_TILE_COPY_OUT_COPY_OUT_SPLIT_M_WITH_PARAMS_H
 
 #include "../tile_copy_policy.h"
 #include "../../utils/tensor_utils.h"
@@ -237,4 +238,4 @@ public:
 } // namespace Tile
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

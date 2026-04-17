@@ -13,7 +13,8 @@
  * \file matmul_v3_common_advanced.h
  * \brief
  */
-#pragma once
+#ifndef __OP_HOST_MATMUL_V3_COMMON_ADVANCED_H__
+#define __OP_HOST_MATMUL_V3_COMMON_ADVANCED_H__
 
 #include <cstdint>
 #include "graph/types.h"
@@ -174,4 +175,4 @@ struct MatMulV3RunInfo {
 };
 }
 }
-
+#endif // __OP_HOST_MATMUL_V3_COMMON_ADVANCED_H__

@@ -14,7 +14,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef QUANT_BATCH_MATMUL_V4_TILING_H
+#define QUANT_BATCH_MATMUL_V4_TILING_H
 
 #include <cstdint>
 #include <vector>
@@ -288,4 +289,4 @@ protected:
     QuantBatchMatmulV4BasicBlockTiling tilingSolver_;
 };
 }  // namespace optiling
-
+#endif  // QUANT_BATCH_MATMUL_V4_TILING_H

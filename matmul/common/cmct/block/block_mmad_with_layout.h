@@ -12,7 +12,8 @@
  * \file block_mmad_with_layout.h
  * \brief
  */
-#pragma once
+#ifndef MATMUL_BLOCK_BLOCK_MMAD_WITH_LAYOUT_H
+#define MATMUL_BLOCK_BLOCK_MMAD_WITH_LAYOUT_H
 
 #include <type_traits>
 #include "../utils/layout_utils.h"
@@ -156,4 +157,4 @@ private:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

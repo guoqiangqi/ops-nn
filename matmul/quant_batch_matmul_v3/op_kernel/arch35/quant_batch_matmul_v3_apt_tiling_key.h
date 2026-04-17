@@ -12,7 +12,8 @@
  * \file quant_batch_matmul_v3_apt_tiling_key.h
  * \brief
  */
-#pragma once
+#ifndef QBMMV3_ARCH35_TILING_KEY_H
+#define QBMMV3_ARCH35_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
@@ -118,4 +119,4 @@ ASCENDC_TPL_SEL(
             TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI))
 );
 } // namespace QuantBatchMatmulV3_Arch35_TilingKey
-
+#endif

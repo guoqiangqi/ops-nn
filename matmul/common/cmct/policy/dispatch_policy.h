@@ -12,7 +12,8 @@
  * \file dispatch_policy.h
  * \brief
  */
-#pragma once
+#ifndef MATMUL_POLICY_DISPATCH_POLICY_H
+#define MATMUL_POLICY_DISPATCH_POLICY_H
 
 #include "../utils/arch.h"
 #include "../utils/common_utils.h"
@@ -333,4 +334,4 @@ struct MatmulToMul {
 
 } // namespace Gemm
 } // namespace Cmct
-
+#endif

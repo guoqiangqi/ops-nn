@@ -7,7 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#pragma once
+#ifndef PROLOGUE_TILE_ANTIQUANT_ZN_H
+#define PROLOGUE_TILE_ANTIQUANT_ZN_H
 #include "../../utils/constant.h"
 #include "../../utils/underscore.h"
 #if ASC_DEVKIT_MAJOR >= 9
@@ -485,4 +486,4 @@ private:
 };
 } // namespace detail
 } // namespace Cmct::Prologue::Tile
-
+#endif

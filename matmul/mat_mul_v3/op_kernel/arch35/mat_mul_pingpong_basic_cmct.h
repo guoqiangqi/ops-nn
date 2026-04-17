@@ -12,7 +12,8 @@
  * \file mat_mul_pingpong_basic_cmct.h
  * \brief
  */
-#pragma once
+#ifndef MAT_MUL_PINGPONG_BASIC_CMCT_H
+#define MAT_MUL_PINGPONG_BASIC_CMCT_H
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
@@ -71,4 +72,4 @@ __aicore__ inline void MatMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
     mm(params);
 }
 }
-
+#endif

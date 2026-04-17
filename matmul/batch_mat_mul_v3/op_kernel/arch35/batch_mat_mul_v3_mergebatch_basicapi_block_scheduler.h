@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef BATCH_MAT_MUL_V3_MERGEBATCH_BASICAPI_BLOCK_SCHEDULER_H
+#define BATCH_MAT_MUL_V3_MERGEBATCH_BASICAPI_BLOCK_SCHEDULER_H
 
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/block/block_scheduler_policy.h"
@@ -190,4 +191,4 @@ struct BlockSchedulerSelector<
 } // namespace Block
 } // namespace Gemm
 } // namespace Act
-
+#endif

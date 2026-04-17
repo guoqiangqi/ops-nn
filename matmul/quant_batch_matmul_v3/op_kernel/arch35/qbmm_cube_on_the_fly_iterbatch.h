@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef QBMM_CUBE_ON_THE_FLY_ITERBATCH_H
+#define QBMM_CUBE_ON_THE_FLY_ITERBATCH_H
 
 #include "../quant_batch_matmul_v3_base.h"
 #include "qbmm_iterbatch_block.h"
@@ -172,4 +173,4 @@ __aicore__ inline void QbmmIterBatchKernel<LOCAL_TEMPLATE_FUNC_PARAMS_V2>::Proce
     }
 }
 }  // namespace QuantBatchMatmulV3
-
+#endif  // QBMM_CUBE_ON_THE_FLY_ITERBATCH_H

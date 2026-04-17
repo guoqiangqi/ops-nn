@@ -12,7 +12,8 @@
  * \file dispatch_policy.h
  * \brief
  */
-#pragma once
+#ifndef CMCT_INCLUDE_PROLOGUE_DISPATCH_POLICY_H
+#define CMCT_INCLUDE_PROLOGUE_DISPATCH_POLICY_H
 
 #include "../utils/constant.h"
 
@@ -61,3 +62,4 @@ struct BAntiquantScmc {
 };
 }  // namespace Cmct::Prologue
 
+#endif

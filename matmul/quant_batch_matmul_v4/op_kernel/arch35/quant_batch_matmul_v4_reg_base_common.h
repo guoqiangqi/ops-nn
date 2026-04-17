@@ -13,7 +13,8 @@
  * \brief
  */
 
-#pragma once
+#ifndef QUANT_BATCH_MATMUL_V4_REG_BASE_COMMON_H
+#define QUANT_BATCH_MATMUL_V4_REG_BASE_COMMON_H
 
 #include "lib/matmul_intf.h"
 #include "quant_batch_matmul_v4_constant.h"
@@ -1635,3 +1636,4 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 }  // namespace QuantBatchMatmulV4
 
+#endif  // QUANT_BATCH_MATMUL_V4_REG_BASE_COMMON_H

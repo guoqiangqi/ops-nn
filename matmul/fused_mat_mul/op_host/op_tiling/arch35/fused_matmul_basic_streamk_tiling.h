@@ -12,7 +12,8 @@
  * \file fused_matmul_basic_streamk_tiling.h
  * \brief
  */
-#pragma once
+#ifndef __OP_HOST_FUSED_MATMUL_BASIC_STREAMK_TILING_H__
+#define __OP_HOST_FUSED_MATMUL_BASIC_STREAMK_TILING_H__
 
 #include "mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_streamk_tiling.h"
 
@@ -32,4 +33,4 @@ protected:
 };
 } // namespace fused_matmul
 } // namespace optiling
-
+#endif // __OP_HOST_FUSED_MATMUL_ASW_BASIC_TILING_H__
