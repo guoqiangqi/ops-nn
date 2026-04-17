@@ -365,6 +365,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
   - mxscale1Out.shape[-2] = (ceil(N/32) + 2 - 1) / 2。
   - mxscale1Out.shape[-1] = 2。
   - mxscale2Out.shape[-1] = 2。
+  - 当 groupIndexOptional 存在时，mxscale2Out.shape[0] = floor(M/32) + G；当 groupIndexOptional 不存在时，mxscale2Out.shape[0] = ceil(M/32)。
   - 其他维度与 SwiGLU 输出一致。
 - 确定性说明：aclnnSwigluMxQuantWithDualAxis 默认确定性实现。
 

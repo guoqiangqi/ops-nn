@@ -149,7 +149,7 @@
     <tr>
       <td>mx_scale1</td>
       <td>输出</td>
-      <td>-1 轴每个量化块对应的缩放因子。shape 为 [M, ceil(N/64), 2]，需进行偶数 pad，pad 填充值为 0。</td>
+      <td>-1 轴每个量化块对应的缩放因子。shape 为 [M, (ceil(N/32)+2-1)/2, 2]，需进行偶数 pad，pad 填充值为 0。</td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
@@ -163,7 +163,7 @@
     <tr>
       <td>mx_scale2</td>
       <td>输出</td>
-      <td>-2 轴每个量化块对应的缩放因子。groupIndex存在时shape 为 [floor(M/64) + G, N, 2]，groupIndex不存在时shape 为 [ceil(M/64) + G, N, 2]，需进行偶数 pad，pad 填充值为 0。输出需要对每两行数据进行交织处理。</td>
+      <td>-2 轴每个量化块对应的缩放因子。当 groupIndex 存在时 shape 为 [floor(M/32) + G, N, 2]，当 groupIndex 不存在时 shape 为 [ceil(M/32), N, 2]，需进行偶数 pad，pad 填充值为 0。输出需要对每两行数据进行交织处理。</td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
@@ -181,5 +181,4 @@
 
 | 调用方式 | 调用样例 | 说明 |
 | :------- | :------- | :--- |
-| aclnn调用 | 待补充 | 通过[aclnnSwigluMxQuantWithDualAxis](./docs/aclnnSwigluMxQuantWithDualAxis.md)接口方式调用SwigluMxQuantWithDualAxis算子。 |
-| 图模式 | - | 通过算子IR构图方式调用SwigluMxQuantWithDualAxis算子。 |
+| aclnn调用 | [test_aclnn_swiglu_mx_quant_with_dual_axis](examples/arch35/test_aclnn_swiglu_mx_quant_with_dual_axis.cpp) | 通过[aclnnSwigluMxQuantWithDualAxis](./docs/aclnnSwigluMxQuantWithDualAxis.md)接口方式调用SwigluMxQuantWithDualAxis算子。 |
