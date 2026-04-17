@@ -40,11 +40,11 @@
         }                                     \
     } while (0)
 
-#define OPS_LOG_D(OPS_DESC, fmt, ...) dlog_debug(0, "[%s]" fmt, __func__, ##__VA_ARGS__)
-#define OPS_LOG_I(OPS_DESC, fmt, ...) dlog_info(0, "[%s]" fmt, __func__, ##__VA_ARGS__)
-#define OPS_LOG_W(OPS_DESC, fmt, ...) dlog_warn(0, "[%s]" fmt, __func__, ##__VA_ARGS__)
-#define OPS_LOG_E(OPS_DESC, fmt, ...) dlog_error(0, "[%s]" fmt, __func__, ##__VA_ARGS__)
-#define OPS_LOG_EVENT(OPS_DESC, fmt, ...) dlog_event(0, "[%s]" fmt, __func__, ##__VA_ARGS__)
+#define OPS_LOG_D D_OP_LOGD
+#define OPS_LOG_I D_OP_LOGI
+#define OPS_LOG_W D_OP_LOGW
+#define OPS_LOG_E D_OP_LOGE
+#define OPS_LOG_EVENT(OPS_DESC, fmt, ...) dlog_event(OP, "[%s]" fmt, __func__, ##__VA_ARGS__)
 
 #define OPS_ERR_IF(COND, LOG_FUNC, EXPR) \
     if (__builtin_expect(COND, 0)) {     \
