@@ -15,14 +15,16 @@
 #include "rotate_quant_tiling_data.h"
 #define CCE_UT_TEST
 
-inline RotateQuantOpt::RotateQuantTilingData GetRotateQuantTilingData(uint8_t* tiling)
+inline void InitRotateQuantTilingData(RotateQuantOpt::RotateQuantTilingData& tilingData, uint8_t* tilingArg)
 {
-    RotateQuantOpt::RotateQuantTilingData data;
-    memcpy(&data, tiling, sizeof(RotateQuantOpt::RotateQuantTilingData));
-    return data;
+    tilingData = *reinterpret_cast<const RotateQuantOpt::RotateQuantTilingData*>(tilingArg);
 }
 
-#define GET_TILING_DATA(tilingData, tilingArg) \
-    RotateQuantOpt::RotateQuantTilingData tilingData = GetRotateQuantTilingData(tilingArg)
+// 先取消 SDK 中可能已定义的函数式宏
+#ifdef GET_TILING_DATA
+#undef GET_TILING_DATA
+#endif
+
+#define GET_TILING_DATA RotateQuantOpt::RotateQuantTilingData tilingData; InitRotateQuantTilingData
 
 #endif

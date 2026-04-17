@@ -166,8 +166,6 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     RotateQuantParams params{x, rot, yDtype, yOut, scaleOut};
-    auto outyShape = yOut->GetViewShape();
-    auto scaleShape = scaleOut->GetViewShape();
     aclnnStatus ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
