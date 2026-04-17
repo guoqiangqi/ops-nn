@@ -497,12 +497,10 @@ static __aicore__ inline void LoadL0c2UbBiasForNz2Dn(Intf *self, const LocalTens
     fixPipeParams.params.srcNzC0Stride = 1; // src M stride, loop0_src_stride (unit: 32B)
 
     fixPipeParams.nSize = self->ctx.baseUseN_; // N: cin
-    // loop1_src_stride, c0_size, cin1
-    fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
-    uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
-    // fixPipeParams.dstStride = alignM;
+    fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // L0C source stride (align to 16)
+    fixPipeParams.dstStride = alignM; // UB destination stride (CFG_COLUMN_MAJOR_UB format)
     fixPipeParams.quantPre = QuantMode_t::NoQuant;
-    Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb[dstOffset], useC1Buf, fixPipeParams);
+    Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb, useC1Buf, fixPipeParams);
     printf("hxh end Fixpipe");
 
     // bias长度待定
@@ -528,11 +526,52 @@ static __aicore__ inline void AddBiasInUbForNz2Dn(Intf *self, const LocalTensor<
 {
     printf("AddBiasInUbForNz2Dn");
     const uint32_t alignM = AlignUp16(self->ctx.baseUseM_);
-    printf("hxh alignM=%u, self->ctx.baseUseM_=%u, self->ctx.baseUseN_=%d", alignM, self->ctx.baseUseM_, self->ctx.baseUseN_);
-    for (uint32_t nIdx = 0; nIdx < self->ctx.baseUseN_; ++nIdx) {
-        // const float biasVal = biasUb.GetValue(nIdx);
-        Adds<float>(outUb[nIdx * alignM], outUb[nIdx * alignM], biasUb[nIdx], self->ctx.baseUseM_);
+    const uint32_t alignN = AlignUp16(self->ctx.baseUseN_);
+    printf("hxh alignM=%u, alignN=%u, self->ctx.baseUseM_=%u, self->ctx.baseUseN_=%d", 
+        alignM, alignN, self->ctx.baseUseM_, self->ctx.baseUseN_);
+    
+    event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(eventId);
+    WaitFlag<HardEvent::MTE2_V>(eventId);
+    PipeBarrier<PIPE_V>();
+    
+    const uint32_t UB_MAX_REPEAT_TIMES = 255;
+    const uint32_t UB_CALC_ONE_REPEAT = 64;
+    const uint32_t COUNT_ONE_BLK_B32 = 8;
+    
+    BinaryRepeatParams repeatParams;
+    uint32_t repStride = alignN / COUNT_ONE_BLK_B32;
+    
+    repeatParams.dstBlkStride = 1;
+    repeatParams.src0BlkStride = 1;
+    repeatParams.src1BlkStride = 1;
+    repeatParams.dstRepStride = repStride;
+    repeatParams.src0RepStride = repStride;
+    repeatParams.src1RepStride = 0;
+    
+    uint32_t maxMIter = DivCeil(self->ctx.baseUseM_, UB_MAX_REPEAT_TIMES) - 1;
+    uint32_t maxNIter = DivCeil(self->ctx.baseUseN_, UB_CALC_ONE_REPEAT) - 1;
+    
+    uint32_t repeatTimeTail = self->ctx.baseUseM_ % UB_MAX_REPEAT_TIMES;
+    repeatTimeTail = repeatTimeTail == 0 ? UB_MAX_REPEAT_TIMES : repeatTimeTail;
+    
+    uint32_t calcCountTail = self->ctx.baseUseN_ % UB_CALC_ONE_REPEAT;
+    calcCountTail = calcCountTail == 0 ? UB_CALC_ONE_REPEAT : calcCountTail;
+    
+    for (uint32_t mIter = 0; mIter <= maxMIter; ++mIter) {
+        uint32_t repeatTime = mIter == maxMIter ? repeatTimeTail : UB_MAX_REPEAT_TIMES;
+        uint32_t mOffset = mIter * UB_MAX_REPEAT_TIMES * alignN;
+        
+        for (uint32_t nIter = 0; nIter <= maxNIter; ++nIter) {
+            uint32_t calcCount = nIter == maxNIter ? calcCountTail : UB_CALC_ONE_REPEAT;
+            uint32_t nOffset = nIter * UB_CALC_ONE_REPEAT;
+            uint32_t offset = mOffset + nOffset;
+            
+            Add<float>(outUb[offset], outUb[offset], biasUb[nOffset],
+                calcCount, repeatTime, repeatParams);
+        }
     }
+    
     PipeBarrier<PIPE_V>();
 }
 
