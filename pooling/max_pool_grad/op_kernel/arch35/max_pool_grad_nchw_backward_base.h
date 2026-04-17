@@ -193,111 +193,47 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     wAxisArgmaxOffset_ = wArgmaxActualStart;
 }
 
-
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::CopyInGrad()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
-    uint32_t gradElemCount = static_cast<uint32_t>(gradBufferSize_ / sizeof(T1));
-    Duplicate(gradLocal, T1(0), gradElemCount);
-    PipeBarrier<PIPE_V>();
-    SyncAll();
-
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
-
-    DataCopyPadExtParams<T1> padParams = {false, 0, 0, 0};
-    for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
-        int64_t srcHighBase = argmaxGmOffset + highIdx * argmaxPlaneSize_;
-        int64_t dstHighBase = highIdx * hArgmaxActual_ * wArgmaxAligned_;
-        for (int64_t hIdx = 0; hIdx < hArgmaxActual_; ++hIdx) {
-            int64_t srcOffset = srcHighBase + hIdx * wArgmax_;
-            int64_t dstOffset = dstHighBase + hIdx * wArgmaxAligned_;
-            DataCopyExtParams rowCopyParam = {
-                1,
-                static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
-                0,
-                0,
-                0};
-            DataCopyPad(gradLocal[dstOffset], gradGm_[srcOffset], rowCopyParam, padParams);
-        }
-    }
-
-    SyncAll();
+    DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
+    LoopModeParams loopModeParamsT1;
+    loopModeParamsT1.loop1Size = highAxisActual_;
+    loopModeParamsT1.loop1SrcStride = argmaxPlaneSize_ * sizeof(T1);
+    loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
+    SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
+    DataCopyExtParams copyOutParamT1 = {
+        static_cast<uint16_t>(hArgmaxActual_), static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
+        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)), 0, 0};
+    DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
+    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     gradQue_.EnQue(gradLocal);
 }
-
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::CopyOut()
 {
     LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
-    __local_mem__ T1* yAddr = (__local_mem__ T1*)yLocal.GetPhyAddr();
-
     int64_t outputPlaneSize = hOutput_ * wOutput_;
     int64_t highOutputAxisOffset = highAxisIndex_ * highAxisInner_ * outputPlaneSize;
     int64_t hOutputAxisOffset = hAxisIndex_ * hOutputInner_ * wOutput_;
     int64_t wOutputAxisOffset = wAxisIndex_ * wOutputInner_;
     int64_t outputGmOffset = highOutputAxisOffset + hOutputAxisOffset + wOutputAxisOffset;
 
-    int64_t totalCount = highAxisActual_ * hOutputActual_ * wOutputAligned_;
-    AscendC::printf(
-        "[DBG][CopyOut-All] blockIdx=%ld highAxisIndex=%ld hAxisIndex=%ld wAxisIndex=%ld "
-        "outputGmOffset=%ld highAxisActual=%ld hOutputActual=%ld wOutputActual=%ld "
-        "wOutputAligned=%ld outputPlaneSize=%ld totalCount=%ld\n",
-        (long)blockIdx_,
-        (long)highAxisIndex_,
-        (long)hAxisIndex_,
-        (long)wAxisIndex_,
-        (long)outputGmOffset,
-        (long)highAxisActual_,
-        (long)hOutputActual_,
-        (long)wOutputActual_,
-        (long)wOutputAligned_,
-        (long)outputPlaneSize,
-        (long)totalCount);
-
-    for (int64_t off = 0; off < totalCount; ++off) {
-        int64_t perHigh = hOutputActual_ * wOutputAligned_;
-        int64_t highIdx = off / perHigh;
-        int64_t rem = off % perHigh;
-        int64_t outH = rem / wOutputAligned_;
-        int64_t outW = rem % wOutputAligned_;
-        int32_t valid = (outH < hOutputActual_ && outW < wOutputActual_) ? 1 : 0;
-        int64_t gmIndex = -1;
-        if (valid == 1) {
-            gmIndex = outputGmOffset + highIdx * outputPlaneSize + outH * wOutput_ + outW;
-        }
-        AscendC::printf(
-            "[DBG][CopyOut-Element] ubOff=%ld high=%ld outH=%ld outW=%ld valid=%d gmIndex=%ld val=%f\n",
-            (long)off,
-            (long)highIdx,
-            (long)outH,
-            (long)outW,
-            (int)valid,
-            (long)gmIndex,
-            (float)yAddr[off]);
-    }
-
-    DataCopyExtParams rowCopyParam = {
-        1,
-        static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
-        0,
-        0,
-        0};
-
-    for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
-        int64_t dstHighBase = outputGmOffset + highIdx * outputPlaneSize;
-        int64_t srcHighBase = highIdx * hOutputActual_ * wOutputAligned_;
-        for (int64_t hIdx = 0; hIdx < hOutputActual_; ++hIdx) {
-            int64_t dstOffset = dstHighBase + hIdx * wOutput_;
-            int64_t srcOffset = srcHighBase + hIdx * wOutputAligned_;
-            DataCopyPad(yGm_[dstOffset], yLocal[srcOffset], rowCopyParam);
-        }
-    }
-
+    LoopModeParams loopModeParamsT1;
+    loopModeParamsT1.loop1Size = highAxisActual_;
+    loopModeParamsT1.loop1SrcStride = hOutputActual_ * wOutputAligned_ * sizeof(T1);
+    loopModeParamsT1.loop1DstStride = outputPlaneSize * sizeof(T1);
+    SetLoopModePara(loopModeParamsT1, DataCopyMVType::UB_TO_OUT);
+    DataCopyExtParams copyOutParamT1 = {
+        static_cast<uint16_t>(hOutputActual_), static_cast<uint32_t>(wOutputActual_ * sizeof(T1)), 0,
+        static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)), 0};
+    DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
 }
-
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
@@ -317,39 +253,9 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
     LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
     __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
-
-    int32_t pathType = 0;
     if (wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-        pathType = 0; // singleLineProcessVF
-    } else if (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-        pathType = 1; // multipleLineHwProcessVF
-    } else {
-        pathType = 2; // multipleLineProcessVF2
-    }
-
-    if (false) {
-        AscendC::printf(
-            "[DBG][BackwardCompute-Path] blockIdx=%ld highAxisIndex=%ld hAxisIndex=%ld wAxisIndex=%ld "
-            "hArgmaxActual=%ld wArgmaxActual=%ld curHProBatchSize=%ld curWProBatchSize=%ld "
-            "wConcurrentCount=%u hConcurrentCount=%u sizeofT2=%ld V_REG_SIZE=%d pathType=%d\n",
-            (long)blockIdx_,
-            (long)highAxisIndex_,
-            (long)hAxisIndex_,
-            (long)wAxisIndex_,
-            (long)hArgmaxActual_,
-            (long)wArgmaxActual_,
-            (long)curHProBatchSize_,
-            (long)curWProBatchSize_,
-            (unsigned int)wConcurrentCount,
-            (unsigned int)hConcurrentCount,
-            (long)sizeof(T2),
-            (int)V_REG_SIZE,
-            (int)pathType);
-    }
-
-    if (pathType == 0) {
         singleLineProcessVF(yAddr, gradAddr, argmaxAddr, helpAddr);
-    } else if (pathType == 1) {
+    } else if (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
         multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr, helpAddr);
     } else {
         multipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
@@ -380,32 +286,6 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint16_t wRemainTail = wRemain % wProBatchSize;
     uint32_t one = 1;
     uint32_t all = computeSizeT2;
-
-    if (false) {
-        AscendC::printf(
-            "[DBG][singleLineProcessVF] wOutput=%ld wOutputActual=%ld wOutputAligned=%ld "
-            "hOutputActual=%ld highAxisActual=%u curHIndex=%ld curWIndex=%ld "
-            "wArgmaxActual=%ld wArgmaxAligned=%ld hArgmaxActual=%u "
-            "wProBatchSize=%u wFullBatchCount=%u computeSizeT2=%u repeatimes=%u "
-            "wRemain=%u wRemainBatchCount=%u wRemainTail=%u\n",
-            (long)wOutput,
-            (long)wOutputActual,
-            (long)wOutputAligned,
-            (long)hOutputActual,
-            (unsigned int)highAxisActual,
-            (long)curHIndex,
-            (long)curWIndex,
-            (long)wArgmaxActual,
-            (long)wArgmaxAligned,
-            (unsigned int)hArgmaxActual,
-            (unsigned int)wProBatchSize,
-            (unsigned int)wFullBatchCount,
-            (unsigned int)computeSizeT2,
-            (unsigned int)repeatimes,
-            (unsigned int)wRemain,
-            (unsigned int)wRemainBatchCount,
-            (unsigned int)wRemainTail);
-    }
 
     __VEC_SCOPE__
     {
@@ -505,39 +385,6 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint32_t maskBlock = wFullBatchCount * hConcurrentCount;
     uint32_t maskRemainBatch = wFullBatchCount * hRemainBatchCount;
     uint32_t maskRemainTail = wFullBatchCount;
-
-    if (false) {
-        AscendC::printf(
-            "[DBG][multipleLineHwProcessVF] wOutput=%ld wOutputActual=%ld wOutputAligned=%ld "
-            "hOutputActual=%ld highAxisActual=%u curHIndex=%ld curWIndex=%ld "
-            "wArgmaxActual=%ld wArgmaxAligned=%ld hArgmaxActual=%u "
-            "hProBatchSize=%u wProBatchSize=%u wFullBatchCount=%u hFullBatchCount=%u "
-            "wRemainTail=%u hConcurrentCount=%u blockConcurrentCount=%u hRemain=%u "
-            "hRemainBatchCount=%u hRemainTail=%u maskBlock=%u maskRemainBatch=%u maskRemainTail=%u\n",
-            (long)wOutput,
-            (long)wOutputActual,
-            (long)wOutputAligned,
-            (long)hOutputActual,
-            (unsigned int)highAxisActual,
-            (long)curHIndex,
-            (long)curWIndex,
-            (long)wArgmaxActual,
-            (long)wArgmaxAligned,
-            (unsigned int)hArgmaxActual,
-            (unsigned int)hProBatchSize,
-            (unsigned int)wProBatchSize,
-            (unsigned int)wFullBatchCount,
-            (unsigned int)hFullBatchCount,
-            (unsigned int)wRemainTail,
-            (unsigned int)hConcurrentCount,
-            (unsigned int)blockConcurrentCount,
-            (unsigned int)hRemain,
-            (unsigned int)hRemainBatchCount,
-            (unsigned int)hRemainTail,
-            (unsigned int)maskBlock,
-            (unsigned int)maskRemainBatch,
-            (unsigned int)maskRemainTail);
-    }
 
     __VEC_SCOPE__
     {
@@ -684,45 +531,6 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint32_t mask6 = highBlockRemainTail * 1 * wFullBatchCount;
     uint32_t mask7 = highBlockRemainTail * 1 * 1;
 
-    if (false) {
-        AscendC::printf(
-            "[DBG][multipleLineProcessVF2] wOutput=%ld wOutputActual=%ld wOutputAligned=%ld "
-            "hOutputActual=%ld highAxisActual=%ld curHIndex=%ld curWIndex=%ld "
-            "wArgmaxActual=%ld wArgmaxAligned=%ld hArgmaxActual=%u "
-            "hProBatchSize=%u wProBatchSize=%u wFullBatchCount=%u hFullBatchCount=%u "
-            "wRemainTail=%u whFullBatchCount=%u highConcurrentCount=%u "
-            "highBlockConcurrentCount=%u highBlockRemainTail=%u hRemainTail=%u "
-            "mask0=%u mask1=%u mask2=%u mask3=%u mask4=%u mask5=%u mask6=%u mask7=%u\n",
-            (long)wOutput,
-            (long)wOutputActual,
-            (long)wOutputAligned,
-            (long)hOutputActual,
-            (long)highAxisActual,
-            (long)curHIndex,
-            (long)curWIndex,
-            (long)wArgmaxActual,
-            (long)wArgmaxAligned,
-            (unsigned int)hArgmaxActual,
-            (unsigned int)hProBatchSize,
-            (unsigned int)wProBatchSize,
-            (unsigned int)wFullBatchCount,
-            (unsigned int)hFullBatchCount,
-            (unsigned int)wRemainTail,
-            (unsigned int)whFullBatchCount,
-            (unsigned int)highConcurrentCount,
-            (unsigned int)highBlockConcurrentCount,
-            (unsigned int)highBlockRemainTail,
-            (unsigned int)hRemainTail,
-            (unsigned int)mask0,
-            (unsigned int)mask1,
-            (unsigned int)mask2,
-            (unsigned int)mask3,
-            (unsigned int)mask4,
-            (unsigned int)mask5,
-            (unsigned int)mask6,
-            (unsigned int)mask7);
-    }
-
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
@@ -774,7 +582,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
             uint32_t highArgmaxOffset = highBlockIdx * highConcurrentCount * hArgmaxActual * wArgmaxAligned;
             uint32_t highOutputOffset = highBlockIdx * highConcurrentCount * hOutputActual * wOutputAligned;
             for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) { 
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + highArgmaxOffset);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
                     DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
