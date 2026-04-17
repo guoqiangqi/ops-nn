@@ -295,8 +295,8 @@ namespace ascend_ops
             TORCH_CHECK(gamma.scalar_type() == at::kBFloat16 || gamma.scalar_type() == at::kHalf, "dtype of gamma tensor is invalid, only BF16 or FP16 is supported.");
             TORCH_CHECK(beta.scalar_type() == at::kBFloat16 || beta.scalar_type() == at::kHalf, "dtype of beta tensor is invalid, only BF16 or FP16 is supported.");
             TORCH_CHECK(out.scalar_type() == at::kBFloat16 || out.scalar_type() == at::kHalf, "dtype of output tensor is invalid, only BF16 or FP16 is supported.");
-            TORCH_CHECK(blockDim > 0, "blockDim must be greater than 0")
-            TORCH_CHECK(hiddenDim > 0, "hiddenDim must be greater than 0")
+            TORCH_CHECK(blockDim > 0, "blockDim must be greater than 0");
+            TORCH_CHECK(hiddenDim > 0, "hiddenDim must be greater than 0");
 
             auto stream = c10_npu::getCurrentNPUStream().stream(false);
             int launchStatus = 0;
@@ -312,7 +312,7 @@ namespace ascend_ops
 
         TORCH_LIBRARY_FRAGMENT(EXTENSION_MODULE_NAME, m)
         {
-            m.def("layernorm_stride(int blockDim, int hiddenDim, double epsilon, Tensor input, Tensor gamma, Tensor beta, Tensor output) -> int")
+            m.def("layernorm_stride(int blockDim, int hiddenDim, float epsilon, Tensor input, Tensor gamma, Tensor beta, Tensor output) -> int");
         }
 
         TORCH_LIBRARY_IMPL(EXTENSION_MODULE_NAME, PrivateUse1, m)
