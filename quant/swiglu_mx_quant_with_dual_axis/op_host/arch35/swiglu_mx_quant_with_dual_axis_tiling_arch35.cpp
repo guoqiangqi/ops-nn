@@ -361,9 +361,7 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::SetTilingData()
     OP_CHECK_IF((memset_s(tilingData_, sizeof(SwigluMxQuantWithDualAxisTilingData), 0, sizeof(SwigluMxQuantWithDualAxisTilingData)) != EOK),
         OP_LOGE(context_->GetNodeName(), "memset tilingData failed"), return ge::GRAPH_FAILED);
     tilingData_->usedCoreNum = tilingParams_.usedCoreNum;
-    tilingData_->roundMode = tilingParams_.roundMode;
     tilingData_->dstType = tilingParams_.dstType;
-    tilingData_->scaleAlg = tilingParams_.scaleAlg;
     tilingData_->activateLeft = tilingParams_.activateLeft;
     tilingData_->dimM = tilingParams_.dimM;
     tilingData_->dimN = tilingParams_.dimN;
@@ -379,14 +377,14 @@ void SwigluMxQuantWithDualAxisTiling::PrintTilingData()
 {
     OP_LOGI(
         context_->GetNodeName(),
-        "TilingData usedCoreNum: %ld, roundMode: %ld, dstType: %ld, "
-        "scaleAlg: %ld, activateLeft: %ld, blockW: %ld, splitBlockH: %ld, "
+        "TilingData usedCoreNum: %ld, dstType: %ld, "
+        "activateLeft: %ld, blockW: %ld, splitBlockH: %ld, "
         "dimM: %ld, dimN: %ld, numGroups: %ld, "
         "dimNBlockNum: %ld, dimNTail: %ld",
-        tilingData_->usedCoreNum, tilingData_->roundMode, tilingData_->dstType,
-        tilingData_->scaleAlg, tilingData_->activateLeft,
-        tilingData_->blockW, tilingData_->splitBlockH,
-        tilingData_->dimM, tilingData_->dimN, tilingData_->numGroups,
+        tilingData_->usedCoreNum, tilingData_->dstType,
+        tilingData_->activateLeft, tilingData_->blockW,
+        tilingData_->splitBlockH, tilingData_->dimM,
+        tilingData_->dimN, tilingData_->numGroups,
         tilingData_->dimNBlockNum, tilingData_->dimNTail);
 }
 

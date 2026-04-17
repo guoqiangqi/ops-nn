@@ -19,9 +19,7 @@
 
 struct SwigluMxQuantWithDualAxisTilingData {
     int64_t usedCoreNum;            // 实际使用核数（kernel 侧视为 totalCoreNum）
-    int64_t roundMode;              // 舍入模式  已经在tilingkey设计里面，可以去掉
     int64_t dstType;                // 输出量化类型
-    int64_t scaleAlg;               // scale 算法 (0=OCP, 1=cuBLAS) 已经在tilingkey设计里面，可以去掉
     int64_t activateLeft;           // 1=左激活, 0=右激活
     int64_t dimM;                   // 总行数
     int64_t dimN;                   // N（SwiGLU 输出列数 = x 列数 / 2）

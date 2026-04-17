@@ -365,7 +365,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
   - mxscale1Out.shape[-2] = (ceil(N/32) + 2 - 1) / 2。
   - mxscale1Out.shape[-1] = 2。
   - mxscale2Out.shape[-1] = 2。
-  - 当 groupIndexOptional 存在时，mxscale2Out.shape[0] = floor(M/32) + G；当 groupIndexOptional 不存在时，mxscale2Out.shape[0] = ceil(M/32)。
+  - 当 groupIndexOptional 存在时，mxscale2Out.shape[0] = floor(M/64) + G；当 groupIndexOptional 不存在时，mxscale2Out.shape[0] = ceil(M/64)。
   - 其他维度与 SwiGLU 输出一致。
 - 确定性说明：aclnnSwigluMxQuantWithDualAxis 默认确定性实现。
 
@@ -467,8 +467,8 @@ int aclnnSwigluMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& stream)
     std::vector<int64_t> y2OutShape = {256, 512};
     // mxscale1 shape: [M, ceil(N/32)/2 pad偶数, 2] = [256, 8, 2]
     std::vector<int64_t> mxscale1OutShape = {256, 8, 2};
-    // mxscale2 shape: [floor(M/32) + G, N, 2] = [8 + 1, 512, 2] = [9, 512, 2]
-    std::vector<int64_t> mxscale2OutShape = {9, 512, 2};
+    // mxscale2 shape: [floor(M/64) + G, N, 2] = [4 + 1, 512, 2] = [5, 512, 2]
+    std::vector<int64_t> mxscale2OutShape = {5, 512, 2};
 
     void* xDeviceAddr = nullptr;
     void* groupIndexDeviceAddr = nullptr;
@@ -494,7 +494,7 @@ int aclnnSwigluMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& stream)
     std::vector<uint8_t> y1OutHostData(256 * 512, 0);
     std::vector<uint8_t> y2OutHostData(256 * 512, 0);
     std::vector<uint8_t> mxscale1OutHostData(256 * 8 * 2, 0);
-    std::vector<uint8_t> mxscale2OutHostData(9 * 512 * 2, 0);
+    std::vector<uint8_t> mxscale2OutHostData(5 * 512 * 2, 0);
 
     // 参数设置
     bool activateLeft = true;
