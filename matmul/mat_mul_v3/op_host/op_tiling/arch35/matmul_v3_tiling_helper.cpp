@@ -224,7 +224,7 @@ uint64_t GetMaxBaseBlockWithLimit(const MatmulV3CompileInfo& compileInfo, const 
     }
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
     uint64_t maxBaseMNWithKInner = args.kValue % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) == 0 ?
-        totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE ?
+        totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE :
         totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_512_BYTE;
     maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
     maxBaseBlock = std::min(ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, alignUnit));

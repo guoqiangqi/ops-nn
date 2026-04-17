@@ -29,6 +29,7 @@ constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_64 = 64UL;
+constexpr uint64_t BASIC_BLOCK_K_512_BYTE = 512UL;
 constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256UL;
 constexpr uint64_t BASIC_BLOCK_K_128_BYTE = 128UL;
 constexpr uint64_t NUM_ONE = 1UL;
@@ -50,6 +51,7 @@ constexpr uint64_t RPC_WORKSIZE = 20UL;
 constexpr uint64_t INIT_SPLIT_CNT = 1UL;
 constexpr uint64_t INIT_SPLIT_VALUE = 0UL;
 constexpr uint64_t ALIGN_128 = 128UL;
+constexpr uint64_t L1_SINGLE_SIZE_LIMIT = 48 * 1024UL;
 
 struct BatchMatMulV3RunInfo {
     uint64_t iterBatch = 0UL;
