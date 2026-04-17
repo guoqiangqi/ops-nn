@@ -227,7 +227,7 @@ __aicore__ inline void dCopyIn(int64_t colIndex, int64_t colSize, int64_t rowSiz
     WaitFlag<HardEvent::V_MTE2>(eventID);
     GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(eventID);
     int64_t offset = colIndex * COL_TEMPLATE;
-#if __CCE_AICORE__ == 200   
+#if __CCE_AICORE__ == 220   
     DataCopyExtParams copyInParams{
         static_cast<uint16_t>(rowSize),
         (uint32_t)(colSize * sizeof(float)),
