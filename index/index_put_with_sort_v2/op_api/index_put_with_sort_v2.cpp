@@ -171,6 +171,7 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     const aclTensorList* indices, const aclTensor* values) {
     constexpr int64_t MIN_TAIL_AXIS_ELEMENTS = 2048;
     constexpr int64_t MEMORY_LIMIT_BYTES = 64 * 1024 * 1024; // 64MB
+    constexpr int64_t MIN_INDEX_NUM = 1024;
 
     auto selfShape = selfRef->GetViewShape();
     auto selfDimNum = selfShape.GetDimNum();
@@ -194,6 +195,20 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     int64_t dataNums = static_cast<int64_t>(selfShape.GetShapeSize() + valueShape.GetShapeSize());
     if (dataNums < MEMORY_LIMIT_BYTES / selfDataType) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: total data size is less than %ld bytes!", MEMORY_LIMIT_BYTES);
+        return false;
+    }
+
+    int64_t indexNums = 0;
+    for (int64_t i = 0; i < indexCount; i++) {
+      if ((*indices)[i]) {
+          indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
+          if (indexNums > 0) {
+            break;
+          }
+      }
+    }
+    if (indexNums < MIN_INDEX_NUM) {
+        OP_LOGD("IndexPutWithSortV2 Opt skip: The number of indexes is too small!");
         return false;
     }
     return true;
