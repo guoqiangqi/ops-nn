@@ -77,7 +77,7 @@ public:
     int64_t loopsPerTailCore;      // 尾部这(usedCoreNum-frontCoreNum)个核的单核循环次数
 
 public:
-    virtual std::string ToString() const {
+    std::string ToString() const {
         std::string result;
         result += "tilingKey: " + std::to_string(tilingKey);
         result += ", p: " + std::to_string(p);
