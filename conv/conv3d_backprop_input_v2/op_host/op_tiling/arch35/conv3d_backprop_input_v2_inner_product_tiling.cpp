@@ -212,11 +212,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo()
         tilingRunInfo_.lenHkWkC0 = tilingRunInfo_.kValue;
     }
 
-    // 计算K轴分段大小（当前实现Cout轴切分）
-    if (CalcKSegment() == ge::GRAPH_SUCCESS && tilingRunInfo_.enableSplitK) {
-        OP_LOGD("Enable Split K.");
-    }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -675,6 +670,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
         PrintTilingData();
         return ge::GRAPH_SUCCESS;
+    }
+
+    // 计算K轴分段大小实现Cout轴切分，判断是否需要切分
+    if (CalcKSegment() == ge::GRAPH_SUCCESS && tilingRunInfo_.enableSplitK) {
+        OP_LOGD(opName_, "Enable Split K.");
     }
 
     // 更新并设置L0基本块
