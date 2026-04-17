@@ -295,7 +295,6 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
     self->ctx.l0cPingPongFlag_ = 1;
-
     self->ctx.isFirstIter_ = true;
     self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hk) * self->ctx.tiling_->wk;
     self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
@@ -311,7 +310,6 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.kSegmentTail_ = self->ctx.tiling_->kSegmentTail;
     self->ctx.kValueSegment_ = self->ctx.tiling_->kValueSegment;
     self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
-
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         InitParamsForKernelSplitHW<Intf>(self);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
