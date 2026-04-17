@@ -239,7 +239,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>mxscale2Out (aclTensor*)</td>
       <td>输出</td>
       <td>表示 -2 轴每个分组对应的量化尺度，对应公式中的 mxscale2。</td>
-      <td><ul><li>当 groupIndexOptional 存在时，shape 为 [floor(M/32)+G, N, 2]。</li><li>当 groupIndexOptional 不存在时，shape 为 [ceil(M/32), N, 2]。</li><li>需进行偶数 pad，pad 填充值为 0。</li><li>mxscale2Out 输出需要对每两行数据进行交织处理。</li></ul></td>
+      <td><ul><li>当 groupIndexOptional 存在时，shape 为 [floor(M/64)+G, N, 2]。</li><li>当 groupIndexOptional 不存在时，shape 为 [ceil(M/64), N, 2]。</li><li>需进行偶数 pad，pad 填充值为 0。</li><li>mxscale2Out 输出需要对每两行数据进行交织处理。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -457,37 +457,43 @@ int aclnnSwigluMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    // 输入 x shape: [M, 2N] = [64, 256]
-    std::vector<int64_t> xShape = {64, 256};
-    // SwiGLU 输出 shape: [M, N] = [64, 128]
-    std::vector<int64_t> y1OutShape = {64, 128};
-    std::vector<int64_t> y2OutShape = {64, 128};
-    // mxscale1 shape: [M, ceil(N/32)/2 pad偶数, 2] = [64, 2, 2]
-    std::vector<int64_t> mxscale1OutShape = {64, 2, 2};
-    // mxscale2 shape: [ceil(M/32), N, 2] = [2, 128, 2]
-    std::vector<int64_t> mxscale2OutShape = {2, 128, 2};
+    // 输入 x shape: [M, 2N] = [256, 1024]
+    std::vector<int64_t> xShape = {256, 1024};
+    // group_index shape: [G] = [1]，采用 cumsum 模式，值为 256 表示一个 group 包含所有 256 行
+    std::vector<int64_t> groupIndexShape = {1};
+    // SwiGLU 输出 shape: [M, N] = [256, 512]
+    std::vector<int64_t> y1OutShape = {256, 512};
+    std::vector<int64_t> y2OutShape = {256, 512};
+    // mxscale1 shape: [M, ceil(N/32)/2 pad偶数, 2] = [256, 8, 2]
+    std::vector<int64_t> mxscale1OutShape = {256, 8, 2};
+    // mxscale2 shape: [floor(M/32) + G, N, 2] = [8 + 1, 512, 2] = [9, 512, 2]
+    std::vector<int64_t> mxscale2OutShape = {9, 512, 2};
 
     void* xDeviceAddr = nullptr;
+    void* groupIndexDeviceAddr = nullptr;
     void* y1OutDeviceAddr = nullptr;
     void* mxscale1OutDeviceAddr = nullptr;
     void* y2OutDeviceAddr = nullptr;
     void* mxscale2OutDeviceAddr = nullptr;
 
     aclTensor* x = nullptr;
+    aclTensor* groupIndex = nullptr;
     aclTensor* y1Out = nullptr;
     aclTensor* mxscale1Out = nullptr;
     aclTensor* y2Out = nullptr;
     aclTensor* mxscale2Out = nullptr;
 
     // 输入数据初始化（BF16）
-    std::vector<uint16_t> xHostData(64 * 256, 0);
-    for (int64_t i = 0; i < 64 * 256; i++) {
+    std::vector<uint16_t> xHostData(256 * 1024, 0);
+    for (int64_t i = 0; i < 256 * 1024; i++) {
         xHostData[i] = static_cast<uint16_t>(i % 100);
     }
-    std::vector<uint8_t> y1OutHostData(64 * 128, 0);
-    std::vector<uint8_t> y2OutHostData(64 * 128, 0);
-    std::vector<uint8_t> mxscale1OutHostData(64 * 2 * 2, 0);
-    std::vector<uint8_t> mxscale2OutHostData(2 * 128 * 2, 0);
+    // group_index 数据：cumsum 模式，值为 256 表示只有一个 group，包含所有行
+    std::vector<int64_t> groupIndexHostData = {256};
+    std::vector<uint8_t> y1OutHostData(256 * 512, 0);
+    std::vector<uint8_t> y2OutHostData(256 * 512, 0);
+    std::vector<uint8_t> mxscale1OutHostData(256 * 8 * 2, 0);
+    std::vector<uint8_t> mxscale2OutHostData(9 * 512 * 2, 0);
 
     // 参数设置
     bool activateLeft = true;
@@ -500,6 +506,12 @@ int aclnnSwigluMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& stream)
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 创建 groupIndex aclTensor
+    ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64, &groupIndex);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> groupIndexTensorPtr(groupIndex, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> groupIndexDeviceAddrPtr(groupIndexDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建 y1Out aclTensor
@@ -530,8 +542,8 @@ int aclnnSwigluMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& stream)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
-    // 调用aclnnSwigluMxQuantWithDualAxis第一段接口
-    ret = aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(x, nullptr, activateLeft, roundModeOptional,
+    // 调用aclnnSwigluMxQuantWithDualAxis第一段接口（带 groupIndex 输入）
+    ret = aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, activateLeft, roundModeOptional,
         dstType, scaleAlg, maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
