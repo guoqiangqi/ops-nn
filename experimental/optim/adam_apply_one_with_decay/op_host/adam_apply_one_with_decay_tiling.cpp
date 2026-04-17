@@ -24,10 +24,11 @@
  *     single buffer: (4+3)*1 + 4 = 11 buffers * 4 bytes = 44 bytes/element
  *
  *   half/bf16 (cast path - only cast for sqrt):
- *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) + 4 tmpBufs(1) [2-byte TIn]
+ *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) [2-byte TIn]
+ *     + 4 tmpBufs(1) [2-byte TIn]
  *     + 1 sqrtBuf(1) [4-byte float]
- *     double buffer: 11*2*2 + 1*4 = 44 + 4 = 48 bytes/element
- *     single buffer: 11*1*2 + 1*4 = 22 + 4 = 26 bytes/element
+ *     double buffer: 7*2*2 + 4*2 + 1*4 = 28 + 8 + 4 = 40 bytes/element
+ *     single buffer: 7*1*2 + 4*2 + 1*4 = 14 + 8 + 4 = 26 bytes/element
  */
 
 #include "register/op_def_registry.h"
@@ -93,10 +94,11 @@ static int64_t CalcBytesPerElement(ge::DataType dataType, bool useDoubleBuffer)
         int64_t tmpBufs = 4; // tmpBuf0-3
         return static_cast<int64_t>(sizeof(float)) * (queueBufs + tmpBufs);
     }
-    // Cast path (fp16/bf16): 4 input + 3 output queues + 4 tmp bufs (2-byte) + 1 sqrt buf (4-byte float)
-    int64_t tinBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM + 4) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));
-    int64_t floatBufs = 1 * static_cast<int64_t>(sizeof(float)); // sqrtBuf only
-    return tinBufs + floatBufs;
+    // Cast path (fp16/bf16): 4 input + 3 output queues (双buffer) + 4 tmp bufs (单buffer) (2-byte) + 1 sqrt buf (单buffer) (4-byte float)
+    int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));  // 7*bufferNum*2B
+    int64_t tmpBufs = 4 * static_cast<int64_t>(sizeof(uint16_t));  // 4*1*2B
+    int64_t floatBufs = 1 * static_cast<int64_t>(sizeof(float));  // 1*4B
+    return queueBufs + tmpBufs + floatBufs;
 }
 
 static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* context)

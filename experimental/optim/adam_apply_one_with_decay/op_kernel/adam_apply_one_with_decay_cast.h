@@ -188,21 +188,20 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn>::Compute(int64_t cur
     AscendC::Add(out1, tmp0, tmp1, currentNum);            // output1 = tmp0 + tmp1
 
     // output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
-    // Need to cast output0 to float for sqrt computation only
+    // TBE流程: sqrt前cast到float，sqrt后立即cast回原精度，其他操作在原精度下进行
     AscendC::LocalTensor<float> fOut0 = reinterpret_cast<AscendC::LocalTensor<float>&>(tmp0);  // reuse tmp0 as float
     AscendC::Cast(fOut0, out0, RoundMode::CAST_NONE, currentNum);  // Cast output0 to float for sqrt
     AscendC::Sqrt(sqrtTmp, fOut0, currentNum);                      // sqrtTmp = sqrt(output0) in fp32
-    AscendC::LocalTensor<float> fOut1 = reinterpret_cast<AscendC::LocalTensor<float>&>(tmp2);  // reuse tmp2 as float
-    AscendC::Cast(fOut1, out1, RoundMode::CAST_NONE, currentNum);  // Cast output1 to float for division
-    AscendC::Adds(sqrtTmp, sqrtTmp, scalar_add2_y_, currentNum);    // sqrtTmp = sqrt(output0) + add2_y
-    AscendC::Div(sqrtTmp, fOut1, sqrtTmp, currentNum);              // sqrtTmp = output1 / (sqrt(output0) + add2_y)
-    AscendC::Muls(tmp3, in3, scalar_mul4_x_, currentNum);          // tmp3 = input3 * mul4_x (in TIn)
-    // Cast sqrtTmp back to TIn for remaining computation
+    // Sqrt后立即cast回原精度，与TBE流程一致
     AscendC::LocalTensor<TIn> sqrtResult = reinterpret_cast<AscendC::LocalTensor<TIn>&>(tmp1);  // reuse tmp1
-    AscendC::Cast(sqrtResult, sqrtTmp, RoundMode::CAST_ROUND, currentNum);  // Cast back to TIn
-    AscendC::Add(tmp1, sqrtResult, tmp3, currentNum);                       // tmp1 = sqrt_result + input3 * mul4_x
-    AscendC::Muls(tmp1, tmp1, scalar_input4_, currentNum);                  // tmp1 = tmp1 * input4
-    AscendC::Sub(out2, in3, tmp1, currentNum);                              // output2 = input3 - tmp1
+    AscendC::Cast(sqrtResult, sqrtTmp, RoundMode::CAST_ROUND, currentNum);  // Cast back to TIn immediately
+    // 后续计算在原精度(TIn)下进行，与TBE流程一致
+    AscendC::Div(tmp2, out1, sqrtResult, currentNum);            // tmp2 = output1 / sqrt_result (in TIn)
+    AscendC::Adds(tmp2, tmp2, scalar_add2_y_, currentNum);       // tmp2 = tmp2 + add2_y (in TIn)
+    AscendC::Muls(tmp3, in3, scalar_mul4_x_, currentNum);        // tmp3 = input3 * mul4_x (in TIn)
+    AscendC::Add(tmp2, tmp2, tmp3, currentNum);                 // tmp2 = tmp2 + tmp3 (in TIn)
+    AscendC::Muls(tmp2, tmp2, scalar_input4_, currentNum);       // tmp2 = tmp2 * input4 (in TIn)
+    AscendC::Sub(out2, in3, tmp2, currentNum);                  // output2 = input3 - tmp2 (in TIn)
 
     output0Queue.template EnQue<TIn>(out0);
     output1Queue.template EnQue<TIn>(out1);
