@@ -133,10 +133,10 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 | output0-2Queue | 3*BUFFER_NUM | 2B | TIn类型输出队列 |
 | tmpBuf0-3 | 各1 | 2B | 中间计算TIn缓冲（单buffer） |
 | sqrtBuf | 1 | 4B | Sqrt计算float缓冲（单buffer） |
-| **合计** | 7*BUFFER_NUM*2B + 4*2B + 1*4B | — | |
+| **合计** | 7\*BUFFER_NUM\*2B + 4\*2B + 1\*4B | — | |
 
-- Double Buffer开启时: 7*2*2B + 4*2B + 1*4B = 28B + 8B + 4B = 40 bytes/element
-- Double Buffer关闭时: 7*1*2B + 4*2B + 1*4B = 14B + 8B + 4B = 26 bytes/element
+- Double Buffer开启时: 7\*2\*2B + 4\*2B + 1\*4B = 28B + 8B + 4B = 40 bytes/element
+- Double Buffer关闭时: 7\*1\*2B + 4\*2B + 1\*4B = 14B + 8B + 4B = 26 bytes/element
 
 具体实现公式：
 ```cpp
