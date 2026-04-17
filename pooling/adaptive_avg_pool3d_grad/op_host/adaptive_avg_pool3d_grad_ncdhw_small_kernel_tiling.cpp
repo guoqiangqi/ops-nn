@@ -22,7 +22,7 @@ namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
-constexpr uint64_t BUFFER_NUM = 1;
+constexpr uint64_t BUFFER_NUM = 2;
 constexpr uint64_t KERNEL_SIZE_MAX = 256;
 constexpr uint64_t HIGH_THRESHOLD = 128;
 constexpr uint64_t WINSIZE_THRESHOLD = 16;
@@ -205,7 +205,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DynamicAdjustmentAlignDWH()
     }
 }
 
-// 对齐kernel的长度切，不想切太碎
 void AdaptiveAvgPool3dGradTilingSmallKernel::SplitAlignDHW()
 {
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;

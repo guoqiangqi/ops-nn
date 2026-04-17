@@ -29,7 +29,6 @@ using namespace ops;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t TRANS_LEN_B32 = 8;
-constexpr uint32_t BUFFER = 1;
 
 __aicore__ inline void PIPE_V_MTE2()
 {
@@ -127,9 +126,9 @@ private:
 
 private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER> inputQue_;
-    TQue<QuePosition::VECOUT, BUFFER> transQue_;
-    TQue<QuePosition::VECOUT, BUFFER> transOutQue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
 
     TBuf<QuePosition::VECCALC> computeSrcBuf_;
     TBuf<QuePosition::VECCALC> computeAccumBuf_;
@@ -296,9 +295,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
     pipe_ = pipeIn;
-    pipe_.InitBuffer(inputQue_, BUFFER, inputQueBufferSize_);
-    pipe_.InitBuffer(transQue_, BUFFER, transQueBufferSize_);
-    pipe_.InitBuffer(transOutQue_, BUFFER, transOutQueBufferSize_);
+    pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
+    pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
+    pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
 
     if constexpr (!std::is_same_v<T, float>) {
         pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
