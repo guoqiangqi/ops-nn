@@ -101,7 +101,7 @@ public:
 
     __aicore__ inline BlockMmad()
     {
-        if ASCEND_IS_AIC {
+        if ASCEND_IS_NOT_AIV {
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(FIRST_FLAG);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(SECOND_FLAG);
@@ -115,7 +115,7 @@ public:
 
     __aicore__ inline ~BlockMmad()
     {
-        if ASCEND_IS_AIC {
+        if ASCEND_IS_NOT_AIV {
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(FIRST_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SECOND_FLAG);
@@ -184,8 +184,9 @@ public:
     }
 
     template <typename TensorC, typename TensorA, typename TensorB, typename TensorBias>
-    __aicore__ inline void operator()(TensorC gmC, TensorA gmA, TensorB gmB, TensorBias gmBias, TupleL1L0Shape tileShape, bool isFirstTile)
-    {   
+    __aicore__ inline void operator()(
+        TensorC gmC, TensorA gmA, TensorB gmB, TensorBias gmBias, TupleL1L0Shape tileShape)
+    {
         // m0 n0
         uint64_t curM = Get<MNK_M0>(tileShape);
         uint64_t curN = Get<MNK_N0>(tileShape);
@@ -203,32 +204,17 @@ public:
             AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
 
         kL1Iter_ = CeilDiv(k_, kL1_);
-        bool isFirstLoopKL1Half = false;
-        uint64_t curKL1Iter = kL1Iter_;
-        // 若stepK>=2,则开启首轮减半
-        if (isFirstTile && kL1_ / baseK_ >= NUM_TWO) {
-            isFirstLoopKL1Half = true;
-            curKL1Iter++;
-        }
         uint64_t kL1OffsetLength = 0;
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             auto curKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - kL1OffsetLength) : kL1_;
-            //前两轮将搬运量减半，提前mmad计算
-            if (isFirstLoopKL1Half) {
-                if (iter0 == 0) {
-                    curKL1 = CeilAlign(kL1_ / NUM_TWO, AscendC::BLOCK_CUBE);
-                } else if (iter0 == 1) {
-                    curKL1 = kL1_ - kL1OffsetLength;
-                }
-            }
             // A搬运数据到L1，开启4buffer
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
-            // uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId; 
+            // uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId;
             // 普通模板-2buffer-AL1搬入偏移位置：*AL1Ping*-BL1Ping-BiasPing|*AL1Pong*-BL1Pong-BiasPong
             // 普通模板-4buffer-AL1搬入偏移位置: *AL1Ping-AL1Pong*-BL1Ping-BL1Pong-BiasPing-BiasPong
             uint64_t offsetAl1 = (DispatchPolicy::fullLoadMode == 0 && l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
-                                 (HALF_L1_SIZE * l1BufId) :
-                                 aL1OneBuffer_ * l1BufId;
+                                     (HALF_L1_SIZE * l1BufId) :
+                                     aL1OneBuffer_ * l1BufId;
 
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
@@ -260,7 +246,8 @@ public:
                 // 普通模板-4buffer-Bias搬入偏移位置: AL1Ping-AL1Pong-BL1Ping-BL1Pong-*BiasPing-BiasPong*
                 uint64_t biasOffset = (l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
                                           HALF_L1_SIZE * l1BufId + aL1OneBuffer_ + bL1OneBuffer_ :
-                                          aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_ * l1BufNum_;
+                                          aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_ * l1BufNum_ + nL1_ * l1BufId;
+                biasOffset += ((l1BufNum_ == DOUBLE_BUFFER_COUNT) ? 0 : nL1_ * l1BufId);
                 tensorBiasL1 = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeL1memPtr<Bias_T>(biasOffset * sizeof(Bias_T)), layoutBiasL1);
                 AscendC::Te::Copy(copyGM2L1, tensorBiasL1, gmBias);

@@ -729,20 +729,20 @@ public:
         uint64_t kL1OffsetLength = 0;
         uint64_t curKL1Iter = kL1Iter_;
         // 若stepK>=2,则开启首轮减半
-        if (isFirstTile && kL1_ / baseK_ >= NUM_TWO) {
-            isFirstLoopKL1Half = true;
-            curKL1Iter++;
-        }
+        // if (isFirstTile && kL1_ / baseK_ >= NUM_TWO) {
+        //     isFirstLoopKL1Half = true;
+        //     curKL1Iter++;
+        // }
         for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
             curKL1 = (iter0 + 1 == curKL1Iter) ? (blkK_ - kL1OffsetLength) : kL1_;
             //前两轮将搬运量减半，提前mmad计算
-            if (isFirstLoopKL1Half) {
-                if (iter0 == 0) {
-                    curKL1 = CeilAlign(kL1_ / NUM_TWO, AscendC::BLOCK_CUBE);
-                } else if (iter0 == 1) {
-                    curKL1 = kL1_ - kL1OffsetLength;
-                }
-            }
+            // if (isFirstLoopKL1Half) {
+            //     if (iter0 == 0) {
+            //         curKL1 = CeilAlign(kL1_ / NUM_TWO, AscendC::BLOCK_CUBE);
+            //     } else if (iter0 == 1) {
+            //         curKL1 = kL1_ - kL1OffsetLength;
+            //     }
+            // }
             // A搬运数据到L1，开启4buffer
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t offsetA = AType::isTrans ? kL1OffsetLength * m_ : kL1OffsetLength;
