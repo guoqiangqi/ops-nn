@@ -171,7 +171,7 @@ public:
         }
     }
 
-    __aicore__ uint32_t
+    __aicore__ inline uint32_t
     ComputeUniqueIdNum(LocalTensor<U> indicesLocal, LocalTensor<int32_t> uniqueIdCountLocal, int64_t dataLen)
     {
         __local_mem__ U* indicesAddr = (__local_mem__ U*)indicesLocal[shiftOffset_].GetPhyAddr();
@@ -214,11 +214,13 @@ public:
             }
             AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
         }
-        uint32_t uniqueIdNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
+        int32_t uindx =  ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
+        uindx = uindx <= 0 ? 1 : uindx;
+        uint32_t uniqueIdNum = uindx - 1;
         return uniqueIdNum;
     }
 
-    __aicore__ void SortAndComputeUniqueIdx(LocalTensor<U> outOfstLocal, int64_t rowLen)
+    __aicore__ inline void SortAndComputeUniqueIdx(LocalTensor<U> outOfstLocal, int64_t rowLen)
     {
         LocalTensor<U> sortIndicesLocal = sortIndicesQue_.Get<U>();
         LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.AllocTensor<int32_t>();
