@@ -600,6 +600,7 @@ static __aicore__ inline void LoadUbToGmNdForKernelSplit(
     int64_t dataLen = curUseN * hwSize;
     int64_t srcOffset = (static_cast<uint64_t>(dataLen) << crossBlockNum);
     LoopModeParams loopParams;
+    DataCopyExtParams ub2GmParams;
     if (self->ctx.headWi_ != 0) { // 需要首块
         uint32_t realHeadWi = self->ctx.headWi_;
         // 奇数场景下，首块的最后一个不搬
