@@ -503,20 +503,29 @@ static __aicore__ inline void LoadL0c2UbBiasForNz2Dn(Intf *self, const LocalTens
     Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb, useC1Buf, fixPipeParams);
     printf("hxh end Fixpipe");
 
-    // bias长度待定
-    const uint32_t biasBlockBytes = self->ctx.tiling_->cin * sizeof(typename Intf::BiasT);
+    event_t eventIdFixToV = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::FIX_V));
+    SetFlag<HardEvent::FIX_V>(eventIdFixToV);
+    WaitFlag<HardEvent::FIX_V>(eventIdFixToV);
+    PipeBarrier<PIPE_V>();
+
+    const uint32_t alignN = AlignUp16(self->ctx.baseUseN_);
+    const uint32_t biasBlockBytes = alignN * sizeof(float);
+    uint64_t biasOffset = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
     DataCopyParams copyParams(1, biasBlockBytes, 0, 0);
-    //bias offset? 待定
-    uint8_t rightPadding = DivCeil(biasBlockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - self->ctx.tiling_->cin;
+    uint8_t rightPadding = alignN - self->ctx.baseUseN_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
 
-    DataCopyPad<float>(biasUb, self->ctx.biasGlobal_, copyParams, padParams);
+    DataCopyPad<float>(biasUb, self->ctx.biasGlobal_[biasOffset], copyParams, padParams);
     printf("hxh end DataCopyPad");
 
     event_t eventIdMte2ToVec = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
     WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
     PipeBarrier<PIPE_V>();
+
+    const float biasVal = biasUb.GetValue(0);
+    const float outVal = outUb.GetValue(0);
+    printf("hxh biasVal=%f, outVal=%f", biasVal, outVal);
     printf("hxh end LoadL0c2UbBiasForNz2Dn");
 }
 

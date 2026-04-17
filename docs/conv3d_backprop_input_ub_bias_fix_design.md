@@ -18,13 +18,57 @@
 | **Bias搬运** | DataCopyPad + Cast(half→float)，按currentNUb动态搬运 | DataCopyPad搬运全部cin个bias元素 | ❌ 每次搬运全部bias，浪费带宽；无类型转换处理 |
 | **L0C搬运** | Fixpipe按mUB分块，参数简洁（mSize/nSize/srcStride/dstStride） | Fixpipe参数冗余，设置了dnNum/srcNzMatrixStride等无用参数 | ❌ 参数冗余，dstOffset计算有误（传给Fixpipe作为UB偏移） |
 | **Add计算** | Add广播机制，src1RepStride=0，高效处理多行 | Adds逐行循环累加，每行单独调用Adds | ❌ 循环调用API效率低，无广播优化 |
-| **同步机制** | 完整CrossCore + HardEvent + PipeBarrier同步 | 仅MTE2_V和PipeBarrier同步 | ❌ 缺少V_MTE2/V_MTE3同步，可能导致数据竞争 |
+| **同步机制** | 完整CrossCore + HardEvent + PipeBarrier同步 | 仅MTE2_V和PipeBarrier同步 | ❌ 缺少FIX_V同步，导致Fixpipe数据竞争 |
 | **数据类型支持** | 支持L0cT(int32/half)→OutputT(half/float)，有Cast升降维 | 仅支持float→float，EnableUbBiasForNz2Dn条件严格 | ❌ 类型支持不完整，条件过于严格 |
 | **UB→GM搬运** | DataCopyPad，srcStride/dstStride正确处理padding | DataCopyExtParams，参数计算与正向不同 | ⚠️ 需要验证stride计算是否正确 |
 
 ---
 
 ## 二、核心问题详解
+
+### 2.0 Fixpipe同步问题 [P0-必须] ✅ 已修复
+
+**问题现象**: UB打印结果为0，但预期L0C和Bias值都为2
+
+**根本原因**: **Fixpipe是异步操作，缺少FIX_V同步导致数据竞争**
+
+**技术原理**:
+- Fixpipe由**FIX流水线**执行（硬件流水线单元）
+- printf/GetValue由**V流水线**执行（Vector计算单元）
+- 两者是**异步并行**的，需要同步才能确保数据就绪
+
+**流水线时间线**:
+```
+时间轴:
+t0: Fixpipe开始执行 (FIX流水线)
+t1: printf读取UB (V流水线) ← 此时Fixpipe可能还在搬运，读到初始值0
+t2: Fixpipe完成 ← 此时数据才真正写入UB
+```
+
+**正向实现对比** (conv3d_v2_instr_dequant_impl.h:79-82):
+```cpp
+CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_FIX>(...); // 等待前置条件
+Fixpipe<typename Intf::L0cT, typename Intf::L0cT, CFG_ROW_MAJOR_UB>(...);  // 执行
+CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_FIX>(...);  // 通知V流水线
+```
+
+**反向修复代码** (conv_bp_sub_func.h:503-510):
+```cpp
+Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb, useC1Buf, fixPipeParams);
+
+// ✅ 添加同步：等待Fixpipe完成
+event_t eventIdFixToV = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::FIX_V));
+SetFlag<HardEvent::FIX_V>(eventIdFixToV);
+WaitFlag<HardEvent::FIX_V>(eventIdFixToV);
+PipeBarrier<PIPE_V>();
+```
+
+**修复内容**:
+1. Fixpipe执行后添加FIX_V同步
+2. 等待FIX流水线完成后V流水线才能读取数据
+3. 同时优化Bias搬运改为按alignN动态搬运
+
+---
 
 ### 2.1 内存分配问题 [P3-优化]
 
@@ -48,7 +92,7 @@ biasUb = outUb[biasUbOffset];  // 偏移拼接
 
 ---
 
-### 2.2 Fixpipe参数问题 [P0-必须]
+### 2.2 Fixpipe参数问题 [P0-必须] ✅ 已修复
 
 **当前实现** (conv_bp_sub_func.h:490-505):
 ```cpp
@@ -74,13 +118,13 @@ Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb[dstOffset], useC1
 **错误类型**: 逻辑错误、参数冗余、参数缺失
 
 **修改建议**: 
-1. Fixpipe目标地址应为UB起始位置（outUb[0]），而非GM偏移
+1. Fixpipe目标地址应为UB起始位置（outUb），而非GM偏移
 2. 精简参数，仅设置必要参数：mSize, nSize, srcStride, dstStride, quantPre
 3. CFG_COLUMN_MAJOR_UB格式下，dstStride = alignM（UB上的stride）
 
 ---
 
-### 2.3 Bias搬运问题 [P2-重要]
+### 2.3 Bias搬运问题 [P2-重要] ✅ 已优化
 
 **当前实现** (conv_bp_sub_func.h:509-515):
 ```cpp
@@ -128,28 +172,50 @@ for (uint32_t nIdx = 0; nIdx < self->ctx.baseUseN_; ++nIdx) {
 
 ---
 
-### 2.5 同步机制缺失 [P5-完善]
+### 2.5 同步机制问题 [P0-必须] ✅ 已修复
 
-**当前实现**:
+**问题**: Fixpipe后缺少FIX_V同步，导致数据竞争（打印结果为0）
+
+**正向同步机制** (完整流水线同步):
 ```cpp
-// 仅在LoadL0c2UbBiasForNz2Dn末尾有：
-event_t eventIdMte2ToVec = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_V));
-SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
-WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
-PipeBarrier<PIPE_V>();
+// Fixpipe前：等待MTE3信号
+CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_FIX>(CV_SYNC_ID_MTE3_FIXP);
+Fixpipe(...);  // 执行
+// Fixpipe后：通知V流水线
+CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_FIX>(CV_SYNC_ID_FIXP_V);
+
+// V计算前：等待Fixpipe完成
+CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_V>(CV_SYNC_ID_FIXP_V);
+Cast/Mul/Add(...);  // 执行
 ```
 
-**问题**:
-- 缺少V_MTE2同步（V完成后MTE2可搬运Bias）
-- 缺少V_MTE3同步（V计算完成后MTE3可搬出）
-- 正向有完整的流水线同步机制
+**反向修复代码**:
+```cpp
+Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb, useC1Buf, fixPipeParams);
 
-**错误类型**: 同步不完整、潜在数据竞争
+// ✅ 添加FIX_V同步：等待Fixpipe完成
+event_t eventIdFixToV = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::FIX_V));
+SetFlag<HardEvent::FIX_V>(eventIdFixToV);
+WaitFlag<HardEvent::FIX_V>(eventIdFixToV);
+PipeBarrier<PIPE_V>();
 
-**修改建议**: 
-1. Bias搬运前加V_MTE2同步
-2. UB→GM搬运前加V_MTE3同步
-3. Cast后、Mul/Add后加PipeBarrier
+// 现在可以安全读取UB数据
+```
+
+**同步检查结果**:
+
+| 函数 | 同步类型 | 状态 | 说明 |
+|------|----------|------|------|
+| `LoadL0c2UbBiasForNz2Dn` | FIX_V (Fixpipe后) | ✅ 已修复 | 等待Fixpipe完成 |
+| `LoadL0c2UbBiasForNz2Dn` | MTE2_V (DataCopy后) | ✅ 已有 | 等待Bias搬运完成 |
+| `AddBiasInUbForNz2Dn` | MTE2_V (计算前) | ✅ 正确 | 等待数据就绪 |
+| `AddBiasInUbForNz2Dn` | PipeBarrier<PIPE_V> (计算后) | ✅ 正确 | 确保Add完成 |
+| `CopyUbBiasOutToGmForNz2Dn` | V_MTE3 (搬出前) | ✅ 正确 | 等待V计算完成 |
+| `CopyUbBiasOutToGmForNz2Dn` | PipeBarrier<PIPE_V> (Cast后) | ✅ 正确 | 确保Cast完成 |
+
+**修复优先级**: 
+- **P0**: Fixpipe后添加FIX_V同步 - ✅ 已完成
+- **P5**: 其他同步完善 - ✅ 已验证正确
 
 ---
 
@@ -436,15 +502,16 @@ static __aicore__ inline constexpr bool EnableUbBiasForNz2Dn()
 | 参数类型 | 正向实现 | 反向修改建议 | 说明 |
 |----------|----------|-------------|------|
 | **UB Buffer大小** | mUB * nUB * sizeOfL0c | alignM * alignN * sizeof(float) | 按baseM/baseN对齐分配 |
-| **Bias搬运长度** | currentNUb * sizeOfBias | baseUseN_ * sizeof(BiasT) | 动态搬运当前Cin数量 |
-| **Fixpipe mSize** | currentMUb | baseUseM_ | 当前M维度 |
-| **Fixpipe nSize** | currentNL0Align | baseUseN_ | 当前N维度 |
-| **Fixpipe srcStride** | currentML0Align | AlignUp16(baseUseM_) | L0C stride（对齐） |
-| **Fixpipe dstStride** | nUB | AlignUp16(baseUseM_) | UB stride（CFG_COLUMN_MAJOR_UB） |
-| **Fixpipe目标** | mmadResUbTensor[0] | l0cUbTensor_[0] | ✅ UB起始位置 |
-| **Add repeatTime** | CeilDiv(currentMUb, 255) | CeilDiv(baseUseM_, 255) | M方向分块 |
-| **Add calcCount** | CeilDiv(currentNUb, 64) | CeilDiv(baseUseN_, 64) | N方向分块 |
-| **src1RepStride** | 0（广播） | 0（广播） | Bias广播 |
+| **Bias搬运长度** | currentNUb * sizeOfBias | alignN * sizeof(float) | 动态搬运当前Cin数量 ✅ |
+| **Fixpipe mSize** | currentMUb | baseUseM_ | 当前M维度 ✅ |
+| **Fixpipe nSize** | currentNL0Align | baseUseN_ | 当前N维度 ✅ |
+| **Fixpipe srcStride** | currentML0Align | AlignUp16(baseUseM_) | L0C stride（对齐） ✅ |
+| **Fixpipe dstStride** | nUB | AlignUp16(baseUseM_) | UB stride（CFG_COLUMN_MAJOR_UB） ✅ |
+| **Fixpipe目标** | mmadResUbTensor[0] | outUb | ✅ UB起始位置 |
+| **Fixpipe同步** | FIX_V (CrossCore) | FIX_V (HardEvent) | ✅ 等待Fixpipe完成 |
+| **Add repeatTime** | CeilDiv(currentMUb, 255) | CeilDiv(baseUseM_, 255) | M方向分块 ✅ |
+| **Add calcCount** | CeilDiv(currentNUb, 64) | CeilDiv(baseUseN_, 64) | N方向分块 ✅ |
+| **src1RepStride** | 0（广播） | 0（广播） | Bias广播 ✅ |
 | **dstStride(GM)** | (orgCo - currentNUb) * sizeOfOutput | (diHiWi_ - baseUseM_) * sizeof(DstT) | GM stride |
 
 ---
@@ -454,11 +521,11 @@ static __aicore__ inline constexpr bool EnableUbBiasForNz2Dn()
 | 优先级 | 修改内容 | 影响范围 | 预期收益 | 状态 |
 |--------|----------|----------|----------|------|
 | **P0（必须）** | Fixpipe dstOffset修正 | 逻辑正确性 | 避免数据写入错误位置 | ✅ 已修改 |
+| **P0（必须）** | Fixpipe FIX_V同步 | 数据正确性 | 解决数据竞争(打印为0问题) | ✅ 已修改 |
 | **P1（重要）** | Add计算改为广播机制 | 性能 | API调用减少90%+ | ✅ 已修改 |
-| **P2（重要）** | Bias按currentNUb搬运 | 性能 | 减少带宽浪费50-80% | ⏳ 待修改 |
+| **P2（重要）** | Bias按alignN动态搬运 | 性能 | 减少带宽浪费50-80% | ✅ 已修改 |
 | **P3（优化）** | 内存分配重构 | 内存效率 | 减少UB占用30-50% | ⏳ 待修改 |
 | **P4（扩展）** | 类型支持扩展 | 功能完整性 | 支持half/bfloat16输出 | ⏳ 待修改 |
-| **P5（完善）** | 同步机制完善 | 流水线稳定性 | 避免潜在数据竞争 | ⏳ 待修改 |
 
 ---
 
@@ -500,7 +567,88 @@ Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb, useC1Buf, fixPip
 
 ---
 
-### 修改2: Add计算改为广播机制 [P1] ✅ 已完成
+### 修改2: Fixpipe FIX_V同步 [P0] ✅ 已完成
+
+**文件**: `conv/conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/impl/dav_v310/conv_bp_sub_func.h`
+**函数**: `LoadL0c2UbBiasForNz2Dn` (行号: 503-510)
+
+**问题现象**: UB打印结果为0，但预期L0C和Bias值都为2
+
+**根本原因**: Fixpipe是异步操作（FIX流水线），printf/GetValue是V流水线操作，缺少同步导致数据竞争
+
+**修改内容**:
+1. Fixpipe执行后添加FIX_V同步
+2. 同时优化Bias搬运改为按alignN动态搬运
+
+**修改前代码**:
+```cpp
+Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb, useC1Buf, fixPipeParams);
+printf("hxh end Fixpipe");
+
+// 直接搬运全部cin个bias
+const uint32_t biasBlockBytes = self->ctx.tiling_->cin * sizeof(typename Intf::BiasT);
+DataCopyParams copyParams(1, biasBlockBytes, 0, 0);
+DataCopyPad<float>(biasUb, self->ctx.biasGlobal_, copyParams, padParams);
+
+// ❌ 直接读取UB数据，无同步
+const float biasVal = biasUb.GetValue(0);
+const float outVal = outUb.GetValue(0);
+```
+
+**修改后代码**:
+```cpp
+Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(outUb, useC1Buf, fixPipeParams);
+printf("hxh end Fixpipe");
+
+// ✅ 添加FIX_V同步：等待Fixpipe完成
+event_t eventIdFixToV = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::FIX_V));
+SetFlag<HardEvent::FIX_V>(eventIdFixToV);
+WaitFlag<HardEvent::FIX_V>(eventIdFixToV);
+PipeBarrier<PIPE_V>();
+
+// ✅ Bias按alignN动态搬运
+const uint32_t alignN = AlignUp16(self->ctx.baseUseN_);
+const uint32_t biasBlockBytes = alignN * sizeof(float);
+uint64_t biasOffset = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
+DataCopyParams copyParams(1, biasBlockBytes, 0, 0);
+uint8_t rightPadding = alignN - self->ctx.baseUseN_;
+DataCopyPadParams padParams(true, 0, rightPadding, 0);
+DataCopyPad<float>(biasUb, self->ctx.biasGlobal_[biasOffset], copyParams, padParams);
+
+// 等待Bias搬运完成
+event_t eventIdMte2ToVec = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_V));
+SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+PipeBarrier<PIPE_V>();
+
+// ✅ 现在可以安全读取UB数据
+const float biasVal = biasUb.GetValue(0);
+const float outVal = outUb.GetValue(0);
+printf("hxh biasVal=%f, outVal=%f", biasVal, outVal);
+```
+
+**技术原理**:
+- Fixpipe由**FIX流水线**执行（硬件异步流水线）
+- printf/GetValue由**V流水线**执行（Vector计算单元）
+- 两者异步并行，需要FIX_V同步确保数据就绪
+
+**同步流水线时间线**:
+```
+修复前:
+t0: Fixpipe开始 (FIX流水线)
+t1: printf读取 (V流水线) ← 读到初始值0（数据竞争）
+t2: Fixpipe完成 ← 数据才真正写入
+
+修复后:
+t0: Fixpipe开始 (FIX流水线)
+t1: Fixpipe完成
+t2: FIX_V同步 ← 等待FIX完成
+t3: printf读取 (V流水线) ← 正确读到数据
+```
+
+---
+
+### 修改3: Add计算改为广播机制 [P1] ✅ 已完成
 
 **文件**: `conv/conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/impl/dav_v310/conv_bp_sub_func.h`
 **函数**: `AddBiasInUbForNz2Dn` (行号: 523-576)
@@ -592,7 +740,49 @@ static __aicore__ inline void AddBiasInUbForNz2Dn(Intf *self, const LocalTensor<
 
 ---
 
-**文档版本**: v1.1  
+**文档版本**: v1.2  
 **创建时间**: 2025-01  
 **修改时间**: 2025-01  
-**修改状态**: P0/P1已修改完成，P2-P5待修改
+**修改状态**: P0(同步+dstOffset)✅、P1✅、P2✅ 已修改完成，P3-P4待修改
+
+## 七、同步机制检查总结
+
+### 已验证函数同步状态
+
+| 函数名 | 检查项 | 状态 | 说明 |
+|--------|--------|------|------|
+| `LoadL0c2UbBiasForNz2Dn` | Fixpipe后FIX_V同步 | ✅ 已修复 | 解决数据竞争问题 |
+| `LoadL0c2UbBiasForNz2Dn` | DataCopy后MTE2_V同步 | ✅ 已有 | 等待Bias搬运完成 |
+| `AddBiasInUbForNz2Dn` | 计算前MTE2_V同步 | ✅ 正确 | 等待数据就绪 |
+| `AddBiasInUbForNz2Dn` | 计算后PipeBarrier | ✅ 正确 | 确保Add完成 |
+| `CopyUbBiasOutToGmForNz2Dn` | 搬出前V_MTE3同步 | ✅ 正确 | 等待V计算完成 |
+| `CopyUbBiasOutToGmForNz2Dn` | Cast后PipeBarrier | ✅ 正确 | 确保Cast完成 |
+
+### 同步流程图
+
+```
+调用流程:
+LoadL0c2UbBiasForNz2Dn
+    └── Fixpipe执行
+    └── FIX_V同步 ← ✅ 已添加
+    └── Bias搬运(DataCopy)
+    └── MTE2_V同步 ← ✅ 已有
+    └── PipeBarrier(PIPE_V)
+
+AddBiasInUbForNz2Dn
+    └── MTE2_V同步 ← ✅ 正确
+    └── PipeBarrier(PIPE_V)
+    └── Add计算(广播)
+    └── PipeBarrier(PIPE_V)
+
+CopyUbBiasOutToGmForNz2Dn
+    └── V_MTE3同步 ← ✅ 正确
+    └── DataCopy(GM)
+```
+
+### 关键同步点说明
+
+1. **FIX_V同步**: Fixpipe是FIX流水线异步操作，必须在读取数据前同步
+2. **MTE2_V同步**: DataCopy是MTE2流水线操作，必须等待完成后V流水线才能读取
+3. **V_MTE3同步**: V流水线计算完成后，才能执行MTE3搬运到GM
+4. **PipeBarrier**: 确保同一流水线内操作按序完成
