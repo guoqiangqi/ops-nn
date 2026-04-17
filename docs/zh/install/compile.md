@@ -6,7 +6,7 @@
 
 > **说明**：对于WebIDE或Docker环境，默认已安装源码编译所需的构建工具，无需手动安装，可跳过本章操作。
 
-请先确保编译环境的基础库依赖已安装，注意满足版本号要求。
+请先确保编译环境的基础库依赖已安装，注意满足版本号要求。若您想体验使用Ascend C和PyTorch Extension能力开发自定义NPU算子，请参考[指南](../develop/torch_extension_develop_guide.md)。
 
 - python >= 3.7.0
 - gcc >= 7.3.0
