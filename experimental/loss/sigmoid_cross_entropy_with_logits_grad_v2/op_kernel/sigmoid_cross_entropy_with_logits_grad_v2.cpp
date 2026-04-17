@@ -1,386 +1,339 @@
 #include "sigmoid_cross_entropy_with_logits_grad_v2.h"
 #include "sigmoid_cross_entropy_with_logits_grad_v2_tiling_key.h"
-#include "adv_api/pad/broadcast.h"
 #include <type_traits>
 
 using namespace AscendC;
 
-// -------------------------------------------------------------------------
-// 类成员函数实现
-// -------------------------------------------------------------------------
-
-template<typename T>
-__aicore__ inline void KernelSigmoidCrossEntropyGrad<T>::Init(
-    GM_ADDR predict, GM_ADDR target, GM_ADDR dout, 
-    GM_ADDR gradient, GM_ADDR weight, GM_ADDR posWeight, 
-    SigmoidGradTilingData tiling)
+template<typename T, bool HAS_WEIGHT, bool HAS_POS_WEIGHT>
+__aicore__ inline void KernelSigmoidCrossEntropyWithLogitsGradV2<T, HAS_WEIGHT, HAS_POS_WEIGHT>::Init(
+    GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
+    GM_ADDR gradient, GM_ADDR weight, GM_ADDR pos_weight,
+    const SigmoidCrossEntropyWithLogitsGradV2TilingData& tiling)
 {
     this->tiling = tiling;
-    coreOffset = tiling.tileNum * tiling.tileLength * GetBlockIdx();
-    uint32_t coreCapacity = tiling.tileNum * tiling.tileLength;
-    if (coreOffset >= tiling.totalLength) {
-        coreLength = 0;
+
+    uint64_t coreId = GetBlockIdx();
+    uint64_t globalBufferIndex = tiling.bigCoreDataNum * coreId;
+    this->tileDataNum = tiling.tileDataNum;
+
+    if (coreId < tiling.tailBlockNum) {
+        this->coreDataNum = tiling.bigCoreDataNum;
+        this->tileNum = tiling.finalBigTileNum;
+        this->tailDataNum = tiling.bigTailDataNum;
     } else {
-        uint32_t remaining = tiling.totalLength - coreOffset;
-        coreLength = (remaining < coreCapacity) ? remaining : coreCapacity;
+        this->coreDataNum = tiling.smallCoreDataNum;
+        this->tileNum = tiling.finalSmallTileNum;
+        this->tailDataNum = tiling.smallTailDataNum;
+        globalBufferIndex -= (tiling.bigCoreDataNum - tiling.smallCoreDataNum) * (coreId - tiling.tailBlockNum);
     }
 
-    // 1. GM 初始化
-    predictGm.SetGlobalBuffer((__gm__ T*)predict + coreOffset, coreLength);
-    targetGm.SetGlobalBuffer((__gm__ T*)target + coreOffset, coreLength);
-    doutGm.SetGlobalBuffer((__gm__ T*)dout + coreOffset, coreLength);
-    gradGm.SetGlobalBuffer((__gm__ T*)gradient + coreOffset, coreLength);
+    predictGm.SetGlobalBuffer((__gm__ T*)predict + globalBufferIndex, this->coreDataNum);
+    targetGm.SetGlobalBuffer((__gm__ T*)target + globalBufferIndex, this->coreDataNum);
+    doutGm.SetGlobalBuffer((__gm__ T*)dout + globalBufferIndex, this->coreDataNum);
+    gradGm.SetGlobalBuffer((__gm__ T*)gradient + globalBufferIndex, this->coreDataNum);
 
-    if (tiling.has_weight) {
-        uint32_t weightGmLen = coreLength;
-        __gm__ T* weightBase = (__gm__ T*)weight;
-        if (tiling.bcast_mode_weight == 1) {
-            weightGmLen = 1;
-        } else if (tiling.bcast_mode_weight == 2) {
-            weightGmLen = tiling.bcast_vec_len_weight;
-        } else {
-            weightBase = (__gm__ T*)weight + coreOffset;
-        }
-        weightGm.SetGlobalBuffer(weightBase, weightGmLen);
+    if constexpr (HAS_WEIGHT) {
+        weightGm.SetGlobalBuffer((__gm__ T*)weight + globalBufferIndex, this->coreDataNum);
     }
-    if (tiling.has_pos_weight) {
-        uint32_t posWeightGmLen = coreLength;
-        __gm__ T* posWeightBase = (__gm__ T*)posWeight;
-        if (tiling.bcast_mode_pos == 1) {
-            posWeightGmLen = 1;
-        } else if (tiling.bcast_mode_pos == 2) {
-            posWeightGmLen = tiling.bcast_vec_len_pos;
-        } else {
-            posWeightBase = (__gm__ T*)posWeight + coreOffset;
-        }
-        posWeightGm.SetGlobalBuffer(posWeightBase, posWeightGmLen);
+    if constexpr (HAS_POS_WEIGHT) {
+        posWeightGm.SetGlobalBuffer((__gm__ T*)pos_weight + globalBufferIndex, this->coreDataNum);
     }
 
-    // 2. Queue 初始化
-    pipe.InitBuffer(inQueuePredict, BUFFER_NUM, tiling.tileLength * sizeof(T));
-    pipe.InitBuffer(inQueueTarget, BUFFER_NUM, tiling.tileLength * sizeof(T));
-    pipe.InitBuffer(inQueueDout, BUFFER_NUM, tiling.tileLength * sizeof(T));
-
-    if (tiling.has_weight) {
-        pipe.InitBuffer(inQueueWeight, BUFFER_NUM, tiling.tileLength * sizeof(T));
+    uint64_t tileBytes = this->tileDataNum * sizeof(T);
+    pipe.InitBuffer(inQueuePredict, BUFFER_NUM, tileBytes);
+    pipe.InitBuffer(inQueueTarget, BUFFER_NUM, tileBytes);
+    pipe.InitBuffer(inQueueDout, BUFFER_NUM, tileBytes);
+    if constexpr (HAS_WEIGHT) {
+        pipe.InitBuffer(inQueueWeight, BUFFER_NUM, tileBytes);
     }
-    if (tiling.has_pos_weight) {
-        pipe.InitBuffer(inQueuePosWeight, BUFFER_NUM, tiling.tileLength * sizeof(T));
+    if constexpr (HAS_POS_WEIGHT) {
+        pipe.InitBuffer(inQueuePosWeight, BUFFER_NUM, tileBytes);
     }
-
-    pipe.InitBuffer(outQueueGrad, BUFFER_NUM, tiling.tileLength * sizeof(T));
-    
-    // FP32 缓冲
-    pipe.InitBuffer(calcBuf, FP32_BUF_NUM * tiling.tileLength * sizeof(float));
+    pipe.InitBuffer(outQueueGrad, BUFFER_NUM, tileBytes);
+    if constexpr (std::is_same<T, float>::value) {
+        uint64_t fp32BufNum = (tiling.fp32_lite_mode == 1) ? 3 : FP32_BUF_NUM;
+        pipe.InitBuffer(calcBuf, fp32BufNum * this->tileDataNum * sizeof(float));
+    } else {
+        pipe.InitBuffer(calcBuf, FP32_BUF_NUM * this->tileDataNum * sizeof(float));
+    }
 }
 
-template<typename T>
-__aicore__ inline void KernelSigmoidCrossEntropyGrad<T>::Process()
+template<typename T, bool HAS_WEIGHT, bool HAS_POS_WEIGHT>
+__aicore__ inline void KernelSigmoidCrossEntropyWithLogitsGradV2<T, HAS_WEIGHT, HAS_POS_WEIGHT>::SetProcessDataNum(
+    int32_t index, int32_t loopCount)
 {
-    if (coreLength == 0) {
+    if (index == loopCount - 1) {
+        this->processDataNum = this->tailDataNum;
+    } else {
+        this->processDataNum = this->tileDataNum;
+    }
+}
+
+template<typename T, bool HAS_WEIGHT, bool HAS_POS_WEIGHT>
+__aicore__ inline void KernelSigmoidCrossEntropyWithLogitsGradV2<T, HAS_WEIGHT, HAS_POS_WEIGHT>::Process()
+{
+    int32_t loopCount = static_cast<int32_t>(this->tileNum);
+    if (loopCount <= 0) {
         return;
     }
-    for (int32_t i = 0; i < tiling.tileNum; i++) {
-        uint32_t curLen = GetCurTileLength(i);
-        if (curLen == 0) {
-            break;
-        }
-        CopyIn(i, curLen);
-        Compute(i, curLen);
-        CopyOut(i, curLen);
+
+    for (int32_t i = 0; i < loopCount; ++i) {
+        SetProcessDataNum(i, loopCount);
+        CopyIn(i);
+
+        Compute(i);
+        CopyOut(i);
     }
 }
 
-template<typename T>
-__aicore__ inline uint32_t KernelSigmoidCrossEntropyGrad<T>::GetCurTileLength(int32_t index) const
+template<typename T, bool HAS_WEIGHT, bool HAS_POS_WEIGHT>
+__aicore__ inline void KernelSigmoidCrossEntropyWithLogitsGradV2<T, HAS_WEIGHT, HAS_POS_WEIGHT>::CopyIn(int32_t progress)
 {
-    uint32_t offset = static_cast<uint32_t>(index) * tiling.tileLength;
-    if (offset >= coreLength) {
-        return 0;
+    bool fullTile = (this->processDataNum == this->tileDataNum);
+    bool usePadCopy = !fullTile;
+    if constexpr (std::is_same<T, float>::value) {
+        // For tiny fp32 tiles, pad copy overhead can exceed scalar fallback benefits.
+        usePadCopy = usePadCopy && (this->tileDataNum >= 1024);
     }
-    uint32_t remain = coreLength - offset;
-    return (remain < tiling.tileLength) ? remain : tiling.tileLength;
-}
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->processDataNum * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
 
-template<typename T>
-__aicore__ inline void KernelSigmoidCrossEntropyGrad<T>::CopyIn(int32_t index, uint32_t curLen)
-{
     LocalTensor<T> predictLocal = inQueuePredict.AllocTensor<T>();
-    DataCopy(predictLocal, predictGm[index * tiling.tileLength], curLen);
+    if (!usePadCopy) {
+        DataCopy(predictLocal, predictGm[progress * this->tileDataNum], this->processDataNum);
+    } else {
+        DataCopyPad(predictLocal, predictGm[progress * this->tileDataNum], copyParams, padParams);
+    }
     inQueuePredict.EnQue(predictLocal);
 
     LocalTensor<T> targetLocal = inQueueTarget.AllocTensor<T>();
-    DataCopy(targetLocal, targetGm[index * tiling.tileLength], curLen);
+    if (!usePadCopy) {
+        DataCopy(targetLocal, targetGm[progress * this->tileDataNum], this->processDataNum);
+    } else {
+        DataCopyPad(targetLocal, targetGm[progress * this->tileDataNum], copyParams, padParams);
+    }
     inQueueTarget.EnQue(targetLocal);
 
     LocalTensor<T> doutLocal = inQueueDout.AllocTensor<T>();
-    DataCopy(doutLocal, doutGm[index * tiling.tileLength], curLen);
+    if (!usePadCopy) {
+        DataCopy(doutLocal, doutGm[progress * this->tileDataNum], this->processDataNum);
+    } else {
+        DataCopyPad(doutLocal, doutGm[progress * this->tileDataNum], copyParams, padParams);
+    }
     inQueueDout.EnQue(doutLocal);
 
-    if (tiling.has_weight) {
+    if constexpr (HAS_WEIGHT) {
         LocalTensor<T> weightLocal = inQueueWeight.AllocTensor<T>();
-        if (tiling.bcast_mode_weight == 0) {
-            DataCopy(weightLocal, weightGm[index * tiling.tileLength], curLen);
+        if (!usePadCopy) {
+            DataCopy(weightLocal, weightGm[progress * this->tileDataNum], this->processDataNum);
         } else {
-            uint32_t vecLen = tiling.bcast_vec_len_weight;
-            uint32_t tileStart = coreOffset + static_cast<uint32_t>(index) * tiling.tileLength;
-            uint32_t vecOffset = (vecLen == 0) ? 0 : (tileStart % vecLen);
-            uint32_t remaining = curLen;
-            uint32_t dstOffset = 0;
-            uint32_t srcOffset = vecOffset;
-            while (remaining > 0) {
-                uint32_t chunk = (vecLen == 0) ? 0 : (vecLen - srcOffset);
-                if (chunk > remaining) {
-                    chunk = remaining;
-                }
-                if (chunk > 0) {
-                    DataCopy(weightLocal[dstOffset], weightGm[srcOffset], chunk);
-                }
-                remaining -= chunk;
-                dstOffset += chunk;
-                srcOffset = 0;
-                if (vecLen == 0) {
-                    break;
-                }
-            }
+            DataCopyPad(weightLocal, weightGm[progress * this->tileDataNum], copyParams, padParams);
         }
         inQueueWeight.EnQue(weightLocal);
     }
 
-    if (tiling.has_pos_weight) {
+    if constexpr (HAS_POS_WEIGHT) {
         LocalTensor<T> posWLocal = inQueuePosWeight.AllocTensor<T>();
-        if (tiling.bcast_mode_pos == 0) {
-            DataCopy(posWLocal, posWeightGm[index * tiling.tileLength], curLen);
-        } else if (tiling.bcast_mode_pos == 1) {
-            // scalar: only copy 1 element, broadcast later in Compute
-            DataCopyParams copyParams{1, static_cast<uint16_t>(sizeof(T)), 0, 0};
-            DataCopyPadParams padParams{true, 0, 0, 0};
-            DataCopyPad(posWLocal, posWeightGm[0], copyParams, padParams);
+        if (!usePadCopy) {
+            DataCopy(posWLocal, posWeightGm[progress * this->tileDataNum], this->processDataNum);
         } else {
-            uint32_t vecLen = tiling.bcast_vec_len_pos;
-            uint32_t tileStart = coreOffset + static_cast<uint32_t>(index) * tiling.tileLength;
-            uint32_t vecOffset = (vecLen == 0) ? 0 : (tileStart % vecLen);
-            uint32_t remaining = curLen;
-            uint32_t dstOffset = 0;
-            uint32_t srcOffset = vecOffset;
-            while (remaining > 0) {
-                uint32_t chunk = (vecLen == 0) ? 0 : (vecLen - srcOffset);
-                if (chunk > remaining) {
-                    chunk = remaining;
-                }
-                if (chunk > 0) {
-                    DataCopy(posWLocal[dstOffset], posWeightGm[srcOffset], chunk);
-                }
-                remaining -= chunk;
-                dstOffset += chunk;
-                srcOffset = 0;
-                if (vecLen == 0) {
-                    break;
-                }
-            }
+            DataCopyPad(posWLocal, posWeightGm[progress * this->tileDataNum], copyParams, padParams);
         }
         inQueuePosWeight.EnQue(posWLocal);
     }
 }
 
-template<typename T>
-__aicore__ inline void KernelSigmoidCrossEntropyGrad<T>::Compute(int32_t index, uint32_t curLen)
+template<typename T, bool HAS_WEIGHT, bool HAS_POS_WEIGHT>
+__aicore__ inline void KernelSigmoidCrossEntropyWithLogitsGradV2<T, HAS_WEIGHT, HAS_POS_WEIGHT>::Compute(int32_t progress)
 {
     LocalTensor<T> xLocal = inQueuePredict.DeQue<T>();
-    LocalTensor<T> zLocal = inQueueTarget.DeQue<T>();
+    LocalTensor<T> yLocal = inQueueTarget.DeQue<T>();
     LocalTensor<T> doutLocal = inQueueDout.DeQue<T>();
+    LocalTensor<T> wLocal, posWLocal;
 
+    if constexpr (HAS_WEIGHT) {
+        wLocal = inQueueWeight.DeQue<T>();
+    }
+    if constexpr (HAS_POS_WEIGHT) {
+        posWLocal = inQueuePosWeight.DeQue<T>();
+    }
 
     LocalTensor<float> calc_fp32 = calcBuf.Get<float>();
-    LocalTensor<float> x_fp32 = calc_fp32;
-    LocalTensor<float> z_fp32 = calc_fp32[tiling.tileLength];
-    LocalTensor<float> tmp_fp32 = calc_fp32[2 * tiling.tileLength];
-    LocalTensor<float> tmp2_fp32 = calc_fp32[3 * tiling.tileLength];
-    LocalTensor<float> tmp3_fp32 = calc_fp32[4 * tiling.tileLength];
-    LocalTensor<float> tmp4_fp32 = calc_fp32[5 * tiling.tileLength];
+    LocalTensor<float> x_fp32;
+    LocalTensor<float> y_fp32;
+    LocalTensor<float> tmp1;
+    LocalTensor<float> tmp2;
+    LocalTensor<float> tmp3;
 
-    // 精度转换
+    uint64_t calCount = this->processDataNum;
+    uint64_t procCount = calCount;
     if constexpr (std::is_same<T, float>::value) {
-        DataCopy(x_fp32, xLocal, curLen);
-        DataCopy(z_fp32, zLocal, curLen);
-    } else {
-        Cast(x_fp32, xLocal, RoundMode::CAST_NONE, curLen);
-        Cast(z_fp32, zLocal, RoundMode::CAST_NONE, curLen);
+        if (this->tileDataNum >= 1024) {
+            procCount = (calCount + 15U) & (~15U);
+            if (procCount > this->tileDataNum) {
+                procCount = this->tileDataNum;
+            }
+        }
+    }
+    if (procCount == 0) {
+        return;
     }
 
-    // Sigmoid: y = 1 / (1 + exp(-x))
-    Muls(tmp_fp32, x_fp32, -1.0f, curLen);
-    Exp(tmp_fp32, tmp_fp32, curLen);
-    Adds(tmp_fp32, tmp_fp32, 1.0f, curLen);
-    Muls(tmp3_fp32, tmp_fp32, 0.0f, curLen);
-    Adds(tmp3_fp32, tmp3_fp32, 1.0f, curLen);
-    Div(x_fp32, tmp3_fp32, tmp_fp32, curLen);
-
-    // 梯度计算
-    if (tiling.has_pos_weight) {
-        if (tiling.bcast_mode_pos == 1) {
-            // scalar pos_weight: use local scalar to avoid broadcast crash
-            LocalTensor<T> posWLocal = inQueuePosWeight.DeQue<T>();
-            float pos_scalar = 0.0f;
-            if constexpr (std::is_same<T, float>::value) {
-                pos_scalar = posWLocal.GetValue(0);
-            } else {
-                LocalTensor<float> pos_w_vec_fp32 = tmp2_fp32;
-                Cast(pos_w_vec_fp32, posWLocal, RoundMode::CAST_NONE, 1);
-                pos_scalar = pos_w_vec_fp32.GetValue(0);
-            }
-            inQueuePosWeight.FreeTensor(posWLocal);
-
-            Muls(tmp_fp32, z_fp32, pos_scalar, curLen); // tmp = w*z
-            Sub(z_fp32, tmp_fp32, z_fp32, curLen);      // z = w*z - z
-            Adds(z_fp32, z_fp32, 1.0f, curLen);         // z = w*z - z + 1
-            Mul(x_fp32, z_fp32, x_fp32, curLen);        // x = (...) * sigmoid
-            Sub(x_fp32, x_fp32, tmp_fp32, curLen);      // x = ... - w*z
+    if constexpr (std::is_same<T, float>::value) {
+        x_fp32 = xLocal;
+        y_fp32 = yLocal;
+        if (tiling.fp32_lite_mode == 1) {
+            tmp1 = calc_fp32[0];
+            tmp2 = calc_fp32[this->tileDataNum];
+            tmp3 = calc_fp32[2 * this->tileDataNum];
         } else {
-            LocalTensor<T> posWLocal = inQueuePosWeight.DeQue<T>();
-            LocalTensor<float> pos_w_vec_fp32 = tmp2_fp32;
-            bool posNeedBroadcast = (tiling.bcast_mode_pos != 0) && (tiling.bcast_vec_len_pos < curLen);
-            uint32_t posVecLen = posNeedBroadcast ? tiling.bcast_vec_len_pos : curLen;
-            if (tiling.bcast_mode_pos == 2) {
-                // pos_weight 已在 CopyIn 中展开到完整长度
-                posNeedBroadcast = false;
-                posVecLen = curLen;
-            }
-            if constexpr (std::is_same<T, float>::value) {
-                DataCopy(pos_w_vec_fp32, posWLocal, posVecLen);
-            } else {
-                Cast(pos_w_vec_fp32, posWLocal, RoundMode::CAST_NONE, posVecLen);
-            }
-
-            if (!posNeedBroadcast) {
-                // grad = ((pos_weight * z - z + 1) * sigmoid - pos_weight * z)
-                Mul(tmp_fp32, pos_w_vec_fp32, z_fp32, curLen); // tmp = w*z
-            } else {
-                if (curLen % posVecLen == 0) {
-                    uint32_t repeat = curLen / posVecLen;
-                    uint32_t dstShape[2] = {repeat, posVecLen};
-                    uint32_t srcShape[2] = {1, posVecLen};
-                    Broadcast<float, 2, 0>(tmp_fp32, pos_w_vec_fp32, dstShape, srcShape);
-                } else {
-                    uint32_t dstShape[1] = {curLen};
-                    uint32_t srcShape[1] = {posVecLen};
-                    Broadcast<float, 1, 0>(tmp_fp32, pos_w_vec_fp32, dstShape, srcShape);
-                }
-                Mul(tmp_fp32, tmp_fp32, z_fp32, curLen); // tmp = w*z
-            }
-
-            Sub(z_fp32, tmp_fp32, z_fp32, curLen);     // z = w*z - z
-            Adds(z_fp32, z_fp32, 1.0f, curLen);        // z = w*z - z + 1
-            Mul(x_fp32, z_fp32, x_fp32, curLen);       // x = (...) * sigmoid
-            Sub(x_fp32, x_fp32, tmp_fp32, curLen);     // x = ... - w*z
-
-            inQueuePosWeight.FreeTensor(posWLocal);
+            tmp1 = calc_fp32[2 * this->tileDataNum];
+            tmp2 = calc_fp32[3 * this->tileDataNum];
+            tmp3 = calc_fp32[4 * this->tileDataNum];
         }
     } else {
-        // grad = sigmoid - z
-        Sub(x_fp32, x_fp32, z_fp32, curLen);
+        x_fp32 = calc_fp32;
+        y_fp32 = calc_fp32[this->tileDataNum];
+        tmp1 = calc_fp32[2 * this->tileDataNum];
+        tmp2 = calc_fp32[3 * this->tileDataNum];
+        tmp3 = calc_fp32[4 * this->tileDataNum];
+        Cast(x_fp32, xLocal, RoundMode::CAST_NONE, calCount);
+        Cast(y_fp32, yLocal, RoundMode::CAST_NONE, calCount);
     }
 
-    // 乘 Dout
-    if constexpr (std::is_same<T, float>::value) {
-        DataCopy(z_fp32, doutLocal, curLen);
-    } else {
-        Cast(z_fp32, doutLocal, RoundMode::CAST_NONE, curLen);
-    }
-    Mul(x_fp32, x_fp32, z_fp32, curLen);
-
-    // 乘 Weight
-    if (tiling.has_weight) {
-        LocalTensor<T> wLocal = inQueueWeight.DeQue<T>();
-        LocalTensor<float> w_vec_fp32 = tmp2_fp32;
-        bool wNeedBroadcast = (tiling.bcast_mode_weight != 0) && (tiling.bcast_vec_len_weight < curLen);
-        uint32_t wVecLen = wNeedBroadcast ? tiling.bcast_vec_len_weight : curLen;
-        if (tiling.bcast_mode_weight != 0) {
-            // weight 已在 CopyIn 中展开到完整长度，计算阶段不再使用 Broadcast
-            wNeedBroadcast = false;
-            wVecLen = curLen;
-        }
+    if constexpr (HAS_POS_WEIGHT) {
+        LocalTensor<float> pos_w_vec_fp32;
         if constexpr (std::is_same<T, float>::value) {
-            DataCopy(w_vec_fp32, wLocal, wVecLen);
+            pos_w_vec_fp32 = posWLocal;
         } else {
-            Cast(w_vec_fp32, wLocal, RoundMode::CAST_NONE, wVecLen);
+            pos_w_vec_fp32 = tmp2;
+            Cast(pos_w_vec_fp32, posWLocal, RoundMode::CAST_NONE, procCount);
         }
-        if (!wNeedBroadcast) {
-            Mul(x_fp32, x_fp32, w_vec_fp32, curLen);
-        } else {
-            if (wVecLen == 1) {
-                uint32_t dstShape[1] = {curLen};
-                uint32_t srcShape[1] = {1};
-                Broadcast<float, 1, 0>(z_fp32, w_vec_fp32, dstShape, srcShape);
-            } else if (curLen % wVecLen == 0) {
-                uint32_t repeat = curLen / wVecLen;
-                uint32_t dstShape[2] = {repeat, wVecLen};
-                uint32_t srcShape[2] = {1, wVecLen};
-                Broadcast<float, 2, 0>(z_fp32, w_vec_fp32, dstShape, srcShape);
-            } else {
-                uint32_t dstShape[1] = {curLen};
-                uint32_t srcShape[1] = {wVecLen};
-                Broadcast<float, 1, 0>(z_fp32, w_vec_fp32, dstShape, srcShape);
-            }
-            Mul(x_fp32, x_fp32, z_fp32, curLen);
-        }
-        inQueueWeight.FreeTensor(wLocal);
+
+        // Keep formula same as TBE while aligning instruction order closer to builtin trace.
+        // log_weight = pos_weight * target
+        // weight_sub = log_weight + 1 - target
+        Mul(tmp1, pos_w_vec_fp32, y_fp32, procCount);  // tmp1 = log_weight
+        Adds(tmp3, tmp1, 1.0f, procCount);             // tmp3 = log_weight + 1
+        Sub(tmp3, tmp3, y_fp32, procCount);            // tmp3 = log_weight + 1 - target
+
+        // sigmoid(x) = 1 / (1 + exp(-x))
+        Muls(tmp2, x_fp32, -1.0f, procCount);          // tmp2 = -x
+        Exp(tmp2, tmp2, procCount);                    // tmp2 = exp(-x)
+        Adds(y_fp32, tmp2, 1.0f, procCount);           // y_fp32 = 1 + exp(-x)
+        Duplicate(tmp2, 1.0f, procCount);
+        Div(x_fp32, tmp2, y_fp32, procCount);          // x_fp32 = sigmoid(x)
+
+        // grad_base = ((log_weight + 1 - target) * sigmoid(x) - log_weight)
+        Mul(tmp3, tmp3, x_fp32, procCount);            // tmp3 = (log_weight + 1 - target) * sigmoid(x)
+        Sub(x_fp32, tmp3, tmp1, procCount);            // x_fp32 = grad_base
+    } else {
+        // Align with TBE path: sigmoid(x) = 1 / (1 + exp(-x)).
+        Muls(tmp1, x_fp32, -1.0f, procCount);          // tmp1 = -x
+        Exp(tmp1, tmp1, procCount);                    // tmp1 = exp(-x)
+        Adds(tmp3, tmp1, 1.0f, procCount);             // tmp3 = 1 + exp(-x)
+        Duplicate(tmp2, 1.0f, procCount);
+        Div(x_fp32, tmp2, tmp3, procCount);            // x_fp32 = sigmoid(x)
+
+        Sub(x_fp32, x_fp32, y_fp32, procCount);      // grad_base = p - y
     }
 
-    // Reduction
+    LocalTensor<float> dout_fp32;
+    if constexpr (std::is_same<T, float>::value) {
+        dout_fp32 = doutLocal;
+    } else {
+        dout_fp32 = y_fp32;
+        Cast(dout_fp32, doutLocal, RoundMode::CAST_NONE, procCount);
+    }
+    Mul(x_fp32, x_fp32, dout_fp32, procCount);
+
+    if constexpr (HAS_WEIGHT) {
+        LocalTensor<float> w_vec_fp32;
+        if constexpr (std::is_same<T, float>::value) {
+            w_vec_fp32 = wLocal;
+        } else {
+            w_vec_fp32 = tmp1;
+            Cast(w_vec_fp32, wLocal, RoundMode::CAST_NONE, procCount);
+        }
+        Mul(x_fp32, x_fp32, w_vec_fp32, procCount);
+    }
+
     if (tiling.globalScale != 1.0f) {
-        Muls(x_fp32, x_fp32, tiling.globalScale, curLen);
+        Muls(x_fp32, x_fp32, tiling.globalScale, procCount);
     }
 
-    // 输出
     LocalTensor<T> outLocal = outQueueGrad.AllocTensor<T>();
     if constexpr (std::is_same<T, float>::value) {
-        DataCopy(outLocal, x_fp32, curLen);
+        DataCopy(outLocal, x_fp32, procCount);
+    } else if constexpr (std::is_same<T, bfloat16_t>::value) {
+        Cast(outLocal, x_fp32, RoundMode::CAST_RINT, procCount);
     } else {
-        Cast(outLocal, x_fp32, RoundMode::CAST_NONE, curLen);
+        Cast(outLocal, x_fp32, RoundMode::CAST_NONE, procCount);
     }
+
     outQueueGrad.EnQue(outLocal);
 
+    if constexpr (HAS_WEIGHT) {
+        inQueueWeight.FreeTensor(wLocal);
+    }
+    if constexpr (HAS_POS_WEIGHT) {
+        inQueuePosWeight.FreeTensor(posWLocal);
+    }
     inQueuePredict.FreeTensor(xLocal);
-    inQueueTarget.FreeTensor(zLocal);
+    inQueueTarget.FreeTensor(yLocal);
     inQueueDout.FreeTensor(doutLocal);
-    (void)tmp2_fp32;
-    (void)tmp3_fp32;
-    (void)tmp4_fp32;
 }
 
-template<typename T>
-__aicore__ inline void KernelSigmoidCrossEntropyGrad<T>::CopyOut(int32_t index, uint32_t curLen)
+template<typename T, bool HAS_WEIGHT, bool HAS_POS_WEIGHT>
+__aicore__ inline void KernelSigmoidCrossEntropyWithLogitsGradV2<T, HAS_WEIGHT, HAS_POS_WEIGHT>::CopyOut(int32_t progress)
 {
     LocalTensor<T> outLocal = outQueueGrad.DeQue<T>();
-    DataCopy(gradGm[index * tiling.tileLength], outLocal, curLen);
+    bool usePadCopy = (this->processDataNum != this->tileDataNum);
+    if constexpr (std::is_same<T, float>::value) {
+        usePadCopy = usePadCopy && (this->tileDataNum >= 1024);
+    }
+
+    if (!usePadCopy) {
+        DataCopy(gradGm[progress * this->tileDataNum], outLocal, this->processDataNum);
+    } else {
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->processDataNum * sizeof(T)), 0, 0, 0};
+        DataCopyPad(gradGm[progress * this->tileDataNum], outLocal, copyParams);
+    }
     outQueueGrad.FreeTensor(outLocal);
 }
 
-// -------------------------------------------------------------------------
-// 入口函数：使用 TilingKey 进行分发
-// -------------------------------------------------------------------------
+#define DISPATCH_SIGMOID_GRAD(TYPE)                                                                \
+    if (tiling_data.has_weight && tiling_data.has_pos_weight) {                                    \
+        KernelSigmoidCrossEntropyWithLogitsGradV2<TYPE, true, true> op;                            \
+        op.Init(predict, target, dout, gradient, weight, pos_weight, tiling_data);                 \
+        op.Process();                                                                               \
+    } else if (tiling_data.has_weight && !tiling_data.has_pos_weight) {                            \
+        KernelSigmoidCrossEntropyWithLogitsGradV2<TYPE, true, false> op;                           \
+        op.Init(predict, target, dout, gradient, weight, pos_weight, tiling_data);                 \
+        op.Process();                                                                               \
+    } else if (!tiling_data.has_weight && tiling_data.has_pos_weight) {                            \
+        KernelSigmoidCrossEntropyWithLogitsGradV2<TYPE, false, true> op;                           \
+        op.Init(predict, target, dout, gradient, weight, pos_weight, tiling_data);                 \
+        op.Process();                                                                               \
+    } else {                                                                                        \
+        KernelSigmoidCrossEntropyWithLogitsGradV2<TYPE, false, false> op;                          \
+        op.Init(predict, target, dout, gradient, weight, pos_weight, tiling_data);                 \
+        op.Process();                                                                               \
+    }
+
 extern "C" __global__ __aicore__ void sigmoid_cross_entropy_with_logits_grad_v2(
-    GM_ADDR predict, GM_ADDR target, GM_ADDR dout, 
-    GM_ADDR weight, GM_ADDR posWeight, GM_ADDR gradient, 
-    GM_ADDR workspace, GM_ADDR tiling) 
+    GM_ADDR predict, GM_ADDR target, GM_ADDR dout,
+    GM_ADDR weight, GM_ADDR pos_weight, GM_ADDR gradient,
+    GM_ADDR workspace, GM_ADDR tiling)
 {
+    (void)workspace;
     GET_TILING_DATA(tiling_data, tiling);
 
-
-    // 使用 tiling_key.h 中定义的宏替代硬编码的数字
-    if (tiling_data.dtype_enum == TILING_KEY_FLOAT) {
-        KernelSigmoidCrossEntropyGrad<float> op;
-        op.Init(predict, target, dout, gradient, weight, posWeight, tiling_data);
-        op.Process();
-    } else if (tiling_data.dtype_enum == TILING_KEY_BFLOAT16) {
-        KernelSigmoidCrossEntropyGrad<bfloat16_t> op;
-        op.Init(predict, target, dout, gradient, weight, posWeight, tiling_data);
-        op.Process();
+    if (tiling_data.dtype_enum == 1) {
+        DISPATCH_SIGMOID_GRAD(float)
+    } else if (tiling_data.dtype_enum == 2) {
+        DISPATCH_SIGMOID_GRAD(bfloat16_t)
     } else {
-        // 默认为 TILING_KEY_HALF
-        KernelSigmoidCrossEntropyGrad<half> op;
-        op.Init(predict, target, dout, gradient, weight, posWeight, tiling_data);
-        op.Process();
+        DISPATCH_SIGMOID_GRAD(half)
     }
 }
