@@ -38,6 +38,7 @@ public:
     __aicore__ inline void Process(__gm__ T* y);
 
 private:
+    __aicore__ inline void InitMask(uint64_t length);
     __aicore__ inline void CopyTensor();
     __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
@@ -68,6 +69,43 @@ private:
     uint32_t blockNum_ = 0;
     T fillValue;
 };
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::InitMask(uint64_t length)
+{
+    __gm__ int8_t* basePtr = (__gm__ int8_t*)maskGm_.GetPhyAddr();
+
+    int8_t zero = 0;
+    if (length <= MASK_THRESHPLD) {
+        AscendC::Fill(maskGm_, length, zero);
+        return;
+    }
+
+    uint64_t usedCoreNum = blockNum_;
+    uint64_t numelPerCore = length / usedCoreNum;
+    uint64_t tailBlockNum = length - numelPerCore * usedCoreNum;
+    if (numelPerCore <= 0) {
+        usedCoreNum = tailBlockNum;
+    }
+
+    if (blockIdx_ >= usedCoreNum) {
+        return;
+    }
+
+    uint64_t offset = 0;
+    uint64_t len = 0;
+    GlobalTensor<int8_t> subMask;
+    if (blockIdx_ < tailBlockNum) {
+        len = numelPerCore + 1;
+        offset = blockIdx_ * (numelPerCore + 1);
+    } else {
+        len = numelPerCore;
+        offset = tailBlockNum * (numelPerCore + 1) + (blockIdx_ - tailBlockNum) * numelPerCore;
+    }
+
+    subMask.SetGlobalBuffer(basePtr + offset, len);
+    AscendC::Fill(subMask, len, zero);
+}
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyInIndices(int64_t offset, int64_t dataLen)
@@ -245,6 +283,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Init
     valueGm_.SetGlobalBuffer((__gm__ T*)(value));
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
+    InitMask(tilingData_->n);
     fillValue = valueGm_.GetValue(0);
 
     // 只有当前核的id位于[0, simdUsedCoreNum)内时，才需下面搬运相关的初始化逻辑.
