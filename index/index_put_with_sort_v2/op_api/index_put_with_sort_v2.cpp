@@ -222,13 +222,8 @@ bool IsSortV2Scene(const aclTensor* selfRef,
       }
     }
 
-    if (indexNums < MIN_INDEX_NUM) {
-        OP_LOGD("IndexPutWithSortV2 Opt skip: The number of indexes is too small!");
-        return false;
-    }
-
-    if ((indexNums / headElementsCount) < REPEAT_DEGREE) {
-        OP_LOGD("IndexPutWithSortV2 Opt skip: Too few repetitions!");
+    if (indexNums < MIN_INDEX_NUM || (indexNums / headElementsCount) < REPEAT_DEGREE) {
+        OP_LOGD("IndexPutWithSortV2 Opt skip: The number of indexes is too small Or Too few repetitions!");
         return false;
     }
 
@@ -267,7 +262,7 @@ bool IsUseSortedV2OptScene(
         return false;
     }
     // 8. sortv2优化判断
-    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2Scene(self, indices, values)) {
+    if (!IsSortV2PerformanceOptimal(self, indices, values) || !IsSortV2Scene(self, indices, values)) {
         return false;
     }
 
