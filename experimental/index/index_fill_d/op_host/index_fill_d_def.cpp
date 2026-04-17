@@ -18,11 +18,11 @@ namespace ops {
 
 class IndexFillD : public OpDef {
 public:
-    const std::vector<ge::DataType> xDataType = {
-        ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, /*ge::DT_INT64,*/ ge::DT_INT32, ge::DT_BOOL};
-    const std::vector<ge::Format> xFormat = {
-        ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, /*ge::FORMAT_ND,*/ ge::FORMAT_ND, ge::FORMAT_ND};
- explicit IndexFillD(const char* name) : OpDef(name) {
+const std::vector<ge::DataType> xDataType = {
+    ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, /*ge::DT_INT64,*/ ge::DT_INT32, ge::DT_BOOL};
+const std::vector<ge::Format> xFormat = {
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, /*ge::FORMAT_ND,*/ ge::FORMAT_ND, ge::FORMAT_ND};
+explicit IndexFillD(const char* name) : OpDef(name) {
    this->Input("x")
        .ParamType(REQUIRED)
        .DataType(xDataType)
@@ -45,8 +45,16 @@ public:
        .UnknownShapeFormat(xFormat);
    this->Attr("dim").AttrType(REQUIRED).Int();
 
-   this->AICore().AddConfig("ascend910b");
-    }
+   OpAICoreConfig aicoreConfig;
+    aicoreConfig.DynamicCompileStaticFlag(true)
+        .DynamicFormatFlag(false)
+        .DynamicRankSupportFlag(true)
+        .DynamicShapeSupportFlag(true)
+        .NeedCheckSupportFlag(false)
+        .PrecisionReduceFlag(true)
+        .ExtendCfgInfo("opFile.value", "index_fill_d");    // 这里制定的值会对应到kernel入口文件名.cpp
+    this->AICore().AddConfig("ascend910b", aicoreConfig); // 其他的soc版本补充部分配置项
+}
 };
 
 OP_ADD(IndexFillD);

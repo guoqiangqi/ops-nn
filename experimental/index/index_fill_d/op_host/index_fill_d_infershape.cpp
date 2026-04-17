@@ -8,11 +8,30 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "op_host/infershape_elewise_util.h"
 #include "register/op_impl_registry.h"
+#include "log/log.h"
 
 using namespace ge;
 namespace ops
 {
-IMPL_OP_INFERSHAPE(IndexFillD).InferShape(Ops::Base::InferShape4Elewise);
+static constexpr int64_t IDX_0 = 0;
+
+static ge::graphStatus InferShapeIndexFillD(gert::InferShapeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeIndexFillD");
+
+    // get input shapes
+    const gert::Shape* xShape = context->GetInputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+
+    // get output shapes
+    gert::Shape* zShape = context->GetOutputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, zShape);
+
+    *zShape = *xShape;
+
+    OP_LOGD(context->GetNodeName(), "End to do InferShapeIndexFillD");
+    return GRAPH_SUCCESS;
+}
+IMPL_OP_INFERSHAPE(IndexFillD).InferShape(InferShapeIndexFillD);
 }  // namespace ops

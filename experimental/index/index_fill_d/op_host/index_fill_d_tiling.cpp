@@ -90,10 +90,10 @@ namespace optiling {
                 ubDataNumber = DATA_NUM_FP32;  // 输入1 + 输入2 + 输出
                 break;
             case ge::DT_BF16:
-                ubDataNumber = DATA_NUM_FP16;  // 可能需要更多中间缓冲区
+                ubDataNumber = DATA_NUM_BF16;  // 可能需要更多中间缓冲区
                 break;
             case ge::DT_FLOAT16:
-                ubDataNumber = DATA_NUM_BF16;  // 可能需要更多中间缓冲区
+                ubDataNumber = DATA_NUM_FP16;  // 可能需要更多中间缓冲区
                 break;
             case ge::DT_INT32:
                 ubDataNumber = DATA_NUM_I32;  // 可能需要更多中间缓冲区
