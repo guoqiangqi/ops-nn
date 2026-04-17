@@ -1,5 +1,6 @@
 #include "register/tilingdata_base.h"
 #include "register/op_def_registry.h"
+#include "register/op_impl_registry.h"
 #include "tiling/tiling_api.h"
 
 namespace optiling {
@@ -156,4 +157,6 @@ ge::graphStatus TilingFunc(gert::TilingContext* context) {
   context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
   return ge::GRAPH_SUCCESS;
 }
+
+IMPL_OP_OPTILING(BnTrainingReduce).Tiling(TilingFunc);
 }

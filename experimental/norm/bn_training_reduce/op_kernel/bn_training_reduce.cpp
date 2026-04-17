@@ -44,7 +44,7 @@ public:
 
         pipe_.InitBuffer(in_queue_x_, is_double_buffer_ ? 2 : 1, alloc_len * sizeof(T));
         if constexpr (sizeof(T) != sizeof(float)) {
-             pipe_.InitBuffer(buf_fp32_, is_double_buffer_ ? 2 : 1, alloc_len_fp32 * sizeof(float));
+             pipe_.InitBuffer(buf_fp32_, alloc_len_fp32 * sizeof(float));
         }
         pipe_.InitBuffer(buf_sums_, alloc_len_fp32 * sizeof(float));
         pipe_.InitBuffer(buf_sq_sums_, alloc_len_fp32 * sizeof(float));
@@ -101,7 +101,7 @@ private:
 
         if constexpr (sizeof(T) != sizeof(float)) {
             x_fp32 = buf_fp32_.Get<float>();
-            Cast(x_fp32, x_comp, RoundUp(valid_len, align_len_), copy_len);
+            Cast(x_fp32, x_comp, RoundMode::CAST_NONE, copy_len);
         } else {
             x_fp32 = x_comp;
         }
@@ -166,7 +166,7 @@ extern "C" __global__ __aicore__ void bn_training_reduce(
         op.Init(x, sum, squareSum, block_idx, tiling_data);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
-        KernelBnTrainingReduce<bfloat16> op;
+        KernelBnTrainingReduce<bfloat16_t> op;
         op.Init(x, sum, squareSum, block_idx, tiling_data);
         op.Process();
     } else if (TILING_KEY_IS(4)) { // other formats with group bits? Wait, tilingKey uses bits

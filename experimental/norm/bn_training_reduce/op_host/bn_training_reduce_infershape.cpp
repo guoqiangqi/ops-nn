@@ -1,4 +1,4 @@
-#include "register/op_def_registry.h"
+#include "register/op_impl_registry.h"
 #include "graph/tensor.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
@@ -54,5 +54,9 @@ ge::graphStatus InferDataTypeForBnTrainingReduce(gert::InferDataTypeContext *con
     context->SetOutputDataType(1, ge::DT_FLOAT);
     return ge::GRAPH_SUCCESS;
 }
+
+IMPL_OP_INFERSHAPE(BnTrainingReduce)
+    .InferShape(InferShapeForBnTrainingReduce)
+    .InferDataType(InferDataTypeForBnTrainingReduce);
 
 }
