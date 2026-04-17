@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef MATMUL_BLOCK_BLOCK_MMAD_PINGPONG_WITHOUT_QUE_H
-#define MATMUL_BLOCK_BLOCK_MMAD_PINGPONG_WITHOUT_QUE_H
+#pragma once
 #include "./block_mmad.h"
 #include "../utils/common_utils.h"
 #include "../utils/layout_utils.h"
@@ -421,6 +420,11 @@ public:
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = 1;
         fixpipeParams.params.dstNdStride = 1;
+        if constexpr (DispatchPolicy::enableRelu) {
+            fixpipeParams.reluEn = 1;
+        } else {
+            fixpipeParams.reluEn = 0;
+        }
         AscendC::Fixpipe<C_T, L0cType, AscendC::CFG_ROW_MAJOR>(cGlobal, c1Local, fixpipeParams);
     }
 
@@ -1018,4 +1022,4 @@ private:
 }  // namespace Block
 }  // namespace Gemm
 }  // namespace Cmct
-#endif
+
