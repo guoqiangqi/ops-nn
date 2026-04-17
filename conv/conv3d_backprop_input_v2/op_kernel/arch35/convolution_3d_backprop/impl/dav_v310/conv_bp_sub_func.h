@@ -604,7 +604,7 @@ static __aicore__ inline void LoadL0c2GmNdForKernelSplitH(
     uint32_t mSize = self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
     int64_t skipDstOffset = self->ctx.tiling_->wi * (self->ctx.tiling_->strideH - 1) * self->ctx.tiling_->cin;
     uint32_t curSkipMSize = (mSize / self->ctx.tiling_->wi) * skipDstOffset;
-    int64_t dstOffset = self->ctx.ctx.curNIdx_ * self->ctx.tiling_->baseN + // cin offset
+    int64_t dstOffset = self->ctx.curNIdx_ * self->ctx.tiling_->baseN + // cin offset
                         self->ctx.curDinIdx_ * self->ctx.hiWi_ * self->ctx.tiling_->cin +                        // di offset
                         mSize * self->ctx.tiling_->cin + curSkipMSize; // hi&wi offset
 
