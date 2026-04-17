@@ -46,19 +46,27 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
 
 void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
 {
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 01");
     int64_t indicesDtypeSize = static_cast<int64_t>(inputData.indicesDtypeSize);
     int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / indicesDtypeSize;
 
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 02");
     if (inputData.N <= N_LIMIT) {
+        OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 03");
         // n全载场景
         int64_t maskUbFactor = inputData.N;
         int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - DCACHE_SIZE_SIMT - maskUbFactor * sizeof(int8_t)), static_cast<int64_t>(32));
+        OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 04");
         int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / N_BUFFER / indicesDtypeSize, oneBlockNum);
+        OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 05");
         int64_t indicesUbFactor = maxUbIndicesNum;
+
+        OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 06");
 
         inputData.indicesProcessMode = 0;
         inputData.maskUbFactor = maskUbFactor;
         inputData.indicesUbFactor = indicesUbFactor;
+        OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 07");
     } else {
         // 切n场景: n太大，ub中承载不下，n需切分后多核分段处理.
         int64_t tailN = inputData.N / usedCoreNum_;
@@ -102,6 +110,7 @@ ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
 
 void IndexFillSimtDenseIndicesTiling::SetTilingData()
 {
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::SetTilingData enter 01");
     IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
@@ -124,6 +133,7 @@ void IndexFillSimtDenseIndicesTiling::SetTilingData()
     tilingData->frontCoreNumN = inputData.frontCoreNumN;
     tilingData->tailCoreNumN = inputData.tailCoreNumN;
     tilingData->tilingKey = GetTilingKey();
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::SetTilingData enter 02");
 }
 
 uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
@@ -140,6 +150,12 @@ uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
     }
     const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
     return tilingKey;
+}
+
+void IndexFillSimtTiling::DumpTilingInfo()
+{
+    IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
+    OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", tilingData->ToString().c_str());
 }
 
 REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimtDenseIndicesTiling, 6);

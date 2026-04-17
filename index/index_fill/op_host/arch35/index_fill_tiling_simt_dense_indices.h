@@ -36,6 +36,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     void SetTilingData() override;
     uint64_t GetTilingKey() const override;
+    void DumpTilingInfo() override;
 
 private:
     void DoIndicesTilingTask();
