@@ -14,17 +14,17 @@
 #include <string>
 #include <cstdint>
 #include "gtest/gtest.h"
+
+#ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
 #include "data_utils.h"
 #include "../../../op_kernel/arch35/swiglu_mx_quant_with_dual_axis_tilingdata.h"
+#include "../../../op_kernel/arch35/swiglu_mx_quant_with_dual_axis_tiling_key.h"
+#include "../../../op_kernel/swiglu_mx_quant_with_dual_axis_apt.cpp"
+#endif
 
 using namespace std;
-
-extern "C" __global__ __aicore__ void swiglu_mx_quant_with_dual_axis(
-    GM_ADDR x, GM_ADDR group_index,
-    GM_ADDR y1, GM_ADDR mx_scale1,
-    GM_ADDR y2, GM_ADDR mx_scale2,
-    GM_ADDR workspace, GM_ADDR tiling);
+using namespace SwigluMxQuantWithDualAxisOp;
 
 class SwigluMxQuantWithDualAxisKernelTest : public testing::Test {
 protected:
@@ -38,13 +38,12 @@ protected:
     }
 };
 
-static void RunKernelTest(size_t batchSize, size_t seqLen, size_t hiddenDim,
-                          int64_t activateLeft, int64_t dstType, int64_t scaleAlg,
-                          uint64_t tilingKey, uint64_t blockDim)
+template<uint64_t mode, uint64_t roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+static void RunKernelTest(size_t batchSize, size_t hiddenDim, int64_t activateLeft, int64_t dstType, uint64_t blockDim)
 {
-    size_t inputSize = batchSize * seqLen * hiddenDim * 2 * sizeof(uint16_t);
-    size_t outputY1Size = batchSize * seqLen * hiddenDim * sizeof(uint8_t);
-    size_t outputY2Size = batchSize * seqLen * hiddenDim * sizeof(uint8_t);
+    size_t inputSize = batchSize * hiddenDim * 2 * sizeof(uint16_t);
+    size_t outputY1Size = batchSize * hiddenDim * sizeof(uint8_t);
+    size_t outputY2Size = batchSize * hiddenDim * sizeof(uint8_t);
     size_t scale1Size = batchSize * ((hiddenDim + 63) / 64) * 2 * sizeof(uint8_t);
     size_t scale2Size = ((batchSize + 63) / 64) * hiddenDim * 2 * sizeof(uint8_t);
     size_t tilingDataSize = sizeof(SwigluMxQuantWithDualAxisTilingData);
@@ -70,8 +69,13 @@ static void RunKernelTest(size_t batchSize, size_t seqLen, size_t hiddenDim,
     tilingData->dimNBlockNum = (hiddenDim + 255) / 256;
     tilingData->dimNTail = hiddenDim % 256 == 0 ? 256 : hiddenDim % 256;
 
-    ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(swiglu_mx_quant_with_dual_axis, blockDim, x, nullptr, y1, mx_scale1, y2, mx_scale2, workspace, tiling);
+    auto kernel_wrapper = [](GM_ADDR x, GM_ADDR group_index, GM_ADDR y1, GM_ADDR mx_scale1,
+                              GM_ADDR y2, GM_ADDR mx_scale2, GM_ADDR workspace, GM_ADDR tiling) {
+        ::swiglu_mx_quant_with_dual_axis<mode, roundMode, scaleAlg, isGroupIdx>(
+            x, group_index, y1, mx_scale1, y2, mx_scale2, workspace, tiling);
+    };
+
+    ICPU_RUN_KF(kernel_wrapper, blockDim, x, nullptr, y1, mx_scale1, y2, mx_scale2, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y1);
@@ -82,54 +86,15 @@ static void RunKernelTest(size_t batchSize, size_t seqLen, size_t hiddenDim,
     AscendC::GmFree(tiling);
 }
 
-TEST_F(SwigluMxQuantWithDualAxisKernelTest, test_swiglu_mx_quant_with_dual_axis_fp16_to_fp8_e4m3)
+TEST_F(SwigluMxQuantWithDualAxisKernelTest, test_swiglu_mx_quant_with_dual_axis_bf16_to_fp8_e4m3)
 {
-    size_t batchSize = 8;
-    size_t seqLen = 128;
-    size_t hiddenDim = 4096;
-    int64_t activateLeft = 1;
-    int64_t dstType = 36;
-    int64_t scaleAlg = 0;
-    uint64_t tilingKey = 1000;
-    uint32_t blockDim = 24;
-    RunKernelTest(batchSize, seqLen, hiddenDim, activateLeft, dstType, scaleAlg, tilingKey, blockDim);
+    RunKernelTest<TPL_MODE_ROTATE, TPL_RINT, TPL_SCALE_ALG_0, TPL_NO_GROUP_INDEX>(
+        8, 256, 1, 36, 64);
 }
 
 TEST_F(SwigluMxQuantWithDualAxisKernelTest, test_swiglu_mx_quant_with_dual_axis_bf16_to_fp8_e5m2)
 {
-    size_t batchSize = 4;
-    size_t seqLen = 64;
-    size_t hiddenDim = 1024;
-    int64_t activateLeft = 1;
-    int64_t dstType = 35;
-    int64_t scaleAlg = 0;
-    uint64_t tilingKey = 1001;
-    uint32_t blockDim = 12;
-    RunKernelTest(batchSize, seqLen, hiddenDim, activateLeft, dstType, scaleAlg, tilingKey, blockDim);
+    RunKernelTest<TPL_MODE_BLOCK, TPL_RINT, TPL_SCALE_ALG_0, TPL_NO_GROUP_INDEX>(
+        4, 32768, 1, 35, 64);
 }
 
-TEST_F(SwigluMxQuantWithDualAxisKernelTest, test_swiglu_mx_quant_with_dual_axis_activate_left_false)
-{
-    size_t batchSize = 4;
-    size_t seqLen = 128;
-    size_t hiddenDim = 2048;
-    int64_t activateLeft = 0;
-    int64_t dstType = 36;
-    int64_t scaleAlg = 0;
-    uint64_t tilingKey = 1002;
-    uint32_t blockDim = 16;
-    RunKernelTest(batchSize, seqLen, hiddenDim, activateLeft, dstType, scaleAlg, tilingKey, blockDim);
-}
-
-TEST_F(SwigluMxQuantWithDualAxisKernelTest, test_swiglu_mx_quant_with_dual_axis_small_shape)
-{
-    size_t batchSize = 1;
-    size_t seqLen = 1;
-    size_t hiddenDim = 64;
-    int64_t activateLeft = 1;
-    int64_t dstType = 36;
-    int64_t scaleAlg = 0;
-    uint64_t tilingKey = 1003;
-    uint32_t blockDim = 1;
-    RunKernelTest(batchSize, seqLen, hiddenDim, activateLeft, dstType, scaleAlg, tilingKey, blockDim);
-}

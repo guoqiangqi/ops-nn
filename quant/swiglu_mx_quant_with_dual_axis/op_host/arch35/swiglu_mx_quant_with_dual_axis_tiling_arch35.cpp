@@ -214,7 +214,13 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
     auto xShapePtr = context_->GetInputShape(INDEX_INPUT_X);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
-
+    int64_t xSize = xShape.GetShapeSize();
+    OP_CHECK_IF(
+        xSize <= 0,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "xSize must > 0, but is %ld", xSize),
+        return ge::GRAPH_FAILED);
     // Input x must be 2D [M, 2N]
     OP_CHECK_IF(
         xShape.GetDimNum() != 2,
@@ -257,6 +263,12 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
             return ge::GRAPH_FAILED);
         tilingParams_.numGroups = groupIndexShape.GetDim(0);
     }
+    OP_CHECK_IF(
+        tilingParams_.numGroups <= 0,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "numGroups must > 0, but is %ld", tilingParams_.numGroups),
+        return ge::GRAPH_FAILED);
     tilingParams_.blockW = DIGIT_256;
     tilingParams_.splitBlockH = SPLIT_BLOCK_H;
 
