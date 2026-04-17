@@ -587,7 +587,7 @@ static __aicore__ inline void LoadUbToGmNdForKernelSplit(
     const int64_t usedNSize, const uint32_t crossBlockNum)
 {
     uint32_t wiUsed = AlignUp(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
-    uint32_t mSize = self->ctx.curML0Idx_ * self->ctx.tiling_->baseM << crossBlockNum;
+    uint32_t mSize = self->ctx.curMIdx_ * self->ctx.tiling_->baseM << crossBlockNum;
     uint32_t hiUsed = mSize / wiUsed;
     uint32_t mUseSize = hiUsed * self->ctx.tiling_->wi + mSize - hiUsed * wiUsed;
     uint32_t curSkipMSize = (mSize / wiUsed) * self->ctx.tiling_->wi; // GM上隔行需要空开的数量
@@ -595,7 +595,7 @@ static __aicore__ inline void LoadUbToGmNdForKernelSplit(
         static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin + // di offset
         (mUseSize + curSkipMSize + self->ctx.rearrangeHIndex_ * self->ctx.tiling_->wi) *
             self->ctx.tiling_->cin + // hi&wi offset
-        static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN +
+        static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN +
         usedNSize; // cin offset
     int64_t dataLen = curUseN * hwSize;
     int64_t srcOffset = (static_cast<uint64_t>(dataLen) << crossBlockNum);
