@@ -1078,7 +1078,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
+            .ExtendCfgInfo("aclnnSupport.value", "DEFAULT")
             .ExtendCfgInfo("opFile.value","quant_batch_matmul_v3_apt");
         this->AICore().AddConfig("ascend950", config950);
 
