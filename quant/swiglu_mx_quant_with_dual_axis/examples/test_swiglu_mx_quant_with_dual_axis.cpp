@@ -68,21 +68,25 @@ int main() {
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   // 输入 x shape: [M, 2N] = [64, 256]
   std::vector<int64_t> xShape = {64, 256};
+  // group_index shape: [G] = [1]，采用 cumsum 模式，值为 64 表示一个 group 包含所有 64 行
+  std::vector<int64_t> groupIndexShape = {1};
   // SwiGLU 输出 shape: [M, N] = [64, 128]
   std::vector<int64_t> y1OutShape = {64, 128};
   std::vector<int64_t> y2OutShape = {64, 128};
   // mxscale1 shape: [M, (ceil(N/32)+2-1)/2, 2] = [64, 2, 2]
   std::vector<int64_t> mxscale1OutShape = {64, 2, 2};
-  // mxscale2 shape: [ceil(M/64), N, 2] = [1, 128, 2]
-  std::vector<int64_t> mxscale2OutShape = {1, 128, 2};
+  // mxscale2 shape: [floor(M/64) + G, N, 2] = [1 + 1, 128, 2] = [2, 128, 2]
+  std::vector<int64_t> mxscale2OutShape = {2, 128, 2};
 
   void* xDeviceAddr = nullptr;
+  void* groupIndexDeviceAddr = nullptr;
   void* y1OutDeviceAddr = nullptr;
   void* mxscale1OutDeviceAddr = nullptr;
   void* y2OutDeviceAddr = nullptr;
   void* mxscale2OutDeviceAddr = nullptr;
 
   aclTensor* x = nullptr;
+  aclTensor* groupIndex = nullptr;
   aclTensor* y1Out = nullptr;
   aclTensor* mxscale1Out = nullptr;
   aclTensor* y2Out = nullptr;
@@ -93,10 +97,12 @@ int main() {
   for (int64_t i = 0; i < 64 * 256; i++) {
     xHostData[i] = static_cast<uint16_t>(i % 100);
   }
+  // group_index 数据：cumsum 模式，值为 64 表示只有一个 group，包含所有行
+  std::vector<int64_t> groupIndexHostData = {64};
   std::vector<uint8_t> y1OutHostData(64 * 128, 0);
   std::vector<uint8_t> y2OutHostData(64 * 128, 0);
   std::vector<uint8_t> mxscale1OutHostData(64 * 2 * 2, 0);
-  std::vector<uint8_t> mxscale2OutHostData(1 * 128 * 2, 0);
+  std::vector<uint8_t> mxscale2OutHostData(2 * 128 * 2, 0);
 
   bool activateLeft = true;
   int64_t dstType = 36;  // FLOAT8_E4M3FN
@@ -105,6 +111,9 @@ int main() {
 
   // 创建 x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建 groupIndex aclTensor
+  ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64, &groupIndex);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建 y1Out aclTensor
   ret = CreateAclTensor(y1OutHostData, y1OutShape, &y1OutDeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &y1Out);
@@ -122,8 +131,8 @@ int main() {
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  // 调用aclnnSwigluMxQuantWithDualAxis第一段接口（不传 groupIndex）
-  ret = aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(x, nullptr, activateLeft, "rint",
+  // 调用aclnnSwigluMxQuantWithDualAxis第一段接口（带 groupIndex 输入）
+  ret = aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, activateLeft, "rint",
       dstType, scaleAlg, maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
@@ -159,12 +168,14 @@ int main() {
 
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
+  aclDestroyTensor(groupIndex);
   aclDestroyTensor(y1Out);
   aclDestroyTensor(mxscale1Out);
   aclDestroyTensor(y2Out);
   aclDestroyTensor(mxscale2Out);
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(xDeviceAddr);
+  aclrtFree(groupIndexDeviceAddr);
   aclrtFree(y1OutDeviceAddr);
   aclrtFree(mxscale1OutDeviceAddr);
   aclrtFree(y2OutDeviceAddr);
