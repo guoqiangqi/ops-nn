@@ -30,8 +30,8 @@ __aicore__ inline void CrossEntropyLossWithZloss<float>::GetLogProbOut(const Loc
     for (size_t i = 0; i < this->ubLoopNum; ++i)
     {
         event_t eventMTE3MTE2 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE3_MTE2));
-        set_flag(PIPE_MTE3, PIPE_MTE2, eventMTE3MTE2);
-        wait_flag(PIPE_MTE3, PIPE_MTE2, eventMTE3MTE2);
+        SetFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
+        WaitFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         this->CopyIn(inputBuf, offset, uint32_t(this->inputUbSize));
         AscendC::Adds(inputBuf, inputBuf, -logBatchSum, this->inputUbSize);
         if (target >= offset && target < offset + this->inputUbSize) {
@@ -46,8 +46,8 @@ __aicore__ inline void CrossEntropyLossWithZloss<float>::GetLogProbOut(const Loc
     }
     if (this->ubTailNum != 0) {
         event_t eventMTE3MTE2 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE3_MTE2));
-        set_flag(PIPE_MTE3, PIPE_MTE2, eventMTE3MTE2);
-        wait_flag(PIPE_MTE3, PIPE_MTE2, eventMTE3MTE2);
+        SetFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
+        WaitFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         this->CopyIn(inputBuf, offset, uint32_t(this->ubTailNum));
         AscendC::Adds(inputBuf, inputBuf, -logBatchSum, this->ubTailNum);
         if (target >= offset) {
@@ -75,8 +75,8 @@ __aicore__ inline void CrossEntropyLossWithZloss<float>::GetNoneLoss()
         AscendC::Muls(this->lnLocal, this->lnLocal, float(-1.0), len);
     }
     event_t eventVMTE3 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
-    set_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
-    wait_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+    SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
     if (len % BLOCK_32 == 0) {
         AscendC::DataCopy(this->lossGm, this->lnLocal, len);
         AscendC::DataCopy(this->zlossGm, this->zlossLocal, len);
@@ -95,8 +95,8 @@ __aicore__ inline void CrossEntropyLossWithZloss<float>::CalcMeanLoss()
     AscendC::LocalTensor<float> syncLocal = this->calcBuf.template Get<float>(NUM_192);
     AscendC::DataCopy(syncLocal, this->workspaceGm, NUM_192);
     event_t eventMTE2V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_V));
-    set_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
-    wait_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
+    SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+    WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
     AscendC::WholeReduceSum(syncLocal, syncLocal, this->usedCoreNum, 1, 1, 1, 8);
     AscendC::WholeReduceSum(syncLocal[NUM_64], syncLocal[NUM_64], this->usedCoreNum, 1, 1, 1, 8);
     float loss = 0.0;
@@ -118,8 +118,8 @@ __aicore__ inline void CrossEntropyLossWithZloss<float>::CalcSumLoss()
     AscendC::LocalTensor<float> syncLocal = this->calcBuf.template Get<float>(NUM_192);
     AscendC::DataCopy(syncLocal, this->workspaceGm, NUM_192);
     event_t eventMTE2V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_V));
-    set_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
-    wait_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
+    SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+    WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
     AscendC::WholeReduceSum(syncLocal, syncLocal, this->usedCoreNum, 1, 1, 1, 8);
     float lnSum = syncLocal(0);
     float loss = 0.0;
