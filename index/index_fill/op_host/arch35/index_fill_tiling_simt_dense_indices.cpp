@@ -152,7 +152,7 @@ uint64_t IndexFillSimtDenseIndicesTiling::GetTilingKey() const
     return tilingKey;
 }
 
-void IndexFillSimtTiling::DumpTilingInfo()
+void IndexFillSimtDenseIndicesTiling::DumpTilingInfo()
 {
     IndexFill::IndexFillSimtDenseIndicesTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtDenseIndicesTilingData>();
     OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", tilingData->ToString().c_str());
