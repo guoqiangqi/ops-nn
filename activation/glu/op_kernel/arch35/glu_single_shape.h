@@ -190,7 +190,6 @@ __aicore__ inline void GluSingleShape<T>::ComputeSigmoidAndMul(const int64_t& co
     __local_mem__ T* xLocalPtr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ T* outLocalPtr = (__local_mem__ T*)outLocal.GetPhyAddr();
 
-
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<T> vregInput1;
