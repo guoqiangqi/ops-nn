@@ -147,7 +147,7 @@ int64_t bytesPerElement = CalcBytesPerElement(dataType, useDoubleBuffer);
 int64_t ubFactor = FloorAlign(FloorDiv(ubSize, bytesPerElement), ubBlockSize);
 ```
 
-是否启用Double Buffer
+**是否启用Double Buffer**
 | 场景 | 是否启用 |
 |------|---------|
 | 单缓冲（totalNum <= 1024） | 不启用 |
