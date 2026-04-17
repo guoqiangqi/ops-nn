@@ -76,8 +76,9 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1A_, TPosition::A1, 2); // 有Preload, 队列深度2
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1B_, TPosition::B1, 2);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPing_, TPosition::CO1, 1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPong_, TPosition::CO1, 1);
+        // [REPRO] TQue->TBuf: 去掉同步控制，用TBuf裸地址操作L0C复现读写冲突
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0cPing_, TPosition::CO1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0cPong_, TPosition::CO1);
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasL1Que_, TPosition::A1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, scaleL1Que_, TPosition::A1, 1);

@@ -444,10 +444,11 @@ __aicore__ inline void InitTque(Intf *self)
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
 
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, (TOTAL_L0C_SIZE >> 1));
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, (TOTAL_L0C_SIZE >> 1));
+            // [REPRO] TBuf::InitBuffer(size) 无队列深度参数
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, (TOTAL_L0C_SIZE >> 1));
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, (TOTAL_L0C_SIZE >> 1));
         } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, TOTAL_L0C_SIZE);
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
@@ -1094,11 +1095,10 @@ struct End {
 
         self->ctx.inQueL1A_.FreeAllEvent();
         self->ctx.inQueL1B_.FreeAllEvent();
-        
-        self->ctx.l0cPing_.FreeAllEvent();
-        if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.l0cPong_.FreeAllEvent();
-        }
+
+        // [REPRO] TBuf无FreeAllEvent，已去掉同步控制
+        // self->ctx.l0cPing_.FreeAllEvent();
+        // self->ctx.l0cPong_.FreeAllEvent();
 #if (__NPU_ARCH__ == 5102)
         if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             self->ctx.biasL1Que_.FreeAllEvent();
