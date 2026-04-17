@@ -140,7 +140,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
     Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(maskUbFactor));
     PIPE_V_S();
 
-    int64_t indicesNumForCurrentCore = (blockIdx_ == (blockNum_ - 1)) ? tailIndicesCore : indicesPerCore;
+    int64_t indicesNumForCurrentCore = (blockIdx_ < frontCoreNum) ? indicesPerCore : tailIndicesCore;
     int64_t indicesBaseOffset = (blockIdx_ < frontCoreNum) ? blockIdx_ * indicesPerCore : (frontCoreNum * indicesPerCore) + ((blockIdx_ - frontCoreNum) * tailIndicesCore);
     int64_t loop = (indicesNumForCurrentCore + indicesUbFactor - 1) / indicesUbFactor;
     int64_t offset = indicesBaseOffset;
