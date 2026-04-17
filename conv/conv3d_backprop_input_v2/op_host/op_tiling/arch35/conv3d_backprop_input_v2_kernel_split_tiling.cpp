@@ -244,7 +244,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHWEnable(
     }
 
     // 经验值，耦合架构下，K轴小场景kernel拆分没有明显收益，会引入更多scaler
-    if (IsSocVersionFuse(context_) && runInfo_.dedy_cout1_g <= 2) {
+    if (IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2 && runInfo_.groups == 1) {
         return false;
     }
 
