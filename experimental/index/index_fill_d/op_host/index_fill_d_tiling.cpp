@@ -25,13 +25,13 @@ namespace optiling {
 
     using namespace Ops::NN::OpTiling;
 
-    uint32_t BLOCK_SIZE = 512;
+    uint32_t BLOCK_SIZE = 256;
     const uint32_t WS_SYS_SIZE = 0;
-    const uint32_t DATA_NUM_FP32 = 5;
-    const uint32_t DATA_NUM_I32 = 4;
-    const uint32_t DATA_NUM_FP16 = 5;
-    const uint32_t DATA_NUM_BF16 = 7;
-    const uint32_t DATA_NUM_I8 = 7;
+    const uint32_t DATA_NUM_FP32 = 13;
+    const uint32_t DATA_NUM_I32 = 12;
+    const uint32_t DATA_NUM_FP16 = 7;
+    const uint32_t DATA_NUM_BF16 = 11;
+    const uint32_t DATA_NUM_I8 = 6;
     const uint32_t TILE_SPLIT_NUM = 1024;
     const uint32_t SINGLE_BUFFER_NUM = 1;
     const uint32_t DOUBLE_BUFFER_NUM = 2;
@@ -109,7 +109,7 @@ namespace optiling {
 
         inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
         // 计算单流水所需的总UB空间
-        uint64_t singleBufferNeedSize = inputLengthAlgin * ubDataNumber;
+        uint64_t singleBufferNeedSize = inputLengthAlgin * ubDataNumber / typeLength;
         
         // 动态决定buffer数量：如果UB空间足够，使用单流水；否则使用双流水
         if (singleBufferNeedSize <= coreNum * ubSize) {
@@ -125,7 +125,7 @@ namespace optiling {
         }
 
         // 根据选择的buffer数量计算tile参数
-        tileBlockNum = (ubSize / bufferNum / BLOCK_SIZE) / ubDataNumber;
+        tileBlockNum = (ubSize / bufferNum / BLOCK_SIZE) * typeLength / ubDataNumber;
         if (inputBytes == 0) {
             return ge::GRAPH_FAILED;
         }

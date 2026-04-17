@@ -15,9 +15,7 @@
 #ifndef INDEX_FILL_D_H
 #define INDEX_FILL_D_H
 
-#ifndef K_MAX_SHAPE_DIM
-#define K_MAX_SHAPE_DIM 8
-#endif
+#define K_MAX_SHAPE_DIM 0
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -40,8 +38,7 @@ private:
     __aicore__ inline void DoRunOp(int32_t offset);
 private:
     TPipe* pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM> bindQue;
     TBuf<QuePosition::VECCALC> castBuf, maskBuf;
     GlobalTensor<TYPE_X> xGm;
     GlobalTensor<TYPE_X> assist1Gm;
@@ -79,8 +76,7 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::Init(GM_ADD
     assist1Gm.SetGlobalBuffer((__gm__ TYPE_X *)assist1 + globalBufferIndex, this->coreDataNum);
     assist2Gm.SetGlobalBuffer((__gm__ TYPE_X *)assist2 + globalBufferIndex, this->coreDataNum);
     yGm.SetGlobalBuffer((__gm__ TYPE_Y *)y + globalBufferIndex, this->coreDataNum);
-    pipe->InitBuffer(inQueue, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X) * 3);
-    pipe->InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_Y));
+    pipe->InitBuffer(bindQue, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X) * 3);
     pipe->InitBuffer(maskBuf, this->tileDataNum * sizeof(uint8_t));
     if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value)
     {
@@ -95,10 +91,10 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::Init(GM_ADD
 template <typename TYPE_X, typename TYPE_Y, uint64_t BUFFER_NUM>
 __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int32_t offset)
 {    
-    LocalTensor<TYPE_X> xLocal = inQueue.template AllocTensor<TYPE_X>();
+    LocalTensor<TYPE_X> xLocal = bindQue.template AllocTensor<TYPE_X>();
     LocalTensor<TYPE_X> assist1Local = xLocal[this->processDataNum];
     LocalTensor<TYPE_X> assist2Local = assist1Local[this->processDataNum];
-    LocalTensor<TYPE_Y> yLocal = outQueueY.template AllocTensor<TYPE_Y>();
+    LocalTensor<TYPE_X> yLocal = assist1Local[this->processDataNum];
     int32_t eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     DataCopy(xLocal, xGm[offset], this->processDataNum);
@@ -143,9 +139,8 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int
     }
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-    inQueue.template FreeTensor(xLocal);
     DataCopy(yGm[offset], yLocal, this->processDataNum);
-    outQueueY.template FreeTensor(yLocal);
+    bindQue.template FreeTensor(xLocal);
 }
 
 template <typename TYPE_X, typename TYPE_Y, uint64_t BUFFER_NUM>
