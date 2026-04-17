@@ -24,17 +24,15 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adam_apply_one_with_decay_tiling_data.h"
-#include "adam_apply_one_with_decay_tiling_key.h"
 
 namespace NsAdamApplyOneWithDecay {
 
 using namespace AscendC;
 
-template <typename TIn, int BUFFER_MODE>
+template <typename TIn>
 class AdamApplyOneWithDecayCastKernel {
     static_assert(std::is_same_v<TIn, half> || std::is_same_v<TIn, bfloat16_t>,
                   "CastKernel only supports half and bfloat16_t");
-    static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
 
 public:
     __aicore__ inline AdamApplyOneWithDecayCastKernel() {};
@@ -53,32 +51,27 @@ private:
 
 private:
     TPipe pipe;
-    // Input queues store TIn (half/bf16)
-    TQue<QuePosition::VECIN, BUFFER_NUM> input0Queue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> input1Queue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> input2Queue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> input3Queue;
-    // Output queues store TIn (half/bf16)
-    TQue<QuePosition::VECOUT, BUFFER_NUM> output0Queue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> output1Queue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> output2Queue;
-    // Temp buffers store float for computation
-    TBuf<QuePosition::VECCALC> castIn0Buf;
-    TBuf<QuePosition::VECCALC> castIn1Buf;
-    TBuf<QuePosition::VECCALC> castIn2Buf;
-    TBuf<QuePosition::VECCALC> castIn3Buf;
+    // Input/Output queues store TIn (half/bf16)
+    TQue<QuePosition::VECIN, 2> input0Queue;
+    TQue<QuePosition::VECIN, 2> input1Queue;
+    TQue<QuePosition::VECIN, 2> input2Queue;
+    TQue<QuePosition::VECIN, 2> input3Queue;
+    TQue<QuePosition::VECOUT, 2> output0Queue;
+    TQue<QuePosition::VECOUT, 2> output1Queue;
+    TQue<QuePosition::VECOUT, 2> output2Queue;
+    // Temp buffers store TIn for most computations (not converted to float)
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
     TBuf<QuePosition::VECCALC> tmpBuf2;
     TBuf<QuePosition::VECCALC> tmpBuf3;
-    TBuf<QuePosition::VECCALC> calcOut0Buf;
-    TBuf<QuePosition::VECCALC> calcOut1Buf;
-    TBuf<QuePosition::VECCALC> calcOut2Buf;
+    // Float buffer only for sqrt computation (only cast when needed)
+    TBuf<QuePosition::VECCALC> sqrtBuf;
     GlobalTensor<TIn> input0GM, input1GM, input2GM, input3GM;
     GlobalTensor<TIn> output0GM, output1GM, output2GM;
 
     int64_t blockLength_ = 0;
     int64_t ubLength_ = 0;
+    int32_t bufferNum_ = 1;
     float scalar_input4_ = 0;
     float scalar_mul0_x_ = 0;
     float scalar_mul1_x_ = 0;
@@ -88,14 +81,15 @@ private:
     float scalar_add2_y_ = 0;
 };
 
-template <typename TIn, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::Init(
+template <typename TIn>
+__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn>::Init(
     GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3,
     GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
     GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
     GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
     const AdamApplyOneWithDecayTilingData* tilingData)
 {
+    bufferNum_ = tilingData->useDoubleBuffer ? 2 : 1;
     int64_t blockIdx = AscendC::GetBlockIdx();
     int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * blockIdx;
     blockLength_ = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
@@ -120,29 +114,24 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::Init(
     scalar_add2_y_ = tilingData->scalar_add2_y;
 
     // TIn-sized queues
-    pipe.InitBuffer(input0Queue, BUFFER_NUM, ubLength_ * sizeof(TIn));
-    pipe.InitBuffer(input1Queue, BUFFER_NUM, ubLength_ * sizeof(TIn));
-    pipe.InitBuffer(input2Queue, BUFFER_NUM, ubLength_ * sizeof(TIn));
-    pipe.InitBuffer(input3Queue, BUFFER_NUM, ubLength_ * sizeof(TIn));
-    pipe.InitBuffer(output0Queue, BUFFER_NUM, ubLength_ * sizeof(TIn));
-    pipe.InitBuffer(output1Queue, BUFFER_NUM, ubLength_ * sizeof(TIn));
-    pipe.InitBuffer(output2Queue, BUFFER_NUM, ubLength_ * sizeof(TIn));
-    // float-sized temp buffers
-    pipe.InitBuffer(castIn0Buf, ubLength_ * sizeof(float));
-    pipe.InitBuffer(castIn1Buf, ubLength_ * sizeof(float));
-    pipe.InitBuffer(castIn2Buf, ubLength_ * sizeof(float));
-    pipe.InitBuffer(castIn3Buf, ubLength_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf3, ubLength_ * sizeof(float));
-    pipe.InitBuffer(calcOut0Buf, ubLength_ * sizeof(float));
-    pipe.InitBuffer(calcOut1Buf, ubLength_ * sizeof(float));
-    pipe.InitBuffer(calcOut2Buf, ubLength_ * sizeof(float));
+    pipe.InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(TIn));
+    pipe.InitBuffer(input1Queue, bufferNum_, ubLength_ * sizeof(TIn));
+    pipe.InitBuffer(input2Queue, bufferNum_, ubLength_ * sizeof(TIn));
+    pipe.InitBuffer(input3Queue, bufferNum_, ubLength_ * sizeof(TIn));
+    pipe.InitBuffer(output0Queue, bufferNum_, ubLength_ * sizeof(TIn));
+    pipe.InitBuffer(output1Queue, bufferNum_, ubLength_ * sizeof(TIn));
+    pipe.InitBuffer(output2Queue, bufferNum_, ubLength_ * sizeof(TIn));
+    // TIn-sized temp buffers for most computations
+    pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(TIn));
+    pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(TIn));
+    pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(TIn));
+    pipe.InitBuffer(tmpBuf3, ubLength_ * sizeof(TIn));
+    // Float buffer only for sqrt computation
+    pipe.InitBuffer(sqrtBuf, ubLength_ * sizeof(float));
 }
 
-template <typename TIn, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::CopyIn(int64_t progress, int64_t currentNum)
+template <typename TIn>
+__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn>::CopyIn(int64_t progress, int64_t currentNum)
 {
     AscendC::DataCopyParams copyParams;
     copyParams.blockCount = 1;
@@ -167,8 +156,8 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::CopyIn
     input3Queue.EnQue(in3Local);
 }
 
-template <typename TIn, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::Compute(int64_t currentNum)
+template <typename TIn>
+__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn>::Compute(int64_t currentNum)
 {
     AscendC::LocalTensor<TIn> in0 = input0Queue.template DeQue<TIn>();
     AscendC::LocalTensor<TIn> in1 = input1Queue.template DeQue<TIn>();
@@ -179,49 +168,41 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::Comput
     AscendC::LocalTensor<TIn> out1 = output1Queue.template AllocTensor<TIn>();
     AscendC::LocalTensor<TIn> out2 = output2Queue.template AllocTensor<TIn>();
 
-    // Float temp buffers
-    AscendC::LocalTensor<float> fIn0 = castIn0Buf.Get<float>();
-    AscendC::LocalTensor<float> fIn1 = castIn1Buf.Get<float>();
-    AscendC::LocalTensor<float> fIn2 = castIn2Buf.Get<float>();
-    AscendC::LocalTensor<float> fIn3 = castIn3Buf.Get<float>();
-    AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
-    AscendC::LocalTensor<float> tmp1 = tmpBuf1.Get<float>();
-    AscendC::LocalTensor<float> tmp2 = tmpBuf2.Get<float>();
-    AscendC::LocalTensor<float> tmp3 = tmpBuf3.Get<float>();
-    AscendC::LocalTensor<float> fOut0 = calcOut0Buf.Get<float>();
-    AscendC::LocalTensor<float> fOut1 = calcOut1Buf.Get<float>();
-    AscendC::LocalTensor<float> fOut2 = calcOut2Buf.Get<float>();
+    // TIn temp buffers for most computations (stay in half/bf16 precision)
+    AscendC::LocalTensor<TIn> tmp0 = tmpBuf0.Get<TIn>();
+    AscendC::LocalTensor<TIn> tmp1 = tmpBuf1.Get<TIn>();
+    AscendC::LocalTensor<TIn> tmp2 = tmpBuf2.Get<TIn>();
+    AscendC::LocalTensor<TIn> tmp3 = tmpBuf3.Get<TIn>();
+    // Float buffer only for sqrt computation
+    AscendC::LocalTensor<float> sqrtTmp = sqrtBuf.Get<float>();
 
-    // Cast inputs to float
-    AscendC::Cast(fIn0, in0, RoundMode::CAST_NONE, currentNum);
-    AscendC::Cast(fIn1, in1, RoundMode::CAST_NONE, currentNum);
-    AscendC::Cast(fIn2, in2, RoundMode::CAST_NONE, currentNum);
-    AscendC::Cast(fIn3, in3, RoundMode::CAST_NONE, currentNum);
+    // output0 = input0^2 * mul3_x + input1 * mul2_x (computed in TIn precision)
+    AscendC::Mul(tmp0, in0, in0, currentNum);              // tmp0 = input0^2
+    AscendC::Muls(tmp0, tmp0, scalar_mul3_x_, currentNum); // tmp0 = input0^2 * mul3_x
+    AscendC::Muls(tmp1, in1, scalar_mul2_x_, currentNum);  // tmp1 = input1 * mul2_x
+    AscendC::Add(out0, tmp0, tmp1, currentNum);            // output0 = tmp0 + tmp1
 
-    // output0 = input0^2 * mul3_x + input1 * mul2_x
-    AscendC::Mul(tmp0, fIn0, fIn0, currentNum);
-    AscendC::Muls(tmp0, tmp0, scalar_mul3_x_, currentNum);
-    AscendC::Muls(tmp1, fIn1, scalar_mul2_x_, currentNum);
-    AscendC::Add(fOut0, tmp0, tmp1, currentNum);
-
-    // output1 = input2 * mul0_x + input0 * mul1_x
-    AscendC::Muls(tmp0, fIn2, scalar_mul0_x_, currentNum);
-    AscendC::Muls(tmp1, fIn0, scalar_mul1_x_, currentNum);
-    AscendC::Add(fOut1, tmp0, tmp1, currentNum);
+    // output1 = input2 * mul0_x + input0 * mul1_x (computed in TIn precision)
+    AscendC::Muls(tmp0, in2, scalar_mul0_x_, currentNum);  // tmp0 = input2 * mul0_x
+    AscendC::Muls(tmp1, in0, scalar_mul1_x_, currentNum);  // tmp1 = input0 * mul1_x
+    AscendC::Add(out1, tmp0, tmp1, currentNum);            // output1 = tmp0 + tmp1
 
     // output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
-    AscendC::Sqrt(tmp0, fOut0, currentNum);
-    AscendC::Adds(tmp0, tmp0, scalar_add2_y_, currentNum);
-    AscendC::Div(tmp1, fOut1, tmp0, currentNum);
-    AscendC::Muls(tmp2, fIn3, scalar_mul4_x_, currentNum);
-    AscendC::Add(tmp1, tmp1, tmp2, currentNum);
-    AscendC::Muls(tmp1, tmp1, scalar_input4_, currentNum);
-    AscendC::Sub(fOut2, fIn3, tmp1, currentNum);
-
-    // Cast back to TIn
-    AscendC::Cast(out0, fOut0, RoundMode::CAST_ROUND, currentNum);
-    AscendC::Cast(out1, fOut1, RoundMode::CAST_ROUND, currentNum);
-    AscendC::Cast(out2, fOut2, RoundMode::CAST_ROUND, currentNum);
+    // Need to cast output0 to float for sqrt computation only
+    AscendC::LocalTensor<float> fOut0 = reinterpret_cast<AscendC::LocalTensor<float>&>(tmp0);  // reuse tmp0 as float
+    AscendC::Cast(fOut0, out0, RoundMode::CAST_NONE, currentNum);  // Cast output0 to float for sqrt
+    AscendC::Sqrt(sqrtTmp, fOut0, currentNum);                      // sqrtTmp = sqrt(output0) in fp32
+    AscendC::LocalTensor<float> fOut1 = reinterpret_cast<AscendC::LocalTensor<float>&>(tmp2);  // reuse tmp2 as float
+    AscendC::Cast(fOut1, out1, RoundMode::CAST_NONE, currentNum);  // Cast output1 to float for division
+    AscendC::Adds(sqrtTmp, sqrtTmp, scalar_add2_y_, currentNum);    // sqrtTmp = sqrt(output0) + add2_y
+    AscendC::Div(sqrtTmp, fOut1, sqrtTmp, currentNum);              // sqrtTmp = output1 / (sqrt(output0) + add2_y)
+    AscendC::Muls(tmp3, in3, scalar_mul4_x_, currentNum);          // tmp3 = input3 * mul4_x (in TIn)
+    // Cast sqrtTmp back to TIn for remaining computation
+    AscendC::LocalTensor<TIn> sqrtResult = reinterpret_cast<AscendC::LocalTensor<TIn>&>(tmp1);  // reuse tmp1
+    AscendC::Cast(sqrtResult, sqrtTmp, RoundMode::CAST_ROUND, currentNum);  // Cast back to TIn
+    AscendC::Add(tmp1, sqrtResult, tmp3, currentNum);                       // tmp1 = sqrt_result + input3 * mul4_x
+    AscendC::Muls(tmp1, tmp1, scalar_input4_, currentNum);                  // tmp1 = tmp1 * input4
+    AscendC::Sub(out2, in3, tmp1, currentNum);                              // output2 = input3 - tmp1
 
     output0Queue.template EnQue<TIn>(out0);
     output1Queue.template EnQue<TIn>(out1);
@@ -232,8 +213,8 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::Comput
     input3Queue.FreeTensor(in3);
 }
 
-template <typename TIn, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::CopyOut(int64_t progress, int64_t currentNum)
+template <typename TIn>
+__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn>::CopyOut(int64_t progress, int64_t currentNum)
 {
     AscendC::DataCopyParams copyParams;
     copyParams.blockCount = 1;
@@ -254,8 +235,8 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::CopyOu
     output2Queue.FreeTensor(out2);
 }
 
-template <typename TIn, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn, BUFFER_MODE>::Process()
+template <typename TIn>
+__aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn>::Process()
 {
     if (blockLength_ <= 0) {
         return;

@@ -23,16 +23,14 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adam_apply_one_with_decay_tiling_data.h"
-#include "adam_apply_one_with_decay_tiling_key.h"
 
 namespace NsAdamApplyOneWithDecay {
 
 using namespace AscendC;
 
-template <typename T, int BUFFER_MODE>
+template <typename T>
 class AdamApplyOneWithDecayKernel {
     static_assert(std::is_same_v<T, float>, "Direct kernel only supports float; use CastKernel for half/bf16");
-    static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
 
 public:
     __aicore__ inline AdamApplyOneWithDecayKernel() {};
@@ -51,13 +49,13 @@ private:
 
 private:
     TPipe pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> input0Queue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> input1Queue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> input2Queue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> input3Queue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> output0Queue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> output1Queue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> output2Queue;
+    TQue<QuePosition::VECIN, 2> input0Queue;
+    TQue<QuePosition::VECIN, 2> input1Queue;
+    TQue<QuePosition::VECIN, 2> input2Queue;
+    TQue<QuePosition::VECIN, 2> input3Queue;
+    TQue<QuePosition::VECOUT, 2> output0Queue;
+    TQue<QuePosition::VECOUT, 2> output1Queue;
+    TQue<QuePosition::VECOUT, 2> output2Queue;
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
     TBuf<QuePosition::VECCALC> tmpBuf2;
@@ -68,6 +66,7 @@ private:
 
     int64_t blockLength_ = 0;
     int64_t ubLength_ = 0;
+    int32_t bufferNum_ = 1;
     float scalar_input4_ = 0;
     float scalar_mul0_x_ = 0;
     float scalar_mul1_x_ = 0;
@@ -77,14 +76,15 @@ private:
     float scalar_add2_y_ = 0;
 };
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::Init(
+template <typename T>
+__aicore__ inline void AdamApplyOneWithDecayKernel<T>::Init(
     GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3,
     GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
     GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
     GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
     const AdamApplyOneWithDecayTilingData* tilingData)
 {
+    bufferNum_ = tilingData->useDoubleBuffer ? 2 : 1;
     int64_t blockIdx = AscendC::GetBlockIdx();
     int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * blockIdx;
     blockLength_ = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
@@ -108,21 +108,21 @@ __aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::Init(
     scalar_mul4_x_ = tilingData->scalar_mul4_x;
     scalar_add2_y_ = tilingData->scalar_add2_y;
 
-    pipe.InitBuffer(input0Queue, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe.InitBuffer(input1Queue, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe.InitBuffer(input2Queue, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe.InitBuffer(input3Queue, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe.InitBuffer(output0Queue, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe.InitBuffer(output1Queue, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe.InitBuffer(output2Queue, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe.InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(T));
+    pipe.InitBuffer(input1Queue, bufferNum_, ubLength_ * sizeof(T));
+    pipe.InitBuffer(input2Queue, bufferNum_, ubLength_ * sizeof(T));
+    pipe.InitBuffer(input3Queue, bufferNum_, ubLength_ * sizeof(T));
+    pipe.InitBuffer(output0Queue, bufferNum_, ubLength_ * sizeof(T));
+    pipe.InitBuffer(output1Queue, bufferNum_, ubLength_ * sizeof(T));
+    pipe.InitBuffer(output2Queue, bufferNum_, ubLength_ * sizeof(T));
     pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(T));
     pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(T));
     pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(T));
     pipe.InitBuffer(tmpBuf3, ubLength_ * sizeof(T));
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::CopyIn(int64_t progress, int64_t currentNum)
+template <typename T>
+__aicore__ inline void AdamApplyOneWithDecayKernel<T>::CopyIn(int64_t progress, int64_t currentNum)
 {
     AscendC::DataCopyParams copyParams;
     copyParams.blockCount = 1;
@@ -147,8 +147,8 @@ __aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::CopyIn(int64
     input3Queue.EnQue(in3Local);
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::Compute(int64_t currentNum)
+template <typename T>
+__aicore__ inline void AdamApplyOneWithDecayKernel<T>::Compute(int64_t currentNum)
 {
     AscendC::LocalTensor<T> in0 = input0Queue.template DeQue<T>();
     AscendC::LocalTensor<T> in1 = input1Queue.template DeQue<T>();
@@ -193,8 +193,8 @@ __aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::Compute(int6
     input3Queue.FreeTensor(in3);
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::CopyOut(int64_t progress, int64_t currentNum)
+template <typename T>
+__aicore__ inline void AdamApplyOneWithDecayKernel<T>::CopyOut(int64_t progress, int64_t currentNum)
 {
     AscendC::DataCopyParams copyParams;
     copyParams.blockCount = 1;
@@ -215,8 +215,8 @@ __aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::CopyOut(int6
     output2Queue.FreeTensor(out2);
 }
 
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void AdamApplyOneWithDecayKernel<T, BUFFER_MODE>::Process()
+template <typename T>
+__aicore__ inline void AdamApplyOneWithDecayKernel<T>::Process()
 {
     if (blockLength_ <= 0) {
         return;
