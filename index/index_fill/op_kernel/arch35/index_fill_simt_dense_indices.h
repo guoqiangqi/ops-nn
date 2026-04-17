@@ -82,6 +82,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
     DataCopyPadExtParams<INDEX_TYPE> padParams = { false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<INDEX_TYPE>(0) };
     LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.AllocTensor<INDEX_TYPE>();
     DataCopyPad(indicesLocal, indices_[offset], inParams, padParams);
+    PIPE_MTE2_S();
     indicesQueue_.EnQue(indicesLocal);
 }
 
