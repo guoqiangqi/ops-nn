@@ -131,12 +131,12 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 |--------|:----:|--------|------|
 | input0-3Queue | 4*BUFFER_NUM | 2B | TIn类型输入队列 |
 | output0-2Queue | 3*BUFFER_NUM | 2B | TIn类型输出队列 |
-| tmpBuf0-3 | 各1 | 2B | 中间计算TIn缓冲 |
-| sqrtBuf | 1 | 4B | Sqrt计算float缓冲 |
-| **合计** | 11*BUFFER_NUM*2B + 1*4B | — | |
+| tmpBuf0-3 | 各1 | 2B | 中间计算TIn缓冲（单buffer） |
+| sqrtBuf | 1 | 4B | Sqrt计算float缓冲（单buffer） |
+| **合计** | 7*BUFFER_NUM*2B + 4*2B + 1*4B | — | |
 
-- Double Buffer开启时: 44B + 4B = 48 bytes/element
-- Double Buffer关闭时: 22B + 4B = 26 bytes/element
+- Double Buffer开启时: 7*2*2B + 4*2B + 1*4B = 28B + 8B + 4B = 40 bytes/element
+- Double Buffer关闭时: 7*1*2B + 4*2B + 1*4B = 14B + 8B + 4B = 26 bytes/element
 
 具体实现公式：
 ```cpp
@@ -215,17 +215,17 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
               │  Muls(tmp1, in0, mul1_x)                      │
               │  Add(out1, tmp0, tmp1)      // output1         │
               │                                               │
-              │  [fp16/bf16路径: Cast out0/out1→float for sqrt]│
+              │  // output2 = input3 - ((out1/√out0 + add2_y) + input3×mul4_x) × input4│
+              │  [fp16/bf16路径: Cast→sqrt→Cast back, 与TBE一致]│
               │  Cast(fOut0, out0)           // Cast to float  │
               │  Sqrt(sqrtTmp, fOut0)        // √output0 (fp32)│
-              │  Adds(sqrtTmp, sqrtTmp, add2_y)               │
-              │  Cast(fOut1, out1)           // Cast to float  │
-              │  Div(sqrtTmp, fOut1, sqrtTmp) // output1/√...  │
-              │  Cast(sqrtTmp, sqrtTmp)      // Cast back to TIn│
-              │  Muls(tmp3, in3, mul4_x)                       │
-              │  Add(tmp1, sqrtTmp, tmp3)                     │
-              │  Muls(tmp1, tmp1, lr)                          │
-              │  Sub(out2, in3, tmp1)       // output2         │
+              │  Cast(sqrtResult, sqrtTmp)   // 立即Cast回TIn  │
+              │  Div(tmp2, out1, sqrtResult) // out1/√out0 (TIn)│
+              │  Adds(tmp2, tmp2, add2_y)    // +epsilon (TIn) │
+              │  Muls(tmp3, in3, mul4_x)     // in3×decay (TIn)│
+              │  Add(tmp2, tmp2, tmp3)       // (TIn)          │
+              │  Muls(tmp2, tmp2, lr)        // ×lr (TIn)      │
+              │  Sub(out2, in3, tmp2)        // output2 (TIn)  │
               └───────────────────────┬───────────────────────┘
                                       │
               ┌───────────────────────▼───────────────────────┐
