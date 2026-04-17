@@ -30,8 +30,6 @@ using namespace ops;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t TRANS_LEN_B32 = 8;
 
-// 注意：PIPE_S_V() / PIPE_V_S() 直接复用 big kernel 头文件里的定义
-// 这里只补 small kernel 额外需要的跨引擎同步
 __aicore__ inline void PIPE_V_MTE2()
 {
     event_t eventIDVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
