@@ -31,11 +31,11 @@ public:
     }
 
 protected:
-    bool IsCapable() override;
+    virtual bool IsCapable() override;
     virtual ge::graphStatus DoOpTiling() override;
-    ge::graphStatus GetWorkspaceSize() override;
+    virtual ge::graphStatus GetWorkspaceSize() override;
     virtual void SetTilingData() override;
-    uint64_t GetTilingKey() const override;
+    virtual uint64_t GetTilingKey() const override;
     virtual void DumpTilingInfo() override;
 
 protected:
