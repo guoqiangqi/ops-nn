@@ -216,12 +216,12 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
               │  Add(out1, tmp0, tmp1)      // output1         │
               │                                               │
               │  // output2 = input3 - ((out1/√out0 + add2_y) + input3×mul4_x) × input4│
-              │  [fp16/bf16路径: Cast→sqrt→Cast back, 与TBE一致]│
+              │  [fp16/bf16路径: Cast→sqrt→Cast back, adds在原精度, 与TBE一致]│
               │  Cast(fOut0, out0)           // Cast to float  │
-              │  Sqrt(sqrtTmp, fOut0)        // √output0 (fp32)│
-              │  Cast(sqrtResult, sqrtTmp)   // 立即Cast回TIn  │
-              │  Div(tmp2, out1, sqrtResult) // out1/√out0 (TIn)│
-              │  Adds(tmp2, tmp2, add2_y)    // +epsilon (TIn) │
+              │  Sqrt(fOut0, fOut0)          // √output0 (fp32)│
+              │  Cast(tmp0, fOut0)           // 立即Cast回TIn  │
+              │  Adds(tmp0, tmp0, add2_y)    // +epsilon (TIn) │
+              │  Div(tmp2, out1, tmp0)       // out1/result (TIn)│
               │  Muls(tmp3, in3, mul4_x)     // in3×decay (TIn)│
               │  Add(tmp2, tmp2, tmp3)       // (TIn)          │
               │  Muls(tmp2, tmp2, lr)        // ×lr (TIn)      │
