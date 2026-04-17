@@ -1,0 +1,88 @@
+--- bn_training_reduce.cpp
++++ bn_training_reduce.cpp
+@@ -35,16 +35,42 @@
+         pipe_.InitBuffer(buf_sums_, alloc_len_fp32 * sizeof(float));
+         pipe_.InitBuffer(buf_squares_, alloc_len_fp32 * sizeof(float));
+         pipe_.InitBuffer(buf_tmp_, alloc_len_fp32 * sizeof(float));
++
++        pipe_.InitBuffer(out_queue_sum_, 1, 8 * sizeof(float));
++        pipe_.InitBuffer(out_queue_sq_, 1, 8 * sizeof(float));
+     }
+ 
+     __aicore__ inline void Process() {
+         if (this->core_num_ == 0 || this->block_idx_ >= this->core_num_ || this->reduce_dim_ == 0 || this->inner_size_ == 0) return;
+ 
+-        for (uint32_t c_idx = block_idx_; c_idx < total_channels_; c_idx += core_num_) {
+-            float sum_val = 0.0f;
+-            float sq_sum_val = 0.0f;
++        uint32_t BLK_CHANNELS = 8;
++        uint32_t total_blks = (total_channels_ + BLK_CHANNELS - 1) / BLK_CHANNELS;
+ 
+-            for (uint32_t b = 0; b < batch_; ++b) {
+-                uint64_t base = (static_cast<uint64_t>(b) * total_channels_ + c_idx) * inner_size_;
+-                uint32_t offset = 0;
+-                while (offset < inner_size_) {
+-                    uint32_t step = tile_len_ > 0 ? tile_len_ : inner_size_;
+-                    uint32_t len = inner_size_ - offset < step ? (inner_size_ - offset) : step;
+-                    ComputeTile(base + offset, len, sum_val, sq_sum_val);
+-                    offset += len;
+-                }
+-            }
++        for (uint32_t blk_idx = block_idx_; blk_idx < total_blks; blk_idx += core_num_) {
++            uint32_t c_start = blk_idx * BLK_CHANNELS;
++            uint32_t c_end = (c_start + BLK_CHANNELS) > total_channels_ ? total_channels_ : (c_start + BLK_CHANNELS);
+ 
+-            // Write output to GM
+-            sum_gm_.SetValue(c_idx, sum_val);
+-            squareSum_gm_.SetValue(c_idx, sq_sum_val);
+-        }
++            LocalTensor<float> out_sum = out_queue_sum_.AllocTensor<float>();
++            LocalTensor<float> out_sq = out_queue_sq_.AllocTensor<float>();
++
++            for (uint32_t i = 0; i < BLK_CHANNELS; ++i) {
++                out_sum.SetValue(i, 0.0f);
++                out_sq.SetValue(i, 0.0f);
++            }
++
++            for (uint32_t c_idx = c_start; c_idx < c_end; ++c_idx) {
++                float sum_val = 0.0f;
++                float sq_sum_val = 0.0f;
++
++                for (uint32_t b = 0; b < batch_; ++b) {
++                    uint64_t base = (static_cast<uint64_t>(b) * total_channels_ + c_idx) * inner_size_;
++                    uint32_t offset = 0;
++                    while (offset < inner_size_) {
++                        uint32_t step = tile_len_ > 0 ? tile_len_ : inner_size_;
++                        uint32_t len = inner_size_ - offset < step ? (inner_size_ - offset) : step;
++                        ComputeTile(base + offset, len, sum_val, sq_sum_val);
++                        offset += len;
++                    }
++                }
++                out_sum.SetValue(c_idx - c_start, sum_val);
++                out_sq.SetValue(c_idx - c_start, sq_sum_val);
++            }
++
++            out_queue_sum_.EnQue(out_sum);
++            out_queue_sq_.EnQue(out_sq);
++
++            LocalTensor<float> out_sum_dq = out_queue_sum_.DeQue<float>();
++            LocalTensor<float> out_sq_dq = out_queue_sq_.DeQue<float>();
++
++            DataCopy(sum_gm_[c_start], out_sum_dq, BLK_CHANNELS);
++            DataCopy(squareSum_gm_[c_start], out_sq_dq, BLK_CHANNELS);
++
++            out_queue_sum_.FreeTensor(out_sum_dq);
++            out_queue_sq_.FreeTensor(out_sq_dq);
++        }
+     }
+ 
+ private:
+@@ -87,6 +113,8 @@
+ 
+     TPipe pipe_;
+     TQue<QuePosition::VECIN, 2> in_queue_x_;
++    TQue<QuePosition::VECOUT, 1> out_queue_sum_;
++    TQue<QuePosition::VECOUT, 1> out_queue_sq_;
+     TBuf<TPosition::VECCALC> buf_fp32_;
+     TBuf<TPosition::VECCALC> buf_sums_;
+     TBuf<TPosition::VECCALC> buf_squares_;

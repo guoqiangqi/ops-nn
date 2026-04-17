@@ -93,7 +93,7 @@ protected:
 };
 
 TEST_F(BnTrainingReduceTilingTest, Normal4D) {
-    RunTilingTestCase({3, 2, 4, 4}, 1, 3, 32);
+    RunTilingTestCase({3, 2, 4, 4}, 1, 2, 48);
 }
 
 TEST_F(BnTrainingReduceTilingTest, SingleDim) {
@@ -105,11 +105,11 @@ TEST_F(BnTrainingReduceTilingTest, Scalar) {
 }
 
 TEST_F(BnTrainingReduceTilingTest, TwoDims) {
-    RunTilingTestCase({256, 1024}, 1, 256, 1024);
+    RunTilingTestCase({256, 1024}, 1, 1024, 256);
 }
 
 TEST_F(BnTrainingReduceTilingTest, ManyDims) {
-    RunTilingTestCase({8, 2, 3, 4, 5}, 1, 8, 120);
+    RunTilingTestCase({8, 2, 3, 4, 5}, 1, 2, 480);
 }
 
 TEST_F(BnTrainingReduceTilingTest, FormatNCHW_FP16) {
@@ -139,15 +139,15 @@ TEST_F(BnTrainingReduceTilingTest, FormatNDC1HWC0_FP32) {
 
 
 TEST_F(BnTrainingReduceTilingTest, ZeroSizeDim) {
-    RunTilingTestCase({3, 0, 4}, 1, 3, 0);
+    RunTilingTestCase({3, 0, 4}, 1, 0, 12);
 }
 
 TEST_F(BnTrainingReduceTilingTest, LargeNetwork) {
-    RunTilingTestCase({1024, 256, 14, 14}, 1, 1024, 50176);
+    RunTilingTestCase({1024, 256, 14, 14}, 1, 256, 200704);
 }
 
 TEST_F(BnTrainingReduceTilingTest, PrimeDims) {
-    RunTilingTestCase({7, 13, 23}, 1, 7, 299);
+    RunTilingTestCase({7, 13, 23}, 1, 13, 161);
 }
 
 TEST_F(BnTrainingReduceTilingTest, OnesDims) {

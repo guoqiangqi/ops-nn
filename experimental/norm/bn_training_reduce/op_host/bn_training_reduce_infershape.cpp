@@ -16,35 +16,52 @@ ge::graphStatus InferShapeForBnTrainingReduce(gert::InferShapeContext* context) 
     auto format = x_tensor->GetStorageFormat();
     
     int64_t channels_val = 1;
+    size_t channel_axis = 0;
     size_t dim_num = x_shape->GetDimNum();
 
     if (dim_num > 0) {
         if (format == ge::FORMAT_NHWC) {
+            channel_axis = dim_num - 1;
             channels_val = x_shape->GetDim(dim_num - 1);
         } else if (format == ge::FORMAT_NCHW) {
+            channel_axis = dim_num > 1 ? 1 : 0;
             channels_val = dim_num > 1 ? x_shape->GetDim(1) : 1;
         } else if (format == ge::FORMAT_NCDHW) {
+            channel_axis = dim_num > 1 ? 1 : 0;
             channels_val = dim_num > 1 ? x_shape->GetDim(1) : 1;
         } else if (format == ge::FORMAT_NC1HWC0) {
+            channel_axis = dim_num > 1 ? 1 : 0;
             channels_val = dim_num > 1 ? x_shape->GetDim(1) : 1;
         } else if (format == ge::FORMAT_NDC1HWC0) {
+            channel_axis = dim_num > 2 ? 2 : 0;
             channels_val = dim_num > 2 ? x_shape->GetDim(2) : 1;
         } else {
-            channels_val = x_shape->GetDim(0);
+            // FORMAT_ND fallback: treat rank>=2 as NCHW/NCDHW-style channel axis at dim1
+            channel_axis = dim_num >= 2 ? 1 : 0;
+            channels_val = x_shape->GetDim(channel_axis);
         }
     }
     
+    auto set_keep_dims_output = [&](gert::Shape* out_shape) {
+        if (out_shape == nullptr) {
+            return;
+        }
+        if (dim_num == 0) {
+            out_shape->SetDimNum(1);
+            out_shape->SetDim(0, channels_val);
+            return;
+        }
+        out_shape->SetDimNum(dim_num);
+        for (size_t i = 0; i < dim_num; ++i) {
+            out_shape->SetDim(i, i == channel_axis ? channels_val : 1);
+        }
+    };
+
     auto out_shape0 = context->GetOutputShape(0);
-    if (out_shape0 != nullptr) {
-        out_shape0->SetDimNum(1);
-        out_shape0->SetDim(0, channels_val);
-    }
+    set_keep_dims_output(out_shape0);
     
     auto out_shape1 = context->GetOutputShape(1);
-    if (out_shape1 != nullptr) {
-        out_shape1->SetDimNum(1);
-        out_shape1->SetDim(0, channels_val);
-    }
+    set_keep_dims_output(out_shape1);
     
     return ge::GRAPH_SUCCESS;
 }

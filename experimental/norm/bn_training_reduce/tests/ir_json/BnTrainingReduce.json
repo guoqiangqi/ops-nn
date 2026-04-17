@@ -1,0 +1,1 @@
+[{ "op": "BnTrainingReduce", "input_desc": [ { "name": "x", "param_type": "required", "format": [ "ND" ], "type": [ "float32" ] } ], "output_desc": [ { "name": "sum", "param_type": "required", "format": [ "ND" ], "type": [ "float32" ] }, { "name": "squareSum", "param_type": "required", "format": [ "ND" ], "type": [ "float32" ] } ] }]
