@@ -14,6 +14,7 @@
  */
 #include "aclnn_index_put_impl.h"
 #include "index/index_put/op_host/op_api/index_put.h"
+#include "index/index_check/op_host/op_api/index_check.h"
 #include "index_put_v2.h"
 #include "acl/acl_rt.h"
 #include "index/linear_index_v2/op_host/op_api/linear_index_v2.h"
@@ -454,12 +455,14 @@ static const aclTensor* AicoreCompute(const aclTensor *selfCast, const FVector<c
     }
     auto maskarray = executor->AllocIntArray(masks_final.data(), indicesNum);
     auto masktensor_trans = executor->ConvertToTensor(maskarray, op::ToOpDataType(ACL_INT64));
+    l0op::IndexCheck(selfCast, indicesTensorList, executor);
     indexPutOpOut = l0op::IndexPutV2(selfCast, indicesTensorList, valueBroadcast, masktensor_trans,
                                      accumulate, out, executor);
     auto permback = GetPermBack(masksNum, indicesNum, selfDimNum, executor);
     indexPutOpOut = l0op::Transpose(indexPutOpOut, permback, executor);
   } else {
     aclTensor* out = const_cast<aclTensor*>(selfCast);
+    l0op::IndexCheck(selfCast, indicesTensorList, executor);
     indexPutOpOut = l0op::IndexPutV2(selfCast, indicesTensorList, valueBroadcast, maskTensor,
                                      accumulate, out, executor);
   }
