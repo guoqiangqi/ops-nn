@@ -48,6 +48,7 @@ private:
     GlobalTensor<U> yGm_;
     GlobalTensor<T> amaxGm_;
     GlobalTensor<float> gmWorkspaceFp32_;         // workspace (各核局部amax，统一用fp32)
+    GlobalTensor<float> gmLocalAmax_;             // workspace 中本核的 amax 暂存（1个float）
     GlobalTensor<uint32_t> gmCounter_;            // AtomicAdd票据计数器
 
     const QuantMaxTilingData* tilingData_;
@@ -256,7 +257,9 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
     __gm__ uint32_t* counterAddr = (__gm__ uint32_t*)gmCounter_.GetPhyAddr();
     uint32_t value = 1;
     uint32_t ticket = AtomicAdd(counterAddr, value);
-
+    event_t eventIdSToMte2 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::S_MTE2>());
+    SetFlag<HardEvent::S_MTE2>(eventIdSToMte2);
+    WaitFlag<HardEvent::S_MTE2>(eventIdSToMte2);
     if (ticket != tilingData_->numCore - 1) return;
 
     LocalTensor<float> amaxFp32Local = amaxBuf_.Get<float>();
@@ -279,9 +282,13 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
     if constexpr (IsSameType<T, float>::value) {
         float globalAmaxFp32 = dstLocal.GetValue(0);
         amaxGm_.SetValue(0, globalAmaxFp32);
+        DataCacheCleanAndInvalid<T, AscendC::CacheLine::SINGLE_CACHE_LINE,
+        AscendC::DcciDst::CACHELINE_OUT>(amaxGm_);
     } else if constexpr (IsSameType<T, half>::value) {
         float globalAmaxFp32 = dstLocal.GetValue(0);
         amaxGm_.SetValue(0, static_cast<half>(globalAmaxFp32));
+        DataCacheCleanAndInvalid<T, AscendC::CacheLine::SINGLE_CACHE_LINE,
+        AscendC::DcciDst::CACHELINE_OUT>(amaxGm_);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         LocalTensor<T> amaxCastLocal = dstLocal.ReinterpretCast<T>();
         AscendC::Cast<T, float>(amaxCastLocal, dstLocal, RoundMode::CAST_RINT, 1);
