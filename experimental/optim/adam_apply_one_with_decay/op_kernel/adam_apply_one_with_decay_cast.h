@@ -173,8 +173,6 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn>::Compute(int64_t cur
     AscendC::LocalTensor<TIn> tmp1 = tmpBuf1.Get<TIn>();
     AscendC::LocalTensor<TIn> tmp2 = tmpBuf2.Get<TIn>();
     AscendC::LocalTensor<TIn> tmp3 = tmpBuf3.Get<TIn>();
-    // Float buffer only for sqrt computation
-    AscendC::LocalTensor<float> sqrtTmp = sqrtBuf.Get<float>();
 
     // output0 = input0^2 * mul3_x + input1 * mul2_x (computed in TIn precision)
     AscendC::Mul(tmp0, in0, in0, currentNum);              // tmp0 = input0^2
@@ -188,16 +186,16 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn>::Compute(int64_t cur
     AscendC::Add(out1, tmp0, tmp1, currentNum);            // output1 = tmp0 + tmp1
 
     // output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
-    // TBE流程: sqrt前cast到float，sqrt后立即cast回原精度，其他操作在原精度下进行
-    AscendC::LocalTensor<float> fOut0 = reinterpret_cast<AscendC::LocalTensor<float>&>(tmp0);  // reuse tmp0 as float
+    // TBE流程: sqrt前cast到float，sqrt后立即cast回原精度，adds在原精度下进行
+    AscendC::LocalTensor<float> fOut0 = sqrtBuf.Get<float>();   // 复用sqrtBuf存储float数据
     AscendC::Cast(fOut0, out0, RoundMode::CAST_NONE, currentNum);  // Cast output0 to float for sqrt
-    AscendC::Sqrt(sqrtTmp, fOut0, currentNum);                      // sqrtTmp = sqrt(output0) in fp32
-    // Sqrt后立即cast回原精度，与TBE流程一致
-    AscendC::LocalTensor<TIn> sqrtResult = reinterpret_cast<AscendC::LocalTensor<TIn>&>(tmp1);  // reuse tmp1
-    AscendC::Cast(sqrtResult, sqrtTmp, RoundMode::CAST_ROUND, currentNum);  // Cast back to TIn immediately
+    AscendC::Sqrt(fOut0, fOut0, currentNum);                       // fOut0 = sqrt(output0) in fp32
+    // Sqrt后立即cast回原精度，与TBE流程一致（tmp0在output1计算后可复用）
+    AscendC::Cast(tmp0, fOut0, RoundMode::CAST_ROUND, currentNum); // tmp0 = cast back to TIn
+    // adds在原精度(TIn)下进行，与TBE流程一致
+    AscendC::Adds(tmp0, tmp0, scalar_add2_y_, currentNum);       // tmp0 = tmp0 + add2_y (in TIn)
     // 后续计算在原精度(TIn)下进行，与TBE流程一致
-    AscendC::Div(tmp2, out1, sqrtResult, currentNum);            // tmp2 = output1 / sqrt_result (in TIn)
-    AscendC::Adds(tmp2, tmp2, scalar_add2_y_, currentNum);       // tmp2 = tmp2 + add2_y (in TIn)
+    AscendC::Div(tmp2, out1, tmp0, currentNum);                // tmp2 = output1 / tmp0 (in TIn)
     AscendC::Muls(tmp3, in3, scalar_mul4_x_, currentNum);        // tmp3 = input3 * mul4_x (in TIn)
     AscendC::Add(tmp2, tmp2, tmp3, currentNum);                 // tmp2 = tmp2 + tmp3 (in TIn)
     AscendC::Muls(tmp2, tmp2, scalar_input4_, currentNum);       // tmp2 = tmp2 * input4 (in TIn)
