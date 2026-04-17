@@ -16,6 +16,7 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5102))
 #if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4) && \
     ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4
 #define IS_A4W4I
@@ -27,6 +28,7 @@
 #define DTYPE_X2 int8_t
 #define ORIG_DTYPE_X1 DT_INT8
 #define ORIG_DTYPE_X2 DT_INT8
+#endif
 #endif
 
 namespace QuantBatchMatmulV3Arch35TilingKey {
