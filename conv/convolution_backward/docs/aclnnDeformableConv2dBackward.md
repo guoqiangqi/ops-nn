@@ -74,13 +74,13 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
   const aclTensor*   offsetOut,
   const aclTensor*   weight,
   const aclTensor*   offset,
-  int64_t            groups,
-  int64_t            deformableGroups,
-  bool               modulated,
   const aclIntArray* kernelSize,
   const aclIntArray* stride,
   const aclIntArray* padding,
   const aclIntArray* dilation,
+  int64_t            groups,
+  int64_t            deformableGroups,
+  bool               modulated,
   aclTensor*         gradInput,
   aclTensor*         gradWeight,
   aclTensor*         gradOffset,
@@ -174,36 +174,6 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>groups</td>
-      <td>输入</td>
-      <td>表示分组卷积的分组数。</td>
-      <td>inC和outC需都可被groups数整除，groups数大于零。</td>
-      <td>INT64</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>deformableGroups</td>
-      <td>输入</td>
-      <td>表示可变形组分区的数量。</td>
-      <td>inC需可被deformableGroups数整除，deformableGroups数大于零。</td>
-      <td>INT64</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>modulated</td>
-      <td>输入</td>
-      <td>表示offset中是否包含掩码。若为true，offset中包含掩码；若为false，则不包含。</td>
-      <td>当前只支持true。</td>
-      <td>BOOL</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>kernelSize</td>
       <td>输入</td>
       <td>表示卷积核大小，对应公式中的K_H、K_W。</td>
@@ -239,6 +209,36 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>表示输入每个维度的膨胀系数，对应公式中的dilation。</td>
       <td>size为4，各元素均大于零，维度顺序根据input的数据格式解释。N维和C维必须设置为1。</td>
       <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>groups</td>
+      <td>输入</td>
+      <td>表示分组卷积的分组数。</td>
+      <td>inC和outC需都可被groups数整除，groups数大于零。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>deformableGroups</td>
+      <td>输入</td>
+      <td>表示可变形组分区的数量。</td>
+      <td>inC需可被deformableGroups数整除，deformableGroups数大于零。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>modulated</td>
+      <td>输入</td>
+      <td>表示offset中是否包含掩码。若为true，offset中包含掩码；若为false，则不包含。</td>
+      <td>当前只支持true。</td>
+      <td>BOOL</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
