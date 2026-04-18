@@ -205,6 +205,186 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 
 ##### 3.2.2.2 AscendC实现流程图
 
+**Float32数据类型调用流程（AdamApplyOneWithDecayKernel）**：
+
+```mermaid
+flowchart TD
+    Start([Process开始]) --> CheckLen{blockLength > 0?}
+    CheckLen -->|否| End1([结束])
+    CheckLen -->|是| CalcLoop[计算循环次数 loopCount]
+    CalcLoop --> LoopStart{循环 i < loopCount?}
+    
+    LoopStart -->|是| CalcNum[计算当前迭代元素数 currentNum]
+    CalcNum --> CopyIn[CopyIn: GM到UB数据搬运]
+    
+    CopyIn --> AllocIn0[AllocTensor: input0Queue]
+    AllocIn0 --> AllocIn1[AllocTensor: input1Queue]
+    AllocIn1 --> AllocIn2[AllocTensor: input2Queue]
+    AllocIn2 --> AllocIn3[AllocTensor: input3Queue]
+    
+    AllocIn3 --> CopyIn0[DataCopyPad: input0GM到in0Local]
+    CopyIn0 --> EnQueIn0[EnQue input0Queue]
+    CopyIn0 --> CopyIn1[DataCopyPad: input1GM到in1Local]
+    EnQueIn0 --> EnQueIn1[EnQue input1Queue]
+    CopyIn1 --> CopyIn2[DataCopyPad: input2GM到in2Local]
+    EnQueIn1 --> EnQueIn2[EnQue input2Queue]
+    CopyIn2 --> CopyIn3[DataCopyPad: input3GM到in3Local]
+    EnQueIn2 --> EnQueIn3[EnQue input3Queue]
+    
+    EnQueIn3 --> Compute[Compute: 计算逻辑]
+    
+    Compute --> DeQueIn[DeQue输入张量]
+    DequeIn --> AllocOut[AllocTensor输出张量]
+    AllocOut --> GetTmp[Get tmpBuf0-3]
+    
+    GetTmp --> CalcOut0[计算output0]
+    CalcOut0 --> Mul0[in0 × in0 = input0²]
+    Mul0 --> Muls0[tmp0 × mul3_x]
+    Muls0 --> Muls1[in1 × mul2_x]
+    Muls1 --> Add0[tmp0 + tmp1 = out0]
+    
+    Add0 --> CalcOut1[计算output1]
+    CalcOut1 --> Muls2[in2 × mul0_x]
+    Muls2 --> Muls3[in0 × mul1_x]
+    Muls3 --> Add1[tmp0 + tmp1 = out1]
+    
+    Add1 --> CalcOut2[计算output2]
+    CalcOut2 --> Sqrt[√out0]
+    Sqrt --> Adds[sqrt + add2_y]
+    Adds --> Div[out1 ÷ tmp0]
+    Div --> Muls4[in3 × mul4_x]
+    Muls4 --> Add2[tmp1 + tmp2]
+    Add2 --> Muls5[tmp1 × input4]
+    Muls5 --> Sub[in3 - tmp1 = out2]
+    
+    Sub --> EnQueOut[EnQue输出张量]
+    EnQueOut --> FreeIn[FreeTensor输入张量]
+    
+    FreeIn --> CopyOut[CopyOut: UB到GM数据搬运]
+    
+    CopyOut --> DeQueOut0[DeQue output0Queue]
+    DeQueOut0 --> CopyOut0[DataCopyPad: out0到output0GM]
+    CopyOut0 --> FreeOut0[FreeTensor output0]
+    DeQueOut0 --> DeQueOut1[DeQue output1Queue]
+    FreeOut0 --> CopyOut1[DataCopyPad: out1到output1GM]
+    CopyOut1 --> FreeOut1[FreeTensor output1]
+    DeQueOut1 --> DeQueOut2[DeQue output2Queue]
+    FreeOut1 --> CopyOut2[DataCopyPad: out2到output2GM]
+    CopyOut2 --> FreeOut2[FreeTensor output2]
+    
+    FreeOut2 --> LoopInc[i++]
+    LoopInc --> LoopStart
+    
+    LoopStart -->|否| End2([Process结束])
+```
+
+**Float16数据类型调用流程（AdamApplyOneWithDecayHalfKernel）**：
+
+```mermaid
+flowchart TD
+    Start([Process开始]) --> CopyIn[CopyIn: GM到UB数据搬运]
+    CopyIn --> AllocIn[AllocTensor: half输入队列]
+    AllocIn --> CopyGM[DataCopyPad: GM到Local]
+    CopyGM --> EnQueIn[EnQue输入队列]
+    
+    EnQueIn --> Compute[Compute: 计算逻辑-half精度]
+    
+    Compute --> DeQueIn[DeQue half输入]
+    DequeIn --> AllocOut[AllocTensor half输出]
+    AllocOut --> GetTmp[Get tmpBuf0-3-half]
+    
+    GetTmp --> CalcOut0[计算output0-half]
+    CalcOut0 --> Mul0[in0 × in0 = input0²-half]
+    Mul0 --> Muls0[tmp0 × mul3_x-half]
+    Muls0 --> Muls1[in1 × mul2_x-half]
+    Muls1 --> Add0[tmp0 + tmp1 = out0-half]
+    
+    Add0 --> CalcOut1[计算output1-half]
+    CalcOut1 --> Muls2[in2 × mul0_x-half]
+    Muls2 --> Muls3[in0 × mul1_x-half]
+    Muls3 --> Add1[tmp0 + tmp1 = out1-half]
+    
+    Add1 --> CalcOut2[计算output2-需要Sqrt]
+    CalcOut2 --> CastOut0[out0-half到float]
+    CastOut0 --> Sqrt[√float-float精度]
+    Sqrt --> CastSqrt[float到half]
+    CastSqrt --> Adds[sqrt + add2_y-half]
+    Adds --> Div[out1 ÷ tmp0-half]
+    Div --> Muls4[in3 × mul4_x-half]
+    Muls4 --> Add2[tmp1 + tmp2-half]
+    Add2 --> Muls5[tmp1 × input4-half]
+    Muls5 --> Sub[in3 - tmp1 = out2-half]
+    
+    Sub --> EnQueOut[EnQue half输出]
+    EnQueOut --> FreeIn[FreeTensor half输入]
+    
+    FreeIn --> CopyOut[CopyOut: UB到GM数据搬运]
+    CopyOut --> DeQueOut[DeQue half输出]
+    DeQueOut --> CopyGMOut[DataCopyPad: Local到GM]
+    CopyGMOut --> FreeOut[FreeTensor half输出]
+    FreeOut --> End([结束])
+```
+
+**BFloat16数据类型调用流程（AdamApplyOneWithDecayBf16Kernel）**：
+
+```mermaid
+flowchart TD
+    Start([Process开始]) --> CopyIn[CopyIn: GM到UB数据搬运]
+    CopyIn --> AllocIn[AllocTensor: bf16输入队列]
+    AllocIn --> CopyGM[DataCopyPad: GM到Local-bf16]
+    CopyGM --> EnQueIn[EnQue输入队列-bf16]
+    
+    EnQueIn --> Compute[Compute: 计算逻辑-需要Cast]
+    
+    Compute --> DeQueIn[DeQue bf16输入]
+    DeQueIn --> CastIn[Cast: bf16到float-全部输入]
+    
+    CastIn --> AllocOut[AllocTensor float输出]
+    AllocOut --> GetTmp[Get tmpBuf0-3-float]
+    
+    GetTmp --> CalcOut0[计算output0-float精度]
+    CalcOut0 --> Mul0[in0 × in0 = input0²-float]
+    Mul0 --> Muls0[tmp0 × mul3_x-float]
+    Muls0 --> Muls1[in1 × mul2_x-float]
+    Muls1 --> Add0[tmp0 + tmp1 = out0-float]
+    
+    Add0 --> CalcOut1[计算output1-float精度]
+    CalcOut1 --> Muls2[in2 × mul0_x-float]
+    Muls2 --> Muls3[in0 × mul1_x-float]
+    Muls3 --> Add1[tmp0 + tmp1 = out1-float]
+    
+    Add1 --> CalcOut2[计算output2-float精度]
+    CalcOut2 --> Sqrt[√out0-float]
+    Sqrt --> Adds[sqrt + add2_y-float]
+    Adds --> Div[out1 ÷ tmp0-float]
+    Div --> Muls4[in3 × mul4_x-float]
+    Muls4 --> Add2[tmp1 + tmp2-float]
+    Add2 --> Muls5[tmp1 × input4-float]
+    Muls5 --> Sub[in3 - tmp1 = out2-float]
+    
+    Sub --> CastOut[Cast: float到bf16-全部输出]
+    CastOut --> EnQueOut[EnQue bf16输出]
+    EnqueOut --> FreeIn[FreeTensor bf16输入]
+    
+    FreeIn --> CopyOut[CopyOut: UB到GM数据搬运]
+    CopyOut --> DeQueOut[DeQue bf16输出]
+    DeQueOut --> CopyGMOut[DataCopyPad: Local到GM-bf16]
+    CopyGMOut --> FreeOut[FreeTensor bf16输出]
+    FreeOut --> End([结束])
+```
+
+**三个模板的关键差异**：
+
+| 特性 | Float32模板 | Float16模板 | BFloat16模板 |
+|------|------------|-------------|--------------|
+| 输入Queue类型 | float | half | bfloat16_t |
+| 输出Queue类型 | float | half | bfloat16_t |
+| tmpBuf类型 | float | half | float |
+| sqrtBuf类型 | N/A | float | N/A |
+| 计算精度 | 全float | 大部分half，sqrt用float | 全float |
+| Cast操作 | 无 | out0: half→float→half | 全部输入: bf16→float<br>全部输出: float→bf16 |
+| API限制 | 无 | Sqrt需要float精度 | Muls/Adds不支持bf16 |
+
 ![nn_adam_apply_one_with_decay_docs_ascendc.png](https://raw.gitcode.com/user-images/assets/7665709/67dce3c4-4e71-4e28-a710-09aedb120825/nn_adam_apply_one_with_decay_docs_ascendc.png 'nn_adam_apply_one_with_decay_docs_ascendc.png')
 
 ##### 3.2.2.3 910B芯片TBE与AscendC实现流程图存在的差异点和原因
