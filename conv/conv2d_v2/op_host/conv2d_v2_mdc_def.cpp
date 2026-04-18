@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file conv2d_mdc_def.cpp
+ * \file conv2d_v2_mdc_def.cpp
  * \brief
  */
 
