@@ -69,9 +69,7 @@ public:
 
         pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, maxCount_ * sizeof(T1));
         pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
-        if constexpr (!std::is_same<T1, float>::value) {
-            pipeIn.InitBuffer(outputCalcBuf_, Base::outputBufferSize_);
-        }
+        pipeIn.InitBuffer(outputCalcBuf_, Base::outputBufferSize_);
         pipeIn.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
         pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
         pipeIn.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, Base::gradBufferSize_);
