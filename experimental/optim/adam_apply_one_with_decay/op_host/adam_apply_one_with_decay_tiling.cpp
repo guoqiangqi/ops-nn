@@ -33,9 +33,8 @@
  *   bf16 (float computation - API limitation):
  *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) [2-byte bf16]
  *     + 4 tmpBufs(1) [4-byte float - API doesn't support bf16 for Muls/Adds]
- *     + 1 sqrtBuf(1) [4-byte float]
- *     double buffer: 7*2*2 + 4*4 + 1*4 = 28 + 16 + 4 = 48 bytes/element
- *     single buffer: 7*1*2 + 4*4 + 1*4 = 14 + 16 + 4 = 34 bytes/element
+ *     double buffer: 7*2*2 + 4*4 = 28 + 16 = 44 bytes/element
+ *     single buffer: 7*1*2 + 4*4 = 14 + 16 = 30 bytes/element
  */
 
 #include "register/op_def_registry.h"
@@ -107,11 +106,10 @@ static int64_t CalcBytesPerElement(ge::DataType dataType, int64_t useDoubleBuffe
         int64_t floatBufs = 1 * static_cast<int64_t>(sizeof(float));  // 1*4B (sqrt buf)
         return queueBufs + tmpBufs + floatBufs;
     } else {
-        // bf16: 4 input + 3 output queues (2-byte bf16) + 4 tmp bufs (4-byte float, API limitation) + 1 sqrt buf (4-byte float)
+        // bf16: 4 input + 3 output queues (2-byte bf16) + 4 tmp bufs (4-byte float, API limitation)
         int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));  // 7*bufferNum*2B
         int64_t tmpBufs = 4 * static_cast<int64_t>(sizeof(float));  // 4*1*4B (float sized for bf16)
-        int64_t floatBufs = 1 * static_cast<int64_t>(sizeof(float));  // 1*4B (sqrt buf)
-        return queueBufs + tmpBufs + floatBufs;
+        return queueBufs + tmpBufs;
     }
 }
 

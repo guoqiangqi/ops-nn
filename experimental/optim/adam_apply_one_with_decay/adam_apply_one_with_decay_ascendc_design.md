@@ -138,18 +138,17 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 - Double Buffer开启时: 7\*2\*2B + 4\*2B + 1\*4B = 28B + 8B + 4B = 40 bytes/element
 - Double Buffer关闭时: 7\*1\*2B + 4\*2B + 1\*4B = 14B + 8B + 4B = 26 bytes/element
 
-**bfloat16（Cast计算路径 - 仅Sqrt时Cast，tmpBuf使用float）**：
+**bfloat16（全Cast计算路径 - 全部计算在float精度下）**：
 
 | Buffer | 数量 | 单位大小 | 说明 |
 |--------|:----:|--------|------|
 | input0-3Queue | 4*BUFFER_NUM | 2B | bf16类型输入队列 |
 | output0-2Queue | 3*BUFFER_NUM | 2B | bf16类型输出队列 |
-| tmpBuf0-3 | 各1 | 4B | 中间计算float缓冲（单buffer，API限制） |
-| sqrtBuf | 1 | 4B | Sqrt计算float缓冲（单buffer） |
-| **合计** | 7\*BUFFER_NUM\*2B + 4\*4B + 1\*4B | — | |
+| tmpBuf0-3 | 各1 | 4B | 中间计算float缓冲（单buffer，全部计算在float下） |
+| **合计** | 7\*BUFFER_NUM\*2B + 4\*4B | — | |
 
-- Double Buffer开启时: 7\*2\*2B + 4\*4B + 1\*4B = 28B + 16B + 4B = 48 bytes/element
-- Double Buffer关闭时: 7\*1\*2B + 4\*4B + 1\*4B = 14B + 16B + 4B = 34 bytes/element
+- Double Buffer开启时: 7\*2\*2B + 4\*4B = 28B + 16B = **44 bytes/element**
+- Double Buffer关闭时: 7\*1\*2B + 4\*4B = 14B + 16B = **30 bytes/element**
 
 > 注：bfloat16的tmpBuf使用4字节float是因为AscendC API限制（Muls/Adds等操作不完全支持bf16），需要cast到float进行计算。
 
@@ -175,7 +174,7 @@ uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
 使用tilingKey来区分不同数据类型的kernel分支：
 - `tilingKey = 0` (FLOAT32_MODE)：使用 `AdamApplyOneWithDecayKernel` 直接在float精度下计算
 - `tilingKey = 1` (FLOAT16_MODE)：使用 `AdamApplyOneWithDecayHalfKernel` 仅在Sqrt时cast到float
-- `tilingKey = 2` (BF16_MODE)：使用 `AdamApplyOneWithDecayBf16Kernel` 仅在Sqrt时cast到float
+- `tilingKey = 2` (BF16_MODE)：使用 `AdamApplyOneWithDecayBf16Kernel` 全部输入cast到float，全部计算在float精度下，最后cast回bf16
 - host侧根据输入数据类型设置对应的tilingKey值
 - kernel侧通过 `TILING_KEY_IS()` 宏进行编译期分支选择
 
@@ -200,8 +199,8 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 3. **bfloat16（Cast计算路径 AdamApplyOneWithDecayBf16Kernel）**：
    - 标量输入从GM地址读取bf16类型值
    - 广播张量输入通过 `DataCopyPad` 拷贝bf16类型到UB
-   - **输入输出为bf16**，但**中间计算在float精度下进行**（API限制：Muls/Adds不完全支持bf16）
-   - Cast流程：bf16输入 → cast到float → 全部float计算 → cast回bf16输出
+   - **全部输入立即cast到float**，**所有计算在float精度下进行**，**最后所有输出cast回bf16**（API限制：Muls/Adds不完全支持bf16）
+   - Cast流程：bf16输入 → 立即cast到float → 全部float计算 → 最后cast回bf16输出
 
 ##### 3.2.2.2 AscendC实现流程图
 
@@ -382,7 +381,7 @@ flowchart TD
 | tmpBuf类型 | float | half | float |
 | sqrtBuf类型 | N/A | float | N/A |
 | 计算精度 | 全float | 大部分half，sqrt用float | 全float |
-| Cast操作 | 无 | out0: half→float→half | 全部输入: bf16→float<br>全部输出: float→bf16 |
+| Cast操作 | 无 | 仅Sqrt时: half→float→half | 全部输入: bf16→float<br>全部输出: float→bf16 |
 | API限制 | 无 | Sqrt需要float精度 | Muls/Adds不支持bf16 |
 
 ![nn_adam_apply_one_with_decay_docs_ascendc.png](https://raw.gitcode.com/user-images/assets/7665709/67dce3c4-4e71-4e28-a710-09aedb120825/nn_adam_apply_one_with_decay_docs_ascendc.png 'nn_adam_apply_one_with_decay_docs_ascendc.png')
