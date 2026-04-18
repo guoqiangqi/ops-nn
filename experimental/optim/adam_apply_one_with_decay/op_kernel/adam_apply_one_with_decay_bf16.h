@@ -111,13 +111,13 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Init(
     scalarAdd2_yGM.SetGlobalBuffer((__gm__ bfloat16_t*)add2_y, 1);
 
     // Convert bf16 scalar values to float for computation
-    scalar_input4_ = static_cast<float>(scalarInput4GM.GetValue(0));
-    scalar_mul0_x_ = static_cast<float>(scalarMul0_xGM.GetValue(0));
-    scalar_mul1_x_ = static_cast<float>(scalarMul1_xGM.GetValue(0));
-    scalar_mul2_x_ = static_cast<float>(scalarMul2_xGM.GetValue(0));
-    scalar_mul3_x_ = static_cast<float>(scalarMul3_xGM.GetValue(0));
-    scalar_mul4_x_ = static_cast<float>(scalarMul4_xGM.GetValue(0));
-    scalar_add2_y_ = static_cast<float>(scalarAdd2_yGM.GetValue(0));
+    scalar_input4_ = AscendC::ToFloat(scalarInput4GM.GetValue(0));
+    scalar_mul0_x_ = AscendC::ToFloat(scalarMul0_xGM.GetValue(0));
+    scalar_mul1_x_ = AscendC::ToFloat(scalarMul1_xGM.GetValue(0));
+    scalar_mul2_x_ = AscendC::ToFloat(scalarMul2_xGM.GetValue(0));
+    scalar_mul3_x_ = AscendC::ToFloat(scalarMul3_xGM.GetValue(0));
+    scalar_mul4_x_ = AscendC::ToFloat(scalarMul4_xGM.GetValue(0));
+    scalar_add2_y_ = AscendC::ToFloat(scalarAdd2_yGM.GetValue(0));
 
     // bf16-sized queues
     pipe.InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));

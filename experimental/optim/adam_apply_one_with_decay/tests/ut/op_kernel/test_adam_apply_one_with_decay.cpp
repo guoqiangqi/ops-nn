@@ -37,6 +37,11 @@ extern "C" __global__ __aicore__ void adam_apply_one_with_decay(GM_ADDR input0, 
     GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
     GM_ADDR workspace, GM_ADDR tiling);
 
+// Forward declaration of float kernel class (for compilation)
+namespace NsAdamApplyOneWithDecay {
+    class AdamApplyOneWithDecayKernel;
+}
+
 using namespace std;
 
 class adam_apply_one_with_decay_test : public testing::Test {
