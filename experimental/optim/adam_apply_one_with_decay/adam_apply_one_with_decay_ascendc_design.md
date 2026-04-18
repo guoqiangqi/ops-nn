@@ -125,18 +125,33 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 - Double Buffer开启时(BUFFER_NUM=2): 18个buffer = 72 bytes/element
 - Double Buffer关闭时(BUFFER_NUM=1): 11个buffer = 44 bytes/element
 
-**float16/bfloat16（Cast计算路径 - 仅Sqrt时Cast）**：
+**float16（Cast计算路径 - 仅Sqrt时Cast）**：
 
 | Buffer | 数量 | 单位大小 | 说明 |
 |--------|:----:|--------|------|
-| input0-3Queue | 4*BUFFER_NUM | 2B | TIn类型输入队列 |
-| output0-2Queue | 3*BUFFER_NUM | 2B | TIn类型输出队列 |
-| tmpBuf0-3 | 各1 | 2B | 中间计算TIn缓冲（单buffer） |
+| input0-3Queue | 4*BUFFER_NUM | 2B | half类型输入队列 |
+| output0-2Queue | 3*BUFFER_NUM | 2B | half类型输出队列 |
+| tmpBuf0-3 | 各1 | 2B | 中间计算half缓冲（单buffer） |
 | sqrtBuf | 1 | 4B | Sqrt计算float缓冲（单buffer） |
 | **合计** | 7\*BUFFER_NUM\*2B + 4\*2B + 1\*4B | — | |
 
 - Double Buffer开启时: 7\*2\*2B + 4\*2B + 1\*4B = 28B + 8B + 4B = 40 bytes/element
 - Double Buffer关闭时: 7\*1\*2B + 4\*2B + 1\*4B = 14B + 8B + 4B = 26 bytes/element
+
+**bfloat16（Cast计算路径 - 仅Sqrt时Cast，tmpBuf使用float）**：
+
+| Buffer | 数量 | 单位大小 | 说明 |
+|--------|:----:|--------|------|
+| input0-3Queue | 4*BUFFER_NUM | 2B | bf16类型输入队列 |
+| output0-2Queue | 3*BUFFER_NUM | 2B | bf16类型输出队列 |
+| tmpBuf0-3 | 各1 | 4B | 中间计算float缓冲（单buffer，API限制） |
+| sqrtBuf | 1 | 4B | Sqrt计算float缓冲（单buffer） |
+| **合计** | 7\*BUFFER_NUM\*2B + 4\*4B + 1\*4B | — | |
+
+- Double Buffer开启时: 7\*2\*2B + 4\*4B + 1\*4B = 28B + 16B + 4B = 48 bytes/element
+- Double Buffer关闭时: 7\*1\*2B + 4\*4B + 1\*4B = 14B + 16B + 4B = 34 bytes/element
+
+> 注：bfloat16的tmpBuf使用4字节float是因为AscendC API限制（Muls/Adds等操作不完全支持bf16），需要cast到float进行计算。
 
 具体实现公式：
 ```cpp
@@ -157,9 +172,12 @@ constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
 ```
 ##### 3.2.1.3 tilingKey规划策略
-不设置tilingKey，使用tiling结构体中的`useDoubleBuffer`字段来控制是否启用双缓冲：
-- kernel侧通过运行时读取`tilingData->useDoubleBuffer`来决定buffer模式
-- 编译期通过数据类型决定使用哪个模板类对象（float直接计算或half/bf16 cast计算）
+使用tilingKey来区分不同数据类型的kernel分支：
+- `tilingKey = 0` (FLOAT32_MODE)：使用 `AdamApplyOneWithDecayKernel` 直接在float精度下计算
+- `tilingKey = 1` (FLOAT16_MODE)：使用 `AdamApplyOneWithDecayHalfKernel` 仅在Sqrt时cast到float
+- `tilingKey = 2` (BF16_MODE)：使用 `AdamApplyOneWithDecayBf16Kernel` 仅在Sqrt时cast到float
+- host侧根据输入数据类型设置对应的tilingKey值
+- kernel侧通过 `TILING_KEY_IS()` 宏进行编译期分支选择
 
 #### 3.2.2 kernel侧设计
 
