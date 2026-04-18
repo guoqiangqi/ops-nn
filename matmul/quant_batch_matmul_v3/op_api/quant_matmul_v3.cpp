@@ -54,7 +54,8 @@ const aclTensor* QuantBatchMatmulV3(const aclTensor* x1, const aclTensor* x2, co
     }
     auto inputAShape = x1->GetViewShape();
     uint32_t M = inputAShape.GetDimNum() == NO_BATCH_DIM_SUM ? inputAShape[0] : inputAShape[1];
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && M >= PPMATMUL_PRIORITY_M &&
+    auto socLongVersion = GetCurrentPlatformInfo().GetSocLongVersion();
+    if (socLongVersion == "Ascend310P3" && M >= PPMATMUL_PRIORITY_M &&
         bias != nullptr && !transposeX1 && transposeX2 && dtype != DataType::DT_BF16) {
         OP_LOGD("Using PpMatmul mode need transData out");
         format = Format::FORMAT_FRACTAL_NZ;
