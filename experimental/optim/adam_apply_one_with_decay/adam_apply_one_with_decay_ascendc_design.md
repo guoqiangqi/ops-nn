@@ -50,20 +50,20 @@ TBE算子的整体流程图如下图所示:
 
 | 名称 | 类别 | dtype | format | shape | 介绍 |
 |--|--|--|--|--|--|
-| input0 | 输入 | bf16/fp16/fp32 | ND | all | 广播张量输入0（如var） |
-| input1 | 输入 | bf16/fp16/fp32 | ND | all | 广播张量输入1（如m） |
-| input2 | 输入 | bf16/fp16/fp32 | ND | all | 广播张量输入2（如v） |
-| input3 | 输入 | bf16/fp16/fp32 | ND | all | 广播张量输入3（如param） |
+| input0 | 输入 | bf16/fp16/fp32 | ND | all | 广播张量输入0（gradient，梯度） |
+| input1 | 输入 | bf16/fp16/fp32 | ND | all | 广播张量输入1（v，二阶矩） |
+| input2 | 输入 | bf16/fp16/fp32 | ND | all | 广播张量输入2（m，一阶矩） |
+| input3 | 输入 | bf16/fp16/fp32 | ND | all | 广播张量输入3（param，参数） |
 | input4 | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：学习率lr |
 | mul0_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：beta1 |
 | mul1_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：1-beta1 |
-| mul2_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：1-beta2 |
+| mul2_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：v更新系数 |
 | mul3_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：beta2 |
 | mul4_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：weight_decay |
 | add2_y | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：epsilon |
-| output0 | 输出 | bf16/fp16/fp32 | ND | 广播后shape | 输出0（如v_new） |
-| output1 | 输出 | bf16/fp16/fp32 | ND | 广播后shape | 输出1（如m_new） |
-| output2 | 输出 | bf16/fp16/fp32 | ND | 广播后shape | 输出2（如param_new） |
+| output0 | 输出 | bf16/fp16/fp32 | ND | 广播后shape | 输出0（v_new，更新后的二阶矩） |
+| output1 | 输出 | bf16/fp16/fp32 | ND | 广播后shape | 输出1（m_new，更新后的一阶矩） |
+| output2 | 输出 | bf16/fp16/fp32 | ND | 广播后shape | 输出2（param_new，更新后的参数） |
 
 - 相关约束:
     - 所有输入输出数据类型必须一致
@@ -186,17 +186,22 @@ uint64_t useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
 AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略：
 
 1. **float32（直接计算路径 AdamApplyOneWithDecayKernel）**：
-   - 标量输入通过 tiling data 传递（host侧读取并转为float32，kernel直接从tiling获取）
+   - 标量输入通过GM地址直接读取（使用GlobalTensor.GetValue()）
    - 广播张量输入通过 `DataCopyPad` 拷贝到UB
    - 所有计算直接在float精度下进行：`Mul`、`Muls`、`Add`、`Sub`、`Sqrt`、`Div`
 
-2. **float16/bfloat16（Cast计算路径 AdamApplyOneWithDecayCastKernel）**：
-   - 标量输入通过 tiling data 传递（host侧读取并转为float32，kernel直接从tiling获取）
-   - 广播张量输入通过 `DataCopyPad` 拷贝TIn类型到UB
-   - **大部分计算保持原精度（half/bf16）**：output0、output1、除法、加法等计算直接在TIn类型下进行
-   - **仅在Sqrt计算时临时cast到float**：计算output2时，将output0 cast到float32计算sqrt，**sqrt后立即cast回TIn**，然后adds在TIn下进行
-   - 这种方式相比全cast到float计算，减少了类型转换开销，同时保证sqrt计算的数值精度
+2. **float16（Cast计算路径 AdamApplyOneWithDecayHalfKernel）**：
+   - 标量输入从GM地址读取half类型值
+   - 广播张量输入通过 `DataCopyPad` 拷贝half类型到UB
+   - **大部分计算保持half精度**：output0、output1、除法、加法等计算直接在half类型下进行
+   - **仅在Sqrt计算时临时cast到float**：计算output2时，将output0 cast到float32计算sqrt，**sqrt后立即cast回half**，然后adds在half下进行
    - **与TBE流程完全一致**：TBE的sqrt_compute中cast→sqrt→立即cast back，add_compute在原精度下进行
+
+3. **bfloat16（Cast计算路径 AdamApplyOneWithDecayBf16Kernel）**：
+   - 标量输入从GM地址读取bf16类型值
+   - 广播张量输入通过 `DataCopyPad` 拷贝bf16类型到UB
+   - **输入输出为bf16**，但**中间计算在float精度下进行**（API限制：Muls/Adds不完全支持bf16）
+   - Cast流程：bf16输入 → cast到float → 全部float计算 → cast回bf16输出
 
 ##### 3.2.2.2 AscendC实现流程图
 
@@ -274,7 +279,7 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
 | **标量处理** | `Vec::Duplicate` 自动广播 | `Muls` 直接乘标量 | 原生API更高效 |
 | **广播处理** | `Vec::CopyInBrc` 自动广播 | `DataCopyPad` 手动拷贝 | input0-input3同shape场景无需广播 |
 | **类型转换** | DAG `Vec::Cast` 自动 | 手动 `Cast` + `PipeBarrier` | 需要显式同步 |
-| **标量读取** | DAG自动处理 | tiling data传递 | host侧转float存入tiling，kernel直接获取 |
+| **标量读取** | DAG自动处理 | GM地址直接读取 | 通过GlobalTensor.GetValue()从GM地址读取标量值 |
 | **Tiling** | `BroadcastBaseTiling` 自动 | 手动计算 `blockFactor`/`ubFactor` | 更简单的分核策略 |
 | **双缓冲** | DAG框架管理 | tiling结构体 `useDoubleBuffer` 字段 | 运行时从tiling读取 |
 
