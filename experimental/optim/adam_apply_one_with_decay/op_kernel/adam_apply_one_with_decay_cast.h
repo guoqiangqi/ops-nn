@@ -72,13 +72,6 @@ private:
     int64_t blockLength_ = 0;
     int64_t ubLength_ = 0;
     int32_t bufferNum_ = 1;
-    float scalar_input4_ = 0;
-    float scalar_mul0_x_ = 0;
-    float scalar_mul1_x_ = 0;
-    float scalar_mul2_x_ = 0;
-    float scalar_mul3_x_ = 0;
-    float scalar_mul4_x_ = 0;
-    float scalar_add2_y_ = 0;
 };
 
 template <typename TIn>
@@ -103,15 +96,6 @@ __aicore__ inline void AdamApplyOneWithDecayCastKernel<TIn>::Init(
     output0GM.SetGlobalBuffer((__gm__ TIn*)output0 + offset, blockLength_);
     output1GM.SetGlobalBuffer((__gm__ TIn*)output1 + offset, blockLength_);
     output2GM.SetGlobalBuffer((__gm__ TIn*)output2 + offset, blockLength_);
-
-    // Read scalar values from tiling data (already converted to float on host side)
-    scalar_input4_ = tilingData->scalar_input4;
-    scalar_mul0_x_ = tilingData->scalar_mul0_x;
-    scalar_mul1_x_ = tilingData->scalar_mul1_x;
-    scalar_mul2_x_ = tilingData->scalar_mul2_x;
-    scalar_mul3_x_ = tilingData->scalar_mul3_x;
-    scalar_mul4_x_ = tilingData->scalar_mul4_x;
-    scalar_add2_y_ = tilingData->scalar_add2_y;
 
     // TIn-sized queues
     pipe.InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(TIn));
