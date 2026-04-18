@@ -15,7 +15,7 @@
  * Formula (from kernel implementation):
  *   output0 = input0^2 * mul3_x + input1 * mul2_x
  *   output1 = input2 * mul0_x + input0 * mul1_x
- *   output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
+ *   output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
  *
  * Adam optimizer mapping:
  *   input0: gradient (梯度)

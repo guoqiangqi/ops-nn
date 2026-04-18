@@ -17,7 +17,7 @@
  * Formula:
  *   output0 = input0^2 * mul3_x + input1 * mul2_x
  *   output1 = input2 * mul0_x + input0 * mul1_x
- *   output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
+ *   output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
  */
 #ifndef ADAM_APPLY_ONE_WITH_DECAY_BF16_H
 #define ADAM_APPLY_ONE_WITH_DECAY_BF16_H
@@ -199,7 +199,7 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Compute(int64_t currentN
     AscendC::Add(tmp1Float, tmp1Float, tmp2Float, currentNum);
     AscendC::LocalTensor<float> out1Float = tmp1Float;
 
-    // output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
+    // output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
     AscendC::Sqrt(tmp2Float, out0Float, currentNum);
     AscendC::Adds(tmp2Float, tmp2Float, scalar_add2_y_, currentNum);
     AscendC::Div(tmp3Float, out1Float, tmp2Float, currentNum);

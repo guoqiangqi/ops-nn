@@ -15,7 +15,7 @@
  * Formula:
  *   output0 = input0^2 * mul3_x + input1 * mul2_x
  *   output1 = input2 * mul0_x + input0 * mul1_x
- *   output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
+ *   output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
  */
 #ifndef ADAM_APPLY_ONE_WITH_DECAY_FLOAT_H
 #define ADAM_APPLY_ONE_WITH_DECAY_FLOAT_H
@@ -184,7 +184,7 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Compute(int64_t currentNum)
     AscendC::Muls(tmp1, in0, scalar_mul1_x_, currentNum);  // tmp1 = input0 * mul1_x
     AscendC::Add(out1, tmp0, tmp1, currentNum);            // output1 = tmp0 + tmp1
 
-    // output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
+    // output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
     AscendC::Sqrt(tmp0, out0, currentNum);                 // tmp0 = sqrt(output0)
     AscendC::Adds(tmp0, tmp0, scalar_add2_y_, currentNum); // tmp0 = sqrt(output0) + add2_y
     AscendC::Div(tmp1, out1, tmp0, currentNum);            // tmp1 = output1 / tmp0
