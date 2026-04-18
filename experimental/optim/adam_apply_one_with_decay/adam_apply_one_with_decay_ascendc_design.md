@@ -219,79 +219,8 @@ AdamApplyOneWithDecay算子针对不同数据类型采用不同的处理策略�
 
 ##### 3.2.2.3 910B芯片TBE与AscendC实现流程图存在的差异点和原因
 
-本节对比910B芯片上同一算子的两种实现：原有的TBE（Python DSL）实现与新的AscendC（C++）实现。
-
-**详细对比表：**
-
-| 对比维度 | TBE实现 | AscendC实现 | 说明 |
-|---------|---------|------------|------|
-| **编程语言** | Python DSL | C++ Template | TBE更简洁，AscendC更底层 |
-| **调用入口** | `adam_apply_one_with_decay.py` | `adam_apply_one_with_decay.cpp` | 算子注册入口 |
-| **计算定义** | `adam_apply_one_with_decay_compute()` | `AdamApplyOneWithDecayKernel::Compute()` | 计算逻辑定义 |
-| **乘法API** | `tbe.vmul(x1, x2)` | `AscendC::Mul(dst, src1, src2, count)` | TBE更高层 |
-| **标量乘法** | `tbe.vmul(data, broadcast(scalar))` | `AscendC::Muls(dst, src, scalar, count)` | AscendC有专用标量API |
-| **加法API** | `tbe.vadd(x1, x2)` | `AscendC::Add(dst, src1, src2, count)` | 对应 |
-| **开方API** | `tbe.vsqrt(x)` | `AscendC::Sqrt(dst, src, count)` | 对应 |
-| **除法API** | `tbe.vdiv(x1, x2)` | `AscendC::Div(dst, src1, src2, count)` | 对应 |
-| **减法API** | `tbe.vsub(x1, x2)` | `AscendC::Sub(dst, src1, src2, count)` | 对应 |
-| **精度提升** | `tbe.cast_to(x, "float32")` | `AscendC::Cast(dst, src, CAST_NONE, n)` | 对应 |
-| **中间表示** | TVM IR | 无中间层 | TBE通过TVM IR |
-| **类型分发** | 运行时 dtype判断 + `cast_to` | 编译期 `constexpr if` | AscendC编译期优化 |
-| **广播处理** | `tbe.broadcast(x, shape_max)` | `Muls`直接乘标量 | TBE需要显式广播 |
-| **形状分类** | `classify()` 自动 | 无需分类 | TBE支持多shape自动处理 |
-| **多核切分** | `auto_schedule()` 自动 | 手动计算 `blockFactor` | TBE自动，AscendC手动 |
-| **UB切分** | `auto_schedule()` 自动 | 手动计算 `ubFactor` | TBE自动，AscendC手动 |
-| **双缓冲** | 框架自动管理 | tiling结构体 `useDoubleBuffer` 字段 | TBE自动，AscendC通过tiling控制 |
-| **编译产物** | `.o` / `.json` / `.bin` | `.o` / `.bin` | 构建产物略有差异 |
-
-**数据流对比：**
-
-```
-TBE数据流:                         AscendC数据流:
-────────────                       ────────────
-GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
-  ↑      ↑       ↑      ↑          ↑      ↑      ↑      ↑
-  │      │       │      │          │      │      │      │
- auto   auto    auto   auto       手动   手动   手动   手动
-```
-
-**关键差异原因：**
-
-1. **设计理念不同**：
-   - TBE：声明式编程，描述"做什么"，框架自动优化"怎么做"
-   - AscendC：命令式编程，明确指定"怎么做"
-
-2. **自动化程度不同**：
-   - TBE：高度自动化（`classify`分类、`broadcast`广播、`auto_schedule`分核/UB切分/双缓冲）
-   - AscendC：手动控制所有细节
-
-3. **灵活性不同**：
-   - TBE：快速开发，但优化空间受限
-   - AscendC：开发复杂，但优化空间更大
-
-4. **标量处理差异**：
-   - TBE: 通过`tbe.broadcast`将标量广播为与张量相同shape后再`vmul`
-   - AscendC: 使用`Muls`直接乘标量，避免了广播带来的额外内存和计算开销
-
-5. **底层实现相同**：
-   - 两者最终都调用相同的CCE向量指令（vmul/vadd/vsqrt/vdiv/vsub）
-
-差异的原因，TBE实现分核逻辑是框架`auto_schedule`自动调优的，910B芯片上原有的算子即为TBE实现。AscendC实现参考的库上softsign算子，目的是在910B芯片上用AscendC替代TBE实现。
-
-##### 3.2.2.4 950芯片AscendC（DAG框架）与910B AscendC（原生API）实现差异补充
-
-950芯片上已有该算子的AscendC实现（基于atvoss DAG框架），910B芯片因不支持atvoss框架需使用原生AscendC API。两者的对比如下：
-
-| 对比维度 | 950 DAG实现 | 910B 原生AscendC实现 | 说明 |
-|---------|------------|---------------------|------|
-| **框架依赖** | atvoss DAG框架 | 无外部框架 | 910B不支持atvoss（`SqrtConfig`等类型不存在） |
-| **计算定义** | DAG模板类型别名 | Kernel类方法 | 原生C++更直观 |
-| **标量处理** | `Vec::Duplicate` 自动广播 | `Muls` 直接乘标量 | 原生API更高效 |
-| **广播处理** | `Vec::CopyInBrc` 自动广播 | `DataCopyPad` 手动拷贝 | input0-input3同shape场景无需广播 |
-| **类型转换** | DAG `Vec::Cast` 自动 | 手动 `Cast` + `PipeBarrier` | 需要显式同步 |
-| **标量读取** | DAG自动处理 | GM地址直接读取 | 通过GlobalTensor.GetValue()从GM地址读取标量值 |
-| **Tiling** | `BroadcastBaseTiling` 自动 | 手动计算 `blockFactor`/`ubFactor` | 更简单的分核策略 |
-| **双缓冲** | DAG框架管理 | tiling结构体 `useDoubleBuffer` 字段 | 运行时从tiling读取 |
+- bf16数据类型，tbe是只在sqrt运算cast到fp32进行，其余运算在原数据类型。AscendC实现因为Muls，Adds不支持bf16数据类型，是先全部cast到fp32，所有计算完成后再cast回bf16数据类型的。
+- 分核逻辑，TBE实现分核逻辑是框架`auto_schedule`自动调优的，910B芯片上原有的算子即为TBE实现。AscendC实现参考的库上softsign算子分核逻辑，所以可能会稍有差异。
 
 ### 3.3 支持硬件
 
@@ -320,6 +249,7 @@ GM → UB → vmul → UB → GM          GM → UB → Mul → UB → GM
 性能参考AdamApplyOneWithDecay算子任务书，有如下要求：
 - 算子整体性能需与910B芯片原TBE实现持平
 - 暂仅要求所有核参与计算场景下，性能不低于原TBE算子的 95%
+- bf16类型因为AscendC api限制，只能在fp32数据类型下进行计算，性能从理论上要比只有sqrt在fp32计算的逻辑要稍差一些，具体还得实测后进行对比
 
 ### 5.2 兼容性分析
 
