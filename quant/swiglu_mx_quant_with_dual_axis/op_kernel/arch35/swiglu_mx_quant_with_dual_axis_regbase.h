@@ -1,4 +1,4 @@
-/**
+/* *
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
+/* !
  * \file swiglu_mx_quant_with_dual_axis_regbase.h
  * \brief Fused SwiGLU + grouped dual-axis MX quantization kernel for Ascend950 (regbase)
  *
@@ -74,95 +74,75 @@ constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t DOUBLE_BLOCK_SIZE = 64;
 constexpr int64_t UB_BLOCK_SIZE = platform::GetUbBlockSize();
 
-static constexpr MicroAPI::CastTrait CAST_X_TO_FP32_ZERO = {
-    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
-static constexpr MicroAPI::CastTrait CAST_X_TO_FP32_ONE = {
-    MicroAPI::RegLayout::ONE, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
-static constexpr MicroAPI::CastTrait CAST_HALF_TO_BF16 = {
-    MicroAPI::RegLayout::UNKNOWN, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_TRUNC};
+static constexpr MicroAPI::CastTrait CAST_X_TO_FP32_ZERO = { MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
+    MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
+static constexpr MicroAPI::CastTrait CAST_X_TO_FP32_ONE = { MicroAPI::RegLayout::ONE, MicroAPI::SatMode::UNKNOWN,
+    MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
+static constexpr MicroAPI::CastTrait CAST_HALF_TO_BF16 = { MicroAPI::RegLayout::UNKNOWN, MicroAPI::SatMode::UNKNOWN,
+    MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC };
 
-static constexpr MicroAPI::CastTrait CAST_FP32_TO_FP16_BF16 = {MicroAPI::RegLayout::ZERO,
-        MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+static constexpr MicroAPI::CastTrait CAST_FP32_TO_FP16_BF16 = { MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
+    MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT };
 static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_80 = { AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT };
 static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_81 = { AscendC::MicroAPI::RegLayout::ONE,
-    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT };
 static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_82 = { AscendC::MicroAPI::RegLayout::TWO,
-    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT };
 static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_83 = { AscendC::MicroAPI::RegLayout::THREE,
-    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT };
 
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
 class SwigluMxQuantWithDualAxisBase {
 public:
-    __aicore__ inline SwigluMxQuantWithDualAxisBase(
-        const SwigluMxQuantWithDualAxisTilingData* tilingData, TPipe* pipe)
-        : tilingData_(tilingData), pipe_(pipe) {};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR groupIndex,
-        GM_ADDR y1, GM_ADDR mxScale1,
-        GM_ADDR y2, GM_ADDR mxScale2);
+    __aicore__ inline SwigluMxQuantWithDualAxisBase(const SwigluMxQuantWithDualAxisTilingData *tilingData, TPipe *pipe)
+        : tilingData_(tilingData), pipe_(pipe){};
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
+        GM_ADDR mxScale2);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void InitParams();
-    __aicore__ inline void CopyInSwiglu(
-        int64_t absRowStart, int64_t colOffset, int64_t calcRow, int64_t calcCol);
-    __aicore__ inline void ComputeSwiglu(
-        uint16_t dataLen, uint16_t blockCount,
-        __ubuf__ xDtype* actAddr, __ubuf__ xDtype* gateAddr,
-        __ubuf__ xDtype* swigluOutAddr,uint32_t alignDim1Out);
-    __aicore__ inline void PadZeroM(__ubuf__ xDtype* swigluOutAddr, uint32_t num);
-    __aicore__ inline void ComputeScaleOcp(
-        uint16_t dataLen, uint16_t blockCount,
-        __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
-        __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-        __ubuf__ uint8_t* mxScale2Addr,
-        __ubuf__ uint16_t* mxScale2ReciprocalAddr);
-    __aicore__ inline void ComputeScaleCuBLAS(
-        uint16_t dataLen, uint16_t blockCount,
-        __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
-        __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-        __ubuf__ uint8_t* mxScale2Addr,
-        __ubuf__ uint16_t* mxScale2ReciprocalAddr);
-    __aicore__ inline void ComputeScaleCuBLASSecondLast(uint16_t dataLen, uint32_t localInvDtypeMax, __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr);
-    __aicore__ inline void ComputeY1ToFP8(
-        uint16_t dataLen, uint16_t blockCount,
-        __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-        __ubuf__ uint8_t* y1Addr);
-    __aicore__ inline void ComputeY1ToFP4(
-        uint16_t dataLen, uint16_t blockCount,
-        __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-        __ubuf__ uint8_t* y1Addr);
-    __aicore__ inline void ComputeY2ToFP8(
-        uint16_t dataLen, uint16_t blockCount,
-        __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
-        __ubuf__ uint8_t* y2Addr);
-    __aicore__ inline void ComputeY2ToFP4(
-        uint16_t dataLen, uint16_t blockCount,
-        __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
-        __ubuf__ uint8_t* y2Addr);
-    __aicore__ inline void ComputeFP4FromHalf(MicroAPI::RegTensor<float>& Reg);
-    __aicore__ inline void CopyOut(
-        int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset,
-        int64_t blockCount, int64_t blockCountAlign,int64_t dataLen, int64_t dataLenAlign);
+    __aicore__ inline void CopyInSwiglu(int64_t absRowStart, int64_t colOffset, int64_t calcRow, int64_t calcCol);
+    __aicore__ inline void ComputeSwiglu(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr,
+        __ubuf__ xDtype *gateAddr, __ubuf__ xDtype *swigluOutAddr, uint32_t alignDim1Out);
+    __aicore__ inline void PadZeroM(__ubuf__ xDtype *swigluOutAddr, uint32_t num);
+    __aicore__ inline void ComputeScaleOcp(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
+        __ubuf__ uint8_t *mxScale1Addr, __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *mxScale2Addr,
+        __ubuf__ uint16_t *mxScale2ReciprocalAddr);
+    __aicore__ inline void ComputeScaleCuBLAS(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
+        __ubuf__ uint8_t *mxScale1Addr, __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *mxScale2Addr,
+        __ubuf__ uint16_t *mxScale2ReciprocalAddr);
+    __aicore__ inline void ComputeScaleCuBLASSecondLast(uint16_t dataLen, uint32_t localInvDtypeMax,
+        __ubuf__ uint16_t *mxScale2ReciprocalAddr, __ubuf__ uint8_t *mxScale2Addr);
+    __aicore__ inline void ComputeY1ToFP8(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
+        __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *y1Addr);
+    __aicore__ inline void ComputeY1ToFP4(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
+        __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *y1Addr);
+    __aicore__ inline void ComputeY2ToFP8(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
+        __ubuf__ uint16_t *mxScale2ReciprocalAddr, __ubuf__ uint8_t *y2Addr);
+    __aicore__ inline void ComputeY2ToFP4(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
+        __ubuf__ uint16_t *mxScale2ReciprocalAddr, __ubuf__ uint8_t *y2Addr);
+    __aicore__ inline void ComputeFP4FromHalf(MicroAPI::RegTensor<float> &Reg);
+    __aicore__ inline void CopyOut(int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset,
+        int64_t blockCount, int64_t blockCountAlign, int64_t dataLen, int64_t dataLenAlign);
+
 protected:
-    static constexpr MicroAPI::CastTrait castTraitBF16toFp4 = {
-        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    static constexpr MicroAPI::CastTrait castTraitFp32toBF16 = {
-        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
-    static constexpr MicroAPI::CastTrait castTraitFp32toYdtype = {
-        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    static constexpr MicroAPI::CastTrait castTraitBF16toFp4 = { MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
+        MicroAPI::MaskMergeMode::ZEROING, roundMode };
+    static constexpr MicroAPI::CastTrait castTraitFp32toBF16 = { MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
+        MicroAPI::MaskMergeMode::ZEROING, roundMode };
+    static constexpr MicroAPI::CastTrait castTraitFp32toYdtype = { MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
+        MicroAPI::MaskMergeMode::ZEROING, roundMode };
+
 private:
     // tiling data
-    const SwigluMxQuantWithDualAxisTilingData* tilingData_;
+    const SwigluMxQuantWithDualAxisTilingData *tilingData_;
 
     // pipe & queue & buf
-    TPipe* pipe_;
-    TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;    // holds left+right halves: [0, inHalfSize) = left, [inHalfSize, 2*inHalfSize) = right
+    TPipe *pipe_;
+    TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;
     TBuf<TPosition::VECCALC> swigluBuf_;
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue1_;
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue2_;
@@ -181,18 +161,17 @@ private:
 
     // base variables
     int64_t blockIdx_ = 0;
-    int64_t ubRowLen_ = 0;      // blockW = 256
-    int64_t ubRowLenTail_ = 0;  // dimNTail
-    int64_t ubRowCount_ = 0;    // splitBlockH = 64
-      // MX block size, fixed
+    int64_t ubRowLen_ = 0;        // blockW = 256
+    int64_t ubRowLenTail_ = 0;    // dimNTail
+    int64_t ubRowCount_ = 0;      // splitBlockH = 64
+                                  // MX block size, fixed
     int64_t dimNeg1ScaleNum_ = 0; // ceil(dimN / blockSize)
     uint32_t invDtypeMax_ = 0;
     uint16_t dtypeYMaxExp_ = 0;
-    uint16_t fp4SpecialValue_ = 0;
     int64_t activateLeft_ = 1;
-    int64_t inHalfSize_ = 0;      // per-half buffer size in elements (splitBlockH * blockW)
+    int64_t inHalfSize_ = 0; // per-half buffer size in elements (splitBlockH * blockW)
     int64_t dimN_ = 0;
-    
+
     int64_t oneBlockCountB16_ = UB_BLOCK_SIZE / sizeof(xDtype);
     int64_t oneBlockCountB8_ = UB_BLOCK_SIZE / sizeof(uint8_t);
 };
@@ -200,14 +179,15 @@ private:
 // ============================================================================
 // InitParams — cache tiling parameters, set dtype constants
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
 __aicore__ inline void
 SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::InitParams()
 {
     blockIdx_ = GetBlockIdx();
-    ubRowLen_ = tilingData_->blockW;          // 256
+    ubRowLen_ = tilingData_->blockW; // 固定256
     ubRowLenTail_ = tilingData_->dimNTail;
-    ubRowCount_ = tilingData_->splitBlockH;   // 64
+    ubRowCount_ = tilingData_->splitBlockH; // 固定64
     activateLeft_ = tilingData_->activateLeft;
     dimN_ = tilingData_->dimN;
 
@@ -220,23 +200,16 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         invDtypeMax_ = FP8_E5M2_MAX;
     } else if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value) {
         dtypeYMaxExp_ = FP4_E2M1_BF16_MAX_EXP;
-        fp4SpecialValue_ = SPECIAL_VALUE_E2M1;
-    } else {
-        // fp4x2_e1m2_t
-        dtypeYMaxExp_ = 0;
-        fp4SpecialValue_ = SPECIAL_VALUE_E1M2;
     }
 }
 
 // ============================================================================
 // Init — set up GlobalTensors, allocate UB buffers
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
-__aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::Init(
-    GM_ADDR x, GM_ADDR groupIndex,
-    GM_ADDR y1, GM_ADDR mxScale1,
-    GM_ADDR y2, GM_ADDR mxScale2)
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
+__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::Init(
+    GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2)
 {
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -245,16 +218,16 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
     InitParams();
 
     // Set up Global Memory tensors
-    xGm_.SetGlobalBuffer((__gm__ xDtype*)(x));
-    if constexpr(isGroupIdx == static_cast<uint64_t>(1)) {
-        groupIndexGm_.SetGlobalBuffer((__gm__ int64_t*)(groupIndex));
+    xGm_.SetGlobalBuffer((__gm__ xDtype *)(x));
+    if constexpr (isGroupIdx == static_cast<uint64_t>(1)) {
+        groupIndexGm_.SetGlobalBuffer((__gm__ int64_t *)(groupIndex));
         groupIndexGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     }
     xGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-    yGm1_.SetGlobalBuffer((__gm__ uint8_t*)(y1));
-    mxScaleGm1_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale1));
-    yGm2_.SetGlobalBuffer((__gm__ uint8_t*)(y2));
-    mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale2));
+    yGm1_.SetGlobalBuffer((__gm__ uint8_t *)(y1));
+    mxScaleGm1_.SetGlobalBuffer((__gm__ uint8_t *)(mxScale1));
+    yGm2_.SetGlobalBuffer((__gm__ uint8_t *)(y2));
+    mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t *)(mxScale2));
 
     inHalfSize_ = ubRowLen_ * ubRowCount_;
     int64_t inBufferSize = inHalfSize_ * static_cast<int64_t>(sizeof(xDtype));
@@ -289,20 +262,20 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 //   Scenario 2 (nSplitNum >= usedCoreNum): each group distributes all its
 //     blocks across all usedCoreNum cores (same as dynamic_mx_quant_with_dual_axis).
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
-__aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::Process()
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
+__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::Process()
 {
     int64_t numGroups = 1;
-    if constexpr(isGroupIdx == static_cast<uint64_t>(1)) {
+    if constexpr (isGroupIdx == static_cast<uint64_t>(1)) {
         numGroups = tilingData_->numGroups;
     }
     int64_t dimM = tilingData_->dimM;
     // Scale column count per row: ceil(dimN / blockSize)
     dimNeg1ScaleNum_ = (ops::CeilDiv(dimN_, DOUBLE_BLOCK_SIZE)) * DIGIT_TWO;
     int64_t dimNBlockNum = tilingData_->dimNBlockNum;
-    int64_t totalCoreNum = tilingData_->usedCoreNum;  // kernel 侧 usedCoreNum 即 totalCoreNum
-    if (blockIdx_ >= totalCoreNum) { // 做保护的
+    int64_t totalCoreNum = tilingData_->usedCoreNum; // kernel 侧 usedCoreNum 即 totalCoreNum
+    if (blockIdx_ >= totalCoreNum) {
         return;
     }
 
@@ -314,7 +287,7 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         // Read group boundaries from cumsum group_index
         int64_t groupStart = 0;
         int64_t groupEnd = dimM;
-        if constexpr(isGroupIdx == static_cast<uint64_t>(1)) {
+        if constexpr (isGroupIdx == static_cast<uint64_t>(1)) {
             groupStart = (g > 0) ? groupIndexGm_.GetValue(g - 1) : 0;
             groupEnd = groupIndexGm_.GetValue(g);
         }
@@ -338,7 +311,7 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             int64_t usedCoreNumG = (blockCountG < totalCoreNum) ? blockCountG : totalCoreNum; // 这次group用多少个核
             int64_t myCoreInGroup = blockIdx_ - coreRotateOffset;
             if (myCoreInGroup < 0) {
-                myCoreInGroup += totalCoreNum;  // wrap around
+                myCoreInGroup += totalCoreNum; // wrap around
             }
 
             if (myCoreInGroup < usedCoreNumG) {
@@ -350,8 +323,7 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                     blockOffsetG = myCoreInGroup * loopPerCoreG;
                 } else {
                     loopPerCoreG = blockPerTailCoreG;
-                    blockOffsetG = headCoreNumG * blockPerHeadCoreG +
-                                    (myCoreInGroup - headCoreNumG) * loopPerCoreG;
+                    blockOffsetG = headCoreNumG * blockPerHeadCoreG + (myCoreInGroup - headCoreNumG) * loopPerCoreG;
                 }
             }
             // Advance rotating offset for next group
@@ -372,7 +344,7 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                 loopPerCoreG = blockPerTailCoreG;
                 blockOffsetG = headCoreNumG * blockPerHeadCoreG + (blockIdx_ - headCoreNumG) * loopPerCoreG;
             }
-        } 
+        }
 
         // Tail sizes for this group
         int64_t dimMTailG = groupRows % ubRowCount_ == 0 ? ubRowCount_ : groupRows % ubRowCount_;
@@ -393,23 +365,22 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             LocalTensor<xDtype> xLocal = inQueue_.template DeQue<xDtype>();
             LocalTensor<xDtype> swigluLocal = swigluBuf_.template Get<xDtype>();
 
-            auto actAddr = (__ubuf__ xDtype*)xLocal.GetPhyAddr();
+            auto actAddr = (__ubuf__ xDtype *)xLocal.GetPhyAddr();
             auto gateAddr = (__ubuf__ xDtype *)xLocal[inHalfSize_].GetPhyAddr();
             if (activateLeft_ == 0) {
                 actAddr = (__ubuf__ xDtype *)xLocal[inHalfSize_].GetPhyAddr();
-                gateAddr = (__ubuf__ xDtype*)xLocal.GetPhyAddr();
+                gateAddr = (__ubuf__ xDtype *)xLocal.GetPhyAddr();
             }
-            auto swigluAddr = (__ubuf__ xDtype*)swigluLocal.GetPhyAddr();
+            auto swigluAddr = (__ubuf__ xDtype *)swigluLocal.GetPhyAddr();
             uint32_t alignDim1OutAlgin = ops::CeilDiv(calcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
             uint32_t calcPadRowAlgin = ops::CeilDiv(calcRow, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
-            ComputeSwiglu(
-                static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
-                actAddr, gateAddr, swigluAddr, alignDim1OutAlgin); // N方向补0在此vf里做了
+            ComputeSwiglu(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow), actAddr, gateAddr, swigluAddr,
+                alignDim1OutAlgin);
             inQueue_.template FreeTensor(xLocal);
             if (calcRow % DOUBLE_BLOCK_SIZE != 0) {
                 uint32_t calcPadRow = calcPadRowAlgin - calcRow;
                 uint32_t allNumZero = calcPadRow * ubRowLen_;
-                auto swigluAddrPadZero = (__ubuf__ xDtype*)swigluLocal[calcRow*ubRowLen_].GetPhyAddr();
+                auto swigluAddrPadZero = (__ubuf__ xDtype *)swigluLocal[calcRow * ubRowLen_].GetPhyAddr();
                 PadZeroM(swigluAddrPadZero, allNumZero); // M 方向补0
             }
             // ---- ComputeAll (scale + quantize) — same as dynamic_mx_quant_with_dual_axis ----
@@ -420,34 +391,34 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             LocalTensor<uint16_t> mxScale1Reciprocal = mxScale1ReciprocalBuf_.template Get<uint16_t>();
             LocalTensor<uint16_t> mxScale2Reciprocal = mxScale2ReciprocalBuf_.template Get<uint16_t>();
 
-            auto y1Addr = (__ubuf__ uint8_t*)y1.GetPhyAddr();
-            auto y2Addr = (__ubuf__ uint8_t*)y2.GetPhyAddr();
-            auto ms1Addr = (__ubuf__ uint8_t*)mxScale1.GetPhyAddr();
-            auto ms2Addr = (__ubuf__ uint8_t*)mxScale2.GetPhyAddr();
-            auto ms1RecipAddr = (__ubuf__ uint16_t*)mxScale1Reciprocal.GetPhyAddr();
-            auto ms2RecipAddr = (__ubuf__ uint16_t*)mxScale2Reciprocal.GetPhyAddr();
+            auto y1Addr = (__ubuf__ uint8_t *)y1.GetPhyAddr();
+            auto y2Addr = (__ubuf__ uint8_t *)y2.GetPhyAddr();
+            auto ms1Addr = (__ubuf__ uint8_t *)mxScale1.GetPhyAddr();
+            auto ms2Addr = (__ubuf__ uint8_t *)mxScale2.GetPhyAddr();
+            auto ms1RecipAddr = (__ubuf__ uint16_t *)mxScale1Reciprocal.GetPhyAddr();
+            auto ms2RecipAddr = (__ubuf__ uint16_t *)mxScale2Reciprocal.GetPhyAddr();
 
-            int64_t calcBlockLoop = calcPadRowAlgin /  BLOCK_SIZE; // 前面已经补过0，这里就直接计算
+            int64_t calcBlockLoop = calcPadRowAlgin / BLOCK_SIZE;
 
-            for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 多少个32，这里一次只计算32行，也就是vf里是32
+            for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 多少个32，这里一次只计算32行
                 int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
                 int64_t yOff = sOff;
-                if constexpr(IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
+                if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
                     yOff = sOff / DIGIT_TWO;
                 }
                 int64_t s1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB8_);
                 int64_t s2Off = blk * ubRowLen_;
                 int64_t r1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB16_);
                 int64_t r2Off = blk * ubRowLen_;
-                
+
                 if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
                     ComputeScaleOcp(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                        swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off,
-                        ms2Addr + s2Off, ms2RecipAddr + r2Off);
+                        swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off,
+                        ms2RecipAddr + r2Off);
                 } else {
                     ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                        swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off,
-                        ms2Addr + s2Off, ms2RecipAddr + r2Off);
+                        swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off,
+                        ms2RecipAddr + r2Off);
                 }
                 if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
                     // 算Y1是交织处理
@@ -465,14 +436,13 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                     ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
                         swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
                     ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                        swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
-                        y2Addr + yOff + VF_LEN_B16);
+                        swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16, y2Addr + yOff + VF_LEN_B16);
                 }
             }
             // Scale2 interleave
             for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
-                Interleave(mxScale2[(blk - 1) * ubRowLen_], mxScale2[blk * ubRowLen_],
-                    mxScale2[(blk - 1) * ubRowLen_], mxScale2[blk * ubRowLen_], ubRowLen_);
+                Interleave(mxScale2[(blk - 1) * ubRowLen_], mxScale2[blk * ubRowLen_], mxScale2[(blk - 1) * ubRowLen_],
+                    mxScale2[blk * ubRowLen_], ubRowLen_);
             }
 
             mxScaleQueue1_.template EnQue(mxScale1);
@@ -488,7 +458,6 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 
             CopyOut(yGmOffset, scale1GmOffset, scale2GmOffset, calcRow, calcPadRowAlgin, calcCol, alignDim1OutAlgin);
         }
-
     }
 }
 
@@ -498,17 +467,18 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 // Buffer layout: [0, inHalfSize_) = left half, [inHalfSize_, 2*inHalfSize_) = right half
 // NO padding applied here — zero-padding is done in ComputeSwiglu via masking.
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::CopyInSwiglu(
-    int64_t absRowStart, int64_t colOffset, int64_t calcRow, int64_t calcCol)
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::CopyInSwiglu(int64_t absRowStart,
+    int64_t colOffset, int64_t calcRow, int64_t calcCol)
 {
-    int64_t xRowStride = DIGIT_TWO * dimN_;  // total columns in x (2N)
+    int64_t xRowStride = DIGIT_TWO * dimN_; // total columns in x (2N)
 
     LocalTensor<xDtype> xLocal = inQueue_.template AllocTensor<xDtype>();
 
-    DataCopyExtParams copyParams = {0, 0, 0, 0, 0};
-    DataCopyPadExtParams<xDtype> padParams = {false, 0, 0, 0};
+    DataCopyExtParams copyParams = { 0, 0, 0, 0, 0 };
+    DataCopyPadExtParams<xDtype> padParams = { false, 0, 0, 0 };
     copyParams.blockCount = static_cast<uint16_t>(calcRow);
     copyParams.blockLen = static_cast<uint32_t>(calcCol * static_cast<int64_t>(sizeof(xDtype)));
     copyParams.srcStride = static_cast<uint32_t>((xRowStride - calcCol) * static_cast<int64_t>(sizeof(xDtype)));
@@ -534,12 +504,12 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 //
 // Zero-padding of tail columns is done via masking (zero-mode), NOT in CopyIn.
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeSwiglu(
-    uint16_t dataLen, uint16_t blockCount, 
-    __ubuf__ xDtype* actAddr, __ubuf__ xDtype* gateAddr,
-    __ubuf__ xDtype* swigluOutAddr, uint32_t alignDim1Out)// 256 64
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeSwiglu(uint16_t dataLen,
+    uint16_t blockCount, __ubuf__ xDtype *actAddr, __ubuf__ xDtype *gateAddr, __ubuf__ xDtype *swigluOutAddr,
+    uint32_t alignDim1Out) // 256 64
 {
     uint32_t localOneBlockNum = oneBlockCountB16_;
     uint32_t outAllNum = ubRowLen_;
@@ -555,12 +525,12 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
     uint32_t mask2Num = 0;
     uint32_t mask3Num = 0;
     uint32_t alignDim1In = ((dataLen + localOneBlockNum - 1) / localOneBlockNum) * localOneBlockNum;
-    
 
-    __ubuf__ xDtype* actAddr1 = actAddr;
-    __ubuf__ xDtype* gateAddr1 = gateAddr;
-    __ubuf__ xDtype* swigluAddr1 = swigluOutAddr;
-    __ubuf__ xDtype* swigluAddr2 = swigluOutAddr;
+
+    __ubuf__ xDtype *actAddr1 = actAddr;
+    __ubuf__ xDtype *gateAddr1 = gateAddr;
+    __ubuf__ xDtype *swigluAddr1 = swigluOutAddr;
+    __ubuf__ xDtype *swigluAddr2 = swigluOutAddr;
 
     xDtype numZero = 0;
     if (dim1Tail > 0) {
@@ -606,10 +576,8 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes; dim1vfLoopIdx++) {
                 MicroAPI::AddrReg srcIdxOffset =
                     MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, alignDim1In, dim1vfLoopIdx, 64);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    vregAct, actAddr, srcIdxOffset);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    vregGate, gateAddr, srcIdxOffset);
+                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr, srcIdxOffset);
+                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr, srcIdxOffset);
 
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask);
@@ -623,21 +591,16 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);
                 MicroAPI::AddrReg outOffset =
                     MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, dim1vfLoopIdx, 64);
-                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(
-                    swigluOutAddr, outTReg, outOffset, mask);
+                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(swigluOutAddr, outTReg, outOffset, mask);
             }
 
             // Tail VF iteration with mask-based zero-padding
-            MicroAPI::AddrReg srcIdxOffset1 =
-                MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, alignDim1In);
-            MicroAPI::AddrReg outOffset1 =
-                MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum);
+            MicroAPI::AddrReg srcIdxOffset1 = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, alignDim1In);
+            MicroAPI::AddrReg outOffset1 = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum);
 
             for (uint16_t aa = 0; aa < dim1TailTimes; aa++) {
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    vregAct, actAddr1, srcIdxOffset1);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    vregGate, gateAddr1, srcIdxOffset1);
+                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr1, srcIdxOffset1);
+                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr1, srcIdxOffset1);
 
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask1);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask1);
@@ -650,8 +613,7 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 
                 // mask2 writes zeros for positions beyond valid data (zero-mode mask)
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask1);
-                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(
-                    swigluAddr1, outTReg, outOffset1, mask2);
+                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(swigluAddr1, outTReg, outOffset1, mask2);
             }
             // Additional zero-fill for extra padding positions
             for (uint16_t cc = 0; cc < dim1Tail2; cc++) {
@@ -661,9 +623,11 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         }
     }
 }
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
-__aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::PadZeroM(__ubuf__ xDtype* swigluOutAddr, uint32_t num)
+
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
+__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::PadZeroM(
+    __ubuf__ xDtype *swigluOutAddr, uint32_t num)
 {
     uint16_t times = CeilDivision(num, 128);
     uint32_t size = num;
@@ -676,22 +640,21 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             mask = AscendC::MicroAPI::UpdateMask<xDtype>(size);
             MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<xDtype>(i, 128);
             AscendC::MicroAPI::DataCopy(swigluOutAddr, zeroReg, offset, mask);
-
         }
     }
 }
+
 // ============================================================================
 // ComputeScaleOcp — compute MX scales for both axis=-1 and axis=-2
 // Identical to dynamic_mx_quant_with_dual_axis ComputeScaleOcp
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeScaleOcp(
-    uint16_t dataLen, uint16_t blockCount,
-    __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
-    __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-    __ubuf__ uint8_t* mxScale2Addr,
-    __ubuf__ uint16_t* mxScale2ReciprocalAddr)
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeScaleOcp(uint16_t dataLen,
+    uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint8_t *mxScale1Addr,
+    __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *mxScale2Addr,
+    __ubuf__ uint16_t *mxScale2ReciprocalAddr)
 {
     int64_t localVlForHalfNumber = VF_LEN_B16;
     int64_t localUBBlockSize = UB_BLOCK_SIZE;
@@ -753,25 +716,24 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 
         for (uint16_t i = 0; i < blockCount; i++) {
             // Interleaved load: splits blockW bf16/fp16 elements into even/odd halves
-            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(x0,
+                x1, xAddr, 256);
             if constexpr (IsSameType<xDtype, half>::value) {
                 // FP16 path: extract exponent, check INF/NaN, cast to BF16
-                MicroAPI::And(x0ExpFP16, (MicroAPI::RegTensor<uint16_t>&)x0, expMaskFP16, maskAll);
-                MicroAPI::And(x1ExpFP16, (MicroAPI::RegTensor<uint16_t>&)x1, expMaskFP16, maskAll);
+                MicroAPI::And(x0ExpFP16, (MicroAPI::RegTensor<uint16_t> &)x0, expMaskFP16, maskAll);
+                MicroAPI::And(x1ExpFP16, (MicroAPI::RegTensor<uint16_t> &)x1, expMaskFP16, maskAll);
                 MicroAPI::Compare<uint16_t, CMPMODE::NE>(infNanDataMask0, x0ExpFP16, expMaskFP16, maskAll);
                 MicroAPI::Compare<uint16_t, CMPMODE::NE>(infNanDataMask1, x1ExpFP16, expMaskFP16, maskAll);
                 MicroAPI::Cast<bfloat16_t, xDtype, CAST_HALF_TO_BF16>(x0BF16, x0, maskAll);
                 MicroAPI::Cast<bfloat16_t, xDtype, CAST_HALF_TO_BF16>(x1BF16, x1, maskAll);
-                MicroAPI::And(x0ExpBF16, (MicroAPI::RegTensor<uint16_t>&)x0BF16, expMaskBF16, maskAll);
-                MicroAPI::And(x1ExpBF16, (MicroAPI::RegTensor<uint16_t>&)x1BF16, expMaskBF16, maskAll);
+                MicroAPI::And(x0ExpBF16, (MicroAPI::RegTensor<uint16_t> &)x0BF16, expMaskBF16, maskAll);
+                MicroAPI::And(x1ExpBF16, (MicroAPI::RegTensor<uint16_t> &)x1BF16, expMaskBF16, maskAll);
                 MicroAPI::Select<uint16_t>(x0ExpBF16, x0ExpBF16, expMaskBF16, infNanDataMask0);
                 MicroAPI::Select<uint16_t>(x1ExpBF16, x1ExpBF16, expMaskBF16, infNanDataMask1);
             } else {
                 // BF16 path: extract exponent bits directly
-                MicroAPI::And(x0ExpBF16, (MicroAPI::RegTensor<uint16_t>&)x0, expMaskBF16, maskAll);
-                MicroAPI::And(x1ExpBF16, (MicroAPI::RegTensor<uint16_t>&)x1, expMaskBF16, maskAll);
+                MicroAPI::And(x0ExpBF16, (MicroAPI::RegTensor<uint16_t> &)x0, expMaskBF16, maskAll);
+                MicroAPI::And(x1ExpBF16, (MicroAPI::RegTensor<uint16_t> &)x1, expMaskBF16, maskAll);
             }
 
             // axis=-1: max of adjacent pair exponents
@@ -794,8 +756,8 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             MicroAPI::Select<uint16_t>(mxScale1B16, mxScale1B16, zero, zeroMask);
 
             MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale1B8, mxScale1B16);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                mxScale1Addr, mxScale1B8, 32, maskReduceB8);
+            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, mxScale1B8, 32,
+                maskReduceB8);
             // Compute 1/scale
             MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, expMaxDim1, biasE8M0, maskAll);
 
@@ -803,8 +765,8 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
             MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
             MicroAPI::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                mxScale1ReciprocalAddr, reversedShareExp1, 16, maskReduceB16);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale1ReciprocalAddr,
+                reversedShareExp1, 16, maskReduceB16);
         }
 
         // ---- axis=-2 scale computation (interleaved part 1: even rows) ----
@@ -824,7 +786,8 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::Sub(reversedShareExp2Zero, biasE8M0, expMax1Dim2, maskAll);
         MicroAPI::Select<uint16_t>(reversedShareExp2Zero, reversedShareExp2Zero, nanBF16, infMask);
         MicroAPI::Select<uint16_t>(reversedShareExp2Zero, reversedShareExp2Zero, zero, zeroMask);
-        MicroAPI::Select<uint16_t>(reversedShareExp2Zero, specialExp, reversedShareExp2Zero, invalidDataMask); //int16 scale 结束
+        MicroAPI::Select<uint16_t>(reversedShareExp2Zero, specialExp, reversedShareExp2Zero,
+            invalidDataMask); // int16 scale 结束
 
         // ---- axis=-2 scale computation (interleaved part 2: odd rows) ----
         MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, expMax2Dim2, expMaskBF16, maskAll);
@@ -845,17 +808,21 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::Select<uint16_t>(reversedShareExp2One, specialExp, reversedShareExp2One, invalidDataMask);
 
         // Interleaved store: merge even/odd scale and 1/scale for axis=-2
-        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(
-            mxScale2Addr, mxScale2ZeroB8, mxScale2OneB8, maskB8);
-        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
-            mxScale2ReciprocalAddr, reversedShareExp2Zero, reversedShareExp2One, maskAll);
+        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(mxScale2Addr, mxScale2ZeroB8, mxScale2OneB8,
+            maskB8);
+        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, reversedShareExp2Zero,
+            reversedShareExp2One, maskAll);
     }
 }
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
-__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeScaleCuBLASSecondLast(uint16_t dataLen, uint32_t localInvDtypeMax, __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr)
+
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
+__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg,
+    isGroupIdx>::ComputeScaleCuBLASSecondLast(uint16_t dataLen, uint32_t localInvDtypeMax,
+    __ubuf__ uint16_t *mxScale2ReciprocalAddr, __ubuf__ uint8_t *mxScale2Addr)
 {
     uint16_t times = dataLen / 64;
-    __ubuf__ uint16_t* mxScale2ReciprocalOutAddr = mxScale2ReciprocalAddr;
+    __ubuf__ uint16_t *mxScale2ReciprocalOutAddr = mxScale2ReciprocalAddr;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<uint16_t> max16;
@@ -888,12 +855,12 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
         for (uint16_t i = 0; i < times; i++) {
             MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
                 AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(max16, mxScale2ReciprocalAddr, 64);
-            MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(
-                (MicroAPI::RegTensor<float>&)max32, (MicroAPI::RegTensor<xDtype>&)max16, maskAll);
+            MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((MicroAPI::RegTensor<float> &)max32,
+                (MicroAPI::RegTensor<xDtype> &)max16, maskAll);
             MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMaskReg, maskAll32);
             MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroReg32, maskAll32);
-            MicroAPI::Mul((MicroAPI::RegTensor<float>&)max32,
-                (MicroAPI::RegTensor<float>&)max32, (MicroAPI::RegTensor<float>&)invMax, maskAll32);
+            MicroAPI::Mul((MicroAPI::RegTensor<float> &)max32, (MicroAPI::RegTensor<float> &)max32,
+                (MicroAPI::RegTensor<float> &)invMax, maskAll32);
             MicroAPI::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, maskAll32);
             MicroAPI::And(man32, max32, manMaskReg, maskAll32);
             MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, exp32, static_cast<uint32_t>(0), maskAll32);
@@ -917,27 +884,27 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
             MicroAPI::Select<uint32_t>(halfScale, halfScale, nanReg32, cmpResult);
             MicroAPI::Select<uint32_t>(halfScale, halfScale, zeroReg32, zeroMask);
             MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(recip16Zero, halfScale);
-            MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale2Addr, scale8Zero, 64,maskB8);
+            MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale2Addr, scale8Zero, 64,
+                maskB8);
 
             // Interleaved store for -2 axis
-            MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale2ReciprocalOutAddr, recip16Zero, 64,maskB16);
+            MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale2ReciprocalOutAddr,
+                recip16Zero, 64, maskB16);
         }
-
     }
 }
+
 // ============================================================================
 // ComputeScaleCuBLAS — CUBLAS (scaleAlg=1) scale computation for both axes
 // Uses absolute value max + FP32 multiply by 1/dtype_max + mantissa rounding
 // Only supported for FP8 output types
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
-__aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeScaleCuBLAS(
-    uint16_t dataLen, uint16_t blockCount,
-    __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
-    __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-    __ubuf__ uint8_t* mxScale2Addr,
-    __ubuf__ uint16_t* mxScale2ReciprocalAddr)
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
+__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg,
+    isGroupIdx>::ComputeScaleCuBLAS(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
+    __ubuf__ uint8_t *mxScale1Addr, __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *mxScale2Addr,
+    __ubuf__ uint16_t *mxScale2ReciprocalAddr)
 {
     int64_t localVlForHalfNumber = VF_LEN_B16;
     int64_t localUBBlockSize = UB_BLOCK_SIZE;
@@ -989,13 +956,12 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 
         // ===== Row loop: extract abs max for both axes =====
         for (uint16_t i = 0; i < blockCount; i++) {
-            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(x0,
+                x1, xAddr, 256);
 
             // Absolute value (CLUB)
-            MicroAPI::And(x0Abs, (MicroAPI::RegTensor<uint16_t>&)x0, absMask, maskAll);
-            MicroAPI::And(x1Abs, (MicroAPI::RegTensor<uint16_t>&)x1, absMask, maskAll);
+            MicroAPI::And(x0Abs, (MicroAPI::RegTensor<uint16_t> &)x0, absMask, maskAll);
+            MicroAPI::And(x1Abs, (MicroAPI::RegTensor<uint16_t> &)x1, absMask, maskAll);
 
             // -1 axis: max of pair + reduce
             MicroAPI::Max(absMaxDim1, x0Abs, x1Abs, maskAll);
@@ -1006,14 +972,15 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             MicroAPI::Max(absMax2Dim2, absMax2Dim2, x1Abs, maskAll); // -2轴最大值
 
             // ---- -1 axis CLUB scale: ZERO half (even positions after ReduceMax) ----
-            MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)absMaxDim1Unpack, (AscendC::MicroAPI::RegTensor<uint16_t>&)absMaxDim1);
-            MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(
-                (MicroAPI::RegTensor<float>&)max32, absMaxDim1Unpack, maskAll);
+            MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t> &)absMaxDim1Unpack,
+                (AscendC::MicroAPI::RegTensor<uint16_t> &)absMaxDim1);
+            MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((MicroAPI::RegTensor<float> &)max32, absMaxDim1Unpack,
+                maskAll);
 
             MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMaskReg, maskAll32);
             MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroReg32, maskAll32);
-            MicroAPI::Mul((MicroAPI::RegTensor<float>&)max32,
-                (MicroAPI::RegTensor<float>&)max32, (MicroAPI::RegTensor<float>&)invMax, maskAll32);
+            MicroAPI::Mul((MicroAPI::RegTensor<float> &)max32, (MicroAPI::RegTensor<float> &)max32,
+                (MicroAPI::RegTensor<float> &)invMax, maskAll32);
             MicroAPI::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, maskAll32);
             MicroAPI::And(man32, max32, manMaskReg, maskAll32);
 
@@ -1039,32 +1006,31 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             MicroAPI::Sub(halfScale, scaleBiasReg, extractExp, maskAll32);
             MicroAPI::Select<uint32_t>(halfScale, halfScale, nanReg32, cmpResult);
             MicroAPI::Select<uint32_t>(halfScale, halfScale, zeroReg32, zeroMask);
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(recip16Zero, halfScale); // -1轴int16 1/scale结束
+            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(recip16Zero,
+                halfScale); // -1轴int16 1/scale结束
 
             // ---- -1 axis CLUB scale: ONE half (odd positions after ReduceMax) ----
             MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(scale8Zero, scale16);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                mxScale1Addr, scale8Zero, 32, maskReduceB8);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                mxScale1ReciprocalAddr, recip16Zero,16, maskReduceB16);
+            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, scale8Zero, 32,
+                maskReduceB8);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale1ReciprocalAddr, recip16Zero,
+                16, maskReduceB16);
         }
-        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
-            mxScale2ReciprocalAddr, absMax1Dim2, absMax2Dim2, maskAll);
+        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, absMax1Dim2,
+            absMax2Dim2, maskAll);
     }
     // scaleAlg = 1时都提升到fp32计算， 这样-2轴没法在一个vf完成，故需要在ComputeScaleCuBLASSecondLast完成
     ComputeScaleCuBLASSecondLast(dataLen, localInvDtypeMax, mxScale2ReciprocalAddr, mxScale2Addr);
-    
 }
 
 // ============================================================================
 // ComputeY1ToFP8 — quantize SwiGLU result to FP8 along axis=-1
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeY1ToFP8(
-    uint16_t dataLen, uint16_t blockCount,
-    __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-    __ubuf__ uint8_t* y1Addr)
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeY1ToFP8(uint16_t dataLen,
+    uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *y1Addr)
 {
     // Preload member variables before __VEC_SCOPE__
     int64_t localVlForHalfNumber = VF_LEN_B16;
@@ -1090,38 +1056,32 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::RegTensor<y1Dtype> x1OneFP8;
 
         for (uint16_t i = 0; i < blockCount; i++) {
-            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::LoadDist::DIST_E2B_B16>(
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(x0,
+                x1, xAddr, 256);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
                 scaleForMulFP16, mxScale1ReciprocalAddr, 16);
 
             if constexpr (IsSameType<xDtype, half>::value) {
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(
-                    x0ZeroFP32, x0, maskAll);
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(
-                    x0OneFP32, x0, maskAll);
-                MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-                    scaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)scaleForMulFP16, maskAll);
-                
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x0ZeroFP32, x0, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x0OneFP32, x0, maskAll);
+                MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(scaleForMulFP32,
+                    (MicroAPI::RegTensor<bfloat16_t> &)scaleForMulFP16, maskAll);
+
                 MicroAPI::Mul(x0ZeroFP32, x0ZeroFP32, scaleForMulFP32, maskAll);
                 MicroAPI::Mul(x0OneFP32, x0OneFP32, scaleForMulFP32, maskAll);
 
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(
-                    x1ZeroFP32, x1, maskAll);
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(
-                    x1OneFP32, x1, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x1ZeroFP32, x1, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x1OneFP32, x1, maskAll);
                 MicroAPI::Mul(x1ZeroFP32, x1ZeroFP32, scaleForMulFP32, maskAll);
                 MicroAPI::Mul(x1OneFP32, x1OneFP32, scaleForMulFP32, maskAll);
 
-               // MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0ZeroFP8, x0ZeroFP32, maskAll);
-               // MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0OneFP8, x1ZeroFP32, maskAll);
-               // MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1ZeroFP8, x0OneFP32, maskAll);
-               // MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1OneFP8, x1OneFP32, maskAll);
+                // MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0ZeroFP8, x0ZeroFP32, maskAll);
+                // MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0OneFP8, x1ZeroFP32, maskAll);
+                // MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1ZeroFP8, x0OneFP32, maskAll);
+                // MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1OneFP8, x1OneFP32, maskAll);
             } else {
-                MicroAPI::Mul(x0, x0, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
-                MicroAPI::Mul(x1, x1, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
+                MicroAPI::Mul(x0, x0, (MicroAPI::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
+                MicroAPI::Mul(x1, x1, (MicroAPI::RegTensor<xDtype> &)scaleForMulFP16, maskAll);
 
                 AscendC::MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x0ZeroFP32, x0, maskAll);
                 AscendC::MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x0OneFP32, x0, maskAll);
@@ -1132,124 +1092,31 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             AscendC::MicroAPI::Cast<y1Dtype, float, CAST_32_TO_82>(x0OneFP8, x0OneFP32, maskAll);
             AscendC::MicroAPI::Cast<y1Dtype, float, CAST_32_TO_81>(x1ZeroFP8, x1ZeroFP32, maskAll);
             AscendC::MicroAPI::Cast<y1Dtype, float, CAST_32_TO_83>(x1OneFP8, x1OneFP32, maskAll);
-        
-            AscendC::MicroAPI::Add((AscendC::MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
-                (AscendC::MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
-                    (AscendC::MicroAPI::RegTensor<uint8_t>&)x0OneFP8, maskAllB8);
-            AscendC::MicroAPI::Add((AscendC::MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
-                (AscendC::MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
-                    (AscendC::MicroAPI::RegTensor<uint8_t>&)x1ZeroFP8, maskAllB8);
-            AscendC::MicroAPI::Add((AscendC::MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
-                (AscendC::MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
-                    (AscendC::MicroAPI::RegTensor<uint8_t>&)x1OneFP8, maskAllB8);
-            AscendC::MicroAPI::DataCopy<
-            uint8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(
-            y1Addr, (AscendC::MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8, 256, maskAllB8);
+
+            AscendC::MicroAPI::Add((AscendC::MicroAPI::RegTensor<uint8_t> &)x0ZeroFP8,
+                (AscendC::MicroAPI::RegTensor<uint8_t> &)x0ZeroFP8, (AscendC::MicroAPI::RegTensor<uint8_t> &)x0OneFP8,
+                maskAllB8);
+            AscendC::MicroAPI::Add((AscendC::MicroAPI::RegTensor<uint8_t> &)x0ZeroFP8,
+                (AscendC::MicroAPI::RegTensor<uint8_t> &)x0ZeroFP8, (AscendC::MicroAPI::RegTensor<uint8_t> &)x1ZeroFP8,
+                maskAllB8);
+            AscendC::MicroAPI::Add((AscendC::MicroAPI::RegTensor<uint8_t> &)x0ZeroFP8,
+                (AscendC::MicroAPI::RegTensor<uint8_t> &)x0ZeroFP8, (AscendC::MicroAPI::RegTensor<uint8_t> &)x1OneFP8,
+                maskAllB8);
+            AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(y1Addr, (AscendC::MicroAPI::RegTensor<uint8_t> &)x0ZeroFP8,
+                256, maskAllB8);
         }
     }
 }
-/*
-__aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeY1ToFP8(
-    uint16_t dataLen, uint16_t blockCount,
-    __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-    __ubuf__ uint8_t* y1Addr)
-{
-    // Preload member variables before __VEC_SCOPE__
-    int64_t localVlForHalfNumber = vlForHalfNumber_;
-    int64_t localUBBlockSize = UBBlockSize_;
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::RegTensor<uint16_t> scaleForMulFP16;
-        MicroAPI::RegTensor<float> scaleForMulFP32;
-        MicroAPI::RegTensor<xDtype> x0;
-        MicroAPI::RegTensor<xDtype> x1;
-        MicroAPI::RegTensor<bfloat16_t> x0BF16;
-        MicroAPI::RegTensor<bfloat16_t> x1BF16;
-        MicroAPI::RegTensor<float> x0ZeroFP32;
-        MicroAPI::RegTensor<float> x0OneFP32;
-        MicroAPI::RegTensor<float> x1ZeroFP32;
-        MicroAPI::RegTensor<float> x1OneFP32;
-        MicroAPI::RegTensor<y1Dtype> x0ZeroFP8;
-        MicroAPI::RegTensor<y1Dtype> x0OneFP8;
-        MicroAPI::RegTensor<y1Dtype> x1ZeroFP8;
-        MicroAPI::RegTensor<y1Dtype> x1OneFP8;
-
-        for (uint16_t i = 0; i < blockCount; i++) {
-            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::LoadDist::DIST_E2B_B16>(
-                scaleForMulFP16, mxScale1ReciprocalAddr, 16);
-
-            if constexpr (IsSameType<xDtype, half>::value) {
-                MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
-                    x0ZeroFP32, x0, maskAll);
-                MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(
-                    x0OneFP32, x0, maskAll);
-                MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
-                    scaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)scaleForMulFP16, maskAll);
-                MicroAPI::Mul(x0ZeroFP32, x0ZeroFP32, scaleForMulFP32, maskAll);
-                MicroAPI::Mul(x0OneFP32, x0OneFP32, scaleForMulFP32, maskAll);
-
-                MicroAPI::Interleave(x0ZeroFP32, x0OneFP32, x0ZeroFP32, x0OneFP32);
-                MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
-                    x1ZeroFP32, x1, maskAll);
-                MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(
-                    x1OneFP32, x1, maskAll);
-                MicroAPI::Mul(x1ZeroFP32, x1ZeroFP32, scaleForMulFP32, maskAll);
-                MicroAPI::Mul(x1OneFP32, x1OneFP32, scaleForMulFP32, maskAll);
-
-                MicroAPI::Interleave(x1ZeroFP32, x1OneFP32, x1ZeroFP32, x1OneFP32);
-                MicroAPI::Interleave(x0ZeroFP32, x1ZeroFP32, x0ZeroFP32, x1ZeroFP32);
-                MicroAPI::Interleave(x0OneFP32, x1OneFP32, x0OneFP32, x1OneFP32);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0ZeroFP8, x0ZeroFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0OneFP8, x1ZeroFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1ZeroFP8, x0OneFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1OneFP8, x1OneFP32, maskAll);
-            } else {
-                MicroAPI::Mul(x0, x0, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
-                MicroAPI::Mul(x1, x1, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
-                MicroAPI::Interleave(x0, x1, x0, x1);
-                MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(x0ZeroFP32, x0, maskAll);
-                MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(x0OneFP32, x0, maskAll);
-                MicroAPI::Interleave(x0ZeroFP32, x0OneFP32, x0ZeroFP32, x0OneFP32);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0ZeroFP8, x0ZeroFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x0OneFP8, x0OneFP32, maskAll);
-                MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(x1ZeroFP32, x1, maskAll);
-                MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(x1OneFP32, x1, maskAll);
-                MicroAPI::Interleave(x1ZeroFP32, x1OneFP32, x1ZeroFP32, x1OneFP32);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1ZeroFP8, x1ZeroFP32, maskAll);
-                MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(x1OneFP8, x1OneFP32, maskAll);
-            }
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8, 64, maskAll);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x0OneFP8, 64, maskAll);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x1ZeroFP8, 64, maskAll);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x1OneFP8, 64, maskAll);
-        }
-    }
-}
-*/
 // ============================================================================
 // ComputeY1ToFP4 — quantize SwiGLU result to FP4 along axis=-1
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeY1ToFP4(
-    uint16_t dataLen, uint16_t blockCount,
-    __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
-    __ubuf__ uint8_t* y1Addr)
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeY1ToFP4(uint16_t dataLen,
+    uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *y1Addr)
 {
     // Preload member variables before __VEC_SCOPE__
     int64_t localVlForHalfNumber = VF_LEN_B16;
@@ -1280,16 +1147,14 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::RegTensor<y1Dtype> x1FP4;
 
         for (uint16_t i = 0; i < blockCount; i++) {
-            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::LoadDist::DIST_E2B_B16>(
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(x0,
+                x1, xAddr, 256);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
                 scaleForMulFP16, mxScale1ReciprocalAddr, 16);
 
             if constexpr (IsSameType<xDtype, half>::value) {
-                MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-                    scaleForMulZeroFP32, (MicroAPI::RegTensor<bfloat16_t>&)scaleForMulFP16, dataMaskB16);
+                MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(scaleForMulZeroFP32,
+                    (MicroAPI::RegTensor<bfloat16_t> &)scaleForMulFP16, dataMaskB16);
 
                 // x0 cast to fp32 and multiply by 1/scale
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x0ZeroFP32, x0, dataMaskB16);
@@ -1302,9 +1167,9 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                 MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(x0ZeroBF16, x0ZeroFP32, dataMaskB32);
                 MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(x0OneBF16, x0OneFP32, dataMaskB32);
                 MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                    (MicroAPI::RegTensor<uint16_t>&)x0ZeroBF16, (MicroAPI::RegTensor<uint32_t>&)x0ZeroBF16);
+                    (MicroAPI::RegTensor<uint16_t> &)x0ZeroBF16, (MicroAPI::RegTensor<uint32_t> &)x0ZeroBF16);
                 MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                    (MicroAPI::RegTensor<uint16_t>&)x0OneBF16, (MicroAPI::RegTensor<uint32_t>&)x0OneBF16);
+                    (MicroAPI::RegTensor<uint16_t> &)x0OneBF16, (MicroAPI::RegTensor<uint32_t> &)x0OneBF16);
                 MicroAPI::Interleave(x0ZeroBF16, x0OneBF16, x0ZeroBF16, x0OneBF16);
 
                 // x1 cast to fp32 and multiply by 1/scale
@@ -1318,9 +1183,9 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                 MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(x1ZeroBF16, x1ZeroFP32, dataMaskB32);
                 MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(x1OneBF16, x1OneFP32, dataMaskB32);
                 MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                    (MicroAPI::RegTensor<uint16_t>&)x1ZeroBF16, (MicroAPI::RegTensor<uint32_t>&)x1ZeroBF16);
+                    (MicroAPI::RegTensor<uint16_t> &)x1ZeroBF16, (MicroAPI::RegTensor<uint32_t> &)x1ZeroBF16);
                 MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                    (MicroAPI::RegTensor<uint16_t>&)x1OneBF16, (MicroAPI::RegTensor<uint32_t>&)x1OneBF16);
+                    (MicroAPI::RegTensor<uint16_t> &)x1OneBF16, (MicroAPI::RegTensor<uint32_t> &)x1OneBF16);
                 MicroAPI::Interleave(x1ZeroBF16, x1OneBF16, x1ZeroBF16, x1OneBF16);
 
                 // Interleave x0 and x1, then cast to FP4
@@ -1329,19 +1194,17 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                 MicroAPI::Cast<y1Dtype, bfloat16_t, castTraitBF16toFp4>(x1FP4, x1ZeroBF16, dataMaskB16);
             } else {
                 // BF16 input path
-                MicroAPI::Mul(x0, x0, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, dataMaskB16);
-                MicroAPI::Mul(x1, x1, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, dataMaskB16);
+                MicroAPI::Mul(x0, x0, (MicroAPI::RegTensor<xDtype> &)scaleForMulFP16, dataMaskB16);
+                MicroAPI::Mul(x1, x1, (MicroAPI::RegTensor<xDtype> &)scaleForMulFP16, dataMaskB16);
                 MicroAPI::Interleave(x0, x1, x0, x1);
                 MicroAPI::Cast<y1Dtype, xDtype, castTraitBF16toFp4>(x0FP4, x0, dataMaskB16);
                 MicroAPI::Cast<y1Dtype, xDtype, castTraitBF16toFp4>(x1FP4, x1, dataMaskB16);
             }
 
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x0FP4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                               MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x1FP4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
+            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK4_B32>(
+                y1Addr, (MicroAPI::RegTensor<uint8_t> &)x0FP4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
+            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK4_B32>(
+                y1Addr, (MicroAPI::RegTensor<uint8_t> &)x1FP4, OUT_ELE_NUM_ONE_BLK, dataMaskB8);
         }
     }
     return;
@@ -1350,12 +1213,11 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 // ============================================================================
 // ComputeY2ToFP8 — quantize SwiGLU result to FP8 along axis=-2
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeY2ToFP8(
-    uint16_t dataLen, uint16_t blockCount,
-    __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
-    __ubuf__ uint8_t* y2Addr)
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeY2ToFP8(uint16_t dataLen,
+    uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *mxScale2ReciprocalAddr, __ubuf__ uint8_t *y2Addr)
 {
     // Preload member variables before __VEC_SCOPE__
     int64_t localUbRowLen = ubRowLen_;
@@ -1376,40 +1238,37 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::MaskReg pregAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
 
         // Load per-column 1/scale
-        MicroAPI::DataCopy<uint16_t, MicroAPI::LoadDist::DIST_NORM>(
-            reversedShareExp, mxScale2ReciprocalAddr);
-        MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-            reversedShareExp0FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
-        MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(
-            reversedShareExp1FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
+        MicroAPI::DataCopy<uint16_t, MicroAPI::LoadDist::DIST_NORM>(reversedShareExp, mxScale2ReciprocalAddr);
+        MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(reversedShareExp0FP32,
+            (MicroAPI::RegTensor<bfloat16_t> &)reversedShareExp, pregAll16);
+        MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(reversedShareExp1FP32,
+            (MicroAPI::RegTensor<bfloat16_t> &)reversedShareExp, pregAll16);
 
         for (uint16_t j = 0; j < blockCount; j++) {
-            MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_NORM>(
-                x, xAddr + j * localUbRowLen);
+            MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_NORM>(x, xAddr + j * localUbRowLen);
             MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x0FP32, x, pregAll16);
             MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x1FP32, x, pregAll16);
 
             MicroAPI::Mul(x0FP32, x0FP32, reversedShareExp0FP32, pregAll32);
             MicroAPI::Mul(x1FP32, x1FP32, reversedShareExp1FP32, pregAll32);
 
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(
-                yZeroFP8, (MicroAPI::RegTensor<float>&)x0FP32, pregAll32);
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                (MicroAPI::RegTensor<uint16_t>&)yZeroFP8, (MicroAPI::RegTensor<uint32_t>&)yZeroFP8);
+            MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(yZeroFP8, (MicroAPI::RegTensor<float> &)x0FP32,
+                pregAll32);
+            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>((MicroAPI::RegTensor<uint16_t> &)yZeroFP8,
+                (MicroAPI::RegTensor<uint32_t> &)yZeroFP8);
 
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(
-                yOneFP8, (MicroAPI::RegTensor<float>&)x1FP32, pregAll32);
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                (MicroAPI::RegTensor<uint16_t>&)yOneFP8, (MicroAPI::RegTensor<uint32_t>&)yOneFP8);
+            MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(yOneFP8, (MicroAPI::RegTensor<float> &)x1FP32,
+                pregAll32);
+            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>((MicroAPI::RegTensor<uint16_t> &)yOneFP8,
+                (MicroAPI::RegTensor<uint32_t> &)yOneFP8);
 
-            MicroAPI::Interleave(
-                (MicroAPI::RegTensor<uint16_t>&)yZeroFP8, (MicroAPI::RegTensor<uint16_t>&)yOneFP8,
-                (MicroAPI::RegTensor<uint16_t>&)yZeroFP8, (MicroAPI::RegTensor<uint16_t>&)yOneFP8);
+            MicroAPI::Interleave((MicroAPI::RegTensor<uint16_t> &)yZeroFP8, (MicroAPI::RegTensor<uint16_t> &)yOneFP8,
+                (MicroAPI::RegTensor<uint16_t> &)yZeroFP8, (MicroAPI::RegTensor<uint16_t> &)yOneFP8);
 
-            MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(
-                (MicroAPI::RegTensor<uint8_t>&)yZeroFP8, (MicroAPI::RegTensor<uint16_t>&)yZeroFP8);
+            MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>((MicroAPI::RegTensor<uint8_t> &)yZeroFP8,
+                (MicroAPI::RegTensor<uint16_t> &)yZeroFP8);
 
-            DataCopy(y2Addr + (j * localUbRowLen), (MicroAPI::RegTensor<uint8_t>&)yZeroFP8, pregAll8);
+            DataCopy(y2Addr + (j * localUbRowLen), (MicroAPI::RegTensor<uint8_t> &)yZeroFP8, pregAll8);
         }
     }
 }
@@ -1417,12 +1276,11 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 // ============================================================================
 // ComputeY2ToFP4 — quantize SwiGLU result to FP4 along axis=-2
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeY2ToFP4(
-    uint16_t dataLen, uint16_t blockCount,
-    __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
-    __ubuf__ uint8_t* y2Addr)
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeY2ToFP4(uint16_t dataLen,
+    uint16_t blockCount, __ubuf__ xDtype *xAddr, __ubuf__ uint16_t *mxScale2ReciprocalAddr, __ubuf__ uint8_t *y2Addr)
 {
     // Preload member variables before __VEC_SCOPE__
     int64_t localUbRowLen = ubRowLen_;
@@ -1445,22 +1303,20 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::MaskReg pregAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
 
         // Load per-column 1/scale
-        MicroAPI::DataCopy<uint16_t, MicroAPI::LoadDist::DIST_NORM>(
-            reversedShareExp, mxScale2ReciprocalAddr);
+        MicroAPI::DataCopy<uint16_t, MicroAPI::LoadDist::DIST_NORM>(reversedShareExp, mxScale2ReciprocalAddr);
 
         for (uint16_t j = 0; j < blockCount; j++) {
-            MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_NORM>(
-                x, xAddr + j * localUbRowLen);
+            MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_NORM>(x, xAddr + j * localUbRowLen);
 
             if constexpr (IsSameType<xDtype, half>::value) {
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x0FP32, x, pregAll16);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x1FP32, x, pregAll16);
 
-                MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-                    reversedShareExp0FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
+                MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(reversedShareExp0FP32,
+                    (MicroAPI::RegTensor<bfloat16_t> &)reversedShareExp, pregAll16);
 
-                MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(
-                    reversedShareExp1FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
+                MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(reversedShareExp1FP32,
+                    (MicroAPI::RegTensor<bfloat16_t> &)reversedShareExp, pregAll16);
 
                 MicroAPI::Mul(x0FP32, x0FP32, reversedShareExp0FP32, pregAll32);
                 MicroAPI::Mul(x1FP32, x1FP32, reversedShareExp1FP32, pregAll32);
@@ -1468,28 +1324,27 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                 ComputeFP4FromHalf(x0FP32);
                 ComputeFP4FromHalf(x1FP32);
 
-                MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
-                    (MicroAPI::RegTensor<bfloat16_t>&)x0BF16, x0FP32, pregAll32);
+                MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>((MicroAPI::RegTensor<bfloat16_t> &)x0BF16,
+                    x0FP32, pregAll32);
                 MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                    (MicroAPI::RegTensor<uint16_t>&)x0BF16, (MicroAPI::RegTensor<uint32_t>&)x0BF16);
+                    (MicroAPI::RegTensor<uint16_t> &)x0BF16, (MicroAPI::RegTensor<uint32_t> &)x0BF16);
 
-                MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
-                    (MicroAPI::RegTensor<bfloat16_t>&)x1BF16, x1FP32, pregAll32);
+                MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>((MicroAPI::RegTensor<bfloat16_t> &)x1BF16,
+                    x1FP32, pregAll32);
 
                 MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-                    (MicroAPI::RegTensor<uint16_t>&)x1BF16, (MicroAPI::RegTensor<uint32_t>&)x1BF16);
+                    (MicroAPI::RegTensor<uint16_t> &)x1BF16, (MicroAPI::RegTensor<uint32_t> &)x1BF16);
 
                 MicroAPI::Interleave(x0BF16, x1BF16, x0BF16, x1BF16);
-                MicroAPI::Cast<y1Dtype, bfloat16_t, castTraitBF16toFp4>(
-                    yZeroFP4, (MicroAPI::RegTensor<bfloat16_t>&)x0BF16, pregAll16);
+                MicroAPI::Cast<y1Dtype, bfloat16_t, castTraitBF16toFp4>(yZeroFP4,
+                    (MicroAPI::RegTensor<bfloat16_t> &)x0BF16, pregAll16);
             } else {
-                MicroAPI::Mul(xBF16, x, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
+                MicroAPI::Mul(xBF16, x, (MicroAPI::RegTensor<bfloat16_t> &)reversedShareExp, pregAll16);
                 MicroAPI::Cast<y1Dtype, bfloat16_t, castTraitBF16toFp4>(yZeroFP4, xBF16, pregAll16);
             }
 
-            DataCopy<uint8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(
-                y2Addr + (j * 128),
-                (MicroAPI::RegTensor<uint8_t>&)yZeroFP4, pregAll8);
+            DataCopy<uint8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(y2Addr + (j * 128),
+                (MicroAPI::RegTensor<uint8_t> &)yZeroFP4, pregAll8);
         }
     }
 }
@@ -1497,10 +1352,10 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 // ============================================================================
 // ComputeFP4FromHalf — FP4 quantization rounding logic (E2M1 / E1M2)
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
-__aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeFP4FromHalf(
-    MicroAPI::RegTensor<float>& Reg)
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
+__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg,
+    isGroupIdx>::ComputeFP4FromHalf(MicroAPI::RegTensor<float> &Reg)
 {
     MicroAPI::MaskReg pregAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg zeroMask;
@@ -1514,7 +1369,7 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 
     MicroAPI::Duplicate(negZero, NEG_ZERO);
 
-    MicroAPI::Compare<int32_t, CMPMODE::EQ>(negInfMask, (MicroAPI::RegTensor<int32_t>&)Reg, negZero, pregAll32);
+    MicroAPI::Compare<int32_t, CMPMODE::EQ>(negInfMask, (MicroAPI::RegTensor<int32_t> &)Reg, negZero, pregAll32);
     if constexpr (IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
         // E1M2: multiply by 4, truncate, divide by 4
         MicroAPI::Muls(Reg, Reg, FOUR, pregAll32);
@@ -1524,7 +1379,7 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
     } else {
         // E2M1: bit-level exponent manipulation for correct rounding
         MicroAPI::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
-        MicroAPI::And(exp0FP32, (MicroAPI::RegTensor<int32_t>&)Reg, maxExpFP32, pregAll32);
+        MicroAPI::And(exp0FP32, (MicroAPI::RegTensor<int32_t> &)Reg, maxExpFP32, pregAll32);
         MicroAPI::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
         MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
         MicroAPI::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
@@ -1533,41 +1388,40 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
         MicroAPI::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
 
-        MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float>&)exp1FP32, pregAll32);
+        MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float> &)exp1FP32, pregAll32);
         MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
         MicroAPI::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
         MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
         MicroAPI::Truncate<float, roundMode>(Reg, Reg, pregAll32);
-        MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float>&)exp0FP32, pregAll32);
+        MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float> &)exp0FP32, pregAll32);
     }
     // Handle negative zero
     MicroAPI::CompareScalar<float, CMPMODE::EQ>(zeroMask, Reg, 0, pregAll32);
     MicroAPI::MaskAnd(zeroMask, specialMask, zeroMask, pregAll32);
     MicroAPI::MaskOr(zeroMask, negInfMask, zeroMask, pregAll32);
-    MicroAPI::Select<int32_t>(
-        (MicroAPI::RegTensor<int32_t>&)Reg, negZero, (MicroAPI::RegTensor<int32_t>&)Reg, zeroMask);
+    MicroAPI::Select<int32_t>((MicroAPI::RegTensor<int32_t> &)Reg, negZero, (MicroAPI::RegTensor<int32_t> &)Reg,
+        zeroMask);
 }
 
 // ============================================================================
 // CopyOut — transfer y1, y2, scale1, scale2 from UB back to GM
 // ============================================================================
-template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg, uint64_t isGroupIdx>
-__aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::CopyOut(
-    int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset,
-    int64_t blockCount, int64_t blockCountAlign,int64_t dataLen, int64_t dataLenAlign)
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
+__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::CopyOut(
+    int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset, int64_t blockCount, int64_t blockCountAlign,
+    int64_t dataLen, int64_t dataLenAlign)
 {
     uint16_t outBurst = static_cast<uint16_t>(blockCount);
     uint32_t outBlockLen = 0;
     uint32_t srcStride = 0;
     uint32_t dstStride = 0;
-    
+
     int64_t yOffsetNow = yOffset;
 
     // axis=-2 two rows interleaved, accounting for 32B alignment
     uint32_t scaleSrcStride =
-        DIGIT_TWO * ops::CeilDiv(dataLen, UB_BLOCK_SIZE) -
-        ops::CeilDiv(DIGIT_TWO * dataLen, UB_BLOCK_SIZE);
+        DIGIT_TWO * ops::CeilDiv(dataLen, UB_BLOCK_SIZE) - ops::CeilDiv(DIGIT_TWO * dataLen, UB_BLOCK_SIZE);
 
     if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
         // FP4: two fp4 values packed into one byte
@@ -1582,25 +1436,20 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         dstStride = static_cast<uint32_t>((dimN_ - dataLen) * sizeof(uint8_t));
     }
 
-    DataCopyExtParams yCopyOutParams = {outBurst, outBlockLen, srcStride, dstStride, 0};
+    DataCopyExtParams yCopyOutParams = { outBurst, outBlockLen, srcStride, dstStride, 0 };
 
     // axis=-1 scale output: shape [M, ceil(N/blockSize)]
     uint32_t scale1OutLen = dataLenAlign / BLOCK_SIZE;
 
-    DataCopyExtParams scale1CopyOutParams = {
-        outBurst,
-        static_cast<uint32_t>(scale1OutLen * sizeof(uint8_t)),
+    DataCopyExtParams scale1CopyOutParams = { outBurst, static_cast<uint32_t>(scale1OutLen * sizeof(uint8_t)),
         static_cast<uint32_t>(0),
         static_cast<uint32_t>(ops::CeilAlign(dimN_, DOUBLE_BLOCK_SIZE) / BLOCK_SIZE - scale1OutLen),
-        static_cast<uint32_t>(0)};
+        static_cast<uint32_t>(0) };
 
     // axis=-2 scale output: two rows interleaved per blockSize group
-    DataCopyExtParams scale2CopyOutParams = {
-        static_cast<uint16_t>(blockCountAlign / DOUBLE_BLOCK_SIZE),
-        static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)),
-        static_cast<uint32_t>(scaleSrcStride),
-        static_cast<uint32_t>(DIGIT_TWO * (dimN_ - dataLen) * sizeof(uint8_t)),
-        static_cast<uint32_t>(0)};
+    DataCopyExtParams scale2CopyOutParams = { static_cast<uint16_t>(blockCountAlign / DOUBLE_BLOCK_SIZE),
+        static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
+        static_cast<uint32_t>(DIGIT_TWO * (dimN_ - dataLen) * sizeof(uint8_t)), static_cast<uint32_t>(0) };
 
     // Dequeue and copy y1
     LocalTensor<uint8_t> y1Local = outQueue1_.template DeQue<uint8_t>();
@@ -1622,7 +1471,6 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
     DataCopyPad(mxScaleGm2_[scale2OutOffset], mxScale2Local, scale2CopyOutParams);
     mxScaleQueue2_.FreeTensor(mxScale2Local);
 }
-
 } // namespace SwigluMxQuantWithDualAxis
 
 #endif // OPS_NN_SWIGLU_MX_QUANT_WITH_DUAL_AXIS_REGBASE_H
