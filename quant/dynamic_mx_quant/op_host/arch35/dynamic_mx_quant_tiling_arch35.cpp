@@ -678,7 +678,8 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     }
 
     context->SetBlockDim(tilingData.usedCoreNum);
-    context->SetTilingKey(tilingData.tilingKey);
+    // tilingData 中保留原始算法 key，runtime 侧使用模板 key 编码选择 kernel 实例。
+    context->SetTilingKey(GetDynamicMxQuantTplTilingKey(tilingData.tilingKey));
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = tilingParam.workspaceSize + Ops::Base::CeilAlign(tilingParam.mxScaleSize, WORKSPACE_ALIGN_SIZE);

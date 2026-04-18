@@ -216,7 +216,8 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
         OP_LOGE(context_, "DynamicMxQuantTailAxisSetTilingData set tiling data failed."), return ge::GRAPH_FAILED);
 
     context_->SetBlockDim(tilingData_.usedCoreNum);
-    context_->SetTilingKey(tilingData_.tilingKey);
+    // tilingData 中保留原始算法 key，runtime 侧使用模板 key 编码选择 kernel 实例。
+    context_->SetTilingKey(GetDynamicMxQuantTplTilingKey(tilingData_.tilingKey));
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = tilingParam_.workspaceSize;

@@ -53,7 +53,8 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
 
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", tilingParam_.usedCoreNum);
     context_->SetBlockDim(tilingParam_.usedCoreNum);
-    context_->SetTilingKey(tilingParam_.tilingKey);
+    // tilingData 中保留原始算法 key，runtime 侧使用模板 key 编码选择 kernel 实例。
+    context_->SetTilingKey(GetDynamicMxQuantTplTilingKey(tilingParam_.tilingKey));
 
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
