@@ -533,8 +533,8 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
     MicroAPI::RegTensor<float> x0OneFP32, x1OneFP32, x2OneFP32, x3OneFP32;
 
     MicroAPI::RegTensor<uint32_t> invalidData;
-    MicroAPI::RegTensor<uint16_t> absForX, infForX, zero;
-    MicroAPI::MaskReg infMask, invalidDataMask;
+    MicroAPI::RegTensor<uint16_t> absForX, zero;
+    MicroAPI::MaskReg invalidDataMask;
     MicroAPI::MaskReg maskAll16 = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg maskAll32 = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
     MicroAPI::UnalignRegForStore ureg;
@@ -544,15 +544,9 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         MicroAPI::Duplicate(yMaxExp, FP4_E1M2_MAX);
     }
     MicroAPI::Duplicate(absForX, ABS_FOR_UINT16);
-    MicroAPI::Duplicate(infForX, INF_FOR_BF16);
     MicroAPI::Duplicate(invalidData, INVALID_FOR_FP32);
     MicroAPI::Duplicate(zero, 0);
-    if constexpr (IsSameType<xDtype, half>::value) {
-        MicroAPI::Duplicate(infForX, INF_FOR_FP16);
-    } else {
-        MicroAPI::Duplicate(infForX, INF_FOR_BF16);
-    }
-
+    
     for (uint16_t j = 0; j < static_cast<uint16_t>(loopNum); j++) {
         MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
             x0, xUbAddr, vlForHalfNumber_);
@@ -580,15 +574,6 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         MicroAPI::And(absX1, (AscendC::MicroAPI::RegTensor<uint16_t>&)x1, absForX, maskAll16);
         MicroAPI::And(absX2, (AscendC::MicroAPI::RegTensor<uint16_t>&)x2, absForX, maskAll16);
         MicroAPI::And(absX3, (AscendC::MicroAPI::RegTensor<uint16_t>&)x3, absForX, maskAll16);
-        // inf/nan不参与计算，将对应位置填充0
-        MicroAPI::Compare<uint16_t, CMPMODE::GE>(infMask, absX0, infForX, maskAll16);
-        MicroAPI::Select<uint16_t>(absX0, zero, absX0, infMask);
-        MicroAPI::Compare<uint16_t, CMPMODE::GE>(infMask, absX1, infForX, maskAll16);
-        MicroAPI::Select<uint16_t>(absX1, zero, absX1, infMask);
-        MicroAPI::Compare<uint16_t, CMPMODE::GE>(infMask, absX2, infForX, maskAll16);
-        MicroAPI::Select<uint16_t>(absX2, zero, absX2, infMask);
-        MicroAPI::Compare<uint16_t, CMPMODE::GE>(infMask, absX3, infForX, maskAll16);
-        MicroAPI::Select<uint16_t>(absX3, zero, absX3, infMask);
 
         MicroAPI::Max(absX0, absX0, absX1, maskAll16);
         MicroAPI::Max(absX2, absX2, absX3, maskAll16);
