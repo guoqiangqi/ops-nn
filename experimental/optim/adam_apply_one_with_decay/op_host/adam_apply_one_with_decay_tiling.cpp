@@ -103,27 +103,19 @@ static int64_t CalcBytesPerElement(ge::DataType dataType, bool useDoubleBuffer)
 
 static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* context)
 {
-
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(
         GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetPlatformInfo error"),
         return ge::GRAPH_FAILED);
-
     auto input0Desc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, input0Desc);
     ge::DataType dataType = input0Desc->GetDataType();
-
-
-
     auto input0Shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, input0Shape);
     auto storageShape = EnsureNotScalar(input0Shape->GetStorageShape());
     int64_t totalNum = storageShape.GetShapeSize();
-
-
-
     if (totalNum == 0) {
         return HandleEmptyTensor(context, dataType);
     }
@@ -132,54 +124,14 @@ static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* cont
     OP_CHECK_IF(
         memset_s(tiling, sizeof(AdamApplyOneWithDecayTilingData), 0, sizeof(AdamApplyOneWithDecayTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
     tiling->totalNum = totalNum;
     tiling->blockFactor = CeilDiv(totalNum, coreNum);
     int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
-
-    std::cout << "11111111111111111111111111111111111" << std::endl;
-
-    // Read scalar inputs and store as float32 in tiling data
-    // input4(idx=4), mul0_x(idx=5), mul1_x(idx=6), mul2_x(idx=7), mul3_x(idx=8), mul4_x(idx=9), add2_y(idx=10)
-    auto ReadScalarAsFloat = [&](int32_t idx) -> float {
-        const gert::Tensor* tensor = context->GetInputTensor(idx);
-        OP_CHECK_NULL_WITH_CONTEXT(context, tensor);
-        if (dataType == ge::DT_FLOAT) {
-            const float* data = tensor->GetData<float>();
-            OP_CHECK_NULL_WITH_CONTEXT(context, data);
-            return data[0];
-        } else if (dataType == ge::DT_FLOAT16) {
-            const Ops::Base::fp16_t* data = tensor->GetData<Ops::Base::fp16_t>();
-            OP_CHECK_NULL_WITH_CONTEXT(context, data);
-            return static_cast<float>(data[0]);
-        } else { // DT_BF16
-            const int16_t* data = tensor->GetData<int16_t>();
-            OP_CHECK_NULL_WITH_CONTEXT(context, data);
-            int32_t f32hex = static_cast<int32_t>(*data) << 16;
-            return reinterpret_cast<float&>(f32hex);
-        }
-    };
-    tiling->scalar_input4 = ReadScalarAsFloat(4);
-    std::cout << "222222222222222222222222222222222222222" << std::endl;
-    tiling->scalar_mul0_x = ReadScalarAsFloat(5);
-    std::cout << "3333333333333333333333333333333333333333333" << std::endl;
-    tiling->scalar_mul1_x = ReadScalarAsFloat(6);
-    std::cout << "444444444444444444444444444444444444444444" << std::endl;
-    tiling->scalar_mul2_x = ReadScalarAsFloat(7);
-    std::cout << "555555555555555555555555555555555555555555555" << std::endl;
-    tiling->scalar_mul3_x = ReadScalarAsFloat(8);
-    std::cout << "6666666666666666666666666666666666666666666" << std::endl;
-    tiling->scalar_mul4_x = ReadScalarAsFloat(9);
-    std::cout << "77777777777777777777777777777777777777777777" << std::endl;
-    tiling->scalar_add2_y = ReadScalarAsFloat(10);
-    std::cout << "88888888888888888888888888888888888888888888" << std::endl;
-
     tiling->useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD) ? true : false;
     int64_t ubBlockSize = GetUbBlockSize(context);
     int64_t bytesPerElement = CalcBytesPerElement(dataType, tiling->useDoubleBuffer);
     tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElement), ubBlockSize);
     context->SetBlockDim(usedCoreNum);
-
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = 0;
@@ -196,7 +148,6 @@ struct AdamApplyOneWithDecayCompileInfo {};
 
 IMPL_OP_OPTILING(AdamApplyOneWithDecay)
     .Tiling(AdamApplyOneWithDecayTilingFunc)
-    .TilingInputsDataDependency({4, 5, 6, 7, 8, 9, 10})
     .TilingParse<AdamApplyOneWithDecayCompileInfo>(TilingParseForAdamApplyOneWithDecay);
 
 } // namespace optiling

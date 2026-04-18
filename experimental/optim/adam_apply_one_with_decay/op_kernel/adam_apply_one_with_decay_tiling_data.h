@@ -21,13 +21,6 @@ struct AdamApplyOneWithDecayTilingData {
     int64_t blockFactor = 0;
     int64_t ubFactor = 0;
     bool useDoubleBuffer = false;
-    float scalar_input4 = 0.0f;
-    float scalar_mul0_x = 0.0f;
-    float scalar_mul1_x = 0.0f;
-    float scalar_mul2_x = 0.0f;
-    float scalar_mul3_x = 0.0f;
-    float scalar_mul4_x = 0.0f;
-    float scalar_add2_y = 0.0f;
 };
 
 #endif // _ADAM_APPLY_ONE_WITH_DECAY_TILING_DATA_H_
