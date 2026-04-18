@@ -25,8 +25,8 @@
  *   input4: lr (learning rate, 学习率) - aclScalar
  *   mul0X: beta1 (一阶矩衰减率) - aclScalar
  *   mul1X: 1 - beta1 - aclScalar
- *   mul2X: coefficient for v update - aclScalar
- *   mul3X: beta2 (二阶矩衰减率) - aclScalar
+ *   mul2X: beta2 (二阶矩衰减率) - aclScalar
+ *   mul3X: 1 - beta2 (v的更新系数) - aclScalar
  *   mul4X: weight_decay (权重衰减) - aclScalar
  *   add2Y: epsilon (防止除零的小常数) - aclScalar
  *   output0: v_new (updated second moment)
