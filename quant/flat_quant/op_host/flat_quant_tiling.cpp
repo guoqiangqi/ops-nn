@@ -152,8 +152,9 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     //uint64_t baseK = tilingData.matmulTilingL.get_baseK();
     uint64_t iterBatchL0 = L0_SIZE / std::max(mAlign_, nAlign_) / 64 / 2 / FACTOR_TWO;
     uint64_t iterBatchL0C = L0C_SIZE / xL0CSize / FACTOR_TWO;
-    uint64_t iterBatchK = xShape.GetDim(INDEX_ZERO) / aicNum; //根据K计算的batch
-    iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C,iterBatchK}), 1UL);
+    // uint64_t iterBatchK = xShape.GetDim(INDEX_ZERO) / aicNum; //根据K计算的batch
+    // iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C,iterBatchK}), 1UL);
+    iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C}), 1UL);
     tilingData.set_iterBatch(iterBatch_);
 
     tilingContext->SetBlockDim(compileInfo->coreNum);
