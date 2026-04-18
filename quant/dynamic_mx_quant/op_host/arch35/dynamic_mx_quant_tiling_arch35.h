@@ -24,11 +24,136 @@
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
+#include "../../op_kernel/arch35/dynamic_mx_quant_struct.h"
 #include "../../op_kernel/arch35/dynamic_mx_quant_tilingdata.h"
-
 
 namespace optiling {
 using namespace Ops::NN::Optiling;
+using namespace DynamicMxQuantOp;
+
+inline uint64_t GetDynamicMxQuantTplTilingKey(int64_t tilingKey)
+{
+    switch (tilingKey) {
+        case 100:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_MAIN, TPL_IS_TAIL_AXIS_TRUE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND, TPL_CALC_MODE_0,
+                TPL_SCALE_ALG_0);
+        case 101:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_MAIN, TPL_IS_TAIL_AXIS_TRUE, TPL_NEED_POST_TRUE, TPL_ROUND_MODE_ROUND, TPL_CALC_MODE_0,
+                TPL_SCALE_ALG_0);
+        case 110:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_MAIN, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND, TPL_CALC_MODE_0,
+                TPL_SCALE_ALG_0);
+        case 111:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_MAIN, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_TRUE, TPL_ROUND_MODE_ROUND, TPL_CALC_MODE_0,
+                TPL_SCALE_ALG_0);
+        case 120:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_SMALL_TAIL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_0);
+        case 121:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_SMALL_TAIL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_TRUE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_0);
+        case 10000:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_0);
+        case 10010:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_FLOOR,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_0);
+        case 10040:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_RINT,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_0);
+        case 10041:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_RINT,
+                TPL_CALC_MODE_1, TPL_SCALE_ALG_0);
+        case 10002:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_2, TPL_SCALE_ALG_0);
+        case 10012:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_FLOOR,
+                TPL_CALC_MODE_2, TPL_SCALE_ALG_0);
+        case 10042:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_RINT,
+                TPL_CALC_MODE_2, TPL_SCALE_ALG_0);
+        case 10003:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_3, TPL_SCALE_ALG_0);
+        case 10013:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_FLOOR,
+                TPL_CALC_MODE_3, TPL_SCALE_ALG_0);
+        case 10043:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_SMALL, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_RINT,
+                TPL_CALC_MODE_3, TPL_SCALE_ALG_0);
+        case 20000:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_0);
+        case 20010:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_FLOOR,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_0);
+        case 20040:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_RINT,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_0);
+        case 20041:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_RINT,
+                TPL_CALC_MODE_1, TPL_SCALE_ALG_0);
+        case 20002:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_2, TPL_SCALE_ALG_0);
+        case 20012:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_FLOOR,
+                TPL_CALC_MODE_2, TPL_SCALE_ALG_0);
+        case 20042:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_RINT,
+                TPL_CALC_MODE_2, TPL_SCALE_ALG_0);
+        case 20003:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_3, TPL_SCALE_ALG_0);
+        case 20013:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_FLOOR,
+                TPL_CALC_MODE_3, TPL_SCALE_ALG_0);
+        case 20043:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_OPT_LARGE, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_RINT,
+                TPL_CALC_MODE_3, TPL_SCALE_ALG_0);
+        case 10:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_TAIL_AXIS_BLOCK32, TPL_IS_TAIL_AXIS_TRUE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_0);
+        case 11:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_TAIL_AXIS_BLOCK32, TPL_IS_TAIL_AXIS_TRUE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_1);
+        case 12:
+            return GET_TPL_TILING_KEY(
+                TPL_PATH_TAIL_AXIS_BLOCK32, TPL_IS_TAIL_AXIS_TRUE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND,
+                TPL_CALC_MODE_0, TPL_SCALE_ALG_2);
+        default:
+            return 0;
+    }
+}
 
 struct DynamicMxQuantCompileInfo {
     int64_t coreNum = 0;
@@ -77,8 +202,16 @@ struct DynamicMxQuantTilingParam {
     int64_t totalBlockNum{0};
     int64_t blockNumPerTask{0};
     int64_t totalTaskNum{0};
-    int64_t rowPerHeadCore{0};
-    int64_t rowPerTailCore{0};
+    int64_t loopNumPerHeadCore{0};
+    int64_t loopNumPerTailCore{0};
+    int64_t calcMode{0};
+    int64_t ubRowLen{0};
+    int64_t ubRowLenTail{0};
+    int64_t ubRowCount{0};
+    int64_t ubRowCountTail{0};
+    uint32_t subNumForScale{0};
+    int64_t blockCountPerBatch{0};
+    int64_t scaleRowCountPerBatch{0};
     bool needPadPostAxis{false};
     bool isOptimize{false};
     // tail axis tiling data
@@ -120,14 +253,13 @@ public:
     ge::graphStatus DoTiling();
 
 private:
-    // Order: GetShapeAttrsInfo->GetPlatformInfo->
-    //        IsCapable->DoOpTiling->DoLibApiTiling->
-    //        GetWorkspaceSize->PostTiling->GetTilingKey
     ge::graphStatus SetTilingParam();
-    void SetTilingData();
+    void SetCalcMode();
+    ge::graphStatus SetTilingData();
     void SetTilingKey();
     void PrintTilingData();
     void SplitCore();
+
 private:
     gert::TilingContext* context_ = nullptr;
     DynamicMxQuant4OptimizeTilingData tilingData;
@@ -136,8 +268,8 @@ private:
 
 class DynamicMxQuantTailAxisTiling {
 public:
-    explicit DynamicMxQuantTailAxisTiling(gert::TilingContext* context_, const DynamicMxQuantTilingParam& tilingParam_)
-        : context(context_), tilingParam(tilingParam_)
+    explicit DynamicMxQuantTailAxisTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
+        : context_(context), tilingParam_(tilingParam)
     {}
     ~DynamicMxQuantTailAxisTiling()
     {}
@@ -145,18 +277,17 @@ public:
 
 private:
     ge::graphStatus SetTilingParams();
-    void CalcTilingKeyForTail(DynamicMxQuantTilingParam& tilingParam, const ge::DataType& outputType);
-    void CalcAxisSize(DynamicMxQuantTilingParam& tilingParam, const gert::Shape& xShape);
-    void AutoTiling(DynamicMxQuantTilingParam& tilingParam);
+    void CalcTilingKeyForTail();
+    void CalcAxisSize(const gert::Shape& xShape);
+    void AutoTiling();
     std::set<int64_t> FindSplitCombo(int64_t usedCoreNum);
-    void SetTilingDataForTailAxis(DynamicMxQuantTailAxisTilingData& tilingData, const DynamicMxQuantTilingParam& tilingParam);
-    ge::graphStatus TailAxisSetTilingData(gert::TilingContext* context, DynamicMxQuantTailAxisTilingData& tilingData);
-    void PrintTilingDataForTailAxis(gert::TilingContext* context, const DynamicMxQuantTailAxisTilingData& tilingData);
+    ge::graphStatus SetTilingDataForTailAxis();
+    void PrintTilingDataForTailAxis();
 
 private:
-    gert::TilingContext* context = nullptr;
-    DynamicMxQuantTailAxisTilingData tilingData;
-    DynamicMxQuantTilingParam tilingParam;
+    gert::TilingContext* context_ = nullptr;
+    DynamicMxQuantTailAxisTilingData tilingData_;
+    DynamicMxQuantTilingParam tilingParam_;
 };
 
 } // namespace optiling
