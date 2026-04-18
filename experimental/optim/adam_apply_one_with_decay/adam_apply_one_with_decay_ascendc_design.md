@@ -57,8 +57,8 @@ TBE算子的整体流程图如下图所示:
 | input4 | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：学习率lr |
 | mul0_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：beta1 |
 | mul1_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：1-beta1 |
-| mul2_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：v更新系数 |
-| mul3_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：beta2 |
+| mul2_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：beta2 |
+| mul3_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：1-beta2 |
 | mul4_x | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：weight_decay |
 | add2_y | 输入 | bf16/fp16/fp32 | ND | (1,) | 标量：epsilon |
 | output0 | 输出 | bf16/fp16/fp32 | ND | 广播后shape | 输出0（v_new，更新后的二阶矩） |
