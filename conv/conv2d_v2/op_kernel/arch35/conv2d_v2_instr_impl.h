@@ -101,6 +101,9 @@ public:
         }
 
         if constexpr (Intf::groupOptPreloadFlag) {
+            if (self_->ctx.woAL1Iter == self_->ctx.maxWoL1Iter && self_->ctx.woAL1Iter != 0) {
+                intriParams.nValue = self_->ctx.convTiling->woL1;
+            }
             uint64_t kAl1Tail = self_->ctx.kAL1Tail;
             if (groupOptIter == self_->ctx.singleGroupOpt - 1) {
                 kAl1Tail = (self_->ctx.singleCoreCi * self_->ctx.convTiling->kernelHxkernelW) % self_->ctx.convTiling->kAL1;
