@@ -47,7 +47,7 @@ public:
         Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB_BIAS>(
             self_->ctx.biasUbOutTensor_, l0cBuf, fixPipeParams);
         
-        CrossCoreSetFlag<SYNC_MODE_UB_BIAS, PIPE_FIX>(
+        CrossCoreSetFlag<SYNC_MODE, PIPE_FIX>(
             subBlockId * VEC_ID_MAX_UB_BIAS + FLAG_UB_BIAS_FIXP_V);
         
         subBlockId ^= 1;
@@ -69,12 +69,6 @@ __aicore__ inline void BiasUbAicImpl(Intf *self,
     }
     
     self->ctx.biasUbFixpipeTools.CopyOut(useC1Buf);
-    
-    if (!self->ctx.isFirstIterateUbBias_) {
-        CrossCoreWaitFlag<SYNC_MODE_UB_BIAS, PIPE_FIX>(FLAG_UB_BIAS_MTE3_FIXP);
-    }
-    
-    FreeTensorC1Buf<Intf>(self, useC1Buf);
 }
 
 }

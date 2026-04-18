@@ -717,7 +717,11 @@ static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor
             LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
         } else {
             Convolution3DBackpropFunc::BiasUbAicImpl<Intf>(self, useC1Buf);
-            Convolution3DBackpropFunc::BiasUbVecImpl<Intf>(self);
+            Convolution3DBackpropFunc::BiasUbVecImpl<Intf>(self, output);
+            if ASCEND_IS_AIC {
+                CrossCoreWaitFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_FIX>(
+                    Convolution3DBackpropFunc::FLAG_UB_BIAS_MTE3_FIXP);
+            }
         }
     } else {
         LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);

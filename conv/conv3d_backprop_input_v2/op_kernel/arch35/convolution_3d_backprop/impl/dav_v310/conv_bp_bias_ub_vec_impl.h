@@ -157,36 +157,27 @@ private:
 };
 
 template <class Intf>
-__aicore__ inline bool BiasUbVecImpl(Intf *self)
+__aicore__ inline bool BiasUbVecImpl(Intf *self, const GlobalTensor<typename Intf::DstT> &output)
 {
     if ASCEND_IS_AIC_SHOULD_RETURN {
         return false;
     }
     
     bool loadBiasFlag = false;
-    BiasUbIterInit<Intf>(self);
+    BiasUbParamsUpdate<Intf>(self);
     
-    while (BiasUbIterUpdate<Intf>(self)) {
-        BiasUbParamsUpdate<Intf>(self);
-        
-        CrossCoreWaitFlag<SYNC_MODE_UB_BIAS, PIPE_V>(
-            self->ctx.vecId * VEC_ID_MAX_UB_BIAS + FLAG_UB_BIAS_FIXP_V);
-        
-        if (loadBiasFlag) {
-            self->ctx.biasUbLoadParamsTools.LoadBiasParams();
-            loadBiasFlag = false;
-        }
-        
-        self->ctx.biasUbCalcTools.AddBiasInUb();
-        
-        self->ctx.biasUbCopyOutTools.CopyUbToGm(self->ctx.outputGm_);
-        
-        if (self->ctx.fixpTimesUbBias_ < self->ctx.fixpTimesTotalUbBias_) {
-            CrossCoreSetFlag<SYNC_MODE_UB_BIAS, PIPE_MTE3>(FLAG_UB_BIAS_MTE3_FIXP);
-        }
-        
-        self->ctx.isFirstIterateUbBias_ = false;
+    CrossCoreWaitFlag<SYNC_MODE, PIPE_V>(
+        self->ctx.vecId_ * VEC_ID_MAX_UB_BIAS + FLAG_UB_BIAS_FIXP_V);
+    
+    if (self->ctx.loadBiasFlag_) {
+        self->ctx.biasUbLoadParamsTools.LoadBiasParams();
     }
+    
+    self->ctx.biasUbCalcTools.AddBiasInUb();
+    
+    self->ctx.biasUbCopyOutTools.CopyUbToGm(output);
+    
+    CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_UB_BIAS_MTE3_FIXP);
     
     return false;
 }
