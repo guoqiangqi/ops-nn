@@ -61,7 +61,11 @@ static const std::string kCompileInfoStr = R"({
 
 static const std::string kOpType = "RmsNormSDynamicMxQuant";
 
-// Helper to build a tiling context and run tiling
+// Helper to build a tiling context and run tiling.
+// Extra optional parameters cover new tiling-layer constraints:
+//   scaleAlgAttr : must be 0 (OCP) for success
+//   dstTypeAttr  : must be 36 (E4M3FN) for success
+//   yDtype       : must be DT_FLOAT8_E4M3FN for success (kept consistent with dstTypeAttr by caller)
 static void RunTilingTest(
     gert::StorageShape& x_shape,
     gert::StorageShape& gamma_shape,
@@ -70,7 +74,10 @@ static void RunTilingTest(
     ge::DataType xDtype,
     ge::DataType gammaDtype,
     int64_t expectedTilingKey,
-    ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS)
+    ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS,
+    int64_t scaleAlgAttr = 0,
+    int64_t dstTypeAttr = 36,
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN)
 {
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -118,13 +125,12 @@ static void RunTilingTest(
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, gammaDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
                           {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6f)},
-                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                           {"round_mode", Ops::NN::AnyValue::CreateFrom<char*>("rint")},
-                           {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)}})  // FP8_E4M3FN
+                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(scaleAlgAttr)},
+                           {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstTypeAttr)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -156,9 +162,9 @@ protected:
     }
 };
 
-// Test 001: Small shape, fp16 x, fp16 gamma
-// x=[1,2,64] fp16, gamma=[64] fp16 → TilingKey=100 (full_load)
-TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_001_small_fp16_fp16)
+// Test 001: Small shape, fp16 x, fp32 gamma
+// x=[1,2,64] fp16, gamma=[64] fp32 → TilingKey=100 (full_load)
+TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_001_small_fp16_fp32)
 {
     gert::StorageShape x_shape = {{1, 2, 64}, {1, 2, 64}};
     gert::StorageShape gamma_shape = {{64}, {64}};
@@ -167,7 +173,7 @@ TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_001_small_fp16_fp16)
     gert::StorageShape mxscale_shape = {{1, 4}, {1, 4}};
 
     RunTilingTest(x_shape, gamma_shape, y_shape, mxscale_shape,
-                  ge::DT_FLOAT16, ge::DT_FLOAT16,
+                  ge::DT_FLOAT16, ge::DT_FLOAT,
                   100);  // full_load
 }
 
@@ -187,8 +193,8 @@ TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_002_medium_bf16_fp32)
 }
 
 // Test 003: Large batch shape - multi-core split check
-// x=[32,2,128] fp16, gamma=[128] fp16 → TilingKey=100, usedCoreNum <= ASCEND950_CORE_NUM
-TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_003_large_batch_multicore_fp16)
+// x=[32,2,128] fp16, gamma=[128] fp32 → TilingKey=100, usedCoreNum <= ASCEND950_CORE_NUM
+TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_003_large_batch_multicore_fp16_fp32)
 {
     gert::StorageShape x_shape = {{32, 2, 128}, {32, 2, 128}};
     gert::StorageShape gamma_shape = {{128}, {128}};
@@ -196,13 +202,13 @@ TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_003_large_batch_multicore_fp16
     gert::StorageShape mxscale_shape = {{32, 8}, {32, 8}};
 
     RunTilingTest(x_shape, gamma_shape, y_shape, mxscale_shape,
-                  ge::DT_FLOAT16, ge::DT_FLOAT16,
+                  ge::DT_FLOAT16, ge::DT_FLOAT,
                   100);
 }
 
 // Test 004: 2D input (headNum, headDim) - min rank
-// x=[4,64] fp16, gamma=[64] fp16 → TilingKey=100
-TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_004_2d_input_fp16)
+// x=[4,64] fp16, gamma=[64] fp32 → TilingKey=100
+TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_004_2d_input_fp16_fp32)
 {
     gert::StorageShape x_shape = {{4, 64}, {4, 64}};
     gert::StorageShape gamma_shape = {{64}, {64}};
@@ -211,12 +217,12 @@ TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_004_2d_input_fp16)
     gert::StorageShape mxscale_shape = {{8}, {8}};
 
     RunTilingTest(x_shape, gamma_shape, y_shape, mxscale_shape,
-                  ge::DT_FLOAT16, ge::DT_FLOAT16,
+                  ge::DT_FLOAT16, ge::DT_FLOAT,
                   100);
 }
 
-// Test 005: bf16 x, bf16 gamma - verify TilingKey is still 100
-TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_005_bf16_bf16)
+// Test 005: bf16 x, fp32 gamma - verify TilingKey is still 100
+TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_005_bf16_fp32)
 {
     gert::StorageShape x_shape = {{2, 8, 128}, {2, 8, 128}};
     gert::StorageShape gamma_shape = {{128}, {128}};
@@ -224,14 +230,14 @@ TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_005_bf16_bf16)
     gert::StorageShape mxscale_shape = {{2, 32}, {2, 32}};
 
     RunTilingTest(x_shape, gamma_shape, y_shape, mxscale_shape,
-                  ge::DT_BF16, ge::DT_BF16,
+                  ge::DT_BF16, ge::DT_FLOAT,
                   100);
 }
 
 // Test 006: Unaligned headDim (33 elements, not multiple of 16 for fp16)
-// x=[1,4,33] fp16 → headDimAligned = ceil(33*2/32)*16 = 48
+// x=[1,4,33] fp16, gamma=[33] fp32 → headDimAligned = ceil(33*2/32)*16 = 48
 // TilingKey=100
-TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_006_unaligned_headDim_fp16)
+TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_006_unaligned_headDim_fp16_fp32)
 {
     gert::StorageShape x_shape = {{1, 4, 33}, {1, 4, 33}};
     gert::StorageShape gamma_shape = {{33}, {33}};
@@ -240,6 +246,50 @@ TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_006_unaligned_headDim_fp16)
     gert::StorageShape mxscale_shape = {{1, 5}, {1, 5}};
 
     RunTilingTest(x_shape, gamma_shape, y_shape, mxscale_shape,
-                  ge::DT_FLOAT16, ge::DT_FLOAT16,
+                  ge::DT_FLOAT16, ge::DT_FLOAT,
                   100);
+}
+
+// Test 007 (negative): scale_alg=1 (cuBLAS) violates new constraint → GRAPH_FAILED
+TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_007_invalid_scale_alg)
+{
+    gert::StorageShape x_shape = {{4, 8, 128}, {4, 8, 128}};
+    gert::StorageShape gamma_shape = {{128}, {128}};
+    gert::StorageShape y_shape = {{4, 8, 128}, {4, 8, 128}};
+    gert::StorageShape mxscale_shape = {{4, 32}, {4, 32}};
+
+    RunTilingTest(x_shape, gamma_shape, y_shape, mxscale_shape,
+                  ge::DT_BF16, ge::DT_FLOAT,
+                  100, ge::GRAPH_FAILED,
+                  /*scaleAlgAttr=*/1);  // cuBLAS path — not allowed
+}
+
+// Test 008 (negative): dst_type=35 (E5M2) violates new constraint → GRAPH_FAILED
+// y dtype must be kept consistent with dst_type so CheckInputDtype reaches dst_type branch.
+TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_008_invalid_dst_type)
+{
+    gert::StorageShape x_shape = {{4, 8, 128}, {4, 8, 128}};
+    gert::StorageShape gamma_shape = {{128}, {128}};
+    gert::StorageShape y_shape = {{4, 8, 128}, {4, 8, 128}};
+    gert::StorageShape mxscale_shape = {{4, 32}, {4, 32}};
+
+    RunTilingTest(x_shape, gamma_shape, y_shape, mxscale_shape,
+                  ge::DT_BF16, ge::DT_FLOAT,
+                  100, ge::GRAPH_FAILED,
+                  /*scaleAlgAttr=*/0,
+                  /*dstTypeAttr=*/35,                  // E5M2 — not allowed
+                  /*yDtype=*/ge::DT_FLOAT8_E5M2);
+}
+
+// Test 009 (negative): gamma=fp16 violates new constraint (gamma must be fp32) → GRAPH_FAILED
+TEST_F(RmsNormSDynamicMxQuantTilingArch35, tiling_009_invalid_gamma_dtype)
+{
+    gert::StorageShape x_shape = {{4, 8, 128}, {4, 8, 128}};
+    gert::StorageShape gamma_shape = {{128}, {128}};
+    gert::StorageShape y_shape = {{4, 8, 128}, {4, 8, 128}};
+    gert::StorageShape mxscale_shape = {{4, 32}, {4, 32}};
+
+    RunTilingTest(x_shape, gamma_shape, y_shape, mxscale_shape,
+                  ge::DT_FLOAT16, ge::DT_FLOAT16,   // gamma fp16 — not allowed
+                  100, ge::GRAPH_FAILED);
 }

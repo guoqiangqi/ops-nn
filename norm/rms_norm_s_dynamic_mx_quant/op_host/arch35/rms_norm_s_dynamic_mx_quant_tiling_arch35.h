@@ -36,7 +36,6 @@ BEGIN_TILING_DATA_DEF(RmsNormSDmqFullLoadTilingData)
     TILING_DATA_FIELD_DEF(float,    epsilon);
     TILING_DATA_FIELD_DEF(float,    avgFactor);
     TILING_DATA_FIELD_DEF(int64_t,  scaleAlg);
-    TILING_DATA_FIELD_DEF(int64_t,  roundMode);
     TILING_DATA_FIELD_DEF(uint64_t, colFlodFactor);
     TILING_DATA_FIELD_DEF(uint64_t, firstVcaddNumCeilAlign);
     TILING_DATA_FIELD_DEF(uint64_t, nMxBlockAligned);
@@ -57,8 +56,8 @@ struct RmsNormSDmqRegbaseTilingParams {
     // Platform
     uint64_t maxUbSize{0};
     int64_t totalCoreNum{0};
-    int64_t vecLength{64};         // VL_FP32 = 64 for arch35
-    int64_t ubBlockSize{32};
+    int64_t vecLength{0};
+    int64_t ubBlockSize{0};
 
     // Input shape
     int64_t batchSize{1};
@@ -73,7 +72,6 @@ struct RmsNormSDmqRegbaseTilingParams {
     int64_t xDtypeSize{0};
     int64_t gammaDtypeSize{0};
     int64_t xElemSize{0};
-    bool hasSmoothScale{false};
 
     // Computed
     int64_t colFlodFactor{0};
@@ -88,7 +86,6 @@ struct RmsNormSDmqRegbaseTilingParams {
     float epsilon{1e-6f};
     float avgFactor{0.0f};
     int64_t scaleAlg{0};
-    int64_t roundMode{4};
     int64_t dstType{0};
     bool needGetCompileInfo{false};
 };
@@ -109,6 +106,7 @@ protected:
     ge::graphStatus SetInputParams();
     bool CheckInputDtype();
     bool CheckInputShape();
+    bool CheckAttrs();
 
     RmsNormSDmqRegbaseTilingParams tilingParams;
     const std::string nodeName = "RmsNormSDynamicMxQuant";

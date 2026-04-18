@@ -18,10 +18,25 @@
 #include <string>
 #include "log/log.h"
 #include "tiling/tiling_api.h"
+#include "register/op_impl_registry.h"
+#include "op_common/op_host/util/platform_util.h"
 
 using namespace ge;
 
 namespace optiling {
+
+namespace {
+constexpr int64_t BLOCK_BYTES       = 32;
+constexpr int64_t MX_BLK            = 32;
+constexpr int64_t MX_BLOCK_ALIGN    = 2;
+constexpr int64_t BYTES_B32         = static_cast<int64_t>(sizeof(float));
+constexpr int64_t BYTES_B16         = static_cast<int64_t>(sizeof(uint16_t));
+constexpr int64_t DST_TYPE_E5M2     = 35;
+constexpr int64_t DST_TYPE_E4M3FN   = 36;
+
+inline int64_t CeilAlign(int64_t x, int64_t a) { return (x + a - 1) / a * a; }
+inline int64_t CeilDiv(int64_t x, int64_t a)   { return (x + a - 1) / a; }
+}  // namespace
 
 // ====================================================================
 // Entry: dispatch to TilingRegistry (template-based)
@@ -61,11 +76,8 @@ ge::graphStatus RmsNormSDmqRegbaseTilingBase::GetPlatformInfo()
         tilingParams.totalCoreNum = compileInfo->totalCoreNum;
         tilingParams.maxUbSize    = compileInfo->maxUbSize;
     }
-    // Fallback when runtime platform info is missing (e.g., Ascend950PR_957c variant)
-    if (tilingParams.maxUbSize == 0) { tilingParams.maxUbSize = 192 * 1024; }
-    if (tilingParams.totalCoreNum == 0) { tilingParams.totalCoreNum = 48; }
-    tilingParams.vecLength   = 64;   // VL_FP32 for arch35
-    tilingParams.ubBlockSize = 32;
+    tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
+    tilingParams.vecLength   = Ops::Base::GetVRegSize(context_) / sizeof(float);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -87,30 +99,21 @@ ge::graphStatus RmsNormSDmqRegbaseTilingBase::GetShapeAttrsInfo()
     auto xDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     ge::DataType xDtype = xDesc->GetDataType();
-    tilingParams.xElemSize     = (xDtype == ge::DT_FLOAT) ? 4 : 2;
+    tilingParams.xElemSize     = (xDtype == ge::DT_FLOAT) ? BYTES_B32 : BYTES_B16;
     tilingParams.xDtypeSize    = tilingParams.xElemSize;
 
     auto gammaDesc = context_->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
-    tilingParams.gammaDtypeSize = (gammaDesc->GetDataType() == ge::DT_FLOAT) ? 4 : 2;
+    tilingParams.gammaDtypeSize = (gammaDesc->GetDataType() == ge::DT_FLOAT) ? BYTES_B32 : BYTES_B16;
 
-    tilingParams.hasSmoothScale = (context_->GetOptionalInputDesc(2) != nullptr);
-
-    // attrs: epsilon(0), scale_alg(1), round_mode(2, string), dst_type(3)
+    // attrs: epsilon(0), scale_alg(1), dst_type(2)
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     auto* eps = attrs->GetAttrPointer<float>(0);
     if (eps != nullptr) tilingParams.epsilon = *eps;
     auto* sa = attrs->GetAttrPointer<int64_t>(1);
     if (sa != nullptr) tilingParams.scaleAlg = *sa;
-    auto* rmStr = attrs->GetAttrPointer<char>(2);
-    if (rmStr != nullptr) {
-        std::string s = rmStr;
-        if (s == "rint") tilingParams.roundMode = 4;
-        else if (s == "round") tilingParams.roundMode = 0;
-        else if (s == "floor") tilingParams.roundMode = 1;
-    }
-    auto* dt = attrs->GetAttrPointer<int64_t>(3);
+    auto* dt = attrs->GetAttrPointer<int64_t>(2);
     if (dt != nullptr) tilingParams.dstType = *dt;
 
     return SetInputParams();
@@ -124,15 +127,16 @@ ge::graphStatus RmsNormSDmqRegbaseTilingBase::SetInputParams()
     OP_CHECK_IF(!CheckInputShape(),
         OP_LOGE(nodeName.c_str(), "input shape check failed"),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckAttrs(),
+        OP_LOGE(nodeName.c_str(), "attr check failed"),
+        return ge::GRAPH_FAILED);
 
     tilingParams.headDimAligned =
-        (tilingParams.headDim * tilingParams.xElemSize + 31) / 32 * 32 / tilingParams.xElemSize;
+        CeilAlign(tilingParams.headDim * tilingParams.xElemSize, BLOCK_BYTES) / tilingParams.xElemSize;
     tilingParams.quantRowLen = tilingParams.headNum * tilingParams.headDim;
-    tilingParams.nMxBlock    = (tilingParams.quantRowLen + 31) / 32;
+    tilingParams.nMxBlock    = CeilDiv(tilingParams.quantRowLen, MX_BLK);
     // 2 对齐：匹配 infershape 的 mxscale.shape[:-2] + [ceil(nMx/2), 2] 的 per-row 容量。
-    // kernel CopyOutMxScale 用单次 DMA 平铺 curM * nMxBlockAligned 字节，不再有 per-row
-    // 索引，不需要 32 对齐。
-    tilingParams.nMxBlockAligned = (tilingParams.nMxBlock + 1) / 2 * 2;
+    tilingParams.nMxBlockAligned = CeilAlign(tilingParams.nMxBlock, MX_BLOCK_ALIGN);
     tilingParams.avgFactor   = tilingParams.headDim > 0
                                  ? (1.0f / static_cast<float>(tilingParams.headDim))
                                  : 0.0f;
@@ -148,38 +152,112 @@ ge::graphStatus RmsNormSDmqRegbaseTilingBase::GetWorkspaceSize()
 
 bool RmsNormSDmqRegbaseTilingBase::CheckInputDtype()
 {
-    // x: bf16 / fp16 / fp32
+    // x: bf16 / fp16（不支持 fp32）
     auto xDesc = context_->GetInputDesc(0);
     if (xDesc == nullptr) return false;
     ge::DataType xDtype = xDesc->GetDataType();
-    if (xDtype != ge::DT_BF16 && xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_FLOAT) {
-        OP_LOGE(nodeName.c_str(), "x dtype must be bf16/fp16/fp32, got %d", static_cast<int>(xDtype));
+    if (xDtype != ge::DT_BF16 && xDtype != ge::DT_FLOAT16) {
+        OP_LOGE(nodeName.c_str(), "x dtype must be bf16/fp16, got %d", static_cast<int>(xDtype));
         return false;
     }
-    // gamma: 与 x 同 dtype 或 fp32
+    // gamma: 仅允许 fp32（新增约束；算子原型 def 暂不改动，此处 tiling 层收紧）
     auto gammaDesc = context_->GetInputDesc(1);
     if (gammaDesc == nullptr) return false;
     ge::DataType gDtype = gammaDesc->GetDataType();
-    if (gDtype != xDtype && gDtype != ge::DT_FLOAT) {
-        OP_LOGE(nodeName.c_str(), "gamma dtype must match x or be fp32, got %d", static_cast<int>(gDtype));
+    if (gDtype != ge::DT_FLOAT) {
+        OP_LOGE(nodeName.c_str(), "gamma dtype must be fp32, got %d", static_cast<int>(gDtype));
         return false;
     }
-    // smooth（可选）: 必须与 x 同 dtype
-    if (tilingParams.hasSmoothScale) {
+    // smooth_scale（可选）: 如果传入，必须与 x 同 dtype
+    if (context_->GetOptionalInputDesc(2) != nullptr) {
         auto sDesc = context_->GetOptionalInputDesc(2);
-        if (sDesc != nullptr && sDesc->GetDataType() != xDtype) {
+        if (sDesc->GetDataType() != xDtype) {
             OP_LOGE(nodeName.c_str(), "smooth_scale dtype must match x, got %d",
                     static_cast<int>(sDesc->GetDataType()));
             return false;
         }
     }
-    // y 输出（FP8 量化）的校验由 dstType attr 承担，这里不查
+    // dst_type: 仅允许 36(e4m3fn)（新增约束：不再支持 e5m2）
+    if (tilingParams.dstType != DST_TYPE_E4M3FN) {
+        OP_LOGE(nodeName.c_str(), "dst_type must be %ld(e4m3fn), got %ld",
+                DST_TYPE_E4M3FN, tilingParams.dstType);
+        return false;
+    }
+    auto yDesc = context_->GetOutputDesc(0);
+    if (yDesc != nullptr) {
+        ge::DataType yDtype = yDesc->GetDataType();
+        if (yDtype != ge::DT_FLOAT8_E4M3FN) {
+            OP_LOGE(nodeName.c_str(), "y dtype must be FP8_E4M3FN, got %d",
+                    static_cast<int>(yDtype));
+            return false;
+        }
+    }
+    return true;
+}
+
+bool RmsNormSDmqRegbaseTilingBase::CheckAttrs()
+{
+    // scale_alg: 仅允许 0 (OCP)（新增约束：不再支持 cuBLAS 路径）
+    if (tilingParams.scaleAlg != 0) {
+        OP_LOGE(nodeName.c_str(), "scale_alg must be 0 (OCP only), got %ld",
+                tilingParams.scaleAlg);
+        return false;
+    }
     return true;
 }
 
 bool RmsNormSDmqRegbaseTilingBase::CheckInputShape()
 {
-    return tilingParams.headDim > 0 && tilingParams.headNum > 0 && tilingParams.batchSize > 0;
+    // x: 至少 3 维 [..., headNum, headDim]
+    auto xShapeRef = context_->GetInputShape(0);
+    if (xShapeRef == nullptr) return false;
+    const auto& xShape = xShapeRef->GetStorageShape();
+    size_t xDimNum = xShape.GetDimNum();
+    if (xDimNum < 3) {
+        OP_LOGE(nodeName.c_str(), "x rank must be >= 3, got %lu", xDimNum);
+        return false;
+    }
+    if (tilingParams.headDim <= 0 || tilingParams.headNum <= 0 || tilingParams.batchSize <= 0) {
+        OP_LOGE(nodeName.c_str(), "x dims must be positive: headDim=%ld headNum=%ld batchSize=%ld",
+                tilingParams.headDim, tilingParams.headNum, tilingParams.batchSize);
+        return false;
+    }
+
+    // gamma: 必须 1 维，且等于 x 的最后一维 (headDim)
+    auto gammaShapeRef = context_->GetInputShape(1);
+    if (gammaShapeRef == nullptr) return false;
+    const auto& gammaShape = gammaShapeRef->GetStorageShape();
+    if (gammaShape.GetDimNum() != 1) {
+        OP_LOGE(nodeName.c_str(), "gamma rank must be 1, got %lu", gammaShape.GetDimNum());
+        return false;
+    }
+    if (gammaShape.GetDim(0) != tilingParams.headDim) {
+        OP_LOGE(nodeName.c_str(), "gamma dim[0]=%ld must equal x headDim=%ld",
+                gammaShape.GetDim(0), tilingParams.headDim);
+        return false;
+    }
+
+    // smooth_scale（可选）: 如果传入，必须 2 维，且与 x 的最后两维 [headNum, headDim] 一致
+    if (context_->GetOptionalInputShape(2) != nullptr) {
+        auto smoothShapeRef = context_->GetOptionalInputShape(2);
+        {
+            const auto& smoothShape = smoothShapeRef->GetStorageShape();
+            if (smoothShape.GetDimNum() != 2) {
+                OP_LOGE(nodeName.c_str(), "smooth_scale rank must be 2, got %lu", smoothShape.GetDimNum());
+                return false;
+            }
+            if (smoothShape.GetDim(0) != tilingParams.headNum ||
+                smoothShape.GetDim(1) != tilingParams.headDim) {
+                OP_LOGE(nodeName.c_str(),
+                        "smooth_scale shape [%ld, %ld] must match x last 2 dims [%ld, %ld]",
+                        smoothShape.GetDim(0), smoothShape.GetDim(1),
+                        tilingParams.headNum, tilingParams.headDim);
+                return false;
+            }
+        }
+    }
+
+    return true;
 }
 
 }  // namespace optiling

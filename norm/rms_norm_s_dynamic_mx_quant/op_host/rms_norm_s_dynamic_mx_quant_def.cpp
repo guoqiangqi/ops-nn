@@ -71,8 +71,7 @@ public:
         // Attributes: order matters for GetAttrPointer index
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-06);      // index 0
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);          // index 1
-        this->Attr("round_mode").AttrType(OPTIONAL).String("rint"); // index 2
-        this->Attr("dst_type").AttrType(OPTIONAL).Int(36);          // index 3, default FP8_E4M3FN
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(36);          // index 2, default FP8_E4M3FN
 
         OpAICoreConfig aicoreConfig950;
         aicoreConfig950.DynamicCompileStaticFlag(true)

@@ -47,7 +47,7 @@ extern "C" __global__ __aicore__ void rms_norm_s_dynamic_mx_quant(
     if (TILING_KEY_IS(100)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormSDmqFullLoadTilingData, tilingData, tiling);
         KernelRmsNormSDynamicMxQuant<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
-        op.Init(x, gamma, smooth_scale, y, mxscale, workspace, &tilingData);
+        op.Init(x, gamma, y, mxscale, workspace, &tilingData);
         op.Process();
     }
 }

@@ -10,7 +10,7 @@
 
 /*!
  * \file rms_norm_s_dynamic_mx_quant_full_load.h
- * \brief Full-load kernel: RmsNorm + optional SmoothScale + DynamicMxQuant fused.
+ * \brief Full-load kernel: RmsNorm + DynamicMxQuant fused.
  *        Norm and Quant are separated into independent phases.
  *          ComputeMaxExpOCP/cuBLAS → ComputeScaleOCP/cuBLAS → ComputeData
  */
@@ -55,7 +55,7 @@ class KernelRmsNormSDynamicMxQuant {
 public:
     __aicore__ inline KernelRmsNormSDynamicMxQuant() {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR smooth_scale,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma,
                                 GM_ADDR y, GM_ADDR mxscale, GM_ADDR workspace,
                                 const RmsNormSDmqFullLoadTilingData* tiling);
     __aicore__ inline void Process();
@@ -63,7 +63,6 @@ public:
 private:
     // ---- Data movement ----
     __aicore__ inline void CopyInGamma();
-    __aicore__ inline void CopyInSmoothScale();
     __aicore__ inline void CopyInX(uint64_t batchOffset, int64_t curM);
     __aicore__ inline void CopyOutY(uint64_t batchOffset, int64_t curM);
     __aicore__ inline void CopyOutMxScale(uint64_t batchOffset, int64_t curM);
@@ -96,11 +95,9 @@ private:
         __local_mem__ float* xReduceTmpLocalUbAddr,
         int64_t curUbFactor, int64_t numCol, int64_t numColAlign, int64_t colFlodFactorArg);
 
-    template <bool HasSmooth>
     __aicore__ inline void ComputeY(
         __local_mem__ DX* xLocalAddr,
         __local_mem__ DG* gammaLocalUbAddr,
-        __local_mem__ DX* smoothLocalUbAddr,
         __local_mem__ float* rstdLocalUbAddr,
         __local_mem__ DX* yLocalUbAddr,
         int64_t curUbFactor, int64_t numCol, int64_t numColAlign, int64_t yOutputStride);
@@ -144,7 +141,6 @@ private:
     TPipe pipe;
     TQue<QuePosition::VECIN, DB_NUM> inQueueX;
     TQue<QuePosition::VECIN, 1> inQueueGamma;
-    TQue<QuePosition::VECIN, 1> inQueueSmooth;   // smooth_scale uses queue, not buf
     TQue<QuePosition::VECOUT, DB_NUM> outQueueY;
     TQue<QuePosition::VECOUT, DB_NUM> outQueueScale;
     TBuf<TPosition::VECCALC> normOutBuf;           // DX-typed normed output (quant reads this)
@@ -156,7 +152,6 @@ private:
 
     GlobalTensor<DX> xGm;
     GlobalTensor<DG> gammaGm;
-    GlobalTensor<DX> smoothScaleGm;
     GlobalTensor<uint8_t> yGm;
     GlobalTensor<uint8_t> mxScaleGm;
 
@@ -176,24 +171,21 @@ private:
     uint64_t colFlodFactor;
     uint64_t firstVcaddNumCeilAlign;
     int64_t scaleAlg;
-    int64_t roundMode;
 
     // Derived
     uint32_t rowWork;
-    uint32_t hasSmoothScale;
     uint64_t quantRowMxAligned;
     uint32_t vlForHalfNumber;
     uint32_t elementAfterReduce;
     uint16_t f8Emax;
     uint32_t dtypeMax;
     __local_mem__ DG* gammaAddr;
-    __local_mem__ DX* smoothAddr;  // smooth_scale raw data pointer (set after DeQue)
 };
 
 // ======================== Init ========================
 template <typename DX, typename DG, typename DY>
 __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR smooth_scale,
+    GM_ADDR x, GM_ADDR gamma,
     GM_ADDR y, GM_ADDR mxscale, GM_ADDR workspace,
     const RmsNormSDmqFullLoadTilingData* tiling)
 {
@@ -215,8 +207,6 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
     colFlodFactor = tiling->colFlodFactor;
     firstVcaddNumCeilAlign = tiling->firstVcaddNumCeilAlign;
     scaleAlg = tiling->scaleAlg;
-    roundMode = tiling->roundMode;
-    hasSmoothScale = (smooth_scale != nullptr) ? 1 : 0;
 
     vlForHalfNumber = Ops::Base::GetVRegSize() / sizeof(DX);
     elementAfterReduce = Ops::Base::GetVRegSize() / Ops::Base::GetUbBlockSize();
@@ -236,9 +226,6 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
     uint64_t xOffset = static_cast<uint64_t>(blockIdx) * blockFactor * quantRowLen;
     xGm.SetGlobalBuffer((__gm__ DX*)x + xOffset, rowWork * quantRowLen);
     gammaGm.SetGlobalBuffer((__gm__ DG*)gamma, headDim);
-    if (hasSmoothScale) {
-        smoothScaleGm.SetGlobalBuffer((__gm__ DX*)smooth_scale, quantRowLen);
-    }
 
     // y: FP8 = quantRowLen bytes per row
     uint64_t yBytesPerRow = quantRowLen;
@@ -305,16 +292,6 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Init(
     pipe.InitBuffer(outQueueScale, DB_NUM, scaleBufSize);
     pipe.InitBuffer(maxExpBuf,     maxExpBufSize);
     pipe.InitBuffer(invScaleBuf,   invScaleBufSize);
-
-    if (hasSmoothScale) {
-        // smooth_scale is broadcast across all rows, so size for ONE row (not batched).
-        uint64_t smoothElems = (headDim == headDimAligned)
-            ? quantRowLen
-            : (headNum * headDimAligned);
-        uint64_t smoothBufSize = smoothElems * sizeof(DX);
-        smoothBufSize = (smoothBufSize + BLOCK_SIZE_BYTES - 1) / BLOCK_SIZE_BYTES * BLOCK_SIZE_BYTES;
-        pipe.InitBuffer(inQueueSmooth, 1, smoothBufSize);
-    }
 }
 
 // ======================== CopyInGamma ========================
@@ -324,33 +301,6 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::CopyInGamma()
     LocalTensor<DG> gammaLocal = inQueueGamma.AllocTensor<DG>();
     DataCopyCustom<DG>(gammaLocal, gammaGm, headDim);
     inQueueGamma.EnQue(gammaLocal);
-}
-
-// ======================== CopyInSmoothScale ========================
-template <typename DX, typename DG, typename DY>
-__aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::CopyInSmoothScale()
-{
-    if (!hasSmoothScale) return;
-
-    LocalTensor<DX> smoothLocal = inQueueSmooth.AllocTensor<DX>();
-    if (headDim == headDimAligned) {
-        // Aligned: single tight-packed block
-        uint32_t totalBytes = static_cast<uint32_t>(quantRowLen * sizeof(DX));
-        uint32_t alignedBytes = (totalBytes + BLOCK_SIZE_BYTES - 1) / BLOCK_SIZE_BYTES * BLOCK_SIZE_BYTES;
-        DataCopyExtParams extParams{1, alignedBytes, 0, 0, 0};
-        DataCopyPadExtParams<DX> padParams{false, 0, 0, static_cast<DX>(0)};
-        DataCopyPad(smoothLocal, smoothScaleGm, extParams, padParams);
-    } else {
-        // Unalign: load with per-head-aligned stride (headDimAligned) so that in-UB offset
-        // i * headDimAligned reads head i's first element — matching ComputeY's yStride=numColAlign.
-        uint32_t rowBytes = static_cast<uint32_t>(headDim * sizeof(DX));
-        uint32_t padElems = static_cast<uint32_t>(headDimAligned - headDim);
-        DataCopyExtParams extParams{
-            static_cast<uint16_t>(headNum), rowBytes, 0, 0, 0};
-        DataCopyPadExtParams<DX> padParams{true, 0, static_cast<uint8_t>(padElems), static_cast<DX>(0)};
-        DataCopyPad(smoothLocal, smoothScaleGm, extParams, padParams);
-    }
-    inQueueSmooth.EnQue(smoothLocal);
 }
 
 // ======================== CopyInX ========================
@@ -445,13 +395,8 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeNorm(int
     ComputeRstd<VL_FP32>(workLocalUbAddr, workLocalUbAddr, curUbFactor, epsilon, avgFactor);
 
     int64_t yOutputStride = numColAlign;
-    if (hasSmoothScale && smoothAddr != nullptr) {
-        ComputeY<true>(xLocalAddr, gammaAddr, smoothAddr, workLocalUbAddr,
-                       normOutLocalAddr, curUbFactor, numCol, numColAlign, yOutputStride);
-    } else {
-        ComputeY<false>(xLocalAddr, gammaAddr, smoothAddr, workLocalUbAddr,
-                        normOutLocalAddr, curUbFactor, numCol, numColAlign, yOutputStride);
-    }
+    ComputeY(xLocalAddr, gammaAddr, workLocalUbAddr,
+             normOutLocalAddr, curUbFactor, numCol, numColAlign, yOutputStride);
 
     inQueueX.FreeTensor(xLocal);
 
@@ -715,13 +660,11 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::CalculateSquare
 }
 
 // ======================== ComputeY ========================
-// y = x * rstd * gamma (*smooth), fp32 throughout; single cast to DX on store.
+// y = x * rstd * gamma, fp32 throughout; single cast to DX on store.
 template <typename DX, typename DG, typename DY>
-template <bool HasSmooth>
 __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeY(
     __local_mem__ DX* xLocalAddr,
     __local_mem__ DG* gammaLocalUbAddr,
-    __local_mem__ DX* smoothLocalUbAddr,
     __local_mem__ float* rstdLocalUbAddr,
     __local_mem__ DX* yLocalUbAddr,
     int64_t curUbFactor, int64_t numCol, int64_t numColAlign, int64_t yOutputStride)
@@ -737,7 +680,6 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeY(
         RegTensor<float> xReg;
         RegTensor<float> rstdReg;
         RegTensor<float> gammaReg;
-        RegTensor<float> smoothReg;
         RegTensor<float> yReg;
         MaskReg pregMask;
 
@@ -753,10 +695,6 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::ComputeY(
                 Mul(yReg, xReg, rstdReg, pregMask);
                 LoadTensorForDtypeTIn<DG>(gammaLocalUbAddr, gammaReg, pregMask, gammaElemOffset);
                 Mul(yReg, yReg, gammaReg, pregMask);
-                if constexpr (HasSmooth) {
-                    LoadTensorForDtypeTIn<DX>(smoothLocalUbAddr, smoothReg, pregMask, yElemOffset);
-                    Mul(yReg, yReg, smoothReg, pregMask);
-                }
                 StoreTensorForDtypeTOut<DX>(yLocalUbAddr, yReg, pregMask, yElemOffset);
             }
         }
@@ -1175,16 +1113,6 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Process()
     LocalTensor<DG> gammaLocal = inQueueGamma.DeQue<DG>();
     gammaAddr = (__local_mem__ DG*)gammaLocal.GetPhyAddr();
 
-    // Load smooth_scale once if present (via queue with EnQue/DeQue)
-    CopyInSmoothScale();
-    LocalTensor<DX> smoothLocal;
-    if (hasSmoothScale) {
-        smoothLocal = inQueueSmooth.DeQue<DX>();
-        smoothAddr = (__local_mem__ DX*)smoothLocal.GetPhyAddr();
-    } else {
-        smoothAddr = nullptr;
-    }
-
     uint64_t yBytesPerRow = quantRowLen;
 
     // Batched Process: each iteration handles curM quant-rows at once.
@@ -1206,10 +1134,6 @@ __aicore__ inline void KernelRmsNormSDynamicMxQuant<DX, DG, DY>::Process()
         CopyOutMxScale(scaleOffset, curM);
     }
 
-    // Free gamma and smooth after all rows processed
-    if (hasSmoothScale) {
-        inQueueSmooth.FreeTensor(smoothLocal);
-    }
     inQueueGamma.FreeTensor(gammaLocal);
 }
 
