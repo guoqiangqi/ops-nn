@@ -126,8 +126,8 @@ int main()
     uint16_t input4HostData = 0x3F80;     // lr = 1.0 in bfloat16
     uint16_t mul0_xHostData = 0x3F66;     // beta1 = 0.9 in bfloat16
     uint16_t mul1_xHostData = 0x3E4D;     // 1-beta1 = 0.1 in bfloat16
-    uint16_t mul2_xHostData = 0x3F80;     // coefficient = 1.0 in bfloat16
-    uint16_t mul3_xHostData = 0x3F7F;     // beta2 = 0.999 in bfloat16
+    uint16_t mul2_xHostData = 0x3F7F;     // beta2 = 0.999 in bfloat16
+    uint16_t mul3_xHostData = 0x3881;     // 1-beta2 = 0.001 in bfloat16
     uint16_t mul4_xHostData = 0x3C23;     // weight_decay = 0.01 in bfloat16
     uint16_t add2_yHostData = 0x0080;     // epsilon (small value) in bfloat16
 
