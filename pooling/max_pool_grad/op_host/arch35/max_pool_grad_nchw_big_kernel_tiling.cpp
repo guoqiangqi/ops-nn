@@ -193,7 +193,7 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
         splitData.argmaxBufferSize +
         BIG_MERGE_BUF_ALIGN;
     if (inputData.inputDtype != ge::DT_FLOAT) {
-        splitData.totalBufferSize += splitData.outputBufferSize * BIG_DOUBLE_BUFFER;
+        splitData.totalBufferSize += splitData.outputBufferSize;
     }
 
 }
