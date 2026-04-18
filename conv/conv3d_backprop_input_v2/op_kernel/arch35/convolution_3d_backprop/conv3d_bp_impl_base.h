@@ -230,12 +230,8 @@ public:
         DEFINE_STUCT_FIELD(uint64_t, fixpTimesUbBias_);
         DEFINE_STUCT_FIELD(uint64_t, fixpTimesTotalUbBias_);
         DEFINE_STUCT_FIELD(uint32_t, mUbIter_);
-        DEFINE_STUCT_FIELD(uint32_t, woL0Iter_);
-        DEFINE_STUCT_FIELD(uint32_t, hoL0Iter_);
         DEFINE_STUCT_FIELD(uint32_t, nL0Iter_);
         DEFINE_STUCT_FIELD(uint32_t, l0C2UbLoopM_);
-        DEFINE_STUCT_FIELD(uint32_t, maxWoL0Iter_);
-        DEFINE_STUCT_FIELD(uint32_t, maxHoL0Iter_);
         DEFINE_STUCT_FIELD(uint32_t, maxNL0Iter_);
         
         DEFINE_STUCT_FIELD(typename Convolution3DBackpropFunc::BiasUbFixpipeTools<Intf>, biasUbFixpipeTools);

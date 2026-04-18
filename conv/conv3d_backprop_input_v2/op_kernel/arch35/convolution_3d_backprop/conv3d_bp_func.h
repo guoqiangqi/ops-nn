@@ -19,6 +19,7 @@
 #include "conv3d_bp_common_func.h"
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
+#include "impl/dav_v310/conv_bp_bias_ub_tools.h"
 
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
@@ -453,6 +454,10 @@ __aicore__ inline void InitTque(Intf *self)
         InitBiasTque(self);
 #endif
         InitScaleTque(self);
+        
+        if constexpr (Convolution3DBackpropFunc::EnableUbBiasForNz2Dn<Intf>()) {
+            Convolution3DBackpropFunc::BiasUbVecInit<Intf>(self);
+        }
     }
 
     InitUbByteSize(self);
