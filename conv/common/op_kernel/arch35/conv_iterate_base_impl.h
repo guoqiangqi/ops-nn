@@ -19,9 +19,6 @@
 #include "conv_config.h"
 #include "conv_opt_group_impl.h"
 #include "conv_util.h"
-#include "../../conv2d_v2/arch35/conv2d_v2_c04_impl.h"
-#include "../../conv2d_v2/arch35/conv2d_v2_dma_impl.h"
-#include "../../conv2d_v2/arch35/conv2d_v2_weight_ub_trans_impl.h"
 
 namespace ConvFunc {
 using namespace AscendC;
