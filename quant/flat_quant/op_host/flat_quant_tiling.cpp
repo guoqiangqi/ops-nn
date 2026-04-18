@@ -157,7 +157,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingContext->SetBlockDim(compileInfo->coreNum);
     tilingContext->SetTilingKey(mmMode);
 
-    PrintTilingdata(tilingData);
+    //PrintTilingdata(tilingData);
     tilingData.SaveToBuffer(
         tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
