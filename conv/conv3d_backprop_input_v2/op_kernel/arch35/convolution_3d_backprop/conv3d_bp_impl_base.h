@@ -46,9 +46,7 @@ public:
 
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, Init, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetWeight, Intf);
-#if (__NPU_ARCH__ == 5102)
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetBias, Intf);
-#endif
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetScale, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetOutBackprop, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetKernelSplitParams, Intf);
@@ -177,6 +175,7 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPing_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPong_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, vecBuf_, TPosition::VECIN);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, biasUbBuf_, TPosition::VECIN);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, ndVecBuf_, TPosition::VECIN);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, nzVecBuf_, TPosition::VECOUT);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, idxVecBuf_, TPosition::VECCALC);
@@ -214,6 +213,26 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
         DEFINE_STUCT_FIELD(uint64_t, deqScalar_);
+        
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, biasUbOutBuf_, TPosition::VECIN);
+        DEFINE_STUCT_FIELD(LocalTensor<float>, biasUbOutTensor_);
+        DEFINE_STUCT_FIELD(LocalTensor<float>, biasUbTensor_);
+        
+        DEFINE_STUCT_FIELD(uint32_t, currentMUb_);
+        DEFINE_STUCT_FIELD(uint32_t, currentNUb_);
+        DEFINE_STUCT_FIELD(bool, loadBiasFlag_);
+        DEFINE_STUCT_FIELD(uint8_t, vecId_);
+        DEFINE_STUCT_FIELD(bool, isFirstIterateUbBias_);
+        DEFINE_STUCT_FIELD(uint64_t, fixpTimesUbBias_);
+        DEFINE_STUCT_FIELD(uint64_t, fixpTimesTotalUbBias_);
+        DEFINE_STUCT_FIELD(uint32_t, mUbIter_);
+        DEFINE_STUCT_FIELD(uint32_t, nL0Iter_);
+        DEFINE_STUCT_FIELD(uint32_t, l0C2UbLoopM_);
+        DEFINE_STUCT_FIELD(uint32_t, maxNL0Iter_);
+        
+        DEFINE_STUCT_FIELD(typename Convolution3DBackpropFunc::BiasUbLoadParamsTools<Intf>, biasUbLoadParamsTools);
+        DEFINE_STUCT_FIELD(typename Convolution3DBackpropFunc::BiasUbCalcTools<Intf>, biasUbCalcTools);
+        DEFINE_STUCT_FIELD(typename Convolution3DBackpropFunc::BiasUbCopyOutTools<Intf>, biasUbCopyOutTools);
 #endif
     };
 };

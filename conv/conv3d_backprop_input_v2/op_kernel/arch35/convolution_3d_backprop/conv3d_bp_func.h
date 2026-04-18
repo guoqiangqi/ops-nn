@@ -19,13 +19,12 @@
 #include "conv3d_bp_common_func.h"
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
+#include "impl/dav_v310/conv_bp_bias_ub_tools.h"
 
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
 DECLARE_CHECK_IMPL(SetWeight);
-#if (__NPU_ARCH__ == 5102)
 DECLARE_CHECK_IMPL(SetBias);
-#endif
 DECLARE_CHECK_IMPL(SetScale);
 DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
@@ -445,6 +444,10 @@ __aicore__ inline void InitTque(Intf *self)
         InitBiasTque(self);
 #endif
         InitScaleTque(self);
+        
+        if constexpr (Convolution3DBackpropFunc::EnableUbBiasForNz2Dn<Intf>()) {
+            Convolution3DBackpropFunc::BiasUbVecInit<Intf>(self);
+        }
     }
 
     InitUbByteSize(self);
@@ -704,7 +707,6 @@ struct SetOutBackprop {
     }
 };
 
-#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 struct SetBias {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -713,7 +715,6 @@ struct SetBias {
         self->ctx.biasGlobal_ = bias;
     }
 };
-#endif
 
 template <class Intf>
 struct SetScale {
@@ -956,6 +957,28 @@ struct VecPostProcess {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
+        // UB Bias 场景：AIV 执行 Vector 计算，AIC 等待完成
+        if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+                      std::is_same<typename Intf::BiasT, float>::value &&
+                      std::is_same<typename Intf::L0cT, float>::value &&
+                      std::is_same<typename Intf::DstT, float>::value) {
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                          Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+                if (!self->ctx.enableSplitDk_ &&
+                    self->ctx.tiling_->quantMode != static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                    if ASCEND_IS_AIV_SCALAR {
+                        Convolution3DBackpropFunc::BiasUbVecImpl<Intf>(self, output);
+                        CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE3>(
+                            Convolution3DBackpropFunc::FLAG_UB_BIAS_MTE3_FIXP);
+                    }
+                    if ASCEND_IS_AIC_SCALAR {
+                        CrossCoreWaitFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_FIX>(
+                            Convolution3DBackpropFunc::FLAG_UB_BIAS_MTE3_FIXP);
+                    }
+                }
+            }
+        }
+        
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             Rearrange2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
         }

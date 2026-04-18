@@ -18,6 +18,7 @@
 
 #include "conv_bp_sub_func_load_gm_to_l1.h"
 #include "conv_bp_sub_func_load_gm_to_l1a.h"
+#include "conv_bp_bias_ub_vec_impl.h"
 
 using AscendC::DivCeil;
 using AscendC::GlobalTensor;
@@ -26,6 +27,12 @@ using AscendC::SetAtomicAdd;
 using AscendC::SetAtomicNone;
 using AscendC::FixpipeParamsC310;
 using AscendC::Fixpipe;
+using AscendC::DataCopyPad;
+using AscendC::DataCopyParams;
+using AscendC::DataCopyPadParams;
+using AscendC::DataCopyExtParams;
+using AscendC::Cast;
+using AscendC::Adds;
 
 namespace Convolution3DBackpropFunc {
 template <class Intf>
@@ -453,6 +460,17 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
 }
 
 template <class Intf>
+static __aicore__ inline constexpr bool EnableUbBiasForNz2Dn()
+{
+    return Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+           Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW &&
+           Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+           std::is_same<typename Intf::BiasT, float>::value &&
+           std::is_same<typename Intf::L0cT, float>::value &&
+           std::is_same<typename Intf::DstT, float>::value;
+}
+
+template <class Intf>
 static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
@@ -694,6 +712,14 @@ static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor
         LoadL0c2OutForKernelSplitHW<Intf>(self, useC1Buf);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         LoadL0c2GmForKernelSplitH<Intf>(self, output, useC1Buf);
+    } else if constexpr (EnableUbBiasForNz2Dn<Intf>()) {
+        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT ||
+            self->ctx.enableSplitDk_ ||
+            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
+        } else {
+            Convolution3DBackpropFunc::LoadL0c2UbForBias<Intf>(self, useC1Buf);
+        }
     } else {
         LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
     }

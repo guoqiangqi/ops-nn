@@ -31,6 +31,15 @@ constexpr uint8_t FLAG_MTE1_ID_1 = 6;
 constexpr uint8_t FLAG_MTE1_ID_2 = 7;
 constexpr uint8_t FLAG_FIXP_ID = 8;
 constexpr uint8_t FLAG_MTE2_VEC_ID = 9;
+constexpr uint8_t FLAG_UB_BIAS_FIXP_V = 10;
+constexpr uint8_t FLAG_UB_BIAS_V_MTE3 = 11;
+constexpr uint8_t FLAG_UB_BIAS_MTE3_FIXP = 12;
+constexpr uint8_t VEC_ID_MAX_UB_BIAS = 16;
+constexpr uint32_t UB_ALIGN_SIZE = 16;
+constexpr uint32_t UB_MAX_REPEAT_TIMES = 255;
+constexpr uint32_t UB_CALC_ONE_REPEAT = 64;
+constexpr uint32_t COUNT_ONE_BLK_B32 = 8;
+constexpr uint32_t ONE_BLK_SIZE = 32;
 constexpr uint8_t SYNC_MODE = 4;
 constexpr uint8_t CROSS_CORE_FLAG_ID_MAX = 16;
 constexpr uint8_t GROUP_NDDMA_DIM_NUM = 4;
@@ -287,6 +296,39 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitFixPipe(Intf *self, const 
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(self->ctx.vecOutBuf_[ubDstOffset],
             useC1Buf[srcOffset], fixPipeParams);
     }
+}
+
+template <class Intf>
+static __aicore__ inline void LoadL0c2UbForBias(Intf *self, const LocalTensor<typename Intf::L0cT> &useC1Buf)
+{
+    if ASCEND_IS_AIV_SHOULD_RETURN {
+        return;
+    }
+    
+    const uint32_t alignM = DivCeil16(self->ctx.tiling_->baseM);
+    
+    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fixPipeParams;
+    
+    fixPipeParams.params.dnNum = 1;
+    fixPipeParams.params.srcNzMatrixStride = 0;
+    fixPipeParams.params.dstDnMatrixStride = 0;
+    fixPipeParams.params.srcNzC0Stride = 1;
+    
+    fixPipeParams.mSize = self->ctx.baseUseM_;
+    fixPipeParams.nSize = self->ctx.baseUseN_;
+    fixPipeParams.srcStride = alignM;
+    fixPipeParams.dstStride = self->ctx.diHiWi_;
+    fixPipeParams.quantPre = QuantMode_t::NoQuant;
+    
+    uint64_t ubDstOffset = self->ctx.curDinIdx_ * self->ctx.hiWi_ +
+        self->ctx.curML0Idx_ * self->ctx.tiling_->baseM;
+    
+    Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(
+        self->ctx.biasUbOutTensor_[ubDstOffset], useC1Buf, fixPipeParams);
+    
+    uint8_t subBlockId = GetSubBlockIdx();
+    CrossCoreSetFlag<SYNC_MODE, PIPE_FIX>(
+        subBlockId * VEC_ID_MAX_UB_BIAS + FLAG_UB_BIAS_FIXP_V);
 }
 
 template <class Intf>
