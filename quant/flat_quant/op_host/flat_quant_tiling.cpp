@@ -66,7 +66,7 @@ private:
     bool CheckShapes();
     bool CheckClipRatio() const;
     void GetKernelMode(int64_t aivNum);
-    //void PrintTilingdata(FlatQuantTilingData tilingData);
+    void PrintTilingdata(FlatQuantTilingData tilingData);
     ge::graphStatus GetTCubeTiling();
 
     template <typename T1, typename T2>
@@ -110,7 +110,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
 
     // 获取输入的数据类型，输入Tensor的数据类型保持一致
     uint64_t real_tensor_num = hasP2_ ? INPUT_TENSOR_NUM : INPUT_TENSOR_NUM - 1;
-    for (int i = 0; i < real_tensor_num; i++) {
+    for (uint64_t i = 0; i < real_tensor_num; i++) {
         auto temp = tilingContext->GetInputDesc(i);
         if (dataType_ == ge::DT_UNDEFINED) {
             dataType_ = temp->GetDataType();
@@ -137,6 +137,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingData.set_clipRatio(*clipRatio);
     auto compileInfo = tilingContext->GetCompileInfo<FlatQuantCompileInfo>();
 
+    int64_t aicNum = compileInfo->aicNum;
     int64_t aivNum = compileInfo->aivNum;
     
     GetKernelMode(aivNum);
@@ -148,28 +149,29 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     uint64_t xInputSize = mAlign_ * nAlign_ * 2;
     uint64_t xL0CSize = mAlign_ * nAlign_ * sizeof(float);
     uint64_t iterBatchL1 = (L1_SIZE - p1Size - p2Size) / xInputSize / FACTOR_TWO;
-    uint64_t baseK = tilingData.matmulTilingL.get_baseK();
+    //uint64_t baseK = tilingData.matmulTilingL.get_baseK();
     uint64_t iterBatchL0 = L0_SIZE / std::max(mAlign_, nAlign_) / 64 / 2 / FACTOR_TWO;
     uint64_t iterBatchL0C = L0C_SIZE / xL0CSize / FACTOR_TWO;
-    iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C}), 1UL);
+    uint64_t iterBatchK = xShape.GetDim(INDEX_ZERO) / aicNum; //根据K计算的batch
+    iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C,iterBatchK}), 1UL);
     tilingData.set_iterBatch(iterBatch_);
 
     tilingContext->SetBlockDim(compileInfo->coreNum);
     tilingContext->SetTilingKey(mmMode);
 
-    //PrintTilingdata(tilingData);
+    PrintTilingdata(tilingData);
     tilingData.SaveToBuffer(
         tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
-// void FlatQuantTiling::PrintTilingdata(FlatQuantTilingData tilingData)
-// {
-//     OP_LOGI(
-//         "FlatQuant TilingData: K:%lld,M:%lld,N:%lld,clipRatio:%f,iterBatch:%lld,hasP2:%lu", tilingData.get_K,
-//         tilingData.get_M, tilingData.get_N, tilingData.get_clipRatio, tilingData.get_iterBatch, tilingData.get_hasP2);
-// }
+void FlatQuantTiling::PrintTilingdata(const FlatQuantTilingData& tilingData)
+{
+    OP_LOGI(
+        "FlatQuant TilingData: K:%lld,M:%lld,N:%lld,clipRatio:%f,iterBatch:%lld,hasP2:%u", tilingData.get_K,
+        tilingData.get_M, tilingData.get_N, tilingData.get_clipRatio, tilingData.get_iterBatch, tilingData.get_hasP2);
+}
 
 void FlatQuantTiling::GetKernelMode(int64_t aivNum)
 {
