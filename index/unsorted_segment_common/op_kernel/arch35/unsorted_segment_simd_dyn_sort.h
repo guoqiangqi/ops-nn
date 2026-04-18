@@ -68,7 +68,7 @@ __aicore__ inline void KernelSimdDynSort<X_T, IDS_T, InitValueType, GmInitFunc, 
     pipe_->InitBuffer(outQueueRes_, 1, td_->sortBaseS * td_->sortBaseA * sizeof(X_T));
 
     uint64_t idsAlignB32 = Aligned(static_cast<uint64_t>(td_->sortBaseS * sizeof(uint32_t)), ONE_BLOCK_SIZE);
-    uint64_t idsAlign = Aligned(static_cast<uint64_t>(td_->sortBaseS * sizeof(CAST_T)), ONE_BLOCK_SIZE);
+    uint64_t idsAlign = Aligned(static_cast<uint64_t>(td_->sortBaseS * sizeof(IDS_T)), ONE_BLOCK_SIZE);
 
     pipe_->InitBuffer(idsQue_, DYN_SORT_DB_BUF, idsAlign);
     pipe_->InitBuffer(noDupBuf_, idsAlignB32 + SORT_PADDING);
