@@ -716,11 +716,8 @@ static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor
             LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
         } else {
             Convolution3DBackpropFunc::LoadL0c2UbForBias<Intf>(self, useC1Buf);
-            Convolution3DBackpropFunc::BiasUbVecImpl<Intf>(self, output);
-            if ASCEND_IS_AIC {
-                CrossCoreWaitFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_FIX>(
-                    Convolution3DBackpropFunc::FLAG_UB_BIAS_MTE3_FIXP);
-            }
+            CrossCoreWaitFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_FIX>(
+                Convolution3DBackpropFunc::FLAG_UB_BIAS_MTE3_FIXP);
         }
     } else {
         LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
@@ -731,6 +728,20 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                          uint8_t enAtomic = 0, bool enSequentialWrite = false)
 {
+    // UB Bias 场景：AIV 核直接执行 Vector 计算，不需要 L0CDeQue
+    if constexpr (EnableUbBiasForNz2Dn<Intf>()) {
+        if (Intf::Config::fType::format == Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+            !self->ctx.enableSplitDk_ &&
+            self->ctx.tiling_->quantMode != static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            if ASCEND_IS_AIV_SCALAR {
+                Convolution3DBackpropFunc::BiasUbVecImpl<Intf>(self, output);
+                CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE3>(
+                    Convolution3DBackpropFunc::FLAG_UB_BIAS_MTE3_FIXP);
+                return;
+            }
+        }
+    }
+
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
