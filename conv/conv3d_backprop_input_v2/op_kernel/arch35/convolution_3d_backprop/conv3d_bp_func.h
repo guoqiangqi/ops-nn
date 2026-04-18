@@ -1060,6 +1060,28 @@ struct VecPostProcess {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
+        // UB Bias 场景：AIV 执行 Vector 计算，AIC 等待完成
+        if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+                      std::is_same<typename Intf::BiasT, float>::value &&
+                      std::is_same<typename Intf::L0cT, float>::value &&
+                      std::is_same<typename Intf::DstT, float>::value) {
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                          Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+                if (!self->ctx.enableSplitDk_ &&
+                    self->ctx.tiling_->quantMode != static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                    if ASCEND_IS_AIV_SCALAR {
+                        Convolution3DBackpropFunc::BiasUbVecImpl<Intf>(self, output);
+                        CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE3>(
+                            Convolution3DBackpropFunc::FLAG_UB_BIAS_MTE3_FIXP);
+                    }
+                    if ASCEND_IS_AIC_SCALAR {
+                        CrossCoreWaitFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_FIX>(
+                            Convolution3DBackpropFunc::FLAG_UB_BIAS_MTE3_FIXP);
+                    }
+                }
+            }
+        }
+        
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             Rearrange2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
         }
