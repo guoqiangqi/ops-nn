@@ -1,0 +1,35 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file l1_loss_grad.cpp
+ * \brief
+ */
+#include "l1_loss_grad.h"
+
+extern "C" __global__ __aicore__ void l1_loss_grad(
+    GM_ADDR grads, GM_ADDR predict, GM_ADDR label, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
+    GET_TILING_DATA(tilingData, tiling);
+
+    if (tilingData.dtype == 0) { // float
+        MyL1LossGrad::KernelL1LossGrad<float> op;
+        op.Init(grads, predict, label, y, tilingData);
+        op.Process();
+    } else if (tilingData.dtype == 1) { // half
+        MyL1LossGrad::KernelL1LossGrad<half> op;
+        op.Init(grads, predict, label, y, tilingData);
+        op.Process();
+    } else { // bfloat16 或其它，默认走 bf16 路径
+        MyL1LossGrad::KernelL1LossGrad<bfloat16_t> op;
+        op.Init(grads, predict, label, y, tilingData);
+        op.Process();
+    }
+}
