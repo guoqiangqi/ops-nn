@@ -66,7 +66,7 @@ private:
     bool CheckShapes();
     bool CheckClipRatio() const;
     void GetKernelMode(int64_t aivNum);
-    void PrintTilingdata(FlatQuantTilingData tilingData);
+    // void PrintTilingdata(FlatQuantTilingData tilingData);
     ge::graphStatus GetTCubeTiling();
 
     template <typename T1, typename T2>
@@ -159,20 +159,20 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingContext->SetBlockDim(compileInfo->coreNum);
     tilingContext->SetTilingKey(mmMode);
 
-    PrintTilingdata(tilingData);
+    // PrintTilingdata(tilingData);
     tilingData.SaveToBuffer(
         tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
-void FlatQuantTiling::PrintTilingdata(FlatQuantTilingData tilingData)
-{
-    OP_LOGI(
-        "FlatQuant TilingData: ", "K:%lld,M:%lld,N:%lld,clipRatio:%f,iterBatch:%lld,hasP2:%u,dataType:%u",
-        tilingData.get_K(), tilingData.get_M(), tilingData.get_N(), tilingData.get_clipRatio(),
-        tilingData.get_iterBatch(), tilingData.get_hasP2(), tilingData.get_dataType());
-}
+// void FlatQuantTiling::PrintTilingdata(FlatQuantTilingData tilingData)
+// {
+//     OP_LOGI(
+//         "FlatQuant TilingData: ", "K:%lld,M:%lld,N:%lld,clipRatio:%f,iterBatch:%lld,hasP2:%u,dataType:%u",
+//         tilingData.get_K(), tilingData.get_M(), tilingData.get_N(), tilingData.get_clipRatio(),
+//         tilingData.get_iterBatch(), tilingData.get_hasP2(), tilingData.get_dataType());
+// }
 
 void FlatQuantTiling::GetKernelMode(int64_t aivNum)
 {
