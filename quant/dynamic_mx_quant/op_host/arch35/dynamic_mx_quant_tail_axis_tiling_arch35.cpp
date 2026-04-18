@@ -149,13 +149,6 @@ void DynamicMxQuantTailAxisTiling::AutoTiling()
     tilingParam_.colTileNum = static_cast<uint16_t>(allTiling[0][1]);
 }
 
-void DynamicMxQuantTailAxisTiling::CalcTilingKeyForTail()
-{
-    // blockSize == 32 的尾轴专用模板只区分 scaleAlg。
-    // 10/11/12 分别对应 scaleAlg 0/1/2，dtype 由 kernel binary 的模板参数决定。
-    tilingParam_.tilingKey = DIGIT_TEN + tilingParam_.scaleAlg;
-}
-
 void DynamicMxQuantTailAxisTiling::CalcAxisSize(const gert::Shape& xShape)
 {
     for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
@@ -174,7 +167,7 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     CalcAxisSize(xShape);
 
     int64_t sliceSize = SLICE_SIZE_512;
-    if (tilingParam_.rowNum *  Ops::Base::CeilDiv(tilingParam_.colNum, sliceSize) <= tilingParam_.totalCoreNum * 0.75){
+    if (tilingParam_.rowNum * Ops::Base::CeilDiv(tilingParam_.colNum, sliceSize) <= tilingParam_.totalCoreNum * 0.75) {
         sliceSize = SLICE_SIZE_256;
     }
     tilingParam_.rowBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.rowNum, DIGIT_ONE);
@@ -189,8 +182,8 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     tilingParam_.usedCoreNum = tilingParam_.rowTileNum * tilingParam_.colTileNum;
     tilingParam_.rowTailLen =
         tilingParam_.rowNum - (tilingParam_.rowNormalBlockNum * DIGIT_ONE * (tilingParam_.rowTileNum - DIGIT_ONE));
-    tilingParam_.colTailLen = tilingParam_.colNum - (tilingParam_.colNormalBlockNum * SLICE_SIZE_256 *
-                                                     (tilingParam_.colTileNum - DIGIT_ONE));
+    tilingParam_.colTailLen =
+        tilingParam_.colNum - (tilingParam_.colNormalBlockNum * SLICE_SIZE_256 * (tilingParam_.colTileNum - DIGIT_ONE));
 
     // 计算UB可以放下的block（1×256）数量
     // maxUbBlockNum * SLICE_SIZE_256 * (BYTES_OF_INPUT_TYPE * DB_BUFFER + BYTES_OF_OUTPUT_TYPE * DB_BUFFER) +
@@ -210,13 +203,15 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     }
     tilingParam_.maxUbBlockNum *= DIGIT_EIGHT; // 转换成UB可以放下的block（1×32）数量
 
-    CalcTilingKeyForTail();
     OP_CHECK_IF(
         SetTilingDataForTailAxis() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_, "DynamicMxQuantTailAxisSetTilingData set tiling data failed."), return ge::GRAPH_FAILED);
 
     context_->SetBlockDim(tilingData_.usedCoreNum);
-    context_->SetTilingKey(tilingData_.tilingKey);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(
+        TPL_PATH_TAIL_AXIS_BLOCK32, TPL_IS_TAIL_AXIS_TRUE, TPL_NEED_POST_FALSE, TPL_ROUND_MODE_ROUND, TPL_CALC_MODE_0,
+        tilingParam_.scaleAlg);
+    context_->SetTilingKey(tilingKey);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = tilingParam_.workspaceSize;

@@ -24,10 +24,26 @@
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
+#include "../../op_kernel/arch35/dynamic_mx_quant_struct.h"
 #include "../../op_kernel/arch35/dynamic_mx_quant_tilingdata.h"
 
 namespace optiling {
 using namespace Ops::NN::Optiling;
+using namespace DynamicMxQuantOp;
+
+inline uint64_t GetTplRoundMode(int64_t roundMode)
+{
+    switch (roundMode) {
+        case static_cast<int64_t>(RoundModeList::MODE_ROUND):
+            return TPL_ROUND_MODE_ROUND;
+        case static_cast<int64_t>(RoundModeList::MODE_FLOOR):
+            return TPL_ROUND_MODE_FLOOR;
+        case static_cast<int64_t>(RoundModeList::MODE_RINT):
+            return TPL_ROUND_MODE_RINT;
+        default:
+            return TPL_ROUND_MODE_ROUND;
+    }
+}
 
 struct DynamicMxQuantCompileInfo {
     int64_t coreNum = 0;
@@ -130,7 +146,6 @@ private:
     ge::graphStatus SetTilingParam();
     void SetCalcMode();
     ge::graphStatus SetTilingData();
-    void SetTilingKey();
     void PrintTilingData();
     void SplitCore();
 
@@ -151,7 +166,6 @@ public:
 
 private:
     ge::graphStatus SetTilingParams();
-    void CalcTilingKeyForTail();
     void CalcAxisSize(const gert::Shape& xShape);
     void AutoTiling();
     std::set<int64_t> FindSplitCombo(int64_t usedCoreNum);

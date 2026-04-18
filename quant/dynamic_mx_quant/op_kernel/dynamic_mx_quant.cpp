@@ -22,59 +22,12 @@
 #include "arch35/dynamic_mx_quant_post.h"
 #include "arch35/dynamic_mx_quant_not_tail_axis_optimize_high_perf_large_tail.h"
 #include "arch35/dynamic_mx_quant_not_tail_axis_optimize_high_perf_small_tail.h"
-
-#define TILING_KEY_QUANT_TAIL_AXIS 100
-#define TILING_KEY_QUANT_TAIL_AXIS_ODD_SCALE 101
-#define TILING_KEY_QUANT_OTHER_AXIS 110
-#define TILING_KEY_QUANT_OTHER_AXIS_ODD_SCALE 111
-#define TILING_KEY_QUANT_SMALL_TAIL_AXIS 120
-#define TILING_KEY_QUANT_SMALL_TAIL_AXIS_ODD_SCALE 121
-
-// 主模板 tilingKey 与 host 侧保持一一对应，只描述算法路径：
-// 100/101: 尾轴量化，101 需要借助 workspace 做 scale post 处理。
-// 110/111: 非尾轴大尾场景，111 需要做 scale post 处理。
-// 120/121: 非尾轴小尾场景，121 需要做 scale post 处理。
-// 输入/输出 dtype 不再展开进 tilingKey，而是由当前 binary 的 DTYPE_X/DTYPE_Y 宏决定。
-
-/*
- * 非尾轴优化模板
- * 万位数为1、2，分别代表融合尾轴大于128和融合尾轴小于等于128
- * 十位数表示舍入模式，0,1,4分别代表round，floor，rint
- * 个位数表示计算模式，可取0,1,2,3
- */
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODEZERO 10000
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODEZERO 10010
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODEZERO 10040
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODEONE 10001
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODEONE 10011
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODEONE 10041
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODETWO 10002
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODETWO 10012
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODETWO 10042
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODETHREE 10003
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODETHREE 10013
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODETHREE 10043
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODEZERO 20000
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODEZERO 20010
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODEZERO 20040
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODEONE 20001
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODEONE 20011
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODEONE 20041
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODETWO 20002
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODETWO 20012
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODETWO 20042
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODETHREE 20003
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODETHREE 20013
-#define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODETHREE 20043
-
-// 量化轴为尾轴且 BlockSize 为 32 时，仅由 scaleAlg 决定路径，dtype 由 DTYPE_X/DTYPE_Y 编译宏确定
-#define TILING_KEY_TAIL_AXIS_SCALE_ALG_ZERO 10
-#define TILING_KEY_TAIL_AXIS_SCALE_ALG_ONE 11
-#define TILING_KEY_TAIL_AXIS_SCALE_ALG_TWO 12
+#include "arch35/dynamic_mx_quant_struct.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 using namespace DynamicMxQuant;
+using namespace DynamicMxQuantOp;
 
 namespace {
 template <typename TY>
@@ -146,9 +99,45 @@ __aicore__ inline void RunTailAxisBlock32Path(GM_ADDR x, GM_ADDR y, GM_ADDR mxSc
         op.Process();
     }
 }
+
+template <uint64_t roundMode>
+__aicore__ inline constexpr AscendC::RoundMode GetTplRoundMode()
+{
+    if constexpr (roundMode == TPL_ROUND_MODE_FLOOR) {
+        return AscendC::RoundMode::CAST_FLOOR;
+    } else if constexpr (roundMode == TPL_ROUND_MODE_RINT) {
+        return AscendC::RoundMode::CAST_RINT;
+    } else {
+        return AscendC::RoundMode::CAST_ROUND;
+    }
+}
+
+template <typename TX, typename TY, uint64_t roundMode, uint64_t calcMode>
+__aicore__ inline void RunOptimizeSmallPath(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR tiling)
+{
+    GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
+    TPipe pipe;
+    DynamicMxQuantNotTailAxisOptimizeHighPerf<
+        TX, TY, GetTplRoundMode<roundMode>(), static_cast<int>(calcMode)> op;
+    op.Init(&pipe, x, y, mxScale, &tilingData);
+    op.Process();
+}
+
+template <typename TX, typename TY, uint64_t roundMode, uint64_t calcMode>
+__aicore__ inline void RunOptimizeLargePath(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR tiling)
+{
+    GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
+    TPipe pipe;
+    DynamicMxQuant::DynamicMxQuantHP2000<
+        TX, TY, GetTplRoundMode<roundMode>(), static_cast<int>(calcMode)> op(&tilingData, &pipe);
+    op.Init(x, y, mxScale);
+    op.Process();
+}
 } // namespace
 
-extern "C" __global__ __aicore__ void dynamic_mx_quant(
+template <uint64_t pathMode, uint64_t isTailAxis, uint64_t needPost, uint64_t roundMode, uint64_t calcMode,
+    uint64_t scaleAlg>
+__global__ __aicore__ void dynamic_mx_quant(
     GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
@@ -160,10 +149,12 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         return;
     }
     REGISTER_TILING_DEFAULT(DynamicMxQuant4OptimizeTilingData);
-    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR >= 100 && TILING_KEY_VAR <= 199", DynamicMxQuantTilingData);
     REGISTER_TILING_FOR_TILINGKEY(
-        "TILING_KEY_VAR == 10000 || TILING_KEY_VAR == 20000", DynamicMxQuant4OptimizeTilingData);
-    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR >= 10 && TILING_KEY_VAR <= 12", DynamicMxQuantTailAxisTilingData);
+        "pathMode == TPL_PATH_MAIN || pathMode == TPL_PATH_SMALL_TAIL",
+        DynamicMxQuantTilingData);
+    REGISTER_TILING_FOR_TILINGKEY(
+        "pathMode == TPL_PATH_TAIL_AXIS_BLOCK32",
+        DynamicMxQuantTailAxisTilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
 #if (__NPU_ARCH__ == 3510)
@@ -171,150 +162,17 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
 #endif
 
     // 这里的分支只消费 host 计算出的算法路径；具体 dtype 组合已经在编译期实例化完成。
-    if (TILING_KEY_IS(TILING_KEY_QUANT_TAIL_AXIS)) {
-        RunMainQuantPath<DTYPE_X, DTYPE_Y, true, false>(x, y, mxScale, userWS, tiling);
-    } else if (TILING_KEY_IS(TILING_KEY_QUANT_TAIL_AXIS_ODD_SCALE)) {
-        RunMainQuantPath<DTYPE_X, DTYPE_Y, true, true>(x, y, mxScale, userWS, tiling);
-    } else if (TILING_KEY_IS(TILING_KEY_QUANT_OTHER_AXIS)) {
-        RunMainQuantPath<DTYPE_X, DTYPE_Y, false, false>(x, y, mxScale, userWS, tiling);
-    } else if (TILING_KEY_IS(TILING_KEY_QUANT_OTHER_AXIS_ODD_SCALE)) {
-        RunMainQuantPath<DTYPE_X, DTYPE_Y, false, true>(x, y, mxScale, userWS, tiling);
-    } else if (TILING_KEY_IS(TILING_KEY_QUANT_SMALL_TAIL_AXIS)) {
-        RunSmallTailQuantPath<DTYPE_X, DTYPE_Y, false>(x, y, mxScale, userWS, tiling);
-    } else if (TILING_KEY_IS(TILING_KEY_QUANT_SMALL_TAIL_AXIS_ODD_SCALE)) {
-        RunSmallTailQuantPath<DTYPE_X, DTYPE_Y, true>(x, y, mxScale, userWS, tiling);
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODEZERO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 0> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODEZERO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 0> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODEZERO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 0> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODEONE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 1> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODETWO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 2> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODETWO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 2> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODETWO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 2> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODETHREE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 3> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODETHREE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 3> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODETHREE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 3> op;
-        op.Init(&pipe, x, y, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODEZERO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 0> op(
-            &tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODEZERO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 0> op(
-            &tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODEZERO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 0> op(&tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODEONE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 1> op(&tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODETWO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 2> op(
-            &tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODETWO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 2> op(
-            &tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODETWO)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 2> op(&tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODETHREE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 3> op(
-            &tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODETHREE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 3> op(
-            &tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODETHREE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
-        TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 3> op(&tilingData, &pipe);
-        op.Init(x, y, mxScale);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_TAIL_AXIS_SCALE_ALG_ZERO)) {
-        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, 0>(x, y, mxScale, tiling);
-    } else if (TILING_KEY_IS(TILING_KEY_TAIL_AXIS_SCALE_ALG_ONE)) {
-        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, 1>(x, y, mxScale, tiling);
-    } else if (TILING_KEY_IS(TILING_KEY_TAIL_AXIS_SCALE_ALG_TWO)) {
-        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, 2>(x, y, mxScale, tiling);
+    if constexpr (pathMode == TPL_PATH_MAIN) {
+        RunMainQuantPath<DTYPE_X, DTYPE_Y, isTailAxis == TPL_IS_TAIL_AXIS_TRUE, needPost == TPL_NEED_POST_TRUE>(
+            x, y, mxScale, userWS, tiling);
+    } else if constexpr (pathMode == TPL_PATH_SMALL_TAIL) {
+        RunSmallTailQuantPath<DTYPE_X, DTYPE_Y, needPost == TPL_NEED_POST_TRUE>(x, y, mxScale, userWS, tiling);
+    } else if constexpr (pathMode == TPL_PATH_OPT_SMALL) {
+        RunOptimizeSmallPath<DTYPE_X, DTYPE_Y, roundMode, calcMode>(x, y, mxScale, tiling);
+    } else if constexpr (pathMode == TPL_PATH_OPT_LARGE) {
+        RunOptimizeLargePath<DTYPE_X, DTYPE_Y, roundMode, calcMode>(x, y, mxScale, tiling);
+    } else if constexpr (pathMode == TPL_PATH_TAIL_AXIS_BLOCK32) {
+        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, static_cast<int>(scaleAlg)>(x, y, mxScale, tiling);
     }
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);

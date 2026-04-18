@@ -47,13 +47,16 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
         return ge::GRAPH_FAILED);
     // 设置计算模式，以此区分tilingkey与scale计算方式
     SetCalcMode();
-    SetTilingKey();
     SetTilingData();
     PrintTilingData();
 
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", tilingParam_.usedCoreNum);
     context_->SetBlockDim(tilingParam_.usedCoreNum);
-    context_->SetTilingKey(tilingParam_.tilingKey);
+    uint64_t pathMode = tilingParam_.postAxisSize <= N_ALIGN128 ? TPL_PATH_OPT_SMALL : TPL_PATH_OPT_LARGE;
+    uint64_t tplRoundMode = GetTplRoundMode(tilingParam_.roundMode);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(
+        pathMode, TPL_IS_TAIL_AXIS_FALSE, TPL_NEED_POST_FALSE, tplRoundMode, tilingParam_.calcMode, TPL_SCALE_ALG_0);
+    context_->SetTilingKey(tilingKey);
 
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
@@ -150,17 +153,6 @@ void DynamicMxQuantOptimzieTiling::SetCalcMode()
             tilingParam_.subNumForScale = 0x000000e1;
         }
     }
-}
-
-void DynamicMxQuantOptimzieTiling::SetTilingKey()
-{
-    // 万位数为1、2，分别代表融合尾轴大于128和融合尾轴小于等于128
-    int64_t tenThousandDigit = tilingParam_.postAxisSize <= N_ALIGN128 ? NUM_ONE : NUM_TWO;
-    // 十位数表示舍入模式，0,1,4分别代表round，floor，rint
-    int64_t tenDigit = tilingParam_.roundMode;
-    // 个位数表示计算模式，可取0,1,2,3
-    int64_t digit = tilingParam_.calcMode;
-    tilingParam_.tilingKey = tenThousandDigit * DIGIT_TEN_THOUSAND + tenDigit * NUM_TEN + digit;
 }
 
 ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingData()
