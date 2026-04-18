@@ -308,18 +308,23 @@ static __aicore__ inline void LoadL0c2UbForBias(Intf *self, const LocalTensor<ty
     const uint32_t alignM = DivCeil16(self->ctx.tiling_->baseM);
     
     FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fixPipeParams;
+    
+    fixPipeParams.params.dnNum = 1;
+    fixPipeParams.params.srcNzMatrixStride = 0;
+    fixPipeParams.params.dstDnMatrixStride = 0;
+    fixPipeParams.params.srcNzC0Stride = 1;
+    
     fixPipeParams.mSize = self->ctx.baseUseM_;
     fixPipeParams.nSize = self->ctx.baseUseN_;
     fixPipeParams.srcStride = alignM;
     fixPipeParams.dstStride = self->ctx.diHiWi_;
     fixPipeParams.quantPre = QuantMode_t::NoQuant;
     
-    uint64_t srcOffset = 0;
     uint64_t ubDstOffset = self->ctx.curDinIdx_ * self->ctx.hiWi_ +
         self->ctx.curML0Idx_ * self->ctx.tiling_->baseM;
     
     Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(
-        self->ctx.biasUbOutTensor_[ubDstOffset], useC1Buf[srcOffset], fixPipeParams);
+        self->ctx.biasUbOutTensor_[ubDstOffset], useC1Buf, fixPipeParams);
     
     uint8_t subBlockId = GetSubBlockIdx();
     CrossCoreSetFlag<SYNC_MODE, PIPE_FIX>(
