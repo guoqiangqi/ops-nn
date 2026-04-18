@@ -240,14 +240,13 @@ public:
         mL1_ = Get<MKN_M>(tileShape);
         nL1_ = Get<MKN_N>(tileShape);
         kL1_ = Get<MKN_K>(tileShape);
-        
+        aL1OneBuffer_ = Cmct::Gemm::Align(iterBatch_ * m_, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(kL1_, AscendC::BLOCK_CUBE);
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
         uint64_t curKL1 = Get<MNK_K>(tileShape);
         uint64_t curML0 = Get<MNK_M0>(tileShape);
         uint64_t curNL0 = Get<MNK_N0>(tileShape);
         iterBatch_ = Get<MNK_B>(tileShape);
-        aL1OneBuffer_ = Cmct::Gemm::Align(iterBatch_ * m_, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(kL1_, AscendC::BLOCK_CUBE);
 
         uint64_t l0cOffset = (l0cPingPong_ & 0x1) * HALF_L0C_SIZE;
         if (curML0 * curNL0 > HALF_L0C_SIZE) {
