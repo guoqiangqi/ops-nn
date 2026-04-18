@@ -67,6 +67,65 @@ __aicore__ inline void KernelSimdDynSortWithCast(
     }
 }
 
+template <typename X_T, typename SEGMENT_IDS_T>
+__aicore__ inline void KernelSimtDispatch(GM_ADDR x, GM_ADDR segment_ids, GM_ADDR output, GM_ADDR tiling, TPipe &pipe)
+{
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 1000", UnsortedSegmentSimtTilingData);
+    GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimtTilingData, tilingData, tiling);
+    UnsortedSegment::KernelUnsortedSegment<X_T, SEGMENT_IDS_T, SimtComputeSegmentMax<X_T>, InitGmMinValue<X_T>> op(&tilingData, &pipe);
+    op.Init(x, segment_ids, output);
+    op.Process();
+}
+
+template <typename X_T, typename SEGMENT_IDS_T>
+__aicore__ inline void KernelSplitColDispatch(GM_ADDR x, GM_ADDR segment_ids, GM_ADDR output, GM_ADDR tiling, TPipe &pipe)
+{
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 5000", UnsortedSegmentSimdSplitColTilingData);
+    GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdSplitColTilingData, tilingData, tiling);
+    UnsortedSegment::KernelSimdSplitCol<X_T, SEGMENT_IDS_T, GetInitMinValue<X_T>, ComputeMax<X_T, uint64_t>> op(&tilingData, &pipe);
+    op.Init(x, segment_ids, output);
+    op.Process();
+}
+
+template <typename X_T, typename SEGMENT_IDS_T>
+__aicore__ inline void KernelNonSortDispatch(GM_ADDR x, GM_ADDR segment_ids, GM_ADDR output, GM_ADDR tiling, TPipe &pipe)
+{
+    if constexpr (std::is_same<uint32_t, X_T>::value || std::is_same<uint64_t, X_T>::value || std::is_same<int64_t, X_T>::value) {
+        return;
+    } else {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 6000", UnsortedSegmentSimdNonSortTilingData);
+        GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdNonSortTilingData, tilingData, tiling);
+        UnsortedSegment::KernelSimdNonSort<X_T, SEGMENT_IDS_T, InitGmMinValue<X_T>, SetAtomicMaxOp<X_T>> op(&tilingData, &pipe);
+        op.Init(x, segment_ids, output);
+        op.Process();
+    }
+}
+
+template <typename X_T, typename SEGMENT_IDS_T>
+__aicore__ inline void KernelOutFlDispatch(GM_ADDR x, GM_ADDR segment_ids, GM_ADDR output, GM_ADDR tiling, TPipe &pipe)
+{
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 4000", UnsortedSegmentOutFlTilingData);
+    GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentOutFlTilingData, tilingData, tiling);
+    if constexpr (std::is_same<uint32_t, X_T>::value || std::is_same<uint64_t, X_T>::value || std::is_same<int64_t, X_T>::value) {
+        UnsortedSegment::KernelUnsortedSegmentFL<X_T, SEGMENT_IDS_T, SimtGatherMaxValue<X_T>, GetInitMinValue<X_T>, InitGmMinValue<X_T>, ComputeMax<X_T, int32_t>, SetAtomicMaxOp<X_T>> op(&pipe);
+        op.Init(x, segment_ids, output, &tilingData);
+    } else {
+        UnsortedSegment::KernelUnsortedSegmentFL<X_T, SEGMENT_IDS_T, SimtGatherMaxValue<X_T>, GetInitMinValue<X_T>, InitGmMinValue<X_T>, ComputeMax<X_T, int32_t>, SetAtomicMaxOp<X_T>> op(&pipe);
+        op.Init(x, segment_ids, output, &tilingData);
+        op.Process();
+    }
+}
+
+template <typename X_T, typename SEGMENT_IDS_T>
+__aicore__ inline void KernelSortSimtDispatch(GM_ADDR x, GM_ADDR segment_ids, GM_ADDR output, GM_ADDR tiling, TPipe &pipe)
+{
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 4100", UnsortedSegmentSortSimtTilingData);
+    GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSortSimtTilingData, tilingData, tiling);
+    UnsortedSegment::KernelUnsortedSegmentSortSimt<X_T, SEGMENT_IDS_T, SimtGatherMaxValue<X_T>, SimtComputeSegmentMax<X_T>, GetInitMinValue<X_T>, InitGmMinValue<X_T>> op(&tilingData, &pipe);
+    op.Init(x, segment_ids, output);
+    op.Process();
+}
+
 extern "C" __global__ __aicore__ void unsorted_segment_max(GM_ADDR x, GM_ADDR segment_ids, GM_ADDR num_segments,
     GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -75,55 +134,20 @@ extern "C" __global__ __aicore__ void unsorted_segment_max(GM_ADDR x, GM_ADDR se
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
     if (TILING_KEY_IS(TEMPLATE_SIMT_TILING_KEY)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 1000", UnsortedSegmentSimtTilingData);
-        GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimtTilingData, tilingData, tiling);
-        UnsortedSegment::KernelUnsortedSegment<DTYPE_X, DTYPE_SEGMENT_IDS, SimtComputeSegmentMax<DTYPE_X>, InitGmMinValue<DTYPE_X>> op(&tilingData, &pipe);
-        op.Init(x, segment_ids, output);
-        op.Process();
+        KernelSimtDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
     } else if (TILING_KEY_IS(TEMPLATE_SIMD_SPLIT_COL)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 5000", UnsortedSegmentSimdSplitColTilingData);
-        GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdSplitColTilingData, tilingData, tiling);
-        UnsortedSegment::KernelSimdSplitCol<DTYPE_X, DTYPE_SEGMENT_IDS, GetInitMinValue<DTYPE_X>, ComputeMax<DTYPE_X, uint64_t>> op(&tilingData, &pipe);
-        op.Init(x, segment_ids, output);
-        op.Process();
+        KernelSplitColDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
     } else if (TILING_KEY_IS(TEMPLATE_SIMD_NON_SORT)) {
-        if constexpr (
-            std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value ||
-            std::is_same<int64_t, DTYPE_X>::value) {
-            return;
-        } else {
-            REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 6000", UnsortedSegmentSimdNonSortTilingData);
-            GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdNonSortTilingData, tilingData, tiling);
-            UnsortedSegment::KernelSimdNonSort<DTYPE_X, DTYPE_SEGMENT_IDS, InitGmMinValue<DTYPE_X>, SetAtomicMaxOp<DTYPE_X>> op(&tilingData, &pipe);
-            op.Init(x, segment_ids, output);
-            op.Process();
-        }
+        KernelNonSortDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
     } else if (TILING_KEY_IS(TEMPLATE_SIMD_DYN_SORT)) {
-        if constexpr (
-            std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value ||
-            std::is_same<int64_t, DTYPE_X>::value) {
+        if constexpr (std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value || std::is_same<int64_t, DTYPE_X>::value) {
             return;
         } else {
             KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, num_segments, output, workspace, tiling, pipe);
         }
     } else if (TILING_KEY_IS(TEMPLATE_ADD_TILING_KEY)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 4000", UnsortedSegmentOutFlTilingData);
-        GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentOutFlTilingData, tilingData, tiling);
-        if constexpr (
-            std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value ||
-            std::is_same<int64_t, DTYPE_X>::value) {
-            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, SimtGatherMaxValue<DTYPE_X>, GetInitMinValue<DTYPE_X>, InitGmMinValue<DTYPE_X>, ComputeMax<DTYPE_X, int32_t>, SetAtomicMaxOp<DTYPE_X>> op(&pipe);
-            op.Init(x, segment_ids, output, &tilingData);
-        } else {
-            UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, SimtGatherMaxValue<DTYPE_X>, GetInitMinValue<DTYPE_X>, InitGmMinValue<DTYPE_X>, ComputeMax<DTYPE_X, int32_t>, SetAtomicMaxOp<DTYPE_X>> op(&pipe);
-            op.Init(x, segment_ids, output, &tilingData);
-            op.Process();
-        }
+        KernelOutFlDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
     } else if (TILING_KEY_IS(TEMPLATE_SORT_SIMT)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 4100", UnsortedSegmentSortSimtTilingData);
-        GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSortSimtTilingData, tilingData, tiling);
-        UnsortedSegment::KernelUnsortedSegmentSortSimt<DTYPE_X, DTYPE_SEGMENT_IDS, SimtGatherMaxValue<DTYPE_X>, SimtComputeSegmentMax<DTYPE_X>, GetInitMinValue<DTYPE_X>, InitGmMinValue<DTYPE_X>> op(&tilingData, &pipe);
-        op.Init(x, segment_ids, output);
-        op.Process();
+        KernelSortSimtDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
     }
 }
