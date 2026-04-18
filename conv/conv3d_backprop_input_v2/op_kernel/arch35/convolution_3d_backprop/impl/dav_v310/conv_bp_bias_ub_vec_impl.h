@@ -68,44 +68,21 @@ public:
     
     __aicore__ inline void SetParams(Intf *self) {
         self_ = self;
-        alignN = DivCeil16(self->ctx.tiling_->baseN);
-        
-        uint32_t repStride = alignN / COUNT_ONE_BLK_B32;
-        repeatParams.dstBlkStride = 1;
-        repeatParams.src0BlkStride = 1;
-        repeatParams.src1BlkStride = 1;
-        repeatParams.dstRepStride = static_cast<uint16_t>(repStride);
-        repeatParams.src0RepStride = static_cast<uint16_t>(repStride);
-        repeatParams.src1RepStride = 0;
     }
     
     __aicore__ inline void AddBiasInUb()
     {
-        uint32_t maxMIter = DivCeil(self_->ctx.currentMUb_, UB_MAX_REPEAT_TIMES);
-        if (maxMIter > 0) maxMIter--;
-        uint32_t maxNIter = DivCeil(self_->ctx.currentNUb_, UB_CALC_ONE_REPEAT);
-        if (maxNIter > 0) maxNIter--;
+        uint64_t baseOffset = self_->ctx.curDinIdx_ * self_->ctx.hiWi_ + 
+            self_->ctx.curML0Idx_ * self_->ctx.tiling_->baseM;
         
-        uint32_t repeatTimeTail = self_->ctx.currentMUb_ % UB_MAX_REPEAT_TIMES;
-        if (repeatTimeTail == 0) repeatTimeTail = UB_MAX_REPEAT_TIMES;
-        
-        uint32_t calcCountTail = self_->ctx.currentNUb_ % UB_CALC_ONE_REPEAT;
-        if (calcCountTail == 0) calcCountTail = UB_CALC_ONE_REPEAT;
-        
-        for (uint32_t mIter = 0; mIter <= maxMIter; ++mIter) {
-            uint32_t repeatTime = (mIter == maxMIter) ? repeatTimeTail : UB_MAX_REPEAT_TIMES;
-            uint32_t mOffset = mIter * UB_MAX_REPEAT_TIMES * alignN;
+        for (uint32_t nIdx = 0; nIdx < self_->ctx.currentNUb_; ++nIdx) {
+            uint64_t cinOffset = nIdx * self_->ctx.diHiWi_ + baseOffset;
             
-            for (uint32_t nIter = 0; nIter <= maxNIter; ++nIter) {
-                uint32_t calcCount = (nIter == maxNIter) ? calcCountTail : UB_CALC_ONE_REPEAT;
-                uint32_t nOffset = nIter * UB_CALC_ONE_REPEAT;
-                uint32_t offset = mOffset + nOffset;
-                
-                Add<float>(self_->ctx.biasUbOutTensor_[offset],
-                    self_->ctx.biasUbOutTensor_[offset],
-                    self_->ctx.biasUbTensor_[nOffset],
-                    calcCount, repeatTime, repeatParams);
-            }
+            float biasVal = self_->ctx.biasUbTensor_.GetValue(nIdx);
+            Adds<float>(self_->ctx.biasUbOutTensor_[cinOffset],
+                self_->ctx.biasUbOutTensor_[cinOffset],
+                biasVal,
+                self_->ctx.currentMUb_);
         }
         
         PipeBarrier<PIPE_V>();
@@ -128,19 +105,21 @@ public:
     
     __aicore__ inline void CopyUbToGm(const GlobalTensor<typename Intf::DstT> &output)
     {
-        const uint32_t alignM = DivCeil16(self_->ctx.tiling_->baseM);
-        
         uint64_t dstOffset = 
             self_->ctx.curNL0Idx_ * self_->ctx.tiling_->baseN * self_->ctx.diHiWi_ +
+            self_->ctx.curDinIdx_ * self_->ctx.hiWi_ +
+            self_->ctx.curML0Idx_ * self_->ctx.tiling_->baseM;
+        
+        uint64_t srcOffset = 
             self_->ctx.curDinIdx_ * self_->ctx.hiWi_ +
             self_->ctx.curML0Idx_ * self_->ctx.tiling_->baseM;
         
         DataCopyParams copyParams;
         copyParams.blockCount = self_->ctx.currentNUb_;
         copyParams.blockLen = self_->ctx.currentMUb_ * sizeof(float);
-        uint32_t srcStrideVal = (alignM - self_->ctx.currentMUb_) * sizeof(float) >> ONE_BLK_SHIFT_SIZE;
-        copyParams.srcStride = static_cast<uint16_t>(srcStrideVal);
+        uint32_t srcStrideVal = (self_->ctx.diHiWi_ - self_->ctx.currentMUb_) * sizeof(float) >> ONE_BLK_SHIFT_SIZE;
         uint32_t dstStrideVal = (self_->ctx.diHiWi_ - self_->ctx.currentMUb_) * sizeof(float);
+        copyParams.srcStride = static_cast<uint16_t>(srcStrideVal);
         copyParams.dstStride = static_cast<uint16_t>(dstStrideVal);
         
         event_t eventId = static_cast<event_t>(
@@ -149,7 +128,7 @@ public:
         WaitFlag<HardEvent::V_MTE3>(eventId);
         
         DataCopyPad<float>(output[dstOffset], 
-            self_->ctx.biasUbOutTensor_, copyParams);
+            self_->ctx.biasUbOutTensor_[srcOffset], copyParams);
     }
 
 private:

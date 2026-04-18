@@ -41,7 +41,7 @@ public:
         fixPipeParams.mSize = self_->ctx.baseUseM_;
         fixPipeParams.nSize = self_->ctx.baseUseN_;
         fixPipeParams.srcStride = alignM;
-        fixPipeParams.dstStride = alignM;
+        fixPipeParams.dstStride = self_->ctx.diHiWi_;
         fixPipeParams.quantPre = QuantMode_t::NoQuant;
         
         Fixpipe<float, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB_BIAS>(

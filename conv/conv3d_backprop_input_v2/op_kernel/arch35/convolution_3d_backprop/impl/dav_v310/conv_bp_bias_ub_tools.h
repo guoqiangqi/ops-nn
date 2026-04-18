@@ -40,7 +40,7 @@ __aicore__ inline void BiasUbInitBuf(Intf *self)
     const uint32_t alignN = DivCeil16(self->ctx.tiling_->baseN);
     
     self->ctx.pipe_.InitBuffer(self->ctx.biasUbOutBuf_, 
-        alignM * alignN * sizeof(float));
+        alignN * self->ctx.diHiWi_ * sizeof(float));
     self->ctx.biasUbOutTensor_ = self->ctx.biasUbOutBuf_.template Get<float>();
     
     self->ctx.pipe_.InitBuffer(self->ctx.biasUbBuf_, 
