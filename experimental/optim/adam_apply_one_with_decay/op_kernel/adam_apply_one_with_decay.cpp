@@ -1,10 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * Please refer to the License for details.
+ * You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -14,10 +17,19 @@
  */
 
 #include "adam_apply_one_with_decay_float.h"
-#include "adam_apply_one_with_decay_cast.h"
+#include "adam_apply_one_with_decay_half.h"
+#include "adam_apply_one_with_decay_bf16.h"
+#include "adam_apply_one_with_decay_tiling_data.h"
 
-extern "C" __global__ __aicore__ void adam_apply_one_with_decay(
-    GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3,
+using namespace AscendC;
+using namespace NsAdamApplyOneWithDecay;
+
+// Tiling key constants
+#define FLOAT32_MODE 0
+#define FLOAT16_MODE 1
+#define BF16_MODE 2
+
+extern "C" __global__ __aicore__ void adam_apply_one_with_decay(GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3,
     GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
     GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
     GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
@@ -26,13 +38,18 @@ extern "C" __global__ __aicore__ void adam_apply_one_with_decay(
     REGISTER_TILING_DEFAULT(AdamApplyOneWithDecayTilingData);
     GET_TILING_DATA_WITH_STRUCT(AdamApplyOneWithDecayTilingData, tilingData, tiling);
 
-    if constexpr (std::is_same_v<DTYPE_INPUT0, float>) {
-        NsAdamApplyOneWithDecay::AdamApplyOneWithDecayKernel<float> op;
+    if (TILING_KEY_IS(FLOAT32_MODE)) {
+        AdamApplyOneWithDecayKernel<float> op;
         op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
                 mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
         op.Process();
-    } else if constexpr (std::is_same_v<DTYPE_INPUT0, half> || std::is_same_v<DTYPE_INPUT0, bfloat16_t>) {
-        NsAdamApplyOneWithDecay::AdamApplyOneWithDecayCastKernel<DTYPE_INPUT0> op;
+    } else if (TILING_KEY_IS(FLOAT16_MODE)) {
+        AdamApplyOneWithDecayHalfKernel op;
+        op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
+                mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
+        op.Process();
+    } else {  // BF16_MODE
+        AdamApplyOneWithDecayBf16Kernel op;
         op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
                 mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
         op.Process();

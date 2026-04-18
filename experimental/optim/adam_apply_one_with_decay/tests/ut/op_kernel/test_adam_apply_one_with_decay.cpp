@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file test_adam_apply_one_with_decay.cpp
+ * \brief AdamApplyOneWithDecay UT tests
+ */
+
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
@@ -19,8 +24,9 @@
 #include <iostream>
 #include <string>
 #endif
-#include "../../../op_kernel/adam_apply_one_with_decay.cpp"
-#include "../../../op_kernel/adam_apply_one_with_decay_tiling_data.h"
+
+// Include entry.h to get function declaration, link with kernel object compiled by CMake
+#include "../../../op_kernel/adam_apply_one_with_decay_entry.h"
 #include <cstdint>
 
 using namespace std;
@@ -37,6 +43,7 @@ protected:
     }
 };
 
+// Test case for float32
 TEST_F(adam_apply_one_with_decay_test, test_case_float32)
 {
     int64_t totalNum = 256;
@@ -87,26 +94,20 @@ TEST_F(adam_apply_one_with_decay_test, test_case_float32)
     tilingData->totalNum = totalNum;
     tilingData->blockFactor = totalNum;
     tilingData->ubFactor = totalNum;
-    tilingData->useDoubleBuffer = false;  // UT场景使用单buffer
-    tilingData->scalar_input4 = val_input4;
-    tilingData->scalar_mul0_x = val_mul0_x;
-    tilingData->scalar_mul1_x = val_mul1_x;
-    tilingData->scalar_mul2_x = val_mul2_x;
-    tilingData->scalar_mul3_x = val_mul3_x;
-    tilingData->scalar_mul4_x = val_mul4_x;
-    tilingData->scalar_add2_y = val_add2_y;
+    tilingData->useDoubleBuffer = 0;  // UT场景使用单buffer
+    tilingData->tilingKey = 0;  // FLOAT32_MODE
 
+    // Set tiling key and run kernel
+    ICPU_SET_TILING_KEY(tilingData->tilingKey);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto AdamKernel = [](GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3,
                          GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
                          GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
                          GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
                          GM_ADDR workspace, GM_ADDR tiling) {
-        ::adam_apply_one_with_decay(input0, input1, input2, input3, input4,
-                                     mul0_x, mul1_x, mul2_x, mul3_x, mul4_x, add2_y,
-                                     output0, output1, output2, workspace, tiling);
+        ::adam_apply_one_with_decay(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
+                                    mul3_x, mul4_x, add2_y, output0, output1, output2, workspace, tiling);
     };
-
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(AdamKernel, blockDim, input0, input1, input2, input3, input4,
                 mul0_x, mul1_x, mul2_x, mul3_x, mul4_x, add2_y,
                 output0, output1, output2, workspace, (uint8_t*)(tilingData));

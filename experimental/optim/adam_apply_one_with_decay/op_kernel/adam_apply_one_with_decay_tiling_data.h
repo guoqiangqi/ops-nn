@@ -20,7 +20,8 @@ struct AdamApplyOneWithDecayTilingData {
     int64_t totalNum = 0;
     int64_t blockFactor = 0;
     int64_t ubFactor = 0;
-    bool useDoubleBuffer = false;
+    int64_t useDoubleBuffer = 0;
+    int64_t tilingKey = 0;
 };
 
 #endif // _ADAM_APPLY_ONE_WITH_DECAY_TILING_DATA_H_
