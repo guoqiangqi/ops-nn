@@ -137,7 +137,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingData.set_clipRatio(*clipRatio);
     auto compileInfo = tilingContext->GetCompileInfo<FlatQuantCompileInfo>();
 
-    int64_t aivNum = FACTOR_TWO * compileInfo->coreNum;
+    int64_t aivNum = compileInfo->aivNum;
     
     GetKernelMode(aivNum);
     if (mmMode == MM_HIGH_MODE && GetTCubeTiling() != ge::GRAPH_SUCCESS) {
