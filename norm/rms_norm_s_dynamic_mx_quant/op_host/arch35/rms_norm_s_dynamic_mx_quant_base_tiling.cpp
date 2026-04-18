@@ -33,6 +33,17 @@ constexpr int64_t BYTES_B32         = static_cast<int64_t>(sizeof(float));
 constexpr int64_t BYTES_B16         = static_cast<int64_t>(sizeof(uint16_t));
 constexpr int64_t DST_TYPE_E5M2     = 35;
 constexpr int64_t DST_TYPE_E4M3FN   = 36;
+// scale_alg 枚举（OCP / cuBLAS）；当前 tiling 校验只允许 OCP
+constexpr int64_t SCALE_ALG_OCP     = 0;
+constexpr int64_t SCALE_ALG_CUBLAS  = 1;
+// Attribute 索引（与 def.cpp 中 Attr 注册顺序对应）
+constexpr size_t  ATTR_IDX_EPSILON   = 0;
+constexpr size_t  ATTR_IDX_SCALE_ALG = 1;
+constexpr size_t  ATTR_IDX_DST_TYPE  = 2;
+// Tensor rank 约束
+constexpr size_t  MIN_X_RANK     = 3;  // x 至少 3 维：[..., headNum, headDim]
+constexpr size_t  GAMMA_RANK     = 1;  // gamma: [headDim]
+constexpr size_t  SMOOTH_RANK    = 2;  // smooth_scale: [headNum, headDim]
 
 inline int64_t CeilAlign(int64_t x, int64_t a) { return (x + a - 1) / a * a; }
 inline int64_t CeilDiv(int64_t x, int64_t a)   { return (x + a - 1) / a; }
@@ -106,14 +117,14 @@ ge::graphStatus RmsNormSDmqRegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
     tilingParams.gammaDtypeSize = (gammaDesc->GetDataType() == ge::DT_FLOAT) ? BYTES_B32 : BYTES_B16;
 
-    // attrs: epsilon(0), scale_alg(1), dst_type(2)
+    // attrs: epsilon, scale_alg, dst_type
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto* eps = attrs->GetAttrPointer<float>(0);
+    auto* eps = attrs->GetAttrPointer<float>(ATTR_IDX_EPSILON);
     if (eps != nullptr) tilingParams.epsilon = *eps;
-    auto* sa = attrs->GetAttrPointer<int64_t>(1);
+    auto* sa = attrs->GetAttrPointer<int64_t>(ATTR_IDX_SCALE_ALG);
     if (sa != nullptr) tilingParams.scaleAlg = *sa;
-    auto* dt = attrs->GetAttrPointer<int64_t>(2);
+    auto* dt = attrs->GetAttrPointer<int64_t>(ATTR_IDX_DST_TYPE);
     if (dt != nullptr) tilingParams.dstType = *dt;
 
     return SetInputParams();
@@ -197,10 +208,10 @@ bool RmsNormSDmqRegbaseTilingBase::CheckInputDtype()
 
 bool RmsNormSDmqRegbaseTilingBase::CheckAttrs()
 {
-    // scale_alg: 仅允许 0 (OCP)（新增约束：不再支持 cuBLAS 路径）
-    if (tilingParams.scaleAlg != 0) {
-        OP_LOGE(nodeName.c_str(), "scale_alg must be 0 (OCP only), got %ld",
-                tilingParams.scaleAlg);
+    // scale_alg: 仅允许 SCALE_ALG_OCP（新增约束：不再支持 cuBLAS 路径）
+    if (tilingParams.scaleAlg != SCALE_ALG_OCP) {
+        OP_LOGE(nodeName.c_str(), "scale_alg must be %ld (OCP only), got %ld",
+                SCALE_ALG_OCP, tilingParams.scaleAlg);
         return false;
     }
     return true;
@@ -213,8 +224,8 @@ bool RmsNormSDmqRegbaseTilingBase::CheckInputShape()
     if (xShapeRef == nullptr) return false;
     const auto& xShape = xShapeRef->GetStorageShape();
     size_t xDimNum = xShape.GetDimNum();
-    if (xDimNum < 3) {
-        OP_LOGE(nodeName.c_str(), "x rank must be >= 3, got %lu", xDimNum);
+    if (xDimNum < MIN_X_RANK) {
+        OP_LOGE(nodeName.c_str(), "x rank must be >= %lu, got %lu", MIN_X_RANK, xDimNum);
         return false;
     }
     if (tilingParams.headDim <= 0 || tilingParams.headNum <= 0 || tilingParams.batchSize <= 0) {
@@ -227,8 +238,9 @@ bool RmsNormSDmqRegbaseTilingBase::CheckInputShape()
     auto gammaShapeRef = context_->GetInputShape(1);
     if (gammaShapeRef == nullptr) return false;
     const auto& gammaShape = gammaShapeRef->GetStorageShape();
-    if (gammaShape.GetDimNum() != 1) {
-        OP_LOGE(nodeName.c_str(), "gamma rank must be 1, got %lu", gammaShape.GetDimNum());
+    if (gammaShape.GetDimNum() != GAMMA_RANK) {
+        OP_LOGE(nodeName.c_str(), "gamma rank must be %lu, got %lu",
+                GAMMA_RANK, gammaShape.GetDimNum());
         return false;
     }
     if (gammaShape.GetDim(0) != tilingParams.headDim) {
@@ -242,8 +254,9 @@ bool RmsNormSDmqRegbaseTilingBase::CheckInputShape()
         auto smoothShapeRef = context_->GetOptionalInputShape(2);
         {
             const auto& smoothShape = smoothShapeRef->GetStorageShape();
-            if (smoothShape.GetDimNum() != 2) {
-                OP_LOGE(nodeName.c_str(), "smooth_scale rank must be 2, got %lu", smoothShape.GetDimNum());
+            if (smoothShape.GetDimNum() != SMOOTH_RANK) {
+                OP_LOGE(nodeName.c_str(), "smooth_scale rank must be %lu, got %lu",
+                        SMOOTH_RANK, smoothShape.GetDimNum());
                 return false;
             }
             if (smoothShape.GetDim(0) != tilingParams.headNum ||
