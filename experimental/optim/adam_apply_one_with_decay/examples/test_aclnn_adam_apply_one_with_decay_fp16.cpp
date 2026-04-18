@@ -128,8 +128,8 @@ int main()
     uint16_t input4HostData = 0x3C00;     // lr = 1.0 in half
     uint16_t mul0_xHostData = 0x3BCC;     // beta1 = 0.9 in half
     uint16_t mul1_xHostData = 0x38D1;     // 1-beta1 = 0.1 in half
-    uint16_t mul2_xHostData = 0x3C00;     // coefficient = 1.0 in half
-    uint16_t mul3_xHostData = 0x3E77;     // beta2 = 0.999 in half
+    uint16_t mul2_xHostData = 0x3E77;     // beta2 = 0.999 in half
+    uint16_t mul3_xHostData = 0x309F;     // 1-beta2 = 0.001 in half
     uint16_t mul4_xHostData = 0x3260;     // weight_decay = 0.01 in half
     uint16_t add2_yHostData = 0x0001;     // epsilon (small value) in half
 

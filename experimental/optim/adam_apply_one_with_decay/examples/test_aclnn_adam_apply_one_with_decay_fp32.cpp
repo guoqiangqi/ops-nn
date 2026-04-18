@@ -197,11 +197,11 @@ int main()
     // mul1_x: 1 - beta1 = 0.1
     float mul1_xHostData = 0.1f;
 
-    // mul2_x: coefficient for v update = 1.0
-    float mul2_xHostData = 1.0f;
+    // mul2_x: beta2 = 0.999
+    float mul2_xHostData = 0.999f;
 
-    // mul3_x: beta2 = 0.999
-    float mul3_xHostData = 0.999f;
+    // mul3_x: 1 - beta2 = 0.001
+    float mul3_xHostData = 0.001f;
 
     // mul4_x: weight_decay = 0.01
     float mul4_xHostData = 0.01f;
@@ -314,7 +314,7 @@ int main()
     LOG_PRINT("\nHyperparameters:\n");
     LOG_PRINT("  Learning rate (lr): %.6f\n", input4HostData);
     LOG_PRINT("  Beta1: %.6f, (1-beta1): %.6f\n", mul0_xHostData, mul1_xHostData);
-    LOG_PRINT("  Beta2: %.6f\n", mul3_xHostData);
+    LOG_PRINT("  Beta2: %.6f\n", mul2_xHostData);
     LOG_PRINT("  Weight decay: %.6f\n", mul4_xHostData);
     LOG_PRINT("  Epsilon: %.10f\n", add2_yHostData);
 
