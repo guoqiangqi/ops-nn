@@ -48,7 +48,7 @@ extern "C" __global__ __aicore__ void adam_apply_one_with_decay(GM_ADDR input0, 
         op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
                 mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
         op.Process();
-    } else {  // BF16_MODE
+    } else if (TILING_KEY_IS(BF16_MODE)) {
         AdamApplyOneWithDecayBf16Kernel op;
         op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
                 mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
