@@ -59,7 +59,7 @@ public:
             (Base::blockIdx_ + 1 == Base::usedCoreNum_) ? Base::tailCoreProcessNum_ : Base::normalCoreProcessNum_;
 
         xGm_.SetGlobalBuffer((__gm__ T1*)x);
-        origYGm_.SetGlobalBuffer((__gm__ T1*)origY); // 当前仅保留接口，不参与 argmax 编码
+        origYGm_.SetGlobalBuffer((__gm__ T1*)origY);
         Base::gradGm_.SetGlobalBuffer((__gm__ T1*)grad);
         Base::yGm_.SetGlobalBuffer((__gm__ T1*)y);
 
@@ -71,7 +71,9 @@ public:
         pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
         pipeIn.InitBuffer(outputCalcBuf_, Base::outputBufferSize_);
         pipeIn.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
-        pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
+        if constexpr (!std::is_same<T1, float>::value) {
+            pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
+        }
         pipeIn.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, Base::gradBufferSize_);
         pipeIn.InitBuffer(Base::helpBuf_, MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER);
     }
@@ -91,16 +93,9 @@ public:
             }
 
             ForwardComputeTile();
-            SyncAll();
-
             Base::CopyInGrad();
-            SyncAll();
-
             BackwardScatter();
-            SyncAll();
-
             Base::CopyOut();
-            SyncAll();
         }
     }
 
@@ -138,8 +133,6 @@ private:
     {
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
         Duplicate(argmaxLocal, T2(-1), Base::argmaxBufferSize_ / sizeof(T2));
-        PipeBarrier<PIPE_V>();
-        SyncAll();
 
         const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
         for (int64_t highIdx = 0; highIdx < Base::highAxisActual_; ++highIdx) {
@@ -164,18 +157,13 @@ private:
                 }
             }
         }
-
-        PipeBarrier<PIPE_V>();
-        SyncAll();
     }
 
     __aicore__ inline void BackwardScatter()
     {
         const uint32_t calcCount = Base::outputBufferSize_ / sizeof(computeType);
 
-        SyncAll();
         LocalTensor<T1> gradLocal = Base::gradQue_.template DeQue<T1>();
-        SyncAll();
 
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
         __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
@@ -185,41 +173,28 @@ private:
             LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
             const uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
             Duplicate(yLocal, T1(0), outCount);
-            PipeBarrier<PIPE_V>();
-            SyncAll();
 
             __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
             Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
-
-            PipeBarrier<PIPE_V>();
-            SyncAll();
 
             Base::outputQue_.EnQue(yLocal);
         } else {
             LocalTensor<computeType> yCalcLocal = outputCalcBuf_.template Get<computeType>();
             Duplicate(yCalcLocal, computeType(0), calcCount);
-            PipeBarrier<PIPE_V>();
-            SyncAll();
 
             __local_mem__ computeType* yCalcAddr = (__local_mem__ computeType*)yCalcLocal.GetPhyAddr();
             Base::BackwardCompute(yCalcAddr, gradAddr, argmaxAddr);
 
-            PipeBarrier<PIPE_V>();
-            SyncAll();
-
             LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
             const uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
             Duplicate(yLocal, T1(0), outCount);
-            PipeBarrier<PIPE_V>();
-            SyncAll();
+            PipeBarrier<PIPE_ALL>();
 
             ConvertOutputFromFloat(yLocal, yCalcLocal, calcCount);
-            SyncAll();
 
             Base::outputQue_.EnQue(yLocal);
         }
 
-        SyncAll();
         Base::gradQue_.FreeTensor(gradLocal);
     }
 
@@ -268,9 +243,7 @@ private:
         extParams.dstStride = 0;
 
         DataCopyPad<T1, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-        SyncAll();
         inputQue_.EnQue(xLocal);
-        SyncAll();
     }
 
     __aicore__ inline void CopyInSingleRow(int64_t offset, int64_t blockLen)
@@ -284,9 +257,7 @@ private:
         extParams.dstStride = 0;
 
         DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-        SyncAll();
         inputQue_.EnQue(xLocal);
-        SyncAll();
     }
 
     __aicore__ inline void NoSplitKernelProcess(
@@ -300,8 +271,6 @@ private:
         int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t curOriginIndex, int64_t bufferOffset)
     {
         InitMergeBuffer(bufferOffset);
-        PipeBarrier<PIPE_V>();
-        SyncAll();
 
         if (curkW <= maxCount_) {
             const int64_t hFactor = maxCount_ / curkW;
@@ -335,8 +304,6 @@ private:
                 }
             }
         }
-
-        SyncAll();
     }
 
     __aicore__ inline void InitMergeBuffer(int64_t bufferOffset)
@@ -363,12 +330,7 @@ private:
             MicroAPI::RegTensor<T2> negOneIndex;
             MicroAPI::Duplicate(negOneIndex, T2(-1));
             StoreOneElement<T2, T2>(argmaxAddr, negOneIndex, pregOne, bufferOffset);
-
-            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
-            PipeBarrier<PIPE_V>();
         }
-
-        SyncAll();
     }
 
     template <bool MERGE, bool SPLITKW>
@@ -376,7 +338,6 @@ private:
         int64_t dataCount, int64_t curKw, int64_t curOriginIndex, int64_t bufferOffset)
     {
         LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
-        SyncAll();
 
         __local_mem__ T1* xLocalAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
 
@@ -457,12 +418,9 @@ private:
             if constexpr (MERGE) {
                 StoreOneElement<float, float>(maxValAddr, res, pregOne, 0);
             }
-
-            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
-            PipeBarrier<PIPE_V>();
         }
 
-        SyncAll();
+        PipeBarrier<PIPE_ALL>();
         inputQue_.FreeTensor(xLocal);
     }
 };
