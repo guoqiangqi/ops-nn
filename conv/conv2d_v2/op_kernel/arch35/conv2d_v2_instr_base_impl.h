@@ -430,7 +430,8 @@ private:
         uint64_t bL1GmOffset = self_->ctx.cinBL1Iter * self_->ctx.cinBL1 * self_->ctx.convTilingData->convApiTiling.orgCo +
                                self_->ctx.khBL1Iter * self_->ctx.convTilingData->convApiTiling.khL1 * self_->ctx.convTilingData->convApiTiling.kernelW *
                                self_->ctx.convTilingData->convApiTiling.orgCi / self_->ctx.convTilingData->convApiTiling.groups * self_->ctx.convTilingData->convApiTiling.orgCo +
-                               self_->ctx.kwBL1Iter * self_->ctx.convTilingData->convApiTiling.kwL1 * self_->ctx.convTilingData->convApiTiling.orgCi * self_->ctx.convTilingData->convApiTiling.orgCo;
+                               self_->ctx.kwBL1Iter * self_->ctx.convTilingData->convApiTiling.kwL1 * self_->ctx.convTilingData->convApiTiling.orgCi /
+                               self_->ctx.convTilingData->convApiTiling.groups * self_->ctx.convTilingData->convApiTiling.orgCo;
         if constexpr (Intf::hasNL1IterFlag) {
             bL1GmOffset += nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1;
             self_->ctx.currentNBL1 = nBL1Iter == self_->ctx.maxNBL1Iter ?
