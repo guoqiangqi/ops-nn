@@ -131,7 +131,7 @@ public:
         return {blkM, blkN, blkK, iterBatch_, baseM_, baseN_};
     }
 
-    __aicore__ inline BlockL1L0Shape GetBatchOffset(int64_t tileIdx,int64_t curBlockIdx)
+    __aicore__ inline int64_t GetBatchOffset(int64_t tileIdx,int64_t curBlockIdx)
     {
         const int64_t curLoopIdx = tileIdx / blockNum_;
         const int64_t mainBatchTotal = mainBatchLoop_ * blockNum_ * iterBatch_;
