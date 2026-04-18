@@ -63,17 +63,20 @@ private:
 
     GlobalTensor<T> input0GM, input1GM, input2GM, input3GM;
     GlobalTensor<T> output0GM, output1GM, output2GM;
+    // Scalar GlobalTensors for GetValue
+    GlobalTensor<T> scalarInput4GM, scalarMul0_xGM, scalarMul1_xGM;
+    GlobalTensor<T> scalarMul2_xGM, scalarMul3_xGM, scalarMul4_xGM, scalarAdd2_yGM;
 
     int64_t blockLength_ = 0;
     int64_t ubLength_ = 0;
     int32_t bufferNum_ = 1;
-    float scalar_input4_ = 0;
-    float scalar_mul0_x_ = 0;
-    float scalar_mul1_x_ = 0;
-    float scalar_mul2_x_ = 0;
-    float scalar_mul3_x_ = 0;
-    float scalar_mul4_x_ = 0;
-    float scalar_add2_y_ = 0;
+    T scalar_input4_ = 0;
+    T scalar_mul0_x_ = 0;
+    T scalar_mul1_x_ = 0;
+    T scalar_mul2_x_ = 0;
+    T scalar_mul3_x_ = 0;
+    T scalar_mul4_x_ = 0;
+    T scalar_add2_y_ = 0;
 };
 
 template <typename T>
@@ -99,14 +102,28 @@ __aicore__ inline void AdamApplyOneWithDecayKernel<T>::Init(
     output1GM.SetGlobalBuffer((__gm__ T*)output1 + offset, blockLength_);
     output2GM.SetGlobalBuffer((__gm__ T*)output2 + offset, blockLength_);
 
-    // Read scalar values from tiling data (already converted to float on host side)
-    scalar_input4_ = tilingData->scalar_input4;
-    scalar_mul0_x_ = tilingData->scalar_mul0_x;
-    scalar_mul1_x_ = tilingData->scalar_mul1_x;
-    scalar_mul2_x_ = tilingData->scalar_mul2_x;
-    scalar_mul3_x_ = tilingData->scalar_mul3_x;
-    scalar_mul4_x_ = tilingData->scalar_mul4_x;
-    scalar_add2_y_ = tilingData->scalar_add2_y;
+    // Read scalar values directly from GM using GlobalTensor.GetValue
+    // Note: GlobalTensor::GetValue() works directly without DataCopy for scalars
+    scalarInput4GM.SetGlobalBuffer((__gm__ T*)input4, 1);
+    scalar_input4_ = scalarInput4GM.GetValue(0);
+
+    scalarMul0_xGM.SetGlobalBuffer((__gm__ T*)mul0_x, 1);
+    scalar_mul0_x_ = scalarMul0_xGM.GetValue(0);
+
+    scalarMul1_xGM.SetGlobalBuffer((__gm__ T*)mul1_x, 1);
+    scalar_mul1_x_ = scalarMul1_xGM.GetValue(0);
+
+    scalarMul2_xGM.SetGlobalBuffer((__gm__ T*)mul2_x, 1);
+    scalar_mul2_x_ = scalarMul2_xGM.GetValue(0);
+
+    scalarMul3_xGM.SetGlobalBuffer((__gm__ T*)mul3_x, 1);
+    scalar_mul3_x_ = scalarMul3_xGM.GetValue(0);
+
+    scalarMul4_xGM.SetGlobalBuffer((__gm__ T*)mul4_x, 1);
+    scalar_mul4_x_ = scalarMul4_xGM.GetValue(0);
+
+    scalarAdd2_yGM.SetGlobalBuffer((__gm__ T*)add2_y, 1);
+    scalar_add2_y_ = scalarAdd2_yGM.GetValue(0);
 
     pipe.InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(T));
     pipe.InitBuffer(input1Queue, bufferNum_, ubLength_ * sizeof(T));
