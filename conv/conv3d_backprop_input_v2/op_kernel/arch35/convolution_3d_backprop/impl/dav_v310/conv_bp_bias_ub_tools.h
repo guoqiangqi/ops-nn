@@ -20,19 +20,6 @@
 
 namespace Convolution3DBackpropFunc {
 
-constexpr uint8_t FLAG_UB_BIAS_FIXP_V = 10;
-constexpr uint8_t FLAG_UB_BIAS_V_MTE3 = 11;
-constexpr uint8_t FLAG_UB_BIAS_MTE3_FIXP = 12;
-
-constexpr uint8_t VEC_ID_MAX_UB_BIAS = 16;
-
-constexpr uint32_t UB_ALIGN_SIZE = 16;
-constexpr uint32_t UB_MAX_REPEAT_TIMES = 255;
-constexpr uint32_t UB_CALC_ONE_REPEAT = 64;
-constexpr uint32_t COUNT_ONE_BLK_B32 = 8;
-
-constexpr uint32_t ONE_BLK_SIZE = 32;
-
 template <class Intf>
 __aicore__ inline void BiasUbInitBuf(Intf *self)
 {
@@ -59,7 +46,6 @@ __aicore__ inline void BiasUbVecInit(Intf *self)
     
     BiasUbInitBuf<Intf>(self);
     
-    self->ctx.biasUbFixpipeTools.SetParams(self);
     self->ctx.biasUbLoadParamsTools.SetParams(self);
     self->ctx.biasUbCalcTools.SetParams(self);
     self->ctx.biasUbCopyOutTools.SetParams(self);

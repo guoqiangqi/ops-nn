@@ -234,7 +234,6 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, l0C2UbLoopM_);
         DEFINE_STUCT_FIELD(uint32_t, maxNL0Iter_);
         
-        DEFINE_STUCT_FIELD(typename Convolution3DBackpropFunc::BiasUbFixpipeTools<Intf>, biasUbFixpipeTools);
         DEFINE_STUCT_FIELD(typename Convolution3DBackpropFunc::BiasUbLoadParamsTools<Intf>, biasUbLoadParamsTools);
         DEFINE_STUCT_FIELD(typename Convolution3DBackpropFunc::BiasUbCalcTools<Intf>, biasUbCalcTools);
         DEFINE_STUCT_FIELD(typename Convolution3DBackpropFunc::BiasUbCopyOutTools<Intf>, biasUbCopyOutTools);
