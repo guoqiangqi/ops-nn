@@ -13,8 +13,7 @@
  * \brief RmsNormDynamicMxQuant FullLoad General tiling implementation
  */
 
-#include "rms_norm_dynamic_mx_quant_tiling_arch35.h"
-#include "rms_norm_dynamic_mx_quant_tiling_key.h"
+#include "rms_norm_dynamic_mx_quant_tiling.h"
 
 using namespace ge;
 using namespace optiling::rms_norm_dynamic_mx_quant;

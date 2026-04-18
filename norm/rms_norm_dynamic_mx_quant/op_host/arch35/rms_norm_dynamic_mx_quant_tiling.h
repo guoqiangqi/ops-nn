@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file rms_norm_dynamic_mx_quant_tiling_arch35.h
- * \brief RmsNormDynamicMxQuant tiling data structure for arch35
+ * \file rms_norm_dynamic_mx_quant_tiling.h
+ * \brief RmsNormDynamicMxQuant tiling data structure
  */
 
-#ifndef RMS_NORM_DYNAMIC_MX_QUANT_TILING_ARCH35_H
-#define RMS_NORM_DYNAMIC_MX_QUANT_TILING_ARCH35_H
+#ifndef RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
+#define RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
 
 #include <cstdint>
 #include <vector>
@@ -30,16 +30,54 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "op_common/op_host/util/platform_util.h"
 
-#if defined(__CCE_AICORE__)
-#include "rms_norm_dynamic_mx_quant_tiling_data.h"
-#else
 #include "../../op_kernel/arch35/rms_norm_dynamic_mx_quant_tiling_data.h"
-#endif
+#include "../../op_kernel/arch35/rms_norm_dynamic_mx_quant_tiling_key.h"
 
 namespace optiling {
 
 using Ops::NN::Optiling::TilingBaseClass;
 using Ops::NN::Optiling::TilingRegistry;
+
+namespace rms_norm_dynamic_mx_quant {
+
+enum class ComputeMode : uint64_t
+{
+    FULL_LOAD = 0,
+    RECOMPUTE = 1,
+    REDUCE_EMPTY = 2,
+};
+
+enum class OptimizeMode : uint64_t
+{
+    NORMAL = 0,
+    OPTIMIZE = 1,
+};
+
+class RmsNormDynamicMxQuantTilingKey {
+public:
+    RmsNormDynamicMxQuantTilingKey& SetComputeMode(ComputeMode mode)
+    {
+        computeMode_ = mode;
+        return *this;
+    }
+
+    RmsNormDynamicMxQuantTilingKey& SetOptimizeMode(OptimizeMode mode)
+    {
+        optimizeMode_ = mode;
+        return *this;
+    }
+
+    uint64_t GetTilingKey() const
+    {
+        return GET_TPL_TILING_KEY(static_cast<uint64_t>(computeMode_), static_cast<uint64_t>(optimizeMode_));
+    }
+
+private:
+    ComputeMode computeMode_ = ComputeMode::FULL_LOAD;
+    OptimizeMode optimizeMode_ = OptimizeMode::NORMAL;
+};
+
+} // namespace rms_norm_dynamic_mx_quant
 
 enum class RoundModeList
 {
@@ -285,4 +323,4 @@ extern ge::graphStatus TilingPrepareForRmsNormDynamicMxQuant(gert::TilingParseCo
 
 } // namespace optiling
 
-#endif // RMS_NORM_DYNAMIC_MX_QUANT_TILING_ARCH35_H
+#endif // RMS_NORM_DYNAMIC_MX_QUANT_TILING_H

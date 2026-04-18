@@ -13,6 +13,7 @@
  * \brief rms_norm_dynamic_mx_quant kernel entry
  */
 
+#include "arch35/rms_norm_dynamic_mx_quant_tiling_data.h"
 #include "arch35/rms_norm_dynamic_mx_quant_full_load.h"
 #include "arch35/rms_norm_dynamic_mx_quant_reduce_empty.h"
 #include "arch35/rms_norm_dynamic_mx_quant_recompute.h"

@@ -17,7 +17,6 @@
 #define OP_KERNEL_RMS_NORM_DYNAMIC_MX_QUANT_TILING_KEY_H
 #endif
 
-#include "rms_norm_dynamic_mx_quant_tiling_data.h"
 #include "ascendc/host_api/tiling/template_argument.h"
 
 #define COMPUTE_MODE_FULL_LOAD 0
