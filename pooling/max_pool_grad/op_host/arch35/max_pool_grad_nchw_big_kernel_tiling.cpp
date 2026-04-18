@@ -191,7 +191,8 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
         splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
         splitData.outputBufferSize * BIG_DOUBLE_BUFFER +
         splitData.argmaxBufferSize +
-        BIG_MERGE_BUF_ALIGN;
+        BIG_MERGE_BUF_ALIGN + 
+        splitData.outputBufferSize;
 
 
 }
