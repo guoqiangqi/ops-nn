@@ -137,7 +137,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingData.set_clipRatio(*clipRatio);
     auto compileInfo = tilingContext->GetCompileInfo<FlatQuantCompileInfo>();
 
-    int64_t aicNum = compileInfo->aicNum;
+    int64_t aicNum = compileInfo->coreNum;
     int64_t aivNum = compileInfo->aivNum;
     
     GetKernelMode(aivNum);
@@ -166,11 +166,12 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void FlatQuantTiling::PrintTilingdata(const FlatQuantTilingData& tilingData)
+void FlatQuantTiling::PrintTilingdata(FlatQuantTilingData tilingData)
 {
     OP_LOGI(
-        "FlatQuant TilingData: K:%lld,M:%lld,N:%lld,clipRatio:%f,iterBatch:%lld,hasP2:%u", tilingData.get_K,
-        tilingData.get_M, tilingData.get_N, tilingData.get_clipRatio, tilingData.get_iterBatch, tilingData.get_hasP2);
+        "FlatQuant TilingData: ", "K:%lld,M:%lld,N:%lld,clipRatio:%f,iterBatch:%lld,hasP2:%u,dataType:%u",
+        tilingData.get_K(), tilingData.get_M(), tilingData.get_N(), tilingData.get_clipRatio(),
+        tilingData.get_iterBatch(), tilingData.get_hasP2(), tilingData.get_dataType());
 }
 
 void FlatQuantTiling::GetKernelMode(int64_t aivNum)
