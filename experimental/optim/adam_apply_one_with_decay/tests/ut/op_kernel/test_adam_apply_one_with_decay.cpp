@@ -24,10 +24,18 @@
 #include <iostream>
 #include <string>
 #endif
-
-// Include entry.h to get function declaration, link with kernel object compiled by CMake
-#include "../../../op_kernel/adam_apply_one_with_decay_entry.h"
+#include "../../../op_kernel/adam_apply_one_with_decay_tiling_data.h"
+#include "../../../op_kernel/adam_apply_one_with_decay_float.h"
+#include "../../../op_kernel/adam_apply_one_with_decay_half.h"
+#include "../../../op_kernel/adam_apply_one_with_decay_bf16.h"
 #include <cstdint>
+
+// Extern declaration of kernel function (definition comes from CMake-compiled kernel object)
+extern "C" __global__ __aicore__ void adam_apply_one_with_decay(GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3,
+    GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
+    GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
+    GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
+    GM_ADDR workspace, GM_ADDR tiling);
 
 using namespace std;
 
