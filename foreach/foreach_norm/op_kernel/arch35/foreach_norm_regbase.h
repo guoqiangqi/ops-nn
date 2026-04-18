@@ -34,6 +34,9 @@ constexpr uint8_t TWO_SCALAR_NORM_MODEL_CODE = 2;
 constexpr uint8_t POSITIVE_INF_SCALAR_NORM_MODEL_CODE = 3;
 constexpr uint8_t NEGATIVE_INF_SCALAR_NORM_MODEL_CODE = 4;
 constexpr uint8_t DEFAULT_SCALAR_NORM_MODEL_CODE = 5;
+constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;  // -inf 0xFF800000
+constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
+constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
 
 /**
  * modelCode:
@@ -55,6 +58,20 @@ __aicore__ inline void SetValueAdapter<bfloat16_t>(LocalTensor<bfloat16_t>& outL
 {
     Duplicate<bfloat16_t>(outLocal, ToBfloat16(value), calCount);
 };
+
+template <typename T>
+__aicore__ inline void SetAllNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
+{
+    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
+
+    if constexpr(std::is_same<T, float>::value) {
+        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
+    } else if constexpr(std::is_same<T, half>::value) {
+        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
+    } else {
+        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
+    }
+}
 
 template <typename T, uint8_t modelCode, typename Tiling>
 class ForeachNormNDRegbase
@@ -150,8 +167,15 @@ public:
             MicroAPI::MaskReg maskReg;
             MicroAPI::RegTensor<float> inRegToFloat;
             MicroAPI::RegTensor<float> reduceFloat;
+            MicroAPI::RegTensor<float> selectReg;
             MicroAPI::MaskReg pregMain = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             Duplicate(reduceFloat, (float)0.0, pregMain);
+            // 根据模式填充初始数据，防止成为脏数据影响计算结果
+            if constexpr (modelOrd == POSITIVE_INF_SCALAR_NORM_MODEL_CODE) {
+                SetAllNegInfReg<float>(selectReg);
+            } else {
+                Duplicate(selectReg, (float)0.0, pregMain);
+            }
             for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                 maskReg = MicroAPI::UpdateMask<float>(sreg);
                 ops::LoadOneTensorForDtypeT<float>(inUbAddr, inRegToFloat, maskReg, i * dataCountPerLoop);
@@ -165,9 +189,9 @@ public:
             }
             if constexpr (isMulitNum) {
                 if constexpr (modelOrd == POSITIVE_INF_SCALAR_NORM_MODEL_CODE) {
-                    ReduceMax<float>(inRegToFloat, reduceFloat, maskReg);
+                    ReduceMax<float>(inRegToFloat, reduceFloat, pregMain);
                 } else {
-                    ReduceSum<float>(inRegToFloat, reduceFloat, maskReg);
+                    ReduceSum<float>(inRegToFloat, reduceFloat, pregMain);
                 }
             }
             if constexpr (modelOrd == TWO_SCALAR_NORM_MODEL_CODE) {
