@@ -253,7 +253,7 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
         OP_LOGE(context_->GetNodeName(), "mxScale1 and mxScale2 must > 0, but mxScale1 is %ld, mxScale2 is %ld",
         mxScale1Size, mxScale2Size),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(mxScale1Shape.GetDimNum() != DIGIT_HTREE || mxScale2Size.GetDimNum() != DIGIT_HTREE,
+    OP_CHECK_IF(mxScale1Shape.GetDimNum() != DIGIT_HTREE || mxScale2Shape.GetDimNum() != DIGIT_HTREE,
         OP_LOGE(context_->GetNodeName(),
         "mxScale1Shape and mxScale2Shape must be 2D, but mxScale1Shape got %lu dims,mxScale2Shape is %lu dims",
         static_cast<unsigned long>(mxScale1Shape.GetDimNum()), static_cast<unsigned long>(mxScale2Shape.GetDimNum())),
@@ -284,11 +284,11 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
     int64_t mxScaleShapeDim2 = tilingParams_.isGroupIdx == 1 ?
         tilingParams_.dimM / SPLIT_BLOCK_H + tilingParams_.numGroups :
         Ops::Base::CeilDiv(tilingParams_.dimM, SPLIT_BLOCK_H);
-    OP_CHECK_IF(mxScaleShapeDim2.GetDim(0) != mxScaleShapeDim2,
+    OP_CHECK_IF(mxScale2Shape.GetDim(0) != mxScaleShapeDim2,
         OP_LOGE(context_->GetNodeName(),
         "mxScale2Shape dim0 is illegal, when groupIndex exists, dim0 = CeilDiv(M, 64) + numGroups, when not exists, "
         "dim0 = FloorDiv(M, 64), but isGroupIdx is %ld, M is %ld, dim0 is %ld",
-        tilingParams_.isGroupIdx, tilingParams_.dimM, mxScaleShapeDim2.GetDim(0)),
+        tilingParams_.isGroupIdx, tilingParams_.dimM, mxScale2Shape.GetDim(0)),
         return ge::GRAPH_FAILED);
     tilingParams_.blockW = DIGIT_256;
     tilingParams_.splitBlockH = SPLIT_BLOCK_H;
