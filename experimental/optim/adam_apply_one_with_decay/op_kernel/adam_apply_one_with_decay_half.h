@@ -16,7 +16,7 @@
  * Formula:
  *   output0 = input0^2 * mul3_x + input1 * mul2_x
  *   output1 = input2 * mul0_x + input0 * mul1_x
- *   output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
+ *   output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
  *
  * TBE-style flow:
  *   - Compute output0, output1 in half precision
@@ -196,7 +196,7 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Compute(int64_t currentN
     AscendC::Muls(tmp1, in0, scalar_mul1_x_, currentNum);
     AscendC::Add(out1, tmp0, tmp1, currentNum);
 
-    // output2 = input3 - ((output1 / sqrt(output0) + add2_y) + input3 * mul4_x) * input4
+    // output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
     // Cast out0 to float for sqrt, then cast back to half
     AscendC::Cast(sqrtBufFloat, out0, RoundMode::CAST_NONE, currentNum);
     AscendC::Sqrt(sqrtBufFloat, sqrtBufFloat, currentNum);
