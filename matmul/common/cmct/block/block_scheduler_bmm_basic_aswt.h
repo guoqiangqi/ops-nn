@@ -343,13 +343,13 @@ public:
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_, class AType_>
 struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInAswtScheduler<>,
                               TransA_, TransB_, AType_> {
-    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, 0, TransA_, TransB_, AType_>;
+    using SchedulerOp = BmmBlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, 0, TransA_, TransB_, AType_>;
 };
 
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_, class AType_>
 struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInAswtScheduler<A_FULL_LOAD_MODE>,
                               TransA_, TransB_, AType_> {
-    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE, TransA_, TransB_, AType_>;
+    using SchedulerOp = BmmBlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE, TransA_, TransB_, AType_>;
 };
 }  // namespace Block
 }  // namespace Gemm
