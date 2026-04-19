@@ -15,7 +15,6 @@
  */
 #pragma once
 
-#include "matmul_v3_asw_tiling.h"
 #include "matmul_v3_common_advanced.h"
 
 namespace optiling {
@@ -29,6 +28,7 @@ public:
     bool CheckAL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t mAlignedValue) const;
     void AdjustBL1Tiling3510Basic(uint64_t biasBatchDimAll);
     void AdjustAL1Tiling3510Basic(uint64_t biasBatchDimAll);
+    void CalcTailBasicBlock();
 
 protected:
     bool IsCapable() override;

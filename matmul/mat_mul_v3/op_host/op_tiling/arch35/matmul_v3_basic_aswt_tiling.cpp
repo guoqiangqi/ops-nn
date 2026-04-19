@@ -268,9 +268,33 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad(uint64_t aBatchDimAll, uint64_t bias
     return;
 }
 
+void MatMulV3BasicAswtTiling::CalcTailBasicBlock()
+{
+    uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
+    uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
+    uint64_t mnCnt = mCnt * nCnt;
+    uint64_t tailCnt = mnCnt <= compileInfo_.aicNum ? 0UL : mnCnt % compileInfo_.aicNum;
+    runInfo_.tailInfo.mCnt = 1UL;
+    runInfo_.tailInfo.nCnt = 1UL;
+    if (tailCnt != 0UL) {
+        while ((runInfo_.tailInfo.mCnt + 1UL) * runInfo_.tailInfo.nCnt * tailCnt <= compileInfo_.aicNum) {
+            runInfo_.tailInfo.mCnt += 1UL;
+            if (runInfo_.tailInfo.mCnt * (runInfo_.tailInfo.nCnt + 1UL) * tailCnt <= compileInfo_.aicNum &&
+                MathUtil::CeilDivision(runInfo_.baseN, runInfo_.tailInfo.nCnt) *
+                args_.bDtypeSize > BASIC_BLOCK_K_128_BYTE) {
+                runInfo_.tailInfo.nCnt += 1UL;
+            }
+        }
+    }
+}
+
 ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
 {
-    MatMulV3AswTiling::DoNormOpTiling();
+    // MatMulV3AswTiling::DoNormOpTiling();
+    MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_);
+    CalcTailBasicBlock();
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
     FullLoadPre();
     if (CheckAL1FullLoad()) {
