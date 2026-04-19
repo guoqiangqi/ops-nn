@@ -40,6 +40,7 @@ public:
         MatMulV3RunInfo& runInfo);
     static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
     static bool IsSelfNonContiguous(const gert::TilingContext *context);
+    L2CacheMode GetDisableL2cache();
 };
 }
 }

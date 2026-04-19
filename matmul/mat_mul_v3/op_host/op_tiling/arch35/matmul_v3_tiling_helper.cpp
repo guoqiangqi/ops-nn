@@ -273,6 +273,43 @@ void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo &compileInfo, con
     iter(compileInfo, args, runInfo);
 }
 
+L2CacheMode MatMulV3TilingHelper::GetDisableL2cache(const MatmulV3CompileInfo &compileInfo,
+    const MatMulV3Args &args, MatMulV3RunInfo &runInfo) const
+{
+    L2CacheMode cacheMode = L2CacheMode::L2_CACHE_DEFAULT;
+    uint64_t innerA = args.isATrans ? args.mValue : args.kValue;
+    uint64_t innerB = args.isBTrans ? args.kValue : args.nValue;
+
+    uint64_t totalSize = args.mValue * args.nValue * ge::GetSizeByDataType(args.cType) +
+                            args.mValue * args.kValue * args.aDtypeSize +
+                            args.kValue * args.nValue * args.bDtypeSize;
+    if (batchInfo_ != nullptr) {
+        totalSize = args.mValue * args.nValue * ge::GetSizeByDataType(args.cType) * batchInfo_->batchC +
+                    args.mValue * args.kValue * args.aDtypeSize * batchInfo_->batchA +
+                    args.kValue * args.nValue * args.bDtypeSize * batchInfo_->batchB;
+    }
+
+    if (totalSize < compileInfo.l2Size) { 
+        return cacheMode;
+    }
+    // 左矩阵UNCACHE
+    bool leftNotL2Cache = runInfo.baseN >= args.nValue && runInfo.tailInfo.nCnt <= 1 &&
+        innerA * args.aDtypeSize % ALIGN_128 == 0;
+    // 右矩阵UNCACHE
+    bool rightNotL2Cache = runInfo.baseM >= args.mValue && runInfo.tailInfo.mCnt <= 1 &&
+        innerB * args.bDtypeSize % ALIGN_128 == 0;
+
+    if (leftNotL2Cache && rightNotL2Cache) {
+        cacheMode = L2CacheMode::ALL_L2_CACHE_DISABLE;
+    } else if (leftNotL2Cache) {
+        cacheMode = L2CacheMode::A_L2_CACHE_DISABLE;
+    } else if (rightNotL2Cache) {
+        cacheMode = L2CacheMode::B_L2_CACHE_DISABLE;
+    }
+
+    return cacheMode;
+}
+
 void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
             MatMulV3RunInfo &runInfo)
 {
@@ -296,8 +333,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
 
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = singleCoreComputePower * compileInfo.aicNum;
-    // runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr - (1 + l2BW / hbmBW) / args.kValue;
-    runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr;
+    runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr - (1 + l2BW / hbmBW) / args.kValue;
+    // runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr;
 
     runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
     runInfo.baseN = std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit));
@@ -305,7 +342,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
     double balanceRate = GetBalanceRate(args, runInfo.usedCoreNum, runInfo.baseM, runInfo.baseN);
 
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
-        uint64_t curMaxBaseN = std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
+        uint64_t curMaxBaseN = std::min(maxBaseN,
+                ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
             double curCubeBoundParam = (1 / static_cast<double>(curBaseM)) + (1 / static_cast<double>(curBaseN));
             double curBalanceRate = GetBalanceRate(args, runInfo.usedCoreNum, curBaseM, curBaseN);
