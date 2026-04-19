@@ -1,31 +1,28 @@
 [
     {
         "case_name": "Test_BnTrainingReduce_ND_fp32",
-        "op_name": "BnTrainingReduce",
-        "expect_func": "/mnt/workspace/gitCode/shishanna/ops-nn/experimental/norm/bn_training_reduce/tests/st/bn_training_reduce_expect.py:calc_expect_func",
+        "op": "BnTrainingReduce",
+        "calc_expect_func_file": "./bn_training_reduce_expect.py:calc_expect_func",
         "input_desc": [
             {
                 "name": "x",
-                "param_type": "required", "data_type": "float32",
+                "type": "float32",
                 "format": "ND",
                 "shape": [2, 16, 64, 64]
             }
         ],
-        "attr_desc": [], 
         "output_desc": [
             {
                 "name": "sum",
-                "param_type": "required", "data_type": "float32",
+                "type": "float32",
                 "format": "ND",
-                "shape": [1, 16, 1, 1],
-                "err_threshold": [0.002, 0.002]
+                "shape": [1, 16, 1, 1]
             },
             {
                 "name": "squareSum",
-                "param_type": "required", "data_type": "float32",
+                "type": "float32",
                 "format": "ND",
-                "shape": [1, 16, 1, 1],
-                "err_threshold": [0.002, 0.002]
+                "shape": [1, 16, 1, 1]
             }
         ]
     }
