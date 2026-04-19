@@ -777,7 +777,7 @@ static aclnnStatus SetMatmulOpSupportFormat(
 namespace Ops {
 namespace NN {
 bool NeedEnable3510Fp32Output(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, const aclTensor* bias)
 {
     if (out == nullptr || op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;
@@ -785,8 +785,8 @@ bool NeedEnable3510Fp32Output(
     bool sameLowPrecisionInput =
         (self->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
         (self->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16);
-    return sameLowPrecisionInput &&
-        (out->GetDataType() == op::DataType::DT_FLOAT);
+    bool is2dUseFp32Add = bias != nullptr && bias->GetViewShape().GetDimNum() == 2 && cubeMathType == USE_FP32_ADD;
+    return (sameLowPrecisionInput && out->GetDataType() == op::DataType::DT_FLOAT) || is2dUseFp32Add;
 }
 
 // 非连续条件的shape范围限制
@@ -2352,7 +2352,7 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
             return ACLNN_SUCCESS;
         }
 
-        bool enable3510Fp32Output = NeedEnable3510Fp32Output(matA, matB, out, cubeMathType);
+        bool enable3510Fp32Output = NeedEnable3510Fp32Output(matA, matB, out, cubeMathType, bias);
 
         // 更新 kernel support outputDtype
         mmOpInfo.support_info.output_dtype = enable3510Fp32Output ?

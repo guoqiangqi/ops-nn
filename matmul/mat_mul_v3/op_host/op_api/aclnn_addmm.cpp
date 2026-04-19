@@ -284,7 +284,8 @@ static const aclTensor* MatmulWithBiasProcess(const aclTensor* mat1, const aclTe
 
 static const aclTensor* MatmulMulProcess(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    auto matmulOut = NeedEnable3510Fp32Output(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType) ?
+    auto matmulOut = NeedEnable3510Fp32Output(
+        addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, addmmTensor.self) ?
         ExecMmOpWithOut(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, executor) :
         ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, executor);
     CHECK_RET(matmulOut != nullptr, nullptr);
@@ -320,7 +321,8 @@ static const aclTensor* AddMatmulProcess(
     }
 
     // matmul
-    auto matmulOut = NeedEnable3510Fp32Output(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType) ?
+    auto matmulOut = NeedEnable3510Fp32Output(
+        addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, addmmTensor.self) ?
         ExecMmOpWithOut(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, uniqueExecutor) :
         ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, uniqueExecutor);
     CHECK_RET(matmulOut != nullptr, nullptr);
@@ -522,11 +524,6 @@ public:
             (matA->GetDataType() == DataType::DT_BF16 && matB->GetDataType() == DataType::DT_BF16)) &&
             (cubeMathType == KEEP_DTYPE || cubeMathType == USE_HF32) && isSupportNpuArch) {
             cubeMathType = USE_HIGH_PREC_MODE;
-        }
-        if (((matA->GetDataType() == DataType::DT_FLOAT16 && matB->GetDataType() == DataType::DT_FLOAT16) || 
-            (matA->GetDataType() == DataType::DT_BF16 && matB->GetDataType() == DataType::DT_BF16)) &&
-            (cubeMathType == KEEP_DTYPE || cubeMathType == USE_HF32) && (npuArch == NpuArch::DAV_3510)) {
-            cubeMathType = USE_FP32_ADD;
         }
         const aclTensor* out2 = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
         CHECK_RET(out2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -785,7 +782,8 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
         castOut = MatmulMulProcess(addmmTensor, cubeMathType, uniqueExecutor.get());
     } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
         OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
-        auto biasMmOut = NeedEnable3510Fp32Output(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType) ?
+        auto biasMmOut = NeedEnable3510Fp32Output(
+            addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, addmmTensor.self) ?
             ExecMmOpWithBiasAndOut(
                 addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType,
                 uniqueExecutor.get(), false) :
