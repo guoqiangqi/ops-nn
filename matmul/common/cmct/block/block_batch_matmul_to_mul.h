@@ -103,64 +103,64 @@ public:
         alignN_ = AscendC::CeilAlign(n_, alignNum_);
     }
 
-    __aicore__ inline void CopyInA(const AscendC::GlobalTensor<A_T>& aGlobal, const AscendC::LocalTensor<A_T>& aubLocal,
+    __aicore__ inline void CopyInA(const AscendC::GlobalTensor<C_T>& aGlobal, const AscendC::LocalTensor<C_T>& aubLocal,
                                    const uint64_t batchAub)
     {
         if (batchAub > 0) {
             uint8_t rightPadding =
-                static_cast<uint8_t>(AscendC::CeilAlign(batchAub * m_, ALIGN_BYTE / sizeof(A_T)) - batchAub * m_);
-            AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(batchAub * m_ * sizeof(A_T)), 0, 0, 0};
-            AscendC::DataCopyPadExtParams<A_T> copyPadParams{false, 0, rightPadding, 0};
+                static_cast<uint8_t>(AscendC::CeilAlign(batchAub * m_, ALIGN_BYTE / sizeof(C_T)) - batchAub * m_);
+            AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(batchAub * m_ * sizeof(C_T)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<C_T> copyPadParams{false, 0, rightPadding, 0};
             AscendC::DataCopyPad(aubLocal, aGlobal, copyParams, copyPadParams);
         }
     }
 
     // 用于特殊优化场景的A Tensor对齐搬入
-    __aicore__ inline void CopyInAlignA(const AscendC::GlobalTensor<A_T>& aGlobal,
-                                       const AscendC::LocalTensor<A_T>& aubLocal, const uint64_t batchAub)
+    __aicore__ inline void CopyInAlignA(const AscendC::GlobalTensor<C_T>& aGlobal,
+                                       const AscendC::LocalTensor<C_T>& aubLocal, const uint64_t batchAub)
     {
         if (batchAub > 0) {
             uint16_t blockCount = static_cast<uint16_t>(batchAub);
-            uint32_t blockLen = static_cast<uint32_t>(m_ * sizeof(A_T));
+            uint32_t blockLen = static_cast<uint32_t>(m_ * sizeof(C_T));
             uint8_t rightPadding = static_cast<uint8_t>(alignM_ - m_);
             AscendC::DataCopyExtParams copyParams{blockCount, blockLen, 0, 0, 0};
-            AscendC::DataCopyPadExtParams<A_T> copyPadParams{false, 0, rightPadding, 0};
+            AscendC::DataCopyPadExtParams<C_T> copyPadParams{false, 0, rightPadding, 0};
             AscendC::DataCopyPad(aubLocal, aGlobal, copyParams, copyPadParams);
         }
     }
 
-    __aicore__ inline void CopyInB(const AscendC::GlobalTensor<B_T>& bGlobal, const AscendC::LocalTensor<B_T>& bubLocal,
+    __aicore__ inline void CopyInB(const AscendC::GlobalTensor<C_T>& bGlobal, const AscendC::LocalTensor<C_T>& bubLocal,
                                   const uint64_t batchBub)
     {
         if (batchBub > 0) {
             uint16_t blockCount = static_cast<uint16_t>(batchBub);
-            uint32_t blockLen = static_cast<uint32_t>(n_ * sizeof(B_T));
+            uint32_t blockLen = static_cast<uint32_t>(n_ * sizeof(C_T));
             uint8_t rightPadding = static_cast<uint8_t>(alignN_ - n_);
             AscendC::DataCopyExtParams copyParams{blockCount, blockLen, 0, 0, 0};
-            AscendC::DataCopyPadExtParams<B_T> copyPadParams{false, 0, rightPadding, 0};
+            AscendC::DataCopyPadExtParams<C_T> copyPadParams{false, 0, rightPadding, 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         }
     }
 
-    static __simd_vf__ inline void MulsVfSmallN(__ubuf__ A_T* dstPtr, __ubuf__ A_T* srcPtr,
-                                                __ubuf__ A_T* aubPtr, uint32_t oneRepeatSize, uint32_t countMPerVL,
+    static __simd_vf__ inline void MulsVfSmallN(__ubuf__ C_T* dstPtr, __ubuf__ C_T* srcPtr,
+                                                __ubuf__ C_T* aubPtr, uint32_t oneRepeatSize, uint32_t countMPerVL,
                                                 uint16_t repeatTimes, uint64_t mAub, uint64_t alignM_, uint64_t nBub,
                                                 uint64_t batchNum)
     {
-        AscendC::MicroAPI::RegTensor<B_T> vSrcReg0;
+        AscendC::MicroAPI::RegTensor<C_T> vSrcReg0;
         AscendC::MicroAPI::RegTensor<C_T> vDstReg0;
-        AscendC::MicroAPI::RegTensor<A_T> scalarReg;
+        AscendC::MicroAPI::RegTensor<C_T> scalarReg;
         AscendC::MicroAPI::MaskReg maskReg;
-        maskReg = AscendC::MicroAPI::UpdateMask<A_T>(oneRepeatSize);
+        maskReg = AscendC::MicroAPI::UpdateMask<C_T>(oneRepeatSize);
         for (uint16_t batchIdx = 0; batchIdx < static_cast<uint16_t>(batchNum); ++batchIdx) {
-            auto addrRegSrc = AscendC::MicroAPI::CreateAddrReg<B_T>(batchIdx, nBub);
-            AscendC::MicroAPI::LoadAlign<A_T, AscendC::MicroAPI::LoadDist::DIST_BLK>(vSrcReg0, srcPtr, addrRegSrc);
+            auto addrRegSrc = AscendC::MicroAPI::CreateAddrReg<C_T>(batchIdx, nBub);
+            AscendC::MicroAPI::LoadAlign<C_T, AscendC::MicroAPI::LoadDist::DIST_BLK>(vSrcReg0, srcPtr, addrRegSrc);
             for (uint16_t mIdx = 0; mIdx < repeatTimes; ++mIdx) {
                 auto addrRegScalar = AscendC::MicroAPI::CreateAddrReg<C_T>(batchIdx, alignM_, mIdx, countMPerVL);
-                if constexpr (sizeof(A_T)==sizeof(float)) {
-                    AscendC::MicroAPI::LoadAlign<A_T, AscendC::MicroAPI::LoadDist::DIST_E2B_B32>(scalarReg, aubPtr, addrRegScalar);
+                if constexpr (sizeof(C_T)==sizeof(float)) {
+                    AscendC::MicroAPI::LoadAlign<C_T, AscendC::MicroAPI::LoadDist::DIST_E2B_B32>(scalarReg, aubPtr, addrRegScalar);
                 } else {
-                    AscendC::MicroAPI::LoadAlign<A_T, AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(scalarReg, aubPtr, addrRegScalar);
+                    AscendC::MicroAPI::LoadAlign<C_T, AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(scalarReg, aubPtr, addrRegScalar);
                 }
                 AscendC::MicroAPI::Mul(vDstReg0, vSrcReg0, scalarReg, maskReg);
                 auto addrRegDst =
@@ -170,27 +170,27 @@ public:
         }
     }
 
-    static __simd_vf__ inline void MulsVf(__ubuf__ A_T* dstPtr, __ubuf__ A_T* srcPtr,
-                                          __ubuf__ A_T* aubPtr, uint32_t count, uint16_t repeatTimes,
+    static __simd_vf__ inline void MulsVf(__ubuf__ C_T* dstPtr, __ubuf__ C_T* srcPtr,
+                                          __ubuf__ C_T* aubPtr, uint32_t count, uint16_t repeatTimes,
                                           uint64_t mAub, uint64_t nBub, uint64_t batchNum, uint32_t oneRepeatSize)
     {
-        AscendC::MicroAPI::RegTensor<B_T> vSrcReg0;
+        AscendC::MicroAPI::RegTensor<C_T> vSrcReg0;
         AscendC::MicroAPI::RegTensor<C_T> vDstReg0;
-        AscendC::MicroAPI::RegTensor<A_T> scalarReg;
+        AscendC::MicroAPI::RegTensor<C_T> scalarReg;
         AscendC::MicroAPI::MaskReg maskReg;
         uint32_t tmpCount = count;
         for (uint16_t batchIdx = 0; static_cast<uint16_t>(batchIdx) < batchNum; ++batchIdx) {
             for (uint16_t mIdx = 0; static_cast<uint16_t>(mIdx) < mAub; ++mIdx) {
                 auto addrRegScalar = AscendC::MicroAPI::CreateAddrReg<C_T>(batchIdx, mAub, mIdx, 1);
-                if constexpr (sizeof(A_T)==sizeof(float)) {
-                    AscendC::MicroAPI::LoadAlign<B_T, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(scalarReg, aubPtr, addrRegScalar);
+                if constexpr (sizeof(C_T)==sizeof(float)) {
+                    AscendC::MicroAPI::LoadAlign<C_T, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(scalarReg, aubPtr, addrRegScalar);
                 } else {
-                    AscendC::MicroAPI::LoadAlign<B_T, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(scalarReg, aubPtr, addrRegScalar);
+                    AscendC::MicroAPI::LoadAlign<C_T, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(scalarReg, aubPtr, addrRegScalar);
                 }
                 tmpCount = count;
                 for (uint16_t i = 0; i < repeatTimes; ++i) {
-                    maskReg = AscendC::MicroAPI::UpdateMask<A_T>(tmpCount);
-                    auto addrRegSrc = AscendC::MicroAPI::CreateAddrReg<B_T>(
+                    maskReg = AscendC::MicroAPI::UpdateMask<C_T>(tmpCount);
+                    auto addrRegSrc = AscendC::MicroAPI::CreateAddrReg<C_T>(
                         batchIdx, nBub, mIdx, 0, i, oneRepeatSize);
                     auto addrRegDst =
                         AscendC::MicroAPI::CreateAddrReg<C_T>(batchIdx, mAub * nBub, mIdx, nBub, i, oneRepeatSize);
@@ -204,25 +204,25 @@ public:
 
     __aicore__ inline void AivProcess(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC, uint64_t batchNum)
     {
-        AscendC::LocalTensor<A_T> aubLocal = ubLocal_[ubOffsetA];
-        AscendC::LocalTensor<B_T> bubLocal = ubLocal_[ubOffsetB];
+        AscendC::LocalTensor<C_T> aubLocal = ubLocal_[ubOffsetA];
+        AscendC::LocalTensor<C_T> bubLocal = ubLocal_[ubOffsetB];
         AscendC::LocalTensor<C_T> cubLocal = ubLocal_[ubOffsetC];
 
-        constexpr uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(A_T);
+        constexpr uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(C_T);
         if (alignN_ <= alignNum_) {
             uint32_t countMPerVL = oneRepeatSize / alignN_;
             uint16_t repeatTimes = AscendC::CeilDiv(alignM_, countMPerVL);
             __ubuf__ C_T* dstPtr = (__ubuf__ C_T*)cubLocal.GetPhyAddr();
-            __ubuf__ B_T* srcPtr = (__ubuf__ B_T*)bubLocal.GetPhyAddr();
-            __ubuf__ A_T* aubPtr = (__ubuf__ A_T*)aubLocal.GetPhyAddr();
+            __ubuf__ C_T* srcPtr = (__ubuf__ C_T*)bubLocal.GetPhyAddr();
+            __ubuf__ C_T* aubPtr = (__ubuf__ C_T*)aubLocal.GetPhyAddr();
             AscendC::VF_CALL<MulsVfSmallN>(dstPtr, srcPtr, aubPtr, oneRepeatSize, countMPerVL, repeatTimes, m_, alignM_,
                                   alignN_, batchNum);
         } else {
             uint32_t count = n_;
             uint16_t repeatTimes = AscendC::CeilDiv(count, oneRepeatSize);
             __ubuf__ C_T* dstPtr = (__ubuf__ C_T*)cubLocal.GetPhyAddr();
-            __ubuf__ B_T* srcPtr = (__ubuf__ B_T*)bubLocal.GetPhyAddr();
-            __ubuf__ A_T* aubPtr = (__ubuf__ A_T*)aubLocal.GetPhyAddr();
+            __ubuf__ C_T* srcPtr = (__ubuf__ C_T*)bubLocal.GetPhyAddr();
+            __ubuf__ C_T* aubPtr = (__ubuf__ C_T*)aubLocal.GetPhyAddr();
             AscendC::VF_CALL<MulsVf>(dstPtr, srcPtr, aubPtr, count, repeatTimes, m_, alignN_, batchNum, oneRepeatSize);
         }
     }
@@ -239,8 +239,8 @@ public:
     }
 
     __aicore__ inline void operator()(const AscendC::GlobalTensor<C_T>& cGlobal,
-                                      const AscendC::GlobalTensor<A_T>& aGlobal,
-                                      const AscendC::GlobalTensor<B_T>& bGlobal)
+                                      const AscendC::GlobalTensor<C_T>& aGlobal,
+                                      const AscendC::GlobalTensor<C_T>& bGlobal)
     {
         uint64_t ubOffsetAPing = 0;
         uint64_t ubOffsetBPing = AscendC::CeilAlign(batchNumPing_ * m_, alignNum_) + ubOffsetAPing;
@@ -314,7 +314,7 @@ public:
 private:
     constexpr static uint16_t DIMENSION_M = 0;
     constexpr static uint16_t DIMENSION_N = 1;
-    AscendC::LocalTensor<A_T> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::LocalTensor<C_T> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
 };
 } // namespace Block
 } // namespace Gemm

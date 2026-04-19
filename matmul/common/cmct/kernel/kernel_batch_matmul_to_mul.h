@@ -85,8 +85,8 @@ public:
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
 
     // GM Tensor
-    AscendC::GlobalTensor<AType> aGlobal_;
-    AscendC::GlobalTensor<BType> bGlobal_;
+    AscendC::GlobalTensor<CType> aGlobal_;
+    AscendC::GlobalTensor<CType> bGlobal_;
     AscendC::GlobalTensor<CType> cGlobal_;
 
     // Shape
@@ -127,8 +127,8 @@ public:
         b_ = Get<MNK_B>(problemShape_);
 
         // Init GlobalTensor
-        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
-        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr));
+        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(blockMmadParams_.aGmAddr));
+        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(blockMmadParams_.bGmAddr));
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr));
     }
 
