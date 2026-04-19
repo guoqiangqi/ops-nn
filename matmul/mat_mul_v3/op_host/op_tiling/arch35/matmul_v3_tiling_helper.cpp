@@ -287,14 +287,17 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
     double balanceRateEdge = 0.9;
     uint64_t baseMNBufferLimit = compileInfo.l0CSize;
 
+    uint64_t fixpBoundEdge = (args.mValue * args.nValue * hbmBW) / ((args.mValue + args.nValue) * l2BW);
     uint64_t baseMAlignUnit = args.isATrans ? BASIC_BLOCK_SIZE_128 / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
-    uint64_t baseNAlignUnit = args.isBTrans ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_SIZE_128 / args.bDtypeSize;
+    uint64_t baseNAlignUnit = (args.kValue < fixpBoundEdge) ? BASIC_BLOCK_SIZE_128 / args.bDtypeSize :
+        args.isBTrans ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_SIZE_128 / args.bDtypeSize;
     uint64_t maxBaseM = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseMAlignUnit, false);
     uint64_t maxBaseN = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true);
 
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = singleCoreComputePower * compileInfo.aicNum;
-    runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr - (1 + l2BW / hbmBW) / args.kValue;
+    // runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr - (1 + l2BW / hbmBW) / args.kValue;
+    runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr;
 
     runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
     runInfo.baseN = std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit));
