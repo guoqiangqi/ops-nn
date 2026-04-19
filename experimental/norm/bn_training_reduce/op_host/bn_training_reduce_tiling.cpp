@@ -179,14 +179,6 @@ ge::graphStatus TilingFunc(gert::TilingContext* context) {
   uint32_t sizeClass = reduce_val > 1024 ? 1 : 0;
   uint32_t tilingKey = formatGroup * 4 + castFlag * 2 + sizeClass;
 
-  if (dtype == ge::DT_FLOAT16) {
-     tilingKey = 1;
-  } else if (dtype == ge::DT_BF16) {
-     tilingKey = 2;
-  } else {
-     tilingKey = 0;
-  }
-
   context->SetTilingKey(tilingKey);
 
   BnTrainingReduceTilingData tiling;

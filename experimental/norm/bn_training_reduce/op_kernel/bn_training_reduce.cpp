@@ -180,11 +180,17 @@ extern "C" __global__ __aicore__ void bn_training_reduce(
         KernelBnTrainingReduce<bfloat16_t> op;
         op.Init(x, sum, squareSum, block_idx, tiling_data);
         op.Process();
-    } else if (TILING_KEY_IS(4)) { // other formats with group bits? Wait, tilingKey uses bits
-        // In tiling.cpp: formatGroup * 4 + castFlag * 2 + sizeClass
-        // But then overridden by:
-        // if (dtype == ge::DT_FLOAT16) { tilingKey = 1; }
-        // else if (dtype == ge::DT_BF16) { tilingKey = 2; }
-        // else { tilingKey = 0; }
+    } else if (TILING_KEY_IS(4)) {
+        KernelBnTrainingReduce<float> op;
+        op.Init(x, sum, squareSum, block_idx, tiling_data);
+        op.Process();
+    } else if (TILING_KEY_IS(5)) {
+        KernelBnTrainingReduce<half> op;
+        op.Init(x, sum, squareSum, block_idx, tiling_data);
+        op.Process();
+    } else if (TILING_KEY_IS(6)) {
+        KernelBnTrainingReduce<bfloat16_t> op;
+        op.Init(x, sum, squareSum, block_idx, tiling_data);
+        op.Process();
     }
 }
