@@ -186,9 +186,9 @@ public:
         for (int64_t batchIdx = 0; batchIdx < batchNum; ++batchIdx)
         {
             // A,B,C Gm Tensor
-            auto gmA = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr)), layoutA);
-            auto gmB = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr)), layoutB);
-            auto gmC = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr)), layoutC);
+            auto gmA = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr) + batchIdx * m * k), layoutA);
+            auto gmB = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr) + batchIdx * k * n), layoutB);
+            auto gmC = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr) + batchIdx * m * n), layoutC);
             // 使能双页表
             // if (bs.GetBL2CacheDisable()) {
             //     gmB.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
