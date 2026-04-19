@@ -24,76 +24,13 @@ public:
     __aicore__ inline KernelLpLoss()
     {}
 
-    __aicore__ inline void Init(
-        GM_ADDR predict, GM_ADDR label, GM_ADDR y, GM_ADDR usrWorkspace, const LpLossTilingData* tilingData,
-        AscendC::TPipe* pipeIn)
+    __aicore__ inline void InitNone(
+        GM_ADDR predict, GM_ADDR label, GM_ADDR y, const LpLossTilingData* tilingData, AscendC::TPipe* pipeIn)
     {
-        ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
-
-        this->pipe = pipeIn;
-        this->reduction = tilingData->reduction;
-        this->totalNum = tilingData->totalNum;
-        this->coreNum = tilingData->coreNum;
-
-        uint64_t coreId = AscendC::GetBlockIdx();
-        uint64_t globalBufferIndex = tilingData->bigCoreDataNum * coreId;
-        this->tileDataNum = tilingData->tileDataNum;
-
-        // 计算当前核处理的数据范围
-        if (coreId < tilingData->tailBlockNum) {
-            this->coreDataNum = tilingData->bigCoreDataNum;
-            this->tileNum = tilingData->finalBigTileNum;
-            this->tailDataNum = tilingData->bigTailDataNum;
-        } else {
-            this->coreDataNum = tilingData->smallCoreDataNum;
-            this->tileNum = tilingData->finalSmallTileNum;
-            this->tailDataNum = tilingData->smallTailDataNum;
-            globalBufferIndex -=
-                (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (coreId - tilingData->tailBlockNum);
-        }
-
-        // 边界保护：确保不越界处理
-        uint64_t currentCoreStart = globalBufferIndex;
-        if (currentCoreStart >= this->totalNum) {
-            this->coreDataNum = 0;
-        } else if (currentCoreStart + this->coreDataNum > this->totalNum) {
-            this->coreDataNum = this->totalNum - currentCoreStart;
-        }
-
-        if (this->coreDataNum > 0) {
-            this->tileNum = (this->coreDataNum + this->tileDataNum - 1) / this->tileDataNum;
-            this->tailDataNum = this->coreDataNum - (this->tileNum - 1) * this->tileDataNum;
-        } else {
-            this->tileNum = 0;
-            this->tailDataNum = 0;
-        }
-
-        predictGm.SetGlobalBuffer((__gm__ TYPE_X*)predict + globalBufferIndex, this->coreDataNum);
-        labelGm.SetGlobalBuffer((__gm__ TYPE_X*)label + globalBufferIndex, this->coreDataNum);
-
-        if constexpr (IS_REDUCE != 0) {
-            // Reduce 分支按 tile 累加到 core 内标量。
-            this->globalCoreAccum = 0.0f;
-
-            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y, 1);
-            const uint64_t syncAllBytes = this->coreNum * 32ULL;
-            __gm__ uint8_t* usrWorkspaceBytes = (__gm__ uint8_t*)usrWorkspace;
-            __gm__ float* reduceWorkspace = (__gm__ float*)(usrWorkspaceBytes + syncAllBytes);
-            usrWorkspaceBase.SetGlobalBuffer(reduceWorkspace, this->coreNum * 8);
-
-            pipe->InitBuffer(reduceAccumBuf, sizeof(float) * 8);
-
-            this->totalReduceCount = static_cast<uint32_t>(this->coreNum * 8);
-            pipe->InitBuffer(crossCoreReduceBuf, sizeof(float) * this->totalReduceCount * 2);
-            pipe->InitBuffer(reductionOutBuf, sizeof(float) * 16);
-        } else {
-            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y + globalBufferIndex, this->coreDataNum);
-        }
-
-        // ==========================================
-        // 根据分支解耦内存申请逻辑
-        // ==========================================
         if constexpr (IS_REDUCE == 0) {
+            InitCommon(predict, label, tilingData, pipeIn);
+            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y + this->globalBufferIndex, this->coreDataNum);
+
             pipe->InitBuffer(inQueuePredict, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
             pipe->InitBuffer(inQueueLabel, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
             pipe->InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_Y));
@@ -102,24 +39,52 @@ public:
                 pipe->InitBuffer(calcBufA, this->tileDataNum * sizeof(float) * 2);
             }
         } else {
-            // Reduce 分支统一使用高阶 ReduceSum，避免手写归约树。
-            auto AlignUpElems = [](uint64_t x, uint64_t align) -> uint64_t { return (x + align - 1) / align * align; };
-            uint64_t alignElemsX = 32 / sizeof(TYPE_X);
-            uint64_t queueAlignSizeX = AlignUpElems(this->tileDataNum, alignElemsX) * sizeof(TYPE_X);
+            (void)predict;
+            (void)label;
+            (void)y;
+            (void)tilingData;
+            (void)pipeIn;
+        }
+    }
 
+    __aicore__ inline void InitReduce(
+        GM_ADDR predict, GM_ADDR label, GM_ADDR y, GM_ADDR usrWorkspace, const LpLossTilingData* tilingData,
+        AscendC::TPipe* pipeIn)
+    {
+        if constexpr (IS_REDUCE != 0) {
+            InitCommon(predict, label, tilingData, pipeIn);
+            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y, 1);
+
+            const uint64_t syncAllBytes = this->coreNum * BLOCK_SIZE;
+            __gm__ uint8_t* usrWorkspaceBytes = (__gm__ uint8_t*)usrWorkspace;
+            __gm__ float* reduceWorkspace = (__gm__ float*)(usrWorkspaceBytes + syncAllBytes);
+            usrWorkspaceBase.SetGlobalBuffer(reduceWorkspace, this->coreNum);
+
+            this->totalReduceCount = static_cast<uint32_t>(this->coreNum);
+            this->totalReduceAlignedCount =
+                static_cast<uint32_t>(AlignUpElems(this->totalReduceCount, BLOCK_SIZE / sizeof(float)));
+            pipe->InitBuffer(reduceAccumBuf, sizeof(float) * (BLOCK_SIZE / sizeof(float)));
+            pipe->InitBuffer(crossCoreReduceBuf, sizeof(float) * this->totalReduceAlignedCount);
+            pipe->InitBuffer(reductionOutBuf, BLOCK_SIZE);
+
+            uint64_t alignElemsX = BLOCK_SIZE / sizeof(TYPE_X);
+            uint64_t queueAlignSizeX = AlignUpElems(this->tileDataNum, alignElemsX) * sizeof(TYPE_X);
             pipe->InitBuffer(inQueuePredict, BUFFER_NUM, queueAlignSizeX);
             pipe->InitBuffer(inQueueLabel, BUFFER_NUM, queueAlignSizeX);
 
+            uint64_t alignElemsF = BLOCK_SIZE / sizeof(float);
+            uint64_t fAlignSize = AlignUpElems(this->tileDataNum, alignElemsF) * sizeof(float);
+            pipe->InitBuffer(calcBufA, fAlignSize);
             if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
-                uint64_t alignElemsF = 32 / sizeof(float);
-                uint64_t fAlignSize = AlignUpElems(this->tileDataNum, alignElemsF) * sizeof(float);
-                pipe->InitBuffer(calcBufA, fAlignSize);
                 pipe->InitBuffer(calcBufB, fAlignSize);
-            } else {
-                uint64_t alignElemsF = 32 / sizeof(float);
-                uint64_t fAlignSize = AlignUpElems(this->tileDataNum, alignElemsF) * sizeof(float);
-                pipe->InitBuffer(calcBufA, fAlignSize);
             }
+        } else {
+            (void)predict;
+            (void)label;
+            (void)y;
+            (void)usrWorkspace;
+            (void)tilingData;
+            (void)pipeIn;
         }
     }
 
@@ -135,68 +100,129 @@ public:
     __aicore__ inline void Process()
     {
         if constexpr (IS_REDUCE == 0) {
-            if (this->coreDataNum == 0) {
-                return;
-            }
-        }
-
-        int32_t loopCount = this->tileNum;
-        if (loopCount <= 0)
-            return;
-
-        if constexpr (IS_REDUCE == 0) {
-            // ==========================================
-            // [仅针对 None 分支]：保持顺序循环，让 TPipe 自动管理并发
-            // ==========================================
-            if (this->coreDataNum > 0) {
-                this->processDataNum = this->tileDataNum;
-                for (int32_t i = 0; i < loopCount - 1; ++i) {
-                    CopyInNone(i);
-                    ComputeNone(i);
-                    CopyOut(i);
-                }
-
-                this->processDataNum = this->tailDataNum;
-                if (this->processDataNum > 0) {
-                    CopyInNone(loopCount - 1);
-                    ComputeNone(loopCount - 1);
-                    CopyOut(loopCount - 1);
-                }
-            }
+            ProcessNone();
         } else {
-            // ==========================================
-            // [仅针对 Reduce 分支]：完全保留原版的错位循环，原封不动
-            // ==========================================
-            if (this->coreDataNum > 0) {
-                SetProcessDataNum(0, loopCount);
-                CopyIn(0);
-
-                for (int32_t i = 1; i < loopCount; ++i) {
-                    SetProcessDataNum(i, loopCount);
-                    CopyIn(i);
-
-                    SetProcessDataNum(i - 1, loopCount);
-                    ComputeReduce(i - 1);
-                }
-
-                SetProcessDataNum(loopCount - 1, loopCount);
-                ComputeReduce(loopCount - 1);
-            }
-            GlobalReduction();
+            ProcessReduce();
         }
     }
 
 private:
+    static constexpr uint32_t BLOCK_SIZE = 32;
+
+    __aicore__ inline static uint64_t AlignUpElems(uint64_t x, uint64_t align)
+    {
+        return (x + align - 1) / align * align;
+    }
+
+    __aicore__ inline void InitCommon(
+        GM_ADDR predict, GM_ADDR label, const LpLossTilingData* tilingData, AscendC::TPipe* pipeIn)
+    {
+        ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
+
+        this->pipe = pipeIn;
+        this->reduction = tilingData->reduction;
+        this->totalNum = tilingData->totalNum;
+        this->coreNum = tilingData->coreNum;
+        this->meanFactor = tilingData->meanFactor;
+
+        uint64_t coreId = AscendC::GetBlockIdx();
+        this->globalBufferIndex = tilingData->bigCoreDataNum * coreId;
+        this->tileDataNum = tilingData->tileDataNum;
+
+        if (coreId < tilingData->tailBlockNum) {
+            this->coreDataNum = tilingData->bigCoreDataNum;
+            this->tileNum = tilingData->finalBigTileNum;
+            this->tailDataNum = tilingData->bigTailDataNum;
+        } else {
+            this->coreDataNum = tilingData->smallCoreDataNum;
+            this->tileNum = tilingData->finalSmallTileNum;
+            this->tailDataNum = tilingData->smallTailDataNum;
+            this->globalBufferIndex -=
+                (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (coreId - tilingData->tailBlockNum);
+        }
+
+        if (this->globalBufferIndex >= this->totalNum) {
+            this->coreDataNum = 0;
+        } else if (this->globalBufferIndex + this->coreDataNum > this->totalNum) {
+            this->coreDataNum = this->totalNum - this->globalBufferIndex;
+        }
+
+        if (this->coreDataNum > 0) {
+            this->tileNum = (this->coreDataNum + this->tileDataNum - 1) / this->tileDataNum;
+            this->tailDataNum = this->coreDataNum - (this->tileNum - 1) * this->tileDataNum;
+        } else {
+            this->tileNum = 0;
+            this->tailDataNum = 0;
+        }
+
+        predictGm.SetGlobalBuffer((__gm__ TYPE_X*)predict + this->globalBufferIndex, this->coreDataNum);
+        labelGm.SetGlobalBuffer((__gm__ TYPE_X*)label + this->globalBufferIndex, this->coreDataNum);
+    }
+
+    __aicore__ inline void ProcessNone()
+    {
+        if (this->coreDataNum == 0) {
+            return;
+        }
+
+        int32_t loopCount = this->tileNum;
+        if (loopCount <= 0) {
+            return;
+        }
+
+        this->processDataNum = this->tileDataNum;
+        for (int32_t i = 0; i < loopCount - 1; ++i) {
+            CopyInNone(i);
+            ComputeNone(i);
+            CopyOut(i);
+        }
+
+        this->processDataNum = this->tailDataNum;
+        if (this->processDataNum > 0) {
+            CopyInNone(loopCount - 1);
+            ComputeNone(loopCount - 1);
+            CopyOut(loopCount - 1);
+        }
+    }
+
+    __aicore__ inline void ProcessReduce()
+    {
+        AscendC::LocalTensor<float> coreAccum = reduceAccumBuf.template Get<float>();
+        coreAccum.SetValue(0, 0.0f);
+        AscendC::PipeBarrier<PIPE_ALL>();
+
+        int32_t loopCount = this->tileNum;
+        if (this->coreDataNum > 0 && loopCount > 0) {
+            SetProcessDataNum(0, loopCount);
+            CopyInReduce(0);
+
+            for (int32_t i = 1; i < loopCount; ++i) {
+                SetProcessDataNum(i, loopCount);
+                CopyInReduce(i);
+
+                SetProcessDataNum(i - 1, loopCount);
+                ComputeReduce(i - 1);
+            }
+
+            SetProcessDataNum(loopCount - 1, loopCount);
+            ComputeReduce(loopCount - 1);
+        }
+
+        GlobalReduction();
+    }
+
     __aicore__ inline void AccumulateTileSum(AscendC::LocalTensor<float>& floatRes, uint64_t processLen)
     {
         AscendC::ReduceSum<float>(floatRes, floatRes, floatRes, processLen);
         AscendC::PipeBarrier<PIPE_ALL>();
-        this->globalCoreAccum += floatRes.GetValue(0);
+
+        AscendC::LocalTensor<float> coreAccum = reduceAccumBuf.template Get<float>();
+        AscendC::Add(coreAccum, coreAccum, floatRes, 1);
+        AscendC::PipeBarrier<PIPE_ALL>();
     }
 
-    __aicore__ inline void CopyIn(int32_t progress)
+    __aicore__ inline void CopyInReduce(int32_t progress)
     {
-        // [原样保留]
         AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template AllocTensor<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template AllocTensor<TYPE_X>();
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_X)), 0, 0, 0};
@@ -291,37 +317,35 @@ private:
 
     __aicore__ inline void GlobalReduction()
     {
-        AscendC::LocalTensor<float> accum = reduceAccumBuf.template Get<float>();
-        accum.SetValue(0, this->globalCoreAccum);
+        AscendC::LocalTensor<float> coreAccum = reduceAccumBuf.template Get<float>();
+        AscendC::DataCopyExtParams wsWriteParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+        AscendC::DataCopyPad(usrWorkspaceBase[AscendC::GetBlockIdx()], coreAccum, wsWriteParams);
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        AscendC::DataCopy(usrWorkspaceBase[AscendC::GetBlockIdx() * 8], accum, 8);
         AscendC::SyncAll();
 
         if (AscendC::GetBlockIdx() == 0) {
             AscendC::LocalTensor<float> allCoreSums = crossCoreReduceBuf.template Get<float>();
-            AscendC::DataCopy(allCoreSums, usrWorkspaceBase, this->totalReduceCount);
+            AscendC::DataCopyExtParams wsReadParams{
+                1, static_cast<uint32_t>(this->totalReduceCount * sizeof(float)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<float> wsReadPadParams{true, 0, 0, 0};
+            AscendC::DataCopyPad(allCoreSums, usrWorkspaceBase, wsReadParams, wsReadPadParams);
             AscendC::PipeBarrier<PIPE_ALL>();
 
-            float finalVal = 0;
-            for (uint32_t i = 0; i < this->coreNum; ++i) {
-                finalVal += allCoreSums.GetValue(i * 8);
-            }
+            AscendC::ReduceSum<float>(allCoreSums, allCoreSums, allCoreSums, this->totalReduceCount);
+            AscendC::PipeBarrier<PIPE_ALL>();
 
             if (this->reduction == 1) { // reduction mode: Mean
-                const int64_t totalNumSigned = static_cast<int64_t>(this->totalNum);
-                finalVal = totalNumSigned > 0 ? (finalVal / static_cast<float>(totalNumSigned)) : 0.0f;
+                AscendC::Muls(allCoreSums, allCoreSums, this->meanFactor, 1);
+                AscendC::PipeBarrier<PIPE_ALL>();
             }
-
-            allCoreSums.SetValue(0, finalVal);
-            AscendC::PipeBarrier<PIPE_ALL>();
 
             if constexpr (AscendC::IsSameType<TYPE_Y, float>::value) {
                 AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(TYPE_Y)), 0, 0, 0};
                 AscendC::DataCopyPad(yGm[0], allCoreSums, copyParams);
             } else {
                 AscendC::LocalTensor<TYPE_Y> outVal = reductionOutBuf.template Get<TYPE_Y>();
-                AscendC::Cast(outVal, allCoreSums, AscendC::RoundMode::CAST_RINT, 8);
+                AscendC::Cast(outVal, allCoreSums, AscendC::RoundMode::CAST_ROUND, 1);
                 AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(TYPE_Y)), 0, 0, 0};
                 AscendC::DataCopyPad(yGm[0], outVal, copyParams);
             }
@@ -353,9 +377,11 @@ private:
     uint64_t processDataNum;
     uint64_t totalNum;
     uint64_t coreNum;
+    uint64_t globalBufferIndex;
     uint32_t totalReduceCount;
+    uint32_t totalReduceAlignedCount;
 
-    float globalCoreAccum;
+    float meanFactor;
     uint64_t reduction;
 };
 } // namespace MyLpLoss

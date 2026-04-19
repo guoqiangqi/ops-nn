@@ -90,7 +90,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, int64_t co
     size_t usrSize = 0;
     if (reductionMode != 0U) {
         size_t syncAllSize = static_cast<size_t>(coreNum) * BLOCK_SIZE;
-        size_t reducePartialSize = static_cast<size_t>(coreNum) * 8U * sizeof(float);
+        size_t reducePartialSize = static_cast<size_t>(coreNum) * sizeof(float);
         usrSize = syncAllSize + reducePartialSize;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -169,11 +169,6 @@ static ge::graphStatus GetShapeAttrsInfo(
     tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
     OP_CHECK_IF(tileDataNum == 0, OP_LOGE(context, "tileDataNum is 0"), return ge::GRAPH_FAILED);
 
-    if (tileDataNum > TILE_SPLIT_NUM) {
-        tileDataNum = TILE_SPLIT_NUM;
-        tileBlockNum = (tileDataNum * inputBytes) / BLOCK_SIZE;
-    }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -235,10 +230,7 @@ static ge::graphStatus LpLossTilingFunc(gert::TilingContext* context)
     // 禁用全局原子加，统一走 workspace + core0 汇总
     context->SetNeedAtomic(false);
 
-    uint64_t calcCoreNum = inputNum / TILE_SPLIT_NUM;
-    if (inputNum % TILE_SPLIT_NUM) {
-        calcCoreNum = calcCoreNum + 1;
-    }
+    uint64_t calcCoreNum = (inputNum + tileDataNum - 1) / tileDataNum;
     coreNum = (calcCoreNum < static_cast<uint64_t>(coreNum)) ? static_cast<int64_t>(calcCoreNum) : coreNum;
     coreNum = coreNum <= 0 ? 1 : coreNum;
 
@@ -266,6 +258,7 @@ static ge::graphStatus LpLossTilingFunc(gert::TilingContext* context)
     tiling->finalBigTileNum = finalBigTileNum;
     tiling->tailBlockNum = tailBlockNum;
     tiling->bufferNum = static_cast<uint64_t>(bufferNum);
+    tiling->meanFactor = (inputNum > 0U) ? (1.0f / static_cast<float>(inputNum)) : 0.0f;
 
     OP_CHECK_IF(
         GetWorkspaceSize(context, coreNum, reductionMode) != ge::GRAPH_SUCCESS,
