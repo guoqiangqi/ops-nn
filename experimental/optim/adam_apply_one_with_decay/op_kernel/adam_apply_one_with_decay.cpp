@@ -28,6 +28,7 @@ using namespace NsAdamApplyOneWithDecay;
 #define FLOAT32_MODE 0
 #define FLOAT16_MODE 1
 #define BF16_MODE 2
+#define K_MAX_SHAPE_DIM 0
 
 extern "C" __global__ __aicore__ void adam_apply_one_with_decay(GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3,
     GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
@@ -35,23 +36,25 @@ extern "C" __global__ __aicore__ void adam_apply_one_with_decay(GM_ADDR input0, 
     GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
     GM_ADDR workspace, GM_ADDR tiling)
 {
+    TPipe pipe;
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(AdamApplyOneWithDecayTilingData);
     GET_TILING_DATA_WITH_STRUCT(AdamApplyOneWithDecayTilingData, tilingData, tiling);
 
     if (TILING_KEY_IS(FLOAT32_MODE)) {
         AdamApplyOneWithDecayKernel op;
         op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
-                mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
+                mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(FLOAT16_MODE)) {
         AdamApplyOneWithDecayHalfKernel op;
         op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
-                mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
+                mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(BF16_MODE)) {
         AdamApplyOneWithDecayBf16Kernel op;
         op.Init(input0, input1, input2, input3, input4, mul0_x, mul1_x, mul2_x,
-                mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData);
+                mul3_x, mul4_x, add2_y, output0, output1, output2, &tilingData, &pipe);
         op.Process();
     }
 }
