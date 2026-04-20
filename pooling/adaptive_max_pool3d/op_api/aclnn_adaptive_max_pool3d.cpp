@@ -334,12 +334,20 @@ static aclnnStatus DoMaxPool3D(
     kernelSizeArr.push_back(kernelDSize);
     kernelSizeArr.push_back(kernelHSize);
     kernelSizeArr.push_back(kernelWSize);
-    const aclIntArray* kernelSize = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
-    const aclIntArray* stride = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    const aclIntArray* kernelSizeRaw = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    CHECK_RET(kernelSizeRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> kernelSize(kernelSizeRaw, aclDestroyIntArray);
+    const aclIntArray* strideRaw = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    CHECK_RET(strideRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> stride(strideRaw, aclDestroyIntArray);
     std::vector<int64_t> paddingArr = {0, 0, 0};
-    const aclIntArray* padding = aclCreateIntArray(paddingArr.data(), paddingArr.size());
+    const aclIntArray* paddingRaw = aclCreateIntArray(paddingArr.data(), paddingArr.size());
+    CHECK_RET(paddingRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> padding(paddingRaw, aclDestroyIntArray);
     std::vector<int64_t> dilationArr = {1, 1, 1};
-    const aclIntArray* dilation = aclCreateIntArray(dilationArr.data(), dilationArr.size());
+    const aclIntArray* dilationRaw = aclCreateIntArray(dilationArr.data(), dilationArr.size());
+    CHECK_RET(dilationRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> dilation(dilationRaw, aclDestroyIntArray);
     bool ceilMode = false;
     std::string dataFormat = "NCDHW";
     const aclTensor* outResult = nullptr;
@@ -347,39 +355,29 @@ static aclnnStatus DoMaxPool3D(
     if (Ops::NN::AclnnUtil::IsRegbase()){
         auto indicesDtype = indices->GetDataType();
         std::tie(outResult, indicesResult) =
-            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize, stride, padding, dilation, ceilMode, dataFormat, executor, indicesDtype);
+            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize.get(), stride.get(), padding.get(), dilation.get(), ceilMode, dataFormat, executor, indicesDtype);
     } else {
-        std::tie(outResult, indicesResult) = 
-            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize, stride, padding, dilation, ceilMode, dataFormat, executor);
+        std::tie(outResult, indicesResult) =
+            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize.get(), stride.get(), padding.get(), dilation.get(), ceilMode, dataFormat, executor);
     }
     CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(indicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     const op::Format& outFormat = out->GetStorageFormat();
     auto outResultSqueezed =
         isSelf4D ? View5Das4D(outResult, outFormat, executor) : l0op::ReFormat(outResult, outFormat, executor);
     CHECK_RET(outResultSqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(CheckReduceOutShape(outResultSqueezed, out), ACLNN_ERR_PARAM_INVALID);
-
     const op::Format& indicesFormat = indices->GetStorageFormat();
     auto indicesResultSqueezed = isSelf4D ? View5Das4D(indicesResult, indicesFormat, executor) :
                                             l0op::ReFormat(indicesResult, indicesFormat, executor);
     CHECK_RET(indicesResultSqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(CheckReduceOutShape(indicesResultSqueezed, indices), ACLNN_ERR_PARAM_INVALID);
-
     // If the out is a non-consecutive tensor, convert the calculated consecutive tensor to a non-consecutive tensor
     auto viewOutCopyResult = l0op::ViewCopy(outResultSqueezed, out, executor);
     CHECK_RET(viewOutCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // If the indices is a non-consecutive tensor, convert the calculated consecutive tensor to a non-consecutive tensor
     auto viewIndicesCopyResult = l0op::ViewCopy(indicesResultSqueezed, indices, executor);
     CHECK_RET(viewIndicesCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 释放资源
-    aclDestroyIntArray(kernelSize);
-    aclDestroyIntArray(stride);
-    aclDestroyIntArray(padding);
-    aclDestroyIntArray(dilation);
     return ACLNN_SUCCESS;
 }
 
