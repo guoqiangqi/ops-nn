@@ -314,7 +314,7 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
     std::string shapeDimMsg = "x shape dim is " + std::to_string(xShape.GetDimNum()) + " y1 shape dim is " +
         std::to_string(y1Shape.GetDimNum());
     OP_CHECK_IF(xShape.GetDimNum() != DIGIT_TWO || y1Shape.GetDimNum() != DIGIT_TWO,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x and y1", shapeDimMsg, "2D"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x and y1", shapeDimMsg.c_str(), "2D"), return ge::GRAPH_FAILED);
     std::string shapeMsg =
         "x shape is " + Ops::Base::ToString(xShape) + " y1 shape is " + Ops::Base::ToString(y1Shape);
     OP_CHECK_IF(xShape.GetDim(0) != y1Shape.GetDim(0),
