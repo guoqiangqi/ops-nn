@@ -82,12 +82,12 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::GetAttr()
     std::string roundModeStr = attrRoundMode;
     RoundModeList roundMode = GetRoundMode(roundModeStr);
     OP_CHECK_IF(roundMode == RoundModeList::MODE_UNDEFINED,
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "round_mode", roundModeStr, "rint, floor, round"),
+        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "round_mode", roundModeStr, "[rint, floor, round]"),
         return ge::GRAPH_FAILED);
 
     // FP8 round_mode validation: FP8 only supports rint on Ascend950
     OP_CHECK_IF((Y_SUPPORT_DTYPE_FP8_SET.count(tilingParams_.yDtype) != 0 && roundMode != RoundModeList::MODE_RINT),
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "round_mode", roundModeStr, "When output y's data type is FLOAT8_E4M3FN/FLOAT8_E5M2, round_mode only support rint"),
+        OP_LOGE_WITH_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "round_mode", roundModeStr.c_str(), "When output y's data type is FLOAT8_E4M3FN or FLOAT8_E5M2, round_mode only support rint"),
         return ge::GRAPH_FAILED);
 
     tilingParams_.roundMode = static_cast<int64_t>(roundMode);
@@ -100,15 +100,16 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::GetAttr()
         return ge::GRAPH_FAILED);
     // FP4 output only supports scaleAlg=0 (OCP); scaleAlg=1 (CLUB) requires FP8 output
     OP_CHECK_IF((Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && tilingParams_.scaleAlg != 0),
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "scale_alg", std::to_string(ilingParams_.scaleAlg).c_str(), "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, scaleAlg must be 0"),
+        OP_LOGE_WITH_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg", std::to_string(ilingParams_.scaleAlg).c_str(), "When output y's data type is FLOAT4_E2M1 or FLOAT4_E1M2, scaleAlg must be 0"),
         return ge::GRAPH_FAILED);
 
     // dst_type: Int attribute at position 3
     auto *attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_TYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrDstType);
     tilingParams_.dstType = static_cast<int64_t>(*attrDstType);
+    std::string reasonMsg = "y1 dtype is " + ge::TypeUtils::DataTypeToSerialString(tilingParams_.yDtype) + ", dst_type is " + ge::TypeUtils::DataTypeToSerialString(tilingParams_.dstType) + ", hese two must be identical, dst_type represents the output dtype.";
     OP_CHECK_IF((static_cast<int64_t>(tilingParams_.yDtype) != tilingParams_.dstType),
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "dst_type", std::to_string(tilingParams_.dstType).c_str(), "output y dtype not equal as dst_type"),
+        OP_LOGE_WITH_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type", std::to_string(tilingParams_.dstType).c_str(), reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -137,7 +138,7 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckDtype()
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputY1Ptr);
     auto y1Dtype = outputY1Ptr->GetDataType();
     OP_CHECK_IF(Y_SUPPORT_DTYPE_SET.count(y1Dtype) == 0,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y1", ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(), "FLOAT4_E2M1/FLOAT4_E1M2/FLOAT8_E4M3FN/FLOAT8_E5M2"),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y1", ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(), "[FLOAT4_E2M1, FLOAT4_E1M2, FLOAT8_E4M3FN, FLOAT8_E5M2]"),
         return ge::GRAPH_FAILED);
 
     auto outputScale1Ptr = context_->GetOutputDesc(INDEX_OUTPUT_MX_SCALE1);
@@ -149,51 +150,54 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckDtype()
     auto outputY2Ptr = context_->GetOutputDesc(INDEX_OUTPUT_Y2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputY2Ptr);
     auto y2Dtype = outputY2Ptr->GetDataType();
+    std::string dtypeMsg = ge::TypeUtils::DataTypeToSerialString(y1Dtype) + ", " +  ge::TypeUtils::DataTypeToSerialString(y2Dtype);
     OP_CHECK_IF(y2Dtype != y1Dtype,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y1 y2", ge::TypeUtils::DataTypeToSerialString(y2Dtype).c_str(), "y2Dtype not equal y1Dtype"),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y1 and y2", dtypeMsg.c_str(), "y1 and y2 dtype must be same"),
         return ge::GRAPH_FAILED);
     auto outputScale2Ptr = context_->GetOutputDesc(INDEX_OUTPUT_MX_SCALE2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputScale2Ptr);
     auto scale2Dtype = outputScale2Ptr->GetDataType();
+    std::string dtypeScaleMsg = ge::TypeUtils::DataTypeToSerialString(scale1Dtype) + ", " +  ge::TypeUtils::DataTypeToSerialString(scale2Dtype);
     OP_CHECK_IF(scale2Dtype != scale1Dtype,
         OP_LOGE(context_->GetNodeName(),
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mx_scale1 mx_scale2", ge::TypeUtils::DataTypeToSerialString(mx_scale2).c_str(), "mx_scale2 dtype not equal mx_scale1 dtype"),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mx_scale1 and mx_scale2", ge::TypeUtils::DataTypeToSerialString(dtypeScaleMsg).c_str(), "mx_scale1 and mx_scale2 dtype must be same"),
         return ge::GRAPH_FAILED);
-    tilingParams_.yDtype = y2Dtype;
+    tilingParams_.yDtype = y1Dtype;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckScaleShape(const gert::Shape &mxScale1Shape,
-    const gert::Shape &mxScale2Shape)
+    const gert::Shape &mxScale2Shape, const gert::Shape &xShape)
 {
     // 开始校验mxScale1和mxScale2的shape是否正确
+    std::string dimMsg = std::to_string(mxScale1Shape.GetDimNum) + " and " + std::to_string(mxScale2Shape.GetDimNum());
     OP_CHECK_IF(mxScale1Shape.GetDimNum() != DIGIT_HTREE || mxScale2Shape.GetDimNum() != DIGIT_HTREE,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(),, "mxScale1", std::to_string(mxScale1Shape.GetDimNum()).c_str(), std::to_string(DIGIT_HTREE).c_str()),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "mx_scale1 and mx_scale2", dimMsg.c_str(), "mx_scale1 and mx_scale2 shape dims must be three"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(mxScale2Shape.GetDimNum() != DIGIT_HTREE,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(),, "mxScale2", std::to_string(mxScale2Shape.GetDimNum()).c_str(), std::to_string(DIGIT_HTREE).c_str()),
+    std::string dimMsgScale = Ops::Base::ToString(mxScale1Shape).c_str() + " and " + Ops::Base::ToString(mxScale2Shape).c_str();
+    OP_CHECK_IF((mxScale1Shape.GetDim(DIGIT_TWO) != DIGIT_TWO) || (mxScale2Shape.GetDim(DIGIT_TWO) != DIGIT_TWO),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "mx_scale1 and mx_scale2", dimMsgScale.c_str(), "mx_scale1 and mx_scale2 shape last dim must be 2"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF((mxScale1Shape.GetDim(DIGIT_TWO) != DIGIT_TWO),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mxScale1Shape", Ops::Base::ToString(mxScale1Shape).c_str(), "mxScale1Shape last dim must be 2"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF((mxScale2Shape.GetDim(DIGIT_TWO) != DIGIT_TWO),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mxScale2", Ops::Base::ToString(mxScale2).c_str(), "mxScale2 last dim must be 2"),
-        return ge::GRAPH_FAILED);
+    std::string reasonMsg = "x shape is " + Ops::Base::ToString(xShape).c_str() + ", the 0th dimension of mx_scale1 shape must be the same as the 0th dimension of x shape.";
     OP_CHECK_IF(mxScale1Shape.GetDim(0) != tilingParams_.dimM,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mxscale1", Ops::Base::ToString(mxScale1Shape).c_str(), "The 0th dimension of mxscale1Shape must be equal to the 0th dimension of xShape"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale1", Ops::Base::ToString(mxScale1Shape).c_str(), reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
     int64_t mxScaleShapeDim1 = Ops::Base::CeilDiv(tilingParams_.dimN, SPLIT_BLOCK_H);
+    std::string reasonMsgDim1 = "x shape is " + Ops::Base::ToString(xShape).c_str() + ", the value of the 1st dimension of mx_scale1 shape must be equal to Ceil(x_shape[1] / 2 / 64)";
     OP_CHECK_IF(mxScale1Shape.GetDim(1) != mxScaleShapeDim1,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mxScale1", Ops::Base::ToString(mxScale1Shape).c_str(), "mxScale1Shape dim1 must be equal to CeilDiv(N, 64)"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale1", Ops::Base::ToString(mxScale1Shape).c_str(), reasonMsgDim1.c_str()),
         return ge::GRAPH_FAILED);
+
+    std::string reasonScale2MsgDim1 = "x shape is " + Ops::Base::ToString(xShape).c_str() + ", mx_scale2 shape[1] must be equal to x_shape[1] / 2";
     OP_CHECK_IF(mxScale2Shape.GetDim(1) != tilingParams_.dimN,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "xScale2", Ops::Base::ToString(mxScale2Shape).c_str(), "mxScale2Shape dim1 must be equal to N"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_cale2", Ops::Base::ToString(mxScale2Shape).c_str(), reasonScale2MsgDim1.c_str()),
         return ge::GRAPH_FAILED);
     int64_t mxScaleShapeDim2 = tilingParams_.isGroupIdx == 1 ?
         tilingParams_.dimM / SPLIT_BLOCK_H + tilingParams_.numGroups :
         Ops::Base::CeilDiv(tilingParams_.dimM, SPLIT_BLOCK_H);
+    std::string reasonScale2MsgDim0 = "x shape is " + Ops::Base::ToString(xShape).c_str() + " isGroupIdx is " + std::to_string(tilingParams_.isGroupIdx).c_str() + " numGroups is " + std::to_string(tilingParams_.numGroups).c_str() + "M represents the 0th dimension of x shape, numGroups represents the 0th dimension of group_index shape, isGroupIdx indicates whether input group_index exists, when group_index exists, dim0 = CeilDiv(M, 64) + numGroups, when not exists, dim0 = FloorDiv(M, 64)";
     OP_CHECK_IF(mxScale2Shape.GetDim(0) != mxScaleShapeDim2,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "xScale2", Ops::Base::ToString(mxScale2Shape).c_str(), "when groupIndex exists, dim0 = CeilDiv(M, 64) + numGroups, when not exists,dim0 = FloorDiv(M, 64)"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale2", Ops::Base::ToString(mxScale2Shape).c_str(), reasonScale2MsgDim0.c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -207,14 +211,16 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckYShape(const gert::Shape &
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(), "input x's last dim must be a multiple of two."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF((Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && lastDim % DIGIT_FOUR != 0),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(), "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, lastDim must be divisible by 4"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(), "When output y's data type is FLOAT4_E2M1 or FLOAT4_E1M2, lastDim must be divisible by 4"),
         return ge::GRAPH_FAILED);
     tilingParams_.dimM = xShape.GetDim(0);
     tilingParams_.dimN = lastDim / DIGIT_TWO; // SwiGLU halves the last dim
+    std::string reasonMsg = "x shape is " + Ops::Base::ToString(xShape).c_str() + ".The first dimension of y1's shape must be equal to half of the first dimension of x's shape."
     OP_CHECK_IF(y1Shape.GetDim(1) != tilingParams_.dimN,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y1", Ops::Base::ToString(y1Shape).c_str(), "The first dimension of y1's shape must be equal to half of the first dimension of x's shape"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y1", Ops::Base::ToString(y1Shape).c_str(), reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(y1Shape != y2Shape, OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y1", Ops::Base::ToString(y1Shape).c_str(), "y1Sahpe must be equal as y2Shape"),
+    std::string dimMsgScale = Ops::Base::ToString(y1Shape).c_str() + " and " + Ops::Base::ToString(y2Shape).c_str();
+    OP_CHECK_IF(y1Shape != y2Shape, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "y1 and y2", dimMsgScale.c_str(), "y1 shape must be same as y2 shape"),
         return ge::GRAPH_FAILED);
     
 
@@ -224,13 +230,13 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckYShape(const gert::Shape &
     if (groupIndexShapePtr != nullptr) {
         auto groupIndexShape = groupIndexShapePtr->GetStorageShape();
         OP_CHECK_IF(groupIndexShape.GetDimNum() != 1,
-            OP_LOGE(context_->GetNodeName(), "group_index must be 1-D, but got %lu dims.",
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "group_index", std::to_string(groupIndexShape.GetDimNum()).c_str(), "1"),
             static_cast<unsigned long>(groupIndexShape.GetDimNum())),
             return ge::GRAPH_FAILED);
         tilingParams_.numGroups = groupIndexShape.GetDim(0);
     }
     OP_CHECK_IF(tilingParams_.numGroups <= 0,
-        OP_LOGE(context_->GetNodeName(), "numGroups must > 0, but is %ld", tilingParams_.numGroups),
+         OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "group_index", std::to_string(tilingParams_.numGroups).c_str(), " > 0"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -248,8 +254,9 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
     auto y2Shape = y2ShapePtr->GetStorageShape();
     int64_t xSize = xShape.GetShapeSize();
     int64_t y1Size = y1Shape.GetShapeSize();
+    std::string sizeMsg = std::to_string(xSize).c_str() + "and " + std::to_string(y1Size).c_str();
     OP_CHECK_IF(xSize <= 0 || y1Size <= 0,
-        OP_LOGE(context_->GetNodeName(), "xSize and y1Size must > 0, but xSize is %ld, y1Size is %ld", xSize, y1Size),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x and y1", sizeMsg.c_str(), "x and y1 shape size must > 0"),
         return ge::GRAPH_FAILED);
     auto mxScale1ShapePtr = context_->GetOutputShape(INDEX_OUTPUT_MX_SCALE1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, mxScale1ShapePtr);
@@ -259,26 +266,23 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
     auto mxScale2Shape = mxScale2ShapePtr->GetStorageShape();
     int64_t mxScale1Size = mxScale1Shape.GetShapeSize();
     int64_t mxScale2Size = mxScale2Shape.GetShapeSize();
+    std::string sizeMxscaleMsg = std::to_string(mxScale1Size).c_str() + "and " + std::to_string(mxScale2Size).c_str();
     OP_CHECK_IF(mxScale1Size <= 0 || mxScale2Size <= 0,
-        OP_LOGE(context_->GetNodeName(), "mxScale1 and mxScale2 must > 0, but mxScale1 is %ld, mxScale2 is %ld",
-        mxScale1Size, mxScale2Size),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "mx_scale1 and mx_scale2", sizeMxscaleMsg.c_str(), "mx_scale1 and mx_scale2 shape size must > 0"),
         return ge::GRAPH_FAILED);
     // Input x must be 2D [M, 2N]
+    std::string shapeDimMsg = "x shape dim is " + std::to_string(xShape.GetDimNum()).c_str() + " y1 shape dim is " + std::to_string(y1Shape.GetDimNum()).c_str();
     OP_CHECK_IF(xShape.GetDimNum() != DIGIT_TWO || y1Shape.GetDimNum() != DIGIT_TWO,
-        OP_LOGE(context_->GetNodeName(),
-        "Input x shape must be 2D [M, 2N], but got %lu dims. output y1 shape must be 2D, [M, N], but is %lu dims",
-        static_cast<unsigned long>(xShape.GetDimNum()), static_cast<unsigned long>(y1Shape.GetDimNum())),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x and y1", shapeDimMsg, "2D"),
         return ge::GRAPH_FAILED);
+    std::string shapeMsg = "x shape is " + Ops::Base::ToString(xShape).c_str() + " y1 shape is " + Ops::Base::ToString(y1Shape).c_str();
     OP_CHECK_IF(xShape.GetDim(0) != y1Shape.GetDim(0),
-        OP_LOGE(context_->GetNodeName(),
-        "The 0th dimension of the shape of input x and that of output y1 must be equal, xshape dim0 is %ld, y1shape "
-        "dim0 is %ld",
-        xShape.GetDim(0), y1Shape.GetDim(0)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x and y1", shapeMsg.c_str(), "The 0th dimension of x shape and y1 shape must be the same."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckYShape(xShape, y1Shape, y2Shape) != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "CheckYShape failed"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckScaleShape(mxScale1Shape, mxScale2Shape) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(CheckScaleShape(mxScale1Shape, mxScale2Shape, xShape) != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "CheckScaleShape failed"), return ge::GRAPH_FAILED);
     tilingParams_.blockW = DIGIT_256;
     tilingParams_.splitBlockH = SPLIT_BLOCK_H;
@@ -444,11 +448,8 @@ ge::graphStatus TilingForSwigluMxQuantWithDualAxis(gert::TilingContext *context)
 
 ge::graphStatus TilingPrepareForSwigluMxQuantWithDualAxis(gert::TilingParseContext *context)
 {
-    OP_LOGI("SwigluMxQuantWithDualAxisTiling", "Enter TilingPrepareForSwigluMxQuantWithDualAxis");
-
     OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluMxQuantWithDualAxisTiling", "TilingParse context is null."),
         return ge::GRAPH_FAILED);
-
     return ge::GRAPH_SUCCESS;
 }
 

@@ -82,7 +82,7 @@ private:
     ge::graphStatus GetAttr();
     ge::graphStatus CheckDtype();
     ge::graphStatus CheckShape();
-    ge::graphStatus CheckScaleShape(const gert::Shape& mxScale1Shape, const gert::Shape& mxScale2Shape);
+    ge::graphStatus CheckScaleShape(const gert::Shape& mxScale1Shape, const gert::Shape& mxScale2Shape, const gert::Shape& xShape);
     ge::graphStatus CheckYShape(const gert::Shape& xShape, const gert::Shape& y1Shape, const gert::Shape& y2Shape);
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus ComputeTilingParams();
