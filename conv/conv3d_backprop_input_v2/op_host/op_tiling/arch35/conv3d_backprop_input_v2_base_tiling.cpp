@@ -253,10 +253,11 @@ bool Conv3DBackpropInputV2TilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TCon
     OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2){
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
-        const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
-        OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld", 
-        DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
+        const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+        OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld",
+        DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(),
         *groups, *enableHf32, DebugString(output_paddingShape).c_str(), *offset);
+        runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
 
     } else {
         OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
@@ -1050,6 +1051,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.singleIterateDk = singleIterateDk_;
     dxt.enRelu = runInfo_.enRelu;
     dxt.quantMode = runInfo_.quantMode;
+    dxt.offsetx = runInfo_.offsetX;
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
