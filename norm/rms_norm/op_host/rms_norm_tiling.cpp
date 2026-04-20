@@ -148,7 +148,8 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
         OP_TILING_CHECK(
             gammaShape->GetStorageShape().GetDim(i) == 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "gamma",
-                ToString(gammaShape->GetStorageShape()).c_str(), "Each dim of input gamma can not be 0"),
+                ToString(gammaShape->GetStorageShape()).c_str(),
+                "The shape of input gamma can not be an empty tensor"),
             return false);
         if (gammaShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(xDimNum - gammaDimNum + i)) {
             std::string shapeMsg = ToString(gammaShape->GetStorageShape()) + " and " +
@@ -162,12 +163,14 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
         OP_TILING_CHECK(
             xShape->GetStorageShape().GetDim(i) == 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
-                ToString(xShape->GetStorageShape()).c_str(), "Each dim of input x can not be 0"),
+                ToString(xShape->GetStorageShape()).c_str(),
+                "The shape of input x can not be an empty tensor"),
             return false);
         OP_TILING_CHECK(
             yShape->GetStorageShape().GetDim(i) == 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y",
-                ToString(yShape->GetStorageShape()).c_str(), "Each dim of output y can not be 0"),
+                ToString(yShape->GetStorageShape()).c_str(),
+                "The shape of output y can not be an empty tensor"),
             return false);
         if (xShape->GetStorageShape().GetDim(i) != yShape->GetStorageShape().GetDim(i)) {
             std::string shapeMsg = ToString(yShape->GetStorageShape()) + " and " + ToString(xShape->GetStorageShape());
@@ -180,7 +183,8 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
         OP_TILING_CHECK(
             rstdShape->GetStorageShape().GetDim(i) == 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd",
-                ToString(rstdShape->GetStorageShape()).c_str(), "Each dim of output rstd can not be 0"),
+                ToString(rstdShape->GetStorageShape()).c_str(),
+                "The shape of output rstd can not be an empty tensor"),
             return false);
         if (rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i) &&
                 rstdShape->GetStorageShape().GetDim(i) != 1) {
