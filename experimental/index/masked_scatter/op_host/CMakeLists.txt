@@ -18,7 +18,7 @@ add_modules_sources(
     MODE PRIVATE
     DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE masked_scatter
-    ACLNNTYPE aclnn
+    ACLNNTYPE aclnn_exclude
     COMPUTE_UNIT ""
     TILING_DIR ""
 )
