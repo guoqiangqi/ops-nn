@@ -83,90 +83,85 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ApplyAdadeltaTilingFunc(gert::TilingContext* context)
+// Attr order matches op_def: lr(0), rho(1), epsilon(2).
+// epsilon == 0 would trigger Div-by-zero in sqrt(accum+eps) denominator.
+static ge::graphStatus ParseScalarAttrs(gert::TilingContext* context, ApplyAdadeltaTilingData* tiling)
 {
-    // 1. Platform info
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
-
-    // 2. Shape / dtype info
-    auto varShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
-    int64_t totalNum = varShape->GetStorageShape().GetShapeSize();
-
-    auto varDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
-    ge::DataType dataType = varDesc->GetDataType();
-
-    // 3. Workspace (this operator needs no workspace)
-    size_t* ws = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    ws[0] = WS_SYS_SIZE;
-
-    // 4. Empty tensor fast path
-    if (totalNum == 0) {
-        context->SetBlockDim(1);
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
-        uint32_t bufMode = 0;
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX, bufMode);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // 5. Set up TilingData
-    int64_t ubBlockSize = GetUbBlockSize(context);
-    ApplyAdadeltaTilingData* tiling = context->GetTilingData<ApplyAdadeltaTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    tiling->totalNum = totalNum;
-
-    // 6. Multi-core split
-    tiling->blockFactor = CeilAlign(CeilDiv(totalNum, coreNum), ubBlockSize);
-    int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
-
-    // 7. UB split
-    uint64_t bufferMode = (totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
-    int64_t slots = GetTensorSlots(dataType, bufferMode);
-    int64_t elemBytes = 4;  // Internal computation in fp32 (4 bytes per element unit)
-    tiling->ubFactor = FloorAlign(
-        FloorDiv(static_cast<int64_t>(ubSize) / elemBytes, slots), ubBlockSize);
-
-    // 8. Read scalar parameters from attrs (set by ACLNN L0 API)
-    // Attr order matches op_def: lr(0), rho(1), epsilon(2)
-    // Defensive: attrs / each GetFloat must be non-null; epsilon must be > 0
-    // (epsilon == 0 would trigger Div-by-zero in the denominator sqrt(accum+eps)).
     auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-
     const float* lrPtr = attrs->GetFloat(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, lrPtr);
     const float* rhoPtr = attrs->GetFloat(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, rhoPtr);
     const float* epsPtr = attrs->GetFloat(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, epsPtr);
-
     OP_CHECK_IF(
         *epsPtr <= 0.0f,
         OP_LOGE(context, "epsilon must be > 0, got %f", *epsPtr),
         return ge::GRAPH_FAILED);
-
     tiling->lr = *lrPtr;
     tiling->rho = *rhoPtr;
     tiling->oneMinusRho = 1.0f - *rhoPtr;
     tiling->epsilon = *epsPtr;
+    return ge::GRAPH_SUCCESS;
+}
+
+static int64_t ComputeSplit(ApplyAdadeltaTilingData* tiling, ge::DataType dataType,
+                            uint64_t ubSize, int64_t coreNum, int64_t ubBlockSize, uint64_t& bufferMode)
+{
+    tiling->blockFactor = CeilAlign(CeilDiv(tiling->totalNum, coreNum), ubBlockSize);
+    int64_t usedCoreNum = CeilDiv(tiling->totalNum, tiling->blockFactor);
+    bufferMode = (tiling->totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
+    int64_t slots = GetTensorSlots(dataType, bufferMode);
+    constexpr int64_t elemBytes = 4;  // Internal computation in fp32
+    tiling->ubFactor = FloorAlign(
+        FloorDiv(static_cast<int64_t>(ubSize) / elemBytes, slots), ubBlockSize);
+    return usedCoreNum;
+}
+
+static ge::graphStatus ApplyAdadeltaTilingFunc(gert::TilingContext* context)
+{
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    auto varShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    int64_t totalNum = varShape->GetStorageShape().GetShapeSize();
+    auto varDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    ge::DataType dataType = varDesc->GetDataType();
+
+    size_t* ws = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    ws[0] = WS_SYS_SIZE;
+
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    if (totalNum == 0) {
+        context->SetBlockDim(1);
+        uint32_t bufMode = 0;
+        ASCENDC_TPL_SEL_PARAM(context, dTypeX, bufMode);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    ApplyAdadeltaTilingData* tiling = context->GetTilingData<ApplyAdadeltaTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    tiling->totalNum = totalNum;
+
+    uint64_t bufferMode = 0;
+    int64_t usedCoreNum = ComputeSplit(tiling, dataType, ubSize, coreNum, GetUbBlockSize(context), bufferMode);
+
+    OP_CHECK_IF(
+        ParseScalarAttrs(context, tiling) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ParseScalarAttrs error"), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(usedCoreNum);
-
-    // 9. Select TilingKey
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, static_cast<uint32_t>(bufferMode));
-
     return ge::GRAPH_SUCCESS;
 }
 
