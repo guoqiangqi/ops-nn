@@ -36,5 +36,11 @@ __aicore__ inline void PIPE_MTE2_S() {
     WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
 }
 
+__aicore__ inline void PIPE_V_MTE3() {
+    int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+}
+
 }
 #endif  // INDEX_FILL_COMMON_H
