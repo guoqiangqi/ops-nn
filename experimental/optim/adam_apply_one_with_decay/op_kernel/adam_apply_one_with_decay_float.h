@@ -56,6 +56,7 @@ private:
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
     TBuf<QuePosition::VECCALC> tmpBuf2;
+    TBuf<QuePosition::VECCALC> tmpBuf3;
 
     GlobalTensor<float> input0GM, input1GM, input2GM, input3GM;
     GlobalTensor<float> output0GM, output1GM, output2GM;

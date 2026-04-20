@@ -97,19 +97,19 @@ static int64_t CalcBytesPerElement(ge::DataType dataType, int64_t useDoubleBuffe
     if (dataType == ge::DT_FLOAT) {
         // Direct float path: 4 input + 3 output queues + 4 tmp bufs
         int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum;
-        int64_t tmpBufs = 4; // tmpBuf0-3
+        int64_t tmpBufs = 3; // tmpBuf0-2
         return static_cast<int64_t>(sizeof(float)) * (queueBufs + tmpBufs);
     } else if (dataType == ge::DT_FLOAT16) {
-        // fp16 TBE-style: 4 input + 3 output queues (2-byte half) + 4 tmp bufs (2-byte half) + 1 sqrt buf (4-byte float)
+        // fp16 TBE-style: 4 input + 3 output queues (2-byte half) + 3 tmp bufs (2-byte half) + 1 sqrt buf (4-byte float)
         int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));  // 7*bufferNum*2B
-        int64_t tmpBufs = 4 * static_cast<int64_t>(sizeof(uint16_t));  // 4*1*2B
+        int64_t tmpBufs = 3 * static_cast<int64_t>(sizeof(uint16_t));  // 3*1*2B
         int64_t floatBufs = 1 * static_cast<int64_t>(sizeof(float));  // 1*4B (sqrt buf)
         return queueBufs + tmpBufs + floatBufs;
     } else {
-        // bf16: 4 input + 3 output queues (2-byte bf16) + 11 tmp bufs (4-byte float, API limitation)
-        // Actual kernel has: floatInput0-3 (4), floatOut0-2 (3), tmpBuf0-3 (4) = 11 total
+        // bf16: 4 input + 3 output queues (2-byte bf16) + 10 tmp bufs (4-byte float, API limitation)
+        // Actual kernel has: floatInput0-3 (4), floatOut0-2 (3), tmpBuf0-2 (3) = 10 total
         int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));  // 7*bufferNum*2B
-        int64_t tmpBufs = 11 * static_cast<int64_t>(sizeof(float));  // 11*4B (float sized for bf16)
+        int64_t tmpBufs = 10 * static_cast<int64_t>(sizeof(float));  // 10*4B (float sized for bf16)
         return queueBufs + tmpBufs;
     }
 }
