@@ -308,6 +308,22 @@ ge::graphStatus LpNormV2Tiling::GetAndCheckDtypes()
     return ge::GRAPH_SUCCESS;
 }
 
+std::string getAxesVector(const gert::TypedContinuousVector<int64_t> *axisListPtr) {
+    std::vector<int64_t> axes;
+    for (int i = 0; i < static_cast<int>(axisListPtr->GetSize()); i++) {
+        axes.push_back(axisListPtr->GetData()[i]);
+    }
+    std::string res = "[";
+    for (size_t i = 0; i < axes.size(); ++i) {
+        if (i != 0) {
+            res += ", ";
+        }
+        res += std::to_string(axes[i]);
+    }
+    res += "]";
+    return res;
+}
+
 ge::graphStatus LpNormV2Tiling::GetAndCheckReduceAxis()
 {
     auto xShape = tilingContext_->GetInputShape(0);
@@ -333,11 +349,13 @@ ge::graphStatus LpNormV2Tiling::GetAndCheckReduceAxis()
     for (int i = 0; i < static_cast<int>(axisListPtr->GetSize()); i++) {
         int64_t dim = axisListPtr->GetData()[i];
         if (dim < -xShapeDimNum || dim > xShapeDimNum) {
-            std::string reasonMsg = "Each dim in attr axes should be in the range of [-" +
+            std::string reasonMsg = 
+                "Each axis in attr axes should be in the range of [-" +
                 std::to_string(xShapeDimNum) + ", " + std::to_string(xShapeDimNum) +
                 "] for the shape of input x";
+            std::string axesMsg = getAxesVector(axisListPtr);
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "axes",
-                std::to_string(dim).c_str(), reasonMsg.c_str());
+                axesMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
 

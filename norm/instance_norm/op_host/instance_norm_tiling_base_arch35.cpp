@@ -143,8 +143,9 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
     if (a1 <= 0 || a0 <= 0) {
-        std::string reasonMsg = "The dim N(" + std::to_string(a1) + ") and dim C(" + std::to_string(a0) +
-            ") of input x should be positive";
+        std::string reasonMsg = "The dim N and dim C of input x must be positive, "
+            "where N refers to the first axis, "
+            "C refers to the 2nd axis in NCHW, NCDHW or ND, the 4th in NHWC, and the 5th in NDHWC";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
             reasonMsg.c_str());
         return ge::GRAPH_FAILED;
@@ -285,7 +286,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckGammaBettaShapeValid()
 {
     // 依次对gamma、betta的format和shape进行校验
     const std::vector<std::pair<int, std::string>> gammaBetta = {
-        {INPUT_GAMMA_INDEX, "gamma"}, {INPUT_BETA_INDEX, "betta"}
+        {INPUT_GAMMA_INDEX, "gamma"}, {INPUT_BETA_INDEX, "beta"}
     };
     for (const auto& [inputIdx, inputName] : gammaBetta) {
         auto gammaBettaShape = context_->GetInputShape(inputIdx);
@@ -303,8 +304,9 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckGammaBettaShapeValid()
         if (gammaBettaStorageShape.GetDim(DIM_0) != a0) {
             std::string paramMsg = inputName + " and x";
             std::string shapeMsg = ToString(gammaBettaStorageShape) + " and " + ToString(xStorageShape);
-            std::string reasonMsg = "The first dim of input " + inputName + " should be the same as the dim C (" +
-                std::to_string(a0) + ") of input x";
+            std::string reasonMsg = "The first dim of input " + inputName +
+                " should be equal to the dim C of input x, "
+                "where C refers to the 2nd axis in NCHW, NCDHW or ND, the 4th in NHWC, and the 5th in NDHWC";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
                 shapeMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
@@ -344,8 +346,8 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             if (j == 0) {
                 // 第一个维度，需要与X的第一维相等（N轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg = "The " + std::to_string(j) + "th dim of output " + outputName +
-                        " should be the same as the " + std::to_string(j) + "th dim of input x";
+                    std::string reasonMsg = "The dim N of output " + outputName +
+                        " should be equal to the dim N of input x, where N refers to the first axis";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
                         shapeMsg.c_str(), reasonMsg.c_str());
                     return ge::GRAPH_FAILED;
@@ -353,9 +355,9 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             } else if (j == 1 && (format == ge::FORMAT_NCHW || format == ge::FORMAT_NCDHW || format == ge::FORMAT_ND)) {
                 // 第二个维度，对于X的NCHW/NCDHW/ND格式下，需要与X的第二维相等（C轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg = "The " + std::to_string(j) + "th dim of output " + outputName +
-                        " should be the same as the " + std::to_string(j) +
-                        "th dim of input x when x's format is NCHW, NCDHW or ND";
+                    std::string reasonMsg =" The dim C of output " + outputName +
+                        " should be equal to the dim C of input x, "
+                        "where C refers to the 2nd axis when x's format is NCHW, NCDHW or ND";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
                         shapeMsg.c_str(), reasonMsg.c_str());
                     return ge::GRAPH_FAILED;
@@ -363,9 +365,9 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             } else if (j == (meanVarianceDimNum - 1) && (format == ge::FORMAT_NHWC || format == ge::FORMAT_NDHWC)) {
                 // 最后一个维度，对于X的NHWC/NDHWC格式下，需要与X的最后一维相等（C轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg = "The " + std::to_string(j) + "th dim of output " + outputName +
-                        " should be the same as the " + std::to_string(j) +
-                        "th dim of input x when x's format is NHWC or NDHWC";
+                    std::string reasonMsg =" The dim C of output " + outputName +
+                        " should be equal to the dim C of input x, "
+                        "where C refers to the last axis when x's format is NHWC or NDHWC";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
                         shapeMsg.c_str(), reasonMsg.c_str());
                     return ge::GRAPH_FAILED;
@@ -373,8 +375,11 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             } else {
                 // 其他维度需要是1
                 if (meanVarianceStorageShape.GetDim(j) != 1) {
-                    std::string reasonMsg = "The " + std::to_string(j) + "th dim of output " +
-                        outputName + " should be 1";
+                    std::string reasonMsg = "All dims of output " + outputName +
+                        " except the dim N and dim C should be exactly 1, "
+                        "where N refers to the first axis, "
+                        "C refers to the 2nd axis when x's format is NCHW, NCDHW or ND, "
+                        "or the last axis when x's format is NHWC or NDHWC";
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), outputName.c_str(),
                         ToString(meanVarianceStorageShape).c_str(), reasonMsg.c_str());
                     return ge::GRAPH_FAILED;
@@ -392,7 +397,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckShapeAllNotNegative(gert::Sh
         OP_CHECK_IF(
             shape.GetDim(i) < 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(shape).c_str(),
-                "Each dim of input x should be non-negative"),
+                "The shape of input x can not be an invalid tensor with a negative dim"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;

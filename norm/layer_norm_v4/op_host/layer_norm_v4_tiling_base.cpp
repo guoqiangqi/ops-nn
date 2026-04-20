@@ -156,18 +156,16 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED);
     normalizedShapeLen = normalizedShape.IsScalar() ? 1 : normalizedShape.GetDim(0);
     if (static_cast<uint64_t>(xShape.GetDimNum()) < normalizedShapeLen) {
-        std::string dimsMsg = std::to_string(normalizedShapeLen) + " and " +
-            std::to_string(xShape.GetDimNum());
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context_->GetNodeName(), "normalized_shape and x", dimsMsg.c_str(),
-            "The dimNum of input normalized_shape should be less than the dimNum of input x");
+        std::string reasonMsg = "The dimNum of input x should be greater or equal to " + std::to_string(normalizedShapeLen);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context_->GetNodeName(), " x", std::to_string(xShape.GetDimNum()).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(
         static_cast<int64_t>(normalizedShapeLen) < 0,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context_->GetNodeName(), "normalized_shape", std::to_string(normalizedShapeLen).c_str(),
-                "The dimNum of input normalized_shape should be non-negative"),
+        OP_LOGE(
+            context_->GetNodeName(), "normalizedShapeLen must be greater than 0, normalizedShapeLen: %u",
+            static_cast<uint32_t>(normalizedShapeLen)),
         return ge::GRAPH_FAILED);
 
     // fuse axis

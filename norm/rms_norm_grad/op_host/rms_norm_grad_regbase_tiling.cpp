@@ -110,7 +110,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     auto storageShape0 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape0) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", ToString(storageShape0).c_str(),
-            "Each dim of input dy should be positive");
+            "The shape of input dy can not be an empty tensor or an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
 
@@ -120,7 +120,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     auto storageShape1 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape1) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(storageShape1).c_str(),
-            "Each dim of input x should be positive");
+            "The shape of input x can not be an empty tensor or an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
 
@@ -138,7 +138,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     auto storageShape2 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape2) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "rstd", ToString(storageShape2).c_str(),
-            "Each dim of input rstd should be positive");
+            "The shape of input rstd can not be an empty tensor or an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
 
@@ -148,7 +148,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     auto storageShape3 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape3) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "gamma", ToString(storageShape3).c_str(),
-            "Each dim of input gamma should be positive");
+            "The shape of input gamma can not be an empty tensor or an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
 
