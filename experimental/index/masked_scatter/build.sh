@@ -30,28 +30,28 @@ export ASCEND_CANN_PACKAGE_PATH="${ASCEND_CANN_HOME}"
 echo "  CANN_HOME=${ASCEND_CANN_HOME}"
 
 # ============================================================================
-# 2. Build directory
+# 2. CMake configure (use ops-nn framework from root)
 # ============================================================================
-echo "[2/6] Creating build directory..."
+echo "[2/6] Running CMake configure via ops-nn framework..."
+# Build from ops-nn root so that cmake/func.cmake is loaded
+OPS_NN_ROOT="$(cd "${PROJECT_ROOT}/../.." && pwd)"
 BUILD_DIR="${PROJECT_ROOT}/build"
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}"
 cd "${BUILD_DIR}"
 
-# ============================================================================
-# 3. CMake configure
-# ============================================================================
-echo "[3/6] Running CMake configure..."
-cmake "${PROJECT_ROOT}" \
+cmake "${OPS_NN_ROOT}" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_VERBOSE_MAKEFILE=ON \
+    -DENABLE_EXPERIMENTAL=ON \
     -DASCEND_COMPUTE_UNIT=Ascend910B \
-    -DASCEND_OP_NAME=MaskedScatter
+    -DASCEND_OP_NAME=MaskedScatter \
+    -DENABLE_TEST=ON
 
 # ============================================================================
-# 4. Build (op_host + op_kernel + op_api)
+# 3. Build (op_host + op_kernel + op_api)
 # ============================================================================
-echo "[4/6] Building (op_host + op_kernel + op_api)..."
+echo "[3/6] Building (op_host + op_kernel + op_api)..."
 cmake --build . --parallel "$(nproc)"
 
 echo ""
@@ -61,10 +61,10 @@ find "${BUILD_DIR}" -name "*.so" -o -name "libmask_scatter_host.a" 2>/dev/null |
 done
 
 # ============================================================================
-# 5. Install (op_host + op_kernel + op_api)
+# 4. Install (op_host + op_kernel + op_api)
 # ============================================================================
 echo ""
-echo "[5/6] Installing to ${INSTALL_PREFIX}..."
+echo "[4/6] Installing to ${INSTALL_PREFIX}..."
 cmake --install . --prefix "${INSTALL_PREFIX}"
 
 echo ""
@@ -74,10 +74,10 @@ find "${INSTALL_PREFIX}" -name "*.so" -o -name "*.a" -o -name "*.json" -o -name 
 done
 
 # ============================================================================
-# 6. Acceptance verification
+# 5. Acceptance verification
 # ============================================================================
 echo ""
-echo "[6/6] Acceptance verification..."
+echo "[5/6] Acceptance verification..."
 
 OP_API_LIB="${BUILD_DIR}/op_api/libmasked_scatter_api.so"
 if [ -f "${OP_API_LIB}" ]; then
@@ -109,11 +109,8 @@ echo "=========================================="
 echo "✅ Build + Install complete!"
 echo "=========================================="
 echo ""
-echo "To run functional example:"
-echo "  cd ${PROJECT_ROOT}/examples && g++ -std=c++17 -o masked_scatter_example masked_scatter_example.cpp && ./masked_scatter_example"
-echo ""
 echo "To run UT tests:"
-echo "  cd ${PROJECT_ROOT}/tests && ./run_tests.sh"
+echo "  cd ${PROJECT_ROOT}/build/tests && ./test_op_host && ./test_op_kernel && ./test_op_api"
 echo ""
 echo "Installed at: ${INSTALL_PREFIX}"
 echo "  lib/host/   → libmask_scatter_host.a"
