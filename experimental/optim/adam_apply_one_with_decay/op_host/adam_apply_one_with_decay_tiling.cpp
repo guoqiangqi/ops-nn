@@ -19,22 +19,22 @@
  *
  * UB buffer layout:
  *   float (direct path):
- *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) + 4 tmpBufs(1)
- *     double buffer: (4+3)*2 + 4 = 18 buffers * 4 bytes = 72 bytes/element
- *     single buffer: (4+3)*1 + 4 = 11 buffers * 4 bytes = 44 bytes/element
+ *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) + 3 tmpBufs(1)
+ *     double buffer: (4+3)*2 + 3 = 17 buffers * 4 bytes = 68 bytes/element
+ *     single buffer: (4+3)*1 + 3 = 10 buffers * 4 bytes = 40 bytes/element
  *
  *   fp16 (TBE-style - only cast for sqrt):
  *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) [2-byte half]
- *     + 4 tmpBufs(1) [2-byte half]
+ *     + 3 tmpBufs(1) [2-byte half]
  *     + 1 sqrtBuf(1) [4-byte float]
- *     double buffer: 7*2*2 + 4*2 + 1*4 = 28 + 8 + 4 = 40 bytes/element
- *     single buffer: 7*1*2 + 4*2 + 1*4 = 14 + 8 + 4 = 26 bytes/element
+ *     double buffer: 7*2*2 + 3*2 + 1*4 = 28 + 8 + 4 = 38 bytes/element
+ *     single buffer: 7*1*2 + 3*2 + 1*4 = 14 + 8 + 4 = 24 bytes/element
  *
  *   bf16 (float computation - API limitation):
  *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) [2-byte bf16]
- *     + 4 tmpBufs(1) [4-byte float - API doesn't support bf16 for Muls/Adds]
- *     double buffer: 7*2*2 + 4*4 = 28 + 16 = 44 bytes/element
- *     single buffer: 7*1*2 + 4*4 = 14 + 16 = 30 bytes/element
+ *     + 4 floatInput + 3 floatOuput + 3 tmpBufs [4-byte float]
+ *     double buffer: 7*2*2 + 10*4 = 28 + 40 = 68 bytes/element
+ *     single buffer: 7*1*2 + 10*4 = 14 + 40 = 54 bytes/element
  */
 
 #include "register/op_def_registry.h"
