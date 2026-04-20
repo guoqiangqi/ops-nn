@@ -276,17 +276,30 @@ const aclIntArray* GetOutputSize(
 
 const aclTensor* TransBmm2Mm(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, int64_t opImplModeEnum, bool adjX1, bool adjX2,
-    const bool offsetX, aclOpExecutor* executor)
+    const bool offsetX, bool enableFp32Output, aclOpExecutor* executor)
 {
     OP_LOGI("Hit bmm2mm scenario.");
     auto x1Bmm2Mm = l0op::Reshape(x1, {-1, x1->GetViewShape().GetDim(x1->GetViewShape().GetDimNum() - 1)}, executor);
     auto x2Bmm2Mm = l0op::Reshape(x2, {-1, x2->GetViewShape().GetDim(x2->GetViewShape().GetDimNum() - 1)}, executor);
     auto x2StorageShape = x2->GetStorageShape();
-    if (x2->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ) {
+    bool isWeightNz = x2->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ;
+    if (isWeightNz) {
         x2Bmm2Mm->SetStorageShape(x2StorageShape);
         x2Bmm2Mm = l0op::ReFormat(x2Bmm2Mm, op::Format::FORMAT_FRACTAL_NZ);
     }
-    const aclTensor* mmOut = l0op::MatMulV3Nd(x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor);
+    const aclTensor* mmOut = nullptr;
+    if (enableFp32Output) {
+        OP_LOGI("Hit bmm2mm fp16/bf16 in - fp32 out scenario.");
+        mmOut = isWeightNz ?
+            l0op::MatMulV3NzNzNdFp162Fp32(
+                x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor) :
+            l0op::MatMulV3NdFp162Fp32(
+                x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor);
+    } else {
+        mmOut = isWeightNz ?
+            l0op::MatMulV3NzNzNd(x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor) :
+            l0op::MatMulV3Nd(x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor);
+    }
     CHECK_RET(mmOut != nullptr, nullptr);
     auto outShapeIntArray = GetOutputSize(x1, x2, adjX1, adjX2, executor);
     CHECK_RET(outShapeIntArray != nullptr, nullptr);
@@ -391,7 +404,8 @@ const aclTensor* GetBatchMatmulOp(
              (!adjX1 || GetBatchDimAll(selfTransdata) <= 1))) {
             int64_t opImplModeEnumV3 = matmulOpInfo.enableHf32 ? 0x40 : (matmulOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
             return TransBmm2Mm(
-                selfTransdata, mat2Transdata, bias, opImplModeEnumV3, adjX1, adjX2, offsetX, executor);
+                selfTransdata, mat2Transdata, bias, opImplModeEnumV3, adjX1, adjX2, offsetX,
+                enable3510Fp32Output, executor);
         }
         OP_LOGI("Hit batch_mat_mul_v3 scenario.");
         if ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
