@@ -107,6 +107,7 @@ public:
         BLOCK_SIZE / sizeof(TYPE_ORIG_X) >= BLOCK_SIZE / sizeof(TYPE_ARGMAX) ? BLOCK_SIZE / sizeof(TYPE_ORIG_X) :
                                                                                BLOCK_SIZE / sizeof(TYPE_ARGMAX);
     constexpr static uint16_t vlT1_ = platform::GetVRegSize() / sizeof(TYPE_ORIG_X);
+    constexpr static uint16_t vlT2_ = platform::GetVRegSize() / sizeof(TYPE_ARGMAX);
 };
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -395,9 +396,9 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::SingleRowGather(
     __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
 {
-    uint16_t loopW = static_cast<uint16_t>(Base::wArgmaxActual_) / vlT1_;
-    uint16_t repeatsElem = vlT1_;
-    uint16_t tailRepeatsElem = static_cast<uint16_t>(Base::wArgmaxActual_) - loopW * vlT1_;
+    uint16_t loopW = static_cast<uint16_t>(Base::wArgmaxActual_) / vlT2_;
+    uint16_t repeatsElem = vlT2_;
+    uint16_t tailRepeatsElem = static_cast<uint16_t>(Base::wArgmaxActual_) - loopW * vlT2_;
     if (tailRepeatsElem == 0) {
         loopW = loopW - 1;
         tailRepeatsElem = repeatsElem;
@@ -428,8 +429,10 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
                 MicroAPI::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
                 MicroAPI::UnalignReg u1;
                 MicroAPI::Arange(indexReg, static_cast<int32_t>(0));
-                MicroAPI::MaskReg preg = MicroAPI::CreateMask<TYPE_ORIG_X, MicroAPI::MaskPattern::ALL>();
-                MicroAPI::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), preg);
+                AscendC::MicroAPI::MaskReg allMaskI32 =
+                            AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                // MicroAPI::MaskReg preg = MicroAPI::CreateMask<TYPE_ORIG_X, MicroAPI::MaskPattern::ALL>();
+                MicroAPI::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), allMaskI32);
                 int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
                 int32_t ncOutOffset = nc * hOutputActual * wOutputActual;
                 int32_t vfMaxAddrOffset = ncOutOffset + hLoop * wOutputActual;
