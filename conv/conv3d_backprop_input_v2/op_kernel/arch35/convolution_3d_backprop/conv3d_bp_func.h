@@ -289,7 +289,6 @@ static __aicore__ inline void InitParamsForNormal(Intf *self)
 template <class Intf>
 __aicore__ inline void InitParams(Intf *self)
 {
-    // 初始化为0，避免decache功能开启后全局变量不会初始化为0，出现随机值导致未知问题
     self->ctx.singleShapeDin_ = 0;
     self->ctx.singleShapeM_ = 0;
     self->ctx.singleShapeCin_ = 0;
@@ -693,6 +692,18 @@ static __aicore__ inline void UpdateSplitKTail(Intf *self, uint32_t kIdx)
 }
 
 template <class Intf>
+static __aicore__ inline void SetDequantScale(Intf *self)
+{
+    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
+        } else if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
+            self->ctx.deqScalar_ = self->ctx.scaleGlobal_.GetValue(0);
+        }
+    }
+}
+
+template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -913,14 +924,7 @@ struct IterateAll {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
 #endif
-        if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
-            } else if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
-                self->ctx.deqScalar_ = self->ctx.scaleGlobal_.GetValue(0);
-            }
-        }
-
+        SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
                 for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
