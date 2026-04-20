@@ -80,12 +80,11 @@ bool Conv3DDXV2KernelSplitTiling::IsCapable()
     }
 
     if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
-        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: KernelSplit get tiling from knowledge_tiling success.");
         PrintTilingData();
         isGetTilingFromRepo = true;
     }
 
-    if (!enableSplitKernel_) {
+    if (!enableSplitKernel_ && kernelSplitMode_ == 0) {
         return false;
     }
 
@@ -462,6 +461,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable kernel split tiling");
     if (isGetTilingFromRepo) {
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: KernelSplit get tiling from knowledge_tiling success.");
         return ge::GRAPH_SUCCESS;
     }
 
