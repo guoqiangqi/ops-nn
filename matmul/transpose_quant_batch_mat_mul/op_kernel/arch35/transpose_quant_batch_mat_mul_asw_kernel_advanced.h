@@ -209,7 +209,7 @@ LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::UpdateGlobalAddr(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scaleGM, GM_ADDR ptScaleGM, GM_ADDR cGM, GM_ADDR workSpace)
 {
-    block_.Init(tilingData_, blockIdx_);
+    block_.template Init<bTrans, bFormat>(tilingData_, blockIdx_);
     if ASCEND_IS_AIC {
         aGlobal_.SetGlobalBuffer((__gm__ aType*)aGM);
         bGlobal_.SetGlobalBuffer((__gm__ bType*)bGM);

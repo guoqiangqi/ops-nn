@@ -56,6 +56,7 @@ __aicore__ inline constexpr bool IsMxType()
 class TransposeQuantBatchMatMulAswBlock {
 public:
     __aicore__ inline TransposeQuantBatchMatMulAswBlock() {}
+    template <bool bTrans, CubeFormat bFormat>
     __aicore__ inline void Init(const BatchMatMulV3TilingData* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBlockParams();
@@ -71,12 +72,13 @@ private:
     const uint64_t WINDOW_LEN = 4;
     static constexpr int32_t MXFP_MULTI_BASE_SIZE = 2;
     static constexpr uint64_t CUBE_BLOCK = 16UL;
-    uint64_t alignedOriN_ = 0;
-    uint64_t alignedKbSize_ = 0;
     uint64_t c0Size_ = CUBE_BLOCK;
+    uint64_t alignedOriN_ = 0UL;
+    uint64_t alignedKbSize_ = 0UL;
     uint32_t blockIdx_;
 };
 
+template <bool bTrans, CubeFormat bFormat>
 __aicore__ inline void TransposeQuantBatchMatMulAswBlock::Init(const BatchMatMulV3TilingData* tilingData,
                                                                uint32_t blockIdx)
 {
@@ -97,9 +99,19 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::Init(const BatchMatMul
     params_.nBaseTail = tilingData_->matMulTilingData.tCubeTiling.N -
                         (params_.nCnt - 1) * tilingData_->matMulTilingData.tCubeTiling.baseN;
     GetSizeC0<int8_t>(c0Size_);
-    alignedOriN_ = MMV3DivCeil(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.N), c0Size_) * c0Size_;
-    alignedKbSize_ =
-        MMV3DivCeil(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Kb), ALIGNED_H) * ALIGNED_H;
+    if constexpr (bFormat == CubeFormat::NZ) {
+        if constexpr (bTrans) {
+            alignedOriN_ =
+                MMV3DivCeil(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.N), ALIGNED_H) * ALIGNED_H;
+            alignedKbSize_ =
+                MMV3DivCeil(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Kb), c0Size_) * c0Size_;
+        } else {
+            alignedOriN_ =
+                MMV3DivCeil(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.N), c0Size_) * c0Size_;
+            alignedKbSize_ =
+                MMV3DivCeil(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Kb), ALIGNED_H) * ALIGNED_H;
+        }
+    }
     offset_.offsetBias = 0UL;
 }
 
