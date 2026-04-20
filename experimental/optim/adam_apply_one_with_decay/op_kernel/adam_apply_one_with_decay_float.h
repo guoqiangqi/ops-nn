@@ -40,9 +40,9 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
+    __aicore__ inline void CopyIn(int64_t offset, int64_t currentNum);
     __aicore__ inline void Compute(int64_t currentNum);
-    __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
+    __aicore__ inline void CopyOut(int64_t offset, int64_t currentNum);
 
 private:
     TPipe pipe;
@@ -130,7 +130,7 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Init(
     pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(float));
 }
 
-__aicore__ inline void AdamApplyOneWithDecayKernel::CopyIn(int64_t progress, int64_t currentNum)
+__aicore__ inline void AdamApplyOneWithDecayKernel::CopyIn(int64_t offset, int64_t currentNum)
 {
     AscendC::DataCopyParams copyParams;
     copyParams.blockCount = 1;
@@ -139,19 +139,19 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::CopyIn(int64_t progress, int
     copyParams.dstStride = 0;
 
     AscendC::LocalTensor<float> in0Local = input0Que.template AllocTensor<float>();
-    AscendC::DataCopyPad(in0Local, input0GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
+    AscendC::DataCopyPad(in0Local, input0GM[offset * ubLength_], copyParams, {false, 0, 0, 0});
     input0Que.EnQue(in0Local);
 
     AscendC::LocalTensor<float> in1Local = input1Que.template AllocTensor<float>();
-    AscendC::DataCopyPad(in1Local, input1GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
+    AscendC::DataCopyPad(in1Local, input1GM[offset * ubLength_], copyParams, {false, 0, 0, 0});
     input1Que.EnQue(in1Local);
 
     AscendC::LocalTensor<float> in2Local = input2Que.template AllocTensor<float>();
-    AscendC::DataCopyPad(in2Local, input2GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
+    AscendC::DataCopyPad(in2Local, input2GM[offset * ubLength_], copyParams, {false, 0, 0, 0});
     input2Que.EnQue(in2Local);
 
     AscendC::LocalTensor<float> in3Local = input3Que.template AllocTensor<float>();
-    AscendC::DataCopyPad(in3Local, input3GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
+    AscendC::DataCopyPad(in3Local, input3GM[offset * ubLength_], copyParams, {false, 0, 0, 0});
     input3Que.EnQue(in3Local);
 }
 
@@ -199,7 +199,7 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Compute(int64_t currentNum)
     input3Que.FreeTensor(in3);
 }
 
-__aicore__ inline void AdamApplyOneWithDecayKernel::CopyOut(int64_t progress, int64_t currentNum)
+__aicore__ inline void AdamApplyOneWithDecayKernel::CopyOut(int64_t offset, int64_t currentNum)
 {
     AscendC::DataCopyParams copyParams;
     copyParams.blockCount = 1;
@@ -208,15 +208,15 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::CopyOut(int64_t progress, in
     copyParams.dstStride = 0;
 
     AscendC::LocalTensor<float> out0 = output0Que.template DeQue<float>();
-    AscendC::DataCopyPad(output0GM[progress * ubLength_], out0, copyParams);
+    AscendC::DataCopyPad(output0GM[offset * ubLength_], out0, copyParams);
     output0Que.FreeTensor(out0);
 
     AscendC::LocalTensor<float> out1 = output1Que.template DeQue<float>();
-    AscendC::DataCopyPad(output1GM[progress * ubLength_], out1, copyParams);
+    AscendC::DataCopyPad(output1GM[offset * ubLength_], out1, copyParams);
     output1Que.FreeTensor(out1);
 
     AscendC::LocalTensor<float> out2 = output2Que.template DeQue<float>();
-    AscendC::DataCopyPad(output2GM[progress * ubLength_], out2, copyParams);
+    AscendC::DataCopyPad(output2GM[offset * ubLength_], out2, copyParams);
     output2Que.FreeTensor(out2);
 }
 

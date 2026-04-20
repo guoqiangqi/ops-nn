@@ -47,9 +47,9 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
-    __aicore__ inline void Compute(int64_t currentNum);
-    __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
+    __aicore__ inline void CopyIn(int64_t progress, int64_t currentLen);
+    __aicore__ inline void Compute(int64_t currentLen);
+    __aicore__ inline void CopyOut(int64_t progress, int64_t currentLen);
 
 private:
     TPipe pipe;
@@ -140,11 +140,11 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Init(
     pipe.InitBuffer(sqrtBuf, ubLength_ * sizeof(float));
 }
 
-__aicore__ inline void AdamApplyOneWithDecayHalfKernel::CopyIn(int64_t progress, int64_t currentNum)
+__aicore__ inline void AdamApplyOneWithDecayHalfKernel::CopyIn(int64_t progress, int64_t currentLen)
 {
     AscendC::DataCopyParams copyParams;
     copyParams.blockCount = 1;
-    copyParams.blockLen = static_cast<uint16_t>(currentNum * sizeof(half));
+    copyParams.blockLen = static_cast<uint16_t>(currentLen * sizeof(half));
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
@@ -165,7 +165,7 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::CopyIn(int64_t progress,
     input3Queue.EnQue(in3Local);
 }
 
-__aicore__ inline void AdamApplyOneWithDecayHalfKernel::Compute(int64_t currentNum)
+__aicore__ inline void AdamApplyOneWithDecayHalfKernel::Compute(int64_t currentLen)
 {
     AscendC::LocalTensor<half> in0 = input0Queue.template DeQue<half>();
     AscendC::LocalTensor<half> in1 = input1Queue.template DeQue<half>();
@@ -183,27 +183,27 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Compute(int64_t currentN
     AscendC::LocalTensor<float> sqrtBufFloat = sqrtBuf.Get<float>();
 
     // output0 = input0^2 * mul3_x + input1 * mul2_x (in half precision)
-    AscendC::Mul(tmp0, in0, in0, currentNum);
-    AscendC::Muls(tmp0, tmp0, scalar_mul3_x_, currentNum);
-    AscendC::Muls(tmp1, in1, scalar_mul2_x_, currentNum);
-    AscendC::Add(out0, tmp0, tmp1, currentNum);
+    AscendC::Mul(tmp0, in0, in0, currentLen);
+    AscendC::Muls(tmp0, tmp0, scalar_mul3_x_, currentLen);
+    AscendC::Muls(tmp1, in1, scalar_mul2_x_, currentLen);
+    AscendC::Add(out0, tmp0, tmp1, currentLen);
 
     // output1 = input2 * mul0_x + input0 * mul1_x (in half precision)
-    AscendC::Muls(tmp0, in2, scalar_mul0_x_, currentNum);
-    AscendC::Muls(tmp1, in0, scalar_mul1_x_, currentNum);
-    AscendC::Add(out1, tmp0, tmp1, currentNum);
+    AscendC::Muls(tmp0, in2, scalar_mul0_x_, currentLen);
+    AscendC::Muls(tmp1, in0, scalar_mul1_x_, currentLen);
+    AscendC::Add(out1, tmp0, tmp1, currentLen);
 
     // output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
     // Cast out0 to float for sqrt, then cast back to half
-    AscendC::Cast(sqrtBufFloat, out0, RoundMode::CAST_NONE, currentNum);
-    AscendC::Sqrt(sqrtBufFloat, sqrtBufFloat, currentNum);
-    AscendC::Cast(tmp0, sqrtBufFloat, RoundMode::CAST_ROUND, currentNum);
-    AscendC::Adds(tmp0, tmp0, scalar_add2_y_, currentNum);
-    AscendC::Div(tmp1, out1, tmp0, currentNum);
-    AscendC::Muls(tmp2, in3, scalar_mul4_x_, currentNum);
-    AscendC::Add(tmp1, tmp1, tmp2, currentNum);
-    AscendC::Muls(tmp1, tmp1, scalar_input4_, currentNum);
-    AscendC::Sub(out2, in3, tmp1, currentNum);
+    AscendC::Cast(sqrtBufFloat, out0, RoundMode::CAST_NONE, currentLen);
+    AscendC::Sqrt(sqrtBufFloat, sqrtBufFloat, currentLen);
+    AscendC::Cast(tmp0, sqrtBufFloat, RoundMode::CAST_ROUND, currentLen);
+    AscendC::Adds(tmp0, tmp0, scalar_add2_y_, currentLen);
+    AscendC::Div(tmp1, out1, tmp0, currentLen);
+    AscendC::Muls(tmp2, in3, scalar_mul4_x_, currentLen);
+    AscendC::Add(tmp1, tmp1, tmp2, currentLen);
+    AscendC::Muls(tmp1, tmp1, scalar_input4_, currentLen);
+    AscendC::Sub(out2, in3, tmp1, currentLen);
 
     output0Queue.template EnQue<half>(out0);
     output1Queue.template EnQue<half>(out1);
@@ -214,11 +214,11 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Compute(int64_t currentN
     input3Queue.FreeTensor(in3);
 }
 
-__aicore__ inline void AdamApplyOneWithDecayHalfKernel::CopyOut(int64_t progress, int64_t currentNum)
+__aicore__ inline void AdamApplyOneWithDecayHalfKernel::CopyOut(int64_t progress, int64_t currentLen)
 {
     AscendC::DataCopyParams copyParams;
     copyParams.blockCount = 1;
-    copyParams.blockLen = static_cast<uint16_t>(currentNum * sizeof(half));
+    copyParams.blockLen = static_cast<uint16_t>(currentLen * sizeof(half));
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
@@ -242,10 +242,10 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Process()
     }
     int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
     for (int64_t k = 0; k < loopCount; k++) {
-        int64_t currentNum = (k == (loopCount - 1)) ? (blockLength_ - ubLength_ * k) : ubLength_;
-        CopyIn(k, currentNum);
-        Compute(currentNum);
-        CopyOut(k, currentNum);
+        int64_t currentLen = (k == (loopCount - 1)) ? (blockLength_ - ubLength_ * k) : ubLength_;
+        CopyIn(k, currentLen);
+        Compute(currentLen);
+        CopyOut(k, currentLen);
     }
 }
 
