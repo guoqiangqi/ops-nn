@@ -185,7 +185,7 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckScaleShape(const gert::Sha
     const gert::Shape &mxScale2Shape, const gert::Shape &xShape)
 {
     // 开始校验mxScale1和mxScale2的shape是否正确
-    std::string dimMsg = std::to_string(mxScale1Shape.GetDimNum) + " and " + std::to_string(mxScale2Shape.GetDimNum());
+    std::string dimMsg = std::to_string(mxScale1Shape.GetDimNum()) + " and " + std::to_string(mxScale2Shape.GetDimNum());
     OP_CHECK_IF(mxScale1Shape.GetDimNum() != DIGIT_HTREE || mxScale2Shape.GetDimNum() != DIGIT_HTREE,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "mx_scale1 and mx_scale2", dimMsg.c_str(),
         "mx_scale1 and mx_scale2 shape dims must be three"),
