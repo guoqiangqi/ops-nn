@@ -9,11 +9,11 @@
  */
 
 /* !
- * \file mat_mul_streamk_basic_cmct.h
+ * \file mat_mul_streamk_tensor_cmct.h
  * \brief
  */
-#ifndef MAT_MUL_STREAMK_BASIC_CMCT_H
-#define MAT_MUL_STREAMK_BASIC_CMCT_H
+#ifndef MAT_MUL_STREAMK_TENSOR_CMCT_H
+#define MAT_MUL_STREAMK_TENSOR_CMCT_H
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
