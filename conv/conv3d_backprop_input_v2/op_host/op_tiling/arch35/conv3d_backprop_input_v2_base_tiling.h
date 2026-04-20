@@ -84,8 +84,6 @@ struct TilingValueDavid {
     uint32_t baseD;
     uint32_t baseBatch;
     uint32_t baseGroup;
-    uint32_t stepM;
-    uint32_t stepN;
     uint32_t stepKa;
     uint32_t stepKb;
     uint32_t stepBatch;
@@ -268,6 +266,7 @@ protected:
     bool hasScaleFlag_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
+    uint8_t kernelSplitMode_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     platform_ascendc::SocVersion shortSocVersion_;
 	NpuArch npuArch_;
