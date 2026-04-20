@@ -97,8 +97,8 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     auto xTensor = tilingContext->GetInputTensor(INDEX_ZERO);
     auto p1Tensor = tilingContext->GetInputTensor(INDEX_ONE);
     auto p2Tensor = tilingContext->GetInputTensor(INDEX_TWO);
-    hasP2_ =
-         (tilingContext->GetInputShape(INDEX_TWO)->GetOriginShape().GetDimNum() > 0);
+    // hasP2_ =
+    //      (tilingContext->GetInputShape(INDEX_TWO)->GetOriginShape().GetDim(INDEX_ZERO) > 0 && tilingContext->GetInputShape(INDEX_TWO)->GetOriginShape().GetDim(INDEX_ONE) > 0);
 
 
     // const gert::Tensor* p2Tensor = nullptr;
@@ -111,8 +111,8 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     }
 
     // 获取输入的数据类型，输入Tensor的数据类型保持一致
-    uint64_t real_tensor_num = hasP2_ ? INPUT_TENSOR_NUM : INPUT_TENSOR_NUM - 1;
-    for (uint64_t i = 0; i < real_tensor_num; i++) {
+    //uint64_t real_tensor_num = hasP2_ ? INPUT_TENSOR_NUM : INPUT_TENSOR_NUM - 1;
+    for (uint64_t i = 0; i < INPUT_TENSOR_NUM; i++) {
         auto temp = tilingContext->GetInputDesc(i);
         if (dataType_ == ge::DT_UNDEFINED) {
             dataType_ = temp->GetDataType();
@@ -124,10 +124,8 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     // 获取输入的shape
     xShape = tilingContext->GetInputShape(INDEX_ZERO)->GetOriginShape();
     p1Shape = tilingContext->GetInputShape(INDEX_ONE)->GetOriginShape();
-    if (hasP2_) {
-        p2Shape = tilingContext->GetInputShape(INDEX_TWO)->GetOriginShape();
-    }
-
+    p2Shape = tilingContext->GetInputShape(INDEX_TWO)->GetOriginShape();
+    hasP2_ = (p2Shape.GetDim(INDEX_ZERO) > 0 && p2Shape.GetDim(INDEX_ONE)  > 0);
     clipRatio = attrs->GetAttrPointer<float>(0);
     if (!CheckShapes() || !CheckClipRatio()) {
         return ge::GRAPH_FAILED;
