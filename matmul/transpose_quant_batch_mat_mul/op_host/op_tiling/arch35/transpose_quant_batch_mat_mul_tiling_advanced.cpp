@@ -34,6 +34,16 @@ static inline void TQBMMGetDtype(const gert::TilingContext& context, MatMulV3Arg
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
 }
 
+static inline void TQBMMGetFormat(const gert::TilingContext& context, MatMulV3Args& args)
+{
+    ge::Format formatA = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(0)->GetStorageFormat()));
+    ge::Format formatB = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(1)->GetStorageFormat()));
+    ge::Format formatOut = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetOutputDesc(0)->GetStorageFormat()));
+    args.aFormat = (formatA != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatA;
+    args.bFormat = (formatB != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatB;
+    args.outFormat = (formatOut != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatOut;
+}
+
 ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& bShape,
                                  const gert::ContinuousVector* aPermList, const gert::ContinuousVector* bPermList,
                                  MatMulV3Args& args, bool isMxfp8)
@@ -140,14 +150,29 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
             Ops::Base::ToString(args.cType).c_str());
     return ge::GRAPH_FAILED;
 }
+
+ge::graphStatus IsValidFormat(const gert::TilingContext& context, const MatMulV3Args& args)
+{
+    bool isMxfp8 = 
+        IsMicroScaling(context.GetOptionalInputDesc(SCALE_X1_IDX), context.GetOptionalInputDesc(SCALE_X2_IDX));
+    if (args.bFormat == ge::FORMAT_FRACTAL_NZ && !isMxfp8) {
+        OP_LOGE(args.opName, "x2 in FRACTAL_NZ only supports mxfp8 mode.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
 } // namespace
 
 namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
 ge::graphStatus TransposeQuantBatchMatMulTiling::GetArgs()
 {
+    TQBMMGetFormat(*context_, args_);
     TQBMMGetDtype(*context_, args_);
     if (TQBMMGetShape(*context_, args_) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (IsValidFormat(*context_, args_) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return IsValidDtype(*context_, args_);

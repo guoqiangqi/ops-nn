@@ -34,8 +34,12 @@ using namespace matmul;
 #endif
 
 constexpr CubeFormat format_x1 = CubeFormat::ND;
-constexpr CubeFormat format_x2 = CubeFormat::ND;
 constexpr CubeFormat format_y = CubeFormat::ND;
+#if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+constexpr CubeFormat format_x2 = CubeFormat::NZ;
+#else
+constexpr CubeFormat format_x2 = CubeFormat::ND;
+#endif
 
 constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG =
     GetMDLConfig(false, false, 0, false, false, false, true, true, false, false, false);
@@ -43,7 +47,7 @@ constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG =
 #define TQBMM_IMPL_CLASS_COMMON_TRNAS(transposeX1, transposeX2, templateClass, ...)                                    \
     do {                                                                                                               \
         templateClass<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_X1_SCALE, DTYPE_Y, transposeX1,         \
-                      transposeX2, DTYPE_LOC_LOCAL, __VA_ARGS__>                                                       \
+                      transposeX2, format_x2, DTYPE_LOC_LOCAL, __VA_ARGS__>                                           \
             op;                                                                                                        \
         op.Init(aGM, bGM, x2_scaleGM, x1_scaleGM, cGM, user, &tilingData, &pipe);                                      \
         op.Process();                                                                                                  \

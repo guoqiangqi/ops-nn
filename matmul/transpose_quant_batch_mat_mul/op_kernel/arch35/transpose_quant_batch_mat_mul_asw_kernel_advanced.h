@@ -23,9 +23,9 @@ using namespace Cmct::Gemm;
 
 #define LOCAL_TEMPLATE_CLASS_MIX_PARAMS                                                                                \
     template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType, bool aTrans,  \
-              bool bTrans, class l0cDtype, class blockType, const MatmulConfig& mmCfg>
+              bool bTrans, CubeFormat bFormat, class l0cDtype, class blockType, const MatmulConfig& mmCfg>
 #define LOCAL_TEMPLATE_FUNC_MIX_PARAMS                                                                                 \
-    aType, bType, scaleType, biasType, ptScaleType, cType, aTrans, bTrans, l0cDtype, blockType, mmCfg
+    aType, bType, scaleType, biasType, ptScaleType, cType, aTrans, bTrans, bFormat, l0cDtype, blockType, mmCfg
 
 namespace TransposeQuantBatchMatMulAdvanced {
 using AscendC::AIC;
@@ -74,8 +74,8 @@ public:
         AscendC::MatmulType<TPosition::GM, CubeFormat::ND, aType, aTrans>>::type;
     using bT = typename AscendC::Conditional<
         TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
-        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, CubeFormat::ND, bType, bTrans>,
-        AscendC::MatmulType<TPosition::GM, CubeFormat::ND, bType, bTrans>>::type;
+        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, bFormat, bType, bTrans>,
+        AscendC::MatmulType<TPosition::GM, bFormat, bType, bTrans>>::type;
     using biasT = AscendC::MatmulType<TPosition::GM, CubeFormat::ND, biasType>;
     using cT = typename AscendC::Conditional<
         TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
@@ -237,7 +237,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         if (block_.params_.index < block_.params_.totalCnt) {
             block_.UpdateBlockParams();
             if (block_.params_.singleCoreM > 0 && block_.params_.singleCoreN > 0) {
-                block_.template CalcGMOffset<bTrans>(TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>());
+                block_.template CalcGMOffset<bTrans, bFormat>(TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>());
                 if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
                     if ASCEND_IS_AIV {
                         return;
