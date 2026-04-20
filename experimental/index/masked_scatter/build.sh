@@ -34,7 +34,8 @@ echo "  CANN_HOME=${ASCEND_CANN_HOME}"
 # ============================================================================
 echo "[2/6] Running CMake configure via ops-nn framework..."
 # Build from ops-nn root so that cmake/func.cmake is loaded
-OPS_NN_ROOT="$(cd "${PROJECT_ROOT}/../.." && pwd)"
+# experimental/index/masked_scatter → 3 levels up to ops-nn root
+OPS_NN_ROOT="$(cd "${PROJECT_ROOT}/../../.." && pwd)"
 BUILD_DIR="${PROJECT_ROOT}/build"
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}"
