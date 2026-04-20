@@ -178,6 +178,8 @@ public:
             for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
                 if (tileIdx == tileNum - 1) {
                     blockMmadOp.SetTailMN(tailMN);
+                } else {
+                    blockMmadOp.SetTailMN(baseMN);
                 }
                 int64_t offsetA = m_ == 1 ? tileIdxM * k_ : tileIdx * loopOffsetA;
                 int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
