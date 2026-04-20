@@ -200,6 +200,7 @@ public:
 
     __aicore__ inline void ProcessIndices(const LocalTensor<U> &sortedIndice, uint32_t indicesFactorReal, int64_t &arNum)
     {
+        printf("come in ProcessIndices!");
         LocalTensor<U> indicesLocal = inQueueIndice_.DeQue<U>();
         LocalTensor<int32_t> noDupRes = noDupBuf_.Get<int32_t>();
         LocalTensor<uint32_t> sortedIndiceIndex = sortedIndiceIndexBuf_.Get<uint32_t>();
