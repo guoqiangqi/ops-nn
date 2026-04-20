@@ -10,6 +10,7 @@ namespace optiling {
 namespace {
 constexpr uint32_t CHANNEL_ALIGN_BLOCK = 8; // 32 Byte / sizeof(float)
 constexpr uint32_t T_SMALL = 1024;
+constexpr uint64_t UB_RESERVED_BYTES = 256;
 
 inline uint32_t SafeDim(const gert::Shape &shape, size_t idx)
 {
@@ -33,6 +34,14 @@ inline uint32_t CeilDiv(uint32_t a, uint32_t b)
         return 0;
     }
     return (a + b - 1) / b;
+}
+
+inline uint32_t RoundDownAlign(uint32_t v, uint32_t align)
+{
+    if (align == 0) {
+        return v;
+    }
+    return (v / align) * align;
 }
 }
 
@@ -146,34 +155,28 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context) {
       castFlag = 1;
       dtype_id = BNTR_DTYPE_BF16;
   }
-  
-  uint64_t ub_size;
+
+  uint64_t ub_size = 0;
   ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub_size);
-
-  // tile估算：输入 + x^2 + 累计临时，优先双缓冲
-  constexpr uint32_t acc_bytes = 4;
-  const uint32_t k_buf = 2;
-  const uint32_t k_temp = (castFlag == 1) ? 2 : 1;
-  uint32_t tile_elem = static_cast<uint32_t>(ub_size / (k_buf * (input_bytes + k_temp * acc_bytes)));
-  uint32_t align_size = std::max<uint32_t>(1, 32 / std::max<uint32_t>(1, input_bytes));
-  uint32_t tile_elem_aligned = (tile_elem / align_size) * align_size;
-
-  uint32_t tile_len = 0;
-  uint32_t is_double_buffer = 1;
-
-  if (tile_elem_aligned == 0) {
-      tile_elem_aligned = align_size;
+  if (ub_size == 0) {
+      ub_size = 64 * 1024;
   }
 
-  if (tile_elem_aligned >= std::max<uint32_t>(1, reduce_val)) {
-      is_double_buffer = 0;
-      tile_len = std::max<uint32_t>(1, reduce_val);
-  } else {
-      tile_len = tile_elem_aligned;
+  uint32_t align_elem = std::max<uint32_t>(1U, 32U / input_bytes);
+  uint32_t buffer_num = (reduce_val > T_SMALL) ? 2U : 1U;
+  uint64_t ub_usable = (ub_size > UB_RESERVED_BYTES) ? (ub_size - UB_RESERVED_BYTES) : ub_size;
+  uint64_t max_elem_u64 = ub_usable / (static_cast<uint64_t>(buffer_num) * static_cast<uint64_t>(input_bytes));
+  uint32_t reduce_tile = static_cast<uint32_t>(std::max<uint64_t>(1ULL, max_elem_u64));
+  reduce_tile = RoundDownAlign(reduce_tile, align_elem);
+  if (reduce_tile == 0) {
+      reduce_tile = align_elem;
   }
-
-  uint32_t tile_num = (tile_len == 0) ? 0 : (reduce_val / tile_len);
-  uint32_t tail_len = (tile_len == 0) ? reduce_val : (reduce_val % tile_len);
+  if (reduce_val > 0) {
+      reduce_tile = std::min<uint32_t>(reduce_tile, reduce_val);
+  }
+  uint32_t reduce_tile_num = (reduce_val == 0) ? 1 : CeilDiv(reduce_val, reduce_tile);
+  uint32_t reduce_tail = (reduce_val == 0) ? 0 : (reduce_val % reduce_tile);
+  uint32_t use_double_buffer = (buffer_num == 2U && reduce_val > reduce_tile) ? 1U : 0U;
 
   uint32_t sizeClass = reduce_val > T_SMALL ? 1 : 0;
   uint32_t tilingKey = format_group * 4 + castFlag * 2 + sizeClass;
@@ -184,14 +187,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context) {
   tiling.set_core_num(core_used);
   tiling.set_channels(channels_val);
   tiling.set_reduceDim(reduce_val);
+    tiling.set_reduce_tile(reduce_tile);
+    tiling.set_reduce_tile_num(reduce_tile_num);
+    tiling.set_reduce_tail(reduce_tail);
+    tiling.set_use_double_buffer(use_double_buffer);
   tiling.set_core_data(core_data);
   tiling.set_core_tail(core_tail);
   tiling.set_tail_chan(tail_chan);
   tiling.set_channel_block(CHANNEL_ALIGN_BLOCK);
-  tiling.set_tile_num(tile_num);
-  tiling.set_tile_len(tile_len);
-  tiling.set_tail_len(tail_len);
-  tiling.set_is_double_buffer(is_double_buffer);
   tiling.set_dtype_id(dtype_id);
     tiling.set_format_id(format_id);
   tiling.set_n_dim(n);
@@ -240,42 +243,12 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW})
-            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC})
-            .UnknownShapeFormat({ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW})
-            .UnknownShapeFormat({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0})
-            .UnknownShapeFormat({ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0})
-            .UnknownShapeFormat({ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0});
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("squareSum")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW})
-            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC})
-            .UnknownShapeFormat({ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW})
-            .UnknownShapeFormat({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0})
-            .UnknownShapeFormat({ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0})
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0})
-            .UnknownShapeFormat({ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0});
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         
         this->SetInferShape(ge::InferShape);
         this->SetInferDataType([](gert::InferDataTypeContext *context) -> ge::graphStatus {

@@ -7,14 +7,14 @@ BEGIN_TILING_DATA_DEF(BnTrainingReduceTilingData)
   TILING_DATA_FIELD_DEF(uint32_t, core_num);
   TILING_DATA_FIELD_DEF(uint32_t, channels);
   TILING_DATA_FIELD_DEF(uint32_t, reduceDim);
+  TILING_DATA_FIELD_DEF(uint32_t, reduce_tile);
+  TILING_DATA_FIELD_DEF(uint32_t, reduce_tile_num);
+  TILING_DATA_FIELD_DEF(uint32_t, reduce_tail);
+  TILING_DATA_FIELD_DEF(uint32_t, use_double_buffer);
   TILING_DATA_FIELD_DEF(uint32_t, core_data);
   TILING_DATA_FIELD_DEF(uint32_t, core_tail);
   TILING_DATA_FIELD_DEF(uint32_t, tail_chan);
   TILING_DATA_FIELD_DEF(uint32_t, channel_block);
-  TILING_DATA_FIELD_DEF(uint32_t, tile_num);
-  TILING_DATA_FIELD_DEF(uint32_t, tile_len);
-  TILING_DATA_FIELD_DEF(uint32_t, tail_len);
-  TILING_DATA_FIELD_DEF(uint32_t, is_double_buffer);
   TILING_DATA_FIELD_DEF(uint32_t, dtype_id);
   TILING_DATA_FIELD_DEF(uint32_t, format_id);
   TILING_DATA_FIELD_DEF(uint32_t, n_dim);

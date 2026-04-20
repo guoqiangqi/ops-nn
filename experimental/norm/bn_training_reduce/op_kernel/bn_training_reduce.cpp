@@ -11,6 +11,7 @@ constexpr uint32_t FORMAT_ID_NHWC = 2;
 constexpr uint32_t FORMAT_ID_NCDHW = 3;
 constexpr uint32_t FORMAT_ID_NC1HWC0 = 4;
 constexpr uint32_t FORMAT_ID_NDC1HWC0 = 5;
+constexpr uint32_t BUFFER_NUM = 2;
 }
 
 template <typename T>
@@ -23,6 +24,9 @@ public:
         core_num_ = tiling_data.core_num;
         channels_ = tiling_data.channels;
         reduce_dim_ = tiling_data.reduceDim;
+        reduce_tile_ = tiling_data.reduce_tile;
+        reduce_tile_num_ = tiling_data.reduce_tile_num;
+        use_double_buffer_ = tiling_data.use_double_buffer;
         channel_block_ = tiling_data.channel_block;
 
         format_id_ = tiling_data.format_id;
@@ -48,8 +52,17 @@ public:
         sum_gm_.SetGlobalBuffer((__gm__ float *)sum, channels_);
         square_sum_gm_.SetGlobalBuffer((__gm__ float *)squareSum, channels_);
 
+        if (reduce_tile_ == 0) {
+            reduce_tile_ = reduce_dim_ == 0 ? 1 : reduce_dim_;
+        }
+        if (reduce_tile_num_ == 0) {
+            reduce_tile_num_ = 1;
+        }
+
         pipe_.InitBuffer(out_buf_sum_, channel_block_ * sizeof(float));
         pipe_.InitBuffer(out_buf_square_sum_, channel_block_ * sizeof(float));
+        pipe_.InitBuffer(in_buf_x_, reduce_tile_ * sizeof(T));
+        pipe_.InitBuffer(in_queue_x_, (use_double_buffer_ != 0U) ? BUFFER_NUM : 1, reduce_tile_ * sizeof(T));
     }
 
     __aicore__ inline void Process()
@@ -91,6 +104,45 @@ public:
     }
 
 private:
+    __aicore__ inline void AccumulateLocal(LocalTensor<T> &x_proc, uint32_t process_num,
+                                           float &sum_val, float &square_sum_val)
+    {
+        float local_sum0 = 0.0f;
+        float local_sum1 = 0.0f;
+        float local_sq0 = 0.0f;
+        float local_sq1 = 0.0f;
+        uint32_t i = 0;
+        for (; i + 7 < process_num; i += 8) {
+            float v0 = static_cast<float>(x_proc.GetValue(i));
+            float v1 = static_cast<float>(x_proc.GetValue(i + 1));
+            float v2 = static_cast<float>(x_proc.GetValue(i + 2));
+            float v3 = static_cast<float>(x_proc.GetValue(i + 3));
+            float v4 = static_cast<float>(x_proc.GetValue(i + 4));
+            float v5 = static_cast<float>(x_proc.GetValue(i + 5));
+            float v6 = static_cast<float>(x_proc.GetValue(i + 6));
+            float v7 = static_cast<float>(x_proc.GetValue(i + 7));
+            local_sum0 += (v0 + v1) + (v2 + v3);
+            local_sum1 += (v4 + v5) + (v6 + v7);
+            local_sq0 += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
+            local_sq1 += (v4 * v4 + v5 * v5) + (v6 * v6 + v7 * v7);
+        }
+        for (; i + 3 < process_num; i += 4) {
+            float v0 = static_cast<float>(x_proc.GetValue(i));
+            float v1 = static_cast<float>(x_proc.GetValue(i + 1));
+            float v2 = static_cast<float>(x_proc.GetValue(i + 2));
+            float v3 = static_cast<float>(x_proc.GetValue(i + 3));
+            local_sum0 += (v0 + v1) + (v2 + v3);
+            local_sq0 += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
+        }
+        for (; i < process_num; ++i) {
+            float v = static_cast<float>(x_proc.GetValue(i));
+            local_sum0 += v;
+            local_sq0 += v * v;
+        }
+        sum_val += local_sum0 + local_sum1;
+        square_sum_val += local_sq0 + local_sq1;
+    }
+
     __aicore__ inline void ReduceChannel(uint32_t cidx, float &sum_val, float &square_sum_val)
     {
         if (format_id_ == FORMAT_ID_ND || format_id_ == FORMAT_ID_NCHW || format_id_ == FORMAT_ID_NCDHW) {
@@ -135,19 +187,53 @@ private:
 
         for (uint32_t n_idx = 0; n_idx < n_count; ++n_idx) {
             uint64_t base = (static_cast<uint64_t>(n_idx) * c_ + cidx) * inner;
-            uint32_t r = 0;
-            for (; r + 3 < inner; r += 4) {
-                float v0 = static_cast<float>(x_gm_.GetValue(base + r));
-                float v1 = static_cast<float>(x_gm_.GetValue(base + r + 1));
-                float v2 = static_cast<float>(x_gm_.GetValue(base + r + 2));
-                float v3 = static_cast<float>(x_gm_.GetValue(base + r + 3));
-                sum_val += (v0 + v1) + (v2 + v3);
-                square_sum_val += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
+
+            if (use_double_buffer_ == 0U) {
+                LocalTensor<T> x_local = in_buf_x_.Get<T>();
+                uint32_t copied = 0;
+                uint32_t remain = inner;
+                while (remain > 0) {
+                    uint32_t cur_num = (remain > reduce_tile_) ? reduce_tile_ : remain;
+                    DataCopy(x_local, x_gm_[base + copied], cur_num);
+                    AccumulateLocal(x_local, cur_num, sum_val, square_sum_val);
+                    copied += cur_num;
+                    remain -= cur_num;
+                }
+                continue;
             }
-            for (; r < inner; ++r) {
-                float v = static_cast<float>(x_gm_.GetValue(base + r));
-                sum_val += v;
-                square_sum_val += v * v;
+
+            uint32_t copied = 0;
+            uint32_t remain = inner;
+            uint32_t cur_num = 0;
+
+            if (remain > 0) {
+                cur_num = (remain > reduce_tile_) ? reduce_tile_ : remain;
+                LocalTensor<T> x_local = in_queue_x_.AllocTensor<T>();
+                DataCopy(x_local, x_gm_[base], cur_num);
+                in_queue_x_.EnQue(x_local);
+                copied = cur_num;
+                remain -= cur_num;
+            }
+
+            while (remain > 0) {
+                uint32_t next_num = (remain > reduce_tile_) ? reduce_tile_ : remain;
+                LocalTensor<T> next_local = in_queue_x_.AllocTensor<T>();
+                DataCopy(next_local, x_gm_[base + copied], next_num);
+                in_queue_x_.EnQue(next_local);
+
+                LocalTensor<T> cur_local = in_queue_x_.DeQue<T>();
+                AccumulateLocal(cur_local, cur_num, sum_val, square_sum_val);
+                in_queue_x_.FreeTensor(cur_local);
+
+                copied += next_num;
+                remain -= next_num;
+                cur_num = next_num;
+            }
+
+            if (cur_num > 0) {
+                LocalTensor<T> last_local = in_queue_x_.DeQue<T>();
+                AccumulateLocal(last_local, cur_num, sum_val, square_sum_val);
+                in_queue_x_.FreeTensor(last_local);
             }
         }
     }
@@ -157,19 +243,22 @@ private:
         for (uint32_t n_idx = 0; n_idx < n_; ++n_idx) {
             for (uint32_t h_idx = 0; h_idx < h_; ++h_idx) {
                 uint64_t base_hw = ((static_cast<uint64_t>(n_idx) * h_ + h_idx) * w_) * c_;
+                uint64_t ptr = base_hw + cidx;
                 uint32_t w_idx = 0;
                 for (; w_idx + 3 < w_; w_idx += 4) {
-                    float v0 = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx) * c_ + cidx));
-                    float v1 = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx + 1) * c_ + cidx));
-                    float v2 = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx + 2) * c_ + cidx));
-                    float v3 = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx + 3) * c_ + cidx));
+                    float v0 = static_cast<float>(x_gm_.GetValue(ptr));
+                    float v1 = static_cast<float>(x_gm_.GetValue(ptr + c_));
+                    float v2 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(2) * c_));
+                    float v3 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(3) * c_));
                     sum_val += (v0 + v1) + (v2 + v3);
                     square_sum_val += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
+                    ptr += static_cast<uint64_t>(4) * c_;
                 }
                 for (; w_idx < w_; ++w_idx) {
-                    float v = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx) * c_ + cidx));
+                    float v = static_cast<float>(x_gm_.GetValue(ptr));
                     sum_val += v;
                     square_sum_val += v * v;
+                    ptr += c_;
                 }
             }
         }
@@ -182,19 +271,22 @@ private:
         for (uint32_t n_idx = 0; n_idx < n_; ++n_idx) {
             for (uint32_t h_idx = 0; h_idx < h_; ++h_idx) {
                 uint64_t base_hw = (((static_cast<uint64_t>(n_idx) * c_ + c1_idx) * h_ + h_idx) * w_) * c0_;
+                uint64_t ptr = base_hw + c0_idx;
                 uint32_t w_idx = 0;
                 for (; w_idx + 3 < w_; w_idx += 4) {
-                    float v0 = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx) * c0_ + c0_idx));
-                    float v1 = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx + 1) * c0_ + c0_idx));
-                    float v2 = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx + 2) * c0_ + c0_idx));
-                    float v3 = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx + 3) * c0_ + c0_idx));
+                    float v0 = static_cast<float>(x_gm_.GetValue(ptr));
+                    float v1 = static_cast<float>(x_gm_.GetValue(ptr + c0_));
+                    float v2 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(2) * c0_));
+                    float v3 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(3) * c0_));
                     sum_val += (v0 + v1) + (v2 + v3);
                     square_sum_val += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
+                    ptr += static_cast<uint64_t>(4) * c0_;
                 }
                 for (; w_idx < w_; ++w_idx) {
-                    float v = static_cast<float>(x_gm_.GetValue(base_hw + static_cast<uint64_t>(w_idx) * c0_ + c0_idx));
+                    float v = static_cast<float>(x_gm_.GetValue(ptr));
                     sum_val += v;
                     square_sum_val += v * v;
+                    ptr += c0_;
                 }
             }
         }
@@ -208,19 +300,22 @@ private:
             for (uint32_t d_idx = 0; d_idx < d_; ++d_idx) {
                 for (uint32_t h_idx = 0; h_idx < h_; ++h_idx) {
                     uint64_t base_h = ((((static_cast<uint64_t>(n_idx) * d_ + d_idx) * c_ + c1_idx) * h_ + h_idx) * w_) * c0_;
+                    uint64_t ptr = base_h + c0_idx;
                     uint32_t w_idx = 0;
                     for (; w_idx + 3 < w_; w_idx += 4) {
-                        float v0 = static_cast<float>(x_gm_.GetValue(base_h + static_cast<uint64_t>(w_idx) * c0_ + c0_idx));
-                        float v1 = static_cast<float>(x_gm_.GetValue(base_h + static_cast<uint64_t>(w_idx + 1) * c0_ + c0_idx));
-                        float v2 = static_cast<float>(x_gm_.GetValue(base_h + static_cast<uint64_t>(w_idx + 2) * c0_ + c0_idx));
-                        float v3 = static_cast<float>(x_gm_.GetValue(base_h + static_cast<uint64_t>(w_idx + 3) * c0_ + c0_idx));
+                        float v0 = static_cast<float>(x_gm_.GetValue(ptr));
+                        float v1 = static_cast<float>(x_gm_.GetValue(ptr + c0_));
+                        float v2 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(2) * c0_));
+                        float v3 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(3) * c0_));
                         sum_val += (v0 + v1) + (v2 + v3);
                         square_sum_val += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
+                        ptr += static_cast<uint64_t>(4) * c0_;
                     }
                     for (; w_idx < w_; ++w_idx) {
-                        float v = static_cast<float>(x_gm_.GetValue(base_h + static_cast<uint64_t>(w_idx) * c0_ + c0_idx));
+                        float v = static_cast<float>(x_gm_.GetValue(ptr));
                         sum_val += v;
                         square_sum_val += v * v;
+                        ptr += c0_;
                     }
                 }
             }
@@ -292,12 +387,17 @@ private:
     GlobalTensor<float> sum_gm_;
     GlobalTensor<float> square_sum_gm_;
     TPipe pipe_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> in_queue_x_;
     TBuf<TPosition::VECCALC> out_buf_sum_;
     TBuf<TPosition::VECCALC> out_buf_square_sum_;
+    TBuf<TPosition::VECCALC> in_buf_x_;
 
     uint32_t core_num_ = 1;
     uint32_t channels_ = 0;
     uint32_t reduce_dim_ = 0;
+    uint32_t reduce_tile_ = 1;
+    uint32_t reduce_tile_num_ = 1;
+    uint32_t use_double_buffer_ = 0;
     uint32_t channel_block_ = 8;
     uint32_t chan_begin_ = 0;
     uint32_t chan_end_ = 0;
