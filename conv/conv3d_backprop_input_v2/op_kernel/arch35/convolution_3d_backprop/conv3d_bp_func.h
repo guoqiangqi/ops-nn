@@ -310,6 +310,7 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.kSegmentTail_ = self->ctx.tiling_->kSegmentTail;
     self->ctx.kValueSegment_ = self->ctx.tiling_->kValueSegment;
     self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
+    self->ctx.useUbAccumForSplitK_ = self->ctx.tiling_->useUbAccumForSplitK;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         InitParamsForKernelSplitHW<Intf>(self);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
@@ -925,14 +926,30 @@ struct IterateAll {
             if (self->ctx.enableSplitK_) {
                 for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
                     self->ctx.curCoutStartIdx_ = kIdx;
-                    enAtomic = (kIdx == 0) ? 0 : 1;
                     UpdateSplitKTail<Intf>(self, kIdx);
-                    while (self->template Iterate<sync>()) {
-                        self->template VecPreProcess<sync>(output, enAtomic);
-                        self->template GetTensorC<sync>(output, enAtomic);
-                        self->template VecPostProcess<sync>(output, enAtomic);
+                    if (self->ctx.useUbAccumForSplitK_) {
+                        // 非fp32: 写入fp32 workspace, 第一段覆盖,后续段atomic累加
+                        uint8_t wsAtomic = (kIdx == 0) ? 0 : 1;
+                        while (self->template Iterate<sync>()) {
+                            self->template VecPreProcess<sync>(output, 0);
+                            self->template GetTensorC<sync>(output, wsAtomic);
+                            self->template VecPostProcess<sync>(output, 0);
+                        }
+                    } else {
+                        // fp32: 使用atomic累加到GM
+                        enAtomic = (kIdx == 0) ? 0 : 1;
+                        while (self->template Iterate<sync>()) {
+                            self->template VecPreProcess<sync>(output, enAtomic);
+                            self->template GetTensorC<sync>(output, enAtomic);
+                            self->template VecPostProcess<sync>(output, enAtomic);
+                        }
                     }
                     self->ctx.isFirstIter_ = true;
+                }
+
+                // 非fp32 splitK: 所有段完成后, 从workspace读取fp32结果, cast后写入GM
+                if (self->ctx.useUbAccumForSplitK_) {
+                    CastUbAccumFp32ToDstAndWriteGm<Intf, sync>(self, output);
                 }
             } else {
                 while (self->template Iterate<sync>()) {

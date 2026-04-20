@@ -125,12 +125,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
-    // 当前仅支持fp32累加
-    if (static_cast<int32_t>(dtypeByteL0b_) != ge::GetSizeByDataType(ge::DT_FLOAT)
-        && static_cast<int32_t>(dtypeByteL0a_) != ge::GetSizeByDataType(ge::DT_FLOAT)) {
-        return ge::GRAPH_FAILED;
-    }
-
     // 拦截c04和超大kernel
     if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || tilingRunInfo_.enableC04Flag) {
         splitKMode_ = 0;
@@ -142,6 +136,13 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
     uint64_t kValue = static_cast<uint64_t>(runInfo_.dedy_cout1_g) * tilingRunInfo_.lenHkWkC0;
     if (kValue < MAX_K_VALUE_SPLIT_K) {
         return ge::GRAPH_FAILED;
+    }
+
+    // 判断输出类型是否为fp32，非fp32需使用workspace累加
+    if (static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_FLOAT)) {
+        tilingRunInfo_.useUbAccumForSplitK = false;
+    } else {
+        tilingRunInfo_.useUbAccumForSplitK = true;
     }
 
     uint32_t hkWk = static_cast<uint32_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
@@ -471,6 +472,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
     tilingData_.conv3DDxTiling.kSegment = tilingRunInfo_.kSegment;
     tilingData_.conv3DDxTiling.kSegmentTail = tilingRunInfo_.kSegmentTail;
     tilingData_.conv3DDxTiling.kValueSegment = tilingRunInfo_.kValueSegment;
+    tilingData_.conv3DDxTiling.useUbAccumForSplitK = tilingRunInfo_.useUbAccumForSplitK;
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
@@ -722,6 +724,22 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
         workspaces[0] += usrSpaceSizeForVecTrans;
         OP_LOGD(
             opName_, "Enable vector transpose weight matrix before cube, usrSpaceSize = %ld", usrSpaceSizeForVecTrans);
+    }
+
+    // splitK非fp32场景需要额外workspace存储fp32中间结果
+    // workspace: singleCoreDin * singleCoreCin * singleCoreM * sizeof(float)
+    // 每个AICore block独立slice, 故需要乘以AICore数量
+    if (tilingRunInfo_.enableSplitK && tilingRunInfo_.useUbAccumForSplitK) {
+        uint64_t singleCoreDin = static_cast<uint64_t>(runInfo_.dedx_d);
+        uint64_t singleCoreCin = Ops::Base::CeilAlign(
+            static_cast<uint64_t>(runInfo_.dedx_cin), static_cast<uint64_t>(tilingRunInfo_.n0));
+        uint64_t singleCoreM = Ops::Base::CeilAlign(
+            static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w),
+            static_cast<uint64_t>(tilingRunInfo_.m0));
+        uint64_t singleCoreUsrSpaceSize = singleCoreDin * singleCoreCin * singleCoreM * sizeof(float);
+        uint64_t usrSpaceSizeForSplitK = tilingData_.params.coreNum * singleCoreUsrSpaceSize;
+        workspaces[0] += usrSpaceSizeForSplitK;
+        OP_LOGD(opName_, "SplitK non-fp32 workspace size = %ld", usrSpaceSizeForSplitK);
     }
 
     return ge::GRAPH_SUCCESS;

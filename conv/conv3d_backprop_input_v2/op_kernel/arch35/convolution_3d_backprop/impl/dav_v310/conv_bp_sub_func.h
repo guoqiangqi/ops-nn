@@ -484,6 +484,79 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<
         useC1Buf, fixPipeParams);
 }
 
+// splitK非fp32场景: L0C -> l0cOutGm_ (fp32 workspace, DN格式)
+// 所有splitK段累加到workspace的同一位置, 通过fp32 atomic add实现累加
+// workspace布局与splitDk相同: D singleCoreCin singleCoreM (每AICore block独立slice)
+template <class Intf>
+static __aicore__ inline void LoadL0c2WorkspaceForSplitKDn(Intf *self,
+    const LocalTensor<typename Intf::L0cT> &useC1Buf, uint8_t enAtomic)
+{
+    if (!self->ctx.needComputeFlag_) {
+        return;
+    }
+
+    if (enAtomic == 1) {
+        SetAtomicAdd<float>();
+    }
+
+    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fixPipeParams;
+    fixPipeParams.params.dnNum = 1;
+    fixPipeParams.params.srcNzMatrixStride = 0;
+    fixPipeParams.params.dstDnMatrixStride = 0;
+    fixPipeParams.mSize = self->ctx.baseUseM_;
+    fixPipeParams.params.srcNzC0Stride = 1;
+    fixPipeParams.nSize = self->ctx.baseUseN_;
+    fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_);
+
+    // 使用splitDk相同的workspace offset计算, 所有段累加到同一位置
+    uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
+
+    // 固定使用fp32写入workspace,不做量化
+    Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
+        useC1Buf, fixPipeParams);
+
+    if (enAtomic == 1) {
+        SetAtomicNone();
+    }
+}
+
+// ND格式版本: L0C -> l0cOutGm_ (fp32 workspace, ND格式)
+// 所有splitK段累加到workspace的同一位置
+template <class Intf>
+static __aicore__ inline void LoadL0c2WorkspaceForSplitKNd(Intf *self,
+    const LocalTensor<typename Intf::L0cT> &useC1Buf, uint8_t enAtomic)
+{
+    if (!self->ctx.needComputeFlag_) {
+        return;
+    }
+
+    if (enAtomic == 1) {
+        SetAtomicAdd<float>();
+    }
+
+    FixpipeParamsC310<CO2Layout::ROW_MAJOR> fixPipeParams;
+    fixPipeParams.mSize = self->ctx.baseUseM_;
+    fixPipeParams.nSize = self->ctx.baseUseN_;
+    fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_);
+
+    // 使用与splitDk相同的workspace offset
+    uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
+    uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
+    uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
+        self->ctx.tiling_->singleCoreDin;
+    uint64_t dstOffset = (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN *
+        singleCoreMAlignBaseM + self->ctx.curNIdx_ * self->ctx.tiling_->baseN *
+        singleCoreMAlignBaseM + self->ctx.curMIdx_ * self->ctx.tiling_->baseN *
+        self->ctx.tiling_->baseM + GetBlockIdx() * singleCoreWorkspaceSize;
+
+    Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
+        useC1Buf, fixPipeParams);
+
+    if (enAtomic == 1) {
+        SetAtomicNone();
+    }
+}
+
 template <class Intf>
 static __aicore__ inline void CalcCutInWIndexForOnlyH(Intf *self)
 {
@@ -716,6 +789,19 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
 
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
+
+    // splitK非fp32场景: 写入fp32 workspace, 后续统一cast
+    if (self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) {
+        if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+            LoadL0c2WorkspaceForSplitKDn<Intf>(self, useC1Buf, enAtomic);
+        } else {
+#if (__NPU_ARCH__ != 5102)
+            LoadL0c2WorkspaceForSplitKNd<Intf>(self, useC1Buf, enAtomic);
+#endif
+        }
+        FreeTensorC1Buf(self, useC1Buf);
+        return;
+    }
 
     if constexpr(std::is_same<typename Intf::DstT, float>::value) {
         if (enAtomic == 1) {
