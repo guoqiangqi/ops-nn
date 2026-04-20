@@ -146,6 +146,7 @@ public:
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
         DEFINE_STUCT_FIELD(bool, isLastDk_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
+        DEFINE_STUCT_FIELD(bool, computeBiasOnce);
         DEFINE_STUCT_FIELD(bool, enableFullLoad_);
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
         DEFINE_STUCT_FIELD(uint8_t, l0PingPongFlag_);
