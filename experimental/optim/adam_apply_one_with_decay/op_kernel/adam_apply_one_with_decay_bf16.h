@@ -49,13 +49,13 @@ private:
 private:
     TPipe pipe;
     // Input/Output queues store bf16
-    TQue<QuePosition::VECIN, 2> input0Queue;
-    TQue<QuePosition::VECIN, 2> input1Queue;
-    TQue<QuePosition::VECIN, 2> input2Queue;
-    TQue<QuePosition::VECIN, 2> input3Queue;
-    TQue<QuePosition::VECOUT, 2> output0Queue;
-    TQue<QuePosition::VECOUT, 2> output1Queue;
-    TQue<QuePosition::VECOUT, 2> output2Queue;
+    TQue<QuePosition::VECIN, 2> input0Bf16Queue;
+    TQue<QuePosition::VECIN, 2> input1Bf16Queue;
+    TQue<QuePosition::VECIN, 2> input2Bf16Queue;
+    TQue<QuePosition::VECIN, 2> input3Bf16Queue;
+    TQue<QuePosition::VECOUT, 2> output0Bf16Queue;
+    TQue<QuePosition::VECOUT, 2> output1Bf16Queue;
+    TQue<QuePosition::VECOUT, 2> output2Bf16Queue;
     // Float temp buffers for computation (API doesn't support bf16 for Muls/Adds)
     TBuf<QuePosition::VECCALC> floatInput0;
     TBuf<QuePosition::VECCALC> floatInput1;
@@ -126,13 +126,13 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Init(
     scalar_add2_y_ = AscendC::ToFloat(scalarAdd2_yGM.GetValue(0));
 
     // bf16-sized queues
-    pipe.InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
-    pipe.InitBuffer(input1Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
-    pipe.InitBuffer(input2Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
-    pipe.InitBuffer(input3Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
-    pipe.InitBuffer(output0Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
-    pipe.InitBuffer(output1Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
-    pipe.InitBuffer(output2Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
+    pipe.InitBuffer(input0Bf16Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
+    pipe.InitBuffer(input1Bf16Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
+    pipe.InitBuffer(input2Bf16Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
+    pipe.InitBuffer(input3Bf16Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
+    pipe.InitBuffer(output0Bf16Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
+    pipe.InitBuffer(output1Bf16Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
+    pipe.InitBuffer(output2Bf16Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
     // Float temp buffers for computation (API doesn't support bf16)\
 
     pipe.InitBuffer(floatInput0, ubLength_ * sizeof(float));
@@ -155,33 +155,33 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::CopyIn(int64_t progress,
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    AscendC::LocalTensor<bfloat16_t> in0Local = input0Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> in0Local = input0Bf16Queue.template AllocTensor<bfloat16_t>();
     AscendC::DataCopyPad(in0Local, input0GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input0Queue.EnQue(in0Local);
+    input0Bf16Queue.EnQue(in0Local);
 
-    AscendC::LocalTensor<bfloat16_t> in1Local = input1Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> in1Local = input1Bf16Queue.template AllocTensor<bfloat16_t>();
     AscendC::DataCopyPad(in1Local, input1GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input1Queue.EnQue(in1Local);
+    input1Bf16Queue.EnQue(in1Local);
 
-    AscendC::LocalTensor<bfloat16_t> in2Local = input2Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> in2Local = input2Bf16Queue.template AllocTensor<bfloat16_t>();
     AscendC::DataCopyPad(in2Local, input2GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input2Queue.EnQue(in2Local);
+    input2Bf16Queue.EnQue(in2Local);
 
-    AscendC::LocalTensor<bfloat16_t> in3Local = input3Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> in3Local = input3Bf16Queue.template AllocTensor<bfloat16_t>();
     AscendC::DataCopyPad(in3Local, input3GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input3Queue.EnQue(in3Local);
+    input3Bf16Queue.EnQue(in3Local);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Compute(int64_t currentNum)
 {
-    AscendC::LocalTensor<bfloat16_t> in0 = input0Queue.template DeQue<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> in1 = input1Queue.template DeQue<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> in2 = input2Queue.template DeQue<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> in3 = input3Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> in0 = input0Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> in1 = input1Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> in2 = input2Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> in3 = input3Bf16Queue.template DeQue<bfloat16_t>();
 
-    AscendC::LocalTensor<bfloat16_t> out0 = output0Queue.template AllocTensor<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> out1 = output1Queue.template AllocTensor<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> out2 = output2Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> out0 = output0Bf16Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> out1 = output1Bf16Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> out2 = output2Bf16Queue.template AllocTensor<bfloat16_t>();
 
     // Cast bf16 to float for all operations (API doesn't support bf16 for Muls/Adds)
     AscendC::LocalTensor<float> floatInputLocal0 = floatInput0.Get<float>();
@@ -227,13 +227,13 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Compute(int64_t currentN
     AscendC::Cast(out1, floatOutLocal1, RoundMode::CAST_ROUND, currentNum);
     AscendC::Cast(out2, floatOutLocal2, RoundMode::CAST_ROUND, currentNum);
 
-    output0Queue.template EnQue<bfloat16_t>(out0);
-    output1Queue.template EnQue<bfloat16_t>(out1);
-    output2Queue.template EnQue<bfloat16_t>(out2);
-    input0Queue.FreeTensor(in0);
-    input1Queue.FreeTensor(in1);
-    input2Queue.FreeTensor(in2);
-    input3Queue.FreeTensor(in3);
+    output0Bf16Queue.template EnQue<bfloat16_t>(out0);
+    output1Bf16Queue.template EnQue<bfloat16_t>(out1);
+    output2Bf16Queue.template EnQue<bfloat16_t>(out2);
+    input0Bf16Queue.FreeTensor(in0);
+    input1Bf16Queue.FreeTensor(in1);
+    input2Bf16Queue.FreeTensor(in2);
+    input3Bf16Queue.FreeTensor(in3);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::CopyOut(int64_t progress, int64_t currentNum)
@@ -244,17 +244,17 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::CopyOut(int64_t progress
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    AscendC::LocalTensor<bfloat16_t> out0 = output0Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> out0 = output0Bf16Queue.template DeQue<bfloat16_t>();
     AscendC::DataCopyPad(output0GM[progress * ubLength_], out0, copyParams);
-    output0Queue.FreeTensor(out0);
+    output0Bf16Queue.FreeTensor(out0);
 
-    AscendC::LocalTensor<bfloat16_t> out1 = output1Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> out1 = output1Bf16Queue.template DeQue<bfloat16_t>();
     AscendC::DataCopyPad(output1GM[progress * ubLength_], out1, copyParams);
-    output1Queue.FreeTensor(out1);
+    output1Bf16Queue.FreeTensor(out1);
 
-    AscendC::LocalTensor<bfloat16_t> out2 = output2Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> out2 = output2Bf16Queue.template DeQue<bfloat16_t>();
     AscendC::DataCopyPad(output2GM[progress * ubLength_], out2, copyParams);
-    output2Queue.FreeTensor(out2);
+    output2Bf16Queue.FreeTensor(out2);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Process()
