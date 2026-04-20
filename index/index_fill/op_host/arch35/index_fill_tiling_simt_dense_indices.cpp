@@ -97,6 +97,12 @@ ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus IndexFillSimtDenseIndicesTiling::PostTiling()
+{
+    context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE_SIMT);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
 {
     OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::GetWorkspaceSize enter 01");
