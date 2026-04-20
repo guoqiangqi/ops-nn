@@ -24,39 +24,27 @@ namespace ops {
 const std::string quantBatchMatmulV4ToV3FusionPassName = "QuantBatchMatmulV4ToV3FusionPass";
 const int64_t quantBatchMatmulV4ToV3CaptureTensorIdx = 0l;
 namespace {
-static void GetInputsInfo(
-    const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
-    std::vector<DataType>& inputDtpyes, std::vector<Format>& inputFormats)
-{
-    for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
-        TensorDesc tensorDesc;
-        AscendString nodeType;
-        matchNode.node.GetType(nodeType);
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
-        inputShapes.emplace_back(tensorDesc.GetShape());
-        inputDtpyes.emplace_back(tensorDesc.GetDataType());
-        inputFormats.emplace_back(tensorDesc.GetFormat());
-    }
-}
 }
 
 std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
 {
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Enter Patterns for QuantBatchMatmulV4ToV3FusionPass");
     std::vector<PatternUniqPtr> patternGraphs;
-    auto graphBuilder = es::EsGraphBuilder(quantBatchMatmulV4ToV3FusionPassName.c_str());
 
-    auto [x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table] = graphBuilder.CreateInputs<10>();
+
     int dtype = -1;
-    // auto y = es::QuantBatchMatmulV4(x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table, dtype);
-    auto y = es::QuantBatchMatmulV4(x1, x2, nullptr, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr, dtype);
-
-    auto graph = graphBuilder.BuildAndReset({y});
-    auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*y.GetProducer(), 0});
-
-    patternGraphs.emplace_back(std::move(pattern));
+    for(int i = 0; i < 8; i++){
+        auto graphBuilder = es::EsGraphBuilder(quantBatchMatmulV4ToV3FusionPassName.c_str());
+        auto edge = graphBuilder.CreateInputs<10>();
+        for(int j = 0; j < i; j++){
+            edge[j+2] = nullptr;
+        }
+        auto y = es::QuantBatchMatmulV4(edge[0], edge[1], edge[2], edge[3], edge[4], edge[5], edge[6], edge[7], edge[8], edge[9], dtype);
+        auto graph = graphBuilder.BuildAndReset({y});
+        auto pattern = std::make_unique<Pattern>(std::move(*graph));
+        pattern->CaptureTensor({*y.GetProducer(), 0});
+        patternGraphs.emplace_back(std::move(pattern));
+    }
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "end Patterns for QuantBatchMatmulV4ToV3FusionPass");
     return patternGraphs;
 }
