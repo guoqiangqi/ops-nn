@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef __TRANSPOSE_QUANT_BATCH_MAT_MUL_ASW_TILING_H__
-#define __TRANSPOSE_QUANT_BATCH_MAT_MUL_ASW_TILING_H__
+#pragma once
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key_public.h"
 
@@ -27,10 +26,7 @@ public:
     ~TransposeQuantBatchMatMulAswTiling() override = default;
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    };
+    bool IsCapable() override;
 
     ge::graphStatus DoOpTiling() override;
 
@@ -43,14 +39,21 @@ protected:
     ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
 
     std::vector<size_t> GetWorkspaceSize() const override;
-    void AdjustBasicBlock(); 
+    void CalL1Tiling();
+    void CalStepKs();
+    uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit);
+    void CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
+    void GetTransposeBatchMatMulInfo();
 
 private:
     TQBMMPermX1 permX1_ = TQBMMPermX1::PERM_X1_1_0_2;
     TQBMMPermX2 permX2_ = TQBMMPermX2::PERM_X2_0_1_2;
     TQBMMBatchSplit batchSplitMode_ = TQBMMBatchSplit::BATCH_SPLIT_FALSE;
+    TQBMMPrecisionMode precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
     uint32_t batchSplitFactor_ = 1;
+    uint32_t scaleFactorA_ = 1;
+    uint32_t scaleFactorB_ = 1;
 };
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling
-#endif // TRANSPOSE_QUANT_BATCH_MAT_MUL_ASW_TILING_H
+

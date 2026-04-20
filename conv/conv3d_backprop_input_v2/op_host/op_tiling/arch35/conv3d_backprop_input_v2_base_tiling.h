@@ -17,7 +17,7 @@
 
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "../common/conv_backprop_input_context_utils.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 #include "conv3d_backprop_input_v2_common.h"
@@ -46,11 +46,15 @@ const size_t Y_INDEX = 0;
 const size_t INPUT_SIZE_INDEX = 0;
 const size_t FILTER_INDEX = 1;
 const size_t OUTPUT_BP_INDEX = 2;
+const size_t TRANSPOSE_X_INDEX = 1;
+const size_t TRANSPOSE_FILTER_INDEX = 2;
 const size_t BAIS_INDEX = 3;
 const size_t SCALE_INDEX = 4;
 const size_t OFFSET_W_INDEX = 4;
+const size_t ENABLE_HF32_INDEX = 5;
 const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
+const size_t TRANSPOSE_ENABLE_HF32_INDEX = 7;
 
 struct TilingValueDavid {
     uint64_t coreNum;
@@ -80,8 +84,6 @@ struct TilingValueDavid {
     uint32_t baseD;
     uint32_t baseBatch;
     uint32_t baseGroup;
-    uint32_t stepM;
-    uint32_t stepN;
     uint32_t stepKa;
     uint32_t stepKb;
     uint32_t stepBatch;
@@ -254,6 +256,7 @@ protected:
     void SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
     void SetTilingValue(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams);
     ge::graphStatus SetCoreMemSizeInfo();
+    void PrintRunInfoData();
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;
@@ -263,6 +266,7 @@ protected:
     bool hasScaleFlag_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
+    uint8_t kernelSplitMode_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     platform_ascendc::SocVersion shortSocVersion_;
 	NpuArch npuArch_;
@@ -287,6 +291,7 @@ private:
     bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
         const ge::DataType filterDtype, const ge::DataType yDtype) const;
     bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer = DB_ON);
+    bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling);
 };
 
 } // namespace Conv

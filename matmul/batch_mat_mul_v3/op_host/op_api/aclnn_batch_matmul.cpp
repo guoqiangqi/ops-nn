@@ -9,11 +9,11 @@
  */
 #include "aclnn_batch_matmul.h"
 
+#include "runtime/runtime/base.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
-#include "op_api/op_api_def.h"
 #include "matmul/common/op_host/op_api/batch_matmul.h"
 #include "matmul/common/op_host/op_api/matmul.h"
 #include "level0/fill.h"
@@ -65,6 +65,7 @@ static const int32_t SECOND_DIM = 1;
 static const int32_t THIRD_DIM = 2;
 static const int32_t PENULTIMATE_DIM = 2;
 static const int32_t LAST_DIM = 1;
+static const uint32_t SOC_SPEC_INFO_LEN = 32;
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -94,6 +95,10 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     const op::Shape self = selfTensor->GetViewShape();
     const op::Shape other = otherTensor->GetViewShape();
     const op::Shape out = outTensor->GetViewShape();
+    if ((other[SECOND_DIM] == 1 || other[THIRD_DIM] == 1) && otherTensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
+        return false;
+    }
     // selfDimNum - 1 means self's last dim, and otherDimNum - 2 means mat2's penultimate dim
     if (selfDimNum < 2 || otherDimNum < 2 || outDimNum < 2) {
         OP_LOGE(
@@ -131,7 +136,8 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     return true;
 }
 
-static bool CheckFormat(const aclTensor* selfTensor, const aclTensor* otherTensor, const aclTensor* outTensor)
+static bool CheckFormat(
+    const aclTensor* selfTensor, [[maybe_unused]] const aclTensor* otherTensor, const aclTensor* outTensor)
 {
     auto selfFormat = selfTensor->GetStorageFormat();
     auto outTensorFormat = outTensor->GetStorageFormat();
@@ -159,16 +165,16 @@ static aclnnStatus CheckParamsV2(const aclTensor* self, const aclTensor* mat2, c
     CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    auto socRule = SocMatMulRule::getInstance();
-    CHECK_RET(socRule != nullptr, ACLNN_ERR_PARAM_INVALID);
+    auto archRule = BuildRule();
+    CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(
-        socRule -> CheckInput(self, mat2, nullptr, out, cubeMathType),
+        archRule -> CheckInput(self, mat2, nullptr, out, cubeMathType),
         ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查self和mat2的shape是否符合要求
     CHECK_RET(CheckShape(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
     
-    // 4. 检查self和mat2的format是否符合要求
+    // 4. 检查self和out的format是否符合要求
     CHECK_RET(CheckFormat(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -194,12 +200,11 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
 
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (!(socVersion == SocVersion::ASCEND910B || socVersion ==SocVersion::ASCEND910_93)) {
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "batchmatmulweightnz is unsupported in this SOC version [%s]",
-            op::ToString(socVersion).GetString());
+            "batchmatmulweightnz is unsupported in this npu arch");
         return false;
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
@@ -304,10 +309,13 @@ std::shared_ptr<MatmulGraphImpl> CreateBatchMatmulGraphImpl(
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
     // 空tensor
     if (CheckBmmResIsEmpty(self, mat2)) {
-        matmulGraph = std::make_shared<BatchmmEmptyTensorGraph>(self, mat2, nullptr, out, nullptr, nullptr, cubeMathType, executor);
+        matmulGraph = std::make_shared<BatchmmEmptyTensorGraph>(self, mat2, nullptr, out, nullptr, nullptr,
+                                                                cubeMathType, executor);
+    } else {
+        // 正常场景
+        matmulGraph = std::make_shared<BatchMatmulExecBmmOpGraph>(self, mat2, nullptr, out, nullptr, nullptr,
+                                                                  cubeMathType, executor);
     }
-    // 正常场景
-    matmulGraph = std::make_shared<BatchMatmulExecBmmOpGraph>(self, mat2, nullptr, out, nullptr, nullptr, cubeMathType, executor);
     return matmulGraph;
 }
 } // namespace

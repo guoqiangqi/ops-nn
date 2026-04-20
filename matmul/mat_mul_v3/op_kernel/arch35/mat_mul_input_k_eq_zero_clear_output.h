@@ -12,8 +12,7 @@
  * \file mat_mul_input_k_eq_zero_clear_output.h
  * \brief
  */
-#ifndef MAT_MUL_INPUT_K_EQ_ZERO_CLEAR_OUTPUT_H
-#define MAT_MUL_INPUT_K_EQ_ZERO_CLEAR_OUTPUT_H
+#pragma once
 
 #ifndef DTYPE_Y
 #define DTYPE_Y half
@@ -23,8 +22,12 @@
 #endif
 
 #include "kernel_tiling/kernel_tiling.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #include "std/algorithm.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "lib/matmul_intf.h"
 #include "../mat_mul_v3_common.h"
 
@@ -60,4 +63,4 @@ __aicore__ inline void MatMulInputKEqZeroClearOutput(GM_ADDR biasGM, GM_ADDR cGM
     AscendC::InitOutput<DTYPE_Y>(outputGM[coreIdx * everyAivDataCount], static_cast<uint64_t>(copyDataAmount), (DTYPE_Y)0);
 }
 }
-#endif
+

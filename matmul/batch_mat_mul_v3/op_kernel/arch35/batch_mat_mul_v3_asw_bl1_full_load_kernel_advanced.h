@@ -12,12 +12,15 @@
  * \file batch_mat_mul_v3_asw_bl1_full_load_kernel_advanced.h
  * \brief
  */
-#ifndef BATCH_MAT_MUL_V3_ASW_BL1_FULL_LOAD_KERNEL_ADVANCED_H
-#define BATCH_MAT_MUL_V3_ASW_BL1_FULL_LOAD_KERNEL_ADVANCED_H
+#pragma once
 
 #include "batch_mat_mul_v3_asw_block_advanced.h"
 #include "../../mat_mul_v3/arch35/mat_mul_v3_full_load_kernel_helper.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "lib/matmul_intf.h"
 
 namespace BatchMatMulV3Advanced {
@@ -113,4 +116,3 @@ __aicore__ inline void BatchMatMulAswBL1FullLoadKernel<A_TYPE, B_TYPE, C_TYPE, B
 }
 }
 
-#endif // BATCH_MAT_MUL_V3_ASW_BL1_FULL_LOAD_KERNEL_ADVANCED_H

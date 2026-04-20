@@ -13,13 +13,17 @@
  * \brief
  */
 
-#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_H
-#define WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_H
+#pragma once
 
 #include "weight_quant_batch_matmul_v2_asw_block.h"
 #include "../weight_quant_batch_matmul_v2_constant.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
+#endif
 #include "lib/matmul_intf.h"
 #include "../tool.h"
 
@@ -220,4 +224,4 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     mm_.GetTensorC(cGlobal_[block_.offset_.offsetC]);
 }
 }  // namespace WeightQuantBatchMatmulV2::Arch35
-#endif  // WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_H
+

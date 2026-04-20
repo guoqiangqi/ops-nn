@@ -12,30 +12,29 @@
  * \file transpose_batch_mat_mul_tiling_strategy.h
  * \brief
  */
-#ifndef __OP_HOST_TRANSPOSE_BATCH_MAT_MUL_TILING_STRATEGY_H__
-#define __OP_HOST_TRANSPOSE_BATCH_MAT_MUL_TILING_STRATEGY_H__
+#pragma once
 
 #include <map>
 #include <vector>
 #include <cstdint>
 
 #include "tiling/platform/platform_ascendc.h"
+#include "op_host/tiling_base.h"
 
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
 namespace strategy {
 constexpr int32_t BASE = 999;
 
-const static std::map<platform_ascendc::SocVersion, std::vector<int32_t>> TransposeBatchMatMulPrioritiesMap = {
-    { platform_ascendc::SocVersion::ASCEND950,
-    { strategy::BASE} },
+const static std::map<NpuArch, std::vector<int32_t>> TransposeBatchMatMulPrioritiesMap = {
+    { NpuArch::DAV_3510, { strategy::BASE} },
 };
 
-inline std::vector<int32_t> GetTransposeBatchMatMulPriorities(platform_ascendc::SocVersion socVersion)
+inline std::vector<int32_t> GetTransposeBatchMatMulPriorities(NpuArch NpuArch)
 {
     std::vector<int32_t> priorities = {};
-    if (TransposeBatchMatMulPrioritiesMap.find(socVersion) != TransposeBatchMatMulPrioritiesMap.end()) {
-        priorities = TransposeBatchMatMulPrioritiesMap.at(socVersion);
+    if (TransposeBatchMatMulPrioritiesMap.find(NpuArch) != TransposeBatchMatMulPrioritiesMap.end()) {
+        priorities = TransposeBatchMatMulPrioritiesMap.at(NpuArch);
     }
     return priorities;
 };
@@ -43,4 +42,3 @@ inline std::vector<int32_t> GetTransposeBatchMatMulPriorities(platform_ascendc::
 }
 }
 
-#endif // __OP_HOST_TRANSPOSE_BATCH_MAT_MUL_TILING_STRATEGY_H__

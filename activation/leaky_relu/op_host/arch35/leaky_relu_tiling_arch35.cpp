@@ -32,6 +32,7 @@
 
 using namespace ge;
 using namespace LeakyReluOp;
+using namespace Ops::Base;
 
 namespace optiling
 {
@@ -50,7 +51,7 @@ protected:
 private:
     uint64_t schMode = 0;
     uint64_t dType = 0;
-    ge::DataType outputDtype;
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
     gert::TilingContext *tilingContext;
 };
 
@@ -127,7 +128,7 @@ static ge::graphStatus TilingForLeakyRelu(gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
 
-    auto compileInfo = reinterpret_cast<const LeakrReluCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<LeakrReluCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     OP_LOGD("LeakyReluTiling", "Enter new LeakyReluTiling");
     LeakyReluTiling tiling(context);

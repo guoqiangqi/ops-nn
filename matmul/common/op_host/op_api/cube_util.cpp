@@ -22,24 +22,24 @@ static const std::initializer_list<DataType> V100_DTYPE_SUPPORT_LIST = {DataType
 static const std::initializer_list<DataType> V200_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
     DataType::DT_FLOAT16, DataType::DT_BF16};
 namespace {
-static const std::initializer_list<DataType> ASCEND950_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
+static const std::initializer_list<DataType> DAV_3510_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
             DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_HIFLOAT8};
-static const std::initializer_list<DataType> ASCEND950_CONVBP_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
+static const std::initializer_list<DataType> DAV_3510_CONVBP_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
     DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_HIFLOAT8, DataType::DT_FLOAT8_E4M3FN};
 }
 // 根据dtype进行初步拦截，后续需要再和cubemathtype + 芯片再进行一次拦截
 const std::initializer_list<DataType>& GetDtypeSupportListBySocVersion() {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND950) {
-        return ASCEND950_DTYPE_SUPPORT_LIST;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_3510) {
+        return DAV_3510_DTYPE_SUPPORT_LIST;
     }
     return (IsCubeSupportFp32()) ? V200_DTYPE_SUPPORT_LIST : V100_DTYPE_SUPPORT_LIST;
 }
 
 const std::initializer_list<DataType>& GetDtypeSupportListBySocVersion4ConvBackward(bool transposed) {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND950) {
-		return transposed ? ASCEND950_DTYPE_SUPPORT_LIST : ASCEND950_CONVBP_DTYPE_SUPPORT_LIST;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_3510) {
+		return transposed ? DAV_3510_DTYPE_SUPPORT_LIST : DAV_3510_CONVBP_DTYPE_SUPPORT_LIST;
     }
     return (IsCubeSupportFp32()) ? V200_DTYPE_SUPPORT_LIST : V100_DTYPE_SUPPORT_LIST;
 }
@@ -80,8 +80,8 @@ bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType) 
         case USE_HF32:
             OP_LOGD("The cubeMathType is USE_HF32.");
             return CheckSocSupportDtype(cubeTensorDtype, false);
-        case FORCE_GRP_ACC_FOR_FP32:
-            OP_LOGD("The cubeMathType is FORCE_GRP_ACC_FOR_FP32.");
+        case USE_FP32_ADD:
+            OP_LOGD("The cubeMathType is USE_FP32_ADD.");
             return CheckSocSupportDtype(cubeTensorDtype, false);
         case USE_HIGH_PREC_MODE:
             OP_LOGD("The cubeMathType is USE_HIGH_PREC_MODE.");
@@ -89,7 +89,7 @@ bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType) 
         default:
           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                   "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
-                  "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32, 4: FORCE_GRP_ACC_FOR_FP32, 5: USE_HIGH_PREC_MODE}, but got %d",
+                  "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32, 4: USE_FP32_ADD, 5: USE_HIGH_PREC_MODE}, but got %d",
                   cubeMathType);
           return false;
     }
@@ -102,9 +102,6 @@ bool CheckCubeMathTypeForMm(const op::DataType cubeTensorDtype, int8_t cubeMathT
     } else if (cubeMathType == USE_HF32 &&
                (cubeTensorDtype == DataType::DT_BF16 || cubeTensorDtype == DataType::DT_FLOAT16)) {
         OP_LOGW("The cubeMathType is USE_HF32. For input FP16/BF16, it will not be enabled.");
-    } else if (cubeMathType == FORCE_GRP_ACC_FOR_FP32 &&
-               (cubeTensorDtype == DataType::DT_BF16 || cubeTensorDtype == DataType::DT_FLOAT16)) {
-        OP_LOGW("The cubeMathType is FORCE_GRP_ACC_FOR_FP32. For input FP16/BF16, it will not be enabled.");
     }
 
     if (cubeMathType == -1) {
@@ -113,6 +110,56 @@ bool CheckCubeMathTypeForMm(const op::DataType cubeTensorDtype, int8_t cubeMathT
     } else {
         return CheckCubeMathType(cubeTensorDtype, cubeMathType);
     }
+}
+
+bool CheckCubeMathTypeForAddMm(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self,
+    const aclTensor* out, int8_t cubeMathType)
+{   
+    (void)out;
+    if (cubeMathType > USE_FP32_ADD) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                  "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
+                  "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32, 4: USE_FP32_ADD}, but got %d",
+                  cubeMathType);
+        return false;
+    }
+    if (cubeMathType != USE_FP32_ADD) {
+        return true;
+    }
+    // 平台校验
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201 && 
+        GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "current platform not support cubeMathType = 4: USE_FP32_ADD.");
+        return false;
+    }
+    // A2平台上，当cubeMathType=USE_FP32_ADD时，当前不支持self与mmout broadcast
+    uint64_t dimNum = mat1->GetViewShape().GetDimNum();
+    uint64_t selfDimNum = self->GetViewShape().GetDimNum();
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+        if (dimNum != selfDimNum) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "when cubeMathType = 4:USE_FP32_ADD, do not support self's dimnum != matmul out's dimnum.");
+            return false;
+        }
+        const op::Shape selfShape = self->GetViewShape();
+        const op::Shape mat1Shape = mat1->GetViewShape();
+        const op::Shape mat2Shape = mat2->GetViewShape();
+        if (dimNum == 3UL) {
+            OP_CHECK(selfShape[0] == mat1Shape[0] && selfShape[1] == mat1Shape[1] && selfShape[2] == mat2Shape[2],
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "when cubeMathType = 4:USE_FP32_ADD, self shape should equal to matmul out shape."),
+                return false);
+        } else if (dimNum == 2UL) {
+            OP_CHECK(selfShape[0] == mat1Shape[0] && selfShape[1] == mat2Shape[1],
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "when cubeMathType = 4:USE_FP32_ADD, self shape should equal to matmul out shape."),
+                return false);
+        }
+    }
+    return true;
 }
 
 // 根据promote type + cubemathtype的组合算出最终算子应用的dtype
@@ -240,7 +287,7 @@ DataType CalcPromoteTypeCubeMathTypeNew(const DataType cubeTensorPromoteType, in
         return CalcAllowFp32DownPrecisionPromoteType(cubeTensorPromoteType);
     } else if (cubeMathType == KEEP_DTYPE) {
         return CalcKeepDtypePromoteType(cubeTensorPromoteType);
-    } else if (cubeMathType == FORCE_GRP_ACC_FOR_FP32) {
+    } else if (cubeMathType == USE_FP32_ADD) {
         return CalcForceGrpAccForFp32PromoteType(cubeTensorPromoteType);
     }
     OP_LOGW("The cubeMathType: %d cann't be matched.", static_cast<int32_t>(cubeMathType));

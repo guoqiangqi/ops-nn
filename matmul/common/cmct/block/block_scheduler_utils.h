@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef MATMUL_BLOCK_BLOCK_SCHEDULER_UTILS_H
-#define MATMUL_BLOCK_BLOCK_SCHEDULER_UTILS_H
+#pragma once
 #include "../utils/common_utils.h"
 #include "../utils/status_utils.h"
 #include "../utils/host_utils.h"
@@ -27,7 +26,7 @@ constexpr uint64_t WINDOW_LEN = 4UL;
 
 // Base template definition for BlockSchedulerSelector
 template <class ProblemShape, class L1TileShape, class L0TileShape, class BlockScheduler = void,
-          bool TransA = false, bool TransB = false>
+          bool TransA = false, bool TransB = false, class AType = void>
 struct BlockSchedulerSelector;
 
 __aicore__ inline int64_t GetPerBlockNum(int64_t coreNum, int64_t mTileNum, int64_t nTileNum, int64_t b = 1)
@@ -137,4 +136,4 @@ __host_aicore__ static Status DoCheckArgs(const ProblemShape_ &shape, int64_t l1
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

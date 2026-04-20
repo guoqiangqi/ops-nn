@@ -12,11 +12,10 @@
  * \file fused_matmul_tiling_key.h
  * \brief
  */
-#ifndef __OP_HOST_FUSED_MATMUL_TILING_KEY_H__
-#define __OP_HOST_FUSED_MATMUL_TILING_KEY_H__
+#pragma once
 
 #include <sstream>
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_key.h"
 #include "fused_matmul_common.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_key.h"
 
@@ -39,4 +38,3 @@ protected:
 } // namespace fused_matmul
 } // namespace optiling
 
-#endif // __OP_HOST_FUSED_MATMUL_TILING_KEY_H__

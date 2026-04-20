@@ -12,8 +12,7 @@
  * \file fused_quant_matmul_asw_tiling.h
  * \brief
  */
-#ifndef FUSED_QUANT_MATMUL_ASW_TILING_H
-#define FUSED_QUANT_MATMUL_ASW_TILING_H
+#pragma once
 
 
 #include "../fused_quant_matmul_common.h"
@@ -48,7 +47,7 @@ protected:
     bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
                     const std::vector<const gert::StorageShape *> &optionalInputShape,
                     const std::vector<int64_t> &dimValueOfMKN) const;
-    bool AnalyzeX2TableAttr(const gert::StorageShape *x2TableShape);
+    bool AnalyzeX2TableAttr(const gert::StorageShape *x2TableShape) const;
     bool CheckUnsupportedOptionInputs();
     ge::graphStatus CheckContext() override;
     bool AnalyzeDtype() override;
@@ -58,4 +57,4 @@ protected:
     uint64_t fusedOpType_ = 0UL;
 };
 } // namespace optiling
-#endif // FUSED_QUANT_MATMUL_ASW_TILING_H
+

@@ -8,8 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef QBMM_MIX_PERTILE_CMCT_H
-#define QBMM_MIX_PERTILE_CMCT_H
+#pragma once
 
 #include "cmct/epilogue/block_epilogue_pertile.h"
 #include "cmct/block/block_mmad_pertile.h"
@@ -45,7 +44,7 @@ __aicore__ inline void QbmmCmctPertileKernel(
     using LayoutBias = yLayout;
 
     using ProblemShape = Cmct::Gemm::MatmulShape;
-    using BlockScheduler = Cmct::Gemm::QuantBatchMatmulV3Scheduler;
+    using BlockScheduler = Cmct::Gemm::QuantBatchMatmulV3Scheduler<>;
     using BlockMmadPolicy = Cmct::Gemm::MmadCAccOnUb<>;
     using BlockMmad = Cmct::Gemm::Block::BlockMmadPertile<
         BlockMmadPolicy, AType, LayoutA, BType, LayoutB, CType, LayoutC, biasType, LayoutBias, L1Tileshape,
@@ -94,4 +93,4 @@ __aicore__ inline void QbmmCmctPertileKernel(
     QbmmKernel qbmm;
     qbmm(params);
 }
-#endif
+

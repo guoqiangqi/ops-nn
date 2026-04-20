@@ -12,15 +12,19 @@
  * \file weight_quant_batch_matmul_v2_vec_compute.h
  * \brief
  */
-#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_VEC_COMPUTE_H
-#define WEIGHT_QUANT_BATCH_MATMUL_V2_VEC_COMPUTE_H
+#pragma once
 
 #include "anti_quant_y_vf.h"
 #include "basic_block_config.h"
 #include "basic_block_vf_mx.h"
 #include "basic_block_vf_nd.h"
 #include "basic_block_vf_nz.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
+#endif
 
 using AscendC::BLOCK_CUBE;
 using AscendC::CacheMode;
@@ -1213,4 +1217,3 @@ BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQuantScaleType, yType, wqm
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
 
-#endif // WEIGHT_QUANT_BATCH_MATMUL_V2_VEC_COMPUTE_H

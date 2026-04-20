@@ -12,8 +12,7 @@
  * \file quant_batch_matmul_v3_iterbatch_tiling.h
  * \brief
  */
-#ifndef QUANT_BATCH_MATMUL_V3_ITERBATCH_TILING_H
-#define QUANT_BATCH_MATMUL_V3_ITERBATCH_TILING_H
+#pragma once
 #include "util/math_util.h"
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
@@ -54,12 +53,12 @@ protected:
     void SetTilingData();
     uint64_t GetBiasMode() const;
     uint64_t GetKernelType() const;
-    void Reset();
     DequantBmm::QuantBatchMatmulV3TilingDataParams tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData_;
 
 private:
     BasicRunInfoTiling basicTiling_;
+    void Reset();
 };
 }
-#endif // QUANT_BATCH_MATMUL_V3_ITERBATCH_TILING_H
+

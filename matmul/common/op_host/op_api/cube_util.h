@@ -7,8 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef MATMUL_COMMON_OP_API_CUBE_UTIL_H_
-#define MATMUL_COMMON_OP_API_CUBE_UTIL_H_
+#pragma once
 
 #include "aclnn/aclnn_base.h"
 #include "op_api/op_api_def.h"
@@ -17,11 +16,16 @@
 
 namespace Ops {
 namespace NN {
+using namespace op;
 // 校验针对cube tensor的dtype，cubeMathType的值是否符合预期
 bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 
 // 校验针对mm算子 tensor的dtype，cubeMathType的值是否符合预期
 bool CheckCubeMathTypeForMm(const op::DataType cubeTensorDtype, int8_t cubeMathType);
+
+// 校验针对Addmm算子的cubeMathType和平台是否符合预期
+bool CheckCubeMathTypeForAddMm(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self,
+    const aclTensor* out, int8_t cubeMathType);
 
 // 返回芯片对应支持的数据类型
 const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion();
@@ -40,10 +44,8 @@ bool NeedCubeGoHF32(const op::DataType cubeTensorPromoteType, int8_t cubeMathTyp
 
 // 检查针对x芯片，cube算子是否支持FP32
 inline bool IsCubeSupportFp32() {
-    if (op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910B &&
-        op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910_93 &&
-        op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND950 &&
-        op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND310B) {
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510) && (npuArch != NpuArch::DAV_3002)) {
         return false;
     }
     return true;
@@ -51,10 +53,8 @@ inline bool IsCubeSupportFp32() {
 
 // 检查针对x芯片，cube算子是否支持HF32
 inline bool IsCubeSupportHf32() {
-    if (op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910B &&
-        op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910_93 &&
-        op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND950 &&
-        op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND310B) {
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510) && (npuArch != NpuArch::DAV_3002)) {
         return false;
     }
     return true;
@@ -65,4 +65,3 @@ bool CheckUnSupportDtype(const aclTensor *input, const aclTensor *weight);
 } // namespace NN
 } // namespace Ops
 
-#endif

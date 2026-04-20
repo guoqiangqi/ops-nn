@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef MATMUL_COMMON_INFERSHAPE_H
-#define MATMUL_COMMON_INFERSHAPE_H
+#pragma once
 
 #include "runtime/infer_shape_context.h"
 #include "register/op_impl_registry.h"
@@ -23,11 +22,11 @@
 namespace Ops {
 namespace NN {
 ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, const int32_t attr_adj_idx,
-                                         const size_t input_bias_index, const bool is_x2_packed = false);
+                                         const size_t input_bias_index, const bool is_x2_packed = false,
+                                         const char* fused_op_type = "");
 ge::graphStatus InferShapeRangeForBatchMatMul(gert::InferShapeRangeContext* context, const int32_t attr_adj_idx,
                                               const size_t input_bias_index);
 bool CheckIsUnknownDimNum(const gert::Shape& shape);
 } // namespace NN
 } // namespace Ops
 
-#endif

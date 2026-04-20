@@ -13,15 +13,18 @@
  * \brief
  */
 
-#ifndef CMCT_BLOCK_BLOCK_MMAD_A_PREFETCH_B_PROLOGUE_H
-#define CMCT_BLOCK_BLOCK_MMAD_A_PREFETCH_B_PROLOGUE_H
+#pragma once
 
 #include "../utils/constant.h"
 #include "../utils/gemm_type.h"
 #include "../utils/tensor_utils.h"
 #include "../policy/dispatch_policy.h"
 #include "../utils/tuple_utils.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator_intf.h"
+#endif
 #include "../utils/underscore.h"
 #include "../utils/tensor_traits.h"
 #include "../utils/math_utils.h"
@@ -499,4 +502,4 @@ private:
     AscendC::LocalTensor<BiasL1TensorTrait> biasL1_;
 };
 } // namespace Cmct::Gemm::Block
-#endif
+

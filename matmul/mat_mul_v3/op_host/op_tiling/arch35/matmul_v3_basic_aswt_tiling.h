@@ -13,8 +13,7 @@
  * \file matmul_v3_basic_aswt_tiling.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_V3_FULL_LOAD_TILING_H__
-#define __OP_HOST_MATMUL_V3_FULL_LOAD_TILING_H__
+#pragma once
 
 #include "matmul_v3_asw_tiling.h"
 #include "matmul_v3_common_advanced.h"
@@ -26,10 +25,10 @@ public:
     MatMulV3BasicAswtTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
         : MatMulV3AswTiling(context, cfg) {};
     ~MatMulV3BasicAswtTiling() override = default;
-    bool CheckBL1FullLoad91095(uint64_t kAlignedValue, uint64_t nAlignedValue);
-    bool CheckAL1FullLoad91095(uint64_t kAlignedValue, uint64_t mAlignedValue);
-    void AdjustBL1Tiling91095Basic(uint64_t biasBatchDimAll);
-    void AdjustAL1Tiling91095Basic(uint64_t biasBatchDimAll);
+    bool CheckBL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t nAlignedValue) const;
+    bool CheckAL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t mAlignedValue) const;
+    void AdjustBL1Tiling3510Basic(uint64_t biasBatchDimAll);
+    void AdjustAL1Tiling3510Basic(uint64_t biasBatchDimAll);
 
 protected:
     bool IsCapable() override;
@@ -38,17 +37,17 @@ protected:
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
     void DoBL1FullLoad(uint64_t aBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
     void DoAL1FullLoad(uint64_t bBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
+    MatMulV3FullLoad fullLoad_ {MatMulV3FullLoad::NONE_FULL_LOAD};
+    MatMulV3L0C2Out l0C2Out_ {MatMulV3L0C2Out::ON_THE_FLY};
 
 private:
     void FullLoadPre();
     uint64_t GetAFullLoadBasicNL1() const;
     void CalcTailBasicBlockBL1Full();
     void CalcTailBasicBlockAL1Full();
-    bool CheckBL1FullLoad();
-    bool CheckAL1FullLoad();
+    bool CheckBL1FullLoad() const;
+    bool CheckAL1FullLoad() const;
 
-    MatMulV3FullLoad fullLoad_ {MatMulV3FullLoad::NONE_FULL_LOAD};
-    MatMulV3L0C2Out l0C2Out_ {MatMulV3L0C2Out::ON_THE_FLY};
     uint64_t biasSize_ {0};
     bool isSingleRound_ {false};
     bool isAFullLoad_ {false};
@@ -56,4 +55,4 @@ private:
 };
 } // namespace matmul_v3
 } // namespace optiling
-#endif // __OP_HOST_MATMUL_V3_FULL_LOAD_TILING_H__
+

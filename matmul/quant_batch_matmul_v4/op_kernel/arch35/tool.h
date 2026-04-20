@@ -12,12 +12,13 @@
  * \file tool.h
  * \brief
  */
-#ifndef TOOL_H
-#define TOOL_H
+#pragma once
 
-#include "kernel_log.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
-#include "kernel_utils.h"
+#else
+#include "kernel_operator.h"
+#endif
 
 using AscendC::AIC;
 using AscendC::DataCopyExtParams;
@@ -237,4 +238,4 @@ public:
     };
 };
 }
-#endif
+

@@ -8,8 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_SRC_LEVEL2_BATCH_MATMUL_UTIL_H_
-#define OP_API_SRC_LEVEL2_BATCH_MATMUL_UTIL_H_
+#pragma once
 
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
@@ -17,12 +16,20 @@
 
 namespace Ops {
 namespace NN {
+enum class NonContiguousMode : int32_t
+{
+    CONTINUOUS = 0,
+    B_NON_CONTINUOUS = 1,
+    AB_NON_CONTINUOUS = 2
+};
+
 const aclTensor *ExecBmmOpWithBiasV2(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
     const aclTensor *out, int8_t cubeMathType, aclOpExecutor *executor, bool isBaddbmm = false);
 
-const aclTensor *ExecBatchMatmulOpWithBiasAndAttrsV2(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
-    const aclTensor *out, bool adjX1, bool adjX2,
-    int8_t cubeMathType, aclOpExecutor *executor, bool isTransposeMat2Contiguous = false, bool isBaddbmm = false);
+const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, bool adjX1, bool adjX2,
+    int8_t cubeMathType, aclOpExecutor* executor,
+    NonContiguousMode nonContiguousMode = NonContiguousMode::CONTINUOUS, bool isBaddbmm = false);
 
 const aclTensor *ExecBmmOpV2(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, int8_t cubeMathType,
     aclOpExecutor *executor, bool isBaddbmm = false);
@@ -42,7 +49,7 @@ const aclTensor *ExecBatchMatmulOp(const aclTensor *self, const aclTensor *mat2,
 const aclTensor *ExecBmmOp(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, int8_t cubeMathType,
                            aclOpExecutor *executor, bool isBaddbmm = false);
 
-const bool checkFusedmm(
+bool checkFusedmm(
     const aclTensor* bias, const aclTensor* self, const aclTensor* mat2, const aclScalar* alpha, const aclScalar* beta,
     int8_t cubeMathType, bool& isNeedSwapInnerTwoDim);
 
@@ -52,4 +59,3 @@ const aclTensor* ExecFusedmmOp(
 }  // namespace Ops
 }  // namespace NN
 
-#endif  // OP_API_SRC_LEVEL2_BATCH_MATMUL_UTIL_H_

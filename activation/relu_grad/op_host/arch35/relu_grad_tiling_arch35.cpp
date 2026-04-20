@@ -15,13 +15,13 @@
 
 #include "relu_grad_tiling_arch35.h"
 #include <graph/utils/type_utils.h>
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "activation/relu_grad/op_kernel/arch35/relu_grad_struct.h"
 #include "activation/relu_grad/op_kernel/arch35/relu_grad_dag.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace Ops::Base;
 using namespace ge;
@@ -120,7 +120,7 @@ static ge::graphStatus TilingForReluGrad(gert::TilingContext* context)
         OP_LOGE("ReluGradTiling", "Tiling context is null");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = reinterpret_cast<const BroadcastCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<BroadcastCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     OP_LOGD("ReluGradTiling", "Enter new ReluGradTiling");
     ReluGradTiling tiling(context);

@@ -8,7 +8,7 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    √     |
-| <term>Atlas 推理系列产品 </term>                             |    √     |
+| <term>Atlas 推理系列产品</term>                             |    √     |
 | <term>Atlas 训练系列产品</term>                              |    √     |
 
 ## 功能说明
@@ -31,19 +31,16 @@
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1420px"><colgroup>
-  <col style="width: 171px">
-  <col style="width: 115px">
-  <col style="width: 220px">
-  <col style="width: 250px">
-  <col style="width: 177px">
-  <col style="width: 104px">
-  <col style="width: 238px">
-  <col style="width: 145px">
+  <col style="width: 215px">
+  <col style="width: 163px">
+  <col style="width: 287px">
+  <col style="width: 439px">
+  <col style="width: 135px">
   </colgroup>
   <thead>
       <tr>
         <th>参数名</th>
-        <th>输入/输出</th>
+        <th>输入/输出/属性</th>
         <th>描述</th>
         <th>数据类型</th>
         <th>数据格式</th>
@@ -53,7 +50,7 @@
         <td>x</td>
         <td>输入</td>
         <td>输入的张量，公式中的x。</td>
-        <td>FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL、DOUBLE、COMPLEX64</td>
+        <td>FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL、DOUBLE、COMPLEX64、COMPLEX128、QINT16、QINT32、QINT8、QUINT16、QUINT8、STRING</td>
         <td>ND</td>
       </tr>
       <tr>
@@ -74,20 +71,20 @@
         <td>y</td>
         <td>输出</td>
         <td>输入的结果，公式中的y。</td>
-        <td>FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL、DOUBLE、COMPLEX64</td>
+        <td>FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL、DOUBLE、COMPLEX64、COMPLEX128、QINT16、QINT32、QINT8、QUINT16、QUINT8、STRING</td>
         <td>ND</td>
       </tr>
       <tr>
         <td>batch_dims</td>
         <td>可选属性</td>
-        <td><ul><li>用于指定批处理的维度。</li><li>默认值为0.0。</ul></td>
+        <td><ul><li>用于指定批处理的维度。</li><li>默认值为0。</li></ul></td>
         <td>INT64</td>
         <td>ND</td>
       </tr>
       <tr>
         <td>negative_index_support</td>
         <td>可选属性</td>
-        <td><ul><li>用于指定是否支持负数索引，值为true表示支持索引为负数，值为false则不支持索引为负数。</li><li>默认值为false。</ul></td>
+        <td><ul><li>用于指定是否支持负数索引，值为true表示支持索引为负数，值为false则不支持索引为负数。</li><li>默认值为false。</li></ul></td>
         <td>BOOL</td>
         <td>ND</td>
       </tr>
@@ -102,3 +99,5 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_gather_v2](./examples/test_aclnn_gather_v2.cpp) | 通过[aclnnGatherV2](./docs/aclnnGatherV2.md)接口方式调用GatherV2算子。 |
+| 图模式调用 | [test_geir_gather_v2](./examples/test_geir_gather_v2.cpp) | 通过[算子IR](./op_graph/gather_v2_proto.h)构图方式调用GatherV2算子。 |
+| aclnn调用 | [test_aclnn_embedding_renorm](./examples/test_aclnn_embedding_renorm.cpp) | 通过[aclnnEmbeddingRenorm](./docs/aclnnEmbeddingRenorm.md)接口方式调用Renorm算子。 |

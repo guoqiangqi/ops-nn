@@ -15,7 +15,7 @@
 #include "register/op_impl_registry.h"
 #include "../op_kernel/arch35/gelu_dag.h"
 #include "../op_kernel/arch35/gelu_struct.h"
-#include "common/inc/tiling_base/tiling_util.h"
+#include "op_host/tiling_util.h"
 #include <iostream>
 
 namespace optiling
@@ -91,13 +91,13 @@ ge::graphStatus GeluTiling::RunTiling()
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
         dType = TPL_FP16;
-        baseTilingResult = elewiseBaseTiling.DoTiling<GeluDAG<half>::OpDag>(*tiling);
+        baseTilingResult = elewiseBaseTiling.DoTiling<GeluOp::GeluDAG<half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_BF16) {
         dType = TPL_BF16;
-        baseTilingResult = elewiseBaseTiling.DoTiling<GeluDAG<bfloat16_t>::OpDag>(*tiling);
+        baseTilingResult = elewiseBaseTiling.DoTiling<GeluOp::GeluDAG<bfloat16_t>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_FLOAT) {
         dType = TPL_FP32;
-        baseTilingResult = elewiseBaseTiling.DoTiling<GeluDAG<float>::OpDag>(*tiling);
+        baseTilingResult = elewiseBaseTiling.DoTiling<GeluOp::GeluDAG<float>::OpDag>(*tiling);
     } else {
         OP_LOGE(tilingContext->GetNodeName(), "output dtype[%s] not support",
         ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str());
@@ -119,7 +119,7 @@ ge::graphStatus GeluTiling::RunTiling()
 static ge::graphStatus Tiling4Gelu(gert::TilingContext* tilingContextGen)
 {
     OP_LOGD(tilingContextGen->GetNodeName(), "Tiling4Gelu rt2.0 is running.");
-    auto compileInfo = reinterpret_cast<const GeluCompileInfo*>(tilingContextGen->GetCompileInfo());
+    auto compileInfo = tilingContextGen->GetCompileInfo<GeluCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContextGen, compileInfo);
 
     GeluTiling baseOpTiling(tilingContextGen);

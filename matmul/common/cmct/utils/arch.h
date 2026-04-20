@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef UTILS_ARCH_H
-#define UTILS_ARCH_H
+#pragma once
 
 namespace Cmct {
 namespace Gemm {
@@ -27,7 +26,7 @@ struct DAV3510 {};
 constexpr static int64_t L0A_SIZE = 64 * 1024;
 constexpr static int64_t L0B_SIZE = 64 * 1024;
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3101) // for DAV3510
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) // for DAV3510
 constexpr static int64_t L0C_SIZE = 256 * 1024;
 #else
 constexpr static int64_t L0C_SIZE = 128 * 1024;
@@ -36,4 +35,4 @@ constexpr static int64_t L0C_SIZE = 128 * 1024;
 constexpr static int64_t L1_SIZE = 512 * 1024;
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

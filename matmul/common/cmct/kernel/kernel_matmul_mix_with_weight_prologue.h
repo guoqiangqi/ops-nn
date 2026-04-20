@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef CMCT_KERNEL_KERNEL_MATMUL_MIX_WITH_WEIGHT_PRELOGUE_H
-#define CMCT_KERNEL_KERNEL_MATMUL_MIX_WITH_WEIGHT_PRELOGUE_H
+#pragma once
 #include "../utils/common_utils.h"
 #include "../utils/coord_utils.h"
 #include "../utils/layout_utils.h"
@@ -23,7 +22,11 @@
 #include "../utils/tuple_utils.h"
 #include "../utils/underscore.h"
 #include "../block/block_mmad_b_prologue_mx.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "kernel_operator_list_tensor_intf.h"
 #include "lib/matmul_intf.h"
 
@@ -146,4 +149,4 @@ private:
 }  // namespace Kernel
 }  // namespace Gemm
 }  // namespace Cmct
-#endif
+

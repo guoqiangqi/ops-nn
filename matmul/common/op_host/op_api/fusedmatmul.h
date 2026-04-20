@@ -7,8 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_FUSEDMATMUL_OP_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_FUSEDMATMUL_OP_H_
+#pragma once
 
 #include "opdev/op_executor.h"
 
@@ -17,6 +16,9 @@ const aclTensor* FusedMatMulNd(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, bool transposeX1,
     bool transposeX2, bool enableHf32, const char* fusedOpType, aclOpExecutor* executor);
 
+const aclTensor* FusedMatMul16Cast32(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, bool transposeX1,
+    bool transposeX2, bool enableHf32, const char* fusedOpType, aclOpExecutor* executor);
+
 } // namespace l0op
 
-#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_FUSEDMATMUL_OP_H_

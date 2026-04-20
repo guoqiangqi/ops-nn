@@ -13,11 +13,14 @@
  * \brief
  */
 
-#ifndef CMCT_INCLUDE_MATMUL_KERNEL_KERNEL_MATMUL_STREAMK_H
-#define CMCT_INCLUDE_MATMUL_KERNEL_KERNEL_MATMUL_STREAMK_H
+#pragma once
 
 #define ASCENDC_CUBE_ONLY
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "lib/matmul_intf.h"
 
 #include "../utils/common_utils.h"
@@ -322,4 +325,4 @@ public:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

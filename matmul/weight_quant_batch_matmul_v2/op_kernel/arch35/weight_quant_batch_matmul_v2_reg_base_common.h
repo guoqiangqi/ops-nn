@@ -13,10 +13,14 @@
  * \brief
  */
 
-#ifndef WEIGHT_QUANT_BATCHMATMUL_V2_REG_BASE_COMMON_H
-#define WEIGHT_QUANT_BATCHMATMUL_V2_REG_BASE_COMMON_H
+#pragma once
 
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
+#endif
 #include "lib/matmul_intf.h"
 #include "tool_arch35.h"
 #include "../weight_quant_batch_matmul_v2_constant.h"
@@ -2255,4 +2259,3 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
 
-#endif // WEIGHT_QUANT_BATCHMATMUL_V2_REG_BASE_COMMON_H

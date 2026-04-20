@@ -13,8 +13,7 @@
  * \file matmul_v3_tiling_helper.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_V3_TILING_HELPER_H__
-#define __OP_HOST_MATMUL_V3_TILING_HELPER_H__
+#pragma once
 
 #include "matmul_v3_common_advanced.h"
 #include "matmul_v3_compile_info_advanced.h"
@@ -39,9 +38,8 @@ public:
         uint64_t bBatchDimAll, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
         MatMulV3RunInfo& runInfo);
     static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
-    static bool IsSelfNonContiguous(gert::TilingContext *context);
+    static bool IsSelfNonContiguous(const gert::TilingContext *context);
 };
 }
 }
 
-#endif // __OP_HOST_MATMUL_V3_TILING_HELPER_H__

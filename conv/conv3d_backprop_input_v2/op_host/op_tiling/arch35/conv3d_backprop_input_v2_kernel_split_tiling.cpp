@@ -20,8 +20,8 @@
 #include <util/math_util.h>
 #include <register/op_impl_registry.h>
 #include <graph/utils/type_utils.h>
-#include "tiling_base/tiling_templates_registry.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_key.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 
@@ -48,6 +48,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
     }
 
     enableSplitKernel_ = CheckKernelSplitEnable();
+    tilingRunInfo_.enableSplitKernelFlag = enableSplitKernel_;
     if (!enableSplitKernel_) {
         return ge::GRAPH_SUCCESS;
     }
@@ -65,7 +66,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
     uint64_t vecUseSize =
         tilingRunInfo_.n0 * runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w * dtypeByteL0b_ * TWO;
     tilingRunInfo_.enableVecTransFlag =
-        runInfo_.filterFormat == ge::FORMAT_NCDHW && !kSCoutFullLoad_ && (vecUseSize <= platformInfo_.ub_size);
+        runInfo_.filterFormat == ge::FORMAT_NCDHW && !kSCoutFullLoad_ && (vecUseSize <= platformInfo_.ub_size) && (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w != 1);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -88,7 +89,7 @@ bool Conv3DDXV2KernelSplitTiling::IsCapable()
 uint64_t Conv3DDXV2KernelSplitTiling::GetTilingKey() const
 {
     const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, kernelSplitMode_, 0, true, 0);
-    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, kernelSplitMode_ is: [%u, %u]", loadB2Condition_, kernelSplitMode_);
+    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, loadB1Condition_, kernelSplitMode_ is: [%u, %u, %u]", loadB2Condition_, loadB1Condition_, kernelSplitMode_);
     return tilingKey;
 }
 
@@ -140,6 +141,68 @@ void Conv3DDXV2KernelSplitTiling::SetParamForKernelSplit(bool isKernelSplitOnlyH
     kernelSplitPara_.isKernelSplitOnlyH = isKernelSplitOnlyH;
 }
 
+bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHW11Enable()
+{
+    uint64_t mValueForCheck = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+        uint64_t nValueForCheck = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
+        uint64_t kValueForCheck = runInfo_.dedy_cout1_g * BASIC_BLOCK_SIZE_32 / dtypeByteL0b_;        
+        if (runInfo_.dedx_cin <= BASIC_BLOCK_SIZE_32 || runInfo_.dedy_cout <= BASIC_BLOCK_SIZE_32) { // 小shape不准入
+            return false;
+        }
+        // 判断是否能走进fullload tiling模板
+        bool fullLoadCondition = (runInfo_.kernel_d <= 1) &&
+                                (mValueForCheck > nValueForCheck) &&
+                                (runInfo_.dedx_w <= static_cast<int32_t>(BASIC_BLOCK_SIZE_512));
+        if (fullLoadCondition) {
+            bool isMTE2BoundThreshold = (mValueForCheck * nValueForCheck) < (mValueForCheck + nValueForCheck) * BASIC_BLOCK_SIZE_512;
+            bool isFixpBoundThreshold = kValueForCheck <= BASIC_BLOCK_SIZE_128;
+            if (isMTE2BoundThreshold || isFixpBoundThreshold) {
+                uint64_t bestBaseN = BASIC_BLOCK_SIZE_256;
+                bestBaseN = std::min(bestBaseN, nValueForCheck);
+                if (kValueForCheck * bestBaseN * dtypeByteL0b_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
+                    return false; // 能走进fullload tiling模板的用例
+                }
+            }
+        }
+        if (runInfo_.dedx_h > runInfo_.dedx_w || runInfo_.dedx_cin > runInfo_.dedy_cout) {
+            return false;  // MTE2 bound性能恶化 经验判断公式
+        }
+    return true;
+}
+
+bool Conv3DDXV2KernelSplitTiling::CheckBestBlockEnable(uint64_t nValue, uint64_t bestBlockCnt)
+{
+    if (IsSocVersionFuse(context_)) {
+        return nValue <= static_cast<uint64_t>(BASIC_BLOCK_SIZE_64) && runInfo_.dedx_cin >= BLOCK_CUBE;
+    }
+    return bestBlockCnt >= static_cast<uint64_t>(coreNum_) &&
+           nValue <= static_cast<uint64_t>(BASIC_BLOCK_SIZE_128) && runInfo_.dedx_cin >= BLOCK_CUBE;
+}
+
+bool Conv3DDXV2KernelSplitTiling::CheckShapeConditions()
+{
+    if (!IsSocVersionFuse(context_) && (runInfo_.filterFormat == ge::FORMAT_NDHWC && // CV耦合架构，kernel拆分省scalar，性能有收益
+        (kSCoutFullLoad_ || runInfo_.dedx_cin == 1))) { // cin较小，则转为NDHWC性能较差
+        return false;
+    }
+
+    if (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) {
+        if (!CheckKernelSplitHW11Enable()) {
+            return false;
+        }     
+        kSCoutFullLoad_ = false;
+    }
+    // 12 经验值，wi较小时kernel拆分性能较差
+    if (!kSCoutFullLoad_ && (runInfo_.dedx_w < 12 ||
+                             (runInfo_.dedx_w <= BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
+        return false; // wi 大于10小于16时，需要M方向足够大, 才能体现kernel拆分的优势
+    }
+    if (kSCoutFullLoad_ && runInfo_.dedx_w <= TWO_U32) {
+        return false; // 全载时wi小于等于2性能不佳，且易触发问题
+    }
+    return true;
+}
+
 bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bestBaseMN)
 {
     uint32_t curBaseM = kernelSplitPara_.splitHiWi > bestBaseMN ? bestBaseMN : kernelSplitPara_.splitHiWi;
@@ -154,40 +217,34 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
     uint32_t curBaseN = nValue > bestBaseMN ? bestBaseMN : nValue;
     uint64_t b1Size = static_cast<uint64_t>(dtypeByteL0b_) * curBaseN * kernelSplitPara_.splitHkWkC0;
     uint64_t cout1B1 = (platformInfo_.l1_size - cout1A1 * a1Size) / b1Size;
+
     uint64_t bestBlockCnt =
         static_cast<uint64_t>(kernelSplitPara_.splitHiWi / BASIC_BLOCK_SIZE_512) * runInfo_.dedx_d * runInfo_.batch_n;
-    bool bestBlockEnable = bestBlockCnt >= static_cast<uint64_t>(coreNum_) &&
-                           nValue <= static_cast<uint64_t>(BASIC_BLOCK_SIZE_128) && runInfo_.dedx_cin >= BLOCK_CUBE;
-    bool aBFullLoad =
-        cout1B1 >= cout1 * kernelSplitPara_.strideHW &&
-        cout1A1 >= cout1 &&
-        curBaseN >= static_cast<uint32_t>(runInfo_.dedx_cin) &&
-        (runInfo_.dedy_d == 1 || runInfo_.kernel_d == 1);
+    bool bestBlockEnable = CheckBestBlockEnable(nValue, bestBlockCnt);
+
+    bool aBFullLoad = cout1B1 >= cout1 * kernelSplitPara_.strideHW &&
+                      cout1A1 >= cout1 &&
+                      curBaseN >= static_cast<uint32_t>(runInfo_.dedx_cin) &&
+                      (runInfo_.dedy_d == 1 || runInfo_.kernel_d == 1);
 
     // A B矩阵都全载时，才会在cout全载模板, A B全载时，若cin较小，则转为NDHWC性能较差，仍走cout全载模板
     if (aBFullLoad && !bestBlockEnable) {
         kSCoutFullLoad_ = true;
     }
 
-    if (!IsSocVersionFuse(context_) && (runInfo_.filterFormat == ge::FORMAT_NDHWC && // CV耦合架构，kernel拆分省scalar，性能有收益
-        (kSCoutFullLoad_ || runInfo_.dedx_cin == 1))) { // cin较小，则转为NDHWC性能较差
-       return false;
-    }
-
-    // 12 经验值，wi较小时kernel拆分性能较差
-    if (!kSCoutFullLoad_ && (runInfo_.dedx_w < 12 ||
-                             (runInfo_.dedx_w <= BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
-        return false; // wi 大于10小于16时，需要M方向足够大, 才能体现kernel拆分的优势
-    }
-
-    return true;
+    return CheckShapeConditions();
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHWEnable(
-    bool isEnableKernelSplitFlag1, const int32_t kernelSplitStrideVal, const uint32_t bestBaseMN)
+    bool isEnableKernelSplitFlag2, const int32_t kernelSplitStrideVal, const uint32_t bestBaseMN)
 {
     // cout=cin=1,kernel_h/w=2的场景，假设使能kernel拆分会拆成1*1的子kernel同时cin/cout极小会造成算力浪费，无明显收益，故暂不支持kernel拆分
-    if (runInfo_.dedx_cin == 1 && runInfo_.dedy_cout == 1 && isEnableKernelSplitFlag1) {
+    if (runInfo_.dedx_cin == 1 && runInfo_.dedy_cout == 1 && isEnableKernelSplitFlag2) {
+        return false;
+    }
+
+    // 经验值，耦合架构下，K轴小场景kernel拆分没有明显收益，会引入更多scaler
+    if (IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2) {
         return false;
     }
 
@@ -260,17 +317,18 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
     }
 
     constexpr int32_t kernelSplitStrideVal = 2; // 2:当前仅stride等于2的kernel拆分
+    constexpr uint32_t splitKernelSize1 = 1;    // 1:当前支持kernel等于1, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize2 = 2;    // 2:当前支持kernel等于2, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize3 = 3;    // 3:当前支持kernel等于3, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize4 = 4;    // 4:当前支持kernel等于4, stride等于2的kernel拆分
-    bool isEnableKernelSplitFlag1 = (runInfo_.kernel_w == splitKernelSize2 && runInfo_.kernel_h == splitKernelSize2);
-    bool isEnableKernelSplitFlag2 = (runInfo_.kernel_w == splitKernelSize3 && runInfo_.kernel_h == splitKernelSize3);
-    bool isEnableKernelSplitFlag3 = (runInfo_.kernel_w == splitKernelSize4 && runInfo_.kernel_h == splitKernelSize4);
-
+    bool isEnableKernelSplitFlag1 = (runInfo_.kernel_w == splitKernelSize1 && runInfo_.kernel_h == splitKernelSize1);
+    bool isEnableKernelSplitFlag2 = (runInfo_.kernel_w == splitKernelSize2 && runInfo_.kernel_h == splitKernelSize2);
+    bool isEnableKernelSplitFlag3 = (runInfo_.kernel_w == splitKernelSize3 && runInfo_.kernel_h == splitKernelSize3);
+    bool isEnableKernelSplitFlag4 = (runInfo_.kernel_w == splitKernelSize4 && runInfo_.kernel_h == splitKernelSize4);
     if (runInfo_.stride_w == kernelSplitStrideVal && runInfo_.stride_h == kernelSplitStrideVal &&
-        (isEnableKernelSplitFlag1 || isEnableKernelSplitFlag2 || isEnableKernelSplitFlag3)) {
+        (isEnableKernelSplitFlag1 || isEnableKernelSplitFlag2 || isEnableKernelSplitFlag3 || isEnableKernelSplitFlag4)) {
         SetParamForKernelSplit(false);
-        return CheckKernelSplitHWEnable(isEnableKernelSplitFlag1, kernelSplitStrideVal, bestBaseMN);
+        return CheckKernelSplitHWEnable(isEnableKernelSplitFlag2, kernelSplitStrideVal, bestBaseMN);
     } else if (runInfo_.stride_h >= kernelSplitStrideVal && runInfo_.kernel_h >= kernelSplitStrideVal) {
         SetParamForKernelSplit();
         return CheckKernelSplitHEnable(bestBaseMN);
@@ -341,6 +399,12 @@ void Conv3DDXV2KernelSplitTiling::SetTilingData(
 ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable kernel split tiling");
+    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: KernelSplit get tiling from knowledge_tiling success.");
+        PrintTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
+
     // 更新并设置L0基本块
     L0TilingParams l0Params;
     InitBaseMNK(l0Params);
@@ -376,7 +440,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
     }
     UpdateWorkSpaceSize(l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
-    Conv3DDXV2InnerProductTiling::PrintTilingData();
+    PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -467,7 +531,7 @@ bool Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(const L1TilingParams& l1Params
     uint64_t kernelHW = static_cast<uint64_t>(kernelSplitPara_.maxSplitKh) * kernelSplitPara_.maxSplitKw;
     uint64_t coutNum = std::max(l1Params.stepKa * l0Params.baseK / kernelHW, ONE_U64);
     uint64_t a1PixelNum = static_cast<uint64_t>(CalFmapHForKernelSplit(
-                              l1Params.stepM * l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH)) *
+                              l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH)) *
                           runInfo_.dedy_w * kernelSplitPara_.curStrideW * coutNum;
     uint64_t aL1Size = a1PixelNum * dtypeByteL0a_ * l1Params.al1Pbuffer;
 
@@ -496,7 +560,7 @@ bool Conv3DDXV2KernelSplitTiling::ShrinkBaseMN(L1TilingParams& l1Params, L0Tilin
     uint32_t minBaseM =
         std::max(static_cast<uint32_t>(kernelSplitPara_.curWi), static_cast<uint32_t>(tilingRunInfo_.m0));
     uint64_t baseBL1Size = tilingRunInfo_.lenHkWkC0 * dtypeByteL0b_;
-    uint64_t minBL1Size = baseBL1Size * l1Params.stepN * l0Params.baseN;
+    uint64_t minBL1Size = baseBL1Size * l0Params.baseN;
     uint64_t baseAL1Size = runInfo_.dedy_w * kernelSplitPara_.curStrideW * tilingRunInfo_.k0 * dtypeByteL0a_;
     uint32_t hoSize = 1;
     bool isNstep = (minBL1Size >= platformInfo_.l1_size || baseBL1Size > baseAL1Size); // 此时L1B所需空间更大，需要先减少L1B大小
@@ -508,8 +572,8 @@ bool Conv3DDXV2KernelSplitTiling::ShrinkBaseMN(L1TilingParams& l1Params, L0Tilin
         }
         l0Params.baseM = baseMStart;
         l0Params.baseN = baseNStart;
-        hoSize = CalFmapHForKernelSplit(l1Params.stepM * l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH);
-        if (baseAL1Size * hoSize + baseBL1Size * l1Params.stepN * l0Params.baseN <= platformInfo_.l1_size) {
+        hoSize = CalFmapHForKernelSplit(l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH);
+        if (baseAL1Size * hoSize + baseBL1Size * l0Params.baseN <= platformInfo_.l1_size) {
             return true;
         }
     }
@@ -611,8 +675,8 @@ void Conv3DDXV2KernelSplitTiling::LegalProtection(L1TilingParams& l1Params, L0Ti
     uint64_t baseAl1Size =
         static_cast<uint64_t>(runInfo_.dedy_w) * kernelSplitPara_.curStrideW * tilingRunInfo_.k0 * dtypeByteL0a_;
     uint64_t minAl1Size =
-        baseAl1Size * CalFmapHForKernelSplit(l1Params.stepM * l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH);
-    uint64_t baseBl1Size = tilingRunInfo_.lenHkWkC0 * dtypeByteL0b_ * l1Params.stepN;
+        baseAl1Size * CalFmapHForKernelSplit(l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH);
+    uint64_t baseBl1Size = tilingRunInfo_.lenHkWkC0 * dtypeByteL0b_;
     uint64_t minBl1Size = baseBl1Size * l0Params.baseN;
     if (minAl1Size + minBl1Size > platformInfo_.l1_size) {
         // 当cout1最小时仍不满足要求，先减小baseM baseN，使cout1为1时L1Size合法
@@ -628,7 +692,7 @@ void Conv3DDXV2KernelSplitTiling::LegalProtection(L1TilingParams& l1Params, L0Ti
             }
         }
         minAl1Size =
-            baseAl1Size * CalFmapHForKernelSplit(l1Params.stepM * l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH);
+            baseAl1Size * CalFmapHForKernelSplit(l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH);
         minBl1Size = baseBl1Size * l0Params.baseN;
     }
 

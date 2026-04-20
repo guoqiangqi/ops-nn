@@ -13,9 +13,12 @@
  * \brief
  */
 
-#ifndef EPILOGUE_FUSION_FUSION_MUL_H
-#define EPILOGUE_FUSION_FUSION_MUL_H
+#pragma once
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "../../utils/common_utils.h"
 #include "../../utils/device_utils.h"
 
@@ -90,4 +93,4 @@ public:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-#endif // CMCT_INCLUDE_EPILOGUE_FUSION_MUL_OP_H
+

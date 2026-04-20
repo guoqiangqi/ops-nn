@@ -13,13 +13,15 @@
  * \brief
  */
 
-#ifndef DUAL_LEVEL_QUANT_BATCH_MATMUL_TOOL_ARCH35_H
-#define DUAL_LEVEL_QUANT_BATCH_MATMUL_TOOL_ARCH35_H
+#pragma once
 
 #include <limits>
 
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
-#include "kernel_utils.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "op_kernel/math_util.h"
 #include "lib/matmul_intf.h"
 
@@ -100,4 +102,4 @@ __aicore__ inline T Min(T a, T b)
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-#endif
+

@@ -15,7 +15,11 @@
 #define QUANT_UPDATE_SCATTER_LARGE_ELE_LITTLE_QUANT_REGBASE_BASE_H_
 
 #include "kernel_tiling/kernel_tiling.h"
+#if ASC_DEVKIT_MAJOR >=9
+#include "basic_api/kernel_vec_intf.h"
+#else
 #include "kernel_operator.h"
+#endif
 
 namespace QuantUpdateScatter {
 using namespace AscendC;
@@ -62,6 +66,7 @@ public:
         GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR quant_scales, GM_ADDR quant_zero_points, GM_ADDR out,
         const QuantUpdateScatterTilingData* tiling)
     {
+        Base::SetFloatOverflowModeForRegbase();
         blockIdx_ = GetBlockIdx();
         varGm_.SetGlobalBuffer(reinterpret_cast<__gm__ VarType*>(var));
         indicesGm_.SetGlobalBuffer(reinterpret_cast<__gm__ IndicesType*>(indices));

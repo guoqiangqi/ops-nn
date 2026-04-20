@@ -31,12 +31,12 @@ Conv3dTilingEngine::Conv3dTilingEngine(const std::string &logTag)
     : logTag_(logTag.empty() ? "Conv3DV2" : logTag),
       initOk_(false)
 {
-    blockDimRes_.batchDim = 1;
-    blockDimRes_.mDim = 1;
-    blockDimRes_.nDim = 1;
-    blockDimRes_.doDim = 1;
-    blockDimRes_.groupDim = 1;
-    blockDimRes_.minCost = MAX_64_BIT_NUM;
+    numBlocksRes_.batchDim = 1;
+    numBlocksRes_.mDim = 1;
+    numBlocksRes_.nDim = 1;
+    numBlocksRes_.doDim = 1;
+    numBlocksRes_.groupDim = 1;
+    numBlocksRes_.minCost = MAX_64_BIT_NUM;
 
     isPointWise = false;
     outputOrder_ = static_cast<uint8_t>(Conv3dApiTiling::M_Mode);
@@ -317,8 +317,8 @@ bool Conv3dTilingEngine::GetConv3DV2TilingData(Ops::NN::Conv3dV2::Conv3DV2Tiling
         return false;
     }
 
-    if (!ComputeBlockDim()) {
-        OP_LOGE(logTag_.c_str(), "GetConv3DV2TilingData failed: ComputeBlockDim failed.");
+    if (!ComputeNumBlocks()) {
+        OP_LOGE(logTag_.c_str(), "GetConv3DV2TilingData failed: ComputeNumBlocks failed.");
         return false;
     }
 
@@ -336,24 +336,24 @@ bool Conv3dTilingEngine::GetConv3DV2TilingData(Ops::NN::Conv3dV2::Conv3DV2Tiling
     return true;
 }
 
-uint32_t Conv3dTilingEngine::GetBlockDim() const
+uint32_t Conv3dTilingEngine::GetNumBlocks() const
 {
-    return blockDimRes_.batchDim * blockDimRes_.mDim * blockDimRes_.nDim *
-           blockDimRes_.doDim * blockDimRes_.groupDim;
+    return numBlocksRes_.batchDim * numBlocksRes_.mDim * numBlocksRes_.nDim *
+           numBlocksRes_.doDim * numBlocksRes_.groupDim;
 }
 
-void Conv3dTilingEngine::GetBlockDimDetail(uint32_t &batchDim, uint32_t &mDim, uint32_t &nDim,
+void Conv3dTilingEngine::GetNumBlocksDetail(uint32_t &batchDim, uint32_t &mDim, uint32_t &nDim,
                                           uint32_t &doDim, uint32_t &groupDim) const
 {
-    batchDim = blockDimRes_.batchDim;
-    mDim = blockDimRes_.mDim;
-    nDim = blockDimRes_.nDim;
-    doDim = blockDimRes_.doDim;
-    groupDim = blockDimRes_.groupDim;
+    batchDim = numBlocksRes_.batchDim;
+    mDim = numBlocksRes_.mDim;
+    nDim = numBlocksRes_.nDim;
+    doDim = numBlocksRes_.doDim;
+    groupDim = numBlocksRes_.groupDim;
 }
 
-// Map internal engine state (shapeInfo_/attrInfo_/blockDimRes_/flagInfo_) into Conv3DV2TilingData::conv3dRunInfo.
-// Precondition: CheckAllParams() has passed and blockDimRes_ has been computed.
+// Map internal engine state (shapeInfo_/attrInfo_/numBlocksRes_/flagInfo_) into Conv3DV2TilingData::conv3dRunInfo.
+// Precondition: CheckAllParams() has passed and numBlocksRes_ has been computed.
 void Conv3dTilingEngine::GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata)
 {
     OP_LOGD(logTag_.c_str(), "Filling Conv3DRunInfo from engine state.");
@@ -373,11 +373,12 @@ void Conv3dTilingEngine::GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData 
     runInfo.hout = shapeInfo_.ho;
     runInfo.wout = shapeInfo_.wo;
 
-    runInfo.batchDim = blockDimRes_.batchDim;
-    runInfo.mDim = blockDimRes_.mDim;
-    runInfo.nDim = blockDimRes_.nDim;
-    runInfo.doDim = blockDimRes_.doDim;
-    runInfo.groupDim = blockDimRes_.groupDim;
+    // 使用优化后的分核，更负载均衡
+    runInfo.batchDim = numBlocksResOpt_.batchDim;
+    runInfo.mDim = numBlocksResOpt_.mDim;
+    runInfo.nDim = numBlocksResOpt_.nDim;
+    runInfo.doDim = numBlocksResOpt_.doDim;
+    runInfo.groupDim = numBlocksResOpt_.groupDim;
 
     runInfo.strideH = static_cast<uint32_t>(attrInfo_.strideH);
     runInfo.strideW = static_cast<uint32_t>(attrInfo_.strideW);
@@ -540,7 +541,7 @@ void Conv3dTilingEngine::PrintApiTilingDataScalarInfo(const Ops::NN::Conv3dV2::C
         api.kL0xorgCoAlignN0);
 }
 
-bool Conv3dTilingEngine::CheckDims(const std::vector<int64_t>& shape)
+bool Conv3dTilingEngine::CheckDims(const std::vector<int64_t>& shape) const
 {
     for (size_t i = 0; i < shape.size(); i++) {
         if (shape[i] <= 0) {
@@ -783,28 +784,26 @@ bool CheckParamsDtypeWithoutBias(const char *logTag, const Conv3DEngineDescInfo 
 
 bool Conv3dTilingEngine::CheckParamsDtype()
 {
-    const char *logTag = logTag_.c_str();
-
     // PointWise uses a different supported-type table (bias type differs for fp16).
     if (isPointWise) {
         // Scale is currently only supported by quant (INT8) kernels, which do not use pointwise tiling path.
         if (flagInfo_.hasScale) {
-            OP_LOGE(logTag, "[PointWise] Scale is not supported in pointwise mode.");
+            OP_LOGE(logTag_.c_str(), "[PointWise] Scale is not supported in pointwise mode.");
             return false;
         }
 
-        return flagInfo_.hasBias ? CheckPointWiseParamsDtypeWithBias(logTag, descInfo_)
-                                 : CheckPointWiseParamsDtypeWithoutBias(logTag, descInfo_);
+        return flagInfo_.hasBias ? CheckPointWiseParamsDtypeWithBias(logTag_.c_str(), descInfo_)
+                                 : CheckPointWiseParamsDtypeWithoutBias(logTag_.c_str(), descInfo_);
     }
 
     // Quant scale path: [fmap, weight, bias, scale, output].
     if (flagInfo_.hasScale) {
-        return CheckParamsDtypeWithScale(logTag, descInfo_);
+        return CheckParamsDtypeWithScale(logTag_.c_str(), descInfo_);
     }
     if (flagInfo_.hasBias) {
-        return CheckParamsDtypeWithBias(logTag, descInfo_);
+        return CheckParamsDtypeWithBias(logTag_.c_str(), descInfo_);
     }
-    return CheckParamsDtypeWithoutBias(logTag, descInfo_);
+    return CheckParamsDtypeWithoutBias(logTag_.c_str(), descInfo_);
 }
 
 bool Conv3dTilingEngine::CheckValidFormatCombo(Conv3dApiTiling::ConvFormat expectFmap,
@@ -887,20 +886,20 @@ bool Conv3dTilingEngine::CheckPointWiseParams()
 
     if (attrInfo_.groups != 1) {
         OP_LOGE(logTag_.c_str(),
-                "Conv3D PointWise AscendC: input attr groups: %u, which must = 1.", attrInfo_.groups);
+                "Conv3D PointWise AscendC: input attr groups: %ld, which must = 1.", attrInfo_.groups);
         return false;
     }
 
     if (attrInfo_.strideD != 1 || attrInfo_.strideH != 1 || attrInfo_.strideW != 1) {
         OP_LOGE(logTag_.c_str(),
-                "Conv3D PointWise AscendC: input attr stride illegal: strideD: %u, strideH: %u, strideW: %u, which must = 1.",
+                "Conv3D PointWise AscendC: input attr stride illegal: strideD: %ld, strideH: %ld, strideW: %ld, which must = 1.",
                 attrInfo_.strideD, attrInfo_.strideH, attrInfo_.strideW);
         return false;
     }
 
     if (attrInfo_.dilationD != 1 || attrInfo_.dilationH != 1 || attrInfo_.dilationW != 1) {
         OP_LOGE(logTag_.c_str(),
-                "Conv3D PointWise AscendC: input attr dilation illegal: dilationD: %u, dilationH: %u, dilationW: %u, which must = 1.",
+                "Conv3D PointWise AscendC: input attr dilation illegal: dilationD: %ld, dilationH: %ld, dilationW: %ld, which must = 1.",
                 attrInfo_.dilationD, attrInfo_.dilationH, attrInfo_.dilationW);
         return false;
     }
@@ -909,7 +908,7 @@ bool Conv3dTilingEngine::CheckPointWiseParams()
         attrInfo_.padTop != 0 || attrInfo_.padBottom != 0 ||
         attrInfo_.padLeft != 0 || attrInfo_.padRight != 0) {
         OP_LOGE(logTag_.c_str(),
-                "Conv3D PointWise AscendC: input attr pads illegal: padh: %u, padt: %u, padu: %u, padd: %u, padl: %u, padr: %u, which must = 0.",
+                "Conv3D PointWise AscendC: input attr pads illegal: padh: %ld, padt: %ld, padu: %ld, padd: %ld, padl: %ld, padr: %ld, which must = 0.",
                 attrInfo_.padHead, attrInfo_.padTail, attrInfo_.padTop, attrInfo_.padBottom,
                 attrInfo_.padLeft, attrInfo_.padRight);
         return false;
@@ -1254,22 +1253,22 @@ bool Conv3dTilingEngine::GetGroupConvOpt()
     return true;
 }
 
-bool Conv3dTilingEngine::ComputeBlockDim()
+bool Conv3dTilingEngine::ComputeNumBlocks()
 {
     OP_LOGD(logTag_.c_str(), "Computing block dimension decisions");
 
     // Get block dimension ranges
-    GetBlockDimRange();
+    GetNumBlocksRange();
 
     // Initialize block dimension
-    GetBlockDimInit();
+    GetNumBlocksInit();
 
     // Perform core block dimension decision
-    CoreBlockDimDecision();
+    CoreNumBlocksDecision();
 
     OP_LOGD(logTag_.c_str(), "Block dimension computed - batch: %u, m: %u, n: %u, do: %u, group: %u",
-            blockDimRes_.batchDim, blockDimRes_.mDim, blockDimRes_.nDim,
-            blockDimRes_.doDim, blockDimRes_.groupDim);
+            numBlocksResOpt_.batchDim, numBlocksResOpt_.mDim, numBlocksResOpt_.nDim,
+            numBlocksResOpt_.doDim, numBlocksResOpt_.groupDim);
 
     return true;
 }
@@ -1288,159 +1287,185 @@ bool Conv3dTilingEngine::ComputeApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData 
     return true;
 }
 
-void Conv3dTilingEngine::BlockDimDecision()
+void Conv3dTilingEngine::NumBlocksDecision()
 {
     OP_LOGD(logTag_.c_str(), "Starting block dimension decision");
 
-    (void)ComputeBlockDim();
+    (void)ComputeNumBlocks();
 }
 
-void Conv3dTilingEngine::GetBlockDimRange()
+void Conv3dTilingEngine::GetNumBlocksRange()
 {
     OP_LOGD(logTag_.c_str(), "Getting block dimension ranges");
 
-    CalcCommFactor(platformInfo_.aicoreNum, platformInfo_.aicoreNum, blockDimRanges_.aicNumRange);
+    CalcCommFactor(platformInfo_.aicoreNum, platformInfo_.aicoreNum, numBlocksRanges_.aicNumRange);
     // batchRange
-    CalcCommFactor(shapeInfo_.batch, platformInfo_.aicoreNum, blockDimRanges_.batchRange);
+    CalcCommFactor(shapeInfo_.batch, platformInfo_.aicoreNum, numBlocksRanges_.batchRange);
     if (shapeInfo_.batch >= BATCH_AICORE_COF * platformInfo_.aicoreNum) {
-        blockDimRanges_.batchRange = blockDimRanges_.aicNumRange;
+        numBlocksRanges_.batchRange = numBlocksRanges_.aicNumRange;
     } else {
-        BlockDimFactorMix(shapeInfo_.batch, blockDimRanges_.batchRange, blockDimRanges_.aicNumRange);
+        NumBlocksFactorMix(shapeInfo_.batch, numBlocksRanges_.batchRange, numBlocksRanges_.aicNumRange);
     }
-    BlockDimRangesFilter(shapeInfo_.batch, blockDimRanges_.batchRange);
     // nRange
     uint32_t n0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_N_IDX);
-    CalcCommFactor(CeilDiv(shapeInfo_.coutOpt, n0), platformInfo_.aicoreNum, blockDimRanges_.nRange);
+    CalcCommFactor(CeilDiv(shapeInfo_.coutOpt, n0), platformInfo_.aicoreNum, numBlocksRanges_.nRange);
     if (outputOrder_ == Conv3dApiTiling::M_Mode) {
         // mRange
         uint32_t m0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_M_IDX);
         uint64_t m1 = CeilDiv(shapeInfo_.ho * shapeInfo_.wo, m0);
-        CalcCommFactor(m1, platformInfo_.aicoreNum, blockDimRanges_.mRange);
-        BlockDimFactorMix(m1, blockDimRanges_.mRange, blockDimRanges_.aicNumRange);
-        BlockDimRangesFilter(m1, blockDimRanges_.mRange);
+        CalcCommFactor(m1, platformInfo_.aicoreNum, numBlocksRanges_.mRange);
+        NumBlocksFactorMix(m1, numBlocksRanges_.mRange, numBlocksRanges_.aicNumRange);
     } else {
         // hoRange
-        CalcCommFactor(shapeInfo_.ho, platformInfo_.aicoreNum, blockDimRanges_.mRange);
-        BlockDimFactorMix(shapeInfo_.ho, blockDimRanges_.mRange, blockDimRanges_.aicNumRange);
-        BlockDimRangesFilter(shapeInfo_.ho, blockDimRanges_.mRange);
+        CalcCommFactor(shapeInfo_.ho, platformInfo_.aicoreNum, numBlocksRanges_.mRange);
+        NumBlocksFactorMix(shapeInfo_.ho, numBlocksRanges_.mRange, numBlocksRanges_.aicNumRange);
     }
     // doRange
-    CalcCommFactor(shapeInfo_.dOut, platformInfo_.aicoreNum, blockDimRanges_.doRange);
-    BlockDimFactorMix(shapeInfo_.dOut, blockDimRanges_.doRange, blockDimRanges_.aicNumRange);
-    // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
-    BlockDimRangesFilter(shapeInfo_.dOut, blockDimRanges_.doRange);
+    CalcCommFactor(shapeInfo_.dOut, platformInfo_.aicoreNum, numBlocksRanges_.doRange);
+    NumBlocksFactorMix(shapeInfo_.dOut, numBlocksRanges_.doRange, numBlocksRanges_.aicNumRange);
     // groupRange
     if (attrInfo_.groups == 1) {
-        GetBlockDimRangeforGroupRange(blockDimRanges_.groupRange);
+        GetNumBlocksRangeforGroupRange(numBlocksRanges_.groupRange);
     } else {
-        CalcCommFactor(attrInfo_.groupOpt, platformInfo_.aicoreNum, blockDimRanges_.groupRange);
+        CalcCommFactor(attrInfo_.groupOpt, platformInfo_.aicoreNum, numBlocksRanges_.groupRange);
     }
 }
 
-void Conv3dTilingEngine::GetBlockDimInit()
+void Conv3dTilingEngine::GetNumBlocksInit()
 {
     OP_LOGD(logTag_.c_str(), "Initializing block dimensions");
 
-    blockDimInit_.resize(BLOCKDIM_DEC_NUM, 1);
-    if (!blockDimRanges_.batchRange.empty()) {
-        blockDimInit_[BLOCKDIM_BATCH_IDX] = blockDimRanges_.batchRange[0];
+    numBlocksInit_.resize(NUMBLOCKS_DEC_NUM, 1);
+    if (!numBlocksRanges_.batchRange.empty()) {
+        numBlocksInit_[NUMBLOCKS_BATCH_IDX] = numBlocksRanges_.batchRange[0];
     }
-    if (!blockDimRanges_.mRange.empty()) {
-        blockDimInit_[BLOCKDIM_M_IDX] = blockDimRanges_.mRange[0];
+    if (!numBlocksRanges_.mRange.empty()) {
+        numBlocksInit_[NUMBLOCKS_M_IDX] = numBlocksRanges_.mRange[0];
     }
-    if (!blockDimRanges_.nRange.empty()) {
-        blockDimInit_[BLOCKDIM_N_IDX] = blockDimRanges_.nRange[0];
+    if (!numBlocksRanges_.nRange.empty()) {
+        numBlocksInit_[NUMBLOCKS_N_IDX] = numBlocksRanges_.nRange[0];
     }
-    if (!blockDimRanges_.doRange.empty()) {
-        blockDimInit_[BLOCKDIM_DO_IDX] = blockDimRanges_.doRange[0];
+    if (!numBlocksRanges_.doRange.empty()) {
+        numBlocksInit_[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange[0];
     }
-    if (!blockDimRanges_.groupRange.empty()) {
-        blockDimInit_[BLOCKDIM_GROUP_IDX] = blockDimRanges_.groupRange[0];
+    if (!numBlocksRanges_.groupRange.empty()) {
+        numBlocksInit_[NUMBLOCKS_GROUP_IDX] = numBlocksRanges_.groupRange[0];
     }
 
-    blockDimConst_.m0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_M_IDX);
-    blockDimConst_.k0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_K_IDX);
-    blockDimConst_.n0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_N_IDX);
-    blockDimConst_.ci1 = CeilDiv(shapeInfo_.cinOpt, blockDimConst_.k0);
-    blockDimConst_.co1 = CeilDiv(shapeInfo_.coutOpt, blockDimConst_.n0);
+    numBlocksConst_.m0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_M_IDX);
+    numBlocksConst_.k0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_K_IDX);
+    numBlocksConst_.n0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_N_IDX);
+    numBlocksConst_.ci1 = CeilDiv(shapeInfo_.cinOpt, numBlocksConst_.k0);
+    numBlocksConst_.co1 = CeilDiv(shapeInfo_.coutOpt, numBlocksConst_.n0);
 }
 
-void Conv3dTilingEngine::CoreBlockDimDecision()
+void Conv3dTilingEngine::CoreNumBlocksDecision()
 {
     OP_LOGD(logTag_.c_str(), "Performing core block dimension decision");
 
-    blockDimRes_.batchDim = 1;
-    blockDimRes_.mDim = 1;
-    blockDimRes_.nDim = 1;
-    blockDimRes_.doDim = 1;
-    blockDimRes_.groupDim = 1;
-    blockDimRes_.minCost = MAX_64_BIT_NUM;
-
-    std::vector<std::vector<uint32_t>> allRanges(BLOCKDIM_DEC_NUM, std::vector<uint32_t>(1, 1));
-    allRanges[BLOCKDIM_BATCH_IDX] = blockDimRanges_.batchRange;
-    allRanges[BLOCKDIM_M_IDX] = blockDimRanges_.mRange;
-    allRanges[BLOCKDIM_N_IDX] = blockDimRanges_.nRange;
-    allRanges[BLOCKDIM_DO_IDX] = blockDimRanges_.doRange;
-    allRanges[BLOCKDIM_GROUP_IDX] = blockDimRanges_.groupRange;
+    optiling::Conv3dOpsTiling::NumBlocksRes numBlocksResTmp;
+    InitNumBlocksRes(numBlocksResTmp);
+    std::vector<std::vector<uint32_t>> allRanges(NUMBLOCKS_DEC_NUM, std::vector<uint32_t>(1, 1));
+    allRanges[NUMBLOCKS_BATCH_IDX] = numBlocksRanges_.batchRange;
+    allRanges[NUMBLOCKS_M_IDX] = numBlocksRanges_.mRange;
+    allRanges[NUMBLOCKS_N_IDX] = numBlocksRanges_.nRange;
+    allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
+    allRanges[NUMBLOCKS_GROUP_IDX] = numBlocksRanges_.groupRange;
     std::vector<uint32_t> dimsRecord;
-    BlockDimDecisionBackTrack(allRanges, BLOCKDIM_BATCH_IDX, dimsRecord);
+    NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
+    numBlocksRes_ = numBlocksResTmp;
+
+    /**
+     * An optimized core partitioning logic is implemented here to ensure that the dout axis partitioning (doDim) is 
+     * used as fully as possible on the kernel side.
+     * In order to ensure that part of the logic entering this optimized core partitioning does not degrade performance,
+     * the following two constraints are implemented:
+     * ** 1. This logic only updates the inter-core allocation for different axes (such as doDim) and the amount of 
+     *       data that each core needs to process (such as singleCoreDo)
+     * ** 2. Optimized core partitioning is only performed for cases that meet DO_DIM_FILTER_THRESHOLD
+    */
+    InitNumBlocksRes(numBlocksResTmp);
+    // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
+    NumBlocksRangesFilter(shapeInfo_.dOut, numBlocksRanges_.doRange);
+    allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
+    NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
+    if (numBlocksRes_.doDim > DO_DIM_FILTER_THRESHOLD) {
+        OP_LOGD(logTag_.c_str(), "Using original block dimensions: doDim (%u) > threshold (%u), keeping original block dimensions", 
+                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
+        numBlocksResOpt_ = numBlocksRes_;
+    } else {
+        OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: original doDim (%u) <= threshold (%u), using filtered optimized doDim (%u)", 
+                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD, numBlocksResTmp.doDim);
+        numBlocksResOpt_ = numBlocksResTmp;
+    }
 }
 
-void Conv3dTilingEngine::BlockDimDecisionBackTrack(const std::vector<std::vector<uint32_t>> &inputRanges,
+void Conv3dTilingEngine::InitNumBlocksRes(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes)
+{
+    numBlocksRes.batchDim = 1;
+    numBlocksRes.mDim = 1;
+    numBlocksRes.nDim = 1;
+    numBlocksRes.doDim = 1;
+    numBlocksRes.groupDim = 1;
+    numBlocksRes.minCost = MAX_64_BIT_NUM;
+}
+
+void Conv3dTilingEngine::NumBlocksDecisionBackTrack(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksResTmp,
+                                                   const std::vector<std::vector<uint32_t>> &inputRanges,
                                                    uint32_t rangeIdx,
                                                    std::vector<uint32_t> &record)
 {
     if (record.size() == inputRanges.size()) {
-        uint32_t curBlockDim = record[BLOCKDIM_BATCH_IDX] * record[BLOCKDIM_M_IDX] * record[BLOCKDIM_N_IDX] *
-                               record[BLOCKDIM_DO_IDX] * record[BLOCKDIM_GROUP_IDX];
-        if (curBlockDim > platformInfo_.aicoreNum) {
+        uint32_t curNumBlocks = record[NUMBLOCKS_BATCH_IDX] * record[NUMBLOCKS_M_IDX] * record[NUMBLOCKS_N_IDX] *
+                               record[NUMBLOCKS_DO_IDX] * record[NUMBLOCKS_GROUP_IDX];
+        if (curNumBlocks > platformInfo_.aicoreNum) {
             return;
         }
         bool updateFlag = false;
-        uint64_t curCost = CalcTotalCost(record[BLOCKDIM_BATCH_IDX], record[BLOCKDIM_M_IDX], record[BLOCKDIM_N_IDX],
-                                         record[BLOCKDIM_DO_IDX], record[BLOCKDIM_GROUP_IDX]);
-        if (curCost < blockDimRes_.minCost) {
+        uint64_t curCost = CalcTotalCost(record[NUMBLOCKS_BATCH_IDX], record[NUMBLOCKS_M_IDX], record[NUMBLOCKS_N_IDX],
+                                         record[NUMBLOCKS_DO_IDX], record[NUMBLOCKS_GROUP_IDX]);
+        if (curCost < numBlocksResTmp.minCost) {
             updateFlag = true;
-        } else if (curCost == blockDimRes_.minCost) {
+        } else if (curCost == numBlocksResTmp.minCost) {
             // for same cost, preference: batch > group > dout
-            if (blockDimRes_.batchDim < record[BLOCKDIM_BATCH_IDX]) {
+            if (numBlocksResTmp.batchDim < record[NUMBLOCKS_BATCH_IDX]) {
                 updateFlag = true;
-            } else if ((blockDimRes_.batchDim == record[BLOCKDIM_BATCH_IDX]) &&
-                        (blockDimRes_.groupDim < record[BLOCKDIM_GROUP_IDX])) {
+            } else if ((numBlocksResTmp.batchDim == record[NUMBLOCKS_BATCH_IDX]) &&
+                        (numBlocksResTmp.groupDim < record[NUMBLOCKS_GROUP_IDX])) {
                 updateFlag = true;
-            } else if ((blockDimRes_.batchDim == record[BLOCKDIM_BATCH_IDX]) &&
-                       (blockDimRes_.groupDim == record[BLOCKDIM_GROUP_IDX]) &&
-                       (blockDimRes_.doDim < record[BLOCKDIM_DO_IDX])) {
+            } else if ((numBlocksResTmp.batchDim == record[NUMBLOCKS_BATCH_IDX]) &&
+                       (numBlocksResTmp.groupDim == record[NUMBLOCKS_GROUP_IDX]) &&
+                       (numBlocksResTmp.doDim < record[NUMBLOCKS_DO_IDX])) {
                 updateFlag = true;
             }
         }
         if (updateFlag) {
-            blockDimRes_.batchDim = record[BLOCKDIM_BATCH_IDX];
-            blockDimRes_.mDim = record[BLOCKDIM_M_IDX];
-            blockDimRes_.nDim = record[BLOCKDIM_N_IDX];
-            blockDimRes_.doDim = record[BLOCKDIM_DO_IDX];
-            blockDimRes_.groupDim = record[BLOCKDIM_GROUP_IDX];
-            blockDimRes_.minCost = curCost;
+            numBlocksResTmp.batchDim = record[NUMBLOCKS_BATCH_IDX];
+            numBlocksResTmp.mDim = record[NUMBLOCKS_M_IDX];
+            numBlocksResTmp.nDim = record[NUMBLOCKS_N_IDX];
+            numBlocksResTmp.doDim = record[NUMBLOCKS_DO_IDX];
+            numBlocksResTmp.groupDim = record[NUMBLOCKS_GROUP_IDX];
+            numBlocksResTmp.minCost = curCost;
         }
         return;
     }
 
-    if (rangeIdx >= inputRanges.size() || rangeIdx >= blockDimInit_.size()) {
+    if (rangeIdx >= inputRanges.size() || rangeIdx >= numBlocksInit_.size()) {
         return;
     }
 
     for (uint32_t i = 0; i < inputRanges[rangeIdx].size(); i++) {
-        if (inputRanges[rangeIdx][i] < blockDimInit_[rangeIdx] && i < inputRanges[rangeIdx].size() - 1) {
+        if (inputRanges[rangeIdx][i] < numBlocksInit_[rangeIdx] && i < inputRanges[rangeIdx].size() - 1) {
             continue;
         }
 
-        if (inputRanges[rangeIdx][i] < blockDimInit_[rangeIdx] && i == inputRanges[rangeIdx].size() - 1) {
+        if (inputRanges[rangeIdx][i] < numBlocksInit_[rangeIdx] && i == inputRanges[rangeIdx].size() - 1) {
             record.emplace_back(1);
         } else {
             record.emplace_back(inputRanges[rangeIdx][i]);
         }
 
-        BlockDimDecisionBackTrack(inputRanges, rangeIdx + 1, record);
+        NumBlocksDecisionBackTrack(numBlocksResTmp, inputRanges, rangeIdx + 1, record);
         record.pop_back();
     }
 }
@@ -1451,25 +1476,25 @@ uint64_t Conv3dTilingEngine::CalcTotalCost(uint32_t batchDim, uint32_t mDim, uin
     double loadFeatureMapCost = static_cast<double>(shapeInfo_.batch) / static_cast<double>(batchDim) *
                                 static_cast<double>(shapeInfo_.dOut) / static_cast<double>(doDim) *
                                 static_cast<double>(shapeInfo_.hi * shapeInfo_.wi) / static_cast<double>(mDim) *
-                                static_cast<double>(shapeInfo_.kd * blockDimConst_.ci1 * blockDimConst_.k0) /
+                                static_cast<double>(shapeInfo_.kd * numBlocksConst_.ci1 * numBlocksConst_.k0) /
                                 static_cast<double>(platformInfo_.l2Rate);
-    double loadWeightCost = static_cast<double>(blockDimConst_.co1 * blockDimConst_.n0) / static_cast<double>(nDim) *
-                            static_cast<double>(shapeInfo_.kd * blockDimConst_.ci1 *
-                            shapeInfo_.kh * shapeInfo_.kw * blockDimConst_.k0) *
+    double loadWeightCost = static_cast<double>(numBlocksConst_.co1 * numBlocksConst_.n0) / static_cast<double>(nDim) *
+                            static_cast<double>(shapeInfo_.kd * numBlocksConst_.ci1 *
+                            shapeInfo_.kh * shapeInfo_.kw * numBlocksConst_.k0) *
                             static_cast<double>(shapeInfo_.batch) / static_cast<double>(batchDim) /
                             static_cast<double>(platformInfo_.l2Rate);
     double loadOutputCost = static_cast<double>(shapeInfo_.batch) / static_cast<double>(batchDim) *
-                            static_cast<double>(blockDimConst_.co1 * blockDimConst_.n0) / static_cast<double>(nDim) *
+                            static_cast<double>(numBlocksConst_.co1 * numBlocksConst_.n0) / static_cast<double>(nDim) *
                             static_cast<double>(shapeInfo_.dOut) / static_cast<double>(doDim) *
                             static_cast<double>(shapeInfo_.ho * shapeInfo_.wo) /
                             static_cast<double>(mDim) / static_cast<double>(platformInfo_.l2Rate);
     double singleM1 = outputOrder_ == Conv3dApiTiling::M_Mode ?
-            static_cast<double>(CeilDiv(shapeInfo_.ho * shapeInfo_.wo, blockDimConst_.m0)) / static_cast<double>(mDim) :
-            static_cast<double>(CeilDiv(CeilDiv(shapeInfo_.ho, mDim) * shapeInfo_.wo, blockDimConst_.m0));
+            static_cast<double>(CeilDiv(shapeInfo_.ho * shapeInfo_.wo, numBlocksConst_.m0)) / static_cast<double>(mDim) :
+            static_cast<double>(CeilDiv(CeilDiv(shapeInfo_.ho, mDim) * shapeInfo_.wo, numBlocksConst_.m0));
     double cubeCalcCost = static_cast<double>(shapeInfo_.batch) / static_cast<double>(batchDim) *
-                          static_cast<double>(blockDimConst_.co1) / static_cast<double>(nDim) *
+                          static_cast<double>(numBlocksConst_.co1) / static_cast<double>(nDim) *
                           static_cast<double>(shapeInfo_.dOut) / static_cast<double>(doDim) *
-                          static_cast<double>(shapeInfo_.kd * blockDimConst_.ci1 * shapeInfo_.kh * shapeInfo_.kw) *
+                          static_cast<double>(shapeInfo_.kd * numBlocksConst_.ci1 * shapeInfo_.kh * shapeInfo_.kw) *
                           singleM1;
     if (attrInfo_.groups != 1) {
         loadFeatureMapCost = loadFeatureMapCost * static_cast<double>(attrInfo_.groupOpt) / static_cast<double>(groupDim);
@@ -1541,16 +1566,34 @@ void Conv3dTilingEngine::SetSingleOutputShapeByMode()
 {
     OP_LOGD(logTag_.c_str(), "Setting single output shape by mode");
 
-    int32_t singleCoreCo = blockDimRes_.nDim == 1 ? shapeInfo_.coutOpt :
-        AlignUp(shapeInfo_.coutOpt, g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_N_IDX)) / blockDimRes_.nDim;
-    int32_t singleCoreDo = CeilDiv(static_cast<uint32_t>(shapeInfo_.dOut), blockDimRes_.doDim);
+    int32_t singleCoreCo = numBlocksRes_.nDim == 1 ? shapeInfo_.coutOpt :
+        AlignUp(shapeInfo_.coutOpt, g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_N_IDX)) / numBlocksRes_.nDim;
+    int32_t singleCoreDo = CeilDiv(static_cast<uint32_t>(shapeInfo_.dOut), numBlocksRes_.doDim);
 
     if (outputOrder_ == Conv3dApiTiling::M_Mode) {
-        int64_t singleCoreMo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho * shapeInfo_.wo), static_cast<uint64_t>(blockDimRes_.mDim));
+        int64_t singleCoreMo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho * shapeInfo_.wo), static_cast<uint64_t>(numBlocksRes_.mDim));
         conv3dApiTiling_.SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreMo);
     } else {
-        int64_t singleCoreHo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho), static_cast<uint64_t>(blockDimRes_.mDim));
+        int64_t singleCoreHo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho), static_cast<uint64_t>(numBlocksRes_.mDim));
         conv3dApiTiling_.SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreHo, shapeInfo_.wo);
+    }
+}
+
+void Conv3dTilingEngine::SetSingleOutputShapeByModeOpt()
+{
+    OP_LOGD(logTag_.c_str(), "Update single output shape by mode");
+    int64_t singleCoreGroupOpt = static_cast<int64_t>(CeilDiv(attrInfo_.groupOpt, numBlocksResOpt_.groupDim));
+
+    int32_t singleCoreCo = numBlocksResOpt_.nDim == 1 ? shapeInfo_.coutOpt :
+        AlignUp(shapeInfo_.coutOpt, g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_N_IDX)) / numBlocksResOpt_.nDim;
+    int32_t singleCoreDo = CeilDiv(static_cast<uint32_t>(shapeInfo_.dOut), numBlocksResOpt_.doDim);
+
+    if (outputOrder_ == Conv3dApiTiling::M_Mode) {
+        int64_t singleCoreMo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho * shapeInfo_.wo), static_cast<uint64_t>(numBlocksResOpt_.mDim));
+        conv3dApiTiling_.SetSingleOutputShapeOpt(singleCoreCo, singleCoreDo, singleCoreMo, singleCoreGroupOpt);
+    } else {
+        int64_t singleCoreHo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho), static_cast<uint64_t>(numBlocksResOpt_.mDim));
+        conv3dApiTiling_.SetSingleOutputShapeOpt(singleCoreCo, singleCoreDo, singleCoreHo, shapeInfo_.wo, singleCoreGroupOpt);
     }
 }
 
@@ -1581,10 +1624,12 @@ void Conv3dTilingEngine::GetConv3dApiTilingSetGroupsInfo()
 
     conv3dApiTiling_.SetGroups(static_cast<int64_t>(attrInfo_.groups));
 
-    int64_t singleCoreGroupOpt = static_cast<int64_t>(CeilDiv(attrInfo_.groupOpt, blockDimRes_.groupDim));
+    int64_t singleCoreGroupOpt = static_cast<int64_t>(CeilDiv(attrInfo_.groupOpt, numBlocksRes_.groupDim));
     conv3dApiTiling_.SetOptGroupInfo(static_cast<int64_t>(attrInfo_.groupOpt), singleCoreGroupOpt,
                                      static_cast<int64_t>(shapeInfo_.cinOpt), static_cast<int64_t>(shapeInfo_.coutOpt));
     SetSingleOutputShapeByMode();
+    // It updates the singleCoreXXX values in conv3dApiTiling_ with optimized values
+    SetSingleOutputShapeByModeOpt();
     conv3dApiTiling_.SetOutputOrder(outputOrder_);
 
     conv3dApiTiling_.SetWeightType(Conv3dApiTiling::TPosition::GM, descInfo_.weightFormat,
@@ -1671,7 +1716,7 @@ bool Conv3dTilingEngine::CheckInputLimitsHwMode()
     return true;
 }
 
-void Conv3dTilingEngine::BlockDimFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
+void Conv3dTilingEngine::NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
                                           const std::vector<uint32_t> &mixRange)
 {
     OP_LOGD(logTag_.c_str(), "Mixing block dimension factors");
@@ -1687,14 +1732,14 @@ void Conv3dTilingEngine::BlockDimFactorMix(uint32_t orgDim, std::vector<uint32_t
     inputRange.assign(tmpRanges.begin(), tmpRanges.end());
 }
 
-void Conv3dTilingEngine::BlockDimRangesFilter(uint32_t orgDim, std::vector<uint32_t>& inputRange)
+void Conv3dTilingEngine::NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t>& inputRange) const
 {
     std::vector<uint32_t> tmpSelectRange;
-    for (auto blockDim : inputRange) {
-        uint32_t elemPerCore = CeilDiv(orgDim, blockDim);
-        uint32_t realBlockDim = CeilDiv(orgDim, elemPerCore);
-        if (blockDim == realBlockDim) {
-            tmpSelectRange.emplace_back(blockDim);
+    for (auto numBlocks : inputRange) {
+        uint32_t elemPerCore = CeilDiv(orgDim, numBlocks);
+        uint32_t realNumBlocks = CeilDiv(orgDim, elemPerCore);
+        if (numBlocks == realNumBlocks) {
+            tmpSelectRange.emplace_back(numBlocks);
         }
     }
     if (!tmpSelectRange.empty()) {
@@ -1702,7 +1747,7 @@ void Conv3dTilingEngine::BlockDimRangesFilter(uint32_t orgDim, std::vector<uint3
     }
 }
 
-void Conv3dTilingEngine::GetBlockDimRangeforGroupRange(std::vector<uint32_t> &groupRange)
+void Conv3dTilingEngine::GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange) const
 {
     // groupDim = 1, groupRange = {1}
     groupRange.assign(1, 1);

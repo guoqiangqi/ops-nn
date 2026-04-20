@@ -41,6 +41,7 @@
 #include "runtime/context.h"
 #include "convolution_backward_checker.h"
 #include "convtbc_backward_checker.h"
+#include "acl/acl_rt.h"
 
 using namespace op;
 using namespace l0op;
@@ -358,6 +359,7 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
            " return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
   return ACLNN_SUCCESS;
 }
+
 static aclnnStatus OutputPostProcessTransposed(const aclTensor *&outputTensor, const aclTensor *&l0ResultTensor,
                                                const string &tensorName, aclOpExecutor *executor) {
   OP_LOGD("%s's l0func result before cast: %s", tensorName.c_str(), l0ResultTensor->ToString().GetString());
@@ -833,6 +835,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
               op::ToString(outputTensor.gradBias->GetDataType()).GetString()),
             return ACLNN_ERR_INNER_NULLPTR);
     }
+
     auto gradContiguous = l0op::Contiguous(inputTensor.gradOutput, executor);
     op::Format gradOutputFormat = inputTensor.gradOutput->GetStorageFormat();
     int64_t reshapeListVal0 = inputTensor.gradOutput->GetViewShape().GetDim(1);
@@ -1512,7 +1515,11 @@ static bool IsConvBpSupportMatmulMode(const aclTensor *inputTensor, const Convol
 
 static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
   const ConvolutionBackwardParams &params)
-{
+{ 
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArch != NpuArch::DAV_2201) {
+    return false;
+  }
   // matmul暂时不支持8bit
   auto is8bit = [](const aclTensor *tensor) -> bool {
     auto dtype = tensor->GetDataType();
@@ -1531,18 +1538,32 @@ static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
   }
 
   bool isFmEqKernel = true;
+  bool isStrideEqKernel = true; 
   const vector<int64_t> dimIdxVec { kHDimNCHWIdx, kWDimNCHWIdx};
+  const vector<int64_t> strideIdxVec {0, 1}; 
   const int64_t resolutionDimSize = static_cast<int64_t>(dimIdxVec.size());
   for (int64_t idx = 0; idx < resolutionDimSize; ++idx) {
     int64_t dimIdx = dimIdxVec[idx];
+    int64_t strideIdx = strideIdxVec[idx];
     bool isDimFmEqKernel = (weightShape[dimIdx] == inputShape[dimIdx]) && (gradOutputShape[dimIdx] == 1);
+    bool shapeCondition = weightShape[dimIdx] != 0 && inputShape[dimIdx] % weightShape[dimIdx] == 0
+                          && inputShape[dimIdx] / weightShape[dimIdx] == gradOutputShape[dimIdx];
     if (!isDimFmEqKernel) {
       isFmEqKernel = false;
+    }
+    if (weightShape[dimIdx] != (*params.stride)[strideIdx] || !shapeCondition) {
+      isStrideEqKernel = false;
     }
   }
   if (isFmEqKernel) {
     return true;
   }
+  // stride等于kernel size时，2dcase只支持计算dx，不支持计算dw
+  bool notKernelSplit = (*params.stride)[0] > 1 || (*params.stride)[1] > 1;
+  if (isStrideEqKernel && notKernelSplit && (*params.outputMask)[0] && !(*params.outputMask)[1]) {
+    return true;
+  }
+
   return false;
 }
 
@@ -1590,6 +1611,9 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
   // kernel=1*1或2*2走拆分性能略好于matmul
   bool notKernelSplit = (*params.stride)[1] != (*params.stride)[2] || (*params.stride)[1] > 2;
   if (Ops::NN::AclnnUtil::IsRegbase() && isStrideEqKernel && notKernelSplit) {
+    return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
+  }
+  if (!Ops::NN::AclnnUtil::IsRegbase() && isStrideEqKernel && ((*params.stride)[0] > 1 || (*params.stride)[1] > 1 || (*params.stride)[2] > 1)) {
     return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
   }
   return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
@@ -2531,9 +2555,7 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor &
                                                 ConvolutionBackwardOutput &outputTensor,
                                                 ConvolutionBackwardParams &params, aclOpExecutor *executor) {
   ConvolutionBackwardResult resultTensor = {outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradBias};
-  auto inputDim = inputTensor.input->GetViewShape().GetDimNum();
-
-  // inputDim 为 3 时，进行1D卷积反向
+  auto inputDim = inputTensor.input->GetViewShape().GetDimNum(); // inputDim 为 3 时，进行1D卷积反向
   if (inputDim == CONV1DINPUTDIM) {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
       auto ret = CheckCubeMathTypeFor3D(inputTensor, params);
@@ -2548,8 +2570,7 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor &
       auto ret = CalculateConv1DTransposeBackward(inputTensor, resultTensor, params, executor);
       CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     }
-    // inputDim 为 4 时，非ASCEND950平台进行2D卷积反向
-  } else if (inputDim == CONV2DINPUTDIM) {
+  } else if (inputDim == CONV2DINPUTDIM) { // inputDim 为 4 时，非ASCEND950平台进行2D卷积反向
     auto ret = CalculateConv2DBp(inputTensor, resultTensor, params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
   } else if (inputDim == CONV3DINPUTDIM) {
@@ -2691,12 +2712,29 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     auto ret = convolutionBackwardChecker.CheckParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    if (gradOutput != nullptr) {
+      auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
+      CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.gradOutput = gradOutputContiguous;
+    }
+
+    if (input != nullptr) {
+      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
+      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.input = inputContiguous;
+    }
+    if (weight != nullptr) {
+      auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
+      CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.weight = weightContiguous;
+    }
+
     // 检查conv3ddw确定性计算
     if ((*outputMask)[1] && (input->GetViewShape().GetDimNum() == CONV3DINPUTDIM ||
       (input->GetViewShape().GetDimNum() == CONV2DINPUTDIM && npuArch == NpuArch::DAV_3510))) {
       int64_t deterministicValue = 0;
-      rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
-      if (retRts != RT_ERROR_NONE) {
+      aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+      if (aclRet != ACL_SUCCESS) {
         deterministicValue = 0;
       }
       if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_2201) {
@@ -2855,6 +2893,27 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
     Ops::NN::Conv::ConvTbcBackwardChecker convTbcBackwardChecker(inputTensor, outputTensor, tbcparams, npuArch);
     auto ret = convTbcBackwardChecker.CheckTbcParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    if (self != nullptr) {
+      auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+      CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.self = selfContiguous;
+    }
+    if (weight != nullptr) {
+      auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
+      CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.weight = weightContiguous;
+    }
+    if (input != nullptr) {
+      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
+      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.input = inputContiguous;
+    }
+    if (bias != nullptr) {
+      auto biasContiguous = l0op::Contiguous(bias, uniqueExecutor.get());
+      CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.bias = biasContiguous;
+    }
 
     // 设置param
     FVector<int64_t> newStride = {1};

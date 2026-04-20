@@ -48,21 +48,6 @@ namespace{
     }
 }
 
-// 1. vec、out的数据类型要与self一致  2. self的dtype为FP16/BF16/FP32。
-static bool CheckDtype(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
-{
-    // 1. vec、out的数据类型要与self一致
-    // 先校验out和vec dtype一致
-    OP_CHECK_DTYPE_NOT_SAME(out, vec, return false);
-    // self不为空tensor时，校验self和vec dtype一致
-    if (!self->IsEmpty()) {
-        OP_CHECK_DTYPE_NOT_SAME(self, vec, return false);
-        // 2. self的dtype为FP16/BF16/FP32。
-        OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
-    }
-    return true;
-}
-
 // 1. vec、out的数据类型要与self一致
 static bool CheckDtypeSame(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
 {
@@ -110,9 +95,9 @@ static aclnnStatus CheckInputParams(const aclTensor* self, const aclTensor* vec,
     CHECK_RET(CheckDtypeSame(self, vec, out), ACLNN_ERR_PARAM_INVALID);
 
     //  self dtype 按soc校验。
-    auto socRule = SocMatMulRule::getInstance();
-    CHECK_RET(socRule != nullptr, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(socRule->CheckInput(self, vec, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    auto archRule = BuildRule();
+    CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(archRule -> CheckInput(self, vec, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     // 3. shape: self必须为2维: n x m, vec必须为1维：m, out必须为1维：n
     CHECK_RET(CheckShape(self, vec, out), ACLNN_ERR_PARAM_INVALID);

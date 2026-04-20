@@ -13,9 +13,12 @@
  * \brief
  */
 
-#ifndef EPILOGUE_BLOCK_EPILOGUE_PERTILE_H
-#define EPILOGUE_BLOCK_EPILOGUE_PERTILE_H
+#pragma once
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "../utils/common_utils.h"
 #include "../utils/quant_batch_matmul_constant.h"
 #include "../utils/layout_utils.h"
@@ -362,6 +365,7 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             bias4N1Gm2UbParams, padParams);
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(biasPingPongID_);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(biasPingPongID_);
 }
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <class T>
@@ -774,12 +778,15 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
     const AscendC::LocalTensor<CalcType>& mmAddUb)
 {
     if (ubParams_.validM == 0) {
+        if (isBias_) {
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasPingPongID_);
+            biasPingPongID_ = biasPingPongID_ ^ 1;
+        }
         return;
     }
     if constexpr (AscendC::IsSameType<CalcType, BiasType>::value) {
         if (isBias_) {
             auto biasUb = biasPingPongID_ == 2 ? biasUbPing_ : biasUbPong_;
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(biasPingPongID_);
             auto mmAddUbAddr = reinterpret_cast<__ubuf__ CalcType*>(mmAddUb.GetPhyAddr());
             auto biasUbAddr = reinterpret_cast<__ubuf__ BiasType*>(biasUb.GetPhyAddr());
             if (ubParams_.ndNum == 1) {
@@ -882,4 +889,4 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-#endif // EPILOGUE_BLOCK_EPILOGUE_PERTILE_H
+

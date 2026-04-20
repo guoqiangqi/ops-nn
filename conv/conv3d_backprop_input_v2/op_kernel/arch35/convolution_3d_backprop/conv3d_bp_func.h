@@ -23,9 +23,10 @@
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
 DECLARE_CHECK_IMPL(SetWeight);
-#if defined(__DAV_310R6__)
+#if (__NPU_ARCH__ == 5102)
 DECLARE_CHECK_IMPL(SetBias);
 #endif
+DECLARE_CHECK_IMPL(SetScale);
 DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetFullLoadFlag);
@@ -66,8 +67,6 @@ __aicore__ inline void CheckTiling(Intf *self)
         "orignal hk is %d , which should be larger than 0", self->ctx.tiling_->hk);
     ascendc_assert((self->ctx.tiling_->wk > 0),
         "orignal wk is %d , which should be larger than 0", self->ctx.tiling_->wk);
-    ascendc_assert((self->ctx.tiling_->stepM == 1 && self->ctx.tiling_->stepN == 1),
-        "stepM or stepN is invalid.");
     ascendc_assert((self->ctx.tiling_->singleCoreBatch > 0),
         "singleCoreBatch is %d , which should be larger than 0", self->ctx.tiling_->singleCoreBatch);
     ascendc_assert((self->ctx.tiling_->singleCoreCout > 0),
@@ -80,10 +79,6 @@ __aicore__ inline void CheckTiling(Intf *self)
         "baseK is %d , which should be larger than 0", self->ctx.tiling_->baseK);
     ascendc_assert((self->ctx.tiling_->baseN > 0),
         "baseN is %d , which should be larger than 0", self->ctx.tiling_->baseN);
-    ascendc_assert((self->ctx.tiling_->stepM > 0),
-        "stepM is %d , which should be larger than 0", self->ctx.tiling_->stepM);
-    ascendc_assert((self->ctx.tiling_->stepN > 0),
-        "stepN is %d , which should be larger than 0", self->ctx.tiling_->stepN);
     ascendc_assert((self->ctx.tiling_->stepKa > 0),
         "stepKa is %d , which should be larger than 0", self->ctx.tiling_->stepKa);
     ascendc_assert((self->ctx.tiling_->stepKb > 0),
@@ -164,7 +159,7 @@ __aicore__ inline void InitFullLoadFlag(Intf *self)
         return;
     }
 
-    self->ctx.isB1FullLoadFlag_ = (self->ctx.tiling_->stepN * self->ctx.tiling_->baseN >= self->ctx.tiling_->singleCoreCin) &&
+    self->ctx.isB1FullLoadFlag_ = (self->ctx.tiling_->baseN >= self->ctx.tiling_->singleCoreCin) &&
         (self->ctx.tiling_->enlarge == 1);
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (!self->ctx.kSCoutFullLoad_) {
@@ -200,11 +195,11 @@ template <class Intf>
 __aicore__ inline void InitC04Params(Intf *self)
 {
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
-        if ASCEND_IS_AIV {
+        if ASCEND_IS_AIV_SCALAR {
             self->ctx.c04LoadToB1IterIdx_ = 0;
             uint32_t c04UbBufSize = (AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH -
                 MASK_REG_WIDTH - AscendC::ONE_BLOCK_SIZE) >> 1;
-            uint32_t c04UbPixNum = DivDtypeByte<typename Intf::SrcT>(c04UbBufSize);
+            uint32_t c04UbPixNum = DivDtypeByte<typename Intf::SrcBT>(c04UbBufSize);
             uint32_t tmpVal1 = self->ctx.dkHkWk_ << C04_SHIFT_SIZE;
             uint32_t tmpVal2 = AlignUp((self->ctx.hkWk_ << C04_SHIFT_SIZE), self->ctx.tiling_->c0);
             uint32_t tmpVal3 = tmpVal1 > tmpVal2 ? tmpVal1 : tmpVal2;
@@ -216,7 +211,7 @@ __aicore__ inline void InitC04Params(Intf *self)
 template <class Intf>
 __aicore__ inline void InitParamsPart3(Intf *self)
 {
-#if defined(__DAV_C310__) || defined(__DAV_310R6__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
     self->ctx.dstB2Stride_ = 0;
     self->ctx.startAddrOffset_ = 0;
     self->ctx.headWi_ = 0;
@@ -238,13 +233,9 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.tailM_ = 0;
     self->ctx.tailN_ = 0;
     self->ctx.tailK_ = 0;
-    self->ctx.curML0Idx_ = 0;
-    self->ctx.curNL0Idx_ = 0;
-    self->ctx.curStepM_ = 0;
-    self->ctx.curStepN_ = 0;
+    self->ctx.curMIdx_ = 0;
+    self->ctx.curNIdx_ = 0;
     self->ctx.curLoadKbl1_ = 0;
-    self->ctx.curNL1Idx_ = 0;
-    self->ctx.curML1Idx_ = 0;
     self->ctx.curDinIdx_ = 0;
     self->ctx.curDkIdx_ = 0;
     self->ctx.kIterStepKaTail = 0;
@@ -290,7 +281,7 @@ static __aicore__ inline void InitParamsForNormal(Intf *self)
         uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
         self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
     }
-    uint32_t mL1Size = self->ctx.tiling_->baseM * self->ctx.tiling_->stepM;
+    uint32_t mL1Size = self->ctx.tiling_->baseM;
     mL1Size = mL1Size > self->ctx.tiling_->singleCoreM ? self->ctx.tiling_->singleCoreM : mL1Size;
     self->ctx.curHoSize_ = CalFmapH<Intf>(self, mL1Size);
 }
@@ -303,6 +294,7 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.singleShapeM_ = 0;
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
+    self->ctx.l0cPingPongFlag_ = 1;
 
     self->ctx.isFirstIter_ = true;
     self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hk) * self->ctx.tiling_->wk;
@@ -324,7 +316,7 @@ __aicore__ inline void InitParams(Intf *self)
         InitParamsForNormal<Intf>(self);
     }
 
-#if defined(__DAV_C310__) || defined(__DAV_310R6__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
     self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dk) * self->ctx.hkWk_;
     self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
     self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
@@ -339,8 +331,8 @@ __aicore__ inline void InitParams(Intf *self)
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
     self->ctx.l0PingPongFlag_ = 0;
-    self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcT>(TOTAL_L0A_SIZE >> 1);
-    self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcT>(TOTAL_L0B_SIZE >> 1);
+    self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
+    self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
     InitLoadToA2Params<Intf>(self);
     InitLoadToB2Params<Intf>(self);
@@ -354,41 +346,41 @@ __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize,
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         uint32_t hoSize = CalFmapHMaxForKernelSplit(self, self->ctx.tiling_->baseM);
         hoSize = self->ctx.tiling_->ho < hoSize ? self->ctx.tiling_->ho : hoSize;
-        aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.channelSize_ * sizeof(typename Intf::SrcT);
+        aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.channelSize_ * sizeof(typename Intf::SrcAT);
         if (self->ctx.kSCoutFullLoad_) {
-            bMatrixByteSize = self->ctx.tiling_->stepN * self->ctx.tiling_->baseN *
-                self->ctx.channelSize_ * self->ctx.singleShapeHWk_ * sizeof(typename Intf::SrcT);
+            bMatrixByteSize = self->ctx.tiling_->baseN *
+                self->ctx.channelSize_ * self->ctx.singleShapeHWk_ * sizeof(typename Intf::SrcBT);
         } else {
-            bMatrixByteSize = self->ctx.tiling_->stepN * self->ctx.tiling_->baseN *
-                self->ctx.curStepKb_ * self->ctx.tiling_->baseK * sizeof(typename Intf::SrcT);
+            bMatrixByteSize = self->ctx.tiling_->baseN *
+                self->ctx.curStepKb_ * self->ctx.tiling_->baseK * sizeof(typename Intf::SrcBT);
         }
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         uint32_t hoSize = self->ctx.tiling_->ho < self->ctx.curHoSize_ ? self->ctx.tiling_->ho : self->ctx.curHoSize_;
         aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW *
-            self->ctx.channelSize_ * sizeof(typename Intf::SrcT);
-        bMatrixByteSize = self->ctx.tiling_->stepN * self->ctx.tiling_->baseN *
-            self->ctx.curStepKb_ * self->ctx.tiling_->baseK * sizeof(typename Intf::SrcT);
+            self->ctx.channelSize_ * sizeof(typename Intf::SrcAT);
+        bMatrixByteSize = self->ctx.tiling_->baseN *
+            self->ctx.curStepKb_ * self->ctx.tiling_->baseK * sizeof(typename Intf::SrcBT);
     } else {
         uint32_t hoSize = self->ctx.hoExpand_ < static_cast<uint64_t>(self->ctx.curHoSize_) ?
                 static_cast<uint32_t>(self->ctx.hoExpand_) : self->ctx.curHoSize_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW *
-                C04_COUT_SIZE * sizeof(typename Intf::SrcT);
+                C04_COUT_SIZE * sizeof(typename Intf::SrcAT);
         } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             // 不加载L1不加载完整的hkwk时, wo无需搬一整行
             aMatrixByteSize = self->ctx.tiling_->baseM *
-                DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK) * sizeof(typename Intf::SrcT);
+                DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK) * sizeof(typename Intf::SrcAT);
         } else {
             aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW *
                 DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK) *
-                sizeof(typename Intf::SrcT);
+                sizeof(typename Intf::SrcAT);
         }
-        bMatrixByteSize = self->ctx.tiling_->stepN * self->ctx.tiling_->baseN *
-            self->ctx.curStepKb_ * self->ctx.tiling_->baseK * sizeof(typename Intf::SrcT);
+        bMatrixByteSize = self->ctx.tiling_->baseN *
+            self->ctx.curStepKb_ * self->ctx.tiling_->baseK * sizeof(typename Intf::SrcBT);
     }
 }
 
-#if defined(__DAV_310R6__)
+#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 __aicore__ inline void InitBiasTque(Intf *self)
 {
@@ -404,6 +396,17 @@ __aicore__ inline void InitBiasTque(Intf *self)
 #endif
 
 template <class Intf>
+__aicore__ inline void InitScaleTque(Intf *self)
+{
+    if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT),
+                                     ONE_BLK_SIZE) * ONE_BLK_SIZE;
+        self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Que_, 1, scaleSize);
+    }
+}
+
+template <class Intf>
 __aicore__ inline void InitTque(Intf *self)
 {
     uint32_t bMatrixByteSize = 0;
@@ -415,7 +418,7 @@ __aicore__ inline void InitTque(Intf *self)
 #endif
 
     if (IsL1bUseTQue<Intf>(self)) {
-        if ASCEND_IS_AIC {
+        if ASCEND_IS_AIC_SCALAR {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
         }
     } else {
@@ -425,16 +428,23 @@ __aicore__ inline void InitTque(Intf *self)
         }
     }
 
-    if ASCEND_IS_AIC {
+    if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
 
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
-        self->ctx.pipe_.InitBuffer(self->ctx.outQueL0C_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
+
+        if (self->ctx.tiling_->cl0Pbuffer > 1) {
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, (TOTAL_L0C_SIZE >> 1));
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, (TOTAL_L0C_SIZE >> 1));
+        } else {
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
+        }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-#if defined(__DAV_310R6__)
+#if (__NPU_ARCH__ == 5102)
         InitBiasTque(self);
 #endif
+        InitScaleTque(self);
     }
 
     InitUbByteSize(self);
@@ -442,7 +452,7 @@ __aicore__ inline void InitTque(Intf *self)
 
 template <class Intf>
 static __aicore__ inline void FreeFullLoadL1Tensor(Intf *self) {
-    if ASCEND_IS_AIC {
+    if ASCEND_IS_AIC_SCALAR {
         // 全载场景，如果Tensor已经被载入了，进行释放
         if (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_ && !self->ctx.isLoadB1_) {
             self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
@@ -457,8 +467,8 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf *self) {
 }
 
 template <class Intf>
-static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<typename Intf::SrcT> &l0a,
-    LocalTensor<typename Intf::SrcT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
+static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<typename Intf::SrcAT> &l0a,
+    LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
 { 
     bool isFirstDk = true;
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_; curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
@@ -478,11 +488,15 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
 template <class Intf>
 static __aicore__ inline void ComputeStart(Intf *self, LocalTensor<typename Intf::L0cT> &l0c)
 {
-    if ASCEND_IS_AIC {
+    if ASCEND_IS_AIC_SCALAR {
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
-        l0c = self->ctx.outQueL0C_.template AllocTensor<typename Intf::L0cT>();
+        if (self->ctx.l0cPingPongFlag_) {
+            l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
+        } else {
+            l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
+        }
     }
 
     CrossCoreSetHead<Intf>(self);
@@ -491,8 +505,12 @@ static __aicore__ inline void ComputeStart(Intf *self, LocalTensor<typename Intf
 template <class Intf>
 static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::L0cT> &l0c, uint8_t l0PingPongFlag)
 {
-    if ASCEND_IS_AIC {
-        self->ctx.outQueL0C_.EnQue(l0c);
+    if ASCEND_IS_AIC_SCALAR {
+        if (self->ctx.l0cPingPongFlag_) {
+            self->ctx.l0cPing_.EnQue(l0c);
+        } else {
+            self->ctx.l0cPong_.EnQue(l0c);
+        }
     }
 
     self->ctx.l0PingPongFlag_ = l0PingPongFlag;
@@ -507,8 +525,8 @@ static __aicore__ inline void Compute(Intf *self)
         return;
     }
 
-    LocalTensor<typename Intf::SrcT> l0a;
-    LocalTensor<typename Intf::SrcT> l0b;
+    LocalTensor<typename Intf::SrcAT> l0a;
+    LocalTensor<typename Intf::SrcBT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
@@ -521,19 +539,6 @@ static __aicore__ inline void Compute(Intf *self)
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateIdxAndStep(Intf *self)
-{
-    self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
-    self->ctx.curNL0Idx_ = self->ctx.curNL1Idx_;
-    self->ctx.curStepM_ = (self->ctx.mIter_ - self->ctx.curML0Idx_) > self->ctx.tiling_->stepM
-                              ? self->ctx.tiling_->stepM
-                              : (self->ctx.mIter_ - self->ctx.curML1Idx_);
-    self->ctx.curStepN_ = (self->ctx.nIter_ - self->ctx.curNL0Idx_) > self->ctx.tiling_->stepN
-                              ? self->ctx.tiling_->stepN
-                              : (self->ctx.nIter_ - self->ctx.curNL1Idx_);
-}
-
-template <class Intf>
 static __aicore__ inline void UpdateCurHoSize(Intf *self)
 {
     // 要从当前核hoStartIdx开始算，普通场景可以跨行，要从GM起点开始计算
@@ -542,7 +547,7 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
         curWi = self->ctx.splitWi_;
     }
 
-    uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curML0Idx_ * self->ctx.tiling_->baseM;
+    uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
     uint32_t curHiIdx = curMIdx / curWi;
     uint32_t curWiIdx = curMIdx - curHiIdx * curWi;
     self->ctx.load3d_.mStartPt = curWiIdx;
@@ -567,16 +572,6 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
         return;
     }
 
-    // 整个dk都在pad里面, 整轮计算跳过
-    if (unlikely(self->ctx.tiling_->strideD > self->ctx.tiling_->dk)) {
-        int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront;
-        if (dTmp % self->ctx.tiling_->strideD >= self->ctx.tiling_->dk ||
-            dTmp / self->ctx.tiling_->strideD >= self->ctx.tiling_->dout) {
-            self->ctx.needComputeFlag_ = false;
-            return;
-        }
-    }
-
     bool isKNeedCompute = false;
     for (uint64_t curKdIdx = self->ctx.curDkIdx_; curKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curKdIdx++) {
         // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
@@ -595,13 +590,35 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 }
 
 template <class Intf>
+static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
+{
+    // kernel拆分HW场景，如果subpad为负数，需要重新加载A矩阵
+    if (self->ctx.tiling_->backpropPadUp == 0) {
+        for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
+            if (self->ctx.subPadUpList_[splitIndex] < 0) {
+                return true;
+            }
+        }
+    }
+    if (self->ctx.tiling_->backpropPadLeft == 0) {
+        for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
+            if (self->ctx.subPadLeftList_[splitIndex] < 0) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+template <class Intf>
 static __aicore__ inline void UpdateFullLoadL1Status(Intf *self)
 {
     if (!self->ctx.isB1FullLoadFlag_ && !self->ctx.isA1FullLoadFlag_) {
         return;
     }
-    bool isLastMNIter = (self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) &&
-        self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1;
+    bool isLastMNIter = (self->ctx.curMIdx_ == self->ctx.mIter_ - 1) &&
+        self->ctx.curNIdx_ == self->ctx.nIter_ - 1;
     bool isLastDIter = (self->ctx.tiling_->dk == 1 && self->ctx.curDinIdx_ ==
         self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_ - 1) ||
         self->ctx.tiling_->dk > 1;
@@ -611,6 +628,9 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf *self)
         bool isLastRearrangeHWIter = (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) &&
             (self->ctx.rearrangeHIndex_ == self->ctx.tiling_->strideH - 1);
         self->ctx.isFreeA1_ = isLastRearrangeHWIter;
+        if (!isLastRearrangeHWIter && CheckFreeA1ForKernelSplit(self)) {
+            self->ctx.isFreeA1_ = true;
+        }
         self->ctx.isFreeB1_ = self->ctx.isFreeB1_ && isLastRearrangeHWIter;
     } else {
         if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1) {
@@ -627,21 +647,21 @@ template <class Intf>
 static __aicore__ inline void UpdateL1ComputeInfo(Intf *self)
 {
     self->ctx.baseUseM_ =
-        (self->ctx.curML0Idx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+        (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
         uint32_t Hd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
         uint32_t Wd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
         // load3d指令的padList[3]固定为255
         uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + 255;
-        uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 
-            + self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
+        uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
+                      self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
         uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
         if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
             self->ctx.baseUseM_ = M;
         }
     }
     self->ctx.baseUseN_ =
-        (self->ctx.curNL0Idx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
+        (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
     self->ctx.needComputeFlag_ = true;
     UpdateCurHoSize<Intf>(self);
     UpdateKComputeStatus<Intf>(self);
@@ -669,7 +689,7 @@ struct Init {
 template <class Intf>
 struct SetWeight {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::SrcT> &weight)
+    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::SrcBT> &weight)
     {
         self->ctx.weightGlobal_ = weight;
     }
@@ -678,13 +698,13 @@ struct SetWeight {
 template <class Intf>
 struct SetOutBackprop {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::SrcT> &outBackprop)
+    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::SrcAT> &outBackprop)
     {
         self->ctx.outBackPropGlobal_ = outBackprop;
     }
 };
 
-#if defined(__DAV_310R6__)
+#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 struct SetBias {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -694,6 +714,15 @@ struct SetBias {
     }
 };
 #endif
+
+template <class Intf>
+struct SetScale {
+    DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
+    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::ScaleT> &scale)
+    {
+        self->ctx.scaleGlobal_ = scale;
+    }
+};
 
 template <class Intf>
 struct SetSingleShape {
@@ -798,22 +827,14 @@ struct Iterate {
                 self->ctx.groupIterIdx_ = 0;
             }
             self->ctx.needComputeFlag_ = true;
-            self->ctx.curML0Idx_ = 0;
-            self->ctx.curNL0Idx_ = 0;
-            self->ctx.curML1Idx_ = 0;
-            self->ctx.curNL1Idx_ = 0;
+            self->ctx.curMIdx_ = 0;
+            self->ctx.curNIdx_ = 0;
             self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
             self->ctx.curDkIdx_ = 0;
             self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
             self->ctx.isFirstIter_ = false;
             self->ctx.isLoadA1_ = true;
             self->ctx.isFreeA1_ = false;
-            self->ctx.curStepM_ = (self->ctx.mIter_ - self->ctx.curML0Idx_) > self->ctx.tiling_->stepM
-                                      ? self->ctx.tiling_->stepM
-                                      : (self->ctx.mIter_ - self->ctx.curML1Idx_);
-            self->ctx.curStepN_ = (self->ctx.nIter_ - self->ctx.curNL0Idx_) > self->ctx.tiling_->stepN
-                                      ? self->ctx.tiling_->stepN
-                                      : (self->ctx.nIter_ - self->ctx.curNL1Idx_);
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 self->ctx.rearrangeHIndex_ = 0;
                 self->ctx.rearrangeWIndex_ = 0;
@@ -830,87 +851,24 @@ struct Iterate {
                     self->ctx.isFreeB1_ = false;
                 }
             }
-        } else if (likely(self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_N))) {
+        } else {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
+                    if (unlikely(self->ctx.tiling_->hk == 1)) {
+                        return true;
+                    }
                     Compute<Intf>(self);
                     return true;
                 }
             }
-            if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
-                self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
-                if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
-                    self->ctx.curML1Idx_ += self->ctx.curStepM_;
-                    if (self->ctx.curNL0Idx_ >= self->ctx.nIter_ && self->ctx.curML1Idx_ >= self->ctx.mIter_) {
-                        self->ctx.curML1Idx_ = 0;
-                        self->ctx.curNL1Idx_ = 0;
-                        if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
-                            return false;
-                        }
+            if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
+                self->ctx.curMIdx_ = 0;
+                if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
+                    self->ctx.curNIdx_ = 0;
+                    if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+                        return false;
                     }
-                    if (self->ctx.curML1Idx_ >= self->ctx.mIter_) {
-                        self->ctx.curML1Idx_ = 0;
-                        self->ctx.curNL1Idx_ += self->ctx.curStepN_;
-                    }
-                    UpdateIdxAndStep<Intf>(self);
-                }
-            }
-        } else if (unlikely(self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_K))) {
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                if (IterateForKernelSplit<Intf>(self)) {
-                    UpdateFullLoadL1Status<Intf>(self);
-                    Compute<Intf>(self);
-                    return true;
-                }
-            }
-            if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
-                self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
-                if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
-                    self->ctx.curML1Idx_ += self->ctx.curStepM_;
-                    if (self->ctx.curNL0Idx_ >= self->ctx.nIter_ && self->ctx.curML1Idx_ >= self->ctx.mIter_) {
-                        self->ctx.curML1Idx_ = 0;
-                        self->ctx.curNL1Idx_ = 0;
-                        if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
-                            self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
-                            self->ctx.curDkIdx_ += self->ctx.tiling_->singleIterateDk;
-                            if (self->ctx.curDkIdx_ >= self->ctx.tiling_->dk) {
-                                return false;
-                            }
-                            self->ctx.isLastDk_ = (self->ctx.curDkIdx_ == self->ctx.tiling_->dk - 1);
-                        }
-                    }
-                    if (self->ctx.curML1Idx_ >= self->ctx.mIter_) {
-                        self->ctx.curML1Idx_ = 0;
-                        self->ctx.curNL1Idx_ += self->ctx.curStepN_;
-                    }
-                    UpdateIdxAndStep<Intf>(self);
-                }
-            }
-        } else {  // order_M
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                if (IterateForKernelSplit<Intf>(self)) {
-                    UpdateFullLoadL1Status<Intf>(self);
-                    Compute<Intf>(self);
-                    return true;
-                }
-            }
-            if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
-                self->ctx.curNL0Idx_ = self->ctx.curNL1Idx_;
-                if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
-                    self->ctx.curNL1Idx_ += self->ctx.curStepN_;
-                    if (self->ctx.curML0Idx_ >= self->ctx.mIter_ && self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
-                        self->ctx.curML1Idx_ = 0;
-                        self->ctx.curNL1Idx_ = 0;
-                        if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
-                            return false;
-                        }
-                    }
-                    if (self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
-                        self->ctx.curNL1Idx_ = 0;
-                        self->ctx.curML1Idx_ += self->ctx.curStepM_;
-                    }
-                    UpdateIdxAndStep<Intf>(self);
                 }
             }
         }
@@ -926,11 +884,18 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-#if defined(__DAV_310R6__)
+#if (__NPU_ARCH__ == 5102)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
 #endif
+        if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
+            } else if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
+                self->ctx.deqScalar_ = self->ctx.scaleGlobal_.GetValue(0);
+            }
+        }
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             while (self->template Iterate<sync>()) {
                 self->template VecPreProcess<sync>(output, enAtomic);
@@ -940,14 +905,20 @@ struct IterateAll {
         } else {
             self->template IterateAllForKernelSplit<sync>(output, enAtomic);
         }
-#if defined(__DAV_310R6__)
+#if (__NPU_ARCH__ == 5102)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if ASCEND_IS_AIC {
+            if ASCEND_IS_AIC_SCALAR {
                 self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
                 self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
             }
         }
 #endif
+        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            if ASCEND_IS_AIC_SCALAR {
+                self->ctx.scaleL1Que_.FreeTensor(self->ctx.scaleL1Buf_);
+            }
+        }
         self->ctx.isFirstIter_ = true;
     }
 };
@@ -969,10 +940,10 @@ struct VecPreProcess {
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
         if (unlikely(self->ctx.enableSplitDk_)) {
-            if ASCEND_IS_AIC {
+            if ASCEND_IS_AIC_SCALAR {
                 // 反向event(实际只需要保证vector核内的时序,不加反向event时cube到vector之间的event有可能会下超过16次,导致报错)
                 if (self->ctx.isLastDk_) {
-                    CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
+                    CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
                 }
             }
         }
@@ -989,19 +960,19 @@ struct VecPostProcess {
             Rearrange2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
         }
         if (unlikely(self->ctx.enableSplitDk_)) {
-            if ASCEND_IS_AIC {
+            if ASCEND_IS_AIC_SCALAR {
                 if (self->ctx.isLastDk_) {
-                    CrossCoreSetFlag<SYNC_MODE, PIPE_FIX>(FLAG_MTE2_VEC_ID);
+                    CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
                 }
             }
-            if ASCEND_IS_AIV {
+            if ASCEND_IS_AIV_SCALAR {
                 if (GetSubBlockIdx() != 0) {
                     return;
                 }
                 if (self->ctx.isLastDk_) {
-                    CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE2>(FLAG_MTE2_VEC_ID);
+                    CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
                     CastToDstType<Intf>(self, output, enAtomic, enSequentialWrite);
-                    CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
+                    CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
                 }
             }
         }
@@ -1017,7 +988,22 @@ struct End {
 
         self->ctx.inQueL1A_.FreeAllEvent();
         self->ctx.inQueL1B_.FreeAllEvent();
-        self->ctx.outQueL0C_.FreeAllEvent();
+        
+        self->ctx.l0cPing_.FreeAllEvent();
+        if (self->ctx.tiling_->cl0Pbuffer > 1) {
+            self->ctx.l0cPong_.FreeAllEvent();
+        }
+#if (__NPU_ARCH__ == 5102)
+        if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            self->ctx.biasL1Que_.FreeAllEvent();
+            self->ctx.biasBTQue_.FreeAllEvent();
+        }
+#endif
+        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            self->ctx.scaleL1Que_.FreeAllEvent();
+        }
+
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);
         }

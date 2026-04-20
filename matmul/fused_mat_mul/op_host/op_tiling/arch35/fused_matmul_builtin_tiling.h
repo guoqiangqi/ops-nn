@@ -12,8 +12,7 @@
  * \file fused_matmul_builtin_tiling.h
  * \brief
  */
-#ifndef __OP_HOST_FUSED_MATMUL_BUILTIN_TILING_H__
-#define __OP_HOST_FUSED_MATMUL_BUILTIN_TILING_H__
+#pragma once
 
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_tiling_advanced.h"
 #include "platform/platform_ascendc.h"
@@ -40,8 +39,8 @@ protected:
         const gert::TilingContext& context, MatMulV3Args& args, MatMulV3BatchInfo& batchInfo) override;
 
 private:
-    platform_ascendc::SocVersion socVersion_;
+    NpuArch npuArch_;
 };
 } // namespace fused_matmul
 } // namespace optiling
-#endif // __OP_HOST_FUSED_MATMUL_BUILTIN_TILING_H__
+

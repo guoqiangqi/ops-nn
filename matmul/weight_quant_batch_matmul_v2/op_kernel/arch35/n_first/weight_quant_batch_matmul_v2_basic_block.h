@@ -12,11 +12,15 @@
  * \file weight_quant_batch_matmul_v2_basic_block.h
  * \brief
  */
-#ifndef WEIGHT_QUANT_BATCHMATMUL_V2_BASIC_BLOCK_H
-#define WEIGHT_QUANT_BATCHMATMUL_V2_BASIC_BLOCK_H
+#pragma once
 
 #include "basic_block_config.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
+#endif
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_cube_compute.h"
 #include "weight_quant_batch_matmul_v2_vec_compute.h"
@@ -338,4 +342,3 @@ WeightQuantMatmulBasicBlock<xType, wType, antiQuantScaleType, biasType, yType, w
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
 
-#endif // WEIGHT_QUANT_BATCHMATMUL_V2_BASIC_BLOCK_H

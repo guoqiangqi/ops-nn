@@ -196,7 +196,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.nIter_ = 0;
     self->ctx.kIter_ = 0;
 
-#if defined(__DAV_C310__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     self->ctx.enableStepNIncludeDkNocinhwk_ = false;
     self->ctx.enableStepNTail_ = false;
     self->ctx.isSplitWo_ = false;
@@ -256,7 +256,7 @@ __aicore__ inline void InitParams(Intf *self)
 template <class Intf>
 __aicore__ inline void InitTque(Intf *self)
 {
-#if defined(__DAV_C310__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     // streamK场景，AIV需要申请UB空间，扩维场景AIC,AIV需要申请UB空间
     self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, AscendC::TOTAL_UB_SIZE);
 
@@ -373,8 +373,10 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
                 if (isBL1PingPong) {
                     b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
                 }
-                ConvolutionBackpropFunc::LoadToB1<Intf, typename Intf::SrcT>(self, b1PingPongFlag, out2L1Params,
-                            isLoadB1, kbStepIdx, skipCurrentHiCompute);
+                if (isLoadB1) {
+                    ConvolutionBackpropFunc::LoadToB1<Intf, typename Intf::SrcT>(self, b1PingPongFlag, out2L1Params,
+                        kbStepIdx, skipCurrentHiCompute);
+                }
                 if (skipCurrentHiCompute) {
                     UpdateIdx(isLastStepKa, isLastStepKb, kaIdx, kbIdx, kaStepIdx, kbStepIdx);
                     continue;
@@ -383,7 +385,7 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
                     a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
                 }
                 ConvolutionBackpropFunc::LoadToA1<Intf, typename Intf::SrcT>(self, a1PingPongFlag, k,
-                                                                            out2L1Params, isLoadA1, kaStepIdx);
+                    out2L1Params, isLoadA1, kaStepIdx);
 
                 WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_ & 1);
 
@@ -474,7 +476,7 @@ struct Compute {
         // 由于N循环可能包含cinhkwk循环和dk循环，因此，self->ctx.baseUseN_的判断条件需改变
         self->ctx.baseUseN_ =
             ((self->ctx.curNL0Idx_ + 1) % self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
-        if (!self->ctx.tiling_->isSplitKernelHW) {
+        if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
             ComputeNormal<Intf>(self, out2L1Params);
         } else {
             ComputeSplitKernelHW<Intf>(self, out2L1Params);
@@ -510,10 +512,9 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const AscendC::conv_bp_v2_kernel::TConv3DDwTiling *__restrict tiling, bool seperateDk)
+    static __aicore__ inline void call(Intf *self, const AscendC::conv_bp_v2_kernel::TConv3DDwTiling *__restrict tiling)
     {
         self->ctx.tiling_ = tiling;
-        self->ctx.seperateDk_ = seperateDk;
         CheckTiling<Intf>(self);
         InitParams<Intf>(self);
         InitTque<Intf>(self);
@@ -632,49 +633,50 @@ struct UpdateMNIdx {
         // 如果K方向需要的buffer数量大于bl1Pbuffer，当K循环到stepKa时就需要置换AL1
         // B矩阵计算思路同A矩阵，区别是MN反过来
 
-        bool kIterCeilStepKaGreaterAl1Pbuffer =
-            self->ctx.kIter_ > self->ctx.tiling_->stepKa * self->ctx.tiling_->al1Pbuffer;
-        bool kIterCeilStepKbGreaterBl1Pbuffer =
-            self->ctx.kIter_ > self->ctx.tiling_->stepKb * self->ctx.tiling_->bl1Pbuffer;
+        bool kIterCeilStepKaGreaterAl1Pbuffer = self->ctx.kIter_ > self->ctx.tiling_->stepKa * self->ctx.tiling_->al1Pbuffer;
+        bool kIterCeilStepKbGreaterBl1Pbuffer = self->ctx.kIter_ > self->ctx.tiling_->stepKb * self->ctx.tiling_->bl1Pbuffer;
         self->ctx.isSplitWo_ = (self->ctx.tiling_->splitWo == self->ctx.tiling_->wo) ? 0 : 1;
         // 当singleShapeBatch大于1时，batchDout循环内移动，L1不驻留数据;当启动splitWo时,L1不能驻留数据
-        out2L1Params.isLoad2L1A = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1
-                                    || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
-        out2L1Params.isFreeAL1 = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1
-                                    || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
-        out2L1Params.isLoad2L1B = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1
-                                    || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
-        out2L1Params.isFreeBL1 = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1
-                                    || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
-    
+        if constexpr (Intf::conv3ddwConfig.isSplitKernelHW) {
+            out2L1Params.isLoad2L1A = true;
+            out2L1Params.isFreeAL1  = true;
+            out2L1Params.isLoad2L1B = true;
+            out2L1Params.isFreeBL1  = true;
+        } else {
+            out2L1Params.isLoad2L1A = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1 || self->ctx.isSplitWo_ == 1;
+            out2L1Params.isFreeAL1  = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1 || self->ctx.isSplitWo_ == 1;
+            out2L1Params.isLoad2L1B = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1 || self->ctx.isSplitWo_ == 1;
+            out2L1Params.isFreeBL1  = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1 || self->ctx.isSplitWo_ == 1;
+        }
+
         if (unlikely(self->ctx.isFirstIter_)) {
             self->ctx.curML0Idx_ = 0;
             self->ctx.curNL0Idx_ = 0;
             self->ctx.curML1Idx_ = 0;
             self->ctx.curNL1Idx_ = 0;
             self->ctx.isFirstIter_ = false;
-            self->ctx.curStepM_ = self->ctx.mIter_ > self->ctx.tiling_->stepM
-                                        ? self->ctx.tiling_->stepM
-                                        : self->ctx.mIter_;
+            self->ctx.curStepM_ = self->ctx.mIter_ > self->ctx.tiling_->stepM ? self->ctx.tiling_->stepM : self->ctx.mIter_;
             if (self->ctx.enableStepNIncludeDkNocinhwk_) {
                 uint32_t curStepN = self->ctx.tiling_->stepN / self->ctx.cinHkWkLoop_ * self->ctx.cinHkWkLoop_;
                 self->ctx.curStepN_ = self->ctx.nIter_ > curStepN ? curStepN : self->ctx.nIter_;
             } else {
-                self->ctx.curStepN_ = self->ctx.nIter_ > self->ctx.tiling_->stepN ?
-                    self->ctx.tiling_->stepN : self->ctx.nIter_;
+                self->ctx.curStepN_ = self->ctx.nIter_ > self->ctx.tiling_->stepN ? self->ctx.tiling_->stepN : self->ctx.nIter_;
             }
             bool isLastNLoop = self->ctx.nIter_ == 1;
             bool isLastMLoop = self->ctx.mIter_ == 1;
             bool isNLastStep = isLastNLoop || self->ctx.tiling_->stepN == 1;
             bool isMLastStep = isLastMLoop || self->ctx.tiling_->stepM == 1;
             out2L1Params.isLoad2L1A = true;
-            out2L1Params.isFreeAL1 = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1  || self->ctx.isSplitWo_ == 1 ||
-                self->ctx.tiling_->isSplitKernelHW || (self->ctx.tiling_->iterateOrder && isMLastStep) ||                  // OrderN
-                (!(self->ctx.tiling_->iterateOrder) && isLastNLoop && isMLastStep);  // OrderM
             out2L1Params.isLoad2L1B = true;
-            out2L1Params.isFreeBL1 = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1  || self->ctx.isSplitWo_ == 1 ||
-                self->ctx.tiling_->isSplitKernelHW || (self->ctx.tiling_->iterateOrder && isLastMLoop && isNLastStep) ||    // OrderN
-                (!(self->ctx.tiling_->iterateOrder) && isNLastStep);                  // OrderM
+            if constexpr (Intf::conv3ddwConfig.isSplitKernelHW) {
+                out2L1Params.isFreeAL1 = true;
+                out2L1Params.isFreeBL1 = true;
+            } else {
+                out2L1Params.isFreeAL1 = kIterCeilStepKaGreaterAl1Pbuffer || self->ctx.singleShapeBatch_ > 1  || self->ctx.isSplitWo_ == 1 ||
+                    (self->ctx.tiling_->iterateOrder && isMLastStep) || (!(self->ctx.tiling_->iterateOrder) && isLastNLoop && isMLastStep);  // OrderM
+                out2L1Params.isFreeBL1 = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1  || self->ctx.isSplitWo_ == 1 ||
+                    (self->ctx.tiling_->iterateOrder && isLastMLoop && isNLastStep) || (!(self->ctx.tiling_->iterateOrder) && isNLastStep);  // OrderN
+            }
         } else if (likely(self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_N))) {
             if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
                 self->ctx.curML0Idx_ = self->ctx.curML1Idx_;

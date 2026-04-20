@@ -13,6 +13,7 @@
 #include "level0/sort.h"
 #include "level0/arange.h"
 #include "level0/concat.h"
+#include "level0/tensor_move.h"
 #include "gather_elements.h"
 #include "level0/mod.h"
 #include "level0/split_v.h"
@@ -49,6 +50,8 @@ const int64_t MAX_AICORE_CALC_DIM = 8;
 const int64_t CONCAT_MAX = 512; // Concat能处理的最大Tensor
 const int64_t SORT_WITH_INDEX_THRESHOLD = 2000; // TopK后调用SortWithIndex的阈值
 const float SORT_AND_TOP_K_THRESHOLD = 0.5; // 走先排序后取前K个值k/n的比值的阈值
+const int64_t MAX_AICORE_CALC_REG_BASE_INT64_DIM = 4;
+const int64_t MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE = 180000;
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_FLOAT16,
@@ -188,6 +191,25 @@ static aclIntArray *GetDimTransposeArray(int64_t dimNum, int64_t lastDim, int64_
   return executor->AllocIntArray(perm.data(), dimNum);
 }
 
+
+static bool IsSortEnable(const aclTensor *self) {
+  // 在950的int64场景上，需要判断inputsize和排序轴的大小，因为在排序轴较小时，不走sort，直接走topk性能更好；
+  if (self->GetDataType() == op::DataType::DT_INT64) {
+      auto& inputShape = self->GetViewShape();
+      int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
+      int64_t inputSize = 1;
+      for (int64_t i = 0; i < tmpDim; i++) {
+          inputSize *= inputShape.GetDim(i);
+      }
+      
+      if (inputSize < MAX_AICORE_CALC_REG_BASE_INT64_INPUTSIZE && 
+          inputShape.GetDim(tmpDim - 1) < MAX_AICORE_CALC_REG_BASE_INT64_DIM) {
+          return false;
+      }
+  }
+  return true;
+}
+
 static bool CanDealWith(const aclTensor *self, int64_t k)
 {
     auto inputShape = self->GetViewShape();
@@ -233,7 +255,13 @@ static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, b
 
 static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, aclOpExecutor *executor)
 {
-    auto viewCopyValuesResult = l0op::ViewCopy(self, values, executor);
+    const aclTensor* viewCopyValuesResult = nullptr;
+    if (op::IsContiguous(self) && op::IsContiguous(values) && 
+      self->GetStorageShape() == values->GetStorageShape()) {
+      viewCopyValuesResult = l0op::TensorMoveAiCore(self, values, executor);
+    } else {
+      viewCopyValuesResult = l0op::ViewCopy(self, values, executor);
+    }
     CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputShape = self->GetViewShape();
     int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
@@ -273,7 +301,7 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
         auto kCasted = l0op::Cast(kTensor, op::DataType::DT_INT32, executor);
         auto singleIndiceRet = l0op::Mod(arangeCasted, kCasted, executor);
         op::FVector<const aclTensor*> tensorFVector;
-        for (int16_t i = 0; i < int32Num; i++) {
+        for (int64_t i = 0; i < int32Num; i++) {
             tensorFVector.emplace_back(singleIndiceRet);
         }
         int64_t remainIn32Num = batchNum % int32MaxBatchNum;
@@ -290,7 +318,7 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
         auto end = executor->AllocScalar(inputSize);
         auto arangeIndiceRet = l0op::Arange(start, end, step, indices, false, executor);
         op::FVector<const aclTensor*> tensorFVector;
-        for (int16_t i = 0; i < batchNum; i++) {
+        for (int64_t i = 0; i < batchNum; i++) {
           tensorFVector.emplace_back(arangeIndiceRet);
         }
         auto tensorList = executor->AllocTensorList(tensorFVector.data(), tensorFVector.size());
@@ -298,7 +326,13 @@ static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values,
     }
 
     auto indicesRetCast = l0op::Cast(indiceRet, op::DataType::DT_INT64, executor);
-    auto viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, executor);
+    const aclTensor* viewCopyIndicesResult = nullptr;
+    if (op::IsContiguous(indicesRetCast) && op::IsContiguous(indices) && 
+      indicesRetCast->GetStorageShape() == indices->GetStorageShape()) {
+      viewCopyIndicesResult = l0op::TensorMoveAiCore(indicesRetCast, indices, executor);
+    } else {
+      viewCopyIndicesResult = l0op::ViewCopy(indicesRetCast, indices, executor);
+    }
     CHECK_RET(viewCopyIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -370,6 +404,24 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue) {
     return k > SORT_WITH_INDEX_THRESHOLD;
 }
 
+/**
+ * 是否Sort单独处理
+ */
+static bool IsSort(int64_t sortDimValue, int64_t k, const aclTensor* target) {
+    bool isFullSort = sortDimValue == k;
+    bool isRegBase = Ops::NN::AclnnUtil::IsRegbase(); 
+    bool isSortCanDealWith = CanDealWith(target, k) && IsSortEnable(target);
+    return isFullSort && isRegBase && isSortCanDealWith;
+}
+
+/**
+ * 判断数据类型是否为double
+ */
+static bool IsDataTypeDouble(op::DataType xDataType) {
+    OP_LOGD("x dataType=%d", static_cast<int>(xDataType));
+    return op::DataType::DT_DOUBLE == xDataType;
+}
+
 aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t dim, bool largest, bool sorted,
                                       aclTensor *valuesOut, aclTensor *indicesOut, uint64_t *workspaceSize,
                                       aclOpExecutor **executor) {
@@ -413,6 +465,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   auto indicesDType = indicesOut->GetDataType();
+  auto xDType = self->GetDataType();
   bool isHasCasted = false;
   if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
     TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor.get());
@@ -421,6 +474,8 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
   }
+
+  OP_LOGD("aclnnTopkGetWorkspaceSize positiveDim = %ld, lastDim = %ld", positiveDim, lastDim);
   if (positiveDim != lastDim) {
     aclIntArray *axes = GetDimTransposeArray(dimNum, lastDim, positiveDim, uniqueExecutor.get());
     CHECK_RET(axes != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -430,14 +485,18 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
     CHECK_RET(selfTranspose != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 进行top计算
+    // sort不支持double，double不能走sort的任何处理，topk的aicore也不支持double，aicpu支持double
     std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
-    if (sortDimValue == k && Ops::NN::AclnnUtil::IsRegbase() && CanDealWith(selfTranspose, k)) {
+    if (IsSort(sortDimValue, k, selfTranspose) && !IsDataTypeDouble(xDType)) {
+      OP_LOGD("sort, positiveDim not equal lastDim.");
       topkOut = l0op::Sort(selfTranspose, -1, largest, true, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
-    } else if (IsSortAndTopK(sorted, k, sortDimValue)) {
+    } else if (IsSortAndTopK(sorted, k, sortDimValue) && !IsDataTypeDouble(xDType)) {
+      OP_LOGD("sort and topk, positiveDim not equal lastDim.");
       topkOut = SortAndTopK(selfTranspose, k, lastDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
     } else {
+      OP_LOGD("topk, positiveDim not equal lastDim.");
       topkOut = l0op::Topk(selfTranspose, k, lastDim, largest, sorted, indicesDType, uniqueExecutor.get());
     }
 
@@ -463,13 +522,16 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       indicesCastInt32 = l0op::GatherElements(indicesCastFirst, positiveDim, indicesCast, uniqueExecutor.get());
     } else {
       std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
-      if (sortDimValue == k && Ops::NN::AclnnUtil::IsRegbase() && CanDealWith(selfCast, k)) {
+      if (IsSort(sortDimValue, k, selfCast) && !IsDataTypeDouble(xDType)) {
+        OP_LOGD("sort, positiveDim equal lastDim.");
         topkOut = l0op::Sort(selfCast, -1, largest, true, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
-      } else if (IsSortAndTopK(sorted, k, sortDimValue)) {
+      } else if (IsSortAndTopK(sorted, k, sortDimValue) && !IsDataTypeDouble(xDType)) {
+        OP_LOGD("sort and topk, positiveDim equal lastDim.");
         topkOut = SortAndTopK(selfCast, k, positiveDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
       } else {
+        OP_LOGD("topk, positiveDim equal lastDim.");
         topkOut = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get());
       }
       valuesTopkOut = std::get<0>(topkOut);

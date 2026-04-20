@@ -16,8 +16,8 @@
 #include "thnn_fused_lstm_cell_grad_tiling.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
-#include "tiling_base/tiling_base.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_base.h"
+#include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "tiling/tiling_api.h"
 #include "error_util.h"
@@ -250,14 +250,14 @@ ge::graphStatus ThnnFusedLstmCellGradTiling::Init()
     size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
+    OP_TILING_CHECK(CheckAttr() != ge::GRAPH_SUCCESS,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check attr fail."),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!CheckParamsShape(),
                     VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check shape fail."),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!CheckParamsDtype(),
                     VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check dtype fail."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(CheckAttr() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check attr fail."),
                     return ge::GRAPH_FAILED);
     vector<int64_t> dims = {MIN_BASE_SHAPE};
     uint32_t minSize = 0;

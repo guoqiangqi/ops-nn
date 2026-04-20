@@ -7,12 +7,14 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef PROLOGUE_TILE_ANTIQUANT_ND_NK_H
-#define PROLOGUE_TILE_ANTIQUANT_ND_NK_H
+#pragma once
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator_intf.h"
+#endif
 #include "../../utils/underscore.h"
 #include "../../utils/constant.h"
-#include "kernel_micro_datacopy_intf_impl.h"
 namespace Cmct::Prologue::Tile {
 using AscendC::MicroAPI::RegTensor;
 using Gemm::IsRowMajor2D;
@@ -483,4 +485,4 @@ struct AntiquantImpl<
 
 } // namespace detail
 } // namespace Cmct::Prologue::Tile
-#endif
+

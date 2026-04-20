@@ -9,6 +9,7 @@
  */
 #include "batch_matmul_util.h"
 
+#include "runtime/runtime/base.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
@@ -55,6 +56,8 @@ static const uint64_t KB_SIZE = 1024UL;
 static const uint64_t UB_SIZE = 248UL * 1024UL;
 static const uint64_t MIN_BATCH_NUM = 128UL;
 static const uint64_t MIN_BATCH_L0 = 4;
+static const uint32_t SOC_SPEC_INFO_LEN = 32;
+
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -64,10 +67,10 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> DTYPE_LIST_HALF = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static inline bool CheckSocVersionIsSupportBf16(void)
+static inline bool CheckNpuArchIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
 }
 
 static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor)
@@ -105,14 +108,14 @@ static aclnnStatus SetBatchMatMulOpSupportInfoV2(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, MmOpInfo& matmulOpInfo, int8_t cubeMathType)
 {
     // 判断传入L0接口，用于计算的Dtype
-    std::shared_ptr<SocMatMulRuleBase> socRule = SocMatMulRule::getInstance();
-    CHECK_RET(socRule != nullptr, ACLNN_ERR_PARAM_INVALID);
+    std::shared_ptr<NpuArchMatMulRuleBase> archRule = BuildRule();
+    CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
 
-    aclnnStatus status = socRule -> PromoteDtype(self, mat2, bias, out, cubeMathType, matmulOpInfo);
+    aclnnStatus status = archRule -> PromoteDtype(self, mat2, bias, out, cubeMathType, matmulOpInfo);
     CHECK_RET(status == ACLNN_SUCCESS, status);
 
-    // 1971场景 ACLNN中BMM全部走ND格式，1980场景进入函数路由
-    if (CheckSocVersionIsSupportBf16()) {
+    // 支持BF16的架构ACLNN中BMM全部走ND格式，其他架构进入函数路由
+    if (CheckNpuArchIsSupportBf16()) {
         matmulOpInfo.support_info.output_format = Format::FORMAT_ND;
         matmulOpInfo.support_info.self_format = Format::FORMAT_ND;
         if (matmulOpInfo.ori_info.mat2_format == Format::FORMAT_FRACTAL_NZ) {
@@ -155,8 +158,7 @@ static aclnnStatus CreateBatchMatmulOpInfo(
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_BF16;
     // 在A2/A3平台下，来自Baddbmm的接口调用，如果输入数据类型为fp16或bf16，且进行高精度计算，则使能输出数据类型为fp32
     matmulOpInfo.enableFp16Bf16InFp32Out = (inputFp16Flag || inputBf16Flag) &&
-                                           (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                                            GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) &&
+                                           (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) &&
                                            (cubeMathType == KEEP_DTYPE) && isBaddbmm;
 
     OP_LOGD(
@@ -217,13 +219,13 @@ static bool CheckAscendCScenario(
         OP_LOGI("Hit batch_mat_mul_v3 weightNz.");
         return true;
     }
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_3510) {
         return true;
     }
-    if ((GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
-         GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) ||
+    if ((npuArch != NpuArch::DAV_2201) ||
         mmOpInfo.support_info.self_format != ge::FORMAT_ND || mmOpInfo.support_info.mat2_format != ge::FORMAT_ND) {
-        OP_LOGI("Not batch_mat_mul_v3 case for unsupported SOC version or unsupported Format.");
+        OP_LOGI("Not batch_mat_mul_v3 case for unsupported npu arch or unsupported Format.");
         return false;
     }
     if ((x1->GetDataType() != DataType::DT_FLOAT16 && x1->GetDataType() != DataType::DT_BF16 &&
@@ -279,6 +281,11 @@ const aclTensor* TransBmm2Mm(
     OP_LOGI("Hit bmm2mm scenario.");
     auto x1Bmm2Mm = l0op::Reshape(x1, {-1, x1->GetViewShape().GetDim(x1->GetViewShape().GetDimNum() - 1)}, executor);
     auto x2Bmm2Mm = l0op::Reshape(x2, {-1, x2->GetViewShape().GetDim(x2->GetViewShape().GetDimNum() - 1)}, executor);
+    auto x2StorageShape = x2->GetStorageShape();
+    if (x2->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ) {
+        x2Bmm2Mm->SetStorageShape(x2StorageShape);
+        x2Bmm2Mm = l0op::ReFormat(x2Bmm2Mm, op::Format::FORMAT_FRACTAL_NZ);
+    }
     const aclTensor* mmOut = l0op::MatMulV3Nd(x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor);
     CHECK_RET(mmOut != nullptr, nullptr);
     auto outShapeIntArray = GetOutputSize(x1, x2, adjX1, adjX2, executor);
@@ -286,7 +293,7 @@ const aclTensor* TransBmm2Mm(
     return l0op::Reshape(mmOut, outShapeIntArray, executor);
 }
 
-bool CheckSocIfBatchMatMulToMul910B(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
+bool CheckArchIfBatchMatMulToMulDav2201(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
 {
     (void) adjX1;
     if (self->GetDataType() == DataType::DT_BF16 || mat2->GetDataType() == DataType::DT_BF16) {
@@ -316,7 +323,7 @@ bool CheckShapeEqualToMul(const uint64_t& mDim, const uint64_t& nDim, const uint
   return nDim % (BLOCK_SIZE_256 / dataSize) != 0;
 }
 
-bool CheckSocIfBatchMatMulToMul91095(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
+bool CheckArchIfBatchMatMulToMulDav3510(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
 {
     // now only basic api iterbatch temp not need convert to mul
     uint64_t aicoreNum = static_cast<uint64_t>(GetCurrentPlatformInfo().GetCubeCoreNum());
@@ -324,10 +331,15 @@ bool CheckSocIfBatchMatMulToMul91095(const aclTensor* self, const aclTensor* mat
     uint64_t c0 = static_cast<uint64_t>(BLOCK_BYTE_SIZE) / dtypeSize;
     constexpr uint64_t floatSize = 4UL;
     constexpr uint64_t pingPong = 2UL;
-    constexpr uint64_t l0aSize = 64 * KB_SIZE;
-    constexpr uint64_t l0bSize = 64 * KB_SIZE;
-    constexpr uint64_t l0cSize = 256 * KB_SIZE;
-    constexpr uint64_t l1Size = 512 * KB_SIZE;
+    char val[SOC_SPEC_INFO_LEN];
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l0_a_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l0aSize = std::strtoul(val, nullptr, 10);
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l0_b_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l0bSize = std::strtoul(val, nullptr, 10);
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l0_c_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l0cSize = std::strtoul(val, nullptr, 10);
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l1_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l1Size = std::strtoul(val, nullptr, 10);
 
     uint64_t mDim = adjX1 ? self->GetViewShape()[self->GetViewShape().GetDimNum() - 1] :
                            self->GetViewShape()[self->GetViewShape().GetDimNum() - NUM_TWO];
@@ -346,18 +358,17 @@ bool CheckSocIfBatchMatMulToMul91095(const aclTensor* self, const aclTensor* mat
     bool lessThanL0b = (alignKbValue * alignNValue * dtypeSize * pingPong <= l0bSize);
     bool lessThanL0c = (alignMValue * alignNValue * floatSize * pingPong <= l0cSize);
     bool lessThanL1 = (alignMValue * alignKaValue + alignKbValue * alignNValue) * dtypeSize * pingPong <= l1Size;
-    OP_LOGI("Checking If IterBatch Template in this socversion: %ld.", static_cast<int64_t>(batchEqual &&
+    OP_LOGI("Checking If IterBatch Template in this npu arch: %ld.", static_cast<int64_t>(batchEqual &&
             batchLargerThanAicNum && lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1));
     bool fitIterBatch = batchEqual && batchLargerThanAicNum && lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1;
     bool fitBatchMatMulToMul = CheckShapeEqualToMul(mDim, nDim, batchNum, dtypeSize, c0);
     return !(fitIterBatch || fitBatchMatMulToMul);
 }
 
-using CheckSocIfBatchMatMulToMulFunc = bool (*)(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2);
-const static std::map<SocVersion, CheckSocIfBatchMatMulToMulFunc> CheckSocIfBatchMatMulToMulFuncMap = {
-    {SocVersion::ASCEND950, CheckSocIfBatchMatMulToMul91095},
-    {SocVersion::ASCEND910B, CheckSocIfBatchMatMulToMul910B},
-    {SocVersion::ASCEND910_93, CheckSocIfBatchMatMulToMul910B},
+using CheckArchIfBatchMatMulToMulFunc = bool (*)(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2);
+const static std::map<NpuArch, CheckArchIfBatchMatMulToMulFunc> CheckArchIfBatchMatMulToMulFuncMap = {
+    {NpuArch::DAV_3510, CheckArchIfBatchMatMulToMulDav3510},
+    {NpuArch::DAV_2201, CheckArchIfBatchMatMulToMulDav2201},
 };
 
 const aclTensor* GetBatchMatmulOp(
@@ -366,10 +377,10 @@ const aclTensor* GetBatchMatmulOp(
 {
     auto bmmOpOut = selfTransdata;
     if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2)) {
-        if (GetCurrentPlatformInfo().GetSocVersion() ==
-                SocVersion::ASCEND950 && // 1.多维*2维(左非转置)2.多维*多维batch为1
+        auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        if ((npuArch == NpuArch::DAV_3510) && // 1.多维*2维(左非转置)2.多维*多维batch为1
             (GetBatchDimAll(mat2Transdata) <= 1 &&
-             (!adjX1 || GetBatchDimAll(selfTransdata) <= 1))) { // 仅950路由该场景
+             (!adjX1 || GetBatchDimAll(selfTransdata) <= 1))) {
             int64_t opImplModeEnumV3 = matmulOpInfo.enableHf32 ? 0x40 : (matmulOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
             return TransBmm2Mm(
                 selfTransdata, mat2Transdata, bias, opImplModeEnumV3, adjX1, adjX2, offsetX, executor);
@@ -378,8 +389,7 @@ const aclTensor* GetBatchMatmulOp(
         if ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
              matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) &&
             isBaddbmm &&
-            (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-             GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93)) {
+            (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201)) {
             OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario.");
             bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(
                 selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
@@ -432,11 +442,17 @@ bool CheckTransNonContiguousShapeSupport(const aclTensor* self, const aclTensor*
     uint64_t dtypeSize = static_cast<uint64_t>(op::TypeSize(self->GetDataType()));
     constexpr uint64_t floatSize = 4UL;
     constexpr uint64_t pingPong = 2UL;
-    // 91095芯片参数
-    constexpr uint64_t l0aSize = 64 * KB_SIZE;
-    constexpr uint64_t l0bSize = 64 * KB_SIZE;
-    constexpr uint64_t l0cSize = 256 * KB_SIZE;
-    constexpr uint64_t l1Size = 512 * KB_SIZE;
+
+    char val[SOC_SPEC_INFO_LEN];
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l0_a_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l0aSize = std::strtoul(val, nullptr, 10);
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l0_b_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l0bSize = std::strtoul(val, nullptr, 10);
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l0_c_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l0cSize = std::strtoul(val, nullptr, 10);
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l1_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l1Size = std::strtoul(val, nullptr, 10);
+
     uint64_t mDim = self->GetViewShape()[self->GetViewShape().GetDimNum() - NUM_TWO];
     uint64_t kDim = self->GetViewShape()[self->GetViewShape().GetDimNum() - 1];
     uint64_t nDim = mat2->GetViewShape()[mat2->GetViewShape().GetDimNum() - 1]; // 非连续场景viewshape一定是bkn格式
@@ -513,10 +529,13 @@ bool CheckMergeBatchNonContiguousShapeSupport(
     }
     constexpr uint64_t floatSize = 4UL;
     constexpr uint64_t pingPong = 2UL;
-    // 91095芯片参数
-    constexpr uint64_t l0aSize = 64 * KB_SIZE;
-    constexpr uint64_t l0bSize = 64 * KB_SIZE;
-    constexpr uint64_t l0cSize = 256 * KB_SIZE;
+    char val[SOC_SPEC_INFO_LEN];
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l0_a_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l0aSize = std::strtoul(val, nullptr, 10);
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l0_b_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l0bSize = std::strtoul(val, nullptr, 10);
+    CHECK_RET(rtGetSocSpec("AICoreSpec", "l0_c_size", val, SOC_SPEC_INFO_LEN) == 0, false);
+    uint64_t l0cSize = std::strtoul(val, nullptr, 10);
     uint64_t al0Size = tempAlignM * minBaseK * adtypeSize * pingPong;
     uint64_t bl0Size = tempAlignN * minBaseK * bdtypeSize * pingPong;
     if (al0Size > l0aSize || bl0Size > l0bSize || tempAlignM * tempAlignN * floatSize * pingPong > l0cSize) {
@@ -525,34 +544,52 @@ bool CheckMergeBatchNonContiguousShapeSupport(
     return true;
 }
 
-bool CheckNonContiguousTranspose(
-    const aclTensor* self, const aclTensor* mat2, bool& isNeedSwapInnerTwoDim, const aclTensor* bias, bool adjX1 , bool adjX2, int8_t cubeMathType)
+NonContiguousMode CheckNonContiguousTranspose(
+    const aclTensor* self, const aclTensor* mat2, bool& isANeedSwapInnerTwoDim, bool& isBNeedSwapInnerTwoDim,
+    const aclTensor* bias, bool adjX1, bool adjX2, int8_t cubeMathType)
 {
-    if (!Ops::NN::IsTransposeNonContiguous(mat2, isNeedSwapInnerTwoDim)) {
-        return false;
+    bool isATranspose = Ops::NN::IsTransposeNonContiguous(self, isANeedSwapInnerTwoDim);
+    bool isBTranspose = Ops::NN::IsTransposeNonContiguous(mat2, isBNeedSwapInnerTwoDim);
+    if (isATranspose && isBTranspose && (isANeedSwapInnerTwoDim || !isBNeedSwapInnerTwoDim)){
+        OP_LOGI("When isATranspose&isBTranspose, only support mbk * nbk");
+        return NonContiguousMode::CONTINUOUS;
+    }
+    uint64_t kDim = self->GetViewShape()[self->GetViewShape().GetDimNum() - 1];
+    if (!isBTranspose || kDim <= 1) {
+        return NonContiguousMode::CONTINUOUS;
     }
     // 不支持NZ
     if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
         self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGI("Format NZ is not supported for transpose.");
-        return false;
-    }
-    if (CheckMergeBatchNonContiguousShapeSupport(self, mat2, bias, adjX1, adjX2, cubeMathType)) {
-        OP_LOGI("Shape is not supported for transpose. It match the mergebatch");
-        return false;
-    }
-    // 对shape多batch模板校验，只支持多batch载入模板
-    if (!CheckTransNonContiguousShapeSupport(self, mat2, bias)) {
-        OP_LOGI("Shape is not supported for transpose. It does not match the iterbatch");
-        return false;
+        return NonContiguousMode::CONTINUOUS;
     }
     // transpose场景下，增加dtype判断，仅支持左右矩阵dtype相同
     if (self->GetDataType() != mat2->GetDataType()) {
         OP_LOGI("The data type of the self does not match the type of mat2 for transpose.");
-        return false;
+        return NonContiguousMode::CONTINUOUS;
     }
-    OP_LOGI("Hit transpose scenario.");
-    return true;
+    // 对shape校验，当前没有非连续场景支持merge
+    if (CheckMergeBatchNonContiguousShapeSupport(self, mat2, bias, adjX1, adjX2, cubeMathType)) {
+        OP_LOGI("Shape is not supported for transpose. It match the mergebatch.");
+        return NonContiguousMode::CONTINUOUS;
+    }
+    // 对shape校验，A连续的场景，只支持多batch载入模板
+    if (!isATranspose && !CheckTransNonContiguousShapeSupport(self, mat2, bias)) {
+        OP_LOGI("Shape is not supported for transpose, self is contiguous but it does not match the iterbatch.");
+        return NonContiguousMode::CONTINUOUS;
+    }
+    // A非连续场景仅支持基础模板
+    if (isATranspose && CheckTransNonContiguousShapeSupport(self, mat2, bias)) {
+        OP_LOGI("When isATranspose&isBTranspose, only basic template is supported.");
+        return NonContiguousMode::CONTINUOUS;
+    }
+    if (isATranspose) {
+        OP_LOGI("Hit isATranspose&isBTranspose transpose scenario.");
+        return NonContiguousMode::AB_NON_CONTINUOUS;
+    }
+    OP_LOGI("Hit isBTranspose transpose scenario.");
+    return NonContiguousMode::B_NON_CONTINUOUS;
 }
 
 bool CheckSocIfBatchMatMulToMulDefault(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
@@ -564,11 +601,11 @@ bool CheckSocIfBatchMatMulToMulDefault(const aclTensor* self, const aclTensor* m
     return false;
 }
 
-bool CheckSocIfBatchMatMulToMul(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
+bool CheckArchIfBatchMatMulToMul(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
 {
-    auto iter = (CheckSocIfBatchMatMulToMulFuncMap.find(GetCurrentPlatformInfo().GetSocVersion()) ==
-                    CheckSocIfBatchMatMulToMulFuncMap.end()) ? CheckSocIfBatchMatMulToMulDefault :
-                    CheckSocIfBatchMatMulToMulFuncMap.at(GetCurrentPlatformInfo().GetSocVersion());
+    auto iter = (CheckArchIfBatchMatMulToMulFuncMap.find(op::GetCurrentPlatformInfo().GetCurNpuArch()) ==
+                    CheckArchIfBatchMatMulToMulFuncMap.end()) ? CheckSocIfBatchMatMulToMulDefault :
+                    CheckArchIfBatchMatMulToMulFuncMap.at(op::GetCurrentPlatformInfo().GetCurNpuArch());
     return iter(self, mat2, adjX1, adjX2);
 }
 
@@ -577,7 +614,7 @@ static inline int64_t ProcessEqual1Cases(
     bool& adjX2, const aclTensor*& selfReshape, const aclTensor*& mat2Reshape, aclOpExecutor* executor, bool& ifKEqual1)
 {
     ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) &&
-                     CheckSocIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different soc
+                     CheckArchIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different arch
     if (ifKEqual1) {
         aclnnStatus kEqual1SelfToMKRes = IfKEqual1Mat2ToKN(selfCast, selfReshape, adjX1, executor);
         CHECK_RET(kEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
@@ -606,7 +643,7 @@ static inline bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, co
 static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType)
 {
-    bool bf16flag = CheckSocVersionIsSupportBf16();
+    bool bf16flag = CheckNpuArchIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto dtypeList = bf16flag ? DTYPE_SUPPORT_LIST : DTYPE_SUPPORT_LIST_WITHOUT_BF16;
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
@@ -659,8 +696,8 @@ static aclnnStatus SetBatchMatMulOpSupportInfo(
     // 判断传入L0接口，用于计算的Dtype
     SetMmSupportDType(matmulOpInfo, cubeMathType);
 
-    // 910B场景 ACLNN中BMM全部走ND格式，910场景进入函数路由
-    if (CheckSocVersionIsSupportBf16()) {
+    // 2201/3510场景 ACLNN中BMM全部走ND格式，其他场景进入函数路由
+    if (CheckNpuArchIsSupportBf16()) {
         matmulOpInfo.support_info.output_format = Format::FORMAT_ND;
         matmulOpInfo.support_info.self_format = Format::FORMAT_ND;
         if (matmulOpInfo.ori_info.mat2_format == Format::FORMAT_FRACTAL_NZ) {
@@ -700,9 +737,9 @@ static aclnnStatus GetBatchMatmulOpInfo(
     bool inputBf16Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
                          matmulOpInfo.support_info.mat2_dtype == DataType::DT_BF16;
     // 在A2/A3平台下，来自Baddbmm的接口调用，如果输入数据类型为fp16或bf16，且进行高精度计算，则使能输出数据类型为fp32
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     matmulOpInfo.enableFp16Bf16InFp32Out = (inputFp16Flag || inputBf16Flag) &&
-                                           (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                                            GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) &&
+                                           (npuArch == NpuArch::DAV_2201) &&
                                            (cubeMathType == KEEP_DTYPE) && isBaddbmm;
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d, enableFp16Bf16InFp32Out=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,
@@ -713,12 +750,11 @@ static aclnnStatus GetBatchMatmulOpInfo(
 
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (!(socVersion == SocVersion::ASCEND910B || socVersion ==SocVersion::ASCEND910_93)) {
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "batchmatmulweightnz is unsupported in this SOC version [%s]",
-            op::ToString(socVersion).GetString());
+            "batchmatmulweightnz is unsupported in this npu arch");
         return false;
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
@@ -775,6 +811,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
         // 刷新oriShape
         mat2Cast = executor->CreateView(
             mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
+        CHECK_RET(mat2Cast != nullptr, nullptr);
         mat2Cast = SetTensorToNDFormat(mat2Cast);
     } else {
         mat2Cast = l0op::Cast(mat2, matmulOpInfo.support_info.mat2_dtype, executor);
@@ -946,23 +983,32 @@ const aclTensor* ExecBmmOpWithBiasV2(
         CHECK_RET(emptyOut != nullptr, nullptr);
         return emptyOut;
     }
-
-    // reformat，全部转成ND
-    auto reformatSelf = self;
-    reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
-    CHECK_RET(reformatSelf != nullptr, nullptr);
     auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
     auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
-
-    bool isNeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
-    bool isTransposeMat2Contiguous =
-        CheckNonContiguousTranspose(self, mat2, isNeedSwapInnerTwoDim, bias, transposeSelf, transposeMat2, cubeMathType);
+    bool isANeedSwapInnerTwoDim = false; // 非连续场景下左矩阵转置属性
+    bool isBNeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
+    NonContiguousMode nonContiguousMode = CheckNonContiguousTranspose(
+        self, mat2, isANeedSwapInnerTwoDim, isBNeedSwapInnerTwoDim, bias, transposeSelf, transposeMat2, cubeMathType);
     transposeMat2 = false;
+
+    const aclTensor* reformatSelf = nullptr;
+    if (self->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
+        static_cast<int32_t>(nonContiguousMode) < static_cast<int32_t>(NonContiguousMode::AB_NON_CONTINUOUS)) {
+        OP_LOGI("Self StorageFormat not FORMAT_FRACTAL_NZ.");
+        reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
+    } else {
+        // 非连续场景
+        reformatSelf = self;
+    }
+    CHECK_RET(reformatSelf != nullptr, nullptr);
+
     const aclTensor* reformatMat2 = nullptr;
-    if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ && !isTransposeMat2Contiguous) {
+    if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
+        static_cast<int32_t>(nonContiguousMode) < static_cast<int32_t>(NonContiguousMode::B_NON_CONTINUOUS)) {
         OP_LOGI("Mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
         reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
     } else {
+        // 非连续场景
         reformatMat2 = mat2;
     }
     auto reformatOut = l0op::ReFormat(out, op::Format::FORMAT_ND);
@@ -971,16 +1017,31 @@ const aclTensor* ExecBmmOpWithBiasV2(
     auto contiguousSelf = reformatSelf;
     auto contiguousMat2 = reformatMat2;
 
-    transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
-    if (transposeSelf) {
-        contiguousSelf = executor->CreateView(self, SwapLastTwoDimValue(self->GetViewShape()), self->GetViewOffset());
+    if (nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
+        if (isANeedSwapInnerTwoDim) {
+            // Swap inner two axis (dim 1 & dim2) b1 b2 k m b1 b2 m k
+            contiguousSelf = executor->CreateView(
+                self, SwapLastTwoDimValue(self->GetViewShape(), LAST_DIM, PENULTIMATE_DIM), self->GetViewOffset());
+            op::Strides strides = self->GetViewStrides();
+            const size_t size = strides.size();
+            std::swap(strides[size - LAST_DIM], strides[size - NUM_TWO]);
+            const_cast<aclTensor*>(contiguousSelf)->SetViewStrides(strides);
+            transposeSelf = true;
+        }
     } else {
-        contiguousSelf = l0op::Contiguous(self, executor);
+        // 原内轴转置
+        transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
+        if (transposeSelf) {
+            contiguousSelf =
+                executor->CreateView(self, SwapLastTwoDimValue(self->GetViewShape()), self->GetViewOffset());
+        } else {
+            contiguousSelf = l0op::Contiguous(self, executor);
+        }
+        CHECK_RET(contiguousSelf != nullptr, nullptr);
     }
-    CHECK_RET(contiguousSelf != nullptr, nullptr);
 
-    if (isTransposeMat2Contiguous) {
-        if (isNeedSwapInnerTwoDim) {
+    if (static_cast<int32_t>(nonContiguousMode) >= static_cast<int32_t>(NonContiguousMode::B_NON_CONTINUOUS)) {
+        if (isBNeedSwapInnerTwoDim) {
             // Swap inner two axis (dim 1 & dim2) b1 b2 n k b1 b2 k n
             contiguousMat2 = executor->CreateView(
                 mat2, SwapLastTwoDimValue(mat2->GetViewShape(), LAST_DIM, PENULTIMATE_DIM), mat2->GetViewOffset());
@@ -1009,7 +1070,7 @@ const aclTensor* ExecBmmOpWithBiasV2(
 
     auto batchMatmulOut = ExecBatchMatmulOpWithBiasAndAttrsV2(
         contiguousSelf, contiguousMat2, bias, reformatOut, transposeSelf, transposeMat2, cubeMathType,
-        executor, isTransposeMat2Contiguous, isBaddbmm);
+        executor, nonContiguousMode, isBaddbmm);
 
     CHECK_RET(batchMatmulOut != nullptr, nullptr);
 
@@ -1022,19 +1083,28 @@ const aclTensor* ExecBmmOpWithBiasV2(
 
 const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, bool adjX1, bool adjX2,
-    int8_t cubeMathType, aclOpExecutor* executor, bool isTransposeMat2Contiguous, bool isBaddbmm)
+    int8_t cubeMathType, aclOpExecutor* executor, NonContiguousMode nonContiguousMode, bool isBaddbmm)
 {
     MmOpInfo matmulOpInfo;
     CreateBatchMatmulOpInfo(self, mat2, bias, out, matmulOpInfo, cubeMathType, isBaddbmm);
 
-    auto selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
-    CHECK_RET(selfCast != nullptr, nullptr);
-
+    auto selfCast = self;
+    if (nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
+        // 刷新oriShape
+        selfCast = executor->CreateView(
+            self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
+        selfCast = SetTensorToNDFormat(selfCast);
+        CHECK_RET(selfCast != nullptr, nullptr);
+    } else {
+        selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
+        CHECK_RET(selfCast != nullptr, nullptr);
+    }
     auto mat2Cast = mat2;
-    if (isTransposeMat2Contiguous) {
+    if (static_cast<int32_t>(nonContiguousMode) >= static_cast<int32_t>(NonContiguousMode::B_NON_CONTINUOUS)) {
         // 刷新oriShape
         mat2Cast = executor->CreateView(
             mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
+        CHECK_RET(mat2Cast != nullptr, nullptr);
         mat2Cast = SetTensorToNDFormat(mat2Cast);
     } else {
         mat2Cast = l0op::Cast(mat2, matmulOpInfo.support_info.mat2_dtype, executor);
@@ -1053,28 +1123,30 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
     auto mat2Reshape = mat2Cast;
 
     bool ifKEqual1 = false;
-    if (!isTransposeMat2Contiguous) {
+    if (nonContiguousMode == NonContiguousMode::CONTINUOUS) {
         CHECK_RET(
             ProcessEqual1Cases(
                 selfCast, mat2Cast, matmulOpInfo, contiguousBias, adjX1, adjX2, selfReshape, mat2Reshape, executor,
-                ifKEqual1) != -1, nullptr);
+                ifKEqual1) != -1,
+            nullptr);
     }
-
-    auto selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
-    CHECK_RET(selfTransdata != nullptr, nullptr);
+    auto selfTransdata = selfReshape;
+    if (static_cast<int32_t>(nonContiguousMode) < static_cast<int32_t>(NonContiguousMode::AB_NON_CONTINUOUS)) {
+        selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
+        CHECK_RET(selfTransdata != nullptr, nullptr);
+    }
     auto mat2Transdata = mat2Reshape;
-    if (!isTransposeMat2Contiguous) {
+    if (nonContiguousMode == NonContiguousMode::CONTINUOUS) {
         mat2Transdata = l0op::TransData(mat2Reshape, matmulOpInfo.support_info.mat2_format, 0, executor);
         CHECK_RET(mat2Transdata != nullptr, nullptr);
     }
 
     const aclTensor* bmmOpOut = nullptr;
-    if (isTransposeMat2Contiguous) {
-        bmmOpOut = GetBatchMatmulOp(selfTransdata, mat2Transdata, contiguousBias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
-    } else if (ifKEqual1) {
+    if (ifKEqual1) {
         bmmOpOut = l0op::Mul(selfTransdata, mat2Transdata, executor);
     } else {
-        bmmOpOut = GetBatchMatmulOp(selfTransdata, mat2Transdata, contiguousBias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
+        bmmOpOut = GetBatchMatmulOp(
+            selfTransdata, mat2Transdata, contiguousBias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     }
 
     CHECK_RET(bmmOpOut != nullptr, nullptr);
@@ -1086,17 +1158,22 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
 }
 
 const aclTensor* ExecBmmOpV2(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor, bool isBaddbmm)
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor,
+    bool isBaddbmm)
 {
     return ExecBmmOpWithBiasV2(self, mat2, nullptr, out, cubeMathType, executor, isBaddbmm);
 }
 
-const bool checkFusedmm(
+bool checkFusedmm(
     const aclTensor* bias, const aclTensor* self, const aclTensor* mat2, const aclScalar* alpha, const aclScalar* beta,
     int8_t cubeMathType, bool& isNeedSwapInnerTwoDim)
 {
-    // 都需要存在
+    // 空指针拦截
     if (bias == nullptr || self == nullptr || mat2 == nullptr) {
+        return false;
+    }
+    // 空Tensor拦截
+    if (self->IsEmpty() || mat2->IsEmpty()) {
         return false;
     }
     // alpha=1 beta=1
@@ -1156,6 +1233,7 @@ const aclTensor* ExecFusedmmOp(
     mat2Cast = executor->CreateView(
         contiguousMat2, contiguousMat2->GetViewShape(), contiguousMat2->GetStorageShape(),
         contiguousMat2->GetViewStrides(), contiguousMat2->GetViewOffset());
+    CHECK_RET(mat2Cast != nullptr, nullptr);
     mat2Cast = SetTensorToNDFormat(mat2Cast);
 
     // 处理self
