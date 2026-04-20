@@ -15,6 +15,7 @@
  #include "../op_kernel/apply_adam_w_tiling_data.h"
  #include "../op_kernel/apply_adam_w_tiling_key.h"
  #include "util/platform_util.h"
+ #include "graph/utils/type_utils.h"
  
  namespace optiling {
  
@@ -81,7 +82,7 @@
     bool amsgrad = (amsgrad_ptr != nullptr) ? *amsgrad_ptr : false;
 
     ge::DataType dataType = context->GetInputDesc(0)->GetDataType();
-    if (dataType == ge::DT_BF16) {
+    if (dataType == ge::DT_BF16 || dataType == ge::DT_FLOAT16 ) {
         uint32_t singleNum = amsgrad ? UB_DATA_SINGLE_NUM_BF_AMSGRAD : UB_DATA_SINGLE_NUM_BF;
         uint32_t doubleNum = amsgrad ? UB_DATA_NUM_BF_AMSGRAD : UB_DATA_NUM_BF;
 
@@ -143,6 +144,7 @@
  
      return ge::GRAPH_SUCCESS;
  }
+
  
  // tiling 分发入口
  static ge::graphStatus ApplyAdamWTilingFunc(gert::TilingContext* context)
@@ -195,15 +197,20 @@
     coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlign32 / BLOCK_SIZE) ? coreNum : inputLengthAlign32 / BLOCK_SIZE;
     
 
-     if (ComputeAndSetCoreParams(totalBlockNum, coreNum, tileBlockNum, tileDataNum, typeLength, BLOCK_SIZE,buffersign, tiling) != ge::GRAPH_SUCCESS) {
-         OP_LOGE(context, "ComputeAndSetCoreParams error");
-         return ge::GRAPH_FAILED;
-     }
- 
-   
-     context->SetBlockDim(coreNum);
-     context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
-     return ge::GRAPH_SUCCESS;
+    if (ComputeAndSetCoreParams(totalBlockNum, coreNum, tileBlockNum, tileDataNum, typeLength, BLOCK_SIZE,buffersign, tiling) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context, "ComputeAndSetCoreParams error");
+        return ge::GRAPH_FAILED;
+    }
+    
+    const bool* amsgrad_ptr = context->GetAttrs()->GetAttrPointer<bool>(0);
+    const bool* maximize_ptr = context->GetAttrs()->GetAttrPointer<bool>(1);
+    tiling->amsgrad = (amsgrad_ptr != nullptr && *amsgrad_ptr) ? 1 : 0;
+    tiling->maximize = (maximize_ptr != nullptr && *maximize_ptr) ? 1 : 0;
+
+    context->SetBlockDim(coreNum);
+    ge::DataType dataType = context->GetInputDesc(0)->GetDataType();
+    ASCENDC_TPL_SEL_PARAM(context, dataType);
+    return ge::GRAPH_SUCCESS;
  }
  
  static ge::graphStatus TilingParseForApplyAdamW([[maybe_unused]] gert::TilingParseContext* context)

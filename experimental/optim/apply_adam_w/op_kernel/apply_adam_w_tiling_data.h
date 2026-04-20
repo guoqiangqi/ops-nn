@@ -23,6 +23,8 @@ struct ApplyAdamWTilingData {
     uint64_t finalBigTileNum;
     uint64_t finalSmallTileNum;
     uint64_t buffersign;
+    uint64_t amsgrad;
+    uint64_t maximize;
 
 };
 #endif

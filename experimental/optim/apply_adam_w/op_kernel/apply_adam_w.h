@@ -14,6 +14,7 @@
  #include "kernel_tiling/kernel_tiling.h"
  #include "apply_adam_w_tiling_data.h"
  #include "apply_adam_w_tiling_key.h"
+ 
  using namespace AscendC;
  
  namespace MyApplyAdamW {
@@ -21,19 +22,19 @@
      constexpr int32_t SINGLE_BUFFER = 1;
      constexpr int32_t DOUBLE_BUFFER = 2;
  
-     template <typename T, bool AMSGRAD, bool MAXIMIZE>
+     template <typename T>
      class KernelApplyAdamW {
      public:
          __aicore__ inline KernelApplyAdamW() {}
          
          // Init 中传入 GM_ADDR 及 相关的标量属性
          __aicore__ inline void Init(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR grad, GM_ADDR max_grad_norm, 
-                                     GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out,
-                                     GM_ADDR beta1_power, GM_ADDR beta2_power, GM_ADDR lr, GM_ADDR weight_decay, GM_ADDR beta1, GM_ADDR beta2, GM_ADDR epsilon,
-                                     uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-                                     uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, 
-                                     uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t buffersign);
-                                     
+                                      GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out,
+                                      GM_ADDR beta1_power, GM_ADDR beta2_power, GM_ADDR lr, GM_ADDR weight_decay, GM_ADDR beta1, GM_ADDR beta2, GM_ADDR epsilon,
+                                      uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
+                                      uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, 
+                                      uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t buffersign, uint64_t amsgrad, uint64_t maximize);
+                                      
          __aicore__ inline void Process();
  
      private:
@@ -46,7 +47,8 @@
          __aicore__ inline void ComputeCore(
              AscendC::LocalTensor<ComputeT>& varOut, AscendC::LocalTensor<ComputeT>& mOut, AscendC::LocalTensor<ComputeT>& vOut,
              AscendC::LocalTensor<ComputeT>& varIn, AscendC::LocalTensor<ComputeT>& mIn, AscendC::LocalTensor<ComputeT>& vIn, 
-             AscendC::LocalTensor<ComputeT>& gradIn, AscendC::LocalTensor<ComputeT>& calcBuf1Tensor, AscendC::LocalTensor<ComputeT>& calcBuf2Tensor);
+             AscendC::LocalTensor<ComputeT>& gradIn, 
+             AscendC::LocalTensor<ComputeT>& calcBuf1Tensor, AscendC::LocalTensor<ComputeT>& calcBuf2Tensor);
              
          template <typename ComputeT>
          __aicore__ inline void ComputeDenom(
@@ -72,7 +74,7 @@
          AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBuf1;
          AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBuf2;
  
-         // BFloat16 专用的 Float32 计算与转换缓冲
+         // BFloat16/Half 专用的 Float32 计算与转换缓冲
          AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBufVarFloat;
          AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBufMFloat;
          AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBufVFloat;
@@ -96,11 +98,11 @@
          AscendC::GlobalTensor<T> vOutGm;
  
          // Scalar pre-computed values
-         T beta1, beta2, epsilon;
-         T beta1_minus_1, beta2_minus_1;
-         T var_t_factor;
-         T v_t_divisor;
-         T step_size;
+         float beta1, beta2, epsilon;
+         float beta1_minus_1, beta2_minus_1;
+         float var_t_factor;
+         float v_t_divisor;
+         float step_size;
  
          uint64_t coreDataNum;
          uint64_t globalBufferIndex;
@@ -108,20 +110,24 @@
          uint64_t tileDataNum;
          uint64_t tailDataNum;
          uint64_t processDataNum;
+         uint64_t AMSGRAD;
+         uint64_t MAXIMIZE;
      };
  
-     template <typename T, bool AMSGRAD, bool MAXIMIZE>
-     __aicore__ inline void KernelApplyAdamW<T, AMSGRAD, MAXIMIZE>::Init(
+     template <typename T>
+     __aicore__ inline void KernelApplyAdamW<T>::Init(
          GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR grad, GM_ADDR max_grad_norm, 
          GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out,
-         T beta1_power, T beta2_power, T lr, T weight_decay, T beta1, T beta2, T epsilon,
+         GM_ADDR beta1_power, GM_ADDR beta2_power, GM_ADDR lr, GM_ADDR weight_decay, GM_ADDR beta1, GM_ADDR beta2, GM_ADDR epsilon,
          uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
          uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, 
-         uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t buffersign) {
+         uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t buffersign, uint64_t amsgrad, uint64_t maximize) {
          
          ASSERT(GetBlockNum() != 0 && "block dim cant be zero");
          uint32_t CoreId = GetBlockIdx();
          this->tileDataNum = tileDataNum; 
+         this->AMSGRAD = amsgrad;
+         this->MAXIMIZE = maximize;
          uint64_t BUFFER_NUM = (buffersign == 1) ? DOUBLE_BUFFER : SINGLE_BUFFER;
          
          if (CoreId < tailBlockNum) {
@@ -141,7 +147,7 @@
          mGm.SetGlobalBuffer((__gm__ T*)m + this->globalBufferIndex, this->coreDataNum);
          vGm.SetGlobalBuffer((__gm__ T*)v + this->globalBufferIndex, this->coreDataNum);
          gradGm.SetGlobalBuffer((__gm__ T*)grad + this->globalBufferIndex, this->coreDataNum);
-         if constexpr (AMSGRAD) {
+         if (AMSGRAD) {
              maxGradNormGm.SetGlobalBuffer((__gm__ T*)max_grad_norm + this->globalBufferIndex, this->coreDataNum);
          }
  
@@ -149,36 +155,59 @@
          mOutGm.SetGlobalBuffer((__gm__ T*)m_out + this->globalBufferIndex, this->coreDataNum);
          vOutGm.SetGlobalBuffer((__gm__ T*)v_out + this->globalBufferIndex, this->coreDataNum);
  
-         // Pre-compute Scalar values inside Init to save Vector ALU operations during Compute
-         T gm_beta1_power  = ((__gm__ T*)beta1_power)[0];
-         T gm_beta2_power  = ((__gm__ T*)beta2_power)[0];
-         T gm_lr           = ((__gm__ T*)lr)[0];
-         T gm_weight_decay = ((__gm__ T*)weight_decay)[0];
-         T gm_beta1        = ((__gm__ T*)beta1)[0];
-         T gm_beta2        = ((__gm__ T*)beta2)[0];
-         T gm_epsilon      = ((__gm__ T*)epsilon)[0];
+ 
+         AscendC::GlobalTensor<T> beta1PowerGm, beta2PowerGm, lrGm, weightDecayGm, beta1Gm, beta2Gm, epsilonGm;
+         beta1PowerGm.SetGlobalBuffer((__gm__ T*)beta1_power, 1);
+         beta2PowerGm.SetGlobalBuffer((__gm__ T*)beta2_power, 1);
+         lrGm.SetGlobalBuffer((__gm__ T*)lr, 1);
+         weightDecayGm.SetGlobalBuffer((__gm__ T*)weight_decay, 1);
+         beta1Gm.SetGlobalBuffer((__gm__ T*)beta1, 1);
+         beta2Gm.SetGlobalBuffer((__gm__ T*)beta2, 1);
+         epsilonGm.SetGlobalBuffer((__gm__ T*)epsilon, 1);
+ 
+         float gm_beta1_power, gm_beta2_power, gm_lr, gm_weight_decay, gm_beta1, gm_beta2, gm_epsilon;
+ 
+         if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
+             // bfloat16 和 half 使用专用内联函数转换为 float，避免后端 Cast 指令报错
+             gm_beta1_power  = AscendC::ToFloat(beta1PowerGm.GetValue(0));
+             gm_beta2_power  = AscendC::ToFloat(beta2PowerGm.GetValue(0));
+             gm_lr           = AscendC::ToFloat(lrGm.GetValue(0));
+             gm_weight_decay = AscendC::ToFloat(weightDecayGm.GetValue(0));
+             gm_beta1        = AscendC::ToFloat(beta1Gm.GetValue(0));
+             gm_beta2        = AscendC::ToFloat(beta2Gm.GetValue(0));
+             gm_epsilon      = AscendC::ToFloat(epsilonGm.GetValue(0));
+         } else {
+             // fp32 可以直接强转
+             gm_beta1_power  = static_cast<float>(beta1PowerGm.GetValue(0));
+             gm_beta2_power  = static_cast<float>(beta2PowerGm.GetValue(0));
+             gm_lr           = static_cast<float>(lrGm.GetValue(0));
+             gm_weight_decay = static_cast<float>(weightDecayGm.GetValue(0));
+             gm_beta1        = static_cast<float>(beta1Gm.GetValue(0));
+             gm_beta2        = static_cast<float>(beta2Gm.GetValue(0));
+             gm_epsilon      = static_cast<float>(epsilonGm.GetValue(0));
+         }
  
          this->beta1 = gm_beta1;
-         this->beta2 = gm_beta2; // 【修复 1】：补充了缺失的分号
+         this->beta2 = gm_beta2; 
          this->epsilon = gm_epsilon;
-         this->beta1_minus_1 = gm_beta1 - static_cast<T>(1.0);
-         this->beta2_minus_1 = gm_beta2 - static_cast<T>(1.0);
-         this->var_t_factor = static_cast<T>(1.0) - (gm_lr * gm_weight_decay);
-         
-         T beta1_power_out = gm_beta1_power * gm_beta1;
-         T beta2_power_out = gm_beta2_power * gm_beta2;
-         T beta1_power_out_sub_1 = beta1_power_out - static_cast<T>(1.0);
-         T beta2_power_out_sub_1 = beta2_power_out - static_cast<T>(1.0);
-         
+         this->beta1_minus_1 = gm_beta1 - static_cast<float>(1.0);
+         this->beta2_minus_1 = gm_beta2 - static_cast<float>(1.0);
+         this->var_t_factor = static_cast<float>(1.0) - (gm_lr * gm_weight_decay);
+ 
+         float beta1_power_out = gm_beta1_power * gm_beta1;
+         float beta2_power_out = gm_beta2_power * gm_beta2;
+         float beta1_power_out_sub_1 = beta1_power_out - static_cast<float>(1.0);
+         float beta2_power_out_sub_1 = beta2_power_out - static_cast<float>(1.0);
+ 
          this->step_size = gm_lr / beta1_power_out_sub_1;
-         this->v_t_divisor = static_cast<T>(1.0) / beta2_power_out_sub_1;
+         this->v_t_divisor = static_cast<float>(1.0) / beta2_power_out_sub_1;
  
          // Initialize Pipes & IO Buffers
          pipe.InitBuffer(inQueueVar, BUFFER_NUM, this->tileDataNum * sizeof(T));
          pipe.InitBuffer(inQueueM, BUFFER_NUM, this->tileDataNum * sizeof(T));
          pipe.InitBuffer(inQueueV, BUFFER_NUM, this->tileDataNum * sizeof(T));
          pipe.InitBuffer(inQueueGrad, BUFFER_NUM, this->tileDataNum * sizeof(T));
-         if constexpr (AMSGRAD) {
+         if (AMSGRAD) {
              pipe.InitBuffer(inQueueMaxGradNorm, BUFFER_NUM, this->tileDataNum * sizeof(T));
          }
  
@@ -186,8 +215,8 @@
          pipe.InitBuffer(outQueueM, BUFFER_NUM, this->tileDataNum * sizeof(T));
          pipe.InitBuffer(outQueueV, BUFFER_NUM, this->tileDataNum * sizeof(T));
  
-         // BFloat16 需要单独申请 Float32 的计算缓冲
-         if constexpr (std::is_same_v<T, bfloat16_t>) {
+         // BFloat16/Half 需要单独申请 Float32 的计算缓冲
+         if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
              pipe.InitBuffer(calcBufVarFloat, this->tileDataNum * sizeof(float));
              pipe.InitBuffer(calcBufMFloat, this->tileDataNum * sizeof(float));
              pipe.InitBuffer(calcBufVFloat, this->tileDataNum * sizeof(float));
@@ -195,7 +224,7 @@
              pipe.InitBuffer(calcBufVarOutFloat, this->tileDataNum * sizeof(float));
              pipe.InitBuffer(calcBufMOutFloat, this->tileDataNum * sizeof(float));
              pipe.InitBuffer(calcBufVOutFloat, this->tileDataNum * sizeof(float));
-             if constexpr (AMSGRAD) {
+             if (AMSGRAD) {
                  pipe.InitBuffer(calcBufMaxGradNormFloat, this->tileDataNum * sizeof(float));
              }
              pipe.InitBuffer(calcBuf1Float, this->tileDataNum * sizeof(float));
@@ -206,8 +235,8 @@
          }
      }
  
-     template <typename T, bool AMSGRAD, bool MAXIMIZE>
-     __aicore__ inline void KernelApplyAdamW<T, AMSGRAD, MAXIMIZE>::Process() {
+     template <typename T>
+     __aicore__ inline void KernelApplyAdamW<T>::Process() {
          int32_t loopCount = this->tileNum;
          if (loopCount == 0) return;
  
@@ -223,8 +252,8 @@
          CopyOut(loopCount - 1);
      }
  
-     template <typename T, bool AMSGRAD, bool MAXIMIZE>
-     __aicore__ inline void KernelApplyAdamW<T, AMSGRAD, MAXIMIZE>::CopyIn(int32_t progress) {
+     template <typename T>
+     __aicore__ inline void KernelApplyAdamW<T>::CopyIn(int32_t progress) {
          AscendC::LocalTensor<T> varLocal = inQueueVar.AllocTensor<T>();
          AscendC::LocalTensor<T> mLocal = inQueueM.AllocTensor<T>();
          AscendC::LocalTensor<T> vLocal = inQueueV.AllocTensor<T>();
@@ -240,25 +269,23 @@
          inQueueV.EnQue(vLocal);
          inQueueGrad.EnQue(gradLocal);
  
-         if constexpr (AMSGRAD) {
+         if (AMSGRAD) {
              AscendC::LocalTensor<T> maxGradNormLocal = inQueueMaxGradNorm.AllocTensor<T>();
              AscendC::DataCopy(maxGradNormLocal, maxGradNormGm[progress * this->tileDataNum], this->processDataNum);
              inQueueMaxGradNorm.EnQue(maxGradNormLocal);
          }
      }
  
-     // 将核心计算单独剥离，方便复用
-     template <typename T, bool AMSGRAD, bool MAXIMIZE>
+     template <typename T>
      template <typename ComputeT>
-     __aicore__ inline void KernelApplyAdamW<T, AMSGRAD, MAXIMIZE>::ComputeCore(
+     __aicore__ inline void KernelApplyAdamW<T>::ComputeCore(
          AscendC::LocalTensor<ComputeT>& varOut, AscendC::LocalTensor<ComputeT>& mOut, AscendC::LocalTensor<ComputeT>& vOut,
          AscendC::LocalTensor<ComputeT>& varIn, AscendC::LocalTensor<ComputeT>& mIn, AscendC::LocalTensor<ComputeT>& vIn, 
          AscendC::LocalTensor<ComputeT>& gradIn, 
          AscendC::LocalTensor<ComputeT>& calcBuf1Tensor, AscendC::LocalTensor<ComputeT>& calcBuf2Tensor) {
-         // 【修复 2】：去掉了上面声明中不存在、内部也未使用的 maxGradNormIn 参数，保证编译通过
  
          // _gt_compute 
-         if constexpr (MAXIMIZE) {
+         if (MAXIMIZE) {
              AscendC::Muls(gradIn, gradIn, static_cast<ComputeT>(-1.0f), this->processDataNum);
          }
  
@@ -277,13 +304,13 @@
          AscendC::Muls(varOut, varIn, static_cast<ComputeT>(this->var_t_factor), this->processDataNum);
      }
      
-     // 【修复 3】：补充了外部实现成员函数时必须携带的 template <typename ComputeT> 
-     template <typename T, bool AMSGRAD, bool MAXIMIZE>
+     template <typename T>
      template <typename ComputeT> 
-     __aicore__ inline void KernelApplyAdamW<T,AMSGRAD,MAXIMIZE>::ComputeDenom(
-         AscendC::LocalTensor<ComputeT>& vOut, AscendC::LocalTensor<ComputeT>& maxGradNormIn, AscendC::LocalTensor<ComputeT>& calcBuf1Tensor)
+     __aicore__ inline void KernelApplyAdamW<T>::ComputeDenom(
+         AscendC::LocalTensor<ComputeT>& vOut, AscendC::LocalTensor<ComputeT>& maxGradNormIn, 
+         AscendC::LocalTensor<ComputeT>& calcBuf1Tensor)
      {
-         if constexpr (AMSGRAD) {
+         if (AMSGRAD) {
              AscendC::Max(calcBuf1Tensor, maxGradNormIn, vOut, this->processDataNum);
              AscendC::Muls(calcBuf1Tensor, calcBuf1Tensor, static_cast<ComputeT>(-1.0f), this->processDataNum);
          } else {
@@ -291,8 +318,8 @@
          }
      }
  
-     template <typename T, bool AMSGRAD, bool MAXIMIZE>
-     __aicore__ inline void KernelApplyAdamW<T, AMSGRAD, MAXIMIZE>::Compute(int32_t progress) {
+     template <typename T>
+     __aicore__ inline void KernelApplyAdamW<T>::Compute(int32_t progress) {
          // Dequeue Inputs
          AscendC::LocalTensor<T> varLocal = inQueueVar.DeQue<T>();
          AscendC::LocalTensor<T> mLocal = inQueueM.DeQue<T>();
@@ -307,8 +334,8 @@
          AscendC::LocalTensor<T> mOutLocal = outQueueM.AllocTensor<T>();
          AscendC::LocalTensor<T> vOutLocal = outQueueV.AllocTensor<T>();
  
-         // 判断是否为 BFloat16 结构
-         if constexpr (std::is_same_v<T, bfloat16_t>) {
+         // 判断是否为 BFloat16/Half 结构 (需要使用 Float 缓冲)
+         if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
  
              AscendC::LocalTensor<float> varFloat = calcBufVarFloat.Get<float>();
              AscendC::LocalTensor<float> mFloat = calcBufMFloat.Get<float>();
@@ -327,30 +354,27 @@
  
              ComputeCore<float>(varOutFloat, mOutFloat, vOutFloat, varFloat, mFloat, vFloat, gradFloat, calcBuf1Tensor, calcBuf2Tensor);
  
-             if constexpr (AMSGRAD) {
+             if (AMSGRAD) {
                  maxGradNormLocal = inQueueMaxGradNorm.DeQue<T>();
                  AscendC::LocalTensor<float> maxGradNormFloat = calcBufMaxGradNormFloat.Get<float>();
                  AscendC::Cast(maxGradNormFloat, maxGradNormLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
                  ComputeDenom(vOutFloat, maxGradNormFloat, calcBuf1Tensor);
              } else {
-                 ComputeDenom(vOutFloat, vOutFloat, calcBuf1Tensor); // 在非 AMSGRAD 模式下，第二个参数作为 Dummy 传入
+                 ComputeDenom(vOutFloat, vOutFloat, calcBuf1Tensor); // 在非 amsgrad 模式下，第二个参数作为 Dummy 传入
              }
  
              AscendC::Muls(calcBuf1Tensor, calcBuf1Tensor, static_cast<float>(this->v_t_divisor), this->processDataNum);
              AscendC::Sqrt(calcBuf1Tensor, calcBuf1Tensor, this->processDataNum);
              AscendC::Adds(calcBuf1Tensor, calcBuf1Tensor, static_cast<float>(this->epsilon), this->processDataNum); // calcBuf1Tensor 为 denom
      
-             //var_out
              AscendC::Div(calcBuf2Tensor, mOutFloat, calcBuf1Tensor, this->processDataNum); // m_out / denom
              AscendC::Muls(calcBuf2Tensor, calcBuf2Tensor, static_cast<float>(this->step_size), this->processDataNum);
              AscendC::Add(varOutFloat, varOutFloat, calcBuf2Tensor, this->processDataNum); // var_out = var_t + update
              
-             // 解决作用域释放问题
-             if constexpr (AMSGRAD) {
+             if (AMSGRAD) {
                  inQueueMaxGradNorm.FreeTensor(maxGradNormLocal);
              }
  
-             // Step 3: 将 float32 结果 Cast 回 bf16
              AscendC::Cast(varOutLocal, varOutFloat, AscendC::RoundMode::CAST_NONE, this->processDataNum);
              AscendC::Cast(mOutLocal, mOutFloat, AscendC::RoundMode::CAST_NONE, this->processDataNum);
              AscendC::Cast(vOutLocal, vOutFloat, AscendC::RoundMode::CAST_NONE, this->processDataNum);
@@ -359,14 +383,13 @@
              AscendC::LocalTensor<T> calcBuf1Tensor = calcBuf1.Get<T>();
              AscendC::LocalTensor<T> calcBuf2Tensor = calcBuf2.Get<T>();
              
-             // 保持原类型直接计算
              ComputeCore<T>(varOutLocal, mOutLocal, vOutLocal, varLocal, mLocal, vLocal, gradLocal, calcBuf1Tensor, calcBuf2Tensor);
              
-             if constexpr (AMSGRAD) {
+             if (AMSGRAD) {
                  maxGradNormLocal = inQueueMaxGradNorm.DeQue<T>();
                  ComputeDenom(vOutLocal, maxGradNormLocal, calcBuf1Tensor);
              } else {
-                 ComputeDenom(vOutLocal, vOutLocal, calcBuf1Tensor); // 在非 AMSGRAD 模式下，第二个参数作为 Dummy 传入
+                 ComputeDenom(vOutLocal, vOutLocal, calcBuf1Tensor); 
              }
              
              AscendC::Muls(calcBuf1Tensor, calcBuf1Tensor, static_cast<T>(this->v_t_divisor), this->processDataNum);
@@ -378,7 +401,7 @@
              AscendC::Muls(calcBuf2Tensor, calcBuf2Tensor, static_cast<T>(this->step_size), this->processDataNum);
              AscendC::Add(varOutLocal, varOutLocal, calcBuf2Tensor, this->processDataNum); // var_out = var_t + update
              
-             if constexpr (AMSGRAD) {
+             if (AMSGRAD) {
                  inQueueMaxGradNorm.FreeTensor(maxGradNormLocal);
              }
          }
@@ -394,8 +417,8 @@
          inQueueGrad.FreeTensor(gradLocal);
      }
  
-     template <typename T, bool AMSGRAD, bool MAXIMIZE>
-     __aicore__ inline void KernelApplyAdamW<T, AMSGRAD, MAXIMIZE>::CopyOut(int32_t progress) {
+     template <typename T>
+     __aicore__ inline void KernelApplyAdamW<T>::CopyOut(int32_t progress) {
          AscendC::LocalTensor<T> varOutLocal = outQueueVar.DeQue<T>();
          AscendC::LocalTensor<T> mOutLocal = outQueueM.DeQue<T>();
          AscendC::LocalTensor<T> vOutLocal = outQueueV.DeQue<T>();
