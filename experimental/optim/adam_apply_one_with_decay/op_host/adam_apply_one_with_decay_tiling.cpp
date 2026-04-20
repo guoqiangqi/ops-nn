@@ -106,9 +106,10 @@ static int64_t CalcBytesPerElement(ge::DataType dataType, int64_t useDoubleBuffe
         int64_t floatBufs = 1 * static_cast<int64_t>(sizeof(float));  // 1*4B (sqrt buf)
         return queueBufs + tmpBufs + floatBufs;
     } else {
-        // bf16: 4 input + 3 output queues (2-byte bf16) + 4 tmp bufs (4-byte float, API limitation)
+        // bf16: 4 input + 3 output queues (2-byte bf16) + 11 tmp bufs (4-byte float, API limitation)
+        // Actual kernel has: floatInput0-3 (4), floatOut0-2 (3), tmpBuf0-3 (4) = 11 total
         int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));  // 7*bufferNum*2B
-        int64_t tmpBufs = 4 * static_cast<int64_t>(sizeof(float));  // 4*1*4B (float sized for bf16)
+        int64_t tmpBufs = 11 * static_cast<int64_t>(sizeof(float));  // 11*4B (float sized for bf16)
         return queueBufs + tmpBufs;
     }
 }
@@ -151,18 +152,12 @@ static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* cont
     // Set tilingKey based on input data type
     // FLOAT32_MODE = 0, FLOAT16_MODE = 1, BF16_MODE = 2
     if (dataType == ge::DT_FLOAT) {
-        std::cout << "[ADAM_TILING] DT_FLOAT detected, setting tilingKey=0 (FLOAT32_MODE)" << std::endl;
         context->SetTilingKey(0);  // FLOAT32_MODE
     } else if (dataType == ge::DT_FLOAT16) {
-        std::cout << "[ADAM_TILING] DT_FLOAT16 detected, setting tilingKey=1 (FLOAT16_MODE)" << std::endl;
         context->SetTilingKey(1);  // FLOAT16_MODE
     } else {  // ge::DT_BF16
-        std::cout << "[ADAM_TILING] DT_BF16 detected, setting tilingKey=2 (BF16_MODE)" << std::endl;
         context->SetTilingKey(2);  // BF16_MODE
     }
-
-    std::cout << "[ADAM_TILING] totalNum=" << totalNum << ", blockFactor=" << tiling->blockFactor
-              << ", ubFactor=" << tiling->ubFactor << ", useDoubleBuffer=" << tiling->useDoubleBuffer << std::endl;
 
     return ge::GRAPH_SUCCESS;
 }

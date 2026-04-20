@@ -194,7 +194,6 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Compute(int64_t currentN
     AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
     AscendC::LocalTensor<float> tmp1 = tmpBuf1.Get<float>();
     AscendC::LocalTensor<float> tmp2 = tmpBuf2.Get<float>();
-    AscendC::LocalTensor<float> tmp3 = tmpBuf3.Get<float>();
 
     // Cast inputs to float
     AscendC::Cast(floatInputLocal0, in0, RoundMode::CAST_NONE, currentNum);

@@ -144,13 +144,15 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 |--------|:----:|--------|------|
 | input0-3Queue | 4*BUFFER_NUM | 2B | bf16类型输入队列 |
 | output0-2Queue | 3*BUFFER_NUM | 2B | bf16类型输出队列 |
-| tmpBuf0-3 | 各1 | 4B | 中间计算float缓冲（单buffer，全部计算在float下） |
-| **合计** | 7\*BUFFER_NUM\*2B + 4\*4B | — | |
+| floatInput0-3 | 4 | 4B | 输入cast到float缓冲 |
+| floatOut0-2 | 3 | 4B | 输出cast到float缓冲 |
+| tmpBuf0-3 | 4 | 4B | 中间计算float缓冲 |
+| **合计** | 7\*BUFFER_NUM\*2B + 11\*4B | — | |
 
-- Double Buffer开启时: 7\*2\*2B + 4\*4B = 28B + 16B = **44 bytes/element**
-- Double Buffer关闭时: 7\*1\*2B + 4\*4B = 14B + 16B = **30 bytes/element**
+- Double Buffer开启时: 7\*2\*2B + 11\*4B = 28B + 44B = **72 bytes/element**
+- Double Buffer关闭时: 7\*1\*2B + 11\*4B = 14B + 44B = **58 bytes/element**
 
-> 注：bfloat16的tmpBuf使用4字节float是因为AscendC API限制（Muls/Adds等操作不完全支持bf16），需要cast到float进行计算。
+> 注：bfloat16的TBuf使用4字节float是因为AscendC API限制（Muls/Adds等操作不完全支持bf16），需要cast到float进行计算。实际kernel实现中有11个TBuf（floatInput0-3、floatOut0-2、tmpBuf0-3）。
 
 具体实现公式：
 ```cpp
