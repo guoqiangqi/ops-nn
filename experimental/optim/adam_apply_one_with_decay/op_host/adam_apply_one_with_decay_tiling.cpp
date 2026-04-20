@@ -19,22 +19,22 @@
  *
  * UB buffer layout:
  *   float (direct path):
- *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) + 4 tmpBufs(1)
- *     double buffer: (4+3)*2 + 4 = 18 buffers * 4 bytes = 72 bytes/element
- *     single buffer: (4+3)*1 + 4 = 11 buffers * 4 bytes = 44 bytes/element
+ *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) + 3 tmpBufs(1)
+ *     double buffer: (4+3)*2 + 3 = 17 buffers * 4 bytes = 68 bytes/element
+ *     single buffer: (4+3)*1 + 3 = 10 buffers * 4 bytes = 40 bytes/element
  *
  *   fp16 (TBE-style - only cast for sqrt):
  *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) [2-byte half]
- *     + 4 tmpBufs(1) [2-byte half]
+ *     + 3 tmpBufs(1) [2-byte half]
  *     + 1 sqrtBuf(1) [4-byte float]
- *     double buffer: 7*2*2 + 4*2 + 1*4 = 28 + 8 + 4 = 40 bytes/element
- *     single buffer: 7*1*2 + 4*2 + 1*4 = 14 + 8 + 4 = 26 bytes/element
+ *     double buffer: 7*2*2 + 3*2 + 1*4 = 28 + 8 + 4 = 38 bytes/element
+ *     single buffer: 7*1*2 + 3*2 + 1*4 = 14 + 8 + 4 = 24 bytes/element
  *
  *   bf16 (float computation - API limitation):
  *     4 inputQueues(BUFFER_NUM) + 3 outputQueues(BUFFER_NUM) [2-byte bf16]
- *     + 4 tmpBufs(1) [4-byte float - API doesn't support bf16 for Muls/Adds]
- *     double buffer: 7*2*2 + 4*4 = 28 + 16 = 44 bytes/element
- *     single buffer: 7*1*2 + 4*4 = 14 + 16 = 30 bytes/element
+ *     + 4 floatInput + 3 floatOuput + 3 tmpBufs [4-byte float]
+ *     double buffer: 7*2*2 + 10*4 = 28 + 40 = 68 bytes/element
+ *     single buffer: 7*1*2 + 10*4 = 14 + 40 = 54 bytes/element
  */
 
 #include "register/op_def_registry.h"
@@ -95,20 +95,21 @@ static int64_t CalcBytesPerElement(ge::DataType dataType, int64_t useDoubleBuffe
 {
     int64_t bufferNum = useDoubleBuffer ? 2 : 1;
     if (dataType == ge::DT_FLOAT) {
-        // Direct float path: 4 input + 3 output queues + 4 tmp bufs
+        // Direct float path: 4 input + 3 output queues + 3 tmp bufs
         int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum;
-        int64_t tmpBufs = 4; // tmpBuf0-3
+        int64_t tmpBufs = 3; // tmpBuf0-2
         return static_cast<int64_t>(sizeof(float)) * (queueBufs + tmpBufs);
     } else if (dataType == ge::DT_FLOAT16) {
-        // fp16 TBE-style: 4 input + 3 output queues (2-byte half) + 4 tmp bufs (2-byte half) + 1 sqrt buf (4-byte float)
+        // fp16 TBE-style: 4 input + 3 output queues (2-byte half) + 3 tmp bufs (2-byte half) + 1 sqrt buf (4-byte float)
         int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));  // 7*bufferNum*2B
-        int64_t tmpBufs = 4 * static_cast<int64_t>(sizeof(uint16_t));  // 4*1*2B
+        int64_t tmpBufs = 3 * static_cast<int64_t>(sizeof(uint16_t));  // 3*1*2B
         int64_t floatBufs = 1 * static_cast<int64_t>(sizeof(float));  // 1*4B (sqrt buf)
         return queueBufs + tmpBufs + floatBufs;
     } else {
-        // bf16: 4 input + 3 output queues (2-byte bf16) + 4 tmp bufs (4-byte float, API limitation)
+        // bf16: 4 input + 3 output queues (2-byte bf16) + 10 float bufs (4-byte float, API limitation)
+        // Actual kernel has: floatInput0-3 (4), floatOut0-2 (3), tmpBuf0-2 (3) = 10 total
         int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum * static_cast<int64_t>(sizeof(uint16_t));  // 7*bufferNum*2B
-        int64_t tmpBufs = 4 * static_cast<int64_t>(sizeof(float));  // 4*1*4B (float sized for bf16)
+        int64_t tmpBufs = 10 * static_cast<int64_t>(sizeof(float));  // 10*4B (float sized for bf16)
         return queueBufs + tmpBufs;
     }
 }
