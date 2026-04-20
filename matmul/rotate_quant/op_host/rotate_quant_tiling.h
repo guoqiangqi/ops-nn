@@ -14,6 +14,7 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "../op_kernel/rotate_quant_tiling_data.h"
+#include "tiling_base/tiling_base.h"
 
 namespace optiling {
 
@@ -28,10 +29,52 @@ struct RotateQuantCompileInfo {
     uint64_t l0BSize{0UL};
 };
 
-template <typename T>
-auto CeilDiv(T a, T b) -> T
-{
-    return T(b == 0 ? a : (a + b - 1) / b);
+class RotateQuantTilingClass {
+public:
+    explicit RotateQuantTilingClass(gert::TilingContext* context) : tilingContext(context)
+    {}
+
+    ge::graphStatus RunTiling();
+
+private:
+    ge::graphStatus ParseInputAndAttr();
+    ge::graphStatus CheckOpParams();
+    ge::graphStatus CheckInputDtype();
+    ge::graphStatus CheckOutputDtype();
+    ge::graphStatus CheckOpShape();
+    ge::graphStatus CheckInputShape();
+    ge::graphStatus CheckOutputShape();
+    ge::graphStatus CaclVecTilingData();
+    void FillVecTilingData();
+    ge::graphStatus DoMatmulTiling();
+    void PrintTilingData();
+
+    gert::TilingContext* tilingContext = nullptr;
+    RotateQuantOpt::RotateQuantTilingData tilingData_;
+
+    int32_t M_ = 0;
+    int32_t N_ = 0;
+    int32_t K_ = 0;
+
+    uint32_t headCoreNum_ = 0;
+    uint32_t rowPerHeadCore_ = 0;
+    uint32_t rowPerVectorTailCore_ = 0;
+    uint32_t rowPerVectorLastCore_ = 0;
+    uint32_t rowPerCubeTailCore_ = 0;
+    uint32_t rowPerCubeHeadCore_ = 0;
+    uint32_t maxHandleRowsPerUb_ = 0;
+    uint32_t ub_size_ = 0;
+    uint32_t loopM_ = 0;
+    uint32_t usedAicCoreNum_ = 0;
+    uint32_t usedAivCoreNum_ = 0;
+    uint32_t lastUbRows_ = 0;
+
+    int64_t yDtype_ = ge::DataType::DT_INT8;
+    int64_t xDtype_ = ge::DataType::DT_BF16;
+    int32_t numBlocks_ = 0;
+    int32_t stepLoop_ = 0;
+
+    size_t workspaceSize_ = 0;
 };
 
 } // namespace optiling

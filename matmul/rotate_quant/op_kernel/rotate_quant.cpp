@@ -25,6 +25,31 @@ using namespace RotateQuantOpt;
 #define KERNEL_LINKAGE extern "C"
 #endif
 
+template <typename InputT>
+__aicore__ inline void RunRotateQuant(
+    const RotateQuantTilingData& tilingData,
+    TPipe& pipe,
+    const RotateQuantOpt::InitParams& params)
+{
+    using aType = MatmulType<TPosition::GM, CubeFormat::ND, InputT>;
+    using bType = MatmulType<TPosition::GM, CubeFormat::ND, InputT>;
+    using cType = MatmulType<TPosition::GM, CubeFormat::ND, InputT>;
+    using MT = matmul::MatmulImpl<aType, bType, cType, cType, CFG_MDL>;
+    
+    MT mm;
+    mm.Init(&tilingData.matmulTiling, &pipe);
+
+    if (tilingData.dstType == DT_INT8) {
+        RotateQuant<InputT, int8_t, MT> op(mm);
+        op.Init(params);
+        op.Process();
+    } else {
+        RotateQuant<InputT, int4b_t, MT> op(mm);
+        op.Init(params);
+        op.Process();
+    }
+}
+
 KERNEL_LINKAGE __global__
     __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR y, GM_ADDR scale, GM_ADDR workSpace, GM_ADDR tiling)
 {
@@ -45,38 +70,8 @@ KERNEL_LINKAGE __global__
     RotateQuantOpt::InitParams params {x, rot, y, scale, userWorkspace, &pipe, &tilingData};
 
     if (TILING_KEY_IS(0UL)) {
-        using aType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
-        using bType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
-        using cType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
-        using MT = matmul::MatmulImpl<aType, bType, cType, cType, CFG_MDL>;
-        MT mm;
-        mm.Init(&tilingData.matmulTiling, &pipe);
-
-        if (tilingData.dstType == DT_INT8) {
-            RotateQuant<bfloat16_t, int8_t, MT> op(mm);
-            op.Init(params);
-            op.Process();
-        } else {
-            RotateQuant<bfloat16_t, int4b_t, MT> op(mm);
-            op.Init(params);
-            op.Process();
-        }
+        RunRotateQuant<bfloat16_t>(tilingData, pipe, params);
     } else if (TILING_KEY_IS(1UL)) {
-        using aType = MatmulType<TPosition::GM, CubeFormat::ND, half>;
-        using bType = MatmulType<TPosition::GM, CubeFormat::ND, half>;
-        using cType = MatmulType<TPosition::GM, CubeFormat::ND, half>;
-        using MT = matmul::MatmulImpl<aType, bType, cType, cType, CFG_MDL>;
-        MT mm;
-        mm.Init(&tilingData.matmulTiling, &pipe);
-
-        if (tilingData.dstType == DT_INT8) {
-            RotateQuant<half, int8_t, MT> op(mm);
-            op.Init(params);
-            op.Process();
-        } else {
-            RotateQuant<half, int4b_t, MT> op(mm);
-            op.Init(params);
-            op.Process();
-        }
+        RunRotateQuant<half>(tilingData, pipe, params);
     }
 }

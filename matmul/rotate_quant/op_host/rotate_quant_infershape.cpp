@@ -18,21 +18,18 @@
 #include "log/log.h"
 #include "util/math_util.h"
 
-using namespace gert;
-using namespace ge;
-
 namespace ops {
 
-const constexpr int64_t X_INDEX = 0;
-const constexpr int64_t ROT_INDEX = 1;
-const constexpr int64_t Y_INDEX = 0;
-const constexpr int64_t SCALE_INDEX = 1;
-const constexpr int32_t DIMENSION_2 = 2;
+constexpr int64_t X_INDEX = 0;
+constexpr int64_t ROT_INDEX = 1;
+constexpr int64_t Y_INDEX = 0;
+constexpr int64_t SCALE_INDEX = 1;
+constexpr int32_t DIMENSION_2 = 2;
 
-const constexpr size_t ATTR_INDEX_DST_TYPE = 0;
-const constexpr uint32_t OUTPUT_NUM_ROTATE_QUANT = 2;
-const constexpr uint32_t INPUT_NUM_ROTATE_QUANT = 2;
-const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_INT4};
+constexpr size_t ATTR_INDEX_DST_TYPE = 0;
+constexpr uint32_t OUTPUT_NUM_ROTATE_QUANT = 2;
+constexpr uint32_t INPUT_NUM_ROTATE_QUANT = 2;
+const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {ge::DT_INT8, ge::DT_INT4};
 
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
 {
@@ -40,33 +37,33 @@ static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
     if (context->GetComputeNodeInputNum() != INPUT_NUM_ROTATE_QUANT) {
         OP_LOGE(
             context, "Input num must be %u, but got %zu", INPUT_NUM_ROTATE_QUANT, context->GetComputeNodeInputNum());
-        return GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
     }
 
     // 检查输出数量
     if (context->GetComputeNodeOutputNum() != OUTPUT_NUM_ROTATE_QUANT) {
         OP_LOGE(
             context, "Output num must be %u, but got %zu", OUTPUT_NUM_ROTATE_QUANT, context->GetComputeNodeOutputNum());
-        return GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
     }
 
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 {
-    if (context == nullptr || CheckComputeNodeNum(context) == GRAPH_FAILED) {
-        return GRAPH_FAILED;
+    if (context == nullptr || CheckComputeNodeNum(context) == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
     }
 
     for (uint32_t i = 0; i < OUTPUT_NUM_ROTATE_QUANT; ++i) {
         if (context->GetOutputShape(i) == nullptr) {
             OP_LOGE(context, "Output shape %u is nullptr", i);
-            return GRAPH_FAILED;
+            return ge::GRAPH_FAILED;
         }
     }
 
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
@@ -76,19 +73,19 @@ static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
 
     if (xShape == nullptr || rotShape == nullptr) {
         OP_LOGE(context, "Input shape is nullptr");
-        return GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
     }
 
     size_t xDimNum = xShape->GetDimNum();
     if (xDimNum != DIMENSION_2) {
         OP_LOGE(context, "x shape dimension must be 2, but got %zu", xDimNum);
-        return GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
     }
 
     size_t rotDimNum = rotShape->GetDimNum();
     if (rotDimNum != DIMENSION_2) {
         OP_LOGE(context, "rot shape dimension must be 2, but got %zu", rotDimNum);
-        return GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
     }
 
     int64_t xN = xShape->GetDim(1);
@@ -96,28 +93,28 @@ static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
     int64_t rotN = rotShape->GetDim(1);
     if (rotK != rotN) {
         OP_LOGE(context, "rot must be a square matrix, but got shape [%ld, %ld]", rotK, rotN);
-        return GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
     }
 
     if (rotK == 0) {
         OP_LOGE(context, "rot K dimension cannot be zero");
-        return GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
     }
     if (xN % rotK != 0) {
         OP_LOGE(context, "x N dimension (%ld) must be divisible by rot K dimension (%ld)", xN, rotK);
-        return GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
     }
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShape RotateQuant");
-    if (InferShapeCheck(context) == GRAPH_FAILED) {
-        return GRAPH_FAILED;
+    if (InferShapeCheck(context) == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
     }
-    if (CheckInputShape(context) == GRAPH_FAILED) {
-        return GRAPH_FAILED;
+    if (CheckInputShape(context) == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
     }
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
     gert::Shape* yShape = context->GetOutputShape(Y_INDEX);
@@ -129,13 +126,13 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
     scaleShape->SetDimNum(1);
     scaleShape->SetDim(0, xShape->GetDim(0));
     OP_LOGD(context->GetNodeName(), "End to do InferShape RotateQuant");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
-        return GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
     }
 
     OP_LOGD(context, "RotateQuantInferDataType begin");
@@ -159,7 +156,7 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
     context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT);
 
     OP_LOGD(context, "RotateQuantInferDataType end");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(RotateQuant).InferShape(RotateQuantInferShape).InferDataType(RotateQuantInferDataType);

@@ -19,6 +19,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "error_util.h"
+#include "matmul/common/op_host/math_util.h"
 
 namespace optiling {
 
@@ -47,72 +48,24 @@ constexpr uint32_t STEP_LOOP_CUBE_CORE_THRESHOLD = 54;
 constexpr uint32_t STEP_LOOP_UB_COEFF = 2;
 constexpr uint32_t STEP_LOOP_MIN_ITERS_PER_CORE = 15;
 
-class RotateQuantTilingClass {
-public:
-    explicit RotateQuantTilingClass(gert::TilingContext* context) : tilingContext(context)
-    {}
-
-    ge::graphStatus RunTiling();
-
-private:
-    ge::graphStatus ParseInputAndAttr();
-    ge::graphStatus CheckOpParams();
-    ge::graphStatus CheckInputDtype();
-    ge::graphStatus CheckOutputDtype();
-    ge::graphStatus CheckOpShape();
-    ge::graphStatus CheckInputShape();
-    ge::graphStatus CheckOutputShape();
-    ge::graphStatus CaclVecTilingData();
-    void FillVecTilingData();
-    ge::graphStatus DoMatmulTiling();
-    void PrintTilingData();
-
-    gert::TilingContext* tilingContext = nullptr;
-    RotateQuantOpt::RotateQuantTilingData tilingData_;
-
-    int32_t M_ = 0;
-    int32_t N_ = 0;
-    int32_t K_ = 0;
-
-    uint32_t headCoreNum_ = 0;
-    uint32_t rowPerHeadCore_ = 0;
-    uint32_t rowPerVectorTailCore_ = 0;
-    uint32_t rowPerVectorLastCore_ = 0;
-    uint32_t rowPerCubeTailCore_ = 0;
-    uint32_t rowPerCubeHeadCore_ = 0;
-    uint32_t maxHandleRowsPerUb_ = 0;
-    uint32_t ub_size_ = 0;
-    uint32_t loopM_ = 0;
-    uint32_t usedAicCoreNum_ = 0;
-    uint32_t usedAivCoreNum_ = 0;
-    uint32_t lastUbRows_ = 0;
-
-    int64_t yDtype_ = ge::DataType::DT_INT8;
-    int64_t xDtype_ = ge::DataType::DT_BF16;
-    int32_t numBlocks_ = 0;
-    int32_t stepLoop_ = 0;
-
-    size_t workspaceSize_ = 0;
-};
-
 ge::graphStatus RotateQuantTilingClass::CheckInputDtype()
 {
     auto xDesc = tilingContext->GetInputDesc(INDEX_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xDesc);
     xDtype_ = xDesc->GetDataType();
     if (xDtype_ != ge::DataType::DT_FLOAT16 && xDtype_ != ge::DataType::DT_BF16) {
-        OP_LOGE(tilingContext, "x dtype is only support fp16 or bf16.");
+        OP_LOGE(tilingContext->GetNodeName(), "x dtype is only support fp16 or bf16.");
         return ge::GRAPH_FAILED;
     }
     auto rotDesc = tilingContext->GetInputDesc(INDEX_ONE);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rotDesc);
     int64_t rotDtype = rotDesc->GetDataType();
     if (rotDtype != ge::DataType::DT_FLOAT16 && rotDtype != ge::DataType::DT_BF16) {
-        OP_LOGE(tilingContext, "rotation dtype is only support fp16 or bf16.");
+        OP_LOGE(tilingContext->GetNodeName(), "rotation dtype is only support fp16 or bf16.");
         return ge::GRAPH_FAILED;
     }
     if (xDtype_ != rotDtype) {
-        OP_LOGE(tilingContext, "rotation dtype must be the same as x dtype.");
+        OP_LOGE(tilingContext->GetNodeName(), "rotation dtype must be the same as x dtype.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -124,14 +77,14 @@ ge::graphStatus RotateQuantTilingClass::CheckOutputDtype()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, yDesc);
     yDtype_ = yDesc->GetDataType();
     if (yDtype_ != ge::DataType::DT_INT8 && yDtype_ != ge::DataType::DT_INT4) {
-        OP_LOGE(tilingContext, "y dtype is only support int8 or int4.");
+        OP_LOGE(tilingContext->GetNodeName(), "y dtype is only support int8 or int4.");
         return ge::GRAPH_FAILED;
     }
     auto scaleDesc = tilingContext->GetOutputDesc(INDEX_ONE);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, scaleDesc);
     int64_t scaleDtype = scaleDesc->GetDataType();
     if (scaleDtype != ge::DataType::DT_FLOAT) {
-        OP_LOGE(tilingContext, "scale dtype is only support float32.");
+        OP_LOGE(tilingContext->GetNodeName(), "scale dtype is only support float32.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -166,7 +119,7 @@ ge::graphStatus RotateQuantTilingClass::CheckInputShape()
     }
 
     if (K_ > K_MAX || K_ < K_MIN) {
-        OP_LOGE(tilingContext->GetNodeName(), "rotation dim0(%d) must <= 1024 and >= 16.", N_);
+        OP_LOGE(tilingContext->GetNodeName(), "rotation dim0(%d) must <= 1024 and >= 16.", K_);
     }
 
     numBlocks_ = N_ / K_;
@@ -261,17 +214,17 @@ ge::graphStatus RotateQuantTilingClass::CaclVecTilingData()
     maxHandleRowsPerUb_ = std::min(maxHandleRowsPerUb_, static_cast<uint32_t>(M_));
 
     // 根据Vector一次计算的最小行数，算出Cube和Vector每次执行的行数，以及每个核执行次数
-    loopM_ = (maxHandleRowsPerUb_ == 0) ? 0 : CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb_);
-    uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM_, aivCoreNum);
-    uint32_t loopPerHeadCubeCore = CeilDiv<uint32_t>(loopM_, aicCoreNum);
+    loopM_ = (maxHandleRowsPerUb_ == 0) ? 0 : ops::CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb_);
+    uint32_t loopPerHeadCore = ops::CeilDiv<uint32_t>(loopM_, aivCoreNum);
+    uint32_t loopPerHeadCubeCore = ops::CeilDiv<uint32_t>(loopM_, aicCoreNum);
     rowPerHeadCore_ = loopPerHeadCore * maxHandleRowsPerUb_;
-    uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM_, loopPerHeadCore);
+    uint32_t usedCoreNum = ops::CeilDiv<uint32_t>(loopM_, loopPerHeadCore);
     headCoreNum_ = usedCoreNum - 1;
-    usedAicCoreNum_ = CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
+    usedAicCoreNum_ = ops::CeilDiv<uint32_t>(usedCoreNum, VEC_NUM_PER_CUBE);
     usedAivCoreNum_ = usedAicCoreNum_ * VEC_NUM_PER_CUBE;
     rowPerCubeHeadCore_ = rowPerHeadCore_ * VEC_NUM_PER_CUBE;
     rowPerCubeTailCore_ = M_ - (usedAicCoreNum_ - 1) * rowPerCubeHeadCore_;
-    rowPerVectorTailCore_ = CeilDiv<uint32_t>(rowPerCubeTailCore_, VEC_NUM_PER_CUBE);
+    rowPerVectorTailCore_ = ops::CeilDiv<uint32_t>(rowPerCubeTailCore_, VEC_NUM_PER_CUBE);
     rowPerVectorLastCore_ = rowPerCubeTailCore_ - rowPerVectorTailCore_;
     // 计算尾核尾块的行数，由于两个vector可能不一致，需要算出前一个vector核的实际偏移
     uint32_t tailMod = rowPerVectorTailCore_ % maxHandleRowsPerUb_;
@@ -286,7 +239,7 @@ ge::graphStatus RotateQuantTilingClass::CaclVecTilingData()
         uint32_t groupSize = (loopPerHeadCubeCore <= STEP_LOOP_CUBE_CORE_THRESHOLD)
             ? STEP_LOOP_SMALL_GROUP_SIZE
             : STEP_LOOP_LARGE_GROUP_SIZE;
-        stepLoop_ = std::max(CeilDiv<uint32_t>(loopPerHeadCubeCore, groupSize), 1U);
+        stepLoop_ = std::max(ops::CeilDiv<uint32_t>(loopPerHeadCubeCore, groupSize), 1U);
     } else {
         stepLoop_ = std::max(BASE_M / (numBlocks_ * maxHandleRowsPerUb_ * STEP_LOOP_UB_COEFF), 1U);
         if (stepLoop_ == 0) {
