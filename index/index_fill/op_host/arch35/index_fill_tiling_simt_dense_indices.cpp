@@ -99,6 +99,7 @@ ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()
 
 ge::graphStatus IndexFillSimtDenseIndicesTiling::PostTiling()
 {
+    context_->SetBlockDim(usedCoreNum_);
     context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE_SIMT);
     return ge::GRAPH_SUCCESS;
 }
