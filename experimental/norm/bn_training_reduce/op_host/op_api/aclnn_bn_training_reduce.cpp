@@ -85,14 +85,52 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* sum, const aclTenso
     return true;
 }
 
-static bool CheckKeepDimsShape(
+static int64_t GetChannelCount(const op::Format xFormat, const gert::Shape& xShape)
+{
+    if (xFormat == op::Format::FORMAT_NCHW || xFormat == op::Format::FORMAT_NCDHW) {
+        return xShape.GetDim(1);
+    }
+    if (xFormat == op::Format::FORMAT_NHWC) {
+        return xShape.GetDim(3);
+    }
+    if (xFormat == op::Format::FORMAT_NC1HWC0) {
+        return xShape.GetDim(1) * xShape.GetDim(4);
+    }
+    if (xFormat == op::Format::FORMAT_NDC1HWC0) {
+        return xShape.GetDim(2) * xShape.GetDim(5);
+    }
+    return 1;
+}
+
+static bool CheckReduceShape(
     const op::Format xFormat, const gert::Shape& xShape, const gert::Shape& yShape, const char* yName)
 {
+    const int64_t channelCount = GetChannelCount(xFormat, xShape);
+    if (channelCount <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid channel count of x: %ld.", channelCount);
+        return false;
+    }
+
+    // 主流BatchNormReduce输出：1D [C]
+    if (yShape.GetDimNum() == 1) {
+        if (yShape.GetDim(0) != channelCount) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "It is expected shape of %s is [C]=[%ld], but actual is [%ld].",
+                yName,
+                channelCount,
+                yShape.GetDim(0));
+            return false;
+        }
+        return true;
+    }
+
+    // 兼容旧keepdims样式：如NCHW下 [1, C, 1, 1]
     const size_t xDimNum = xShape.GetDimNum();
     if (yShape.GetDimNum() != xDimNum) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "It is expected dimNum of %s equals to input dimNum(%zu), but size is %zu.",
+            "It is expected dimNum of %s equals to 1(or input dimNum %zu), but size is %zu.",
             yName,
             xDimNum,
             yShape.GetDimNum());
@@ -155,8 +193,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* sum, const aclTensor
             xShape.GetDimNum()),
         return false);
 
-    CHECK_RET(CheckKeepDimsShape(xFormat, xShape, sumShape, "sum"), false);
-    CHECK_RET(CheckKeepDimsShape(xFormat, xShape, squareSumShape, "squareSum"), false);
+    CHECK_RET(CheckReduceShape(xFormat, xShape, sumShape, "sum"), false);
+    CHECK_RET(CheckReduceShape(xFormat, xShape, squareSumShape, "squareSum"), false);
 
     return true;
 }
@@ -205,6 +243,17 @@ aclnnStatus aclnnBnTrainingReduceGetWorkspaceSize(
 
     std::array<aclTensor*, TENSOR_NUM> sumTensor =
         l0op::BNTrainingReduce(xContiguous, sum->GetViewShape(), uniqueExecutor.get());
+
+    if (sumTensor[0] != nullptr) {
+        sumTensor[0]->SetViewFormat(op::Format::FORMAT_ND);
+        sumTensor[0]->SetOriginalFormat(op::Format::FORMAT_ND);
+        sumTensor[0]->SetStorageFormat(op::Format::FORMAT_ND);
+    }
+    if (sumTensor[1] != nullptr) {
+        sumTensor[1]->SetViewFormat(op::Format::FORMAT_ND);
+        sumTensor[1]->SetOriginalFormat(op::Format::FORMAT_ND);
+        sumTensor[1]->SetStorageFormat(op::Format::FORMAT_ND);
+    }
 
     auto viewCopySum = l0op::ViewCopy(sumTensor[0], sum, uniqueExecutor.get());
     CHECK_RET(viewCopySum != nullptr, ACLNN_ERR_INNER_NULLPTR);

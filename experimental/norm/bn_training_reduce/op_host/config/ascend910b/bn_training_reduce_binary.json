@@ -1,0 +1,124 @@
+{
+    "op_type": "BnTrainingReduce",
+    "op_list": [
+        {
+            "bin_filename": "BnTrainingReduce_nchw_fp32",
+            "inputs": [
+                {
+                    "name": "x",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "NCHW",
+                    "paramType": "required",
+                    "shape": [-2],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "sum",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2],
+                    "format_match_mode": "FormatAgnostic"
+                },
+                {
+                    "name": "squareSum",
+                    "index": 1,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_nchw_fp16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "float16", "format": "NCHW", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_nchw_bf16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "bfloat16", "format": "NCHW", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_nhwc_fp32",
+            "inputs": [{"name": "x", "index": 0, "dtype": "float32", "format": "NHWC", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_nhwc_fp16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "float16", "format": "NHWC", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_nhwc_bf16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "bfloat16", "format": "NHWC", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_ncdhw_fp32",
+            "inputs": [{"name": "x", "index": 0, "dtype": "float32", "format": "NCDHW", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_ncdhw_fp16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "float16", "format": "NCDHW", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_ncdhw_bf16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "bfloat16", "format": "NCDHW", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_nc1hwc0_fp32",
+            "inputs": [{"name": "x", "index": 0, "dtype": "float32", "format": "NC1HWC0", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_nc1hwc0_fp16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "float16", "format": "NC1HWC0", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_nc1hwc0_bf16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "bfloat16", "format": "NC1HWC0", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_ndc1hwc0_fp32",
+            "inputs": [{"name": "x", "index": 0, "dtype": "float32", "format": "NDC1HWC0", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_ndc1hwc0_fp16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "float16", "format": "NDC1HWC0", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        },
+        {
+            "bin_filename": "BnTrainingReduce_ndc1hwc0_bf16",
+            "inputs": [{"name": "x", "index": 0, "dtype": "bfloat16", "format": "NDC1HWC0", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "outputs": [{"name": "sum", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}, {"name": "squareSum", "index": 1, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}],
+            "attrs": []
+        }
+    ]
+}
