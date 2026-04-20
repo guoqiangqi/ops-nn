@@ -461,6 +461,7 @@ protected:
         matmulToMulBasicData.baseK = runInfo_.mmToMulInfo.baseK;
         matmulToMulBasicData.tailK = runInfo_.mmToMulInfo.tailK;
         matmulToMulBasicData.loopK = runInfo_.mmToMulInfo.loopK;
+        matmulToMulBasicData.loopM = runInfo_.mmToMulInfo.loopM;
         matmulToMulBasicData.dataCopyMode = runInfo_.mmToMulInfo.dataCopyMode;
         return ge::GRAPH_SUCCESS;
     }

@@ -31,10 +31,10 @@ bool MatMulV3ToMulTiling::IsCapable()
     if (!args_.isForceGrpAccForFp32) {
         return false;
     }
-    // m=1 || n=1
-    // if (args_.mValue != 1UL && args_.nValue != 1UL) {
-    //     return false;
-    // }
+    // m=1 || n=1 || m!=1 n!=1 but BTrans
+    if (args_.mValue != 1UL && args_.nValue != 1UL && (args_.isATrans || !args_.isBTrans)) {
+        return false;
+    }
     if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
         return false;
     }
@@ -46,9 +46,12 @@ bool MatMulV3ToMulTiling::IsCapable()
 
 ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
 {
-    uint64_t m = 1;
-    // uint64_t m = args_.mValue;
+    uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
+    if (m != 1 && n != 1) {
+        runInfo_.mmToMulInfo.loopM = m;
+        m = 1;
+    }
     uint64_t k = args_.kValue;
     uint64_t shapeMN = n * m;
     uint64_t ubCount = compileInfo_.ubSize / sizeof(float);
@@ -80,15 +83,15 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     uint64_t loopK = ops::CeilDiv(k, baseK);
     uint64_t tileNum = ops::CeilDiv(shapeMN, baseMN);
     // 计算实际核数
-    uint64_t useCoreNum = tileNum >= compileInfo_.aivNum ? compileInfo_.aivNum : tileNum;
+    uint64_t usedCoreNum = tileNum >= compileInfo_.aivNum ? compileInfo_.aivNum : tileNum;
 
     runInfo_.mmToMulInfo.baseMN = baseMN;
     runInfo_.mmToMulInfo.tailMN = tailMN;
     runInfo_.mmToMulInfo.baseK = baseK;
     runInfo_.mmToMulInfo.tailK = tailK;
     runInfo_.mmToMulInfo.loopK = loopK;
-    runInfo_.mmToMulInfo.tileNum = tileNum * args_.mValue;
-    runInfo_.usedCoreNum = useCoreNum;
+    runInfo_.mmToMulInfo.tileNum = tileNum;
+    runInfo_.usedCoreNum = usedCoreNum;
     runInfo_.mmToMulInfo.dataCopyMode = dataCopyMode;
     return ge::GRAPH_SUCCESS;
 }
