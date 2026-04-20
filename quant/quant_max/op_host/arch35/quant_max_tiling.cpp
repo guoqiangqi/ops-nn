@@ -38,6 +38,9 @@ static constexpr int64_t INT4_NUMS_IN_INT8_SPACE = 2;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
 
+// 小数据量阈值：当输入元素数小于 4K 时使用单核
+constexpr int64_t SMALL_DATA_THRESHOLD = 4096;
+
 const gert::Shape g_vec_1_shape = {1};
 
 inline static const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
@@ -311,8 +314,25 @@ void QuantMaxRegbase::CalcPerTensorUBFactor(int64_t numPerCache)
 
 void QuantMaxRegbase::CalcTiling()
 {
-    // per tensor模式，所有轴合一
+    // per tensor
     int64_t shape = xInputShape_.GetDim(FIRST_DIM);
+
+    // 判断是否为小数据量（小于 4K 元素）
+    isSingleCore_ = (shape < SMALL_DATA_THRESHOLD);
+
+    if (isSingleCore_) {
+        // 单核模式：设置 actCoreNum_ = 1，直接处理全部数据
+        actCoreNum_ = 1;
+        blockFactor_ = shape;
+        blockTailFactor_ = shape;
+
+        int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
+        int64_t maxBase = CalcMaxBaseLen(availableUb);
+        baseLen_ = std::min(shape, maxBase);
+        return;
+    }
+
+    // 多核模式
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
     int64_t cacheLineNum = CeilDiv(shape, cacheLine_ / dtypeSize);
     int64_t actCoreNum = GetCoreNum(cacheLineNum, coreNum_);
@@ -326,7 +346,8 @@ void QuantMaxRegbase::CalcTiling()
 void QuantMaxRegbase::CalcTilingKey()
 {
     uint32_t roundModeKey = static_cast<uint32_t>(roundMode_);
-    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey);
+    uint32_t isSingleCoreKey = isSingleCore_ ? TPL_SINGLE_CORE_MODE : TPL_MULTI_CORE_MODE;
+    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey, isSingleCoreKey);
 }
 
 ge::graphStatus QuantMaxRegbase::WriteTilingData()
