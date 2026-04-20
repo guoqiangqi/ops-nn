@@ -149,7 +149,7 @@ static aclnnStatus CheckParams(const aclTensor *self, int64_t dim, const aclTens
 
 static bool CheckGluKernel(const aclTensor *self) {
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         if (self->GetDataType() == ge::DT_FLOAT || self->GetDataType() == ge::DT_FLOAT16 ||
             self->GetDataType() == ge::DT_BF16) {
             return true;
