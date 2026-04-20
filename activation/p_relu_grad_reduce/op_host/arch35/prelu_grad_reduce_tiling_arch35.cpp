@@ -55,7 +55,7 @@ static ge::graphStatus DoTiling(gert::TilingContext* context, ReduceOpInputParam
     return status;
 }
 
-static ge::graphStatus GetPreluGradReduceAxes(gert::TilingContext* context, ReduceOpInputParam& opInput)
+static ge::graphStatus GetPreluGradReduceAxes(const gert::TilingContext* context, ReduceOpInputParam& opInput)
 {
     auto features = context->GetInputShape(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context, features);
@@ -91,7 +91,7 @@ static ge::graphStatus GetPreluGradReduceAxes(gert::TilingContext* context, Redu
 
 static ge::graphStatus Tiling4PreluGradReduce(gert::TilingContext* context)
 {
-    auto compileInfo = reinterpret_cast<const ReduceOpCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<ReduceOpCompileInfo>();
     OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
 
     ReduceOpInputParam opInput;

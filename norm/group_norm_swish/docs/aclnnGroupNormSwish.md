@@ -71,7 +71,7 @@ aclnnStatus aclnnGroupNormSwish(
 
 ## aclnnGroupNormSwishGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
     <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
       <col style="width: 220px">
       <col style="width: 120px">
@@ -147,7 +147,7 @@ aclnnStatus aclnnGroupNormSwish(
       <tr>
           <td>eps（double）</td>
           <td>输入</td>
-          <td>防止产生除0的偏移，yOut和rstdOut计算公式中的epsepseps值。</td>
+          <td>防止产生除0的偏移，yOut和rstdOut计算公式中的eps值。</td>
           <td>建议值1.0。</td>
           <td>-</td>
           <td>-</td>
@@ -167,7 +167,7 @@ aclnnStatus aclnnGroupNormSwish(
       <tr>
           <td>swishScale（double）</td>
           <td>输入</td>
-          <td>Swish计算时的scalescalescale值。</td>
+          <td>Swish计算时的scale值。</td>
           <td>建议值1.0。</td>
           <td>-</td>
           <td>-</td>
@@ -226,7 +226,7 @@ aclnnStatus aclnnGroupNormSwish(
       </tr>
       </tbody></table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -259,7 +259,7 @@ aclnnStatus aclnnGroupNormSwish(
 
 ## aclnnGroupNormSwish
 
-- **参数说明：**
+- **参数说明**
   <table>
   <thead>
       <tr>
@@ -291,7 +291,7 @@ aclnnStatus aclnnGroupNormSwish(
       </tr>
   </tbody></table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -496,4 +496,3 @@ int main() {
   return 0;
 }
 ```
-

@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef UTILS_COMMON_UTILS_H
-#define UTILS_COMMON_UTILS_H
+#pragma once
 
 #include "integral_constant.h"
 #if ASC_DEVKIT_MAJOR >= 9
@@ -55,6 +54,8 @@ constexpr int32_t MXFP_DIVISOR_SIZE = 64;
 constexpr int32_t MXFP_MULTI_BASE_SIZE = 2;
 constexpr uint32_t C0_SIZE_B8 = 32UL;
 constexpr uint32_t C0_SIZE_B4 = 64UL;
+constexpr uint64_t CUBE_OUT_VECTOR_IN = 1;
+constexpr uint64_t ONLY_VECTOR_IN = 2;
 // FusedMatMul OpType
 constexpr static uint64_t OP_TYPE_EMPTY = 0UL;
 constexpr static uint64_t OP_TYPE_ADD = 1UL;
@@ -180,4 +181,4 @@ template <class Stride>
 struct is_2d_nz_c0_32 : is_2d_nz_c0_32_impl<typename AscendC::Std::remove_cvref_t<Stride>> {};
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

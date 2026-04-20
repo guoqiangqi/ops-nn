@@ -41,6 +41,7 @@
 #include "runtime/context.h"
 #include "convolution_backward_checker.h"
 #include "convtbc_backward_checker.h"
+#include "acl/acl_rt.h"
 
 using namespace op;
 using namespace l0op;
@@ -356,32 +357,6 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
   }
   OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, %s with TransData"
            " return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
-  return ACLNN_SUCCESS;
-}
-
-static aclnnStatus BiasPreProcess(ConvolutionBackwardInputTensor &inputTensor, const string &tensorName,
-                                   ConvolutionBackwardParams &params, const op::DataType promoteDtype, aclOpExecutor *executor) {
-  if (params.cubeMathType == USE_FP16 && inputTensor.gradOutput->GetDataType() == op::DataType::DT_FLOAT && promoteDtype == op::DataType::DT_FLOAT) {
-    auto castedTensor = l0op::Cast(inputTensor.gradOutput, op::DataType::DT_FLOAT16, executor);
-    OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast DataType to DT_FLOAT16 return nullptr.",
-             tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
-    inputTensor.gradOutput = castedTensor;
-    castedTensor = l0op::Cast(inputTensor.gradOutput, op::DataType::DT_FLOAT, executor);
-    OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast DataType to DT_FLOAT return nullptr.",
-             tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
-    inputTensor.gradOutput = castedTensor;
-  }
-  return ACLNN_SUCCESS;
-}
-
-static aclnnStatus BiasReDtypeProcess(const aclTensor *&outputTensor, const string &tensorName,
-                                   ConvolutionBackwardParams &params, const op::DataType promoteDtype, aclOpExecutor *executor) {
-  if (params.cubeMathType == USE_FP16 && outputTensor->GetDataType() == op::DataType::DT_FLOAT && promoteDtype == op::DataType::DT_FLOAT) {
-    auto castedTensor  = l0op::Cast(outputTensor, op::DataType::DT_FLOAT16, executor);
-    OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast DataType to DT_FLOAT16 return nullptr.",
-             tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
-    outputTensor = castedTensor;
-  }
   return ACLNN_SUCCESS;
 }
 
@@ -847,7 +822,6 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
                                      ConvolutionBackwardResult &outputTensor, ConvolutionBackwardParams &params,
                                      aclOpExecutor *executor) {
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-  DataType promoteDtype = CalcPromoteType(inputTensor);
   // Index 为 2：进行bias grad运算
   if ((*params.outputMask)[2]) {
     OP_LOGD("Enter bias grad Calculate");
@@ -861,7 +835,6 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
               op::ToString(outputTensor.gradBias->GetDataType()).GetString()),
             return ACLNN_ERR_INNER_NULLPTR);
     }
-    CHECK_RET(BiasPreProcess(inputTensor, "bias", params, promoteDtype, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
     auto gradContiguous = l0op::Contiguous(inputTensor.gradOutput, executor);
     op::Format gradOutputFormat = inputTensor.gradOutput->GetStorageFormat();
@@ -901,7 +874,6 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     OP_CHECK(gradBiasResult != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with gradOutput failed."),
             return ACLNN_ERR_INNER_NULLPTR);
-    BiasReDtypeProcess(gradBiasResult, "gradBias", params, promoteDtype, executor);
     OP_LOGD("gradBiasResult: %s", gradBiasResult->ToString().GetString());
     CHECK_RET(
         OutputPostProcess(outputTensor.gradBias, gradBiasResult, "gradBias", params.groups, executor) == ACLNN_SUCCESS,
@@ -1566,18 +1538,32 @@ static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
   }
 
   bool isFmEqKernel = true;
+  bool isStrideEqKernel = true; 
   const vector<int64_t> dimIdxVec { kHDimNCHWIdx, kWDimNCHWIdx};
+  const vector<int64_t> strideIdxVec {0, 1}; 
   const int64_t resolutionDimSize = static_cast<int64_t>(dimIdxVec.size());
   for (int64_t idx = 0; idx < resolutionDimSize; ++idx) {
     int64_t dimIdx = dimIdxVec[idx];
+    int64_t strideIdx = strideIdxVec[idx];
     bool isDimFmEqKernel = (weightShape[dimIdx] == inputShape[dimIdx]) && (gradOutputShape[dimIdx] == 1);
+    bool shapeCondition = weightShape[dimIdx] != 0 && inputShape[dimIdx] % weightShape[dimIdx] == 0
+                          && inputShape[dimIdx] / weightShape[dimIdx] == gradOutputShape[dimIdx];
     if (!isDimFmEqKernel) {
       isFmEqKernel = false;
+    }
+    if (weightShape[dimIdx] != (*params.stride)[strideIdx] || !shapeCondition) {
+      isStrideEqKernel = false;
     }
   }
   if (isFmEqKernel) {
     return true;
   }
+  // stride等于kernel size时，2dcase只支持计算dx，不支持计算dw
+  bool notKernelSplit = (*params.stride)[0] > 1 || (*params.stride)[1] > 1;
+  if (isStrideEqKernel && notKernelSplit && (*params.outputMask)[0] && !(*params.outputMask)[1]) {
+    return true;
+  }
+
   return false;
 }
 
@@ -1625,6 +1611,9 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
   // kernel=1*1或2*2走拆分性能略好于matmul
   bool notKernelSplit = (*params.stride)[1] != (*params.stride)[2] || (*params.stride)[1] > 2;
   if (Ops::NN::AclnnUtil::IsRegbase() && isStrideEqKernel && notKernelSplit) {
+    return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
+  }
+  if (!Ops::NN::AclnnUtil::IsRegbase() && isStrideEqKernel && ((*params.stride)[0] > 1 || (*params.stride)[1] > 1 || (*params.stride)[2] > 1)) {
     return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
   }
   return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
@@ -2744,8 +2733,8 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     if ((*outputMask)[1] && (input->GetViewShape().GetDimNum() == CONV3DINPUTDIM ||
       (input->GetViewShape().GetDimNum() == CONV2DINPUTDIM && npuArch == NpuArch::DAV_3510))) {
       int64_t deterministicValue = 0;
-      rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
-      if (retRts != RT_ERROR_NONE) {
+      aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+      if (aclRet != ACL_SUCCESS) {
         deterministicValue = 0;
       }
       if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_2201) {

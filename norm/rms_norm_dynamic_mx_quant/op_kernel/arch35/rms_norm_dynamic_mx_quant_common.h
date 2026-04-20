@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -668,92 +668,6 @@ __aicore__ inline void FP16Convert(
         AscendC::MicroAPI::Select<uint16_t>(
             (AscendC::MicroAPI::RegTensor<uint16_t>&)output, newValue, (AscendC::MicroAPI::RegTensor<uint16_t>&)input,
             specialMask);
-    }
-    return;
-}
-
-template <typename T>
-__aicore__ inline void DeletePadData(
-    __ubuf__ int8_t* outLocalAddr, __ubuf__ int8_t* inLocalAddr, uint16_t rowNum, uint32_t colNum, uint32_t colStride)
-{
-    uint16_t mloops = static_cast<uint16_t>(rowNum);
-    uint32_t vl_b8 = static_cast<uint32_t>(VECTOR_LENGTH);
-    uint32_t nNum = static_cast<uint32_t>(colNum);
-    uint32_t inStride = static_cast<uint32_t>(colStride);
-    if constexpr (IsSameType<T, fp4x2_e2m1_t>::value || IsSameType<T, fp4x2_e1m2_t>::value) {
-        nNum = nNum / 2;
-        inStride = inStride / 2;
-    }
-    uint16_t nloops = static_cast<uint16_t>(ops::CeilDiv(nNum, vl_b8));
-    uint32_t remain = nNum - (nloops - 1) * vl_b8;
-
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::UnalignReg uIn;
-        AscendC::MicroAPI::UnalignReg uOut;
-        AscendC::MicroAPI::RegTensor<int8_t> inputRegTensor;
-
-        for (uint16_t i = 0; i < mloops; i++) {
-            __ubuf__ int8_t* currInAddr = inLocalAddr + i * inStride;
-            __ubuf__ int8_t* currOutAddr = outLocalAddr + i * nNum;
-            for (uint16_t j = 0; j < static_cast<uint16_t>(nloops - 1); j++) {
-                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
-                AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    inputRegTensor, uIn, currInAddr, vl_b8);
-                AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    currOutAddr, inputRegTensor, uOut, vl_b8);
-                AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
-            }
-
-            AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
-            AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                inputRegTensor, uIn, currInAddr, remain);
-            AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                currOutAddr, inputRegTensor, uOut, remain);
-            AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
-        }
-    }
-    return;
-}
-
-__aicore__ inline void PadScaleData(
-    __ubuf__ int8_t* outLocalAddr, __ubuf__ int8_t* inLocalAddr, uint16_t rowNum, uint32_t colNum)
-{
-    uint16_t mloops = static_cast<uint16_t>(rowNum);
-    uint32_t vl_b8 = static_cast<uint32_t>(VECTOR_LENGTH);
-    uint32_t nNum = static_cast<uint32_t>(colNum);
-    uint16_t nloops = static_cast<uint16_t>(ops::CeilDiv(nNum, vl_b8));
-    uint32_t outStride = static_cast<uint32_t>(nNum + 1);
-    uint32_t remain = nNum - (nloops - 1) * vl_b8;
-
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::UnalignReg uIn;
-        AscendC::MicroAPI::UnalignReg uOut;
-        AscendC::MicroAPI::RegTensor<int8_t> inputRegTensor;
-        AscendC::MicroAPI::RegTensor<int8_t> zeroRegTensor;
-        AscendC::MicroAPI::Duplicate<int8_t>(zeroRegTensor, 0);
-        for (uint16_t i = 0; i < mloops; i++) {
-            __ubuf__ int8_t* currInAddr = inLocalAddr + i * nNum;
-            __ubuf__ int8_t* currOutAddr = outLocalAddr + i * outStride;
-            for (uint16_t j = 0; j < static_cast<uint16_t>(nloops - 1); j++) {
-                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
-                AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    inputRegTensor, uIn, currInAddr, vl_b8);
-                AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    currOutAddr, inputRegTensor, uOut, vl_b8);
-                AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
-            }
-
-            AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
-            AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                inputRegTensor, uIn, currInAddr, remain);
-            AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                currOutAddr, inputRegTensor, uOut, remain);
-            AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                currOutAddr, zeroRegTensor, uOut, 1);
-            AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
-        }
     }
     return;
 }

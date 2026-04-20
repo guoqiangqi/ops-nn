@@ -10,7 +10,7 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品 </term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
@@ -347,6 +347,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
 #include <memory>
 #include <vector>
 #include <limits>
+#include <cmath>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_transpose_quant_batch_mat_mul.h"
 
@@ -404,7 +405,7 @@ float bf16_to_float(uint16_t bf16)
             return sign ? -0.0f : 0.0f;
         } else {
             // 非规格化 BF16 -> float
-            return (sign ? -1.0f : 1.0f) * (float)mant * (1.0f / (1 << 7)) * (1.0f / (1, 127));
+            return (sign ? -1.0f : 1.0f) * (float)mant * (1.0f / (1 << 7) / std::ldexp(1.0, 126));
         }
     } else if (exp == 255) {
         // 无穷大或 NaN

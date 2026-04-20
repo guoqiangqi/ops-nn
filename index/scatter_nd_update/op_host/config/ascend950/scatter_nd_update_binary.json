@@ -866,12 +866,12 @@
       ]
     },
     {
-      "bin_filename": "ScatterNdUpdate_e1b010ccdfr48c3210f1a593265d1dc",
+      "bin_filename": "ScatterNdUpdate_421lv323czw0fe3d852uoida6317d222",
       "inputs": [
         {
           "name": "var",
           "index": 0,
-          "dtype": "float8_e8m0",
+          "dtype": "hifloat8",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -891,7 +891,7 @@
         {
           "name": "updates",
           "index": 2,
-          "dtype": "float8_e8m0",
+          "dtype": "hifloat8",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -903,7 +903,7 @@
         {
           "name": "var",
           "index": 0,
-          "dtype": "float8_e8m0",
+          "dtype": "hifloat8",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -920,12 +920,12 @@
       ]
     },
     {
-      "bin_filename": "ScatterNdUpdate_5524172d4a34fe3d852uoida6317d495",
+      "bin_filename": "ScatterNdUpdate_323lv421wyh0fe3d852uoida631vv323",
       "inputs": [
         {
           "name": "var",
           "index": 0,
-          "dtype": "float8_e8m0",
+          "dtype": "hifloat8",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -945,7 +945,7 @@
         {
           "name": "updates",
           "index": 2,
-          "dtype": "float8_e8m0",
+          "dtype": "hifloat8",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -957,7 +957,7 @@
         {
           "name": "var",
           "index": 0,
-          "dtype": "float8_e8m0",
+          "dtype": "hifloat8",
           "format": "ND",
           "paramType": "required",
           "shape": [

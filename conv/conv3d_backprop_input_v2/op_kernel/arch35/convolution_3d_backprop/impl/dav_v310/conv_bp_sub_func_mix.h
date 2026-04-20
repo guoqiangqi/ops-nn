@@ -147,9 +147,9 @@ template <class Intf>
 __aicore__ inline void WaitForVecBeforeLoadToB2(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
-    CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_1);
+    CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_MTE1>(self, FLAG_MTE1_ID_1);
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
-        CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_1 + CROSS_CORE_FLAG_ID_MAX);
+        CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_MTE1>(self, FLAG_MTE1_ID_1 + CROSS_CORE_FLAG_ID_MAX);
     }
 #endif
 }
@@ -158,9 +158,9 @@ template <class Intf>
 __aicore__ inline void NotifyVecAfterLoadToB2(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
-    CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2);
+    CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
-        CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2 + CROSS_CORE_FLAG_ID_MAX);
+        CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_MTE3>(self, FLAG_MTE1_ID_2 + CROSS_CORE_FLAG_ID_MAX);
     }
 #endif
 }
@@ -169,7 +169,7 @@ template <class Intf>
 __aicore__ inline void WaitForCubeBeforeLoadToB1(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
-    CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE3>(FLAG_MTE1_ID_2);
+    CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_MTE3>(self, FLAG_MTE1_ID_2);
 #endif
 }
 
@@ -177,7 +177,7 @@ template <class Intf>
 __aicore__ inline void NotifyCubeAfterLoadToB1(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
-    CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_MTE1_ID_1);
+    CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_MTE1>(self, FLAG_MTE1_ID_1);
 #endif
 }
 
@@ -200,7 +200,7 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf *self, const 
 template <class Intf>
 __aicore__ inline uint32_t CalcCurCinSizeB1(Intf *self, uint32_t curCinIdx)
 {
-    uint32_t curCinSize = self->ctx.curStepN_ * self->ctx.tiling_->baseN;
+    uint32_t curCinSize = self->ctx.tiling_->baseN;
     // consider tail
     uint32_t curCinRemain = self->ctx.singleShapeCin_ - curCinIdx;
     curCinSize = curCinSize < curCinRemain ? curCinSize : curCinRemain;
@@ -242,7 +242,7 @@ static __aicore__ inline void CalcCutInWIndex(Intf *self, const uint32_t crossBl
 {
     uint32_t doubleBaseUseM = self->ctx.baseUseM_ << crossBlockNum;
     uint32_t wiUsed = AlignUp(self->ctx.tiling_->wi, self->ctx.tiling_->strideW); // 奇数场景当前tiling限制wi<512，对其之后不会溢出
-    uint32_t mSize = self->ctx.curML0Idx_ * (self->ctx.tiling_->baseM << crossBlockNum);
+    uint32_t mSize = self->ctx.curMIdx_ * (self->ctx.tiling_->baseM << crossBlockNum);
     uint32_t curWiPos = wiUsed - (mSize % wiUsed); // 上一轮baseM搬完后一行Wi还剩下未处理的长度
     if (curWiPos > doubleBaseUseM || curWiPos == wiUsed) {
         // 未处理的长度大于baseUseM 或 等于整行wi，即上一次搬运不涉及尾块
@@ -265,7 +265,7 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitFixPipe(Intf *self, const 
 {
     if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        uint64_t scaleAddr = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
+        uint64_t scaleAddr = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(self->ctx.l0cOutWorkspace_[wsDstOffset],
             useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
     } else {
@@ -280,7 +280,7 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitFixPipe(Intf *self, const 
 {
     if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        uint64_t scaleAddr = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
+        uint64_t scaleAddr = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(self->ctx.vecOutBuf_[ubDstOffset],
             useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
     } else {
@@ -552,11 +552,11 @@ static __aicore__ inline void LoadUbToGmForKernelSplit(Intf *self, const GlobalT
     const uint32_t curUseN, const int64_t hwSize, const int64_t dstNOffset, const uint32_t crossBlockNum)
 {
     uint32_t wiUsed = AlignUp(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
-    uint32_t mSize = self->ctx.curML0Idx_ * self->ctx.tiling_->baseM << crossBlockNum;
+    uint32_t mSize = self->ctx.curMIdx_ * self->ctx.tiling_->baseM << crossBlockNum;
     uint32_t hiUsed = mSize / wiUsed;
     uint32_t mUseSize = hiUsed * self->ctx.tiling_->wi + mSize - hiUsed * wiUsed;
     uint32_t curSkipMSize = (mSize / wiUsed) * self->ctx.tiling_->wi; // GM上隔行需要空开的数量
-    uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
+    uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
                     static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ + // di offset, remove useless data
                     mUseSize + curSkipMSize + // hi&wi offset
                     self->ctx.rearrangeHIndex_ * self->ctx.tiling_->wi + dstNOffset;
@@ -575,28 +575,47 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
     uint32_t doubleVfLen = (vfLen << crossBlockNum);
     uint16_t repeatTimes = (dataLen + vfLen - 1) / vfLen;
     uint64_t twoBlockLen = (dataLen << crossBlockNum);
-
+    bool kernelFlag1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1);
     auto src0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[0].GetPhyAddr();
     auto src1Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[dataLen].GetPhyAddr();
     auto dst0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[twoBlockLen].GetPhyAddr();
     auto dst1Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[twoBlockLen + vfLen].GetPhyAddr();
 
     // 取两个kernel拆分的切块(CHW)使用interleave进行交叉排布
-    __VEC_SCOPE__
-    {
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<ReDstT, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::RegTensor<ReDstT> src0;
-        MicroAPI::RegTensor<ReDstT> src1;
-        MicroAPI::RegTensor<ReDstT> dst0;
-        MicroAPI::RegTensor<ReDstT> dst1;
-
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::DataCopy(src0, src0Ptr + i * vfLen);
-            MicroAPI::DataCopy(src1, src1Ptr + i * vfLen);
-            // Interleave指令不支持hif8，需要伪装成uint8
-            MicroAPI::Interleave(dst0, dst1, src0, src1);
-            MicroAPI::DataCopy(dst0Ptr + i * doubleVfLen, dst0, preg);
-            MicroAPI::DataCopy(dst1Ptr + i * doubleVfLen, dst1, preg);
+    if (likely(!kernelFlag1)){
+        __VEC_SCOPE__
+        {
+            MicroAPI::MaskReg preg = MicroAPI::CreateMask<ReDstT, MicroAPI::MaskPattern::ALL>();
+            MicroAPI::RegTensor<ReDstT> src0;
+            MicroAPI::RegTensor<ReDstT> src1;
+            MicroAPI::RegTensor<ReDstT> dst0;
+            MicroAPI::RegTensor<ReDstT> dst1;
+            for (uint16_t i = 0; i < repeatTimes; i++) {
+                MicroAPI::DataCopy(src0, src0Ptr + i * vfLen);
+                MicroAPI::DataCopy(src1, src1Ptr + i * vfLen);
+                // Interleave指令不支持hif8，需要伪装成uint8
+                MicroAPI::Interleave(dst0, dst1, src0, src1);
+                MicroAPI::DataCopy(dst0Ptr + i * doubleVfLen, dst0, preg);
+                MicroAPI::DataCopy(dst1Ptr + i * doubleVfLen, dst1, preg);
+            }
+        }
+    }else {
+        __VEC_SCOPE__ //kernel = 1*1场景下需要对第二个Reg清零
+        {
+            MicroAPI::MaskReg preg = MicroAPI::CreateMask<ReDstT, MicroAPI::MaskPattern::ALL>();
+            MicroAPI::RegTensor<ReDstT> src0;
+            MicroAPI::RegTensor<ReDstT> src1;
+            MicroAPI::RegTensor<ReDstT> dst0;
+            MicroAPI::RegTensor<ReDstT> dst1;
+            ReDstT scalarValue = 0;
+            for (uint16_t i = 0; i < repeatTimes; i++) {
+                MicroAPI::DataCopy(src0, src0Ptr + i * vfLen);
+                MicroAPI::Duplicate(src1, scalarValue);
+                // Interleave指令不支持hif8，需要伪装成uint8
+                MicroAPI::Interleave(dst0, dst1, src0, src1);
+                MicroAPI::DataCopy(dst0Ptr + i * doubleVfLen, dst0, preg);
+                MicroAPI::DataCopy(dst1Ptr + i * doubleVfLen, dst1, preg);
+            }
         }
     }
 }
@@ -747,8 +766,8 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
         uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
             self->ctx.tiling_->singleCoreDin;
         int64_t srcOffset = (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN *
-            singleCoreMAlignBaseM + self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN *
-            singleCoreMAlignBaseM + self->ctx.curML0Idx_ * self->ctx.tiling_->baseN *
+            singleCoreMAlignBaseM + self->ctx.curNIdx_ * self->ctx.tiling_->baseN *
+            singleCoreMAlignBaseM + self->ctx.curMIdx_ * self->ctx.tiling_->baseN *
             self->ctx.tiling_->baseM + GetAicBlockIdx() * singleCoreWorkspaceSize;
         self->ctx.castVecTensor_ = self->ctx.vecBuf_.template Get<float>();
         DataCopyExtParams mte2Param;
@@ -771,16 +790,18 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
         SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
         // ub(Dst Type, DCHW) -> GM(Dst Type, CDHW)
-        uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
+        uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
                             static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ + // di offset
-                            static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM; // hi&wi offset
+                            static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
         DataCopyExtParams mte3Param;
         mte3Param.blockCount = self->ctx.baseUseN_;
         mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
         mte3Param.srcStride = 0;
         mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
+#if (__NPU_ARCH__ != 5102)
         DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
             self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+#endif
     }
 }
 
@@ -1008,7 +1029,7 @@ static __aicore__ inline void GroupTransdataWeightCore(Intf *self, uint32_t curC
     uint32_t curCout1Size = DivCeilC0<Intf>(self, curCoutSize);
     uint32_t curCin1Size = DivCeil16(curCinSize);
 #ifndef __CCE_KT_TEST__
-    CrossCoreWaitFlag<SYNC_MODE, PIPE_V>(FLAG_MTE1_ID_2);
+    CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
 #endif
     // vdup wait vgather
     if (self->ctx.groupIterIdx_ > GetSubBlockIdx()) {
@@ -1045,7 +1066,7 @@ static __aicore__ inline void GroupTransdataWeightCore(Intf *self, uint32_t curC
     WaitFlag<HardEvent::V_MTE3>(eventId);
     CopyUb2L14Group<Intf>(self, curCout1Size, curCin1Cin0Size, srcUbOffset, useB1Buf); // MOV_UB_TO_L1 (MTE3)
 #ifndef __CCE_KT_TEST__
-    CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_MTE1_ID_1);
+    CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_MTE1>(self, FLAG_MTE1_ID_1);
 #endif
 }
 
@@ -1058,7 +1079,7 @@ __aicore__ inline void GroupTransdataWeight(Intf *self, uint32_t kIdx, uint32_t 
 
     LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1Tbuf<Intf>(self, kIdx);
 
-    uint32_t curCinIdx = self->ctx.curNL1Idx_ * self->ctx.tiling_->stepN * self->ctx.tiling_->baseN;
+    uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);
     uint32_t curCoutIdx = 0;
     uint32_t curCoutSize = 0;
@@ -1341,7 +1362,7 @@ __aicore__ inline void C04TransdataWeight(Intf *self, const uint32_t kIdx, uint3
     LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1Tbuf<Intf>(self, kIdx);
 
     if (GetSubBlockIdx() == (self->ctx.c04LoadToB1IterIdx_ & 1)) {
-        uint32_t curCinIdx = self->ctx.curNL1Idx_ * self->ctx.tiling_->stepN * self->ctx.tiling_->baseN;
+        uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
         uint32_t b1CinSize = CalcCurCinSizeB1(self, curCinIdx);
         uint64_t srcGmOffset = static_cast<uint64_t>(curCinIdx) * self->ctx.dkHkWk_;
 
@@ -1412,9 +1433,9 @@ template <class Intf>
 __aicore__ inline void CrossCoreSetHead(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
-    if ASCEND_IS_AIC {
+    if ASCEND_IS_AIC_SCALAR {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
-            CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2);
+            CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
         }
     }
 #endif
@@ -1427,7 +1448,7 @@ __aicore__ inline void CrossCoreWaitTail(Intf *self)
     if ASCEND_IS_AIV_SCALAR {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             if (GetSubBlockIdx() == 0) {
-                CrossCoreWaitFlag<SYNC_MODE, PIPE_V>(FLAG_MTE1_ID_2);
+                CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
             }
         }
     }
@@ -1440,15 +1461,15 @@ __aicore__ inline void CrossCoreSetHeadForMix(Intf *self)
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIV_SCALAR {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
+            CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
         } else if (self->ctx.enableSplitDk_) {
-            CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
+            CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
         }
     }
     if ASCEND_IS_AIC_SCALAR {
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2);
-            CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2 + CROSS_CORE_FLAG_ID_MAX);
+            CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_MTE3>(self, FLAG_MTE1_ID_2);
+            CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_MTE3>(self, FLAG_MTE1_ID_2 + CROSS_CORE_FLAG_ID_MAX);
         }
     }
 #endif
@@ -1460,14 +1481,14 @@ __aicore__ inline void CrossCoreWaitTailForMix(Intf *self)
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIC_SCALAR {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
+            CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
         } else if (self->ctx.enableSplitDk_) {
-            CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
+            CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
         }
     }
     if ASCEND_IS_AIV_SCALAR {
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE3>(FLAG_MTE1_ID_2);
+            CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_MTE3>(self, FLAG_MTE1_ID_2);
         }
     }
 #endif

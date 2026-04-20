@@ -10,7 +10,7 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×   |
 
 ## 功能说明
@@ -19,6 +19,7 @@
   根据输入词频logits、topK/topP/minP采样参数、随机采样权重分布q，进行topK-topP-minP-sample采样计算。当输入isNeedSampleResult为false时，输出每个batch的最大词频logitsSelectIdx，以及topK-topP-minP采样后的词频分布logitsTopKPSelect；当输入isNeedSampleResult为true时，输出topK-topP-minP采样后的中间计算结果logitsIdx和logitsSortMasked，其中logitsSortMasked为词频logits经过topK-topP-minP采样计算后的中间结果，logitsIdx为logitsSortMasked在logits中对应的索引。
 
   算子包含四个可单独使能，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、MinP采样、指数采样（本文档中Sample所指）。目前支持以下计算场景。如下表所示：
+  
   | 计算场景 | TopK采样 | TopP采样 | minP采样 | 指数分布采样 | 输出中间计算结果 |备注|
   | :-------:| :------:|:-------:|:-------:|:-------:|:-------:|:-------:|
   |Softmax-Argmax采样|×|×|×|×|×|对输入logits按每个batch，取SoftMax后取最大结果|
@@ -192,7 +193,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
   后继处理
   * 此阶段输入为前序对前序topK-topP-minP采样的联合结果logitsSortMasked。
-  * 此处输入须要确保logitsSortMasked∈(0,1)，根据输入Logits的实际情况，配置入参约束属性inputIsLogits，即：
+  * 此处输入需要确保logitsSortMasked∈(0,1)，根据输入Logits的实际情况，配置入参约束属性inputIsLogits，即：
     $$
     \text{inputIsLogits} = 
     \begin{cases}
@@ -361,7 +362,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
       <tr>
         <td>isNeedLogits</td>
         <td>输入</td>
-        <td>表示控制logitsTopKPselect的输出条件，建议设置为0。</td>
+        <td>表示控制logitsTopKPSelect的输出条件，建议设置为0。</td>
         <td>-</td>
         <td>BOOL</td>
         <td>-</td>
@@ -675,7 +676,7 @@ int main() {
     std::vector<int64_t> logitsSelectedIdxHostData(48, 0);
     std::vector<float> logitsTopKPSelectHostData(48 * 131072, 0);
     std::vector<int64_t> logitsIdxHostData(48 * 131072, 0);
-    std::vector<float> logitsSortMaskedtHostData(48 * 131072, 0);
+    std::vector<float> logitsSortMaskedHostData(48 * 131072, 0);
 
     float eps = 1e-8;
     int64_t isNeedLogits = 0;
@@ -699,7 +700,7 @@ int main() {
     // 创建minps aclTensor
     ret = CreateAclTensor(minPsHostData, topKPShape, &minPsDeviceAddr, aclDataType::ACL_BF16, &minPs);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建logtisSelected aclTensor
+    // 创建logitsSelected aclTensor
     ret = CreateAclTensor(logitsSelectedIdxHostData, topKPShape, &logitsSelectedIdxDeviceAddr, aclDataType::ACL_INT64, &logitsSelectedIdx);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建logitsTopKPSelect aclTensor
@@ -709,7 +710,7 @@ int main() {
     ret = CreateAclTensor(logitsIdxHostData, logitsShape, &logitsIdxDeviceAddr, aclDataType::ACL_INT64, &logitsIdx);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建logitsSortMasked aclTensor
-    ret = CreateAclTensor(logitsSortMaskedtHostData, logitsShape, &logitsSortMaskedDeviceAddr, aclDataType::ACL_FLOAT, &logitsSortMasked);
+    ret = CreateAclTensor(logitsSortMaskedHostData, logitsShape, &logitsSortMaskedDeviceAddr, aclDataType::ACL_FLOAT, &logitsSortMasked);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
