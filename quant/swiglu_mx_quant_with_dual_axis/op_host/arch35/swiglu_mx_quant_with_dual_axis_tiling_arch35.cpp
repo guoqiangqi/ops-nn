@@ -87,7 +87,7 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::GetAttr()
 
     // FP8 round_mode validation: FP8 only supports rint on Ascend950
     OP_CHECK_IF((Y_SUPPORT_DTYPE_FP8_SET.count(tilingParams_.yDtype) != 0 && roundMode != RoundModeList::MODE_RINT),
-        OP_LOGE_WITH_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "round_mode", roundModeStr.c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "round_mode", roundModeStr.c_str(),
         "When output y's data type is FLOAT8_E4M3FN or FLOAT8_E5M2, round_mode only support rint"),
         return ge::GRAPH_FAILED);
 
@@ -97,13 +97,13 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::GetAttr()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrScaleAlg);
     tilingParams_.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
     OP_CHECK_IF(tilingParams_.scaleAlg != 0 && tilingParams_.scaleAlg != 1,
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "scale_alg", std::to_string(TilingParams_.scaleAlg).c_str(),
+        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "scale_alg", std::to_string(tilingParams_.scaleAlg).c_str(),
         "[0, 1]"),
         return ge::GRAPH_FAILED);
     // FP4 output only supports scaleAlg=0 (OCP); scaleAlg=1 (CLUB) requires FP8 output
     OP_CHECK_IF((Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && tilingParams_.scaleAlg != 0),
-        OP_LOGE_WITH_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg",
-        std::to_string(ilingParams_.scaleAlg).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg",
+        std::to_string(tilingParams_.scaleAlg).c_str(),
         "When output y's data type is FLOAT4_E2M1 or FLOAT4_E1M2, scaleAlg must be 0"),
         return ge::GRAPH_FAILED);
 
@@ -115,7 +115,7 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::GetAttr()
         ", dst_type is " + std::to_string(tilingParams_.dstType) +
         ", hese two must be identical, dst_type represents the output dtype.";
     OP_CHECK_IF((static_cast<int64_t>(tilingParams_.yDtype) != tilingParams_.dstType),
-        OP_LOGE_WITH_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type",
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type",
         std::to_string(tilingParams_.dstType).c_str(), reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -174,8 +174,8 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckDtype()
     std::string dtypeScaleMsg =
         ge::TypeUtils::DataTypeToSerialString(scale1Dtype) + ", " + ge::TypeUtils::DataTypeToSerialString(scale2Dtype);
     OP_CHECK_IF(scale2Dtype != scale1Dtype,
-        OP_LOGE(context_->GetNodeName(),
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mx_scale1 and mx_scale2", ge::TypeUtils::DataTypeToSerialString(dtypeScaleMsg).c_str(), "mx_scale1 and mx_scale2 dtype must be same"),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mx_scale1 and mx_scale2",
+        ge::TypeUtils::DataTypeToSerialString(dtypeScaleMsg).c_str(), "mx_scale1 and mx_scale2 dtype must be same"),
         return ge::GRAPH_FAILED);
     tilingParams_.yDtype = y1Dtype;
     return ge::GRAPH_SUCCESS;
