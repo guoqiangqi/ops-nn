@@ -154,6 +154,8 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Fill
         (__local_mem__ int8_t*)maskUb.GetPhyAddr(), processNum, n, size);
 
     indicesQueue_.FreeTensor(indicesLocal);
+    
+    PIPE_V_MTE3();
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
