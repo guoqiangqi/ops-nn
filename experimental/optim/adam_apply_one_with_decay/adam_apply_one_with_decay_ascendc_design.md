@@ -119,11 +119,11 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 | output0Queue | BUFFER_NUM | 4B | 输出0 |
 | output1Queue | BUFFER_NUM | 4B | 输出1 |
 | output2Queue | BUFFER_NUM | 4B | 输出2 |
-| tmpBuf0-3 | 各1 | 4B | 中间计算缓冲 |
-| **合计** | 7*BUFFER_NUM+4 | 4B | |
+| tmpBuf0-2 | 3 | 4B | 中间计算缓冲 |
+| **合计** | 7*BUFFER_NUM+3 | 4B | |
 
-- Double Buffer开启时(BUFFER_NUM=2): 18个buffer = 72 bytes/element
-- Double Buffer关闭时(BUFFER_NUM=1): 11个buffer = 44 bytes/element
+ - Double Buffer开启时(BUFFER_NUM=2): 17个buffer = 68 bytes/element
+ - Double Buffer关闭时(BUFFER_NUM=1): 10个buffer = 40 bytes/element
 
 **float16（Cast计算路径 - 仅Sqrt时Cast）**：
 
@@ -131,12 +131,12 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 |--------|:----:|--------|------|
 | input0-3Queue | 4*BUFFER_NUM | 2B | half类型输入队列 |
 | output0-2Queue | 3*BUFFER_NUM | 2B | half类型输出队列 |
-| tmpBuf0-3 | 各1 | 2B | 中间计算half缓冲（单buffer） |
+| tmpBuf0-2 | 3 | 2B | 中间计算half缓冲（单buffer） |
 | sqrtBuf | 1 | 4B | Sqrt计算float缓冲（单buffer） |
-| **合计** | 7\*BUFFER_NUM\*2B + 4\*2B + 1\*4B | — | |
+| **合计** | 7*BUFFER_NUM*2B + 3*2B + 1*4B | — | |
 
-- Double Buffer开启时: 7\*2\*2B + 4\*2B + 1\*4B = 28B + 8B + 4B = 40 bytes/element
-- Double Buffer关闭时: 7\*1\*2B + 4\*2B + 1\*4B = 14B + 8B + 4B = 26 bytes/element
+- Double Buffer开启时: 7*2*2B + 3*2B + 1*4B = 28B + 6B + 4B = 38 bytes/element
+- Double Buffer关闭时: 7*1*2B + 3*2B + 1*4B = 14B + 6B + 4B = 24 bytes/element
 
 **bfloat16（全Cast计算路径 - 全部计算在float精度下）**：
 
@@ -144,13 +144,15 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 |--------|:----:|--------|------|
 | input0-3Queue | 4*BUFFER_NUM | 2B | bf16类型输入队列 |
 | output0-2Queue | 3*BUFFER_NUM | 2B | bf16类型输出队列 |
-| tmpBuf0-3 | 各1 | 4B | 中间计算float缓冲（单buffer，全部计算在float下） |
-| **合计** | 7\*BUFFER_NUM\*2B + 4\*4B | — | |
+| floatInput0-3 | 4 | 4B | 输入cast到float缓冲 |
+| floatOut0-2 | 3 | 4B | 输出cast到float缓冲 |
+| tmpBuf0-2 | 3 | 4B | 中间计算float缓冲 |
+| **合计** | 7*BUFFER_NUM*2B + 10*4B | — | |
 
-- Double Buffer开启时: 7\*2\*2B + 4\*4B = 28B + 16B = **44 bytes/element**
-- Double Buffer关闭时: 7\*1\*2B + 4\*4B = 14B + 16B = **30 bytes/element**
+- Double Buffer开启时: 7\*2\*2B + 10\*4B = 28B + 40B = **68 bytes/element**
+- Double Buffer关闭时: 7\*1\*2B + 10\*4B = 14B + 40B = **54 bytes/element**
 
-> 注：bfloat16的tmpBuf使用4字节float是因为AscendC API限制（Muls/Adds等操作不完全支持bf16），需要cast到float进行计算。
+> 注：bfloat16的TBuf使用4字节float是因为AscendC API限制（Muls/Adds等操作不完全支持bf16），需要cast到float进行计算。实际kernel实现中有10个TBuf（floatInput0-3、floatOut0-2、tmpBuf0-2）。
 
 具体实现公式：
 ```cpp

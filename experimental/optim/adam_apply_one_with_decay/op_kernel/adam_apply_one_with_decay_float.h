@@ -56,7 +56,6 @@ private:
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
     TBuf<QuePosition::VECCALC> tmpBuf2;
-    TBuf<QuePosition::VECCALC> tmpBuf3;
 
     GlobalTensor<float> input0GM, input1GM, input2GM, input3GM;
     GlobalTensor<float> output0GM, output1GM, output2GM;
@@ -129,7 +128,6 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Init(
     pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(float));
     pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(float));
     pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf3, ubLength_ * sizeof(float));
 }
 
 __aicore__ inline void AdamApplyOneWithDecayKernel::CopyIn(int64_t progress, int64_t currentNum)
@@ -171,7 +169,6 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Compute(int64_t currentNum)
     AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
     AscendC::LocalTensor<float> tmp1 = tmpBuf1.Get<float>();
     AscendC::LocalTensor<float> tmp2 = tmpBuf2.Get<float>();
-    AscendC::LocalTensor<float> tmp3 = tmpBuf3.Get<float>();
 
     // output0 = input0^2 * mul3_x + input1 * mul2_x
     AscendC::Mul(tmp0, in0, in0, currentNum);           // tmp0 = input0^2

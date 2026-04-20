@@ -57,10 +57,16 @@ private:
     TQue<QuePosition::VECOUT, 2> output1Queue;
     TQue<QuePosition::VECOUT, 2> output2Queue;
     // Float temp buffers for computation (API doesn't support bf16 for Muls/Adds)
+    TBuf<QuePosition::VECCALC> floatInput0;
+    TBuf<QuePosition::VECCALC> floatInput1;
+    TBuf<QuePosition::VECCALC> floatInput2;
+    TBuf<QuePosition::VECCALC> floatInput3;
+    TBuf<QuePosition::VECCALC> floatOut0;
+    TBuf<QuePosition::VECCALC> floatOut1;
+    TBuf<QuePosition::VECCALC> floatOut2;
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
     TBuf<QuePosition::VECCALC> tmpBuf2;
-    TBuf<QuePosition::VECCALC> tmpBuf3;
     GlobalTensor<bfloat16_t> input0GM, input1GM, input2GM, input3GM;
     GlobalTensor<bfloat16_t> output0GM, output1GM, output2GM;
 
@@ -127,11 +133,18 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Init(
     pipe.InitBuffer(output0Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
     pipe.InitBuffer(output1Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
     pipe.InitBuffer(output2Queue, bufferNum_, ubLength_ * sizeof(bfloat16_t));
-    // Float temp buffers for computation (API doesn't support bf16)
+    // Float temp buffers for computation (API doesn't support bf16)\
+
+    pipe.InitBuffer(floatInput0, ubLength_ * sizeof(float));
+    pipe.InitBuffer(floatInput1, ubLength_ * sizeof(float));
+    pipe.InitBuffer(floatInput2, ubLength_ * sizeof(float));
+    pipe.InitBuffer(floatInput3, ubLength_ * sizeof(float));
+    pipe.InitBuffer(floatOut0, ubLength_ * sizeof(float));
+    pipe.InitBuffer(floatOut1, ubLength_ * sizeof(float));
+    pipe.InitBuffer(floatOut2, ubLength_ * sizeof(float));
     pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(float));
     pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(float));
     pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf3, ubLength_ * sizeof(float));
 }
 
 __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::CopyIn(int64_t progress, int64_t currentNum)
@@ -171,49 +184,48 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Compute(int64_t currentN
     AscendC::LocalTensor<bfloat16_t> out2 = output2Queue.template AllocTensor<bfloat16_t>();
 
     // Cast bf16 to float for all operations (API doesn't support bf16 for Muls/Adds)
-    AscendC::LocalTensor<float> tmp0Float = tmpBuf0.Get<float>();
-    AscendC::LocalTensor<float> tmp1Float = tmpBuf1.Get<float>();
-    AscendC::LocalTensor<float> tmp2Float = tmpBuf2.Get<float>();
-    AscendC::LocalTensor<float> tmp3Float = tmpBuf3.Get<float>();
+    AscendC::LocalTensor<float> floatInputLocal0 = floatInput0.Get<float>();
+    AscendC::LocalTensor<float> floatInputLocal1 = floatInput1.Get<float>();
+    AscendC::LocalTensor<float> floatInputLocal2 = floatInput2.Get<float>();
+    AscendC::LocalTensor<float> floatInputLocal3 = floatInput3.Get<float>();
+    AscendC::LocalTensor<float> floatOutLocal0 = floatOut0.Get<float>();
+    AscendC::LocalTensor<float> floatOutLocal1 = floatOut1.Get<float>();
+    AscendC::LocalTensor<float> floatOutLocal2 = floatOut2.Get<float>();
+    AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
+    AscendC::LocalTensor<float> tmp1 = tmpBuf1.Get<float>();
+    AscendC::LocalTensor<float> tmp2 = tmpBuf2.Get<float>();
 
     // Cast inputs to float
-    AscendC::Cast(tmp0Float, in0, RoundMode::CAST_NONE, currentNum);
-    AscendC::Cast(tmp1Float, in1, RoundMode::CAST_NONE, currentNum);
-    AscendC::LocalTensor<float> in0Float = tmp0Float;
-    AscendC::LocalTensor<float> in1Float = tmp1Float;
-    AscendC::LocalTensor<float> in2Float = tmp2Float;
-    AscendC::LocalTensor<float> in3Float = tmp3Float;
-    AscendC::Cast(in2Float, in2, RoundMode::CAST_NONE, currentNum);
-    AscendC::Cast(in3Float, in3, RoundMode::CAST_NONE, currentNum);
+    AscendC::Cast(floatInputLocal0, in0, RoundMode::CAST_NONE, currentNum);
+    AscendC::Cast(floatInputLocal1, in1, RoundMode::CAST_NONE, currentNum);
+    AscendC::Cast(floatInputLocal2, in2, RoundMode::CAST_NONE, currentNum);
+    AscendC::Cast(floatInputLocal3, in3, RoundMode::CAST_NONE, currentNum);
 
     // output0 = input0^2 * mul3_x + input1 * mul2_x (in float)
-    AscendC::Mul(tmp0Float, in0Float, in0Float, currentNum);
-    AscendC::Muls(tmp0Float, tmp0Float, scalar_mul3_x_, currentNum);
-    AscendC::Muls(tmp1Float, in1Float, scalar_mul2_x_, currentNum);
-    AscendC::Add(tmp0Float, tmp0Float, tmp1Float, currentNum);
-    AscendC::LocalTensor<float> out0Float = tmp0Float;
+    AscendC::Mul(tmp0, floatInputLocal0, floatInputLocal0, currentNum);
+    AscendC::Muls(tmp0, tmp0, scalar_mul3_x_, currentNum);
+    AscendC::Muls(tmp1, floatInputLocal1, scalar_mul2_x_, currentNum);
+    AscendC::Add(floatOutLocal0, tmp0, tmp1, currentNum);
 
     // output1 = input2 * mul0_x + input0 * mul1_x (in float)
-    AscendC::Muls(tmp1Float, in2Float, scalar_mul0_x_, currentNum);
-    AscendC::Muls(tmp2Float, in0Float, scalar_mul1_x_, currentNum);
-    AscendC::Add(tmp1Float, tmp1Float, tmp2Float, currentNum);
-    AscendC::LocalTensor<float> out1Float = tmp1Float;
+    AscendC::Muls(tmp0, floatInputLocal2, scalar_mul0_x_, currentNum);
+    AscendC::Muls(tmp1, floatInputLocal0, scalar_mul1_x_, currentNum);
+    AscendC::Add(floatOutLocal1, tmp0, tmp1, currentNum);
 
     // output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
-    AscendC::Sqrt(tmp2Float, out0Float, currentNum);
-    AscendC::Adds(tmp2Float, tmp2Float, scalar_add2_y_, currentNum);
-    AscendC::Div(tmp3Float, out1Float, tmp2Float, currentNum);
-    AscendC::Muls(tmp0Float, in3Float, scalar_mul4_x_, currentNum);
-    AscendC::Add(tmp3Float, tmp3Float, tmp0Float, currentNum);
-    AscendC::Muls(tmp3Float, tmp3Float, scalar_input4_, currentNum);
+    AscendC::Sqrt(tmp0, floatOutLocal0, currentNum);
+    AscendC::Adds(tmp0, tmp0, scalar_add2_y_, currentNum);
+    AscendC::Div(tmp1, floatOutLocal1, tmp0, currentNum);
+    AscendC::Muls(tmp2, floatInputLocal3, scalar_mul4_x_, currentNum);
+    AscendC::Add(tmp1, tmp1, tmp2, currentNum);
+    AscendC::Muls(tmp1, tmp1, scalar_input4_, currentNum);
     // Use tmp0Float as temporary for result (tmp0Float is free after output0 computation)
-    AscendC::Sub(tmp0Float, in3Float, tmp3Float, currentNum);
-    AscendC::LocalTensor<float> out2Float = tmp0Float;
+    AscendC::Sub(floatOutLocal2, floatInputLocal3, tmp1, currentNum);
 
     // Cast outputs back to bf16
-    AscendC::Cast(out0, out0Float, RoundMode::CAST_ROUND, currentNum);
-    AscendC::Cast(out1, out1Float, RoundMode::CAST_ROUND, currentNum);
-    AscendC::Cast(out2, out2Float, RoundMode::CAST_ROUND, currentNum);
+    AscendC::Cast(out0, floatOutLocal0, RoundMode::CAST_ROUND, currentNum);
+    AscendC::Cast(out1, floatOutLocal1, RoundMode::CAST_ROUND, currentNum);
+    AscendC::Cast(out2, floatOutLocal2, RoundMode::CAST_ROUND, currentNum);
 
     output0Queue.template EnQue<bfloat16_t>(out0);
     output1Queue.template EnQue<bfloat16_t>(out1);
