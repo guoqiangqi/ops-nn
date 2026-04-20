@@ -1067,7 +1067,8 @@ public:
                 Max(outLocal, inputLocal, outLocal, LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 0, 8, 0});
 
                 Cast(workLocal, inputLocal, RoundMode::CAST_NONE, coltail * LogSoftmaxConst::SIXTY_FOUR);
-                Sub(workLocal, workLocal, outLocal, LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 8, 8, 0});
+                Cast(workLocal1, outLocal, RoundMode::CAST_NONE, LogSoftmaxConst::SIXTY_FOUR);
+                Sub(workLocal, workLocal, workLocal1, LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 8, 8, 0});
                 Exp(workLocal, workLocal, coltail * LogSoftmaxConst::SIXTY_FOUR);
 
                 Duplicate(expsum, 0.0f, LogSoftmaxConst::SIXTY_FOUR);
@@ -1076,7 +1077,7 @@ public:
                 Ln(expsum, expsum, LogSoftmaxConst::SIXTY_FOUR);
 
                 Cast(workLocal, inputLocal, RoundMode::CAST_NONE, coltail * LogSoftmaxConst::SIXTY_FOUR);
-                Sub(workLocal, workLocal, outLocal, LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 8, 8, 0});
+                Sub(workLocal, workLocal, workLocal1, LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 8, 8, 0});
                 Sub(workLocal, workLocal, expsum, LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 8, 8, 0});
                 Cast(outLocal, workLocal, RoundMode::CAST_RINT, coltail * LogSoftmaxConst::SIXTY_FOUR);
 
