@@ -186,7 +186,7 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
     if (outDtype == ge::DT_FLOAT4_E2M1) {
         if (IsRegbaseSocVersion(tilingContext)) {
             mmMode = MM_HIGH_MODE;
-            if ((N % CEIL_SIZE == 0) && (M % CEIL_SIZE == 0)) {
+            if ((N % CEIL_SIZE == 0) && (M % CEIL_SIZE == 0) && M * N * FACTOR_TWO * FACTOR_TWO * FACTOR_TWO <=L0C_SIZE) {
                 mmMode = MM_HIGH_MODE_ALIGN;
             }
             size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
