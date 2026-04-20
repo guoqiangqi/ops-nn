@@ -12,8 +12,7 @@
  * \file quant_batch_matmul_v3_checker.h
  * \brief
  */
-#ifndef QUANT_BATCH_MATMUL_V3_CHECKER_H
-#define QUANT_BATCH_MATMUL_V3_CHECKER_H
+#pragma once
 #include "quant_batch_matmul_v3_checker_base.h"
 
 namespace optiling {
@@ -46,7 +45,8 @@ protected:
                                      size_t pertokenShapeLen, size_t scaleShapeLen) const;
     bool CheckBatchValidInPerblockMode(const gert::Shape& scaleShape, const gert::Shape& pertoken,
                                        const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
-    bool CheckInputValidInMxPerGroupMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
+    bool CheckInputValidInMxPerGroupMode(const gert::Shape& weightShape,
+                                         const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
                                          const std::vector<int64_t> &dimValueOfMKN) const;
     bool CheckShapeValidInPerblockMode(const gert::Shape& scaleShape,
                                        const gert::Shape& pertoken, const gert::Shape& x1Shape,
@@ -64,6 +64,10 @@ protected:
                         const gert::StorageShape *pertokenShape) const;
     bool ExtraInputCheck() const;
     bool LogicXOR(bool cond1, bool cond2) const;
+    bool CheckKAxisGreaterThanTwo() const;
+    bool CheckInnerAxisIsEven(const std::vector<int64_t> &dimValueOfMKN) const;
+    bool CheckMXFP4Constraints(const std::vector<int64_t> &dimValueOfMKN) const;
+    bool CheckABDtypesSame() const;
 };
 }  // namespace optiling
-#endif  // QUANT_BATCH_MATMUL_V3_CHECKER_H
+

@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CMCT_CONVERTOR_H
-#define QUANT_BATCH_MATMUL_V4_ARCH35_CMCT_CONVERTOR_H
+#pragma once
 #include "cmct/block/block_mmad_mx_weight_from_ub.h"
 #include "cmct/block/block_scheduler_swizzle_in_mn_core_nn.h"
 #include "cmct/kernel/kernel_matmul_mix_with_weight_prologue_nn.h"
@@ -28,7 +27,7 @@
 #include "kernel_operator.h"
 #endif
 #include "lib/std/type_traits.h"
-#include "quant_batch_matmul_v4_tiling_data.h"
+#include "quant_batch_matmul_v4_tiling_data_apt.h"
 
 namespace QuantBatchMatmulV4 {
 using AscendC::fp8_e8m0_t;
@@ -44,6 +43,13 @@ using AType = Cmct::Gemm::GemmType<DTYPE_X1, LayoutA>;
 using CType = Cmct::Gemm::GemmType<DTYPE_Y, LayoutC>;
 using BiasType = Cmct::Gemm::GemmType<DTYPE_Y, LayoutBias>;
 using ScaleType = Cmct::Gemm::GemmType<fp8_e8m0_t, LayoutScale>;
+
+// 不要使用 AscendC namespace下的CeilDiv和CeilAlign函数!
+using Cmct::CeilDiv;
+using Cmct::CeilAlign;
+
+constexpr uint64_t MX_GROUP_SIZE = 32UL;
+constexpr uint64_t MX_K_ALIGN_SIZE = 64UL;
 
 template <bool weightNz>
 struct StrideWeight {
@@ -98,13 +104,13 @@ struct CreateLayoutB<true> {
     {
         return AscendC::MakeLayout(
             AscendC::MakeShape(
-                AscendC::MakeShape(Cmct::Gemm::_16{}, static_cast<uint64_t>(AscendC::CeilDiv(n, Cmct::Gemm::_16{}))),
-                AscendC::MakeShape(Cmct::Gemm::_32{}, static_cast<uint64_t>(AscendC::CeilDiv(k, Cmct::Gemm::_32{})))),
+                AscendC::MakeShape(Cmct::Gemm::_16{}, static_cast<uint64_t>(Cmct::CeilDiv<uint64_t>(n, Cmct::Gemm::_16{}))),
+                AscendC::MakeShape(Cmct::Gemm::_32{}, static_cast<uint64_t>(Cmct::CeilDiv<uint64_t>(k, Cmct::Gemm::_32{})))),
             AscendC::MakeStride(
                 AscendC::MakeStride(Cmct::Gemm::_32{}, Cmct::Gemm::_512{}),
                 AscendC::MakeStride(
                     Cmct::Gemm::_1{},
-                    static_cast<uint64_t>(AscendC::CeilAlign(n, Cmct::Gemm::_16{}) * Cmct::Gemm::_32{}))));
+                    Cmct::CeilAlign<uint64_t>(n, Cmct::Gemm::_16{}) * Cmct::Gemm::_32{})));
     }
 };
 
@@ -128,6 +134,7 @@ __aicore__ inline void InvokeKernel(
         ProblemShape, AscendC::Std::tuple<uint32_t, uint32_t>, AscendC::Std::tuple<uint8_t, uint8_t>>;
     using KernelMmad = Kernel::KernelMatmulMixWeightPrologueNN<ProblemShape, BlockMmad, BlockScheduler, BlockPrologue>;
     auto problemShape = AscendC::MakeShape(tilingDataIn.mSize, tilingDataIn.nSize, tilingDataIn.kSize);
+    uint64_t kAlign = Cmct::CeilAlign<uint64_t>(tilingDataIn.kSize, MX_K_ALIGN_SIZE);
     typename BlockMmad::Arguments mmad{
         .ptrA = x1,
         .ptrC = y,
@@ -140,8 +147,8 @@ __aicore__ inline void InvokeKernel(
             AscendC::MakeShape(tilingDataIn.mSize, tilingDataIn.nSize),
             AscendC::MakeStride(tilingDataIn.nSize, Cmct::Gemm::_1{})),
         .layoutScale = AscendC::MakeLayout(
-            AscendC::MakeShape(tilingDataIn.nSize, static_cast<uint64_t>(AscendC::CeilDiv(tilingDataIn.kSize, 32UL))),
-            AscendC::MakeStride(static_cast<uint64_t>(AscendC::CeilDiv(tilingDataIn.kSize, 32UL)), Cmct::Gemm::_1{}))};
+            AscendC::MakeShape(tilingDataIn.nSize, Cmct::CeilDiv<uint64_t>(kAlign, MX_GROUP_SIZE)),
+            AscendC::MakeStride(Cmct::CeilDiv<uint64_t>(kAlign, MX_GROUP_SIZE), Cmct::Gemm::_1{}))};
     typename BlockPrologue::Arguments prologue{
         .ptrB = x2,
         .ptrBias = bias,
@@ -160,4 +167,3 @@ __aicore__ inline void InvokeKernel(
 #define KERNEL_PARAMS \
     x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, y, workspace, tiling
 
-#endif

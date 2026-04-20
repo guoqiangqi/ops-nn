@@ -33,7 +33,10 @@
     [N, C, H_{out}, W_{out}]=[N,C,\lfloor{\frac{H_{in}+2 \times {padding[0] - dilation[0] \times(kernelSize[0] - 1) - 1}}{stride[0]}}\rfloor + 1,\lfloor{\frac{W_{in}+2 \times {padding[1] - dilation[1] \times(kernelSize[1] - 1) - 1}}{stride[1]}}\rfloor + 1]
     $$
 
+    当 $ceilMode$ 为True 且 $(H_{out}-1) \times stride[0] \ge H_{in} + padding[0]$，则 $H_{out} = H_{out} - 1$；W维度同理。
+
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaxPool2dWithIndicesGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool2dWithIndices”接口执行计算。
 
 ```Cpp
@@ -49,6 +52,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesGetWorkspaceSize(
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnMaxPool2dWithIndices(
   void          *workspace,
@@ -56,6 +60,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
   aclOpExecutor *executor,
   aclrtStream    stream)
 ```
+
 ## aclnnMaxPool2dWithIndicesGetWorkspaceSize
 
 - **参数说明：**
@@ -115,7 +120,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     <td>padding</td>
     <td>输入</td>
     <td>每一条边补充的层数，补充的位置填写“负无穷”。</td>
-    <td>数组长度必须为1或2，且数组元素必须都大于等于0或者小于等于kernelSize/2。</td>
+    <td>数组长度必须为1或2，且数组元素必须都大于等于0且小于等于kernelSize/2。</td>
     <td>INT64</td>
     <td>-</td>
     <td>-</td>
@@ -182,7 +187,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     <td>-</td>
   </tr>
   </tbody></table>
- - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持NHWC，dilation中的元素值仅支持1。
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持NHWC，dilation中的元素值仅支持1。
 
 - **返回值：**
 
@@ -236,7 +241,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
       <td>padding的长度不等于1或2。</td>
     </tr>
     <tr>
-      <td>padding的数值中存在小于0或者大于kernelSize</td>
+      <td>padding的数值中存在小于0或者大于kernelSize/2</td>
     </tr>
     <tr>
       <td>dilation的长度不等于1或2。</td>
@@ -252,6 +257,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     </tr>
   </tbody>
   </table>
+
 ## aclnnMaxPool2dWithIndices
 
 - **参数说明：**
@@ -289,11 +295,13 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     </tr>
   </tbody>
   </table>
--  **返回值：**
+
+- **返回值：**
 
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性计算：
   - aclnnMaxPool2dWithIndices默认确定性实现。
 
@@ -302,8 +310,11 @@ aclnnStatus aclnnMaxPool2dWithIndices(
   - 当ceilMode为True的时候，如果滑动窗口全部在右侧padding区域上，这个输出结果将被忽略。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
+#include <cstdio>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

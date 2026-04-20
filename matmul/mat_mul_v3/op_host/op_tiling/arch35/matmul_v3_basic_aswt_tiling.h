@@ -13,8 +13,7 @@
  * \file matmul_v3_basic_aswt_tiling.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_V3_FULL_LOAD_TILING_H__
-#define __OP_HOST_MATMUL_V3_FULL_LOAD_TILING_H__
+#pragma once
 
 #include "matmul_v3_asw_tiling.h"
 #include "matmul_v3_common_advanced.h"
@@ -26,8 +25,8 @@ public:
     MatMulV3BasicAswtTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
         : MatMulV3AswTiling(context, cfg) {};
     ~MatMulV3BasicAswtTiling() override = default;
-    bool CheckBL1FullLoadDav3510(uint64_t kAlignedValue, uint64_t nAlignedValue);
-    bool CheckAL1FullLoadDav3510(uint64_t kAlignedValue, uint64_t mAlignedValue);
+    bool CheckBL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t nAlignedValue) const;
+    bool CheckAL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t mAlignedValue) const;
     void AdjustBL1Tiling3510Basic(uint64_t biasBatchDimAll);
     void AdjustAL1Tiling3510Basic(uint64_t biasBatchDimAll);
 
@@ -46,8 +45,8 @@ private:
     uint64_t GetAFullLoadBasicNL1() const;
     void CalcTailBasicBlockBL1Full();
     void CalcTailBasicBlockAL1Full();
-    bool CheckBL1FullLoad();
-    bool CheckAL1FullLoad();
+    bool CheckBL1FullLoad() const;
+    bool CheckAL1FullLoad() const;
 
     uint64_t biasSize_ {0};
     bool isSingleRound_ {false};
@@ -56,4 +55,4 @@ private:
 };
 } // namespace matmul_v3
 } // namespace optiling
-#endif // __OP_HOST_MATMUL_V3_FULL_LOAD_TILING_H__
+

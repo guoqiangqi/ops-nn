@@ -79,6 +79,7 @@ aclnnStatus aclnnQuantConvolution(
   <th style="width:145px">维度（shape）</th>
   <th style="width:145px">非连续 Tensor</th>
   </tr>
+  <tr>
   <td>input（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 input，表示卷积输入。</td>
@@ -211,7 +212,7 @@ aclnnStatus aclnnQuantConvolution(
   <tr>
   <td>output（aclTensor*）</td>
   <td>输出</td>
-  <td>公式中的 out，表示卷积输出。</td>
+  <td>公式中的 output，表示卷积输出。</td>
   <td><ul><li>不支持空 Tensor 输出。</li><li>其 shape 满足卷积的推导规则。</li><li>通道数等于 weight 第一维，其他维度≥0。</li></ul></td>
   <td>BFLOAT16、FLOAT16、FLOAT、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
@@ -252,12 +253,11 @@ aclnnStatus aclnnQuantConvolution(
     <col style="width:1050px">
     </colgroup>
    <thead>
-
   <tr>
   <td>返回值</td>
   <td>错误码</td>
   <td>描述</td>
-  </tr>
+  </tr></thead>
   <tr>
   <td align="left">ACLNN_ERR_PARAM_NULLPTR</td>
   <td align="left">161001</td>
@@ -397,7 +397,6 @@ aclnnStatus aclnnQuantConvolution(
           <li>仅支持正向三维卷积。</li>
           <li>input, weight, bias, scale 中每一组 tensor 的每一维大小都应小于 1000000。</li>
         </ul>
-     </td>
      </td>
    </tr>
    </tbody>
@@ -645,5 +644,3 @@ int main() {
   return 0;
 }
 ```
-
-

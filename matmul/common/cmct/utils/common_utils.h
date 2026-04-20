@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef UTILS_COMMON_UTILS_H
-#define UTILS_COMMON_UTILS_H
+#pragma once
 
 #include "integral_constant.h"
 #if ASC_DEVKIT_MAJOR >= 9
@@ -38,12 +37,14 @@ constexpr uint32_t UB_TWO_BANK_ELEMS_B32 = 128U;
 constexpr uint32_t UB_SUB_BANK_ELEMS_B32 = 64U; // SUB0: 64, SUB1: 64
 constexpr uint32_t UB_SUB_BANK_NUM = 2U;
 constexpr uint16_t AIC_SYNC_AIV_MODE_4 = 4U;
+constexpr uint16_t DIM_SIZE_THREE = 3U;
 constexpr int MNK_M = 0;
 constexpr int MNK_N = 1;
 constexpr int MNK_K = 2;
 constexpr int MNK_B = 3;
 constexpr int MNK_M0 = 4;
 constexpr int MNK_N0 = 5;
+constexpr int EVEN_NUMBER = 2;
 
 constexpr static uint64_t A_FULL_LOAD_MODE = 1UL;
 constexpr static uint64_t B_FULL_LOAD_MODE = 2UL;
@@ -52,6 +53,9 @@ constexpr static int64_t PER_BLOCK_SIZE = 128LL;
 constexpr int32_t MXFP_DIVISOR_SIZE = 64;
 constexpr int32_t MXFP_MULTI_BASE_SIZE = 2;
 constexpr uint32_t C0_SIZE_B8 = 32UL;
+constexpr uint32_t C0_SIZE_B4 = 64UL;
+constexpr uint64_t CUBE_OUT_VECTOR_IN = 1;
+constexpr uint64_t ONLY_VECTOR_IN = 2;
 // FusedMatMul OpType
 constexpr static uint64_t OP_TYPE_EMPTY = 0UL;
 constexpr static uint64_t OP_TYPE_ADD = 1UL;
@@ -177,4 +181,4 @@ template <class Stride>
 struct is_2d_nz_c0_32 : is_2d_nz_c0_32_impl<typename AscendC::Std::remove_cvref_t<Stride>> {};
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

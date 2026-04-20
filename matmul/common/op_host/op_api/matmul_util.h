@@ -7,8 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OP_API_SRC_LEVEL2_MATMUL_UTIL_H_
-#define OP_API_SRC_LEVEL2_MATMUL_UTIL_H_
+#pragma once
 
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
@@ -387,25 +386,10 @@ private:
     op::DataType PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype) const;
 };
 
-// 单例
-class NpuArchMatMulRule {
-public:
-    static std::shared_ptr<NpuArchMatMulRuleBase> getInstance() {
-        if(instance == nullptr) {
-            instance = BuildRule();
-        }
-        return std::move(instance);
-    }
-
-private:
-    static std::shared_ptr<NpuArchMatMulRuleBase> instance;
-
-    static std::shared_ptr<NpuArchMatMulRuleBase> BuildRule() ;
-};
+std::shared_ptr<NpuArchMatMulRuleBase> BuildRule();
 
 // =====================================================================================================
 
 } // namespace NN
 } // namespace Ops
 
-#endif  // OP_API_SRC_LEVEL2_MATMUL_UTIL_H_
