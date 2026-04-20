@@ -13,14 +13,9 @@
  * \brief rmsnorm kernel file
  */
 #include "rms_norm.h"
-#if ((defined(__CCE_AICORE__) && __CCE_AICORE__ != 310) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) \
+#if ((defined(__CCE_AICORE__) && __CCE_AICORE__ != 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3113 || __NPU_ARCH__ == 3510))) \
          && (defined(__NPU_ARCH__) && __NPU_ARCH__ != 5102)
 #include "rms_norm_split_d.h"
-#endif
-#if ((defined(__CCE_AICORE__) && __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)) \
- 	     && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
-#include "arch35/rms_norm_regbase.h"
-#include "arch35/rms_norm_regbase_split_d.h"
 #endif
 #include "rms_norm_whole_reduce_sum.h"
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ != 100
