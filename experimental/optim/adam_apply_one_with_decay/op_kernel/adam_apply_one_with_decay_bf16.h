@@ -91,8 +91,8 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Init(
 {
     bufferNum_ = tilingData->useDoubleBuffer ? 2 : 1;
     int64_t blockIdx = AscendC::GetBlockIdx();
-    int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * blockIdx;
-    blockLength_ = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
+    int64_t remainderBfLength = tilingData->totalNum - tilingData->blockFactor * blockIdx;
+    blockLength_ = (remainderBfLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderBfLength;
     ubLength_ = tilingData->ubFactor;
 
     int64_t offset = tilingData->blockFactor * blockIdx;
