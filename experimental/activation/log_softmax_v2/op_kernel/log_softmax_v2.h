@@ -923,10 +923,7 @@ public:
             Duplicate(expsum, 0.0f, chunk);
 
             LocalTensor<half> inputLocal = inQueue.AllocTensor<half>();
-            DataCopyExtParams copyParams{static_cast<uint16_t>(m),
-                static_cast<uint32_t>(len * sizeof(half)),
-                static_cast<uint32_t>((n - len) * sizeof(half)),
-                static_cast<uint32_t>(blocklen - (len + 15) / LogSoftmaxConst::SIXTEEN), 0};
+            DataCopyExtParams copyParams{static_cast<uint16_t>(m), static_cast<uint32_t>(len * sizeof(half)), static_cast<uint32_t>((n - len) * sizeof(half)), static_cast<uint32_t>(blocklen - (len + 15) / LogSoftmaxConst::SIXTEEN), 0};
             DataCopyPadExtParams<half> padParams{false, 0, 0, 0};
             DataCopyPad(inputLocal, inputGm[batch * m * n + i * chunk], copyParams, padParams);
             inQueue.EnQue(inputLocal);
@@ -953,10 +950,7 @@ public:
             Cast(outLocal, workLocal2, RoundMode::CAST_RINT, chunk * m);
             outQueue.EnQue(outLocal);
             outQueue.DeQue<half>();
-            DataCopyExtParams copyoutParams{static_cast<uint16_t>(m),
-                static_cast<uint32_t>(len * sizeof(half)),
-                static_cast<uint32_t>(blocklen - (len + 15) / LogSoftmaxConst::SIXTEEN),
-                static_cast<uint32_t>((n - len) * sizeof(half)), 0};
+            DataCopyExtParams copyoutParams{static_cast<uint16_t>(m), static_cast<uint32_t>(len * sizeof(half)), static_cast<uint32_t>(blocklen - (len + 15) / LogSoftmaxConst::SIXTEEN), static_cast<uint32_t>((n - len) * sizeof(half)), 0};
             DataCopyPad(outGm[batch * m * n + i * chunk], outLocal, copyoutParams);
             outQueue.FreeTensor(outLocal);
         }
