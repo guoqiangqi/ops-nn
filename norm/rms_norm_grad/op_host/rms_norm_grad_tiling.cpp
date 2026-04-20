@@ -257,7 +257,7 @@ static bool CheckRstdShape(
         }
         for (uint32_t i = rstdDimNum; i < xDimNum - gammaDimNum; i++) {
             if (xShape->GetStorageShape().GetDim(i) != 1) {
-                std::string reasonMsg = "Each dim of input x in the range of [rstdDimNum, xDimNum - gammaDimNum) = [" +
+                std::string reasonMsg = "Each dim of input x in the range of [" +
                     std::to_string(rstdDimNum) + ", " + std::to_string(xDimNum - gammaDimNum) + ") should be 1";
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
                     ToString(xShape->GetStorageShape()).c_str(), reasonMsg.c_str());

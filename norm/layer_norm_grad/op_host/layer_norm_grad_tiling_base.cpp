@@ -162,16 +162,14 @@ ge::graphStatus LayerNormGradTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             (dyShape.GetDim(i) <= 0),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", ToString(dyShape).c_str(),
-                "Each dim of input dy should be positive"),
+                "The shape of input dy can not be an empty tensor or an invalid tensor with a negative dim"),
             return ge::GRAPH_FAILED);
         if (i < dyDimNum - gammaDimNum) {
             row *= dyShape.GetDim(i);
         } else {
             if (dyShape.GetDim(i) != gammaShape.GetDim(i - dyDimNum + gammaDimNum)) {
-                int64_t gammaDimIndex = i - dyDimNum + gammaDimNum;
                 std::string shapeMsg = ToString(dyShape) + " and " + ToString(gammaShape);
-                std::string reasonMsg = "The " + std::to_string(i) + "th dim of input dy should be " +
-                    "the same as the " + std::to_string(gammaDimIndex) + "th dim of input gamma";
+                std::string reasonMsg = "The shape of input gamma should be the same as the suffix shape of input dy";
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context_->GetNodeName(), "dy and gamma", shapeMsg.c_str(), reasonMsg.c_str());
                 return ge::GRAPH_FAILED;

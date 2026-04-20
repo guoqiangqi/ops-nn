@@ -118,6 +118,9 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
             std::string shapeMsg = ToString(gammaShape) + " and " + ToString(xShape);
             std::string reasonMsg = "The " + std::to_string(index) + "th dim of input gamma should be the same as the " +
                 std::to_string(reduceAxis) + "th dim of input x";
+            std::string reasonMsg = "The shape of input gamma should match"
+                " the subshape of input x starting from axis " + std::to_string(beginNormAxis) +
+                ", where the starting axis refers to the attr begin_norm_axis";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "gamma and x",
                 shapeMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
