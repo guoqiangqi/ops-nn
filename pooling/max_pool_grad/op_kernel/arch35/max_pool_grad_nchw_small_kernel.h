@@ -431,8 +431,8 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
                 MicroAPI::MaskReg preg = MicroAPI::CreateMask<TYPE_ORIG_X, MicroAPI::MaskPattern::ALL>();
                 MicroAPI::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), preg);
                 int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
-                int32_t ncOutOffset = nc * hOutputActual * wOutputActualAligned;
-                int32_t vfMaxAddrOffset = ncOutOffset + hLoop * wOutputActualAligned;
+                int32_t ncOutOffset = nc * hOutputActual * wOutputActual;
+                int32_t vfMaxAddrOffset = ncOutOffset + hLoop * wOutputActual;
                 __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr + vfMaxAddrOffset;
                 for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
                     int32_t wOffset =
