@@ -174,14 +174,14 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::CopyIn(int64_t progress,
 
 __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Compute(int64_t currentNum)
 {
-    AscendC::LocalTensor<bfloat16_t> in0 = input0Bf16Queue.template DeQue<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> in1 = input1Bf16Queue.template DeQue<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> in2 = input2Bf16Queue.template DeQue<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> in3 = input3Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> inBf0 = input0Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> inBf1 = input1Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> inBf2 = input2Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> inBf3 = input3Bf16Queue.template DeQue<bfloat16_t>();
 
-    AscendC::LocalTensor<bfloat16_t> out0 = output0Bf16Queue.template AllocTensor<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> out1 = output1Bf16Queue.template AllocTensor<bfloat16_t>();
-    AscendC::LocalTensor<bfloat16_t> out2 = output2Bf16Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> outBf0 = output0Bf16Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> outBf1 = output1Bf16Queue.template AllocTensor<bfloat16_t>();
+    AscendC::LocalTensor<bfloat16_t> outBf2 = output2Bf16Queue.template AllocTensor<bfloat16_t>();
 
     // Cast bf16 to float for all operations (API doesn't support bf16 for Muls/Adds)
     AscendC::LocalTensor<float> floatInputLocal0 = floatInput0.Get<float>();
@@ -196,10 +196,10 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Compute(int64_t currentN
     AscendC::LocalTensor<float> tmp2 = tmpBuf2.Get<float>();
 
     // Cast inputs to float
-    AscendC::Cast(floatInputLocal0, in0, RoundMode::CAST_NONE, currentNum);
-    AscendC::Cast(floatInputLocal1, in1, RoundMode::CAST_NONE, currentNum);
-    AscendC::Cast(floatInputLocal2, in2, RoundMode::CAST_NONE, currentNum);
-    AscendC::Cast(floatInputLocal3, in3, RoundMode::CAST_NONE, currentNum);
+    AscendC::Cast(floatInputLocal0, inBf0, RoundMode::CAST_NONE, currentNum);
+    AscendC::Cast(floatInputLocal1, inBf1, RoundMode::CAST_NONE, currentNum);
+    AscendC::Cast(floatInputLocal2, inBf2, RoundMode::CAST_NONE, currentNum);
+    AscendC::Cast(floatInputLocal3, inBf3, RoundMode::CAST_NONE, currentNum);
 
     // output0 = input0^2 * mul3_x + input1 * mul2_x (in float)
     AscendC::Mul(tmp0, floatInputLocal0, floatInputLocal0, currentNum);
@@ -223,17 +223,17 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Compute(int64_t currentN
     AscendC::Sub(floatOutLocal2, floatInputLocal3, tmp1, currentNum);
 
     // Cast outputs back to bf16
-    AscendC::Cast(out0, floatOutLocal0, RoundMode::CAST_ROUND, currentNum);
-    AscendC::Cast(out1, floatOutLocal1, RoundMode::CAST_ROUND, currentNum);
-    AscendC::Cast(out2, floatOutLocal2, RoundMode::CAST_ROUND, currentNum);
+    AscendC::Cast(outBf0, floatOutLocal0, RoundMode::CAST_ROUND, currentNum);
+    AscendC::Cast(outBf1, floatOutLocal1, RoundMode::CAST_ROUND, currentNum);
+    AscendC::Cast(outBf2, floatOutLocal2, RoundMode::CAST_ROUND, currentNum);
 
-    output0Bf16Queue.template EnQue<bfloat16_t>(out0);
-    output1Bf16Queue.template EnQue<bfloat16_t>(out1);
-    output2Bf16Queue.template EnQue<bfloat16_t>(out2);
-    input0Bf16Queue.FreeTensor(in0);
-    input1Bf16Queue.FreeTensor(in1);
-    input2Bf16Queue.FreeTensor(in2);
-    input3Bf16Queue.FreeTensor(in3);
+    output0Bf16Queue.template EnQue<bfloat16_t>(outBf0);
+    output1Bf16Queue.template EnQue<bfloat16_t>(outBf1);
+    output2Bf16Queue.template EnQue<bfloat16_t>(outBf2);
+    input0Bf16Queue.FreeTensor(inBf0);
+    input1Bf16Queue.FreeTensor(inBf1);
+    input2Bf16Queue.FreeTensor(inBf2);
+    input3Bf16Queue.FreeTensor(inBf3);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::CopyOut(int64_t progress, int64_t currentNum)
@@ -244,17 +244,17 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::CopyOut(int64_t progress
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    AscendC::LocalTensor<bfloat16_t> out0 = output0Bf16Queue.template DeQue<bfloat16_t>();
-    AscendC::DataCopyPad(output0GM[progress * ubLength_], out0, copyParams);
-    output0Bf16Queue.FreeTensor(out0);
+    AscendC::LocalTensor<bfloat16_t> outBf0 = output0Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::DataCopyPad(output0GM[progress * ubLength_], outBf0, copyParams);
+    output0Bf16Queue.FreeTensor(outBf0);
 
-    AscendC::LocalTensor<bfloat16_t> out1 = output1Bf16Queue.template DeQue<bfloat16_t>();
-    AscendC::DataCopyPad(output1GM[progress * ubLength_], out1, copyParams);
-    output1Bf16Queue.FreeTensor(out1);
+    AscendC::LocalTensor<bfloat16_t> outBf1 = output1Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::DataCopyPad(output1GM[progress * ubLength_], outBf1, copyParams);
+    output1Bf16Queue.FreeTensor(outBf1);
 
-    AscendC::LocalTensor<bfloat16_t> out2 = output2Bf16Queue.template DeQue<bfloat16_t>();
-    AscendC::DataCopyPad(output2GM[progress * ubLength_], out2, copyParams);
-    output2Bf16Queue.FreeTensor(out2);
+    AscendC::LocalTensor<bfloat16_t> outBf2 = output2Bf16Queue.template DeQue<bfloat16_t>();
+    AscendC::DataCopyPad(output2GM[progress * ubLength_], outBf2, copyParams);
+    output2Bf16Queue.FreeTensor(outBf2);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Process()
@@ -263,11 +263,11 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Process()
         return;
     }
     int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
-    for (int64_t i = 0; i < loopCount; i++) {
-        int64_t currentNum = (i == (loopCount - 1)) ? (blockLength_ - ubLength_ * i) : ubLength_;
-        CopyIn(i, currentNum);
+    for (int64_t loop = 0; loop < loopCount; loop++) {
+        int64_t currentNum = (loop == (loopCount - 1)) ? (blockLength_ - ubLength_ * loop) : ubLength_;
+        CopyIn(loop, currentNum);
         Compute(currentNum);
-        CopyOut(i, currentNum);
+        CopyOut(loop, currentNum);
     }
 }
 

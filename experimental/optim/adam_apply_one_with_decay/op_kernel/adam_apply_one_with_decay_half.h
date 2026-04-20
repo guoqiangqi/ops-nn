@@ -54,13 +54,13 @@ private:
 private:
     TPipe pipe;
     // Input/Output queues store half
-    TQue<QuePosition::VECIN, 2> input0Queue;
-    TQue<QuePosition::VECIN, 2> input1Queue;
-    TQue<QuePosition::VECIN, 2> input2Queue;
-    TQue<QuePosition::VECIN, 2> input3Queue;
-    TQue<QuePosition::VECOUT, 2> output0Queue;
-    TQue<QuePosition::VECOUT, 2> output1Queue;
-    TQue<QuePosition::VECOUT, 2> output2Queue;
+    TQue<QuePosition::VECIN, 2> input0HalfQueue;
+    TQue<QuePosition::VECIN, 2> input1HalfQueue;
+    TQue<QuePosition::VECIN, 2> input2HalfQueue;
+    TQue<QuePosition::VECIN, 2> input3HalfQueue;
+    TQue<QuePosition::VECOUT, 2> output0HalfQueue;
+    TQue<QuePosition::VECOUT, 2> output1HalfQueue;
+    TQue<QuePosition::VECOUT, 2> output2HalfQueue;
     // Half temp buffers for most operations
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
@@ -125,13 +125,13 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Init(
     scalar_add2_y_ = scalarAdd2_yGM.GetValue(0);
 
     // Half-sized queues
-    pipe.InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(input1Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(input2Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(input3Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(output0Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(output1Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(output2Queue, bufferNum_, ubLength_ * sizeof(half));
+    pipe.InitBuffer(input0HalfQueue, bufferNum_, ubLength_ * sizeof(half));
+    pipe.InitBuffer(input1HalfQueue, bufferNum_, ubLength_ * sizeof(half));
+    pipe.InitBuffer(input2HalfQueue, bufferNum_, ubLength_ * sizeof(half));
+    pipe.InitBuffer(input3HalfQueue, bufferNum_, ubLength_ * sizeof(half));
+    pipe.InitBuffer(output0HalfQueue, bufferNum_, ubLength_ * sizeof(half));
+    pipe.InitBuffer(output1HalfQueue, bufferNum_, ubLength_ * sizeof(half));
+    pipe.InitBuffer(output2HalfQueue, bufferNum_, ubLength_ * sizeof(half));
     // Half temp buffers for TBE-style computation
     pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(half));
     pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(half));
@@ -148,33 +148,33 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::CopyIn(int64_t progress,
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    AscendC::LocalTensor<half> in0Local = input0Queue.template AllocTensor<half>();
+    AscendC::LocalTensor<half> in0Local = input0HalfQueue.template AllocTensor<half>();
     AscendC::DataCopyPad(in0Local, input0GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input0Queue.EnQue(in0Local);
+    input0HalfQueue.EnQue(in0Local);
 
-    AscendC::LocalTensor<half> in1Local = input1Queue.template AllocTensor<half>();
+    AscendC::LocalTensor<half> in1Local = input1HalfQueue.template AllocTensor<half>();
     AscendC::DataCopyPad(in1Local, input1GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input1Queue.EnQue(in1Local);
+    input1HalfQueue.EnQue(in1Local);
 
-    AscendC::LocalTensor<half> in2Local = input2Queue.template AllocTensor<half>();
+    AscendC::LocalTensor<half> in2Local = input2HalfQueue.template AllocTensor<half>();
     AscendC::DataCopyPad(in2Local, input2GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input2Queue.EnQue(in2Local);
+    input2HalfQueue.EnQue(in2Local);
 
-    AscendC::LocalTensor<half> in3Local = input3Queue.template AllocTensor<half>();
+    AscendC::LocalTensor<half> in3Local = input3HalfQueue.template AllocTensor<half>();
     AscendC::DataCopyPad(in3Local, input3GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input3Queue.EnQue(in3Local);
+    input3HalfQueue.EnQue(in3Local);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Compute(int64_t currentNum)
 {
-    AscendC::LocalTensor<half> in0 = input0Queue.template DeQue<half>();
-    AscendC::LocalTensor<half> in1 = input1Queue.template DeQue<half>();
-    AscendC::LocalTensor<half> in2 = input2Queue.template DeQue<half>();
-    AscendC::LocalTensor<half> in3 = input3Queue.template DeQue<half>();
+    AscendC::LocalTensor<half> inHalf0 = input0HalfQueue.template DeQue<half>();
+    AscendC::LocalTensor<half> inHalf1 = input1HalfQueue.template DeQue<half>();
+    AscendC::LocalTensor<half> inHalf2 = input2HalfQueue.template DeQue<half>();
+    AscendC::LocalTensor<half> inHalf3 = input3HalfQueue.template DeQue<half>();
 
-    AscendC::LocalTensor<half> out0 = output0Queue.template AllocTensor<half>();
-    AscendC::LocalTensor<half> out1 = output1Queue.template AllocTensor<half>();
-    AscendC::LocalTensor<half> out2 = output2Queue.template AllocTensor<half>();
+    AscendC::LocalTensor<half> outHalf0 = output0HalfQueue.template AllocTensor<half>();
+    AscendC::LocalTensor<half> outHalf1 = output1HalfQueue.template AllocTensor<half>();
+    AscendC::LocalTensor<half> outHalf2 = output2HalfQueue.template AllocTensor<half>();
 
     // TBE-style: compute in half, only cast to float for sqrt
     AscendC::LocalTensor<half> tmp0 = tmpBuf0.Get<half>();
@@ -183,35 +183,35 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Compute(int64_t currentN
     AscendC::LocalTensor<float> sqrtBufFloat = sqrtBuf.Get<float>();
 
     // output0 = input0^2 * mul3_x + input1 * mul2_x (in half precision)
-    AscendC::Mul(tmp0, in0, in0, currentNum);
+    AscendC::Mul(tmp0, inHalf0, inHalf0, currentNum);
     AscendC::Muls(tmp0, tmp0, scalar_mul3_x_, currentNum);
-    AscendC::Muls(tmp1, in1, scalar_mul2_x_, currentNum);
-    AscendC::Add(out0, tmp0, tmp1, currentNum);
+    AscendC::Muls(tmp1, inHalf1, scalar_mul2_x_, currentNum);
+    AscendC::Add(outHalf0, tmp0, tmp1, currentNum);
 
     // output1 = input2 * mul0_x + input0 * mul1_x (in half precision)
-    AscendC::Muls(tmp0, in2, scalar_mul0_x_, currentNum);
-    AscendC::Muls(tmp1, in0, scalar_mul1_x_, currentNum);
-    AscendC::Add(out1, tmp0, tmp1, currentNum);
+    AscendC::Muls(tmp0, inHalf2, scalar_mul0_x_, currentNum);
+    AscendC::Muls(tmp1, inHalf0, scalar_mul1_x_, currentNum);
+    AscendC::Add(outHalf1, tmp0, tmp1, currentNum);
 
     // output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
-    // Cast out0 to float for sqrt, then cast back to half
-    AscendC::Cast(sqrtBufFloat, out0, RoundMode::CAST_NONE, currentNum);
+    // Cast outHalf0 to float for sqrt, then cast back to half
+    AscendC::Cast(sqrtBufFloat, outHalf0, RoundMode::CAST_NONE, currentNum);
     AscendC::Sqrt(sqrtBufFloat, sqrtBufFloat, currentNum);
     AscendC::Cast(tmp0, sqrtBufFloat, RoundMode::CAST_ROUND, currentNum);
     AscendC::Adds(tmp0, tmp0, scalar_add2_y_, currentNum);
-    AscendC::Div(tmp1, out1, tmp0, currentNum);
-    AscendC::Muls(tmp2, in3, scalar_mul4_x_, currentNum);
+    AscendC::Div(tmp1, outHalf1, tmp0, currentNum);
+    AscendC::Muls(tmp2, inHalf3, scalar_mul4_x_, currentNum);
     AscendC::Add(tmp1, tmp1, tmp2, currentNum);
     AscendC::Muls(tmp1, tmp1, scalar_input4_, currentNum);
-    AscendC::Sub(out2, in3, tmp1, currentNum);
+    AscendC::Sub(outHalf2, inHalf3, tmp1, currentNum);
 
-    output0Queue.template EnQue<half>(out0);
-    output1Queue.template EnQue<half>(out1);
-    output2Queue.template EnQue<half>(out2);
-    input0Queue.FreeTensor(in0);
-    input1Queue.FreeTensor(in1);
-    input2Queue.FreeTensor(in2);
-    input3Queue.FreeTensor(in3);
+    output0HalfQueue.template EnQue<half>(outHalf0);
+    output1HalfQueue.template EnQue<half>(outHalf1);
+    output2HalfQueue.template EnQue<half>(outHalf2);
+    input0HalfQueue.FreeTensor(inHalf0);
+    input1HalfQueue.FreeTensor(inHalf1);
+    input2HalfQueue.FreeTensor(inHalf2);
+    input3HalfQueue.FreeTensor(inHalf3);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayHalfKernel::CopyOut(int64_t progress, int64_t currentNum)
@@ -222,17 +222,17 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::CopyOut(int64_t progress
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    AscendC::LocalTensor<half> out0 = output0Queue.template DeQue<half>();
-    AscendC::DataCopyPad(output0GM[progress * ubLength_], out0, copyParams);
-    output0Queue.FreeTensor(out0);
+    AscendC::LocalTensor<half> outHalf0 = output0HalfQueue.template DeQue<half>();
+    AscendC::DataCopyPad(output0GM[progress * ubLength_], outHalf0, copyParams);
+    output0HalfQueue.FreeTensor(outHalf0);
 
-    AscendC::LocalTensor<half> out1 = output1Queue.template DeQue<half>();
-    AscendC::DataCopyPad(output1GM[progress * ubLength_], out1, copyParams);
-    output1Queue.FreeTensor(out1);
+    AscendC::LocalTensor<half> outHalf1 = output1HalfQueue.template DeQue<half>();
+    AscendC::DataCopyPad(output1GM[progress * ubLength_], outHalf1, copyParams);
+    output1HalfQueue.FreeTensor(outHalf1);
 
-    AscendC::LocalTensor<half> out2 = output2Queue.template DeQue<half>();
-    AscendC::DataCopyPad(output2GM[progress * ubLength_], out2, copyParams);
-    output2Queue.FreeTensor(out2);
+    AscendC::LocalTensor<half> outHalf2 = output2HalfQueue.template DeQue<half>();
+    AscendC::DataCopyPad(output2GM[progress * ubLength_], outHalf2, copyParams);
+    output2HalfQueue.FreeTensor(outHalf2);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Process()
