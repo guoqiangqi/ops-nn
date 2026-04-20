@@ -9,9 +9,6 @@
 # ----------------------------------------------------------------------------
 # ophost shared
 function(gen_ophost_symbol)
-  if (NOT TARGET ${OPHOST_NAME}_infer_obj AND NOT TARGET ${OPHOST_NAME}_tiling_obj AND NOT TARGET ${OPHOST_NAME}_aicpu_objs)
-    return()
-  endif()
   npu_op_library(${OPHOST_NAME}_obj TILING)
   target_sources(${OPHOST_NAME}_obj PUBLIC
     $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
@@ -227,9 +224,6 @@ function(gen_opapi_symbol)
 endfunction()
 
 function(gen_cust_opapi_symbol)
-  if((NOT TARGET ${OPHOST_NAME}_opapi_obj AND NOT TARGET opbuild_gen_aclnn_all) OR NO_ACLNN)
-    return()
-  endif()
   # op_api
   npu_op_library(cust_opapi ACLNN)
 
@@ -241,6 +235,7 @@ function(gen_cust_opapi_symbol)
     cust_opapi
     PUBLIC $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
            $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
+           $<$<TARGET_EXISTS:common_aclnn_obj>:$<TARGET_OBJECTS:common_aclnn_obj>>
     )
   target_link_libraries(
     cust_opapi
@@ -252,9 +247,6 @@ endfunction()
 
 function(gen_cust_optiling_symbol)
   # op_tiling
-  if(NOT TARGET ${OPHOST_NAME}_tiling_obj)
-    return()
-  endif()
   npu_op_library(cust_opmaster TILING)
   target_sources(
     cust_opmaster
@@ -273,9 +265,6 @@ endfunction()
 
 function(gen_cust_proto_symbol)
   # op_proto
-  if(NOT TARGET ${OPHOST_NAME}_infer_obj)
-    return()
-  endif()
   npu_op_library(cust_proto GRAPH)
 
   gen_es_nn_lib_ready_cust()
