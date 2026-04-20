@@ -154,7 +154,7 @@ struct MatmulMultiBlockWithOutQue {
 };
 
 /**
- * @struct MatmulMultiBlockWithOutQueDemo
+ * @struct MatmulMultiBlockWithTensorApi
  * @brief Matrix multiplication multi-block structure, no quant, implemented based on Layout
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  * @param [in] FULL_LOAD_MODE: mode of full load, default is 0(no full load)
@@ -162,7 +162,7 @@ struct MatmulMultiBlockWithOutQue {
  */
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FULL_LOAD_MODE_ = 0,
     uint64_t FUSED_OP_TYPE_ = 0>
-struct MatmulMultiBlockWithOutQueDemo {
+struct MatmulMultiBlockWithTensorApi {
     using ScheduleType = KernelMultiBlockOnKAxis;
     using SingleShape = SingleCoreShape;
     constexpr static uint64_t fullLoadMode = FULL_LOAD_MODE_;

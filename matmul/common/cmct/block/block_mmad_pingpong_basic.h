@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file block_matmul_pingpong_demo.h
+ * \file block_mmad_pingpong_basic.h
  * \brief
  */
 
@@ -39,11 +39,11 @@ template <
 class BlockMmad<
     DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, BType_, CType_, BiasType_, TileCopy_,
     AscendC::Std::enable_if_t<
-        AscendC::Std::is_base_of_v<MatmulMultiBlockWithOutQueDemo<>, DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulMultiBlockWithTensorApi<>, DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<
-            MatmulMultiBlockWithOutQueDemo<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE>, DispatchPolicy_> ||
+            MatmulMultiBlockWithTensorApi<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE>, DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<
-            MatmulMultiBlockWithOutQueDemo<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE>, DispatchPolicy_>>> {
+            MatmulMultiBlockWithTensorApi<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE>, DispatchPolicy_>>> {
 public:
     using AType = AType_;
     using BType = BType_;
@@ -264,6 +264,7 @@ public:
 
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
+
             kL1OffsetLength += curKL1;
             uint64_t kL0Iter = (curKL1 + baseK_ - 1) / baseK_;
             for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
@@ -272,6 +273,7 @@ public:
                 uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
+
                 // A L1->L0
                 auto copyL12L0 = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0{});
                 auto layoutAL0 = AscendC::Te::MakeNzLayout<A_T>(curM, curK0);
@@ -285,7 +287,6 @@ public:
                 // fp32 need to two parts merge, so align to (nl1Align / 8, 2)
                 uint64_t btAlign = AscendC::BLOCK_CUBE / BIAS_C0;
                 uint64_t nl1Align = Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE);
-                // uint16_t burstLength = Cmct::Gemm::Align(nl1Align / BIAS_C0, btAlign);
                 auto layoutBiasL0 = AscendC::Te::MakeNDLayout<float>(1UL, nl1Align);
                 auto biasOffset = baseN_ * biasBufId;
                 auto tensorBiasL0 = AscendC::Te::MakeTensor(

@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file mat_mul_pingpong_basic_demo.h
+ * \file mat_mul_pingpong_basic_tensor.h
  * \brief
  */
 #ifndef MAT_MUL_PINGPONG_BASIC_DEMO_H
@@ -17,8 +17,7 @@
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
-//#include "cmct/kernel/kernel_matmul_without_que.h"
-#include "cmct/kernel/kernel_matmul_demo.h"
+#include "cmct_tensor/kernel/kernel_matmul_basic.h"
 #include "block_scheduler_aswt.h"
 
 namespace MatmulV3Advanced {
@@ -47,7 +46,7 @@ __aicore__ inline void MatMulTensorApiActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADD
     using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
 
     // 定义MMAD类型
-    using DispatchPolicy = MatmulMultiBlockWithOutQueDemo<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
+    using DispatchPolicy = MatmulMultiBlockWithTensorApi<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
         AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         DispatchPolicy>;

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file kernel_matmul_demo.h
+ * \file kernel_matmul_basic.h
  * \brief
  */
 
@@ -29,7 +29,7 @@
 #include "../utils/status_utils.h"
 #include "../block/block_mmad_builder.h"
 
-#include "../block/block_mmad_pingpong_demo.h"
+#include "block/block_mmad_pingpong_basic.h"
 #include "../epilogue/block_epilogue_empty.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
