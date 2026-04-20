@@ -267,6 +267,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.isFreeB1_ = false;
     self->ctx.isLastDk_ = true;
     self->ctx.needComputeFlag_ = true;
+    self->ctx.computeBiasOnce = false;
 }
 
 template <class Intf>
@@ -815,6 +816,7 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
+        self->ctx.computeBiasOnce = false;
         if (unlikely(self->ctx.isFirstIter_)) {
             if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
                 self->ctx.groupIterIdx_ = 0;
