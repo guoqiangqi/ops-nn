@@ -848,7 +848,7 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
     OP_LOGD("Enter IndicesBroadcast");
     bool needBroadcast = false;
     std::vector<int64_t> tensorShape;
-    CHECK_RET(ComputeBroadCastShape(allIndices, tensorShape), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(ComputeBroadCastShape(allIndices, tensorShape), false);
     uint64_t tensorShapeDim = tensorShape.size();
     auto dstDtype = op::DataType::DT_INT64;
     auto valueShapeBroad = executor->AllocIntArray(tensorShape.data(), tensorShapeDim);
