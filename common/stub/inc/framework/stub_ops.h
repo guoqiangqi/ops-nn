@@ -211,7 +211,6 @@ REG_OP(Shape)
     .OUTPUT(y, TensorType({DT_INT32, DT_INT64}))
     .ATTR(dtype, Int, DT_INT32)
     .OP_END_FACTORY_REG(Shape)
-}
 
 /**
 * @brief Returns x1 * x2 element-wise.
