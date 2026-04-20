@@ -65,7 +65,6 @@ private:
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
     TBuf<QuePosition::VECCALC> tmpBuf2;
-    TBuf<QuePosition::VECCALC> tmpBuf3;
     // Float buffer only for sqrt computation
     TBuf<QuePosition::VECCALC> sqrtBuf;
     GlobalTensor<half> input0GM, input1GM, input2GM, input3GM;
@@ -137,7 +136,6 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Init(
     pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(half));
     pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(half));
     pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(half));
-    pipe.InitBuffer(tmpBuf3, ubLength_ * sizeof(half));
     // Float buffer for sqrt computation
     pipe.InitBuffer(sqrtBuf, ubLength_ * sizeof(float));
 }
@@ -182,7 +180,6 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Compute(int64_t currentN
     AscendC::LocalTensor<half> tmp0 = tmpBuf0.Get<half>();
     AscendC::LocalTensor<half> tmp1 = tmpBuf1.Get<half>();
     AscendC::LocalTensor<half> tmp2 = tmpBuf2.Get<half>();
-    AscendC::LocalTensor<half> tmp3 = tmpBuf3.Get<half>();
     AscendC::LocalTensor<float> sqrtBufFloat = sqrtBuf.Get<float>();
 
     // output0 = input0^2 * mul3_x + input1 * mul2_x (in half precision)
@@ -200,13 +197,13 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Compute(int64_t currentN
     // Cast out0 to float for sqrt, then cast back to half
     AscendC::Cast(sqrtBufFloat, out0, RoundMode::CAST_NONE, currentNum);
     AscendC::Sqrt(sqrtBufFloat, sqrtBufFloat, currentNum);
-    AscendC::Cast(tmp2, sqrtBufFloat, RoundMode::CAST_ROUND, currentNum);
-    AscendC::Adds(tmp2, tmp2, scalar_add2_y_, currentNum);
-    AscendC::Div(tmp3, out1, tmp2, currentNum);
-    AscendC::Muls(tmp0, in3, scalar_mul4_x_, currentNum);
-    AscendC::Add(tmp3, tmp3, tmp0, currentNum);
-    AscendC::Muls(tmp3, tmp3, scalar_input4_, currentNum);
-    AscendC::Sub(out2, in3, tmp3, currentNum);
+    AscendC::Cast(tmp0, sqrtBufFloat, RoundMode::CAST_ROUND, currentNum);
+    AscendC::Adds(tmp0, tmp0, scalar_add2_y_, currentNum);
+    AscendC::Div(tmp1, out1, tmp0, currentNum);
+    AscendC::Muls(tmp2, in3, scalar_mul4_x_, currentNum);
+    AscendC::Add(tmp1, tmp1, tmp2, currentNum);
+    AscendC::Muls(tmp1, tmp1, scalar_input4_, currentNum);
+    AscendC::Sub(out2, in3, tmp1, currentNum);
 
     output0Queue.template EnQue<half>(out0);
     output1Queue.template EnQue<half>(out1);

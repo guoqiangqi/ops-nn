@@ -151,12 +151,18 @@ static ge::graphStatus AdamApplyOneWithDecayTilingFunc(gert::TilingContext* cont
     // Set tilingKey based on input data type
     // FLOAT32_MODE = 0, FLOAT16_MODE = 1, BF16_MODE = 2
     if (dataType == ge::DT_FLOAT) {
+        std::cout << "[ADAM_TILING] DT_FLOAT detected, setting tilingKey=0 (FLOAT32_MODE)" << std::endl;
         context->SetTilingKey(0);  // FLOAT32_MODE
     } else if (dataType == ge::DT_FLOAT16) {
+        std::cout << "[ADAM_TILING] DT_FLOAT16 detected, setting tilingKey=1 (FLOAT16_MODE)" << std::endl;
         context->SetTilingKey(1);  // FLOAT16_MODE
     } else {  // ge::DT_BF16
+        std::cout << "[ADAM_TILING] DT_BF16 detected, setting tilingKey=2 (BF16_MODE)" << std::endl;
         context->SetTilingKey(2);  // BF16_MODE
     }
+
+    std::cout << "[ADAM_TILING] totalNum=" << totalNum << ", blockFactor=" << tiling->blockFactor
+              << ", ubFactor=" << tiling->ubFactor << ", useDoubleBuffer=" << tiling->useDoubleBuffer << std::endl;
 
     return ge::GRAPH_SUCCESS;
 }
