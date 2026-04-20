@@ -206,8 +206,9 @@ __aicore__ inline void AdamApplyOneWithDecayBf16Kernel::Compute(int64_t currentN
     AscendC::Muls(tmp0Float, in3Float, scalar_mul4_x_, currentNum);
     AscendC::Add(tmp3Float, tmp3Float, tmp0Float, currentNum);
     AscendC::Muls(tmp3Float, tmp3Float, scalar_input4_, currentNum);
-    AscendC::LocalTensor<float> out2Float = tmp2Float;
-    AscendC::Sub(out2Float, in3Float, tmp3Float, currentNum);
+    // Use tmp0Float as temporary for result (tmp0Float is free after output0 computation)
+    AscendC::Sub(tmp0Float, in3Float, tmp3Float, currentNum);
+    AscendC::LocalTensor<float> out2Float = tmp0Float;
 
     // Cast outputs back to bf16
     AscendC::Cast(out0, out0Float, RoundMode::CAST_ROUND, currentNum);
