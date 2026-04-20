@@ -15,3 +15,4 @@ foreach(SUB_DIR ${CURRENT_DIRS})
 endforeach()
 
 add_subdirectory(src/framework)
+add_subdirectory(src/op_api)
