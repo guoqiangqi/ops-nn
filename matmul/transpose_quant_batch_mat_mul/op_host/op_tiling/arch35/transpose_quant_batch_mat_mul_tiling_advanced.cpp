@@ -34,6 +34,16 @@ static inline void TQBMMGetDtype(const gert::TilingContext& context, MatMulV3Arg
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
 }
 
+static inline void TQBMMGetFormat(const gert::TilingContext& context, MatMulV3Args& args)
+{
+    ge::Format formatA = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(0)->GetStorageFormat()));
+    ge::Format formatB = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(1)->GetStorageFormat()));
+    ge::Format formatOut = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetOutputDesc(0)->GetStorageFormat()));
+    args.aFormat = (formatA != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatA;
+    args.bFormat = (formatB != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatB;
+    args.outFormat = (formatOut != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatOut;
+}
+
 ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& bShape,
                                  const gert::ContinuousVector* aPermList, const gert::ContinuousVector* bPermList,
                                  MatMulV3Args& args, bool isMxfp8)
@@ -131,6 +141,11 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
         {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_BF16}};
     for (auto& supported : dtypeSuportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+            bool isMxfp8 = IsMicroScaling(scaleX1Desc, scaleX2Desc);
+            if (args.bFormat == ge::FORMAT_FRACTAL_NZ && !isMxfp8) {
+                OP_LOGE(args.opName, "x2 in FRACTAL_NZ only supports mxfp8 mode.");
+                return ge::GRAPH_FAILED;
+            }
             return ge::GRAPH_SUCCESS;
         }
     }
@@ -146,6 +161,7 @@ namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
 ge::graphStatus TransposeQuantBatchMatMulTiling::GetArgs()
 {
+    TQBMMGetFormat(*context_, args_);
     TQBMMGetDtype(*context_, args_);
     if (TQBMMGetShape(*context_, args_) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
