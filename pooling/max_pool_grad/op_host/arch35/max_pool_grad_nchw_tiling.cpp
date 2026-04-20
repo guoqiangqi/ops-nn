@@ -45,7 +45,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
         wInputAligned * baseData.inputBytes;
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
-    splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
+    splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.indexBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
 
     int64_t tmpTotalBufferSize =
@@ -79,7 +79,7 @@ uint64_t MaxPoolGradNCHWTiling::GetTilingKey() const
     uint32_t isCheckRange = commonTiling.GetSplitData().isCheckRange;
     uint32_t useINT64Index = inputData.isInt32Meet;
     uint32_t isBigKernel = inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD ? 1 : 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, useINT64Index, isBigKernel);
+    return GET_TPL_TILING_KEY(isSimt, isChannelLast, isCheckRange, isBigKernel, useINT64Index);
 }
 
 ge::graphStatus MaxPoolGradNCHWTiling::DoOpTiling()
