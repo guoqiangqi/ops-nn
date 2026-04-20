@@ -14,8 +14,8 @@
  * \brief Ascend950 (arch35) GLU kernel implementation
  */
 #include "arch35/glu_big_shape.h"
-#include "arch35/glu_small_shape.h"
-#include "arch35/glu_single_shape.h"
+#include "arch35/glu_small_shape_1.h"
+#include "arch35/glu_single_shape_1.h"
 
 using namespace Glu;
 extern "C" __global__ __aicore__ void glu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)

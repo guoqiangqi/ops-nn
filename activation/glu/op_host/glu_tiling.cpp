@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -34,15 +34,10 @@ static const int64_t FP16_BLOCK_SIZE = 16;
 static const int64_t BF16_BLOCK_SIZE = 16;
 static const int64_t FP32_BLOCK_SIZE = 8;
 
-// static const int64_t COMMON_BUFFER_SIZE = 8 * 1024;
-// static const int64_t SINGLE_BUFFER_SIZE = 6 * 1024;
+static const int64_t COMMON_BUFFER_SIZE = 8 * 1024;
+static const int64_t SINGLE_BUFFER_SIZE = 6 * 1024;
 
-static const int64_t COMMON_BUFFER_SIZE = 10 * 1024;
-static const int64_t SINGLE_BUFFER_SIZE = 10 * 1024;
-
-static const uint32_t BUFFER_NUM = 2;
 constexpr uint32_t BATCH_MODE = 1;
-bool isSoc950{false};
 
 inline static ge::graphStatus SetTilingDataForGlu(gert::TilingContext* context, GluTilingData& tilingData)
 {
@@ -103,11 +98,6 @@ static void GetTilingData(ge::DataType dtype, GluTilingData& tilingData, TilingP
 {
     int64_t commonBufSize = COMMON_BUFFER_SIZE;
     int64_t singleBufSize = SINGLE_BUFFER_SIZE;
-
-    if (isSoc950) {
-        commonBufSize = 10 * 1024;
-        singleBufSize = 10 * 1024;
-    }
 
     if (dtype == ge::DT_FLOAT) {
         tilingParam.blockSize = FP32_BLOCK_SIZE;
@@ -185,7 +175,6 @@ static ge::graphStatus TilingPrepare4Glu(gert::TilingParseContext* context)
     OP_LOGD(
         context, "TilingPrepare4Glu exit. coreNum: %d ubSize: %lu", compileInfo->totalCoreNum,
         compileInfo->ubSizePlatForm);
-    bool isSoc950 = ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -248,8 +237,9 @@ static ge::graphStatus GetTilingParam(const gert::TilingContext* context, Tiling
     tilingParam.ubSize = compileInfo->ubSizePlatForm;
 
     OP_LOGI(
-        context, "tilingParm is x:%ld, coreNum: %ld, ubSize: %lu splitDim: %zu", tilingParam.x, tilingParam.coreNum,
-        tilingParam.ubSize, splitDim);
+        context,
+        "tilingParm is x:%ld, coreNum: %ld, ubSize: %lu splitDim: %zu",
+        tilingParam.x, tilingParam.coreNum, tilingParam.ubSize, splitDim);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -261,6 +251,11 @@ static ge::graphStatus Tiling4Glu(gert::TilingContext* context)
     OP_CHECK_IF(
         CheckInputParams(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "InputParams not valid."),
         return ge::GRAPH_FAILED);
+    if (IsRegbaseSocVersion(context)) {
+        static thread_local GluRegbaseTiling tilingRegbase;
+        ret = tilingRegbase.RunFusionKernelTiling(context);
+        return ret;
+    }
 
     TilingParam tilingParam;
     OP_CHECK_IF(
@@ -281,11 +276,7 @@ static ge::graphStatus Tiling4Glu(gert::TilingContext* context)
     context->SetBlockDim(tilingData.get_realCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    // workspaces[0] = WORK_SPACE_SIZE + tilingParam.coreNum * BYTES_ONE_BLOCK * FP32_DTYPE_BYTES;
-    workspaces[0] = 0;
-    if (isSoc950) {
-        workspaces[0] = 0;
-    }
+    workspaces[0] = WORK_SPACE_SIZE + tilingParam.coreNum * BYTES_ONE_BLOCK * FP32_DTYPE_BYTES;
 
     OP_LOGD(
         context,
@@ -294,7 +285,8 @@ static ge::graphStatus Tiling4Glu(gert::TilingContext* context)
            ny: %ld",
         tilingData.get_splitSize(), tilingData.get_group(), tilingData.get_realCoreNum(), tilingData.get_numPerCore(),
         tilingData.get_loopNum(), tilingData.get_tailLoopNum(), tilingData.get_nLastTailGroup(),
-        tilingData.get_lastTailGroup(), tilingData.get_tilingKey(), tilingData.get_blockSize(), tilingData.get_ny());
+        tilingData.get_lastTailGroup(), tilingData.get_tilingKey(), tilingData.get_blockSize(),
+        tilingData.get_ny());
 
     OP_LOGD(context, "Tiling4Glu exit.");
     return ge::GRAPH_SUCCESS;
