@@ -43,7 +43,8 @@ public:
                                 GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
                                 GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
                                 GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
-                                const AdamApplyOneWithDecayTilingData* tilingData);
+                                const AdamApplyOneWithDecayTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
@@ -52,7 +53,6 @@ private:
     __aicore__ inline void CopyOut(int64_t progress, int64_t currentLen);
 
 private:
-    TPipe pipe;
     // Input/Output queues store half
     TQue<QuePosition::VECIN, 2> input0Queue;
     TQue<QuePosition::VECIN, 2> input1Queue;
@@ -87,7 +87,7 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Init(
     GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
     GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
     GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
-    const AdamApplyOneWithDecayTilingData* tilingData)
+    const AdamApplyOneWithDecayTilingData* tilingData, TPipe* pipeIn)
 {
     bufferNum_ = tilingData->useDoubleBuffer ? 2 : 1;
     int64_t blockIdx = AscendC::GetBlockIdx();
@@ -125,19 +125,19 @@ __aicore__ inline void AdamApplyOneWithDecayHalfKernel::Init(
     scalar_add2_y_ = scalarAdd2_yGM.GetValue(0);
 
     // Half-sized queues
-    pipe.InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(input1Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(input2Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(input3Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(output0Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(output1Queue, bufferNum_, ubLength_ * sizeof(half));
-    pipe.InitBuffer(output2Queue, bufferNum_, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(input1Queue, bufferNum_, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(input2Queue, bufferNum_, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(input3Queue, bufferNum_, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(output0Queue, bufferNum_, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(output1Queue, bufferNum_, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(output2Queue, bufferNum_, ubLength_ * sizeof(half));
     // Half temp buffers for TBE-style computation
-    pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(half));
-    pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(half));
-    pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(tmpBuf0, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(tmpBuf1, ubLength_ * sizeof(half));
+    pipeIn->InitBuffer(tmpBuf2, ubLength_ * sizeof(half));
     // Float buffer for sqrt computation
-    pipe.InitBuffer(sqrtBuf, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(sqrtBuf, ubLength_ * sizeof(float));
 }
 
 __aicore__ inline void AdamApplyOneWithDecayHalfKernel::CopyIn(int64_t progress, int64_t currentLen)

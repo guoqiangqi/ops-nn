@@ -36,7 +36,8 @@ public:
                                 GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
                                 GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
                                 GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
-                                const AdamApplyOneWithDecayTilingData* tilingData);
+                                const AdamApplyOneWithDecayTilingData* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
@@ -45,7 +46,6 @@ private:
     __aicore__ inline void CopyOut(int64_t offset, int64_t currentNum);
 
 private:
-    TPipe pipe;
     TQue<QuePosition::VECIN, 2> input0Que;
     TQue<QuePosition::VECIN, 2> input1Que;
     TQue<QuePosition::VECIN, 2> input2Que;
@@ -79,7 +79,7 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Init(
     GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x, GM_ADDR mul2_x,
     GM_ADDR mul3_x, GM_ADDR mul4_x, GM_ADDR add2_y,
     GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
-    const AdamApplyOneWithDecayTilingData* tilingData)
+    const AdamApplyOneWithDecayTilingData* tilingData, TPipe* pipeIn)
 {
     bufferNum_ = tilingData->useDoubleBuffer ? 2 : 1;
     int64_t blockIdx = AscendC::GetBlockIdx();
@@ -118,16 +118,16 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Init(
     scalarAdd2_yGM.SetGlobalBuffer((__gm__ float*)add2_y, 1);
     scalar_add2_y_ = scalarAdd2_yGM.GetValue(0);
 
-    pipe.InitBuffer(input0Que, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(input1Que, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(input2Que, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(input3Que, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(output0Que, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(output1Que, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(output2Que, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(float));
-    pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(input0Que, bufferNum_, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(input1Que, bufferNum_, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(input2Que, bufferNum_, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(input3Que, bufferNum_, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(output0Que, bufferNum_, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(output1Que, bufferNum_, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(output2Que, bufferNum_, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(tmpBuf0, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(tmpBuf1, ubLength_ * sizeof(float));
+    pipeIn->InitBuffer(tmpBuf2, ubLength_ * sizeof(float));
 }
 
 __aicore__ inline void AdamApplyOneWithDecayKernel::CopyIn(int64_t offset, int64_t currentNum)
