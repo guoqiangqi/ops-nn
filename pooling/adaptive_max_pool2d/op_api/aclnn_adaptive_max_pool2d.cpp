@@ -230,43 +230,45 @@ static aclnnStatus ProcessAndCopyResults(
 
 // 转MaxPool3D
 static aclnnStatus HandleMaxPool3DCase(
-    const aclTensor* inputContiguousReshape, 
+    const aclTensor* inputContiguousReshape,
     const std::vector<int64_t>& kernelSizeArr,
-    aclTensor* outputOut, 
+    aclTensor* outputOut,
     aclTensor* indicesOut,
     aclOpExecutor* executor)
 {
-    const aclIntArray* kernelSize = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
-    const aclIntArray* stride = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    const aclIntArray* kernelSizeRaw = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    CHECK_RET(kernelSizeRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> kernelSize(kernelSizeRaw, aclDestroyIntArray);
+    const aclIntArray* strideRaw = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    CHECK_RET(strideRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> stride(strideRaw, aclDestroyIntArray);
     std::vector<int64_t> paddingArr = {0, 0, 0};
-    const aclIntArray* padding = aclCreateIntArray(paddingArr.data(), paddingArr.size());
+    const aclIntArray* paddingRaw = aclCreateIntArray(paddingArr.data(), paddingArr.size());
+    CHECK_RET(paddingRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> padding(paddingRaw, aclDestroyIntArray);
     std::vector<int64_t> dilationArr = {1, 1, 1};
-    const aclIntArray* dilation = aclCreateIntArray(dilationArr.data(), dilationArr.size());
+    const aclIntArray* dilationRaw = aclCreateIntArray(dilationArr.data(), dilationArr.size());
+    CHECK_RET(dilationRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> dilation(dilationRaw, aclDestroyIntArray);
     bool ceilMode = false;
     std::string dataFormat = "NCDHW";
-
     inputContiguousReshape =
         l0op::ReFormat(inputContiguousReshape, op::Format::FORMAT_NCDHW, executor);
     CHECK_RET(inputContiguousReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     auto [outResult, indicesResult] = l0op::MaxPool3DWithArgmaxV2Ncdhw(
-        inputContiguousReshape, kernelSize, stride, padding, dilation, ceilMode, dataFormat,
+        inputContiguousReshape,
+        kernelSize.get(),
+        stride.get(),
+        padding.get(),
+        dilation.get(),
+        ceilMode,
+        dataFormat,
         executor);
     CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(indicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto indicesResultCast = l0op::Cast(indicesResult, op::DataType::DT_INT64, executor);
     CHECK_RET(indicesResultCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto ret = ProcessAndCopyResults(outResult, indicesResultCast, outputOut, indicesOut, executor);
-    if (ret != ACLNN_SUCCESS) {
-        return ret;
-    }
-    aclDestroyIntArray(kernelSize);
-    aclDestroyIntArray(stride);
-    aclDestroyIntArray(padding);
-    aclDestroyIntArray(dilation);
-    
-    return ACLNN_SUCCESS;
+    return ProcessAndCopyResults(outResult, indicesResultCast, outputOut, indicesOut, executor);
 }
 
 // AdaptiveMaxPool2d的处理逻辑
