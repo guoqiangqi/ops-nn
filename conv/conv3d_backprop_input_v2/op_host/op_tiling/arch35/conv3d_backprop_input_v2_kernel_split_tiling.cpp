@@ -83,7 +83,6 @@ bool Conv3DDXV2KernelSplitTiling::IsCapable()
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: KernelSplit get tiling from knowledge_tiling success.");
         PrintTilingData();
         isGetTilingFromRepo = true;
-        return ge::GRAPH_SUCCESS;
     }
 
     if (!enableSplitKernel_) {

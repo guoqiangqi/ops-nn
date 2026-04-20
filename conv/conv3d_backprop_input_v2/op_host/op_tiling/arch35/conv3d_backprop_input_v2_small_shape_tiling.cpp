@@ -39,7 +39,6 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
         PrintTilingData();
         isGetTilingFromRepo = true;
-        return ge::GRAPH_SUCCESS;
     }
 
     // 暂不支持fp16/bfp16以外类型
