@@ -48,21 +48,21 @@ private:
     TPipe pipe_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
     TQue<QuePosition::VECOUT, bufferNum_> outQueueY_;
-    TBuf<TPosition::VECCALC> tileMaxBuf_;         // Vector内累积amax（替代localAmaxFp32_标量）
-    TBuf<TPosition::VECCALC> amaxBuf_;            // MergeAmax各核amax (fp32)
-    TBuf<TPosition::VECCALC> reduceDstBuf_;       // ReduceMax输出 (1个float)
+    TBuf<TPosition::VECCALC> tileMaxBuf_;  
+    TBuf<TPosition::VECCALC> amaxBuf_;  
+    TBuf<TPosition::VECCALC> reduceDstBuf_;
 
     GlobalTensor<T> xGm_;
     GlobalTensor<U> yGm_;
     GlobalTensor<T> amaxGm_;
-    GlobalTensor<float> gmWorkspaceFp32_;         // workspace (各核局部amax)
-    GlobalTensor<uint32_t> gmCounter_;            // AtomicAdd票据计数器
+    GlobalTensor<float> gmWorkspaceFp32_;         
+    GlobalTensor<uint32_t> gmCounter_;            
 
     const QuantMaxTilingData* tilingData_;
     int32_t blockIdx_ = 0;
     int64_t gmXOffset_ = 0;
     int64_t blockLen_ = 1;
-    float scaleValue_ = 0.0f;                     // scale只在Init读取一次
+    float scaleValue_ = 0.0f;                    
     uint16_t VL = 0;
 };
 
@@ -88,11 +88,9 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Init(
         blockLen_ = tilingData_->blockFactor;
     }
 
-    // Buffer初始化
     pipe_.InitBuffer(inQueueX_, bufferNum_, tilingData_->baseLen * sizeof(T));
     pipe_.InitBuffer(outQueueY_, bufferNum_, tilingData_->baseLen * sizeof(U));
 
-    // tileMaxBuf_ 用于Vector内累积amax
     pipe_.InitBuffer(tileMaxBuf_, VECTOR_REG_WIDTH);
     LocalTensor<float> initLocal = tileMaxBuf_.Get<float>();
     Duplicate<float>(initLocal, -1.0f, VECTOR_REG_WIDTH / sizeof(float));
