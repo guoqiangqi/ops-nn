@@ -900,9 +900,9 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         // 公式中的1/X
         MicroAPI::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, biasE8M0, maskAll16);
         MicroAPI::Sub(reversedShareExp1, biasE8M0, sharedExp, maskAll16);
-        MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
         MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
         MicroAPI::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, specialDataMask);
+        MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
         // 搬出8位1/scale，占一个UBBlock方便后续取值计算
         MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             level1ScaleReciprocalUbAddr, reversedShareExp1, UBBlockSize_ / sizeof(uint16_t), maskReduceB16);
