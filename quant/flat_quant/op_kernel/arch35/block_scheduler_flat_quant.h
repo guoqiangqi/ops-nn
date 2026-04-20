@@ -97,8 +97,8 @@ public:
     __aicore__ inline int64_t GetBlockNum(int64_t blockNum)
     {
         int64_t tilingBlockNum = 0;
-        if (GetTileNum() < blockNum) {
-            tilingBlockNum = GetTileNum();
+        if (k_ < blockNum) {
+            tilingBlockNum = k_;
         } else {
             tilingBlockNum = blockNum;
         }
