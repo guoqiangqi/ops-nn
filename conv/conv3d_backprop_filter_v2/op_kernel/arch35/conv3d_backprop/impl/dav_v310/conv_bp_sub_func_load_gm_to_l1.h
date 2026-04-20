@@ -147,7 +147,7 @@ template <class Intf>
 static __aicore__ inline void LoadToA1Fp32Nd2Nz(Intf *self, uint64_t kaIdx,
     const Out2L1ScalarParams& params, uint64_t kaStepIdx, Nd2NzParams& nd2NzParams)
 {
-    if (!self->ctx.isSplitWo_) {
+    if (likely(!self->ctx.isSplitWo_)) {
         // fp32 时，使用nd2nz实现DN规格，主要是将D轴变为HoWo，N轴变为Cout
         /* B N D ==> D1 N B D0 */
         /* (HoWo), Cout ==> (HoWo)/C8, (Cout1, Cout0), C8 */
@@ -211,7 +211,7 @@ template <class Intf>
 static __aicore__ inline void LoadToA1Fp16Dn2Nz(Intf *self, uint64_t kaIdx,
     const Out2L1ScalarParams& params, uint64_t kaStepIdx, Dn2NzParams& dn2NzParams)
 {
-    if (!self->ctx.isSplitWo_) {
+    if (likely(!self->ctx.isSplitWo_)) {
         dn2NzParams.dnNum = 1;
         if (self->ctx.stepKaRound == (kaStepIdx + 1)) {
             // 最后一块kAL1，考虑tailK, 32表示32Byte
@@ -243,7 +243,7 @@ template <class Intf>
 static __aicore__ inline void LoadToA1Fp32Dn2Nz(Intf *self, uint64_t kaIdx,
     const Out2L1ScalarParams& params, uint64_t kaStepIdx, Dn2NzParams& dn2NzParams)
 {
-    if (!self->ctx.isSplitWo_) {
+    if (likely(!self->ctx.isSplitWo_)) {
         // fp32 时，使用dn2nz实现ND规格，主要是将D轴变为HoWo，N轴变为Cout
         /* B D N ==> D1 N B D0 */
         /* Cout, (HoWo), 1 ==> (HoWo)/C8, 1, (Cout1, Cout0), C8 */
@@ -334,7 +334,7 @@ template <class Intf>
 static __aicore__ inline void LoadToA1Fp16Nd2Nz(Intf *self, uint64_t kaIdx,
     const Out2L1ScalarParams& params, uint64_t kaStepIdx, Nd2NzParams& nd2NzParams)
 {
-    if (!self->ctx.isSplitWo_) {
+    if (likely(!self->ctx.isSplitWo_)) {
         LoadToA1Nd2NzNormal(self, kaIdx, params, kaStepIdx, nd2NzParams);
     } else {
         SplitWLoadToA1Nd2Nz(self, kaIdx, params, kaStepIdx, nd2NzParams);
@@ -416,12 +416,12 @@ static __aicore__ inline void LoadToA1ForTransFormat(Intf *self, uint64_t kaIdx,
     } else {
         if constexpr (Intf::Config::cType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
             uint64_t offset = kaStepIdx * self->ctx.kal1_;
-            if (self->ctx.isSplitWo_) {
+            if (unlikely(self->ctx.isSplitWo_)) {
                 offset = (kaStepIdx * self->ctx.kal1_ / self->ctx.singleShapeWo_ * self->ctx.tiling_->wo);
             }
             uint64_t out2A1SrcAddrOffset = params.out2A1SrcAddr + offset;
             if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
-                if (!self->ctx.isSplitWo_) {
+                if (likely(!self->ctx.isSplitWo_)) {
                     // fp32 时，使用nd2nz实现DN规格，主要是将D轴变为HoWo，N轴变为Cout
                     Nd2NzParams nd2NzParams;
                     LoadToA1Fp32Nd2Nz<Intf>(self, kaIdx, params, kaStepIdx, nd2NzParams);
@@ -438,13 +438,12 @@ static __aicore__ inline void LoadToA1ForTransFormat(Intf *self, uint64_t kaIdx,
             }
         } else {
             uint64_t offset = kaStepIdx * self->ctx.kal1_ * self->ctx.tiling_->cout;
-            if (self->ctx.isSplitWo_) {
-                offset = (kaStepIdx * self->ctx.kal1_ / self->ctx.singleShapeWo_ * self->ctx.tiling_->wo) * 
-                            self->ctx.tiling_->cout;
+            if (unlikely(self->ctx.isSplitWo_)) {
+                offset = (kaStepIdx * self->ctx.kal1_ / self->ctx.singleShapeWo_ * self->ctx.tiling_->wo) *  self->ctx.tiling_->cout;
             }
             uint64_t out2A1SrcAddrOffset = params.out2A1SrcAddr + offset;
             if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
-                if (!self->ctx.isSplitWo_) {
+                if (likely(!self->ctx.isSplitWo_)) {
                     // fp32 时，使用dn2nz实现ND规格，主要是将D轴变为HoWo，N轴变为Cout
                     Dn2NzParams dn2NzParams;
                     LoadToA1Fp32Dn2Nz<Intf>(self, kaIdx, params, kaStepIdx, dn2NzParams);
@@ -508,7 +507,7 @@ template <class Intf>
 static __aicore__ inline void LoadToB1Dn2Nz(Intf *self, const uint32_t hiCopyLen,
     const uint64_t out2B1SrcAddrOffset, const Out2L1ScalarParams &params, LocalTensor<typename Intf::SrcT> &useB1Buf)
 {
-    if (!self->ctx.isSplitWo_) {
+    if (likely(!self->ctx.isSplitWo_)) {
         Dn2NzParams dn2NzParams;
         dn2NzParams.dnNum = self->ctx.curSingleCoreDk_;
         // 若curStepN_大于cinHkWkLoop_，则说明StepN上包含dk，因此在加载L1时，需要加载stepN/cinHkWkLoop_个dk
@@ -548,7 +547,7 @@ template <class Intf>
 static __aicore__ inline void LoadToB1Nd2Nz(Intf *self, const uint32_t hiCopyLen,
     const uint64_t out2B1SrcAddrOffset, const Out2L1ScalarParams &params, LocalTensor<typename Intf::SrcT> &useB1Buf)
 {
-    if (!self->ctx.isSplitWo_) {
+    if (likely(!self->ctx.isSplitWo_)) {
         Nd2NzParams nd2NzParams;
         nd2NzParams.ndNum = self->ctx.curSingleCoreDk_;
         // 若curStepN_大于cinHkWkLoop_，则说明StepN上包含dk，因此在加载L1时，需要加载stepN/cinHkWkLoop_个dk

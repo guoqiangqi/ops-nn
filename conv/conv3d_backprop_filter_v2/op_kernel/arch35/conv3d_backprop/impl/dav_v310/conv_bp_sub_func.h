@@ -122,7 +122,7 @@ static __aicore__ inline void CalcParamsL12L0a(Intf *self)
     // kStartPosition/kStep(non-continuous axis): m1
     if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
     // (N, (Ho*Wo)/C8, Co1, Co0, C8) -> (N, (Ho*Wo)/C8, Co1, Co0, C8)
-        if (!self->ctx.isSplitWo_) {
+        if (likely(!self->ctx.isSplitWo_)) {
             self->ctx.load2dv2_.ifTranspose = 0;
             self->ctx.load2dv2_.mStep = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0);
             self->ctx.load2dv2_.srcStride = self->ctx.load2dv2_.mStep;
@@ -192,7 +192,7 @@ static __aicore__ inline void LoadL12L0a(Intf *self, const LocalTensor<typename 
     }
 
     if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
-        if (!self->ctx.isSplitWo_) {
+        if (likely(!self->ctx.isSplitWo_)) {
             self->ctx.load2dv2_.kStep = ShiftCeilChannelSize<Intf>(self->ctx.baseUseK_, self->ctx.tiling_->k0);
             self->ctx.srcL12L0aOffset_ =
                 (mOffset * self->ctx.tiling_->m0 + kOffset * self->ctx.alignedL1UseM_) * self->ctx.tiling_->k0;
@@ -209,7 +209,7 @@ static __aicore__ inline void LoadL12L0a(Intf *self, const LocalTensor<typename 
     } else {
         self->ctx.load2dv2_.srcStride = ShiftDivM0(self->ctx.alignedL1UseKa_, self->ctx.tiling_->k0);
         self->ctx.load2dv2_.mStep = ShiftCeilM0(self->ctx.baseUseK_, self->ctx.tiling_->k0);
-        if (!self->ctx.isSplitWo_) {
+        if (likely(!self->ctx.isSplitWo_)) {
             self->ctx.srcL12L0aOffset_ =
                 (mOffset * self->ctx.alignedL1UseKa_ + kOffset * self->ctx.tiling_->k0) * self->ctx.tiling_->m0;
         } else {
@@ -753,7 +753,7 @@ static __aicore__ inline void LoadL0c2GmForTransFormatNCDHW(Intf *self, const Gl
     LocalTensor<typename Intf::L0cT> &l0c, bool enSequentialWrite = false)
 {
     if (!enSequentialWrite) {
-        if (self->ctx.tiling_->group != self->ctx.tiling_->realGroup) {
+        if constexpr (Intf::conv3ddwConfig.groupEnlarge) {
             LoadL0c2UbForGroup(self, l0c);
         } else if (self->ctx.dhwK_ == 1) {
             LoadL0c2GmDkhkwkEqOne(self, output, l0c);
