@@ -810,6 +810,88 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
     }
 }
 
+// splitK非fp32场景: 从fp32 workspace读取累加结果, cast到DstT, 写入GM
+// workspace布局与splitDk相同: D singleCoreCin/baseN singleCoreM/baseM baseN baseM (每AICore block独立slice)
+// 所有splitK段已累加到同一位置, 此处只需遍历(din, m, n)并cast
+template <class Intf, bool sync>
+__aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self,
+                                                      const GlobalTensor<typename Intf::DstT> &output)
+{
+    if ASCEND_IS_AIC_SHOULD_RETURN {
+        return;
+    }
+    if (GetSubBlockIdx() > 0) {
+        return;
+    }
+
+    // 遍历所有(din, m, n)位置, 从workspace读取fp32并cast
+    self->ctx.curMIdx_ = 0;
+    self->ctx.curNIdx_ = 0;
+    self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
+    self->ctx.isFirstIter_ = true;
+
+    while (self->template Iterate<sync>()) {
+        // 单核切Dk时DinIdx超出范围则跳过
+        if (self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+            continue;
+        }
+
+        // 计算workspace中当前(din, n, m)位置的fp32数据起始偏移
+        // workspace格式: D singleCoreCinAlignBaseN singleCoreMAlignBaseM
+        uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
+        uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
+        uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
+                                           self->ctx.tiling_->singleCoreDin;
+        uint64_t srcOffset = (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN *
+                                 singleCoreMAlignBaseM + self->ctx.curNIdx_ * self->ctx.tiling_->baseN *
+                                 singleCoreMAlignBaseM + self->ctx.curMIdx_ * self->ctx.tiling_->baseN *
+                                 self->ctx.tiling_->baseM + GetAicBlockIdx() * singleCoreWorkspaceSize;
+
+        // 获取UB cast缓冲区
+        self->ctx.castVecTensor_ = self->ctx.vecBuf_.template Get<float>();
+
+        // 从workspace读取fp32数据到UB
+        DataCopyExtParams mte2Param;
+        mte2Param.blockCount = 1;
+        mte2Param.blockLen = self->ctx.baseUseM_ * self->ctx.baseUseN_ * sizeof(float);
+        mte2Param.srcStride = 0;
+        mte2Param.dstStride = 0;
+        DataCopyPadExtParams<float> padParams {false, 0, 0, 0};
+        DataCopyPad<float, PaddingMode::Compact>(self->ctx.castVecTensor_,
+                                                 self->ctx.l0cOutGm_[srcOffset], mte2Param, padParams);
+
+        event_t eventIdMte2ToVec = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+
+        // fp32 cast到DstT
+        Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(),
+             self->ctx.castVecTensor_, RoundMode::CAST_RINT,
+             self->ctx.baseUseM_ * self->ctx.baseUseN_);
+
+        event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+        WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+
+        // 写入GM: 根据输出格式(NCDHW)计算偏移并设置stride
+        uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN *
+                                 self->ctx.diHiWi_ + // cin offset
+                             static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ + // di offset
+                             static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
+
+        DataCopyExtParams mte3Param;
+        mte3Param.blockCount = self->ctx.baseUseN_;
+        mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
+        mte3Param.srcStride = 0;
+        mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
+#if (__NPU_ARCH__ != 5102)
+        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
+                                                               self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+#endif
+    }
+    self->ctx.isFirstIter_ = true;
+}
+
 template <class Intf>
 static __aicore__ inline void InitUbZero4Group(Intf *self)
 {

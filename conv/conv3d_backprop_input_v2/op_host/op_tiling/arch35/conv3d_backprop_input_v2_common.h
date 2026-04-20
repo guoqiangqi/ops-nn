@@ -85,6 +85,7 @@ struct TilingRunInfo {
     uint64_t kSegmentTail = 0;
     uint64_t kValueSegment = 0;
     bool enableSplitK = false;
+    bool useUbAccumForSplitK = false;
 };
 
 struct PlatformInfo {
