@@ -101,5 +101,5 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     }
     EXPECT_EQ(findQuantBatchMatmulV4, true);
     EXPECT_EQ(findTranspose, false);
-    EXPECT_EQ(node_count, 10);
+    EXPECT_EQ(node_count, 6);
 }

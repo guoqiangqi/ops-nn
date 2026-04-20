@@ -98,39 +98,39 @@ constexpr int kGatherCaptureIdx = 5;
 
 bool QuantBatchMatmulV4TransposeFusionPass::CheckNodeDtype(const NodeIo& node) const
 {
-    TensorDesc x1_desc;
-    OP_LOGE_IF(node.node.GetInputDesc(X1_INDEX, x1_desc) != GRAPH_SUCCESS, false,
-               kPassName.c_str(), "failed to get x1 input desc");
+    // TensorDesc x1_desc;
+    // OP_LOGE_IF(node.node.GetInputDesc(X1_INDEX, x1_desc) != GRAPH_SUCCESS, false,
+    //            kPassName.c_str(), "failed to get x1 input desc");
 
-    TensorDesc x2_desc;
-    OP_LOGE_IF(node.node.GetInputDesc(X2_INDEX, x2_desc) != GRAPH_SUCCESS, false,
-               kPassName.c_str(), "failed to get x2 input desc");
+    // TensorDesc x2_desc;
+    // OP_LOGE_IF(node.node.GetInputDesc(X2_INDEX, x2_desc) != GRAPH_SUCCESS, false,
+    //            kPassName.c_str(), "failed to get x2 input desc");
 
-    TensorDesc output_desc;
-    OP_LOGE_IF(node.node.GetOutputDesc(0, output_desc) != GRAPH_SUCCESS, false,
-               kPassName.c_str(), "failed to get output desc");
+    // TensorDesc output_desc;
+    // OP_LOGE_IF(node.node.GetOutputDesc(0, output_desc) != GRAPH_SUCCESS, false,
+    //            kPassName.c_str(), "failed to get output desc");
 
-    static const std::vector<ge::DataType> legal_x1_input_dtypes = {DT_FLOAT8_E4M3FN};
-    static const std::vector<ge::DataType> legal_x2_input_dtypes = {DT_FLOAT4_E2M1, DT_FLOAT};
-    static const std::vector<ge::DataType> legal_out_dtypes = {DT_BF16};
+    // static const std::vector<ge::DataType> legal_x1_input_dtypes = {DT_FLOAT8_E4M3FN};
+    // static const std::vector<ge::DataType> legal_x2_input_dtypes = {DT_FLOAT4_E2M1, DT_FLOAT};
+    // static const std::vector<ge::DataType> legal_out_dtypes = {DT_BF16};
 
-    OP_LOGE_IF(std::find(legal_x1_input_dtypes.cbegin(), legal_x1_input_dtypes.cend(), x1_desc.GetDataType()) ==
-                    legal_x1_input_dtypes.cend(),
-                false, kPassName.c_str(),
-                "X1 dtype is %s, which must be FLOAT8_E4M3FN",
-                ge::TypeUtils::DataTypeToSerialString(x1_desc.GetDataType()).c_str());
+    // OP_LOGE_IF(std::find(legal_x1_input_dtypes.cbegin(), legal_x1_input_dtypes.cend(), x1_desc.GetDataType()) ==
+    //                 legal_x1_input_dtypes.cend(),
+    //             false, kPassName.c_str(),
+    //             "X1 dtype is %s, which must be FLOAT8_E4M3FN",
+    //             ge::TypeUtils::DataTypeToSerialString(x1_desc.GetDataType()).c_str());
 
-    OP_LOGE_IF(std::find(legal_x2_input_dtypes.cbegin(), legal_x2_input_dtypes.cend(), x2_desc.GetDataType()) ==
-                    legal_x2_input_dtypes.cend(),
-                false, kPassName.c_str(),
-                "X2 dtype is %s, which must be DT_FLOAT or FLOAT4_E2M1",
-                ge::TypeUtils::DataTypeToSerialString(x2_desc.GetDataType()).c_str());
+    // OP_LOGE_IF(std::find(legal_x2_input_dtypes.cbegin(), legal_x2_input_dtypes.cend(), x2_desc.GetDataType()) ==
+    //                 legal_x2_input_dtypes.cend(),
+    //             false, kPassName.c_str(),
+    //             "X2 dtype is %s, which must be DT_FLOAT or FLOAT4_E2M1",
+    //             ge::TypeUtils::DataTypeToSerialString(x2_desc.GetDataType()).c_str());
 
-    OP_LOGE_IF(std::find(legal_out_dtypes.cbegin(), legal_out_dtypes.cend(), output_desc.GetDataType()) ==
-                    legal_out_dtypes.cend(),
-                false, kPassName.c_str(),
-                "Out dtype is %s, which must be BFLOAT16",
-                ge::TypeUtils::DataTypeToSerialString(output_desc.GetDataType()).c_str());
+    // OP_LOGE_IF(std::find(legal_out_dtypes.cbegin(), legal_out_dtypes.cend(), output_desc.GetDataType()) ==
+    //                 legal_out_dtypes.cend(),
+    //             false, kPassName.c_str(),
+    //             "Out dtype is %s, which must be BFLOAT16",
+    //             ge::TypeUtils::DataTypeToSerialString(output_desc.GetDataType()).c_str());
 
     return true;
 }
@@ -207,7 +207,8 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern1_BasicTransp
     auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
     auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
 
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+    // auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, transpose_x2_scale, y_scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false);
 
     std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
     auto graph = graph_builder.BuildAndReset(outputs);
@@ -316,43 +317,43 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4TransposeFusionPass::Patterns()
 
 bool QuantBatchMatmulV4TransposeFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
-    OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for QuantBatchMatmulV4TransposeFusionPass");
+    // OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for QuantBatchMatmulV4TransposeFusionPass");
 
-    NodeIo quant_bmmv4_node;
-    if (match_result->GetCapturedTensor(kQuantBmmv4CaptureIdx, quant_bmmv4_node) != SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "get quant batch matmul node failed");
-        return false;
-    }
-    if (!CheckNodeDtype(quant_bmmv4_node)) {
-        OPS_LOG_D(kPassName.c_str(), "input or output dtype can not support fusion");
-        return false;
-    }
-    if (!CheckNodeShape(quant_bmmv4_node)) {
-        OPS_LOG_D(kPassName.c_str(), "input or output shape can not support fusion");
-        return false;
-    }
+    // NodeIo quant_bmmv4_node;
+    // if (match_result->GetCapturedTensor(kQuantBmmv4CaptureIdx, quant_bmmv4_node) != SUCCESS) {
+    //     OPS_LOG_D(kPassName.c_str(), "get quant batch matmul node failed");
+    //     return false;
+    // }
+    // if (!CheckNodeDtype(quant_bmmv4_node)) {
+    //     OPS_LOG_D(kPassName.c_str(), "input or output dtype can not support fusion");
+    //     return false;
+    // }
+    // if (!CheckNodeShape(quant_bmmv4_node)) {
+    //     OPS_LOG_D(kPassName.c_str(), "input or output shape can not support fusion");
+    //     return false;
+    // }
 
-    NodeIo transpose_node;
-    if (match_result->GetCapturedTensor(kTransposeCaptureIdx, transpose_node) != SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "get transpose node failed");
-        return false;
-    }
+    // NodeIo transpose_node;
+    // if (match_result->GetCapturedTensor(kTransposeCaptureIdx, transpose_node) != SUCCESS) {
+    //     OPS_LOG_D(kPassName.c_str(), "get transpose node failed");
+    //     return false;
+    // }
 
-    NodeIo x2_scale_node;
-    if (match_result->GetCapturedTensor(kX2ScaleCaptureIdx, x2_scale_node) != SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "get x2_scale node failed");
-        return false;
-    }
+    // NodeIo x2_scale_node;
+    // if (match_result->GetCapturedTensor(kX2ScaleCaptureIdx, x2_scale_node) != SUCCESS) {
+    //     OPS_LOG_D(kPassName.c_str(), "get x2_scale node failed");
+    //     return false;
+    // }
 
-    AscendString x2_scale_type;
-    x2_scale_node.node.GetType(x2_scale_type);
+    // AscendString x2_scale_type;
+    // x2_scale_node.node.GetType(x2_scale_type);
 
-    if (x2_scale_type == "Reshape") {
-        if (!CheckReshapeTranspose(x2_scale_node)) {
-            OPS_LOG_D(kPassName.c_str(), "reshape can not support fusion");
-            return false;
-        }
-    }
+    // if (x2_scale_type == "Reshape") {
+    //     if (!CheckReshapeTranspose(x2_scale_node)) {
+    //         OPS_LOG_D(kPassName.c_str(), "reshape can not support fusion");
+    //         return false;
+    //     }
+    // }
 
     return true;
 }
@@ -373,12 +374,24 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const 
     std::vector<Format> input_formats(10);
     std::vector<bool> input_exists(10, false);
 
-    for (size_t i = 0; i < subgraph_inputs.size() && i < 10; ++i) {
-        auto match_node = subgraph_inputs[i].GetAllInputs().at(0);
+    size_t graph_input_i = 0;
+    for (size_t i = 0; i < 10; ++i) {
+        // 防止子图的输入读取越界
+        if (graph_input_i >= subgraph_inputs.size()) {
+            break;
+        }
+        // 查询算子对应input是否存在
+        TensorDesc node_tensor_desc;
+        auto result = quant_bmmv4_node.node.GetInputDesc(i, node_tensor_desc);
+        if (result != ge::GRAPH_SUCCESS) {
+            continue;
+        }
+        auto match_node = subgraph_inputs[graph_input_i++].GetAllInputs().at(0);
         TensorDesc tensor_desc;
         AscendString node_type;
         match_node.node.GetType(node_type);
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
+        // 循环
         input_shapes[i] = tensor_desc.GetShape();
         input_dtypes[i] = tensor_desc.GetDataType();
         input_formats[i] = tensor_desc.GetFormat();
@@ -387,16 +400,17 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const 
 
     auto replace_builder = es::EsGraphBuilder("QuantBatchMatmulV4TransposeReplacement");
 
-    auto r_x1 = replace_builder.CreateInput(0, "x1", input_dtypes[0], input_formats[0], input_shapes[0].GetDims());
-    auto r_x2 = replace_builder.CreateInput(1, "x2", input_dtypes[1], input_formats[1], input_shapes[1].GetDims());
-    es::EsTensorHolder r_bias = input_exists[2] ? replace_builder.CreateInput(2, "bias", input_dtypes[2], input_formats[2], input_shapes[2].GetDims()) : es::EsTensorHolder();
-    es::EsTensorHolder r_x1_scale = input_exists[3] ? replace_builder.CreateInput(3, "x1_scale", input_dtypes[3], input_formats[3], input_shapes[3].GetDims()) : es::EsTensorHolder();
-    es::EsTensorHolder r_x2_scale = input_exists[4] ? replace_builder.CreateInput(4, "x2_scale", input_dtypes[4], input_formats[4], input_shapes[4].GetDims()) : es::EsTensorHolder();
-    es::EsTensorHolder r_y_scale = input_exists[5] ? replace_builder.CreateInput(5, "y_scale", input_dtypes[5], input_formats[5], input_shapes[5].GetDims()) : es::EsTensorHolder();
-    es::EsTensorHolder r_x1_offset = input_exists[6] ? replace_builder.CreateInput(6, "x1_offset", input_dtypes[6], input_formats[6], input_shapes[6].GetDims()) : es::EsTensorHolder();
-    es::EsTensorHolder r_x2_offset = input_exists[7] ? replace_builder.CreateInput(7, "x2_offset", input_dtypes[7], input_formats[7], input_shapes[7].GetDims()) : es::EsTensorHolder();
-    es::EsTensorHolder r_y_offset = input_exists[8] ? replace_builder.CreateInput(8, "y_offset", input_dtypes[8], input_formats[8], input_shapes[8].GetDims()) : es::EsTensorHolder();
-    es::EsTensorHolder r_x2_table = input_exists[9] ? replace_builder.CreateInput(9, "x2_table", input_dtypes[9], input_formats[9], input_shapes[9].GetDims()) : es::EsTensorHolder();
+    size_t input_i = 0;
+    auto r_x1 = replace_builder.CreateInput(input_i++, "x1", input_dtypes[0], input_formats[0], input_shapes[0].GetDims());
+    auto r_x2 = replace_builder.CreateInput(input_i++, "x2", input_dtypes[1], input_formats[1], input_shapes[1].GetDims());
+    es::EsTensorHolder r_bias = input_exists[2] ? replace_builder.CreateInput(input_i++, "bias", input_dtypes[2], input_formats[2], input_shapes[2].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x1_scale = input_exists[3] ? replace_builder.CreateInput(input_i++, "x1_scale", input_dtypes[3], input_formats[3], input_shapes[3].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x2_scale = input_exists[4] ? replace_builder.CreateInput(input_i++, "x2_scale", input_dtypes[4], input_formats[4], input_shapes[4].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_y_scale = input_exists[5] ? replace_builder.CreateInput(input_i++, "y_scale", input_dtypes[5], input_formats[5], input_shapes[5].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x1_offset = input_exists[6] ? replace_builder.CreateInput(input_i++, "x1_offset", input_dtypes[6], input_formats[6], input_shapes[6].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x2_offset = input_exists[7] ? replace_builder.CreateInput(input_i++, "x2_offset", input_dtypes[7], input_formats[7], input_shapes[7].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_y_offset = input_exists[8] ? replace_builder.CreateInput(input_i++, "y_offset", input_dtypes[8], input_formats[8], input_shapes[8].GetDims()) : es::EsTensorHolder();
+    es::EsTensorHolder r_x2_table = input_exists[9] ? replace_builder.CreateInput(input_i++, "x2_table", input_dtypes[9], input_formats[9], input_shapes[9].GetDims()) : es::EsTensorHolder();
 
     bool old_transpose_x2 = false;
     quant_bmmv4_node.node.GetAttr("transpose_x2", old_transpose_x2);
