@@ -230,9 +230,9 @@ static aclnnStatus ProcessAndCopyResults(
 
 // 转MaxPool3D
 static aclnnStatus HandleMaxPool3DCase(
-    const aclTensor* inputContiguousReshape, 
+    const aclTensor* inputContiguousReshape,
     const std::vector<int64_t>& kernelSizeArr,
-    aclTensor* outputOut, 
+    aclTensor* outputOut,
     aclTensor* indicesOut,
     aclOpExecutor* executor)
 {
@@ -256,7 +256,13 @@ static aclnnStatus HandleMaxPool3DCase(
         l0op::ReFormat(inputContiguousReshape, op::Format::FORMAT_NCDHW, executor);
     CHECK_RET(inputContiguousReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto [outResult, indicesResult] = l0op::MaxPool3DWithArgmaxV2Ncdhw(
-        inputContiguousReshape, kernelSize, stride, padding, dilation, ceilMode, dataFormat,
+        inputContiguousReshape,
+        kernelSize.get(),
+        stride.get(),
+        padding.get(),
+        dilation.get(),
+        ceilMode,
+        dataFormat,
         executor);
     CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(indicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
