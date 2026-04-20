@@ -226,11 +226,11 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Process()
         return;
     }
     int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
-    for (int64_t i = 0; i < loopCount; i++) {
-        int64_t currentNum = (i == (loopCount - 1)) ? (blockLength_ - ubLength_ * i) : ubLength_;
-        CopyIn(i, currentNum);
+    for (int64_t loop = 0; loop < loopCount; loop++) {
+        int64_t currentNum = (loop == (loopCount - 1)) ? (blockLength_ - ubLength_ * loop) : ubLength_;
+        CopyIn(loop, currentNum);
         Compute(currentNum);
-        CopyOut(i, currentNum);
+        CopyOut(loop, currentNum);
     }
 }
 
