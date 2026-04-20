@@ -328,7 +328,7 @@ static aclnnStatus SetMatmulOpSupportInfo(
     bool is16tocast =
         sameLowPrecisionInput &&
         (mmOpInfo.support_info.output_dtype == op::DataType::DT_FLOAT) &&
-        (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510);
+        (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510);
     mmOpInfo.support_info.mat2_format = isNdNzIn ? Format::FORMAT_FRACTAL_NZ : mmOpInfo.support_info.mat2_format;
     mmOpInfo.support_info.output_dtype =
         isNdNzIn ? mmOpInfo.support_info.mat2_dtype : mmOpInfo.support_info.output_dtype;
