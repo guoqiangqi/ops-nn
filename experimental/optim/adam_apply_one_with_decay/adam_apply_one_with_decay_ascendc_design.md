@@ -146,8 +146,8 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 | output0-2Queue | 3*BUFFER_NUM | 2B | bf16类型输出队列 |
 | floatInput0-3 | 4 | 4B | 输入cast到float缓冲 |
 | floatOut0-2 | 3 | 4B | 输出cast到float缓冲 |
-| tmpBuf0-3 | 3 | 4B | 中间计算float缓冲 |
-| **合计** | 7\*BUFFER_NUM\*2B + 11\*4B | — | |
+| tmpBuf0-2 | 3 | 4B | 中间计算float缓冲 |
+| **合计** | 7*BUFFER_NUM*2B + 10*4B | — | |
 
 - Double Buffer开启时: 7\*2\*2B + 10\*4B = 28B + 40B = **68 bytes/element**
 - Double Buffer关闭时: 7\*1\*2B + 10\*4B = 14B + 40B = **54 bytes/element**
