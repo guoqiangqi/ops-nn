@@ -946,9 +946,9 @@ static const aclTensor* SortedIndexPutProcess(const aclTensor* selfCast, const a
     auto valueSizeTensor = executor->ConvertToTensor(valueSize.data(), valueSize.size(), DataType::DT_INT32);
 
     // Indices Broadcast
-    auto ret = IndicesBroadcastUndeter(allIndices, executor);   // scalar tensor will be broadcast
+    auto ret = IndicesBroadcastUndeter(definedIndices, executor);   // scalar tensor will be broadcast
     CHECK_RET(ret, nullptr);
-    auto allIndicesTensorList = executor->AllocTensorList(allIndices.data(), allIndices.size());
+    auto allIndicesTensorList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
 
     // LinearIndexV2
     auto linearIndex = l0op::LinearIndexV2(allIndicesTensorList, strideTensor, valueSizeTensor, executor);
