@@ -1299,6 +1299,7 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_pertensor_MOE_fulll
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     std::cout << "tiling_key: " << tiling_key << std::endl;
+    ASSERT_EQ(tiling_key, 117);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
@@ -1391,6 +1392,7 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_pertensor_MOE_fulll
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     std::cout << "tiling_key: " << tiling_key << std::endl;
+    ASSERT_EQ(tiling_key, 53);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
@@ -1483,11 +1485,11 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_pertensor_MOE_large
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     std::cout << "tiling_key: " << tiling_key << std::endl;
+    ASSERT_EQ(tiling_key, 119);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
-// __APPEND_POINT_MOE_PERTENSOR_3__
 
 TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_pertensor_MOE_largeshape_nosym)
 {
@@ -1576,6 +1578,7 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_pertensor_MOE_large
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     std::cout << "tiling_key: " << tiling_key << std::endl;
+    ASSERT_EQ(tiling_key, 55);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;

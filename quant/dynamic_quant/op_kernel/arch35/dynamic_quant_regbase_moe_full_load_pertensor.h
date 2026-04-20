@@ -37,20 +37,21 @@ constexpr uint32_t SIXTY_FOUR = 64;
 constexpr uint32_t EIGHT = 8;
 constexpr uint32_t ONE = 1;
 
-template <typename xDtype, typename yDtype, bool hasSmooth, uint32_t useBufferNum, bool isSymmertrical>
+template <typename xDtype, typename yDtype, bool hasSmooth, uint32_t useBufferNum, bool isSymmetrical>
 class DynamicQuantRegbaseMoeFullLoadPertensor : public DynamicQuantNDOpt::DynamicQuantBase {
 private:
     using yCopyDtype = std::conditional_t<IsSameType<yDtype, int4b_t>::value, uint8_t, yDtype>;
 
 public:
-    __aicore__ inline DynamicQuantRegbaseMoeFullLoadPertensor(TPipe* pipe) {
+    __aicore__ inline DynamicQuantRegbaseMoeFullLoadPertensor(TPipe* pipe)
+    {
         pPipe = pipe;
     }
-// PLACEHOLDER_CONTINUE_1
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index,
-                                GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
-                                GM_ADDR workSpace, const DynamicQuantTilingDataArch35* __restrict tilingData) {
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
+        GM_ADDR workSpace, const DynamicQuantTilingDataArch35* __restrict tilingData)
+    {
         DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
         ParseTilingData(tilingData);
         InitParams(offset);
@@ -70,7 +71,7 @@ public:
         LocalTensor<float> MinToWorkSpaceLocal;
         LocalTensor<float> scaleToWorkSpaceLocal;
 
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             MaxToWorkSpaceLocal = MaxToWorkSpaceQueue.template AllocTensor<float>();
             AscendC::Duplicate(MaxToWorkSpaceLocal, MIN_FLOAT_VALUE, SIXTY_FOUR, ONE, ONE, EIGHT);
             MaxToWorkSpaceQueue.template EnQue(MaxToWorkSpaceLocal);
@@ -98,7 +99,6 @@ public:
         }
         CopyUB2Workspace(1);
     }
-// PLACEHOLDER_CONTINUE_2
 
     __aicore__ inline void ProcessScaleCol()
     {
@@ -106,12 +106,12 @@ public:
         LocalTensor<float> MinOutLocal;
         LocalTensor<float> scaleOutLocal;
         LocalTensor<float> offsetLocal;
-        __local_mem__ float* MaxOutLocalAddr;
-        __local_mem__ float* MinOutLocalAddr;
-        __local_mem__ float* scaleOutLocalAddr;
-        __local_mem__ float* offsetLocalAddr;
+        __local_mem__ float* MaxOutLocalAddr = nullptr;
+        __local_mem__ float* MinOutLocalAddr = nullptr;
+        __local_mem__ float* scaleOutLocalAddr = nullptr;
+        __local_mem__ float* offsetLocalAddr = nullptr;
 
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             MaxOutLocal = MaxOutQueue.template AllocTensor<float>();
             AscendC::Duplicate(MaxOutLocal, MIN_FLOAT_VALUE, SIXTY_FOUR, ONE, ONE, EIGHT);
             MaxOutLocalAddr = (__local_mem__ float*)MaxOutLocal.GetPhyAddr();
@@ -135,7 +135,7 @@ public:
         scaleOffset = 0;
         CopyInScaleByEle(scaleOffset, tilingData_.coreNum);
         ComputeMaxColScale(tilingData_.coreNum, MaxOutLocalAddr, MinOutLocalAddr, scaleOutLocalAddr, offsetLocalAddr);
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             MaxOutQueue.FreeTensor(MaxOutLocal);
             MinOutQueue.FreeTensor(MinOutLocal);
             scaleOutQueue.template EnQue(scaleOutLocal);
@@ -151,10 +151,9 @@ public:
         SyncAll();
         ProcessScaleCol();
     }
-// PLACEHOLDER_CONTINUE_3
 
-    __aicore__ inline void ProcessYRow(int32_t multiRow, int32_t rowOffset,
-                                       __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr)
+    __aicore__ inline void ProcessYRow(
+        int32_t multiRow, int32_t rowOffset, __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr)
     {
         CopyInX(multiRow, rowOffset);
         ComputeY(multiRow, scaleAddr, offsetAddr);
@@ -168,7 +167,7 @@ public:
         LocalTensor<float> offsetLocal;
         __local_mem__ float* offsetLocalAddr;
 
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             offsetLocal = offsetQueue.template DeQue<float>();
             offsetLocalAddr = (__local_mem__ float*)offsetLocal.GetPhyAddr();
         }
@@ -188,28 +187,30 @@ public:
         if (blockIdx == 0) {
             DataCopyParams copyParams{1, (uint16_t)(sizeof(float)), 0, 0};
             DataCopyPad(scaleGm[0], scaleOutLocal, copyParams);
-            if constexpr (isSymmertrical == false) {
+            if constexpr (isSymmetrical == false) {
                 DataCopyPad(offsetGm[0], offsetLocal, copyParams);
             }
         }
         scaleOutQueue.FreeTensor(scaleOutLocal);
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             offsetQueue.FreeTensor(offsetLocal);
         }
     }
 
-    __aicore__ inline void Process() {
+    __aicore__ inline void Process()
+    {
         if (blockIdx >= tilingData_.coreNum) {
             return;
         }
         ProcessScale();
         ProcessY();
     }
-// PLACEHOLDER_CONTINUE_4
 
 private:
-    __aicore__ inline void InitAndSetBuffer(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index,
-                                            GM_ADDR y, GM_ADDR scale, GM_ADDR offset, GM_ADDR workSpace) {
+    __aicore__ inline void InitAndSetBuffer(
+        GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
+        GM_ADDR workSpace)
+    {
         smoothGm.SetGlobalBuffer((__gm__ xDtype*)smooth_scales);
         pPipe->InitBuffer(smoothQueue, useBufferNum, sizeHalfLen * sizeof(xDtype));
 
@@ -220,29 +221,28 @@ private:
             inGm.SetGlobalBuffer((__gm__ xDtype*)x + blockIdx * lenHead, lenHead);
             outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + blockIdx * outLenHead, outLenHead);
         } else {
-            baseRow = tilingData_.headCoreNum * rowPerHeadCore +
-                      (blockIdx - tilingData_.headCoreNum) * rowPerTailCore;
+            baseRow = tilingData_.headCoreNum * rowPerHeadCore + (blockIdx - tilingData_.headCoreNum) * rowPerTailCore;
             inGm.SetGlobalBuffer(
-                (__gm__ xDtype*)x + tilingData_.headCoreNum * lenHead +
-                (blockIdx - tilingData_.headCoreNum) * lenTail, lenTail);
+                (__gm__ xDtype*)x + tilingData_.headCoreNum * lenHead + (blockIdx - tilingData_.headCoreNum) * lenTail,
+                lenTail);
             outGm.SetGlobalBuffer(
                 (__gm__ yCopyDtype*)y + tilingData_.headCoreNum * outLenHead +
-                (blockIdx - tilingData_.headCoreNum) * outLenTail, outLenTail);
+                    (blockIdx - tilingData_.headCoreNum) * outLenTail,
+                outLenTail);
         }
 
         if (blockIdx == 0) {
             scaleGm.SetGlobalBuffer((__gm__ float*)scale, 1);
         }
 
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             workspaceTmp1.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workSpace), tilingData_.coreNum);
             workspaceTmp2.SetGlobalBuffer(
-                reinterpret_cast<__gm__ float*>(workSpace + tilingData_.coreNum * sizeof(float)),
-                tilingData_.coreNum);
+                reinterpret_cast<__gm__ float*>(workSpace + tilingData_.coreNum * sizeof(float)), tilingData_.coreNum);
         } else {
             workspaceTmp1.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workSpace), tilingData_.coreNum);
         }
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             offsetGm.SetGlobalBuffer((__gm__ float*)offset);
             pPipe->InitBuffer(offsetQueue, useBufferNum, TWO_FIVE_SIX);
             pPipe->InitBuffer(MaxOutQueue, useBufferNum, TWO_FIVE_SIX);
@@ -259,9 +259,9 @@ private:
         pPipe->InitBuffer(outQueue, useBufferNum, outLen * sizeof(yCopyDtype));
         pPipe->InitBuffer(scaleOutQueue, useBufferNum, TWO_FIVE_SIX);
     }
-// PLACEHOLDER_CONTINUE_5
 
-    __aicore__ inline uint32_t GetSmoothIndex(int32_t realRowNum, int32_t& groupNum, uint32_t startIndex) {
+    __aicore__ inline uint32_t GetSmoothIndex(int32_t realRowNum, int32_t& groupNum, uint32_t startIndex)
+    {
         for (size_t index = startIndex; index < tilingData_.groupNum; index++) {
             groupNum = groupIndexGm.GetValue(index);
             if (groupNum >= realRowNum) {
@@ -271,49 +271,52 @@ private:
         return startIndex;
     }
 
-    __aicore__ inline void SmoothCopyIn(uint32_t offset) {
+    __aicore__ inline void SmoothCopyIn(uint32_t offset)
+    {
         LocalTensor<xDtype> smoothLocal = smoothQueue.template AllocTensor<xDtype>();
-        DataCopyExtParams smoothCopyParams = {1,
-                                              static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)),
-                                              0, 0, 0};
+        DataCopyExtParams smoothCopyParams = {1, static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)), 0, 0, 0};
         DataCopyPadExtParams<xDtype> padParams{true, 0, rightPadding, 0};
         DataCopyPad(smoothLocal, smoothGm[offset], smoothCopyParams, padParams);
         smoothQueue.template EnQue(smoothLocal);
     }
 
-    __aicore__ inline void CopyInX(int32_t multiRow, int32_t rowOffset) {
+    __aicore__ inline void CopyInX(int32_t multiRow, int32_t rowOffset)
+    {
         LocalTensor<xDtype> inLocal = inQueue.template AllocTensor<xDtype>();
-        DataCopyExtParams copyParams = {static_cast<uint16_t>(multiRow),
-                                        static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)),
-                                        0, 0, 0};
+        DataCopyExtParams copyParams = {
+            static_cast<uint16_t>(multiRow), static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)), 0, 0, 0};
         DataCopyPadExtParams<xDtype> padParams{true, 0, rightPadding, 0};
         DataCopyPad(inLocal, inGm[rowOffset * tilingData_.rowLen], copyParams, padParams);
         inQueue.template EnQue(inLocal);
     }
-// PLACEHOLDER_CONTINUE_6
 
-    __aicore__ inline void CopyInScaleByEle(int64_t offset, uint32_t elementNum) {
+    __aicore__ inline void CopyInScaleByEle(int64_t offset, uint32_t elementNum)
+    {
         DataCopyParams copyParams{1, (uint16_t)(elementNum * sizeof(float)), 0, 0};
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             LocalTensor<float> MaxFromWorkSpaceLocal = MaxFromWorkSpaceQueue.template AllocTensor<float>();
-            DataCopyPad(MaxFromWorkSpaceLocal, workspaceTmp1[offset],
-                        {1, (uint16_t)(elementNum * sizeof(float)), 0, 0}, {false, 0, 0, 0});
+            DataCopyPad(
+                MaxFromWorkSpaceLocal, workspaceTmp1[offset], {1, (uint16_t)(elementNum * sizeof(float)), 0, 0},
+                {false, 0, 0, 0});
             MaxFromWorkSpaceQueue.template EnQue(MaxFromWorkSpaceLocal);
 
             LocalTensor<float> MinFromWorkSpaceLocal = MinFromWorkSpaceQueue.template AllocTensor<float>();
-            DataCopyPad(MinFromWorkSpaceLocal, workspaceTmp2[offset],
-                        {1, (uint16_t)(elementNum * sizeof(float)), 0, 0}, {false, 0, 0, 0});
+            DataCopyPad(
+                MinFromWorkSpaceLocal, workspaceTmp2[offset], {1, (uint16_t)(elementNum * sizeof(float)), 0, 0},
+                {false, 0, 0, 0});
             MinFromWorkSpaceQueue.template EnQue(MinFromWorkSpaceLocal);
         } else {
             LocalTensor<float> scaleFromWorkSpaceLocal = scaleFromWorkSpaceQueue.template AllocTensor<float>();
-            DataCopyPad(scaleFromWorkSpaceLocal, workspaceTmp1[offset],
-                        {1, (uint16_t)(elementNum * sizeof(float)), 0, 0}, {false, 0, 0, 0});
+            DataCopyPad(
+                scaleFromWorkSpaceLocal, workspaceTmp1[offset], {1, (uint16_t)(elementNum * sizeof(float)), 0, 0},
+                {false, 0, 0, 0});
             scaleFromWorkSpaceQueue.template EnQue(scaleFromWorkSpaceLocal);
         }
     }
 
-    __aicore__ inline void CopyUB2Workspace(int64_t size) {
-        if constexpr (isSymmertrical == false) {
+    __aicore__ inline void CopyUB2Workspace(int64_t size)
+    {
+        if constexpr (isSymmetrical == false) {
             auto tmp1 = MaxToWorkSpaceQueue.template DeQue<float>();
             DataCopyPad(workspaceTmp1[blockIdx], tmp1, {1, (uint16_t)(size * sizeof(float)), 0, 0});
             MaxToWorkSpaceQueue.FreeTensor(tmp1);
@@ -327,14 +330,10 @@ private:
             scaleToWorkSpaceQueue.FreeTensor(tmp);
         }
     }
-// PLACEHOLDER_CONTINUE_7
 
-    __aicore__ inline void ComputeMaxRowScaleVF(__local_mem__ xDtype* inLocalAddr,
-                                                __local_mem__ xDtype* smoothLocalAddr,
-                                                __local_mem__ float* scaleLocalAddr,
-                                                __local_mem__ float* maxLocalAddr,
-                                                __local_mem__ float* minLocalAddr,
-                                                uint32_t multiRow)
+    __aicore__ inline void ComputeMaxRowScaleVF(
+        __local_mem__ xDtype* inLocalAddr, __local_mem__ xDtype* smoothLocalAddr, __local_mem__ float* scaleLocalAddr,
+        __local_mem__ float* maxLocalAddr, __local_mem__ float* minLocalAddr, uint32_t multiRow)
     {
         uint32_t dtypeSize = sizeof(float);
         uint16_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
@@ -358,9 +357,10 @@ private:
             AscendC::MicroAPI::RegTensor<float> vreg9_2;
 
             AscendC::MicroAPI::MaskReg preg0;
-            AscendC::MicroAPI::MaskReg preg1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::MaskReg preg1 =
+                AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
 
-            if constexpr (isSymmertrical == false) {
+            if constexpr (isSymmetrical == false) {
                 AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg9_1, maxLocalAddr);
                 AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg9_2, minLocalAddr);
             } else {
@@ -369,7 +369,7 @@ private:
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(multiRow); i++) {
                 uint32_t sreg0 = tilingData_.rowLen;
-                if constexpr (isSymmertrical == false) {
+                if constexpr (isSymmetrical == false) {
                     AscendC::MicroAPI::Duplicate(vreg7_1, MIN_FLOAT_VALUE, preg1);
                     AscendC::MicroAPI::Duplicate(vreg7_2, MAX_FLOAT_VALUE, preg1);
                 } else {
@@ -384,7 +384,7 @@ private:
                         vreg2, smoothLocalAddr + j * VL);
                     AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
                     AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg0);
-                    if constexpr (isSymmertrical == false) {
+                    if constexpr (isSymmetrical == false) {
                         AscendC::MicroAPI::Max(vreg7_1, vreg3, vreg7_1, preg0);
                         AscendC::MicroAPI::Min(vreg7_2, vreg3, vreg7_2, preg0);
                     } else {
@@ -393,7 +393,7 @@ private:
                         AscendC::MicroAPI::Max(vreg7_1, vreg6_1, vreg7_1, preg0);
                     }
                 }
-                if constexpr (isSymmertrical == false) {
+                if constexpr (isSymmetrical == false) {
                     AscendC::MicroAPI::ReduceMax(vreg8_1, vreg7_1, preg1);
                     AscendC::MicroAPI::ReduceMin(vreg8_2, vreg7_2, preg1);
                 } else {
@@ -408,7 +408,7 @@ private:
                         vreg2, smoothLocalAddr + j * VL);
                     AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
                     AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg0);
-                    if constexpr (isSymmertrical == false) {
+                    if constexpr (isSymmetrical == false) {
                         AscendC::MicroAPI::ReduceMax(vreg7_1, vreg3, preg0);
                         AscendC::MicroAPI::ReduceMin(vreg7_2, vreg3, preg0);
                         AscendC::MicroAPI::Max(vreg8_1, vreg8_1, vreg7_1, preg0);
@@ -420,37 +420,37 @@ private:
                         AscendC::MicroAPI::Max(vreg8_1, vreg8_1, vreg7_1, preg0);
                     }
                 }
-                if constexpr (isSymmertrical == false) {
+                if constexpr (isSymmetrical == false) {
                     AscendC::MicroAPI::Max(vreg9_1, vreg9_1, vreg8_1, preg1);
                     AscendC::MicroAPI::Min(vreg9_2, vreg9_2, vreg8_2, preg1);
                 } else {
                     AscendC::MicroAPI::Max(vreg9_1, vreg9_1, vreg8_1, preg1);
                 }
             }
-            if constexpr (isSymmertrical == false) {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr, vreg9_1, preg0);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(minLocalAddr, vreg9_2, preg0);
+            if constexpr (isSymmetrical == false) {
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    maxLocalAddr, vreg9_1, preg0);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    minLocalAddr, vreg9_2, preg0);
             } else {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr, vreg9_1, preg0);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    scaleLocalAddr, vreg9_1, preg0);
             }
         }
     }
-// PLACEHOLDER_CONTINUE_8
 
-    __aicore__ inline void ComputeMaxColScaleVF(__local_mem__ float* scaleLocalAddr,
-                                                __local_mem__ float* scaleOutLocalAddr,
-                                                __local_mem__ float* maxLocalAddr,
-                                                __local_mem__ float* maxOutLocalAddr,
-                                                __local_mem__ float* minLocalAddr,
-                                                __local_mem__ float* minOutLocalAddr,
-                                                uint32_t elementNum)
+    __aicore__ inline void ComputeMaxColScaleVF(
+        __local_mem__ float* scaleLocalAddr, __local_mem__ float* scaleOutLocalAddr, __local_mem__ float* maxLocalAddr,
+        __local_mem__ float* maxOutLocalAddr, __local_mem__ float* minLocalAddr, __local_mem__ float* minOutLocalAddr,
+        uint32_t elementNum)
     {
         uint32_t dtypeSize = sizeof(float);
         uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
         uint16_t vfLoopNum = (elementNum + VL - 1) / VL;
         uint32_t maskNum;
 
-        __VEC_SCOPE__ {
+        __VEC_SCOPE__
+        {
             AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg0_1;
             AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg0_2;
             AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg1_1;
@@ -460,28 +460,33 @@ private:
             AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg3_1;
             AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg3_2;
 
-            if constexpr (isSymmertrical == false) {
+            if constexpr (isSymmetrical == false) {
                 AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1_1, maxOutLocalAddr);
                 AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1_2, minOutLocalAddr);
             } else {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1_1, scaleOutLocalAddr);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
+                    vreg1_1, scaleOutLocalAddr);
             }
 
-            AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::MaskReg mask =
+                AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
             for (uint16_t i = 0; i < static_cast<uint16_t>(vfLoopNum - 1); i++) {
                 maskNum = elementNum - i * VL;
                 mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
-                if constexpr (isSymmertrical == false) {
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1, maxLocalAddr + i * VL);
+                if constexpr (isSymmetrical == false) {
+                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                        vreg0_1, maxLocalAddr + i * VL);
                     AscendC::MicroAPI::Max(vreg1_1, vreg0_1, vreg1_1, mask);
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_2, minLocalAddr + i * VL);
+                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                        vreg0_2, minLocalAddr + i * VL);
                     AscendC::MicroAPI::Min(vreg1_2, vreg0_2, vreg1_2, mask);
                 } else {
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1, scaleLocalAddr + i * VL);
+                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                        vreg0_1, scaleLocalAddr + i * VL);
                     AscendC::MicroAPI::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                 }
             }
-            if constexpr (isSymmertrical == false) {
+            if constexpr (isSymmetrical == false) {
                 AscendC::MicroAPI::ReduceMax<float>(vreg2_1, vreg1_1, mask);
                 AscendC::MicroAPI::ReduceMin<float>(vreg2_2, vreg1_2, mask);
             } else {
@@ -490,79 +495,95 @@ private:
             for (uint16_t i = vfLoopNum - 1; i < vfLoopNum; i++) {
                 maskNum = elementNum - i * VL;
                 mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
-                if constexpr (isSymmertrical == false) {
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1, maxLocalAddr + i * VL);
+                if constexpr (isSymmetrical == false) {
+                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                        vreg0_1, maxLocalAddr + i * VL);
                     AscendC::MicroAPI::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                     AscendC::MicroAPI::ReduceMax<float>(vreg3_1, vreg1_1, mask);
                     AscendC::MicroAPI::Max(vreg3_1, vreg2_1, vreg3_1, mask);
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_2, minLocalAddr + i * VL);
+                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                        vreg0_2, minLocalAddr + i * VL);
                     AscendC::MicroAPI::Min(vreg1_2, vreg0_2, vreg1_2, mask);
                     AscendC::MicroAPI::ReduceMin<float>(vreg3_2, vreg1_2, mask);
                     AscendC::MicroAPI::Min(vreg3_2, vreg2_2, vreg3_2, mask);
                 } else {
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1, scaleLocalAddr + i * VL);
+                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                        vreg0_1, scaleLocalAddr + i * VL);
                     AscendC::MicroAPI::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                     AscendC::MicroAPI::ReduceMax<float>(vreg3_1, vreg1_1, mask);
                     AscendC::MicroAPI::Max(vreg3_1, vreg2_1, vreg3_1, mask);
                 }
             }
-            if constexpr (isSymmertrical == false) {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(maxOutLocalAddr, vreg3_1, mask);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(minOutLocalAddr, vreg3_2, mask);
+            if constexpr (isSymmetrical == false) {
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    maxOutLocalAddr, vreg3_1, mask);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    minOutLocalAddr, vreg3_2, mask);
             } else {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleOutLocalAddr, vreg3_1, mask);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    scaleOutLocalAddr, vreg3_1, mask);
             }
         }
     }
 
-    __aicore__ inline void ComputeScaleSymVF(__local_mem__ float* maxLocalAddr, __local_mem__ float* minLocalAddr,
-                                             __local_mem__ float* scaleLocalAddr, uint32_t elementNum)
+    __aicore__ inline void ComputeScaleSymVF(
+        __local_mem__ float* maxLocalAddr, __local_mem__ float* minLocalAddr, __local_mem__ float* scaleLocalAddr,
+        uint32_t elementNum)
     {
         uint32_t dtypeSize = sizeof(float);
         uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
         uint16_t vfLoopNum = (elementNum + VL - 1) / VL;
         uint32_t maskNum;
-        __VEC_SCOPE__ {
+        __VEC_SCOPE__
+        {
             AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg0;
             AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg1;
             AscendC::MicroAPI::MaskReg mask;
             for (uint16_t i = 0; i < vfLoopNum; i++) {
                 maskNum = elementNum - i * VL;
                 mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0, maxLocalAddr + i * VL);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg1, minLocalAddr + i * VL);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                    vreg0, maxLocalAddr + i * VL);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                    vreg1, minLocalAddr + i * VL);
                 AscendC::MicroAPI::Sub(vreg1, vreg0, vreg1, mask);
                 AscendC::MicroAPI::Muls(vreg1, vreg1, float(1.0) / maxValueNoSym, mask);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr, vreg1, mask);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    scaleLocalAddr, vreg1, mask);
             }
         }
     }
 
-    __aicore__ inline void ComputeOffsetSymVF(__local_mem__ float* maxLocalAddr, __local_mem__ float* scaleLocalAddr,
-                                              __local_mem__ float* offsetLocalAddr, uint32_t elementNum)
+    __aicore__ inline void ComputeOffsetSymVF(
+        __local_mem__ float* maxLocalAddr, __local_mem__ float* scaleLocalAddr, __local_mem__ float* offsetLocalAddr,
+        uint32_t elementNum)
     {
         uint32_t dtypeSize = sizeof(float);
         uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
         uint16_t vfLoopNum = (elementNum + VL - 1) / VL;
         uint32_t maskNum;
-        __VEC_SCOPE__ {
-            static constexpr AscendC::MicroAPI::DivSpecificMode mode = {AscendC::MicroAPI::MaskMergeMode::ZEROING, true};
+        __VEC_SCOPE__
+        {
+            static constexpr AscendC::MicroAPI::DivSpecificMode mode = {
+                AscendC::MicroAPI::MaskMergeMode::ZEROING, true};
             AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg0;
             AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg1;
             AscendC::MicroAPI::MaskReg mask;
             for (uint16_t i = 0; i < vfLoopNum; i++) {
                 maskNum = elementNum - i * VL;
                 mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0, maxLocalAddr + i * VL);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg1, scaleLocalAddr + i * VL);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                    vreg0, maxLocalAddr + i * VL);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                    vreg1, scaleLocalAddr + i * VL);
                 AscendC::MicroAPI::Div<float, &mode>(vreg1, vreg0, vreg1, mask);
                 AscendC::MicroAPI::Muls(vreg1, vreg1, float(-1.0), mask);
                 AscendC::MicroAPI::Adds(vreg1, vreg1, maxValue, mask);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(offsetLocalAddr, vreg1, mask);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    offsetLocalAddr, vreg1, mask);
             }
         }
     }
-// PLACEHOLDER_CONTINUE_9
 
     __aicore__ inline void ComputeMaxRowScale(int32_t multiRow)
     {
@@ -578,7 +599,7 @@ private:
         LocalTensor<float> scaleToWorkSpaceLocal;
         __local_mem__ float* scaleToWorkSpaceLocalAddr;
 
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             maxToWorkSpaceLocal = MaxToWorkSpaceQueue.template DeQue<float>();
             maxToWorkSpaceLocalAddr = (__local_mem__ float*)maxToWorkSpaceLocal.GetPhyAddr();
             minToWorkSpaceLocal = MinToWorkSpaceQueue.template DeQue<float>();
@@ -588,11 +609,12 @@ private:
             scaleToWorkSpaceLocalAddr = (__local_mem__ float*)scaleToWorkSpaceLocal.GetPhyAddr();
         }
 
-        ComputeMaxRowScaleVF(inLocalAddr, smoothLocalAddr, scaleToWorkSpaceLocalAddr,
-                             maxToWorkSpaceLocalAddr, minToWorkSpaceLocalAddr, multiRow);
+        ComputeMaxRowScaleVF(
+            inLocalAddr, smoothLocalAddr, scaleToWorkSpaceLocalAddr, maxToWorkSpaceLocalAddr, minToWorkSpaceLocalAddr,
+            multiRow);
 
         smoothQueue.FreeTensor(smoothLocal);
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             MaxToWorkSpaceQueue.template EnQue(maxToWorkSpaceLocal);
             MinToWorkSpaceQueue.template EnQue(minToWorkSpaceLocal);
         } else {
@@ -601,34 +623,33 @@ private:
         inQueue.FreeTensor(inLocal);
     }
 
-    __aicore__ inline void ComputeMaxColScale(uint32_t elementNum,
-                                              __local_mem__ float* maxAddr, __local_mem__ float* minAddr,
-                                              __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr)
+    __aicore__ inline void ComputeMaxColScale(
+        uint32_t elementNum, __local_mem__ float* maxAddr, __local_mem__ float* minAddr, __local_mem__ float* scaleAddr,
+        __local_mem__ float* offsetAddr)
     {
-        if constexpr (isSymmertrical == false) {
+        if constexpr (isSymmetrical == false) {
             LocalTensor<float> maxFromWorkSpaceLocal = MaxFromWorkSpaceQueue.template DeQue<float>();
             __local_mem__ float* maxFromWorkSpaceLocalAddr = (__local_mem__ float*)maxFromWorkSpaceLocal.GetPhyAddr();
             LocalTensor<float> minFromWorkSpaceLocal = MinFromWorkSpaceQueue.template DeQue<float>();
             __local_mem__ float* minFromWorkSpaceLocalAddr = (__local_mem__ float*)minFromWorkSpaceLocal.GetPhyAddr();
-            ComputeMaxColScaleVF(nullptr, scaleAddr,
-                                 maxFromWorkSpaceLocalAddr, maxAddr,
-                                 minFromWorkSpaceLocalAddr, minAddr, elementNum);
+            ComputeMaxColScaleVF(
+                nullptr, scaleAddr, maxFromWorkSpaceLocalAddr, maxAddr, minFromWorkSpaceLocalAddr, minAddr, elementNum);
             ComputeScaleSymVF(maxAddr, minAddr, scaleAddr, 1);
             ComputeOffsetSymVF(maxAddr, scaleAddr, offsetAddr, 1);
             MaxFromWorkSpaceQueue.FreeTensor(maxFromWorkSpaceLocal);
             MinFromWorkSpaceQueue.FreeTensor(minFromWorkSpaceLocal);
         } else {
             LocalTensor<float> scaleFromWorkSpaceLocal = scaleFromWorkSpaceQueue.template DeQue<float>();
-            __local_mem__ float* scaleFromWorkSpaceLocalAddr = (__local_mem__ float*)scaleFromWorkSpaceLocal.GetPhyAddr();
-            ComputeMaxColScaleVF(scaleFromWorkSpaceLocalAddr, scaleAddr,
-                                 nullptr, maxAddr,
-                                 nullptr, minAddr, elementNum);
+            __local_mem__ float* scaleFromWorkSpaceLocalAddr =
+                (__local_mem__ float*)scaleFromWorkSpaceLocal.GetPhyAddr();
+            ComputeMaxColScaleVF(
+                scaleFromWorkSpaceLocalAddr, scaleAddr, nullptr, maxAddr, nullptr, minAddr, elementNum);
             scaleFromWorkSpaceQueue.FreeTensor(scaleFromWorkSpaceLocal);
         }
     }
-// PLACEHOLDER_CONTINUE_10
 
-    __aicore__ inline void ComputeY(int32_t multiRow, __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr) {
+    __aicore__ inline void ComputeY(int32_t multiRow, __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr)
+    {
         LocalTensor<yCopyDtype> yLocal = outQueue.template AllocTensor<yCopyDtype>();
         LocalTensor<xDtype> xLocal = inQueue.template DeQue<xDtype>();
         LocalTensor<xDtype> smoothLocal = smoothQueue.template DeQue<xDtype>();
@@ -644,11 +665,11 @@ private:
         outQueue.template EnQue<yCopyDtype>(yLocal);
     }
 
-    __aicore__ inline void CopyOut(int32_t multiRow, int32_t rowOffset) {
+    __aicore__ inline void CopyOut(int32_t multiRow, int32_t rowOffset)
+    {
         LocalTensor<yCopyDtype> yLocal = outQueue.template DeQue<yCopyDtype>();
-        DataCopyExtParams copyParams{static_cast<uint16_t>(multiRow),
-                                     static_cast<uint32_t>(tilingData_.rowLen * sizeof(yCopyDtype)),
-                                     0, 0, 0};
+        DataCopyExtParams copyParams{
+            static_cast<uint16_t>(multiRow), static_cast<uint32_t>(tilingData_.rowLen * sizeof(yCopyDtype)), 0, 0, 0};
         if constexpr (IsSameType<yDtype, int4b_t>::value) {
             copyParams.blockLen = copyParams.blockLen >> 1;
             uint32_t index = (rowOffset * tilingData_.rowLen) / 2;
@@ -658,11 +679,11 @@ private:
         }
         outQueue.FreeTensor(yLocal);
     }
-// PLACEHOLDER_CONTINUE_11
 
-    __aicore__ inline void ComputeYVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
-                                     __local_mem__ yCopyDtype* yAddr, __local_mem__ float* scaleAddr,
-                                     __local_mem__ float* offsetAddr, int32_t multiRow) {
+    __aicore__ inline void ComputeYVF(
+        __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ yCopyDtype* yAddr,
+        __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr, int32_t multiRow)
+    {
         uint32_t dtypeSize = sizeof(float);
         uint16_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
         uint32_t rowCount = sizeHalfLen;
@@ -682,10 +703,11 @@ private:
             AscendC::MicroAPI::RegTensor<yCopyDtype> vreg8;
 
             AscendC::MicroAPI::MaskReg preg0;
-            AscendC::MicroAPI::MaskReg preg1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::H>();
+            AscendC::MicroAPI::MaskReg preg1 =
+                AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::H>();
 
             AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg_scale, scaleAddr);
-            if constexpr (isSymmertrical == false) {
+            if constexpr (isSymmetrical == false) {
                 AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg_offset, offsetAddr);
             }
 
@@ -702,7 +724,7 @@ private:
                     AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
                     AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg0);
                     AscendC::MicroAPI::Div(vreg5, vreg3, vreg_scale, preg0);
-                    if constexpr (isSymmertrical == false) {
+                    if constexpr (isSymmetrical == false) {
                         AscendC::MicroAPI::Add(vreg5, vreg5, vreg_offset, preg0);
                     }
                     if constexpr (IsSameType<yDtype, int8_t>::value) {
@@ -711,7 +733,8 @@ private:
                         AscendC::MicroAPI::Cast<yDtype, half, castTraitF16ToI8>(vreg8, vreg7, preg0);
                     } else if constexpr (IsSameType<yDtype, hifloat8_t>::value) {
                         AscendC::MicroAPI::Cast<yDtype, float, castTraitF32toh8>(vreg8, vreg5, preg0);
-                    } else if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value) {
+                    } else if constexpr (
+                        IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value) {
                         AscendC::MicroAPI::Cast<yDtype, float, castTraitF32tofp8>(vreg8, vreg5, preg0);
                     } else if constexpr (IsSameType<yDtype, int4b_t>::value) {
                         AscendC::MicroAPI::RegTensor<uint16_t> vreg9;
@@ -719,22 +742,24 @@ private:
                         AscendC::MicroAPI::Cast<half, int16_t, castTraitI16ToF16>(vreg7, vreg6, preg0);
                         AscendC::MicroAPI::Pack(vreg9, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg7);
                         AscendC::MicroAPI::Cast<int4x2_t, half, castTraitF16ToI8>(
-                            (AscendC::MicroAPI::RegTensor<int4x2_t>&)vreg8,
-                            (AscendC::MicroAPI::RegTensor<half>&)vreg9, preg0);
+                            (AscendC::MicroAPI::RegTensor<int4x2_t>&)vreg8, (AscendC::MicroAPI::RegTensor<half>&)vreg9,
+                            preg0);
                         addr = yAddr + (i * outAlignLen + j * VL) / 2;
                     }
                     if constexpr (IsSameType<yDtype, int4b_t>::value) {
-                        AscendC::MicroAPI::DataCopy<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vreg8, preg1);
+                        AscendC::MicroAPI::DataCopy<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                            addr, vreg8, preg1);
                     } else {
-                        AscendC::MicroAPI::DataCopy<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vreg8, preg0);
+                        AscendC::MicroAPI::DataCopy<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                            addr, vreg8, preg0);
                     }
                 }
             }
         }
     }
-// PLACEHOLDER_CONTINUE_12
 
-    __aicore__ inline void SetMaxValue() {
+    __aicore__ inline void SetMaxValue()
+    {
         if constexpr (IsSameType<yDtype, int8_t>::value) {
             maxValue = INT8_MAX_VALUE;
             maxValueNoSym = INT8_MAX_VALUE_NO_SYM;
@@ -799,11 +824,11 @@ private:
         AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
     constexpr static AscendC::MicroAPI::CastTrait castTraitF32tofp8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+        RoundMode::CAST_RINT};
     constexpr static AscendC::MicroAPI::CastTrait castTraitF32toh8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+        RoundMode::CAST_ROUND};
 };
-}  // namespace DynamicQuantMoePerTensorOpt
-#endif  // DYNAMIC_QUANT_REGBASE_MOE_FULL_LOAD_PERTENSOR_H
+} // namespace DynamicQuantMoePerTensorOpt
+#endif // DYNAMIC_QUANT_REGBASE_MOE_FULL_LOAD_PERTENSOR_H
