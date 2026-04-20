@@ -9,16 +9,11 @@
  */
 
 /*!
- * \file glu_tiling_arch35.h
+ * \file glu_tiling_arch35.cpp
  * \brief Tiling implementation for Ascend950 (arch35)
  */
-#ifndef GLU_TILING_ARCH35_H
-#define GLU_TILING_ARCH35_H
-
-#include "register/tilingdata_base.h"
+#include "glu_tiling_arch35.h"
 #include "register/op_impl_registry.h"
-#include "log/log.h"
-#include "util/math_util.h"
 
 namespace optiling {
 
@@ -36,19 +31,20 @@ static const int64_t FP16_BLOCK_SIZE = 16;
 static const int64_t BF16_BLOCK_SIZE = 16;
 static const int64_t FP32_BLOCK_SIZE = 8;
 
-static const int64_t COMMON_BUFFER_SIZE = 8 * 1024;
-static const int64_t SINGLE_BUFFER_SIZE = 6 * 1024;
+static const int64_t COMMON_BUFFER_SIZE = 10 * 1024;
+static const int64_t SINGLE_BUFFER_SIZE = 10 * 1024;
 
+static const uint32_t BUFFER_NUM = 2;
 constexpr uint32_t BATCH_MODE = 1;
 
-inline static ge::graphStatus SetTilingDataForGlu(gert::TilingContext* context, GluTilingData& tilingData)
+ge::graphStatus GluRegbaseTiling::SetTilingDataForGlu(gert::TilingContext* context, GluTilingData& tilingData)
 {
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
-static void GetTilingDataSmall(GluTilingData& tilingData, TilingParam& tilingParam, bool isVreduce)
+void GluRegbaseTiling::GetTilingDataSmall(GluTilingData& tilingData, TilingParam& tilingParam, bool isVreduce)
 {
     int64_t splitSizeAlign{tilingParam.ny};
     int64_t blockSize = tilingParam.blockSize;
@@ -80,7 +76,7 @@ static void GetTilingDataSmall(GluTilingData& tilingData, TilingParam& tilingPar
     }
 }
 
-static void GetTilingDataBig(GluTilingData& tilingData, TilingParam& tilingParam)
+void GluRegbaseTiling::GetTilingDataBig(GluTilingData& tilingData, TilingParam& tilingParam)
 {
     int64_t group = tilingParam.ny / tilingParam.bufSize;
     int64_t tailNum = tilingParam.ny - group * tilingParam.bufSize;
@@ -96,7 +92,7 @@ static void GetTilingDataBig(GluTilingData& tilingData, TilingParam& tilingParam
     }
 }
 
-static void GetTilingDataUnified(ge::DataType dtype, GluTilingData& tilingData, TilingParam& tilingParam)
+void GluRegbaseTiling::GetTilingData(ge::DataType dtype, GluTilingData& tilingData, TilingParam& tilingParam)
 {
     int64_t commonBufSize = COMMON_BUFFER_SIZE;
     int64_t singleBufSize = SINGLE_BUFFER_SIZE;
@@ -114,9 +110,8 @@ static void GetTilingDataUnified(ge::DataType dtype, GluTilingData& tilingData, 
         tilingData.set_blockSize(BF16_BLOCK_SIZE);
     }
 
-    bool isDoubleBuffer = true;
-
     if (tilingParam.ny == 1) {
+        // 根据ub大小、存活空间个数计算，32B对齐
         tilingParam.bufSize = singleBufSize;
         GetTilingDataSmall(tilingData, tilingParam, true);
         int64_t tilingkey = static_cast<int64_t>(GluTilingKey::TILINGKEY_SINGLESHAPE);
@@ -132,11 +127,9 @@ static void GetTilingDataUnified(ge::DataType dtype, GluTilingData& tilingData, 
         int64_t tilingkey = static_cast<int64_t>(GluTilingKey::TILINGKEY_BIGSHAPE);
         tilingData.set_tilingKey(tilingkey);
     }
-
-    tilingData.set_isDoubleBuffer(isDoubleBuffer ? 1 : 0);
 }
 
-static ge::graphStatus CheckInputParams(gert::TilingContext* context)
+ge::graphStatus GluRegbaseTiling::CheckInputParams(gert::TilingContext* context)
 {
     auto input = context->GetInputTensor(INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, input);
@@ -155,7 +148,7 @@ static ge::graphStatus CheckInputParams(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static size_t GetAttrSplitDim(const gert::TilingContext* context)
+size_t GluRegbaseTiling::GetAttrSplitDim(const gert::TilingContext* context)
 {
     auto input = context->GetInputTensor(INPUT_IDX);
     auto inputShape = input->GetStorageShape();
@@ -163,7 +156,7 @@ static size_t GetAttrSplitDim(const gert::TilingContext* context)
 
     auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    auto* attrDim = attrs->GetAttrPointerPointer<int64_t>(ATTR_DIM_INDEX);
+    auto* attrDim = attrs->GetAttrPointer<int64_t>(ATTR_DIM_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrDim);
     auto splitDim = static_cast<int64_t>(*attrDim);
     OP_LOGD(context, "splitDim is %ld, inputShapeSize is %zu", splitDim, inputShapeSize);
@@ -173,7 +166,7 @@ static size_t GetAttrSplitDim(const gert::TilingContext* context)
     OP_CHECK_IF(
         (splitDimU >= inputShapeSize),
         OP_LOGE(
-            context, "The value of attr [dim] must be in range [-%zu, %zu], but got [%zu].", inputShapeSize,
+            context, "The value of attr [dim] must be in the range [-%zu, %zu], but got [%zu].", inputShapeSize,
             inputShapeSize, splitDimU),
         return SPLIT_ERROR_STATUS);
 
@@ -187,12 +180,13 @@ static size_t GetAttrSplitDim(const gert::TilingContext* context)
     return splitDimU;
 }
 
-static ge::graphStatus GetTilingParam(const gert::TilingContext* context, TilingParam& tilingParam)
+ge::graphStatus GluRegbaseTiling::GetTilingParam(const gert::TilingContext* context, TilingParam& tilingParam)
 {
     size_t splitDim = GetAttrSplitDim(context);
     OP_CHECK_IF((splitDim == SPLIT_ERROR_STATUS), OP_LOGE(context, "Get Split Dim Failed."), return ge::GRAPH_FAILED);
 
     auto inputShape = context->GetInputTensor(INPUT_IDX)->GetStorageShape();
+    // fuse dims
     int64_t x{1}, y{1}, n{1};
     for (size_t i = 0; i < inputShape.GetDimNum(); i++) {
         if (i < splitDim) {
@@ -213,16 +207,15 @@ static ge::graphStatus GetTilingParam(const gert::TilingContext* context, Tiling
     tilingParam.ubSize = compileInfo->ubSizePlatForm;
 
     OP_LOGI(
-        context,
-        "tilingParm is x:%ld, coreNum: %ld, ubSize: %lu splitDim: %zu",
-        tilingParam.x, tilingParam.coreNum, tilingParam.ubSize, splitDim);
+        context, "tilingParm is x:%ld, coreNum: %ld, ubSize: %lu splitDim: %zu", tilingParam.x, tilingParam.coreNum,
+        tilingParam.ubSize, splitDim);
 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus Tiling4GluArch35(gert::TilingContext* context)
+ge::graphStatus GluRegbaseTiling::RunFusionKernelTiling(gert::TilingContext* context)
 {
-    OP_LOGD(context, "Tiling4GluArch35 enter.");
+    OP_LOGD(context, "RunFusionKernelTiling enter.");
     context->SetScheduleMode(BATCH_MODE);
     OP_CHECK_IF(
         CheckInputParams(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "InputParams not valid."),
@@ -236,7 +229,7 @@ static ge::graphStatus Tiling4GluArch35(gert::TilingContext* context)
     auto dtype = context->GetInputDesc(INPUT_IDX)->GetDataType();
     GluTilingData tilingData;
 
-    GetTilingDataUnified(dtype, tilingData, tilingParam);
+    GetTilingData(dtype, tilingData, tilingParam);
 
     tilingData.set_ny(tilingParam.ny);
 
@@ -247,22 +240,18 @@ static ge::graphStatus Tiling4GluArch35(gert::TilingContext* context)
     context->SetBlockDim(tilingData.get_realCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    workspaces[0] = WORK_SPACE_SIZE + tilingParam.coreNum * BYTES_ONE_BLOCK * FP32_DTYPE_BYTES;
+    workspaces[0] = 0;
 
     OP_LOGD(
         context,
         "tilingData is splitSize:%ld, group:%ld, realCoreNum:%ld, numPerCore:%ld, loopNum:%ld, \
            tailLoopNum:%ld,nLastTailGroup:%ld, lastTailGroup:%ld, tilingKey:%ld, blockSize:%ld, \
-           ny: %ld, isDoubleBuffer: %u",
+           ny: %ld",
         tilingData.get_splitSize(), tilingData.get_group(), tilingData.get_realCoreNum(), tilingData.get_numPerCore(),
         tilingData.get_loopNum(), tilingData.get_tailLoopNum(), tilingData.get_nLastTailGroup(),
-        tilingData.get_lastTailGroup(), tilingData.get_tilingKey(), tilingData.get_blockSize(),
-        tilingData.get_ny(), tilingData.get_isDoubleBuffer());
+        tilingData.get_lastTailGroup(), tilingData.get_tilingKey(), tilingData.get_blockSize(), tilingData.get_ny());
 
-    OP_LOGD(context, "Tiling4GluArch35 exit.");
+    OP_LOGD(context, "RunFusionKernelTiling exit.");
     return ge::GRAPH_SUCCESS;
 }
-
 } // namespace optiling
-
-#endif // GLU_TILING_ARCH35_H
