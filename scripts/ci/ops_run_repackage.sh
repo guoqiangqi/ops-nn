@@ -251,14 +251,21 @@ merge_all_jsons() {
     for base in "${!groups[@]}"; do
         read -ra files <<< "${groups[$base]}"
         n=${#files[@]}
-        [[ $n -eq 1 ]] && { mv "${files[0]}" "${TARGET_CONFIG_DIR}/${base}.json"; continue; }
-        
-        script="$ops_script"; priority="last"
-        [[ "$base" =~ ^(binary_info_config|relocatable_kernel_info_config)$ ]] && { script="$binary_script"; priority="first"; }
-        
-        log "  $base: $n files"
-        python3 "$script" --input-files "${files[@]}" --output-file "${TARGET_CONFIG_DIR}/${base}.json" --priority "$priority"
-        rm -f "${files[@]}"
+        # 合并逻辑
+        local target_file="${TARGET_CONFIG_DIR}/${base}.json"
+        if [[ $n -eq 1 ]]; then
+            mv "${files[0]}" "$target_file"
+        else
+            script="$ops_script"; priority="last"
+            [[ "$base" =~ ^(binary_info_config|relocatable_kernel_info_config)$ ]] && { script="$binary_script"; priority="first"; }
+            log "  $base: $n files"
+            python3 "$script" --input-files "${files[@]}" --output-file "$target_file" --priority "$priority"
+            rm -f "${files[@]}"
+        fi
+        # 修正binary_info_config.json权限
+        if [[ "$base" == "binary_info_config" ]]; then
+            chmod 755 "$target_file"
+        fi    
     done
 }
 
