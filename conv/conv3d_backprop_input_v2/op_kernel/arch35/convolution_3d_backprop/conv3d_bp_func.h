@@ -287,14 +287,13 @@ static __aicore__ inline void InitParamsForNormal(Intf *self)
 }
 
 template <class Intf>
-__aicore__ inline void InitParams(Intf *self)
+__aicore__ inline void InitSingleShapeParams(Intf *self)
 {
+    // 初始化为0，避免decache功能开启后全局变量不会初始化为0，出现随机值导致未知问题
     self->ctx.singleShapeDin_ = 0;
     self->ctx.singleShapeM_ = 0;
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
-    self->ctx.l0cPingPongFlag_ = 1;
-    self->ctx.isFirstIter_ = true;
     self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hk) * self->ctx.tiling_->wk;
     self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
@@ -302,6 +301,14 @@ __aicore__ inline void InitParams(Intf *self)
     } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         self->ctx.singleShapeHWk_ = 1;
     }
+}
+
+template <class Intf>
+__aicore__ inline void InitParams(Intf *self)
+{
+    InitSingleShapeParams<Intf>(self);
+    self->ctx.l0cPingPongFlag_ = 1;
+    self->ctx.isFirstIter_ = true;
     self->ctx.curStepKa_ = self->ctx.tiling_->stepKa;
     self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
     InitParamsForSplitDkSplit<Intf>(self);
