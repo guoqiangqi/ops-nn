@@ -605,19 +605,12 @@ private:
                                               __local_mem__ float* maxAddr, __local_mem__ float* minAddr,
                                               __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr)
     {
-        LocalTensor<float> scaleFromWorkSpaceLocal;
-        __local_mem__ float* scaleFromWorkSpaceLocalAddr;
-        LocalTensor<float> maxFromWorkSpaceLocal;
-        __local_mem__ float* maxFromWorkSpaceLocalAddr;
-        LocalTensor<float> minFromWorkSpaceLocal;
-        __local_mem__ float* minFromWorkSpaceLocalAddr;
-
         if constexpr (isSymmertrical == false) {
-            maxFromWorkSpaceLocal = MaxFromWorkSpaceQueue.template DeQue<float>();
-            maxFromWorkSpaceLocalAddr = (__local_mem__ float*)maxFromWorkSpaceLocal.GetPhyAddr();
-            minFromWorkSpaceLocal = MinFromWorkSpaceQueue.template DeQue<float>();
-            minFromWorkSpaceLocalAddr = (__local_mem__ float*)minFromWorkSpaceLocal.GetPhyAddr();
-            ComputeMaxColScaleVF(scaleFromWorkSpaceLocalAddr, scaleAddr,
+            LocalTensor<float> maxFromWorkSpaceLocal = MaxFromWorkSpaceQueue.template DeQue<float>();
+            __local_mem__ float* maxFromWorkSpaceLocalAddr = (__local_mem__ float*)maxFromWorkSpaceLocal.GetPhyAddr();
+            LocalTensor<float> minFromWorkSpaceLocal = MinFromWorkSpaceQueue.template DeQue<float>();
+            __local_mem__ float* minFromWorkSpaceLocalAddr = (__local_mem__ float*)minFromWorkSpaceLocal.GetPhyAddr();
+            ComputeMaxColScaleVF(nullptr, scaleAddr,
                                  maxFromWorkSpaceLocalAddr, maxAddr,
                                  minFromWorkSpaceLocalAddr, minAddr, elementNum);
             ComputeScaleSymVF(maxAddr, minAddr, scaleAddr, 1);
@@ -625,11 +618,11 @@ private:
             MaxFromWorkSpaceQueue.FreeTensor(maxFromWorkSpaceLocal);
             MinFromWorkSpaceQueue.FreeTensor(minFromWorkSpaceLocal);
         } else {
-            scaleFromWorkSpaceLocal = scaleFromWorkSpaceQueue.template DeQue<float>();
-            scaleFromWorkSpaceLocalAddr = (__local_mem__ float*)scaleFromWorkSpaceLocal.GetPhyAddr();
+            LocalTensor<float> scaleFromWorkSpaceLocal = scaleFromWorkSpaceQueue.template DeQue<float>();
+            __local_mem__ float* scaleFromWorkSpaceLocalAddr = (__local_mem__ float*)scaleFromWorkSpaceLocal.GetPhyAddr();
             ComputeMaxColScaleVF(scaleFromWorkSpaceLocalAddr, scaleAddr,
-                                 maxFromWorkSpaceLocalAddr, maxAddr,
-                                 minFromWorkSpaceLocalAddr, minAddr, elementNum);
+                                 nullptr, maxAddr,
+                                 nullptr, minAddr, elementNum);
             scaleFromWorkSpaceQueue.FreeTensor(scaleFromWorkSpaceLocal);
         }
     }
