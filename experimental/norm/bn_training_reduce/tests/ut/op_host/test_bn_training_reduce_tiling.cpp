@@ -128,13 +128,13 @@ TEST_F(BnTrainingReduceTilingTest, FormatNCDHW_BF16) {
 }
 
 TEST_F(BnTrainingReduceTilingTest, FormatNC1HWC0_FP32) {
-    // shape NC1HWC0: (N, C1, H, W, C0). C1 = dim(1) = 3. reduceDim = N*H*W = 2 * 4 * 5 = 40
-    RunTilingTestCase({2, 3, 4, 5, 16}, 1, 3, 40, ge::DT_FLOAT, ge::FORMAT_NC1HWC0);
+    // shape NC1HWC0: (N, C1, H, W, C0). channels = C1*C0 = 3*16 = 48, reduceDim = N*H*W = 40
+    RunTilingTestCase({2, 3, 4, 5, 16}, 1, 48, 40, ge::DT_FLOAT, ge::FORMAT_NC1HWC0);
 }
 
 TEST_F(BnTrainingReduceTilingTest, FormatNDC1HWC0_FP32) {
-    // shape NDC1HWC0: (N, D, C1, H, W, C0). C1 = dim(2). reduceDim = N*D*H*W = 2 * 3 * 6 * 7 = 252
-    RunTilingTestCase({2, 3, 5, 6, 7, 16}, 1, 5, 252, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0);
+    // shape NDC1HWC0: (N, D, C1, H, W, C0). channels = C1*C0 = 5*16 = 80, reduceDim = N*D*H*W = 252
+    RunTilingTestCase({2, 3, 5, 6, 7, 16}, 1, 80, 252, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0);
 }
 
 

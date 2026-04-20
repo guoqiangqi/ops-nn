@@ -13,8 +13,12 @@ def calc_expect_func(x):
     Returns:
         list of numpy arrays: [expected_sum, expected_square_sum]
     """
-    input_x = x["value"]
-    format_x = x.get("format", "NCHW").upper()
+    if isinstance(x, dict):
+        input_x = x.get("value")
+        format_x = str(x.get("format", "NCHW")).upper()
+    else:
+        input_x = x
+        format_x = "NCHW"
     
     # Cast to float32 to prevent overflow, as specified by the operator definition
     fp32_x = input_x.astype(np.float32)
@@ -37,5 +41,5 @@ def calc_expect_func(x):
     sum_res = np.sum(fp32_x, axis=axes, keepdims=True)
     sq_sum_res = np.sum(fp32_sq_x, axis=axes, keepdims=True)
     
-    return sum_res, sq_sum_res
+    return [sum_res, sq_sum_res]
 
