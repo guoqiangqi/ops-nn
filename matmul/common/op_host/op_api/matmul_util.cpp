@@ -786,7 +786,7 @@ bool NeedEnable3510Fp32Output(
         (self->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
         (self->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16);
     bool is2dUseFp32Add = bias != nullptr && bias->GetViewShape().GetDimNum() == 2 && cubeMathType == USE_FP32_ADD;
-    return (sameLowPrecisionInput && out->GetDataType() == op::DataType::DT_FLOAT) || is2dUseFp32Add;
+    return sameLowPrecisionInput && (out->GetDataType() == op::DataType::DT_FLOAT || is2dUseFp32Add);
 }
 
 // 非连续条件的shape范围限制
