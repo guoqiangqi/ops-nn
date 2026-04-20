@@ -13,8 +13,10 @@
 
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
+#include "../../op_kernel/arch35/quant_max_struct.h"
 
 using namespace Ops::NN::Optiling;
+using namespace QuantMaxOp;
 
 namespace optiling {
 
@@ -71,6 +73,7 @@ private:
     int64_t blockFactor_{-1};
     int64_t blockTailFactor_{-1};
     int64_t baseLen_{1};
+    bool isSingleCore_{false};  // 是否使用单核模式（数据量 < 4K）
     uint64_t tilingKey_{0};
     std::string errorMsg_ = "";
 };
