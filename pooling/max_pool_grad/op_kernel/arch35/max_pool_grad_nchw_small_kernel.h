@@ -395,9 +395,9 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::SingleRowGather(
     __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
 {
-    uint16_t loopW = static_cast<uint16_t>(Base::wArgmax_) / vlT1_;
+    uint16_t loopW = static_cast<uint16_t>(Base::wArgmaxActual_) / vlT1_;
     uint16_t repeatsElem = vlT1_;
-    uint16_t tailRepeatsElem = static_cast<uint16_t>(Base::wArgmax_) - loopW * vlT1_;
+    uint16_t tailRepeatsElem = static_cast<uint16_t>(Base::wArgmaxActual_) - loopW * vlT1_;
     if (tailRepeatsElem == 0) {
         loopW = loopW - 1;
         tailRepeatsElem = repeatsElem;
