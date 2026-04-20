@@ -373,10 +373,8 @@ protected:
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
         tilingData.l2CacheDisable = SetDisableL2cache(tilingData.mL1, tilingData.kL1, tilingData.kL1, tilingData.nL1);
         auto selfViewShape = context_->GetInputShape(0)->GetOriginShape();
-        auto mat2Shape = context_->GetInputShape(1)->GetOriginShape();
-        auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
         // 非连续Slice校验
-        if (args_.isSlice) {
+        if (runInfo_.isSlice) {
             auto selfViewStride = context_->GetInputStride(0);
             tilingData.sliceM = selfViewShape[1];                  // sliceM=self[1], ndNum = baseM/sliceM
             tilingData.srcNdStride = selfViewStride->GetStride(0); // oriM * srcK
@@ -386,7 +384,7 @@ protected:
             tilingData.srcNdStride = 1;
         }
         // 切K判断条件
-        tilingData.isSplitK = args_.isSplitK;
+        tilingData.isSplitK = runInfo_.isSplitK;
         tilingData.innerBatch = runInfo_.innerBatch;
         return ge::GRAPH_SUCCESS;
     };

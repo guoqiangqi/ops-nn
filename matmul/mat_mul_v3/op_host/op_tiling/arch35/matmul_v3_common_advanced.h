@@ -102,8 +102,6 @@ struct MatMulV3Args {
     uint64_t fusedOpType = 0UL;
     uint64_t batchX3 = 1UL;
     bool hasX3Input = false;
-    bool isSplitK = false;
-    bool isSlice = false;
     bool isForceGrpAccForFp32 = false;
     MatMulV3BatchInfo *batchInfo = nullptr;
 };
@@ -172,6 +170,8 @@ struct MatMulV3RunInfo {
     uint64_t mergeBatchBL1 = 1UL; 
     uint64_t mergeBatchL0 = 1UL;
     bool needNdDma = false;
+    bool isSplitK = false;
+    bool isSlice = false;
     MatMulV3TailInfo tailInfo;
     BatchMatMulV3RunInfo bmmRunInfo;
     MatMulV3MixInfo mixInfo;

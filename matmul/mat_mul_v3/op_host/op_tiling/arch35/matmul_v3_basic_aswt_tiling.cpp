@@ -277,22 +277,23 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
     auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
     size_t selfDimNum = selfShape.GetDimNum();
     size_t mat2DimNum = mat2Shape.GetDimNum();
-    // Slice非连续校验，根据storageshape 1d和右矩阵维度3d判断
-    args_.isSlice = context_->InputIsView(0) && (selfStorageShape.GetDimNum() == 1) &&
-                    (selfDimNum == THREE_BATCH_DIM) && mat2DimNum == 2;
-                    
+    // Slice非连续校验，根据storageshape 1d和左矩阵3d 右矩阵维度2d判断
+    runInfo_.isSlice =
+        context_->InputIsView(0) && (selfStorageShape.GetDimNum() == 1) && (selfDimNum == 3) && mat2DimNum == 2;
+
     // FP32切K判断
     bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
     bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
     int64_t fp32SplitKThreshold =
         args_.kValue > FP32_K_SWITCH_THRESHOLD ? FP32_SPLIT_K_THRESHOLD2 : FP32_SPLIT_K_THRESHOLD1;
     // 连续且非全载场景才支持切K
-    if (!args_.isSlice && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
+    if (!runInfo_.isSlice && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
-        args_.isSplitSingleK_ = true;
+        runInfo_.isSplitK = true;
     }
     // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ = (!args_.isSlice && !args_.isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
+    apiLevel_ =
+        (!runInfo_.isSlice && !runInfo_.isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
 }
 
 ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
