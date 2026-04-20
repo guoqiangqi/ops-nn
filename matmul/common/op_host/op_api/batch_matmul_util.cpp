@@ -282,22 +282,17 @@ const aclTensor* TransBmm2Mm(
     auto x1Bmm2Mm = l0op::Reshape(x1, {-1, x1->GetViewShape().GetDim(x1->GetViewShape().GetDimNum() - 1)}, executor);
     auto x2Bmm2Mm = l0op::Reshape(x2, {-1, x2->GetViewShape().GetDim(x2->GetViewShape().GetDimNum() - 1)}, executor);
     auto x2StorageShape = x2->GetStorageShape();
-    bool isWeightNz = x2->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ;
-    if (isWeightNz) {
+    if (x2->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ) {
         x2Bmm2Mm->SetStorageShape(x2StorageShape);
         x2Bmm2Mm = l0op::ReFormat(x2Bmm2Mm, op::Format::FORMAT_FRACTAL_NZ);
     }
     const aclTensor* mmOut = nullptr;
     if (enableFp32Output) {
         OP_LOGI("Hit bmm2mm fp16/bf16 in - fp32 out scenario.");
-        mmOut = isWeightNz ?
-            l0op::MatMulV3NzNzNdFp162Fp32(
-                x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor) :
-            l0op::MatMulV3NdFp162Fp32(
+        mmOut = l0op::MatMulV3NdFp162Fp32(
                 x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor);
     } else {
-        mmOut = isWeightNz ?
-            l0op::MatMulV3NzNzNd(x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor) :
+        mmOut = 
             l0op::MatMulV3Nd(x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor);
     }
     CHECK_RET(mmOut != nullptr, nullptr);
