@@ -25,6 +25,8 @@ namespace IndexFill {
 using namespace AscendC;
 
 constexpr uint64_t UB_AGLIN_VALUE = 32;
+constexpr int64_t VFLEN_INT64 = platform::GetVRegSize() / sizeof(int64_t);
+constexpr int64_t VFLEN_INT32 = platform::GetVRegSize() / sizeof(int32_t);
 
 constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
 
