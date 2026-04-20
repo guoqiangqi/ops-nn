@@ -26,6 +26,8 @@ using namespace fe;
 using namespace fusion;
 using namespace ops;
 
+const std::string quantBatchMatmulV4ToV3FusionPassName = "QuantBatchMatmulV4ToV3FusionPass";
+const int64_t quantBatchMatmulV4ToV3CaptureTensorIdx = 0l;
 class QuantBatchMatmulV4ToV3FusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase()
@@ -86,4 +88,27 @@ TEST_F(QuantBatchMatmulV4ToV3FusionPassTest, quantBatchMatmulV4ToV3950PlatformSu
     ops::QuantBatchMatmulV4ToV3FusionPass pass;
     std::vector<PatternUniqPtr> patterns = pass.Patterns();
     EXPECT_GT(patterns.size(), 0);
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassTest, quantBatchMatmulV4ToV3950PlatformSuccess)
+{
+    std::cout<<"======Patterns start======";
+    std::vector<PatternUniqPtr> patternGraphs;
+    auto graphBuilder = es::EsGraphBuilder(quantBatchMatmulV4ToV3FusionPassName.c_str());
+
+    auto [x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table] = graphBuilder.CreateInputs<10>();
+    int dtype = -1;
+    // auto y = es::QuantBatchMatmulV4(x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table, dtype);
+    auto y = es::QuantBatchMatmulV4(x1, x2, nullptr, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr, dtype);
+
+    auto graph = graphBuilder.BuildAndReset({y});
+    graph->DumpToFile(Graph::DumpFormat::kOnnx, "QuantBatchMatmulV4ToV3FusionPass");
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    pattern->CaptureTensor({*y.GetProducer(), 0});
+
+    patternGraphs.emplace_back(std::move(pattern));
+
+
+
+    std::cout<<"======Patterns end======";
 }
