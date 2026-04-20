@@ -120,10 +120,10 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 | output1Queue | BUFFER_NUM | 4B | 输出1 |
 | output2Queue | BUFFER_NUM | 4B | 输出2 |
 | tmpBuf0-2 | 3 | 4B | 中间计算缓冲 |
-| **合计** | 7*BUFFER_NUM+4 | 4B | |
+| **合计** | 7*BUFFER_NUM+3 | 4B | |
 
-- Double Buffer开启时(BUFFER_NUM=2): 17个buffer = 68 bytes/element
-- Double Buffer关闭时(BUFFER_NUM=1): 10个buffer = 40 bytes/element
+ - Double Buffer开启时(BUFFER_NUM=2): 17个buffer = 68 bytes/element
+ - Double Buffer关闭时(BUFFER_NUM=1): 10个buffer = 40 bytes/element
 
 **float16（Cast计算路径 - 仅Sqrt时Cast）**：
 
@@ -133,10 +133,10 @@ UB总空间减去各buffer占用，根据数据类型和是否开启Double Buffe
 | output0-2Queue | 3*BUFFER_NUM | 2B | half类型输出队列 |
 | tmpBuf0-2 | 3 | 2B | 中间计算half缓冲（单buffer） |
 | sqrtBuf | 1 | 4B | Sqrt计算float缓冲（单buffer） |
-| **合计** | 7\*BUFFER_NUM\*2B + 4\*2B + 1\*4B | — | |
+| **合计** | 7*BUFFER_NUM*2B + 3*2B + 1*4B | — | |
 
-- Double Buffer开启时: 7\*2\*2B + 3\*2B + 1\*4B = 28B + 6B + 4B = 38 bytes/element
-- Double Buffer关闭时: 7\*1\*2B + 3\*2B + 1\*4B = 14B + 6B + 4B = 24 bytes/element
+- Double Buffer开启时: 7*2*2B + 3*2B + 1*4B = 28B + 6B + 4B = 38 bytes/element
+- Double Buffer关闭时: 7*1*2B + 3*2B + 1*4B = 14B + 6B + 4B = 24 bytes/element
 
 **bfloat16（全Cast计算路径 - 全部计算在float精度下）**：
 
