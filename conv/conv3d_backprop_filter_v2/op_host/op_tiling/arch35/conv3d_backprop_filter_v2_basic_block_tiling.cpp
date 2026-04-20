@@ -26,6 +26,7 @@
 #include "conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
 #include "conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_key.h"
 #include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
+#include "runtime_kb_api.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -132,11 +133,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     }
     dtypeByte_ = runInfo_.a_dtype_bytes;
     bool splitWSupportedDType = (dtypeByte_ == ge::GetSizeByDataType(ge::DT_BF16)) ||
-                                (dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT16)) || (
-                                    dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT));
+                                (dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT16)) ||
+                                (dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT));
     enableSplitW = enableSplitW && splitWSupportedDType;
     tilingData_.dwTiling.channelSize = runInfo_.k0;
-    tilingData_.params.totalL1Size = platformInfo_.l1_size;
     tilingData_.dwTiling.m0 = BLOCK_CUBE;
     tilingData_.dwTiling.k0 = runInfo_.k0;
     tilingData_.dwTiling.n0 = BLOCK_CUBE;
@@ -152,7 +152,6 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     TilingValueDwArch35 tilingParams;
     InitTilingValue(tilingParams);
     SetTilingValue(dwt, tilingParams);
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -236,8 +235,7 @@ void Conv3DDWV2BasicBlockTilingArch35::disableGroupEnlarge()
 void Conv3DDWV2BasicBlockTilingArch35::SetBasicBlockAttrsTiling()
 {
     mmInfo_.mValue = static_cast<uint64_t>(runInfo_.cout1_g) * static_cast<uint64_t>(BLOCK_CUBE);
-    mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * runInfo_.cin1_g * static_cast<uint64_t>(
-                         BLOCK_CUBE);
+    mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * runInfo_.cin1_g * static_cast<uint64_t>(BLOCK_CUBE);
     if (!IsSocVersion91095()) {
         mmInfo_.nValue *= runInfo_.kd;
     }
@@ -256,24 +254,12 @@ void Conv3DDWV2BasicBlockTilingArch35::UpdateSingleCoreInfo()
     // 搬运对齐时默认向下取整，避免越过基本块运算导致重新触发L1载入
     blockTiling_.singleCoreM = static_cast<uint64_t>(blockTiling_.stepM) * blockTiling_.blockBaseM;
 
-    uint64_t l1Cin1 = std::max(
-        blockTiling_.stepN * blockTiling_.blockBaseN /
-        (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), 1U);
+    uint64_t l1Cin1 = std::max(blockTiling_.stepN * blockTiling_.blockBaseN / (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), 1U);
     if (blockTiling_.isSplitKernelHW) {
         l1Cin1 = 1ULL; //切kernel需要保证ll1只包含一个hwk16
     }
     blockTiling_.singleCoreN = l1Cin1 * runInfo_.kh * runInfo_.kw * BLOCK_CUBE;
-
     blockTiling_.singleCoreK = mmInfo_.kValue;
-
-    uint64_t mCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
-    uint64_t kCnt = Ops::Base::CeilDiv(mmInfo_.kValue, static_cast<uint64_t>(blockTiling_.singleCoreK));
-    uint64_t nCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
-    blockTiling_.totalCnt = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * runInfo_.real_g * mCnt * kCnt *
-                            nCnt;
-    if (IsSocVersion91095()) {
-        blockTiling_.totalCnt *= runInfo_.kd;
-    }
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
@@ -332,8 +318,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetBaseK(uint64_t baseM, uint64_t bas
         // K在不超过L0约束情况下，优先满足搬运对齐
         if ((static_cast<uint64_t>(blockTiling_.splitWo) < blockBaseK)
             && static_cast<uint64_t>(blockTiling_.splitWo) % fractalSize0 == static_cast<uint64_t>(0)) {
-            blockBaseK = blockBaseK / static_cast<uint64_t>(blockTiling_.splitWo) * static_cast<uint64_t>(blockTiling_.
-                             splitWo);
+            blockBaseK = blockBaseK / static_cast<uint64_t>(blockTiling_.splitWo) * static_cast<uint64_t>(blockTiling_.splitWo);
         }
     }
     return blockBaseK;
@@ -394,7 +379,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::ShrinkSplitWOIAndTryTiling(int32_t shrink
 
 bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelHW()
 {
-    blockTiling_.isSplitKernelHW = 1U; //更新isSplitKernelHW必须要更新blockTiling_.splitWi参数
+    blockTiling_.isSplitKernelHW = true; //更新isSplitKernelHW必须要更新blockTiling_.splitWi参数
     blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
     blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
 
@@ -417,7 +402,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::trySplitWo()
 bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelAndWo()
 {
     //直接将wo切块成k0，splitkernel标志置true
-    blockTiling_.isSplitKernelHW = 1U;
+    blockTiling_.isSplitKernelHW = true;
     if (enableSplitW) {
         //切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行拦截
         blockTiling_.splitWo = static_cast<int32_t>(tilingData_.dwTiling.k0);
@@ -551,9 +536,8 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalculateL1SizeGap()
 {
     uint64_t al1LoadSize = CalAL1Bound(blockTiling_) * static_cast<uint64_t>(dtypeByte_);
     uint64_t bl1LoadSize = CalBL1Bound(blockTiling_) * static_cast<uint64_t>(dtypeByte_);
-    uint64_t deltaL1LoadSize = (al1LoadSize + bl1LoadSize > tilingData_.params.totalL1Size) ?
-                                   al1LoadSize + bl1LoadSize - tilingData_.params.totalL1Size :
-                                   0;
+    uint64_t deltaL1LoadSize = (al1LoadSize + bl1LoadSize > platformInfo_.l1_size) ?
+        al1LoadSize + bl1LoadSize - platformInfo_.l1_size : 0;
     return deltaL1LoadSize;
 }
 
@@ -677,7 +661,7 @@ void Conv3DDWV2BasicBlockTilingArch35::ShrinkBaseBlock()
     uint64_t fractalSize0 = BLOCK_CUBE;
     uint64_t al1LoadSize = CalAL1Bound(blockTiling_) * static_cast<uint64_t>(dtypeByte_) * blockTiling_.dbL1A;
     uint64_t bl1LoadSize = CalBL1Bound(blockTiling_) * static_cast<uint64_t>(dtypeByte_) * blockTiling_.dbL1B;
-    uint64_t deltaL1LoadSize = static_cast<uint64_t>(tilingData_.params.totalL1Size) - al1LoadSize - bl1LoadSize;
+    uint64_t deltaL1LoadSize = platformInfo_.l1_size - al1LoadSize - bl1LoadSize;
     uint64_t deltaAl1PerC0M = blockTiling_.blockBaseK * BLOCK_CUBE * dtypeByte_;
     uint64_t c0compensateCountM = deltaL1LoadSize / deltaAl1PerC0M;
     uint64_t cL0Max = platformInfo_.l0c_size / dtypeByte_ / DB_ON;
@@ -722,7 +706,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::IsCurBlockL1Invalid(const BasicBlockT
 {
     uint64_t al1LoadSize = CalAL1Bound(blockTiling) * static_cast<uint64_t>(dtypeByte_) * blockTiling.dbL1A;
     uint64_t bl1LoadSize = CalBL1Bound(blockTiling) * static_cast<uint64_t>(dtypeByte_) * blockTiling.dbL1B;
-    bool invalidL1LoadSize = al1LoadSize + bl1LoadSize > tilingData_.params.totalL1Size;
+    bool invalidL1LoadSize = al1LoadSize + bl1LoadSize > platformInfo_.l1_size;
 
     return invalidL1LoadSize;
 }
@@ -778,8 +762,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalBL1Bound(const BasicBlockTilingPar
 }
 
 int32_t Conv3DDWV2BasicBlockTilingArch35::GetHiCal(
-    const BasicBlockTilingParamsArch35& blockTiling, int32_t currentSplitWo,
-    bool isSplitKernelHW)
+    const BasicBlockTilingParamsArch35& blockTiling, int32_t currentSplitWo, bool isSplitKernelHW)
 {
     if (currentSplitWo == 0) {
         return -1;
@@ -827,12 +810,179 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalBL1BoundSplitWo(
     } else if (NUM_HALF * bL1N % kernelHW != 0) {
         ++bL1Cin1CopyLen; // 除了尾块是0.5，其他场景都要搬2行
     }
-    uint64_t singleCoreCin = std::max(
-                                 static_cast<uint64_t>(blockTiling.stepN) * blockTiling.blockBaseN /
-                                 (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), static_cast<uint64_t>(1)) * BLOCK_CUBE;
+
+    uint64_t singleCoreCin = std::max(static_cast<uint64_t>(blockTiling.stepN) * blockTiling.blockBaseN /
+        (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), static_cast<uint64_t>(1)) * BLOCK_CUBE;
     uint64_t bL1Size = static_cast<uint64_t>(hiCal) * currentSplitWi *
                        std::min(singleCoreCin, static_cast<uint64_t>(bL1Cin1CopyLen) * BLOCK_CUBE);
     return bL1Size;
+}
+
+ bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFromRepo()
+{
+    std::shared_ptr<void> filterArgs = nullptr;
+    std::size_t filterArgsSize = 0;
+    if (!GetTilingFilterArgs(filterArgs, filterArgsSize)) {
+        return false;
+    }
+
+    std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
+    auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "compileInfo is null"), return false);
+    const std::string& socVersion = compileInfo->soc_version;
+    OP_LOGD(context_, "socVersion = %s, core_num = %u", socVersion.c_str(), platformInfo_.core_num);
+    uint32_t ret = Ops::NN::QueryBank(
+        filterArgs.get(), filterArgsSize, "Conv3DBackpropFilterV2", socVersion, platformInfo_.core_num, tuningTiling);
+    if (ret != 0 || tuningTiling == nullptr) {
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropFilterV2 AscendC: get tiling from knowledge_tiling failed, ret = %u.", ret);
+        return false;
+    }
+
+    return TranslateTunerTiling(tuningTiling);
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFilterArgs(std::shared_ptr<void>& filterArgs, std::size_t& filterArgsSize)
+{
+    std::shared_ptr<tuningtiling::Conv3DBackpropFilterArgs> conv3DBackpropFilter = nullptr;
+    try {
+        conv3DBackpropFilter = std::make_shared<tuningtiling::Conv3DBackpropFilterArgs>();
+    } catch (const std::bad_alloc& e) {
+        OP_LOGE(context_, "Failed to allocate memory for Conv3DBackpropFilterArgs, error: %s", e.what());
+        return false;
+    }
+
+    conv3DBackpropFilter->batch = runInfo_.batch;
+    conv3DBackpropFilter->groups = runInfo_.groups;
+    conv3DBackpropFilter->co = runInfo_.co;
+    conv3DBackpropFilter->ci = runInfo_.ci;
+    conv3DBackpropFilter->dout = runInfo_.dout;
+    conv3DBackpropFilter->wo = runInfo_.wo;
+    conv3DBackpropFilter->ho = runInfo_.ho;
+    conv3DBackpropFilter->wi = runInfo_.wi;
+    conv3DBackpropFilter->hi = runInfo_.hi;
+    conv3DBackpropFilter->di = runInfo_.di;
+    conv3DBackpropFilter->kw = runInfo_.kw;
+    conv3DBackpropFilter->kh = runInfo_.kh;
+    conv3DBackpropFilter->kd = runInfo_.kd;
+    conv3DBackpropFilter->stride_w = runInfo_.stride_w;
+    conv3DBackpropFilter->stride_h = runInfo_.stride_h;
+    conv3DBackpropFilter->stride_d = runInfo_.stride_d;
+    conv3DBackpropFilter->pad_l = runInfo_.pad_l;
+    conv3DBackpropFilter->pad_r = runInfo_.pad_r;
+    conv3DBackpropFilter->pad_u = runInfo_.pad_u;
+    conv3DBackpropFilter->pad_d = runInfo_.pad_d;
+    conv3DBackpropFilter->pad_f = runInfo_.pad_f;
+    conv3DBackpropFilter->pad_b = runInfo_.pad_b;
+    conv3DBackpropFilter->dilation_w = runInfo_.dilation_w;
+    conv3DBackpropFilter->dilation_h = runInfo_.dilation_h;
+    conv3DBackpropFilter->dilation_d = runInfo_.dilation_d;
+    conv3DBackpropFilter->hf32Flag = runInfo_.hf32Flag;
+    conv3DBackpropFilter->a_dtype = runInfo_.a_dtype;
+    conv3DBackpropFilter->b_dtype = runInfo_.b_dtype;
+    conv3DBackpropFilter->c_dtype = runInfo_.c_dtype;
+    conv3DBackpropFilter->a_dtype_bytes = runInfo_.a_dtype_bytes;
+    conv3DBackpropFilter->b_dtype_bytes = runInfo_.b_dtype_bytes;
+    conv3DBackpropFilter->c_dtype_bytes = runInfo_.c_dtype_bytes;
+    conv3DBackpropFilter->fmapFormat = format_.fmapFormat;
+    conv3DBackpropFilter->dedyFormat = format_.dedyFormat;
+    conv3DBackpropFilter->filterFormat = format_.filterFormat;
+
+    filterArgs = conv3DBackpropFilter;
+    filterArgsSize = sizeof(tuningtiling::Conv3DBackpropFilterArgs);
+
+    return true;
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling)
+{
+    auto tunerTiling = std::static_pointer_cast<tuningtiling::Conv3DBackpropFilterTunerTiling>(tuningTiling);
+    if (tunerTiling == nullptr) {
+        return false;
+    }
+    TranslateRunInfoData();
+    TranslateTuningData(tunerTiling);
+    return true;
+}
+
+ void Conv3DDWV2BasicBlockTilingArch35::TranslateRunInfoData() {
+    // Map runInfo_ fields into dwTiling so downstream kernel code can use them
+    tilingData_.dwTiling.batch = static_cast<uint32_t>(runInfo_.batch);
+    tilingData_.dwTiling.cout = static_cast<uint32_t>(runInfo_.co);
+    tilingData_.dwTiling.cin = static_cast<uint32_t>(runInfo_.ci);
+    tilingData_.dwTiling.dout = static_cast<uint32_t>(runInfo_.dout);
+    tilingData_.dwTiling.wo = static_cast<uint32_t>(runInfo_.wo);
+    tilingData_.dwTiling.ho = static_cast<uint32_t>(runInfo_.ho);
+    tilingData_.dwTiling.wi = static_cast<uint32_t>(runInfo_.wi);
+    tilingData_.dwTiling.hi = static_cast<uint32_t>(runInfo_.hi);
+    tilingData_.dwTiling.di = static_cast<uint32_t>(runInfo_.di);
+
+    // kernel sizes
+    tilingData_.dwTiling.wk = static_cast<uint32_t>(runInfo_.kw);
+    tilingData_.dwTiling.hk = static_cast<uint32_t>(runInfo_.kh);
+    tilingData_.dwTiling.dk = static_cast<uint32_t>(runInfo_.kd);
+
+    // strides
+    tilingData_.dwTiling.strideW = static_cast<uint32_t>(runInfo_.stride_w);
+    tilingData_.dwTiling.strideH = static_cast<uint32_t>(runInfo_.stride_h);
+    tilingData_.dwTiling.strideD = static_cast<uint32_t>(runInfo_.stride_d);
+
+    // padding (map left/right/up/down/front/back)
+    tilingData_.dwTiling.padLeft = static_cast<uint32_t>(runInfo_.pad_l);
+    tilingData_.dwTiling.padRight = static_cast<uint32_t>(runInfo_.pad_r);
+    tilingData_.dwTiling.padUp = static_cast<uint32_t>(runInfo_.pad_u);
+    tilingData_.dwTiling.padDown = static_cast<uint32_t>(runInfo_.pad_d);
+    tilingData_.dwTiling.padFront = static_cast<uint32_t>(runInfo_.pad_f);
+    tilingData_.dwTiling.padBack = static_cast<uint32_t>(runInfo_.pad_b);
+
+    // dilations
+    tilingData_.dwTiling.dilationW = static_cast<uint32_t>(runInfo_.dilation_w);
+    tilingData_.dwTiling.dilationH = static_cast<uint32_t>(runInfo_.dilation_h);
+    tilingData_.dwTiling.dilationD = static_cast<uint32_t>(runInfo_.dilation_d);
+
+    // groups and flags
+    tilingData_.dwTiling.group = static_cast<uint32_t>(runInfo_.groups);
+    tilingData_.dwTiling.hf32Flag = static_cast<uint32_t>(runInfo_.hf32Flag);
+}
+
+ void Conv3DDWV2BasicBlockTilingArch35::TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropFilterTunerTiling> tunerTiling) {
+    conv_bp_v2_kernel::TConv3DDwTiling &dwt = tilingData_.dwTiling;
+    dwt.cin1G = tunerTiling->cin1G;
+    dwt.cout1G = tunerTiling->cout1G;
+    dwt.realGroup = tunerTiling->realGroup;
+    dwt.channelSize = tunerTiling->channelSize;
+    dwt.al0Pbuffer = tunerTiling->al0Pbuffer;
+    dwt.bl0Pbuffer = tunerTiling->bl0Pbuffer;
+    dwt.cl0Pbuffer = tunerTiling->cl0Pbuffer;
+    dwt.al1Pbuffer = tunerTiling->al1Pbuffer;
+    dwt.bl1Pbuffer = tunerTiling->bl1Pbuffer;
+    dwt.baseM = tunerTiling->baseM;
+    dwt.baseK = tunerTiling->baseK;
+    dwt.baseN = tunerTiling->baseN;
+    dwt.m0 = tunerTiling->m0;
+    dwt.k0 = tunerTiling->k0;
+    dwt.n0 = tunerTiling->n0;
+    dwt.stepM = tunerTiling->stepM;
+    dwt.stepN = tunerTiling->stepN;
+    dwt.stepKa = tunerTiling->stepKa;
+    dwt.stepKb = tunerTiling->stepKb;
+    dwt.iterateOrder = tunerTiling->iterateOrder;
+    dwt.bl1Bound = tunerTiling->bl1Bound;
+    dwt.al1Bound = tunerTiling->al1Bound;
+    dwt.singleCoreDk = tunerTiling->singleCoreDk;
+    dwt.singleCoreGroup = tunerTiling->singleCoreGroup;
+    dwt.singleCoreCout = tunerTiling->singleCoreCout;
+    dwt.singleCoreHo = tunerTiling->singleCoreHo;
+    dwt.splitWo = tunerTiling->splitWo;
+    dwt.singleCoreBatch = tunerTiling->singleCoreBatch;
+    dwt.singleCoreCin = tunerTiling->singleCoreCin;
+    dwt.singleCoreBatchDout = tunerTiling->singleCoreBatchDout;
+    dwt.streamkType = tunerTiling->streamkType;
+    dwt.usedCoreNum = tunerTiling->usedCoreNum;
+    dwt.singleCoreM = tunerTiling->singleCoreM;
+    dwt.singleCoreN = tunerTiling->singleCoreN;
+    dwt.singleCoreK = tunerTiling->singleCoreK;
+    blockTiling_.coreBindDirection = tunerTiling->coreBindDirection;
+    blockTiling_.isSplitKernelHW = tunerTiling->isSplitKernelHW;
 }
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoOpTiling()
@@ -843,14 +993,16 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoOpTiling()
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
 {
+    if (isGetTilingFromRepo) {
+        return ge::GRAPH_SUCCESS;
+    }
     conv_bp_v2_kernel::TConv3DDwTiling& dwt = tilingData_.dwTiling;
-    tilingData_.basicBlockTiling.usedCoreNum = blockTiling_.usedCoreNum;
-    tilingData_.basicBlockTiling.singleCoreM = blockTiling_.singleCoreM;
-    tilingData_.basicBlockTiling.singleCoreN = blockTiling_.singleCoreN;
-    tilingData_.basicBlockTiling.singleCoreK = blockTiling_.singleCoreK;
-    tilingData_.basicBlockTiling.singleCoreBatchDout = blockTiling_.singleCoreBatchDout;
-    tilingData_.basicBlockTiling.streamkType = blockTiling_.streamkType;
-
+    dwt.usedCoreNum = blockTiling_.usedCoreNum;
+    dwt.singleCoreM = blockTiling_.singleCoreM;
+    dwt.singleCoreN = blockTiling_.singleCoreN;
+    dwt.singleCoreK = blockTiling_.singleCoreK;
+    dwt.singleCoreBatchDout = blockTiling_.singleCoreBatchDout;
+    dwt.streamkType = blockTiling_.streamkType;
     dwt.singleCoreHo = static_cast<uint32_t>(blockTiling_.singleCoreK / runInfo_.wo);
     dwt.baseM = blockTiling_.blockBaseM;
     dwt.baseN = blockTiling_.blockBaseN;
@@ -867,10 +1019,8 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
     tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
     dwt.singleCoreCout = blockTiling_.singleCoreM;
     dwt.splitWo = static_cast<uint32_t>(blockTiling_.splitWo);
-    dwt.isSplitKernelHW = blockTiling_.isSplitKernelHW;
 
-    uint64_t l1Cin1 = std::max(
-        blockTiling_.singleCoreN /
+    uint64_t l1Cin1 = std::max(blockTiling_.singleCoreN /
         (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), static_cast<uint64_t>(1));
     dwt.singleCoreCin = l1Cin1 * BLOCK_CUBE;
 
@@ -880,9 +1030,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
 
 uint64_t Conv3DDWV2BasicBlockTilingArch35::GetTilingKey() const
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, blockTiling_.isSplitKernelHW);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
-    OP_LOGD(context_->GetNodeName(), "coreBindDirection is: [%u]", blockTiling_.coreBindDirection);
+    OP_LOGD(context_->GetNodeName(), "coreBindDirection is: [%u], isSplitKernelHW is: [%u]",
+        blockTiling_.coreBindDirection, blockTiling_.isSplitKernelHW);
     return tilingKey;
 }
 
@@ -891,20 +1042,18 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
     size_t tilingData_size = sizeof(conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData);
     OP_LOGD(opName_, "final tiling data size: %zu", tilingData_size);
 
-    OP_TILING_CHECK(
-        tilingData_size % sizeof(uint64_t) != 0,
+    OP_TILING_CHECK(tilingData_size % sizeof(uint64_t) != 0,
         CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", tilingData_size),
         return ge::GRAPH_FAILED);
-    errno_t ret = memcpy_s(
-        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
         &tilingData_, tilingData_size);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
-    context_->SetBlockDim(tilingData_.basicBlockTiling.usedCoreNum);
-    context_->GetRawTilingData()->SetDataSize(tilingData_size);
 
+    context_->SetBlockDim(tilingData_.dwTiling.usedCoreNum);
+    context_->GetRawTilingData()->SetDataSize(tilingData_size);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -917,52 +1066,40 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckAttrs()
     bool isBf16Flag = runInfo_.a_dtype == ge::DT_BF16 && runInfo_.b_dtype == ge::DT_BF16 &&
                       runInfo_.c_dtype == ge::DT_FLOAT;
     isDeterSupportDType_ = isFp16Flag || isBf16Flag;
-    OP_LOGE_IF(
-        !(isHiF8Flag_ || isFp16Flag || isFp32Flag || isBf16Flag), false, opName_,
+    OP_LOGE_IF(!(isHiF8Flag_ || isFp16Flag || isFp32Flag || isBf16Flag), false, opName_,
         "x/output_backprop dtype only support HiF8/Fp16/Fp32/Bf16, y dtype only support fp32 now");
 
-    OP_LOGE_IF(
-        isHiF8Flag_ && runInfo_.groups != 1, false, opName_,
+    OP_LOGE_IF(isHiF8Flag_ && runInfo_.groups != 1, false, opName_,
         "hifloat8 dtype only supports groups = 1, currently is %d", runInfo_.groups);
 
-    OP_LOGE_IF(
-        runInfo_.groups < 1 || runInfo_.groups > UINT16_MAX, false, opName_,
+    OP_LOGE_IF(runInfo_.groups < 1 || runInfo_.groups > UINT16_MAX, false, opName_,
         "Groups[%d] is invalid, it shoud be in range: [1, %d]", runInfo_.groups, UINT16_MAX);
-
     return true;
 }
 
 bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
 {
     const auto fmapDesc = context_->GetInputDesc(OUTPUT_BP_INDEX);
-    OP_TILING_CHECK(
-        fmapDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"),
-        return false);
-    auto fmapFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(fmapDesc->GetStorageFormat()));
+    OP_TILING_CHECK(fmapDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"), return false);
+    format_.fmapFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(fmapDesc->GetStorageFormat()));
     const auto dedyDesc = context_->GetInputDesc(Y_INDEX);
-    OP_TILING_CHECK(
-        dedyDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "dedyDesc is null"),
-        return false);
-    auto dedyFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(dedyDesc->GetStorageFormat()));
+    OP_TILING_CHECK(dedyDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "dedyDesc is null"), return false);
+    format_.dedyFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(dedyDesc->GetStorageFormat()));
     const auto filterDesc = context_->GetOutputDesc(FILTER_INDEX);
-    OP_TILING_CHECK(
-        filterDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "filterDesc is null"),
-        return false);
-    auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
-    deterNotSupportFormat_ = (fmapFormat != ge::FORMAT_NCDHW && fmapFormat != ge::FORMAT_NDHWC) || filter_format !=
-                             ge::FORMAT_NCDHW ||
-                             (dedyFormat != ge::FORMAT_NCDHW && dedyFormat != ge::FORMAT_NDHWC);
+    OP_TILING_CHECK(filterDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "filterDesc is null"), return false);
+    format_.filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
 
-    enableSplitW = (fmapFormat == ge::FORMAT_NCDHW && dedyFormat == ge::FORMAT_NCDHW) ||
-                   (fmapFormat == ge::FORMAT_NDHWC && dedyFormat == ge::FORMAT_NDHWC);
+    deterNotSupportFormat_ = (format_.fmapFormat != ge::FORMAT_NCDHW && format_.fmapFormat != ge::FORMAT_NDHWC) ||
+                             (format_.dedyFormat != ge::FORMAT_NCDHW && format_.dedyFormat != ge::FORMAT_NDHWC) ||
+                             (format_.filterFormat != ge::FORMAT_NCDHW);
 
-    OP_LOGE_IF(
-        isHiF8Flag_ && deterNotSupportFormat_, false, opName_,
+    enableSplitW = (format_.fmapFormat == ge::FORMAT_NCDHW && format_.dedyFormat == ge::FORMAT_NCDHW) ||
+                   (format_.fmapFormat == ge::FORMAT_NDHWC && format_.dedyFormat == ge::FORMAT_NDHWC);
+    OP_LOGE_IF(isHiF8Flag_ && deterNotSupportFormat_, false, opName_,
         "When datatype is HiF8, fmapFormat[%s], dedyFormat[%s] and filter_format[%s] is only support format NCDHW for now",
-        ge::TypeUtils::FormatToSerialString(fmapFormat).c_str(),
-        ge::TypeUtils::FormatToSerialString(dedyFormat).c_str(),
-        ge::TypeUtils::FormatToSerialString(filter_format).c_str());
-
+        ge::TypeUtils::FormatToSerialString(format_.fmapFormat).c_str(),
+        ge::TypeUtils::FormatToSerialString(format_.dedyFormat).c_str(),
+        ge::TypeUtils::FormatToSerialString(format_.filterFormat).c_str());
     return true;
 }
 
@@ -977,16 +1114,13 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckKernelSize()
     int64_t kwMax = (runInfo_.wi + totalPadingW - 1) / runInfo_.dilation_w + 1;
 
     // kernel大小判断
-    OP_LOGE_IF(
-        runInfo_.kd > kdMax, false, opName_,
+    OP_LOGE_IF(runInfo_.kd > kdMax, false, opName_,
         "The D of filter need less than (Din + PaddingHead + PaddingTail -1) / DilationD + 1, so the D = %d of filter need to be less than %ld",
         runInfo_.kd, kdMax);
-    OP_LOGE_IF(
-        runInfo_.kh > khMax, false, opName_,
+    OP_LOGE_IF(runInfo_.kh > khMax, false, opName_,
         "The H of filter need less than (Hin + PaddingUp + PaddingDown -1) / DilationH + 1, so the H = %d of filter need to be less than %ld",
         runInfo_.kh, khMax);
-    OP_LOGE_IF(
-        runInfo_.kw > kwMax, false, opName_,
+    OP_LOGE_IF(runInfo_.kw > kwMax, false, opName_,
         "The W of filter need less than (Win + PaddingLeft + PaddingRight -1) / DilationW + 1, so the W = %d of filter need to be less than %ld",
         runInfo_.kw, kwMax);
     return true;
@@ -1034,14 +1168,10 @@ void Conv3DDWV2BasicBlockTilingArch35::InitTilingValue(TilingValueDwArch35& tili
     // singleCore
     tilingParams.singleCoreBatch = 1U;
     tilingParams.singleCoreGroup = 1U;
+
     // InitTilingValue_1982_diff_1971可能需要修改baseN
     tilingParams.baseN = BLOCK_CUBE;
-
     tilingParams.singleCoreHo = static_cast<uint32_t>(runInfo_.ho);
-    // core alloc
-    tilingParams.batchDim = 1ULL;
-    tilingParams.groupDim = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.real_g), tilingParams.singleCoreGroup);
-    tilingParams.kDim = Ops::Base::CeilDiv(runInfo_.ho, static_cast<int32_t>(tilingParams.singleCoreHo));
 
     // 由于format差异和随路转换1982和1971对于tilingParams中参数不同处理函数
     const auto fmapDesc = context_->GetInputDesc(0);
@@ -1056,14 +1186,8 @@ void Conv3DDWV2BasicBlockTilingArch35::InitTilingValue(TilingValueDwArch35& tili
     }
     tilingData_.dwTiling.cin1G = static_cast<uint32_t>(ciPerRealGroup);
     tilingData_.dwTiling.cout1G = static_cast<uint32_t>(coPerRealGroup);
-
     tilingParams.singleCoreDk = 1U;
     tilingParams.stepN = 1U;
-    // dimension parameters delete later
-    tilingParams.mDim = 1U;
-    tilingParams.nDim = 1U;
-    tilingParams.dkDim = 1U;
-
     InitCalTilingValue(tilingParams);
 }
 
@@ -1098,12 +1222,6 @@ void Conv3DDWV2BasicBlockTilingArch35::InitCalTilingValue(TilingValueDwArch35& t
 void Conv3DDWV2BasicBlockTilingArch35::SetTilingValue(
     conv_bp_v2_kernel::TConv3DDwTiling& dwt, const TilingValueDwArch35& tilingParams)
 {
-    tilingData_.params.batchDim = tilingParams.batchDim;
-    tilingData_.params.groupDim = tilingParams.groupDim;
-    tilingData_.params.mDim = tilingParams.mDim;
-    tilingData_.params.kDim = tilingParams.kDim;
-    tilingData_.params.nDim = tilingParams.nDim;
-    tilingData_.params.dkDim = tilingParams.dkDim;
     // singleCore
     dwt.singleCoreBatch = tilingParams.singleCoreBatch;
     dwt.singleCoreGroup = tilingParams.singleCoreGroup;
@@ -1139,8 +1257,7 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
     conv_bp_v2_kernel::TConv3DDwTiling& tiling = tilingData_.dwTiling;
     std::stringstream ss;
     // 删除shape stride dilation 相关打印 pads下移
-    ss << "batch: " << tiling.batch << " cin: " << tiling.cin << " cout: " << tiling.cout
-        << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G
+    ss  << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G
         << " group: " << tiling.group << " realGroup: " << tiling.realGroup
         << " channelSize: " << tiling.channelSize << " al0Pbuffer: " << tiling.al0Pbuffer
         << " bl0Pbuffer: " << tiling.bl0Pbuffer << " cl0Pbuffer: " << tiling.cl0Pbuffer
@@ -1152,20 +1269,57 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
         << " al1Bound: " << tiling.al1Bound << " bl1Bound: " << tiling.bl1Bound << " hf32Flag: " << tiling.hf32Flag
         << " singleCoreDk: " << tiling.singleCoreDk << " singleCoreGroup: " << tiling.singleCoreGroup
         << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo
-        << " splitWoSize: " << tiling.splitWo << " isSplitKernelHW: " << tiling.isSplitKernelHW
-        << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreCin: " << tiling.singleCoreCin;
+        << " splitWo: " << tiling.splitWo  << " singleCoreBatch: " << tiling.singleCoreBatch
+        << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreBatchDout: " << tiling.singleCoreBatchDout
+        << " streamkType: " << tiling.streamkType << " usedCoreNum: " << tiling.usedCoreNum
+        << " singleCoreM: " << tiling.singleCoreM << " singleCoreN: " << tiling.singleCoreN
+        << " singleCoreK: " << tiling.singleCoreK;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
 
-bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DDwTiling& tiling){
-    const auto op_name = context_->GetNodeName();
+void Conv3DDWV2BasicBlockTilingArch35::PrintFormatData()
+{
+    std::stringstream ss;
+    ss << " fmapFormat: " << static_cast<int>(format_.fmapFormat) 
+    << " dedyFormat: " << static_cast<int>(format_.dedyFormat) 
+    << " filterFormat: " << static_cast<int>(format_.filterFormat);
+    OP_LOGD(opName_, "format data: %s", ss.str().c_str());
+}
+
+void Conv3DDWV2BasicBlockTilingArch35::PrintRunInfoData()
+{
+    std::stringstream ss;
+    ss << "batch: " << runInfo_.batch
+    << " co: " << runInfo_.co << " ci: " << runInfo_.ci
+    << " cout1_g: " << runInfo_.cout1_g << " cin1_g: " << runInfo_.cin1_g
+    << " dout: " << runInfo_.dout << " ho: " << runInfo_.ho << " wo: " << runInfo_.wo
+    << " hi: " << runInfo_.hi << " wi: " << runInfo_.wi << " di: " << runInfo_.di
+    << " kd: " << runInfo_.kd << " kh: " << runInfo_.kh << " kw: " << runInfo_.kw
+    << " real_g: " << runInfo_.real_g
+    << " stride_d: " << runInfo_.stride_d << " stride_h: " << runInfo_.stride_h << " stride_w: " << runInfo_.stride_w
+    << " pad_f: " << runInfo_.pad_f << " pad_b: " << runInfo_.pad_b << " pad_u: " << runInfo_.pad_u
+    << " pad_d: " << runInfo_.pad_d << " pad_l: " << runInfo_.pad_l << " pad_r: " << runInfo_.pad_r
+    << " dilation_d: " << runInfo_.dilation_d << " dilation_h: " << runInfo_.dilation_h << " dilation_w: " << runInfo_.dilation_w
+    << " ci1: " << runInfo_.ci1
+    << " groups: " << runInfo_.groups << " mag_factor: " << runInfo_.mag_factor
+    << " k0: " << runInfo_.k0 << " m0: " << runInfo_.m0 << " n0: " << runInfo_.n0
+    << " hf32Flag: " << runInfo_.hf32Flag
+    << " a_dtype: " << static_cast<int>(runInfo_.a_dtype) << " b_dtype: " << static_cast<int>(runInfo_.b_dtype)
+    << " c_dtype: " << static_cast<int>(runInfo_.c_dtype)
+    << " a_dtype_bytes: " << runInfo_.a_dtype_bytes << " b_dtype_bytes: " << runInfo_.b_dtype_bytes
+    << " c_dtype_bytes: " << runInfo_.c_dtype_bytes;
+    OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DDwTiling& tiling)
+{
     auto inputInfo = GetTensorInfo(context_, OUTPUT_BP_INDEX, true, kConv3DbpDim);
     auto filterSizesInfo = GetTensorInfo(context_, FILTER_SIZE_INDEX, true, kFilterSizeDim); // dw filter_size dim 1
     auto outBackpropInfo = GetTensorInfo(context_, Y_INDEX, true, kConv3DbpDim);
     auto outputInfo = GetTensorInfo(context_, FILTER_INDEX, false, kConv3DbpDim);
 
-    OP_LOGD(op_name, "input shape: %s, format: %s, dtype: %s; filter_sizes shape: %s, format: %s, dtype: %s; out_backprop shape: %s, format: %s, dtype: %s; output shape: %s, format: %s, dtype: %s;", 
+    OP_LOGD(opName_, "input shape: %s, format: %s, dtype: %s; filter_sizes shape: %s, format: %s, dtype: %s; out_backprop shape: %s, format: %s, dtype: %s; output shape: %s, format: %s, dtype: %s;",
             DebugString(inputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(inputInfo.format).c_str(), 
             ge::TypeUtils::DataTypeToSerialString(inputInfo.dtype).c_str(),
             DebugString(filterSizesInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(filterSizesInfo.format).c_str(), 
@@ -1173,8 +1327,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
             DebugString(outBackpropInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outBackpropInfo.format).c_str(), 
             ge::TypeUtils::DataTypeToSerialString(outBackpropInfo.dtype).c_str(),
             DebugString(outputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outputInfo.format).c_str(), 
-            ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str()
-            );
+            ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str());
 
     auto stridesShape = GetAttrVector(context_, strideIndex, kConv3DbpDim, "strides"); // stride idx 0
     // pads打印需要修改，可能从padding获取
@@ -1184,23 +1337,18 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
     auto attrs = context_->GetAttrs();
     const auto groups = attrs->GetAttrPointer<int64_t>(groupIndex); // groups idx 3
     const auto enableHf32 = attrs->GetAttrPointer<bool>(enabelHF32Index); // enable_hf32 idx 5
-    OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
+    OP_CHECK_IF(groups == nullptr, OP_LOGE(opName_, "get groups from context fail."), return false);
 
-    OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
-            DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
-            *groups, *enableHf32);
+    OP_LOGD(opName_, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.",
+            DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), *groups, *enableHf32);
     return true;
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()
 {
-    Conv3DDWV2BasicBlockTilingArch35::PrintTilingData();
-    conv_bp_v2_kernel::TConv3DDwBasicBlockTiling& tiling = tilingData_.basicBlockTiling;
-    std::stringstream ss;
-    ss << " singleCoreBatchDout: " << tiling.singleCoreBatchDout << " streamkType: " << tiling.streamkType
-        << " usedCoreNum: " << tiling.usedCoreNum << " singleCoreM: " << tiling.singleCoreM
-        << " singleCoreN: " << tiling.singleCoreN << " singleCoreK: " << tiling.singleCoreK;
-    OP_LOGI(opName_, "api basic block tiling: %s", ss.str().c_str());
+    PrintFormatData();
+    PrintRunInfoData();
+    PrintTilingData();
 }
 }
 }

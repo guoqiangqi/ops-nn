@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -13,14 +13,24 @@
  * \brief RmsNormDynamicMxQuant FullLoad General tiling implementation
  */
 
-#include "rms_norm_dynamic_mx_quant_tiling_arch35.h"
+#include "rms_norm_dynamic_mx_quant_tiling.h"
 
 using namespace ge;
+using namespace optiling::rms_norm_dynamic_mx_quant;
 
 namespace optiling {
 
 bool RmsNormDynamicMxQuantFullLoadTiling::IsCapable()
 {
+    constexpr int64_t BIN_ADD_FOLD_THRESHOLD = 16384;
+    if (numN_ > BIN_ADD_FOLD_THRESHOLD) {
+        OP_LOGD(
+            context_->GetNodeName(),
+            "FullLoad IsCapable false: numN=%ld >= binAddFoldThreshold=%ld, "
+            "binary add rounds increase, recommend Recompute mode.",
+            numN_, BIN_ADD_FOLD_THRESHOLD);
+        return false;
+    }
     return true;
 }
 
@@ -43,14 +53,12 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
 
     // mx quant
     int64_t mxBlockSize = MX_BLOCK_SIZE;
-    int64_t numNUbAligned = Ops::Base::CeilAlign(numN_, ubBlockB16Num_);
-    int64_t nMxblockAligned = Ops::Base::CeilAlign(numN_, MX_BLOCK_SIZE);
-    int64_t nMxblockNum = nMxblockAligned / MX_BLOCK_SIZE;
-    int64_t nMxblockNumAlignedTwo = Ops::Base::CeilAlign(nMxblockNum, CONST_TWO);
+    int64_t nMxblockAligned = Ops::Base::CeilAlign(numN_, MX_BLOCK_SIZE_DOUBLE);
+    int64_t nMxblockNumAlignedTwo = nMxblockAligned / mxBlockSize;
     int64_t needPadN = nMxblockAligned == numN_ ? 0 : 1;
-    int64_t needPadScale = nMxblockNumAlignedTwo == nMxblockNum ? 0 : 1;
 
     // bin add
+    int64_t numNUbAligned = Ops::Base::CeilAlign(numN_, ubBlockB16Num_);
     int64_t binAddFoldPoint = FindNearestPower2(numNUbAligned);
     int64_t binAddVls = Ops::Base::CeilDiv(binAddFoldPoint, vlFp32_);
     int64_t binAddOutBufLen = Ops::Base::CeilAlign(binAddVls, ubBlockFp32Num_);
@@ -62,63 +70,57 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
 
     int64_t mUbFactorMax = 0;
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) == 0) { // fp8量化
-        mUbFactorMax = (ubSize_ - gammaBetaUbSize - RESERVED_UB_SIZE - CONST_THREE * nMxblockAligned * DOUBLE_BUFFER) /
-                       (nMxblockAligned * DOUBLE_BUFFER * FP16_BYTES + binAddOutBufLen * FP32_BYTES +
-                        FP32_BYTES * CONST_THREE + nMxblockAligned * FP16_BYTES + nMxblockAligned * DOUBLE_BUFFER +
-                        nMxblockNumAlignedTwo * FP16_BYTES * (CONST_FOUR + needPadScale) + nMxblockAligned);
+        mUbFactorMax =
+            (ubSize_ - gammaBetaUbSize - RESERVED_UB_SIZE - CONST_THREE * nMxblockAligned * DOUBLE_BUFFER) /
+            (nMxblockAligned * FP16_BYTES * CONST_THREE + binAddOutBufLen * FP32_BYTES + FP32_BYTES * CONST_THREE +
+             nMxblockAligned * DOUBLE_BUFFER + nMxblockNumAlignedTwo * FP16_BYTES * CONST_FOUR);
     } else { // fp4量化
         mUbFactorMax =
             (ubSize_ - gammaBetaUbSize - RESERVED_UB_SIZE) /
-            (nMxblockAligned * DOUBLE_BUFFER * FP16_BYTES + binAddOutBufLen * FP32_BYTES + FP32_BYTES * CONST_THREE +
-             nMxblockAligned * FP16_BYTES + nMxblockAligned / CONST_TWO * DOUBLE_BUFFER +
-             nMxblockNumAlignedTwo * FP16_BYTES * (CONST_FOUR + needPadScale) + nMxblockAligned / CONST_TWO);
+            (nMxblockAligned * FP16_BYTES * CONST_THREE + binAddOutBufLen * FP32_BYTES + FP32_BYTES * CONST_THREE +
+             nMxblockAligned / CONST_TWO * DOUBLE_BUFFER + nMxblockNumAlignedTwo * FP16_BYTES * CONST_FOUR);
     }
 
     OP_CHECK_IF(
         mUbFactorMax < 1,
-        OP_LOGE(
+        OP_LOGI(
             context_->GetNodeName(), "fused input shape (%ld, %ld) too large, full_load_template out of ub[%ld].",
             numM_, numN_, ubSize_),
-        return ge::GRAPH_FAILED);
+        return ge::GRAPH_PARAM_INVALID);
 
     int64_t mUbFactor = std::min(mPerTailCore, mUbFactorMax);
 
-    tilingData_.set_usedCoreNum(usedCoreNum_);
-    tilingData_.set_mTailCores(mTailCores);
-    tilingData_.set_numM(numM_);
-    tilingData_.set_numN(numN_);
-    tilingData_.set_numNUbAligned(numNUbAligned);
-    tilingData_.set_mPerCore(mPerCore);
-    tilingData_.set_mUbFactor(mUbFactor);
-    tilingData_.set_binAddFoldPoint(binAddFoldPoint);
-    tilingData_.set_mxBlockSize(mxBlockSize);
-    tilingData_.set_nMxblockAligned(nMxblockAligned);
-    tilingData_.set_nMxblockNumAlignedTwo(nMxblockNumAlignedTwo);
-    tilingData_.set_nMxblockNum(nMxblockNum);
-    tilingData_.set_needPadN(needPadN);
-    tilingData_.set_needPadScale(needPadScale);
-    tilingData_.set_scaleAlg(scaleAlg_);
-    tilingData_.set_roundMode(roundMode_);
-    tilingData_.set_hasInputBeta(hasInputBeta_);
-    tilingData_.set_hasOutputRstd(hasOutputRstd_);
-    tilingData_.set_epsilon(epsilon_);
-    tilingData_.set_avgFactor(avgFactor_);
-
-    OP_LOGI(
-        context_->GetNodeName(),
-        "FullLoadGeneral Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, "
-        "mPerCore: %ld, mTailCores: %ld, needPadN: %ld, mUbFactor: %ld, mUbFactorMax: %ld",
-        usedCoreNum_, numM_, numN_, mPerCore, mTailCores, needPadN, mUbFactor, mUbFactorMax);
+    tilingData_.usedCoreNum = usedCoreNum_;
+    tilingData_.mTailCores = mTailCores;
+    tilingData_.numM = numM_;
+    tilingData_.numN = numN_;
+    tilingData_.mPerCore = mPerCore;
+    tilingData_.mUbFactor = mUbFactor;
+    tilingData_.binAddFoldPoint = binAddFoldPoint;
+    tilingData_.mxBlockSize = mxBlockSize;
+    tilingData_.nMxblockAligned = nMxblockAligned;
+    tilingData_.nMxblockNumAlignedTwo = nMxblockNumAlignedTwo;
+    tilingData_.needPadN = needPadN;
+    tilingData_.scaleAlg = scaleAlg_;
+    tilingData_.roundMode = roundMode_;
+    tilingData_.hasInputBeta = hasInputBeta_;
+    tilingData_.hasOutputRstd = hasOutputRstd_;
+    tilingData_.epsilon = epsilon_;
+    tilingData_.avgFactor = avgFactor_;
 
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t RmsNormDynamicMxQuantFullLoadTiling::GetTilingKey() const
 {
+    RmsNormDynamicMxQuantTilingKey tilingKey;
+    tilingKey.SetComputeMode(ComputeMode::FULL_LOAD);
     if (IsOptimizeCondition()) {
-        return TILING_KEY_FULL_LOAD_OPTIMIZE;
+        tilingKey.SetOptimizeMode(OptimizeMode::OPTIMIZE);
+    } else {
+        tilingKey.SetOptimizeMode(OptimizeMode::NORMAL);
     }
-    return TILINGKEY_FULL_LOAD_GENERAL;
+    return tilingKey.GetTilingKey();
 }
 
 ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::PostTiling()
@@ -128,13 +130,16 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::PostTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
 
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    size_t tilingDataSize = sizeof(tilingData_);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData_), tilingDataSize);
+    OP_CHECK_IF(ret != EOK, OP_LOGE(context_->GetNodeName(), "memcpy_s failed."), return ge::GRAPH_FAILED);
+    context_->GetRawTilingData()->SetDataSize(tilingDataSize);
 
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(
-    RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTiling, TEMPLATE_FULL_LOAD_GENERAL_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTiling, TEMPLATE_FULL_LOAD_PRIORITY);
 
 } // namespace optiling
