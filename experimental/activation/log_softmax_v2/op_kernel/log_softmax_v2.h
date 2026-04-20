@@ -27,6 +27,7 @@ namespace LogSoftmaxConst {
     static const int ONE = 1;
     static const int TWO = 2;
     static const int FOUR = 4;
+    static const int SEVEN = 7;
     static const int EIGHT = 8;
     static const int SIXTEEN = 16;
     static const int THIRTY_TWO = 32;
@@ -95,8 +96,6 @@ public:
         pipe.InitBuffer(workQueue2, LogSoftmaxConst::SIXTEEN_THOUSAND_THREE_HUNDRED_EIGHTY_FOUR);
     }
 
-private:
-    static const int SEVEN = 7;
 
 public:
 #if defined(HIGH_PERFORMANCE) && HIGH_PERFORMANCE == 1
