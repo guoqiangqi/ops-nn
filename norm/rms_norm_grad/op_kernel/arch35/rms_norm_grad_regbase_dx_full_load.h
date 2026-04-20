@@ -59,16 +59,16 @@ public:
 
         quantOutput_.SetGlobalBuffer((__gm__ uint8_t*)workspace);
 
-        Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactor_ * sizeof(float)); //3520*2*4
-        Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * sizeof(float)); // 3520*2*4
+        Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactor_ * sizeof(float)); //5120*2*4
+        Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * sizeof(float)); // 5120*2*4
         Ppipe_->InitBuffer(inQueueRstd_, DB_NUM, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float)); // 2*64*4
-        Ppipe_->InitBuffer(outQueueDx_, DB_NUM, ubFactor_ * sizeof(float));// 3520*2*4
-        Ppipe_->InitBuffer(gammaBuf_, ubFactor_ * sizeof(float));// 3520*4
+        Ppipe_->InitBuffer(outQueueDx_, DB_NUM, ubFactor_ * sizeof(float));// 5120*2*4
+        Ppipe_->InitBuffer(gammaBuf_, ubFactor_ * sizeof(float));// 5120*4
         Ppipe_->InitBuffer(reduceBuf_, ubFactorN_ * colsAlign2VL_ * sizeof(float));//2560*4
         Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));//64*4
-        // use size 109568B
+        // use size 154400 B 150.7 KB
         // Quant
-        InitParams(); // 256          64
+        InitParams(); // 256          32
         inBufferSize_ = ubRowLen_ * ubRowCount_ * sizeof(T_X);
         // -2轴scalebuffersize
         mxScale2BufferSize_ = ubRowLen_ * (ops::CeilDiv(ubRowCount_, DIGIT_TWO * blockSize_) * DIGIT_TWO);
@@ -84,14 +84,14 @@ public:
         // -1轴 1/scale
         tmpScale1BufferSize_ = ubRowCount_ * UBBlockSize_;
 
-        Ppipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_); // 256*64*2*2
-        Ppipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_); // 64*32*2
+        Ppipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_); // 256*32*2*2
+        Ppipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_); // 32*32*2
         Ppipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_); // 256*2
-        Ppipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);// 256*64*2*2
-        Ppipe_->InitBuffer(outQueue2, DB_BUFFER, outBufferSize);// 256*64*2*2
-        Ppipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);// 64*32
-        Ppipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);// 64*2*4
-        // use size:203776B
+        Ppipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);// 256*32*2
+        Ppipe_->InitBuffer(outQueue2, DB_BUFFER, outBufferSize);// 256*32*2
+        Ppipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);// 32*32
+        Ppipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);// 256*2*2
+        // use size:70144 B = 68.5 KB
     }
     __aicore__ inline void Process()
     {
@@ -1007,7 +1007,7 @@ public:
             SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
             WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
         }
-        DataCopyPad(xLocal, dxGm_[offset], copyInParams, padParams);
+        DataCopyPad(xLocal, dxGm_[offset/2], copyInParams, padParams);
         inQueue.template EnQue(xLocal);
     }
 
@@ -1058,19 +1058,19 @@ public:
             static_cast<uint32_t>(0)};
 
         LocalTensor<uint8_t> y1Local = outQueue1.template DeQue<uint8_t>();
-        DataCopyPad(quantOutput_[YOffset], y1Local, yCopyOutParams);
+        DataCopyPad(quantOutput_[YOffset/2], y1Local, yCopyOutParams);
         outQueue1.FreeTensor(y1Local);
 
         LocalTensor<uint8_t> y2Local = outQueue2.template DeQue<uint8_t>();
-        DataCopyPad(quantOutput_[YOffset], y2Local, yCopyOutParams);
+        DataCopyPad(quantOutput_[YOffset/2], y2Local, yCopyOutParams);
         outQueue2.FreeTensor(y2Local);
 
         LocalTensor<uint8_t> mxScale1Local = mxScaleQueue1.template DeQue<uint8_t>();
-        DataCopyPad(quantOutput_[scale1OutOffset], mxScale1Local, scale1CopyOutParams);
+        DataCopyPad(quantOutput_[scale1OutOffset/2], mxScale1Local, scale1CopyOutParams);
         mxScaleQueue1.FreeTensor(mxScale1Local);
 
         LocalTensor<uint8_t> mxScale2Local = mxScaleQueue2.template DeQue<uint8_t>();
-        DataCopyPad(quantOutput_[scale2OutOffset], mxScale2Local, scale2CopyOutParams);
+        DataCopyPad(quantOutput_[scale2OutOffset/2], mxScale2Local, scale2CopyOutParams);
         mxScaleQueue2.FreeTensor(mxScale2Local);
     }
 
