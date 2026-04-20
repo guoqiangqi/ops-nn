@@ -251,9 +251,6 @@ void EmbeddingBagTiling::TilingDataPrint() const
 
 ge::graphStatus TilingEmbeddingBag(gert::TilingContext* context)
 {
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
-        return EmbeddingBagTilingForRegBase(context);
-    }
     EmbeddingBagTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "tiling init fail");

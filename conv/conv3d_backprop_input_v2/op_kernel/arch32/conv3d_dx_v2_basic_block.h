@@ -47,7 +47,7 @@ public:
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
         this->dedx_.Init(&(tilingData->conv3DDxTiling));
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         if constexpr (yFormat == FORMAT_NCDHW) {
             this->InitMixCoreBuffer(workSpace);
         }

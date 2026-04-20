@@ -256,7 +256,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
         ubSize = ptrCompileInfo->totalUbSize;
         curSocVersion = ptrCompileInfo->curSocVersion;
     }
-    bool isSoc910B = (curSocVersion == platform_ascendc::SocVersion::ASCEND910B);
+    bool isSoc910B = true;
     const gert::Shape x_shape = context->GetInputShape(X_INDEX)->GetStorageShape();
 
     const gert::Shape gamma_shape = context->GetInputShape(GAMMA_INDEX)->GetStorageShape();
@@ -324,7 +324,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     }
 
     numColAlign = CeilDiv(numCol, static_cast<uint64_t>(dataPerBlock)) * dataPerBlock;
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context) || curSocVersion == platform_ascendc::SocVersion::MC62CM12A) {
+    if (curSocVersion == platform_ascendc::SocVersion::MC62CM12A) {
         RMSNormArch35TilingData arch35TilingData;
         return TilingArch354RmsNorm(
             context, numRow, numCol, numCore, ubSize, xDataType, gammaDataType, *epsilon, tiling, arch35TilingData);
@@ -468,10 +468,6 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
                                         static_cast<uint32_t>(modeKey);
     if ((curSocVersion == platform_ascendc::SocVersion::ASCEND910) && (modeKey == 0)) {
         tilingKey = tilingKey + xDtypeKey * DTYPE_WEIGHT;
-    }
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context) ||
-        curSocVersion == platform_ascendc::SocVersion::MC62CM12A) {
-        tilingKey = SocVersion * SOC_WEIGHT + modeKey;
     }
     context->SetTilingKey(tilingKey);
 

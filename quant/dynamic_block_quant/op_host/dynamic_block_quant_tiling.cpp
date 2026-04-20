@@ -532,7 +532,8 @@ ge::graphStatus Tiling4DynamicBlockQuant(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     bool isSoc910b = ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910B ||
-                     ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_93;
+                     ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_93 ||
+                     ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
     if (isSoc910b) {
         OP_CHECK_IF(DynamicBlockQuantI8.CheckParams(tilingParam) != ge::GRAPH_SUCCESS,
             OP_LOGE(context, "The params check failed."), return ge::GRAPH_FAILED);

@@ -219,7 +219,7 @@ __aicore__ inline void dCopyIn(int64_t colIndex, int64_t colSize, int64_t rowSiz
         rightPad = FLOAT_ALIGN - colSizeMod;
         isPad = true;
     } 
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     if ASCEND_IS_AIV {
 #endif
     TEventID eventID = GetTPipePtr()->AllocEventID<HardEvent::V_MTE2>();
@@ -227,7 +227,7 @@ __aicore__ inline void dCopyIn(int64_t colIndex, int64_t colSize, int64_t rowSiz
     WaitFlag<HardEvent::V_MTE2>(eventID);
     GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(eventID);
     int64_t offset = colIndex * COL_TEMPLATE;
-#if __CCE_AICORE__ == 220   
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)   
     DataCopyExtParams copyInParams{
         static_cast<uint16_t>(rowSize),
         (uint32_t)(colSize * sizeof(float)),
@@ -250,7 +250,7 @@ __aicore__ inline void dCopyIn(int64_t colIndex, int64_t colSize, int64_t rowSiz
      intriParams.dstStride  = (COL_TEMPLATE - (colSize + rightPad)) / FLOAT_ALIGN; 
      DataCopy(deterministicStruct.buffer1_, deterministicStruct.workspaceGmOri_[offset], intriParams);
 #endif
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     }
 #endif
 }
@@ -441,7 +441,7 @@ __aicore__ inline void CastAndPrepareDxOutput(
         Cast(dxLocalB16, dxLocal, RoundMode::CAST_NONE, calcLen);
         PipeBarrier<PIPE_V>();
     }
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     else if constexpr (is_same<T, bfloat16_t>::value) {
         dxLocalB16 = dxLocal.ReinterpretCast<T>();
         Cast(dxLocalB16, dxLocal, RoundMode::CAST_RINT, calcLen);
@@ -473,7 +473,7 @@ __aicore__ inline void DataCopyWithOffset(
     LocalTensor<T>& dst, GlobalTensor<T>& src, uint32_t offset, 
     uint32_t calcLen, uint32_t ubFactor, uint32_t alignLen)
 {
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T)), 0, 0, 0};
     DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
     if constexpr (!is_same<T, float>::value) {
@@ -526,7 +526,7 @@ __aicore__ inline void CopyDgammaOutCommon(
     LocalTensor<float> dgamma_out = outQueDgamma.DeQue<float>();
     uint32_t gmOffset = dIdx * ubFactor;
     SetAtomicAdd<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(float)), 0, 0, 0};
     DataCopyPad(outGm[gmOffset], dgamma_out, dataCopyParams);
 #else

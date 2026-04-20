@@ -33,7 +33,7 @@ public:
         InitOutputGmBuffer(dx, dgamma);
         InitInputQue();
         InitOutputQue();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         InitTmpBuffer();
         if (isDeterministic_ == 1) {
             InitWorkspace(usrWorkspace);
@@ -209,7 +209,7 @@ public:
     __aicore__ inline void CopyGammaIn()
     {
         LocalTensor<T_GAMMA> gammaLocal = inQueGamma_.AllocTensor<T_GAMMA>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParams{1, (uint32_t)(colVal_ * sizeof(T_GAMMA)), 0, 0, 0};
         DataCopyPadExtParams<T_GAMMA> padParams{true, 0, 0, 0};
         if constexpr (!is_same<T_GAMMA, float>::value) {
@@ -230,7 +230,7 @@ public:
     __aicore__ inline void SubProcess(
         uint32_t loopIdx, uint32_t calcLen, LocalTensor<float>& gammaLocal, LocalTensor<float>& dgammaLocal)
     {
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         if (colValAlign_ > SMALLD_THRESHOLD) {
 #endif
             for (uint32_t iIner = 0; iIner < calcLen; iIner++) {
@@ -238,7 +238,7 @@ public:
                 Compute(gammaLocal, dgammaLocal);
                 CopyOut(loopIdx * ubFactor_ + iIner, 1);
             }
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         } else {
             CopyIn(loopIdx * ubFactor_, calcLen);
             ComputeSmallD(calcLen, gammaLocal, dgammaLocal);
@@ -252,7 +252,7 @@ public:
         LocalTensor<float> rstd = inQueRstd_.AllocTensor<float>();
         LocalTensor<T_DY> xLocal = inQueX_.AllocTensor<T_DY>();
         LocalTensor<T_DY> dy = inQueDY_.AllocTensor<T_DY>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParamsRstd{1, (uint32_t)(calcLen * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParamsRstd{true, 0, 0, 0};
 
@@ -292,7 +292,7 @@ public:
     __aicore__ inline void CopyOut(uint32_t rowIdx, uint32_t calcLen)
     {
         LocalTensor<T_DY> dx = outQueDX_.DeQue<T_DY>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParams{(uint16_t)calcLen, (uint32_t)(colVal_ * sizeof(T_DY)), 0, 0, 0};
         DataCopyPad(dxGm_[rowIdx * colVal_], dx, dataCopyParams);
 #else
@@ -305,7 +305,7 @@ public:
     {
         LocalTensor<float> dgammaOut = outQueDgamma_.DeQue<float>();
         SetAtomicAdd<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParams{1, (uint32_t)(colVal_ * sizeof(float)), 0, 0, 0};
         DataCopyPad(dgammaGm_, dgammaOut, dataCopyParams);
 #else
@@ -318,7 +318,7 @@ public:
     __aicore__ inline void CopyDgammaOutWorkspace()
     {
         LocalTensor<float> dgammaOut = outQueDgamma_.DeQue<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParams{(uint16_t)1, (uint32_t)(colVal_ * sizeof(float)), 0, 0, 0};
         DataCopyPad(workspaceGm_, dgammaOut, dataCopyParams);
 #else
@@ -352,7 +352,7 @@ public:
         DataCopyPadExtParams<float> padParams{true, 0, 0, 0};
         for (uint32_t blockidx = 0; blockidx < blockDim_; blockidx++) {
             LocalTensor<float> dgammaPart = inQueGamma_.AllocTensor<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
             DataCopyPad(dgammaPart, workspaceGm_[blockidx * colVal_], dataCopyParams, padParams);
 #else
             DataCopy(dgammaPart, workspaceGm_[blockidx * colVal_], colValAlign_);
@@ -365,7 +365,7 @@ public:
         }
         outQueDgamma_.EnQue(dgammaLocal);
         LocalTensor<float> dgammaOut = outQueDgamma_.DeQue<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParamsOut{1, (uint32_t)(colVal_ * sizeof(float)), 0, 0, 0};
         DataCopyPad(dgammaGm_, dgammaOut, dataCopyParamsOut);
 #else
@@ -416,7 +416,7 @@ public:
             Cast(dxLocalB16, dxLocal, RoundMode::CAST_NONE, colValAlign_);
             PipeBarrier<PIPE_V>();
         }
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         else if constexpr (is_same<T_DY, bfloat16_t>::value) {
             LocalTensor<T_DY> dxLocalB16 = dxLocal.ReinterpretCast<T_DY>();
             Cast(dxLocalB16, dxLocal, RoundMode::CAST_RINT, colValAlign_);
@@ -490,7 +490,7 @@ public:
             Cast(dxLocalB16, dxLocal, RoundMode::CAST_NONE, elementNum);
             PipeBarrier<PIPE_V>();
         }
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         else if constexpr (is_same<T_DY, bfloat16_t>::value) {
             LocalTensor<T_DY> dxLocalB16 = dxLocal.ReinterpretCast<T_DY>();
             Cast(dxLocalB16, dxLocal, RoundMode::CAST_RINT, elementNum);

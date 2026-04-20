@@ -72,6 +72,7 @@ public:
             .ExtendCfgInfo("opFile.value", "embedding_bag_apt");
         this->AICore().AddConfig("ascend910_93", aicore_config);
         this->AICore().AddConfig("ascend910b", aicore_config);
+        // this->AICore().AddConfig("ascend950", aicore_config);
 
         OpAICoreConfig config_950;
         config_950.Input("weight")

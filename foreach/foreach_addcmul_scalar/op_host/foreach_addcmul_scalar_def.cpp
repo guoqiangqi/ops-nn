@@ -62,7 +62,7 @@ public:
         regbaseCfg.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_addcmul_scalar_apt");
+            .ExtendCfgInfo("opFile.value", "foreach_addcmul_scalar");
         regbaseCfg.Input("x1")
             .ParamType(DYNAMIC)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16})

@@ -44,7 +44,7 @@ public:
         Conv3dDw<xType, xFormat, dedyType, dedyFormat, yType, yFormat>::InitTilingData(tilingData);
         this->usedCoreNum_ = tilingData->basicBlockTiling.usedCoreNum;
         this->coreBindOrder_ = tilingData->basicBlockTiling.coreBindOrder;
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
             // Initialize the size of each GM space.
             uint64_t singleCoreHo = tilingData->dwTiling.singleCoreHo;
@@ -326,7 +326,7 @@ protected:
             this->hoStartIdx_ = this->kCoreIndx_ * this->singleCoreHo_;
             this->dw_.SetSingleShape(mCoreUse, this->singleShapeNInCurrentHo_, kCoreUse, this->hoStartIdx_);
             this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
             if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
                 uint64_t wsOffset = block_idx * this->DOUBLE_BUFFER * this->gmPongOffset + (this->gmPingPongEventId_ ? this->gmPingOffset : this->gmPongOffset);
                 this->dw_.SetFmap(this->workspaceXGm_[wsOffset]);
@@ -459,7 +459,7 @@ protected:
             this->hoStartIdx_ = this->kCoreIndx_ * this->singleCoreHo_;
             this->dw_.SetSingleShape(this->singleShapeM_, nCoreUse, kCoreUse, this->hoStartIdx_);
             this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
             if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
                 uint64_t wsOffset = block_idx * this->DOUBLE_BUFFER * this->gmPongOffset + (this->gmPingPongEventId_ ? this->gmPingOffset : this->gmPongOffset);
                 this->dw_.SetFmap(this->workspaceXGm_[wsOffset]);
@@ -592,7 +592,7 @@ protected:
             this->hoStartIdx_ = this->kCoreIndx_ * this->singleCoreHo_;
             this->dw_.SetSingleShape(mCoreUse, nCoreUse, this->singleShapeK_, this->hoStartIdx_);
             this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
             if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
                 uint64_t wsOffset = block_idx * this->DOUBLE_BUFFER * this->gmPongOffset + (this->gmPingPongEventId_ ? this->gmPingOffset : this->gmPongOffset);
                 this->dw_.SetFmap(this->workspaceXGm_[wsOffset]);

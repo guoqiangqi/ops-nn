@@ -32,7 +32,7 @@ extern "C" __global__ __aicore__ void glu(GM_ADDR x, GM_ADDR y, GM_ADDR workspac
 
     GET_TILING_DATA(tilingData, tiling);
 
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     if (TILING_KEY_IS(1)) {
         GluSingleShape<DTYPE_X> op;
         op.Init(x, y, userWS, &tilingData);
