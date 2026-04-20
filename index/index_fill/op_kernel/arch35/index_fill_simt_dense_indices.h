@@ -25,7 +25,7 @@ namespace IndexFill {
 using namespace AscendC;
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int8_t* maskUbAddr, COM_T indicesNum, COM_T n, COM_T maskSize);
+ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T indicesNum, COM_T n);
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtDenseIndicesCompute(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
@@ -50,8 +50,7 @@ private:
     __aicore__ inline void DeduplicateIndicesOnSplitN();
     __aicore__ inline void ProcessMaskFragment(int64_t maskOffset, int64_t maskSize);
     __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
-    __aicore__ inline void Unique();
-    __aicore__ inline void FillMaskUb(int64_t indicesNum, LocalTensor<int8_t>& maskUb, int64_t maskSize);
+    __aicore__ inline void FillMaskUb(int64_t indicesNum, LocalTensor<int8_t>& maskUb);
     __aicore__ inline void CopyOutMask(LocalTensor<int8_t>& maskUb, int64_t offset, int64_t size);
 
 private:
@@ -59,6 +58,8 @@ private:
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> dataQueue_;
     TQue<QuePosition::VECIN, DB_BUFFER> indicesQueue_;
     TBuf<TPosition::VECCALC> maskBuff_;
+    TBuf<QuePosition::VECCALC> indicesBuff_;
+    TBuf<QuePosition::VECCALC> uniqueIdBuff_;
 
     AscendC::GlobalTensor<T> xGm_;
     AscendC::GlobalTensor<T> yGm_;
@@ -129,33 +130,36 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr,
-    __local_mem__ int8_t* maskUbAddr, COM_T processNum, COM_T n, COM_T maskSize)
+    __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n)
 {
     COM_T threadIdx = static_cast<COM_T>(Simt::GetThreadIdx());
     COM_T threadNum = static_cast<COM_T>(Simt::GetThreadNum());
     for (COM_T i = threadIdx; i < processNum; i += threadNum) {
-        INDEX_TYPE index = indicesLocalAddr[i];
+        INDEX_TYPE index = indicesLocalAddr[uniqueIndicesAddr[i]];
         index = index < 0 ? index + n : index;
-        if (index < 0 || index >= n || index >= maskSize) {
+        if (index < 0 || index >= n) {
             continue;
         }
-        maskUbAddr[index] = 1;
+        mask[index] = 1;
     }
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskUb(int64_t indicesNum, LocalTensor<int8_t>& maskUb, int64_t maskSize)
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskUb(int64_t length, LocalTensor<int8_t>& maskUb)
 {
+    // 需要额外32字节前哨兵区 + length * sizeof(INDEX_TYPE) + 1个INDEX_TYPE后哨兵区 + length * sizeof(int32_t/int64_t)的ub空间
+    int64_t shiftOffset = UB_AGLIN_VALUE / sizeof(INDEX_TYPE);
+    LocalTensor<INDEX_TYPE> sortedOut = indicesBuff_.Get<INDEX_TYPE>();
+    LocalTensor<int32_t> uniqueIndicesOut = uniqueIdBuff_.Get<int32_t>();
     LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
+    uint32_t uniqueNum = SortAndUnique(sortedOut, uniqueIndicesOut, indicesLocal, length);
+
     COM_T n = static_cast<COM_T>(tilingData_->n);
-    COM_T processNum = static_cast<COM_T>(indicesNum);
-    COM_T size = static_cast<COM_T>(maskSize);
-    AscendC::Simt::VF_CALL<SetMaskSimt<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__local_mem__ INDEX_TYPE*)indicesLocal.GetPhyAddr(),
-        (__local_mem__ int8_t*)maskUb.GetPhyAddr(), processNum, n, size);
+    __local_mem__ INDEX_TYPE* actualSortOut = ((__local_mem__ INDEX_TYPE*)sortedOut.GetPhyAddr()) + shiftOffset;
+    AscendC::Simt::VF_CALL<SetMaskSimt<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, actualSortOut,
+        (__local_mem__ int32_t*)uniqueIndicesOut.GetPhyAddr(), (__gm__ int8_t*)maskGm_.GetPhyAddr(), uniqueNum, n);
 
     indicesQueue_.FreeTensor(indicesLocal);
-    
-    PIPE_V_MTE3();
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
@@ -173,12 +177,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
     SetAtomicNone();
 }
 
-template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Unique()
-{
-
-}
-
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesOnFullLoadN()
 {
@@ -194,6 +192,8 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
     pipe_->Reset();
     pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
     pipe_->InitBuffer(maskBuff_, maskUbFactor * sizeof(int8_t));
+    pipe_->InitBuffer(indicesBuff_, (indicesUbFactor + 1) * sizeof(INDEX_TYPE) + UB_AGLIN_VALUE);
+    pipe_->InitBuffer(uniqueIdBuff_, indicesUbFactor * sizeof(int32_t));
 
     LocalTensor<int8_t> maskUb = maskBuff_.Get<int8_t>();
     Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(maskUbFactor));
@@ -206,15 +206,13 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
     for (int64_t i = 0; i < loop - 1; i++) {
         offset = indicesBaseOffset + i * indicesUbFactor;
         CopyInIndices(offset, indicesUbFactor);
-        Unique(); // 索引去重
-        FillMaskUb(indicesUbFactor, maskUb, maskUbFactor);
+        FillMaskUb(indicesUbFactor, maskUb);
     }
 
     offset = indicesBaseOffset + (loop - 1) * indicesUbFactor;
     int64_t tailIndicesUbFactor = indicesNumForCurrentCore - (loop - 1) * indicesUbFactor;
     CopyInIndices(offset, tailIndicesUbFactor);
-    Unique(); // 索引去重
-    FillMaskUb(tailIndicesUbFactor, maskUb, maskUbFactor);
+    FillMaskUb(tailIndicesUbFactor, maskUb);
 
     // mask搬出到GM
     CopyOutMask(maskUb, 0, maskUbFactor);
@@ -223,7 +221,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::ProcessMaskFragment(int64_t maskOffset, int64_t maskSize)
 {
-    LocalTensor<int8_t> maskUb = maskBuff_.Get<int8_t>();
+    LocalTensor<int8_t> maskUb = maskBuff_.Get<int8_t>(maskSize);
     Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(maskSize));
     PIPE_V_S();
 
@@ -237,19 +235,8 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
         uint64_t indicesNums = (i == indicesBlocks ? indicesLeft : tilingData_->indicesUbFactor);
         uint64_t indicesOffset = tilingData_->indicesUbFactor * i;
         CopyInIndices(indicesOffset, indicesNums);
-        Unique();
-        LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
-        for (uint64_t j = 0; j < indicesNums; j++) {
-            INDEX_TYPE indicesValue = indicesLocal.GetValue(j);
-            indicesValue = (indicesValue < 0 ? indicesValue + tilingData_->n : indicesValue);
-            if (indicesValue >= maskOffset && indicesValue < maskOffset + maskSize) {
-                maskUb.SetValue(indicesValue - maskOffset, 1);
-            }
-        }
+        FillMaskUb(indicesNums, maskUb);
     }
-
-    // mask搬出到GM
-    CopyOutMask(maskUb, maskOffset, maskSize);
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
@@ -272,6 +259,8 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
     pipe_->Reset();
     pipe_->InitBuffer(indicesQueue_, DB_BUFFER, tilingData_->indicesUbFactor * sizeof(INDEX_TYPE));
     pipe_->InitBuffer(maskBuff_, tilingData_->maskUbFactor * sizeof(int8_t));
+    pipe_->InitBuffer(indicesBuff_, (tilingData_->indicesUbFactor + 1) * sizeof(INDEX_TYPE) + UB_AGLIN_VALUE);
+    pipe_->InitBuffer(uniqueIdBuff_, tilingData_->indicesUbFactor * sizeof(int32_t));
 
     int64_t offset = nStart;
     // 对当前核要处理的mask[n]中的片段:[nStart, nEnd]，进行ub切分
