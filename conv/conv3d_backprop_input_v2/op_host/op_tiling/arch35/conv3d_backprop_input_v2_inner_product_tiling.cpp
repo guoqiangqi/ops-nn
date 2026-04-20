@@ -220,7 +220,6 @@ bool Conv3DDXV2InnerProductTiling::IsCapable()
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
         PrintTilingData();
         isGetTilingFromRepo = true;
-        return ge::GRAPH_SUCCESS;
     }
 
     return true;
