@@ -114,6 +114,11 @@ private:
         return (x + align - 1) / align * align;
     }
 
+    __aicore__ inline static bool IsBlockAlignedBytes(uint64_t elemNum, uint64_t elemBytes)
+    {
+        return ((elemNum * elemBytes) % BLOCK_SIZE) == 0;
+    }
+
     __aicore__ inline void InitCommon(
         GM_ADDR predict, GM_ADDR label, const LpLossTilingData* tilingData, AscendC::TPipe* pipeIn)
     {
@@ -238,10 +243,16 @@ private:
         AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template AllocTensor<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template AllocTensor<TYPE_X>();
 
-        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_X)), 0, 0, 0};
-        AscendC::DataCopyPadExtParams<TYPE_X> padParams{true, 0, 0, 0};
-        AscendC::DataCopyPad(predictLocal, predictGm[progress * this->tileDataNum], copyParams, padParams);
-        AscendC::DataCopyPad(labelLocal, labelGm[progress * this->tileDataNum], copyParams, padParams);
+        if (IsBlockAlignedBytes(this->processDataNum, sizeof(TYPE_X))) {
+            AscendC::DataCopy(predictLocal, predictGm[progress * this->tileDataNum], this->processDataNum);
+            AscendC::DataCopy(labelLocal, labelGm[progress * this->tileDataNum], this->processDataNum);
+        } else {
+            AscendC::DataCopyExtParams copyParams{
+                1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_X)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<TYPE_X> padParams{true, 0, 0, 0};
+            AscendC::DataCopyPad(predictLocal, predictGm[progress * this->tileDataNum], copyParams, padParams);
+            AscendC::DataCopyPad(labelLocal, labelGm[progress * this->tileDataNum], copyParams, padParams);
+        }
 
         inQueuePredict.EnQue(predictLocal);
         inQueueLabel.EnQue(labelLocal);
@@ -266,7 +277,11 @@ private:
             AscendC::Sub(val1, val1, val2, this->processDataNum);
             AscendC::Abs(val1, val1, this->processDataNum);
 
-            AscendC::Cast(yLocal, val1, AscendC::RoundMode::CAST_ROUND, this->processDataNum);
+            if constexpr (AscendC::IsSameType<TYPE_Y, bfloat16_t>::value) {
+                AscendC::Cast(yLocal, val1, AscendC::RoundMode::CAST_RINT, this->processDataNum);
+            } else {
+                AscendC::Cast(yLocal, val1, AscendC::RoundMode::CAST_ROUND, this->processDataNum);
+            }
         } else {
             AscendC::Sub(yLocal, predictLocal, labelLocal, this->processDataNum);
             AscendC::Abs(yLocal, yLocal, this->processDataNum);
@@ -310,8 +325,13 @@ private:
     __aicore__ inline void CopyOut(int32_t progress)
     {
         AscendC::LocalTensor<TYPE_Y> yLocal = outQueueY.template DeQue<TYPE_Y>();
-        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_Y)), 0, 0, 0};
-        AscendC::DataCopyPad(yGm[progress * this->tileDataNum], yLocal, copyParams);
+        if (IsBlockAlignedBytes(this->processDataNum, sizeof(TYPE_Y))) {
+            AscendC::DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
+        } else {
+            AscendC::DataCopyExtParams copyParams{
+                1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_Y)), 0, 0, 0};
+            AscendC::DataCopyPad(yGm[progress * this->tileDataNum], yLocal, copyParams);
+        }
         outQueueY.FreeTensor(yLocal);
     }
 
@@ -345,7 +365,11 @@ private:
                 AscendC::DataCopyPad(yGm[0], allCoreSums, copyParams);
             } else {
                 AscendC::LocalTensor<TYPE_Y> outVal = reductionOutBuf.template Get<TYPE_Y>();
-                AscendC::Cast(outVal, allCoreSums, AscendC::RoundMode::CAST_ROUND, 1);
+                if constexpr (AscendC::IsSameType<TYPE_Y, bfloat16_t>::value) {
+                    AscendC::Cast(outVal, allCoreSums, AscendC::RoundMode::CAST_RINT, 1);
+                } else {
+                    AscendC::Cast(outVal, allCoreSums, AscendC::RoundMode::CAST_ROUND, 1);
+                }
                 AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(TYPE_Y)), 0, 0, 0};
                 AscendC::DataCopyPad(yGm[0], outVal, copyParams);
             }
