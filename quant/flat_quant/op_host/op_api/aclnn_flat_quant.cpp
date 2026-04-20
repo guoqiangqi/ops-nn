@@ -164,9 +164,6 @@ static bool CheckDim(
     OP_CHECK(
         p1Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 tensor should be 2D."),
         return false);
-    OP_CHECK(
-        p2Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 tensor should be 2D."),
-        return false);
     OP_CHECK(xShape.GetDimNum() == DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor should be 3D."), return false);
     if (out->GetDataType() == DataType::DT_FLOAT4_E2M1) {
         // mxfp4的out是2维，scale是3维
