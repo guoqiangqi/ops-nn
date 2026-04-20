@@ -200,25 +200,46 @@ public:
 
     __aicore__ inline void ProcessIndices(const LocalTensor<U> &sortedIndice, uint32_t indicesFactorReal, int64_t &arNum)
     {
-        printf("come in ProcessIndices!");
         LocalTensor<U> indicesLocal = inQueueIndice_.DeQue<U>();
         LocalTensor<int32_t> noDupRes = noDupBuf_.Get<int32_t>();
         LocalTensor<uint32_t> sortedIndiceIndex = sortedIndiceIndexBuf_.Get<uint32_t>();
         LocalTensor<uint8_t> sharedTmpBuffer = sharedTmpBuf_.Get<uint8_t>();
 
         Duplicate(sortedIndice, static_cast<U>(-1), shiftOffset_ * HELP_FRE + indicesFactorReal);
-        // PipeBarrier<PIPE_ALL>();
+
+        event_t eventV_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventV_MTE2);
+        WaitFlag<HardEvent::V_MTE2>(eventV_MTE2);
+
         LocalTensor<U> sortedDstLocal = sortedIndice[shiftOffset_];
         LocalTensor<uint32_t> sortedIndexLocal = sortedIndiceIndex[0];
         static constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
         AscendC::Sort<U, false, sortConfig>(sortedDstLocal, sortedIndexLocal, indicesLocal, sharedTmpBuffer,
             static_cast<uint32_t>(indicesFactorReal));
-        
+
         Duplicate(noDupRes, 0, indicesFactorReal);
-        // PipeBarrier<PIPE_ALL>();
+
+        event_t eventV_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_V));
+        SetFlag<HardEvent::V_V>(eventV_V);
+        WaitFlag<HardEvent::V_V>(eventV_V);
+
         UniqueGetElm(sortedIndice, noDupRes, indicesFactorReal, arNum);
+
+        event_t eventV_S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventV_S);
+        WaitFlag<HardEvent::V_S>(eventV_S);
+
         arNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
+
+        event_t eventS_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventS_V);
+        WaitFlag<HardEvent::S_V>(eventS_V);
+
         UniqueStat(noDupRes, arNum);
+
+        event_t eventV_V_final = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_V));
+        SetFlag<HardEvent::V_V>(eventV_V_final);
+        WaitFlag<HardEvent::V_V>(eventV_V_final);
 
         inQueueIndice_.FreeTensor(indicesLocal);
     }

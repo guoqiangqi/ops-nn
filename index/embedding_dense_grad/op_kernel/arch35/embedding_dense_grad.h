@@ -274,8 +274,13 @@ public:
         LocalTensor<U> tmpBufInt32 = outQueueRes_.AllocTensor<U>();
         if constexpr (is_same<int32_t, U>::value) {
             PrepareFreqBeforeCopyToWs(tmpBufInt32, noDupRes, arNum);
+            event_t eventV_MTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventV_MTE3);
+            WaitFlag<HardEvent::V_MTE3>(eventV_MTE3);
             SetAtomicAdd<int32_t>();
             tmpBufInt32 = outQueueRes_.DeQue<U>();
+        } else {
+            SetAtomicAdd<int32_t>();
         }
 
         int32_t gradWeightGmOutIndex = shiftOffset_;
@@ -415,8 +420,6 @@ public:
                                                      uint64_t gradOffset, uint32_t weightPerRowFreqReal,
                                                      uint32_t weightPerRowFreqDtypeAlign, uint32_t indicesFactorFreqReal)
     {
-        event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-
         uint32_t gradWeightGmOutFreindex = 0;
         uint32_t gradWeightGmFreIndice = 0;
         uint32_t gradWeightGmFreOffset = 0;
@@ -425,9 +428,9 @@ public:
         gradLocalFreq = outQueueGradWeight.AllocTensor<float>();
         uint32_t indicesNumber = indicesFactorFreqReal * weightPerRowFreqDtypeAlign;
         Duplicate(gradLocalFreq, 0.0f, indicesNumber);
-        // event_t eventMTE2_S= static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(eventVS);
-        WaitFlag<HardEvent::MTE2_S>(eventVS);
+        event_t eventV_S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventV_S);
+        WaitFlag<HardEvent::V_S>(eventV_S);
 
         for (uint32_t weightIdx = 0; weightIdx < indicesFactorFreqReal; weightIdx++) {
             auto indiceFreqNum = indiceFreqBuf(weightIdx);
@@ -475,6 +478,9 @@ public:
         for (uint32_t i = 0; i < tiling_.loopPerCoreIndiceFreq - 1; i++) {
             int64_t indicesOffset = i * tiling_.indicesFactorFreq;
             DataCopyPad<U>(indiceFreqBuf, countsGm_[indicesOffset], copyExtParamsIndicesMain, padParamsIndices);
+            event_t eventMTE2_V2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            SetFlag<HardEvent::MTE2_V>(eventMTE2_V2);
+            WaitFlag<HardEvent::MTE2_V>(eventMTE2_V2);
             for (uint32_t j = 0; j < loopPerCoreGradFreq_; j++) {
                 uint32_t weightPerRowFreqReal = \
                     j != (loopPerCoreGradFreq_ - 1) ? gradFactorPerRowFreq_ : gradFactorPerRowTailFreq_;
@@ -503,6 +509,9 @@ public:
         copyExtParamsIndices.srcStride = 0;
         copyExtParamsIndices.dstStride = 0;
         DataCopyPad<U>(indiceFreqBuf, countsGm_[indicesOffset], copyExtParamsIndices, padParamsIndices);
+        event_t eventMTE2_V3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventMTE2_V3);
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2_V3);
         for (uint32_t j = 0; j < loopPerCoreGradFreq_; j++) {
             uint32_t weightPerRowFreqReal = \
                 j != (loopPerCoreGradFreq_ - 1) ? gradFactorPerRowFreq_ : gradFactorPerRowTailFreq_;
