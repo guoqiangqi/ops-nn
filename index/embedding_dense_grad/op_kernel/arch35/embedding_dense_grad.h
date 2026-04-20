@@ -425,9 +425,9 @@ public:
         gradLocalFreq = outQueueGradWeight.AllocTensor<float>();
         uint32_t indicesNumber = indicesFactorFreqReal * weightPerRowFreqDtypeAlign;
         Duplicate(gradLocalFreq, 0.0f, indicesNumber);
-        event_t eventMTE2_S= static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(eventMTE2_S);
-        WaitFlag<HardEvent::MTE2_S>(eventMTE2_S);
+        // event_t eventMTE2_S= static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventVS);
+        WaitFlag<HardEvent::MTE2_S>(eventVS);
 
         for (uint32_t weightIdx = 0; weightIdx < indicesFactorFreqReal; weightIdx++) {
             auto indiceFreqNum = indiceFreqBuf(weightIdx);
