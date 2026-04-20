@@ -29,6 +29,9 @@
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "csv_test_utils.h"
+
+using namespace ut_csv;
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
@@ -118,22 +121,6 @@ protected:
     {
     }
 };
-
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
-{
-    auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-
-    if (currPos < input.size()) {
-        output.emplace_back(input.substr(currPos));
-    }
-}
 
 static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext *tilingContext, string &compileInfoStr,
                              int64_t aicNum = -1, int64_t aivNum = -1)
@@ -230,8 +217,8 @@ static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext 
 static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::string &socVersion)
 {
     std::vector<QuantBatchMatmulV3TilingTestParam> params;
-    std::string rootPath(GetExeDirPath() + "../../../../");
-    std::string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_host/test_quant_batch_matmul_v3.csv");
+    std::string casePath(
+        UtCsvPathUnderRepoRoot(GetExeDirPath(), "matmul/quant_batch_matmul_v3/tests/ut/op_host/test_quant_batch_matmul_v3.csv"));
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         return params;

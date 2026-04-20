@@ -12,7 +12,6 @@
 #include <array>
 #include <fstream>
 #include <map>
-#include <sstream>
 #include <limits.h>
 #include <unistd.h>
 #include <vector>
@@ -23,6 +22,9 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
+#include "csv_test_utils.h"
+
+using namespace ut_csv;
 
 static std::string GetExeDirPath()
 {
@@ -57,41 +59,6 @@ struct QuantBatchMatmulV3TestParam {
     // out
     aclnnStatus expect_ret;
 };
-
-static string Trim(const string &input)
-{
-    const auto first = input.find_first_not_of(" \t\r\n");
-    if (first == string::npos) {
-        return "";
-    }
-    const auto last = input.find_last_not_of(" \t\r\n");
-    return input.substr(first, last - first + 1);
-}
-
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
-{
-    output.clear();
-    auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-    output.emplace_back(input.substr(currPos));
-}
-
-static vector<int64_t> ParseInt64Vector(const string &value)
-{
-    vector<int64_t> result;
-    std::istringstream stream(Trim(value));
-    int64_t dim = 0;
-    while (stream >> dim) {
-        result.push_back(dim);
-    }
-    return result;
-}
 
 static aclDataType ParseAclDataType(const string &value)
 {
@@ -178,8 +145,8 @@ struct QuantBatchMatmulV3CsvRow {
 static vector<QuantBatchMatmulV3CsvRow> GetCsvRows()
 {
     vector<QuantBatchMatmulV3CsvRow> rows;
-    string rootPath(GetExeDirPath() + "../../../../");
-    string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v3.csv");
+    string casePath(UtCsvPathUnderRepoRoot(GetExeDirPath(),
+                                           "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v3.csv"));
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         return rows;
@@ -206,23 +173,23 @@ static vector<QuantBatchMatmulV3CsvRow> GetCsvRows()
         QuantBatchMatmulV3CsvRow row;
         row.caseGroup = Trim(cols[idx++]);
         row.caseName = Trim(cols[idx++]);
-        row.x1 = ParseInt64Vector(cols[idx++]);
-        row.x2 = ParseInt64Vector(cols[idx++]);
-        row.scale = ParseInt64Vector(cols[idx++]);
-        row.offset = ParseInt64Vector(cols[idx++]);
-        row.bias = ParseInt64Vector(cols[idx++]);
-        row.out = ParseInt64Vector(cols[idx++]);
-        row.x1Stride = ParseInt64Vector(cols[idx++]);
-        row.x2Stride = ParseInt64Vector(cols[idx++]);
+        row.x1 = ParseInt64Vec(cols[idx++]);
+        row.x2 = ParseInt64Vec(cols[idx++]);
+        row.scale = ParseInt64Vec(cols[idx++]);
+        row.offset = ParseInt64Vec(cols[idx++]);
+        row.bias = ParseInt64Vec(cols[idx++]);
+        row.out = ParseInt64Vec(cols[idx++]);
+        row.x1Stride = ParseInt64Vec(cols[idx++]);
+        row.x2Stride = ParseInt64Vec(cols[idx++]);
         row.scaleType = ParseAclDataType(cols[idx++]);
         row.outType = ParseAclDataType(cols[idx++]);
         row.expectRet = ParseAclnnStatus(cols[idx++]);
         row.x1Type = ParseAclDataType(cols[idx++]);
         row.x1Format = ParseAclFormat(cols[idx++]);
-        row.x1StorageShape = ParseInt64Vector(cols[idx++]);
+        row.x1StorageShape = ParseInt64Vec(cols[idx++]);
         row.x2Type = ParseAclDataType(cols[idx++]);
         row.x2Format = ParseAclFormat(cols[idx++]);
-        row.x2StorageShape = ParseInt64Vector(cols[idx++]);
+        row.x2StorageShape = ParseInt64Vec(cols[idx++]);
         row.scaleIsNull = ParseBool(cols[idx++]);
         row.offsetType = ParseAclDataType(cols[idx++]);
         row.biasType = ParseAclDataType(cols[idx++]);

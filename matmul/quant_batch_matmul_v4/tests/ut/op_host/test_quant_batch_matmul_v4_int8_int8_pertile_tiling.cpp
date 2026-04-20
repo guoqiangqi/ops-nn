@@ -28,6 +28,9 @@
 #include "kernel_run_context_facker.h"
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v4_tiling.h"
 #include "test_cube_util.h"
+#include "csv_test_utils.h"
+
+using namespace ut_csv;
 #include "platform/platform_infos_def.h"
 #include "../../../../common/op_host/math_util.h"
 
@@ -48,32 +51,6 @@ using namespace ge;
 using namespace ut_util;
 using namespace optiling;
 
-static void SplitStr2Vec(const string& input, const string& delimiter, vector<string>& output)
-{
-    auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-
-    if (currPos < input.size()) {
-        output.emplace_back(input.substr(currPos));
-    }
-}
-
-static string Trim(const string &input)
-{
-    const auto beginPos = input.find_first_not_of(" \t\r\n");
-    if (beginPos == string::npos) {
-        return "";
-    }
-    const auto endPos = input.find_last_not_of(" \t\r\n");
-    return input.substr(beginPos, endPos - beginPos + 1);
-}
-
 static ge::graphStatus ParseGraphStatus(const string &statusStr)
 {
     return Trim(statusStr) == "GRAPH_SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
@@ -82,9 +59,9 @@ static ge::graphStatus ParseGraphStatus(const string &statusStr)
 static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
 {
     std::vector<QuantBatchMatmulV4TilingTestParam> params;
-    const std::string rootPath(GetExeDirPath() + "../../../../");
-    const std::string casePath(
-        rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_int8_int8_pertile_tiling.csv");
+    const std::string casePath(UtCsvPathUnderRepoRoot(
+        GetExeDirPath(),
+        "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_int8_int8_pertile_tiling.csv"));
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;

@@ -24,8 +24,10 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
 #include "test_cube_util.h"
+#include "csv_test_utils.h"
 
 using namespace std;
+using namespace ut_csv;
 using namespace op;
 
 struct QuantBatchMatmulV5TestParam {
@@ -98,56 +100,6 @@ vector<int64_t> GenerateNZShape(const vector<int64_t> &viewShape, const aclDataT
     return storageShape;
 }
 
-static string Trim(const string &input)
-{
-    const auto beginPos = input.find_first_not_of(" \t\r\n");
-    if (beginPos == string::npos) {
-        return "";
-    }
-    const auto endPos = input.find_last_not_of(" \t\r\n");
-    return input.substr(beginPos, endPos - beginPos + 1);
-}
-
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
-{
-    output.clear();
-    const auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-    if (currPos <= input.size()) {
-        output.emplace_back(input.substr(currPos));
-    }
-}
-
-static vector<int64_t> ParseInt64Vec(const string &value)
-{
-    vector<int64_t> result;
-    const string trimmed = Trim(value);
-    if (trimmed.empty()) {
-        return result;
-    }
-    vector<string> items;
-    SplitStr2Vec(trimmed, " ", items);
-    for (const auto &item : items) {
-        const string token = Trim(item);
-        if (!token.empty()) {
-            result.push_back(stoll(token));
-        }
-    }
-    return result;
-}
-
-static bool ParseBool(const string &value)
-{
-    const string trimmed = Trim(value);
-    return trimmed == "true" || trimmed == "1" || trimmed == "TRUE";
-}
-
 static aclDataType ParseAclDataType(const string &value)
 {
     static const map<string, aclDataType> typeMap = {
@@ -166,15 +118,6 @@ static aclDataType ParseAclDataType(const string &value)
     };
     const auto it = typeMap.find(Trim(value));
     return it == typeMap.end() ? ACL_FLOAT : it->second;
-}
-
-static vector<int64_t> MakeDefaultStride(const vector<int64_t> &shape)
-{
-    vector<int64_t> stride(shape.size(), 1);
-    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
-        stride[static_cast<size_t>(i)] = stride[static_cast<size_t>(i + 1)] * shape[static_cast<size_t>(i + 1)];
-    }
-    return stride;
 }
 
 static aclnnStatus ParseAclnnStatus(const string &value)
@@ -202,9 +145,8 @@ static aclFormat ParseAclFormat(const string &value)
 static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &socVersion)
 {
     std::vector<QuantBatchMatmulV5TestParam> params;
-    const std::string rootPath(GetExeDirPath() + "../../../../");
-    const std::string casePath(
-        rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_aclnn_quant_matmul_v5_api.csv");
+    const std::string casePath(UtCsvPathUnderRepoRoot(
+        GetExeDirPath(), "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_aclnn_quant_matmul_v5_api.csv"));
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;

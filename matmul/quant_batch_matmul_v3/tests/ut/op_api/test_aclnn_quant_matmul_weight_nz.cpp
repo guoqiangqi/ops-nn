@@ -27,8 +27,10 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
+#include "csv_test_utils.h"
 
 using namespace std;
+using namespace ut_csv;
 using namespace op;
 
 static std::string GetExeDirPath()
@@ -47,41 +49,6 @@ static std::string GetExeDirPath()
         }
     }
     return exePath;
-}
-
-static string Trim(const string &input)
-{
-    const auto first = input.find_first_not_of(" \t\r\n");
-    if (first == string::npos) {
-        return "";
-    }
-    const auto last = input.find_last_not_of(" \t\r\n");
-    return input.substr(first, last - first + 1);
-}
-
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
-{
-    output.clear();
-    auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-    output.emplace_back(input.substr(currPos));
-}
-
-static vector<int64_t> ParseInt64Vector(const string &value)
-{
-    vector<int64_t> result;
-    std::istringstream stream(Trim(value));
-    int64_t dim = 0;
-    while (stream >> dim) {
-        result.push_back(dim);
-    }
-    return result;
 }
 
 static int64_t ParseInt64(const string &value, int64_t defaultValue = 0)
@@ -220,8 +187,8 @@ struct QuantBatchMatmulWeightNzParam {
 static vector<QuantBatchMatmulWeightNzParam> GetParams()
 {
     vector<QuantBatchMatmulWeightNzParam> params;
-    string rootPath(GetExeDirPath() + "../../../../");
-    string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_weight_nz.csv");
+    string casePath(UtCsvPathUnderRepoRoot(
+        GetExeDirPath(), "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_weight_nz.csv"));
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         return params;
@@ -249,55 +216,55 @@ static vector<QuantBatchMatmulWeightNzParam> GetParams()
         p.caseName = Trim(cols[idx++]);
         p.arch = Trim(cols[idx++]);
 
-        p.x1Shape = ParseInt64Vector(cols[idx++]);
+        p.x1Shape = ParseInt64Vec(cols[idx++]);
         p.x1Type = ParseAclDataType(cols[idx++]);
         p.x1Format = ParseAclFormat(cols[idx++]);
-        p.x1Stride = ParseInt64Vector(cols[idx++]);
-        p.x1StorageShape = ParseInt64Vector(cols[idx++]);
+        p.x1Stride = ParseInt64Vec(cols[idx++]);
+        p.x1StorageShape = ParseInt64Vec(cols[idx++]);
 
         p.x2Null = ParseBool(cols[idx++]);
-        p.x2Shape = ParseInt64Vector(cols[idx++]);
+        p.x2Shape = ParseInt64Vec(cols[idx++]);
         p.x2Type = ParseAclDataType(cols[idx++]);
         p.x2Format = ParseAclFormat(cols[idx++]);
-        p.x2Stride = ParseInt64Vector(cols[idx++]);
-        p.x2StorageShape = ParseInt64Vector(cols[idx++]);
+        p.x2Stride = ParseInt64Vec(cols[idx++]);
+        p.x2StorageShape = ParseInt64Vec(cols[idx++]);
 
         p.x1ScaleNull = ParseBool(cols[idx++]);
-        p.x1ScaleShape = ParseInt64Vector(cols[idx++]);
+        p.x1ScaleShape = ParseInt64Vec(cols[idx++]);
         p.x1ScaleType = ParseAclDataType(cols[idx++]);
         p.x1ScaleFormat = ParseAclFormat(cols[idx++]);
 
         p.x2ScaleNull = ParseBool(cols[idx++]);
-        p.x2ScaleShape = ParseInt64Vector(cols[idx++]);
+        p.x2ScaleShape = ParseInt64Vec(cols[idx++]);
         p.x2ScaleType = ParseAclDataType(cols[idx++]);
         p.x2ScaleFormat = ParseAclFormat(cols[idx++]);
 
         p.yScaleNull = ParseBool(cols[idx++]);
-        p.yScaleShape = ParseInt64Vector(cols[idx++]);
+        p.yScaleShape = ParseInt64Vec(cols[idx++]);
         p.yScaleType = ParseAclDataType(cols[idx++]);
         p.yScaleFormat = ParseAclFormat(cols[idx++]);
 
         p.x1OffsetNull = ParseBool(cols[idx++]);
-        p.x1OffsetShape = ParseInt64Vector(cols[idx++]);
+        p.x1OffsetShape = ParseInt64Vec(cols[idx++]);
         p.x1OffsetType = ParseAclDataType(cols[idx++]);
         p.x1OffsetFormat = ParseAclFormat(cols[idx++]);
 
         p.groupScaleNull = ParseBool(cols[idx++]);
-        p.groupScaleShape = ParseInt64Vector(cols[idx++]);
+        p.groupScaleShape = ParseInt64Vec(cols[idx++]);
         p.groupScaleType = ParseAclDataType(cols[idx++]);
         p.groupScaleFormat = ParseAclFormat(cols[idx++]);
 
         p.yOffsetNull = ParseBool(cols[idx++]);
-        p.yOffsetShape = ParseInt64Vector(cols[idx++]);
+        p.yOffsetShape = ParseInt64Vec(cols[idx++]);
         p.yOffsetType = ParseAclDataType(cols[idx++]);
         p.yOffsetFormat = ParseAclFormat(cols[idx++]);
 
         p.biasNull = ParseBool(cols[idx++]);
-        p.biasShape = ParseInt64Vector(cols[idx++]);
+        p.biasShape = ParseInt64Vec(cols[idx++]);
         p.biasType = ParseAclDataType(cols[idx++]);
         p.biasFormat = ParseAclFormat(cols[idx++]);
 
-        p.outShape = ParseInt64Vector(cols[idx++]);
+        p.outShape = ParseInt64Vec(cols[idx++]);
         p.outType = ParseAclDataType(cols[idx++]);
         p.outFormat = ParseAclFormat(cols[idx++]);
 
