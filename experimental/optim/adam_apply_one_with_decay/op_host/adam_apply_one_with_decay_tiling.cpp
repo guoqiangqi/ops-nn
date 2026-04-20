@@ -95,7 +95,7 @@ static int64_t CalcBytesPerElement(ge::DataType dataType, int64_t useDoubleBuffe
 {
     int64_t bufferNum = useDoubleBuffer ? 2 : 1;
     if (dataType == ge::DT_FLOAT) {
-        // Direct float path: 4 input + 3 output queues + 4 tmp bufs
+        // Direct float path: 4 input + 3 output queues + 3 tmp bufs
         int64_t queueBufs = (BROADCAST_INPUT_NUM + OUTPUT_NUM) * bufferNum;
         int64_t tmpBufs = 3; // tmpBuf0-2
         return static_cast<int64_t>(sizeof(float)) * (queueBufs + tmpBufs);
