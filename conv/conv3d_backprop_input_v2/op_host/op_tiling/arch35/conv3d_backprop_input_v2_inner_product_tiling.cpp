@@ -451,6 +451,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, tuningTiling is null.");
         return false;
     }
+    OP_LOGD(context_->GetNodeName(), "*** backpropPadLeft = %d.", tuningTiling->backpropPadLeft);
     return TranslateTunerTiling(tuningTiling);
 }
 
