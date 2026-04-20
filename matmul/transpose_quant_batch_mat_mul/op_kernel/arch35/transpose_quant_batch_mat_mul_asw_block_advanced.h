@@ -15,6 +15,7 @@
 #pragma once
 
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#include "../../mat_mul_v3/mat_mul_v3_common.h"
 #include "../../common/cmct/utils/common_utils.h"
 
 using namespace Cmct::Gemm;
@@ -58,7 +59,7 @@ public:
     __aicore__ inline void Init(const BatchMatMulV3TilingData* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBlockParams();
-    template  <bool bTrans>
+    template <bool bTrans, CubeFormat bFormat>
     __aicore__ inline void CalcGMOffset(bool isMxType);
 
 public:
@@ -70,6 +71,9 @@ private:
     const uint64_t WINDOW_LEN = 4;
     static constexpr int32_t MXFP_MULTI_BASE_SIZE = 2;
     static constexpr uint64_t CUBE_BLOCK = 16UL;
+    uint64_t alignedOriN_ = 0;
+    uint64_t alignedKbSize_ = 0;
+    uint64_t c0Size_ = CUBE_BLOCK;
     uint32_t blockIdx_;
 };
 
@@ -92,6 +96,10 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::Init(const BatchMatMul
                         (params_.mCnt - 1) * tilingData_->matMulTilingData.tCubeTiling.baseM;
     params_.nBaseTail = tilingData_->matMulTilingData.tCubeTiling.N -
                         (params_.nCnt - 1) * tilingData_->matMulTilingData.tCubeTiling.baseN;
+    GetSizeC0<int8_t>(c0Size_);
+    alignedOriN_ = MMV3DivCeil(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.N), c0Size_) * c0Size_;
+    alignedKbSize_ =
+        MMV3DivCeil(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Kb), ALIGNED_H) * ALIGNED_H;
     offset_.offsetBias = 0UL;
 }
 
@@ -121,17 +129,22 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBlockParams()
     params_.singleCoreN =
         params_.nIndex != (params_.nCnt - 1UL) ? tilingData_->matMulTilingData.tCubeTiling.baseN : params_.nBaseTail;
 }
-template  <bool bTrans>
+template <bool bTrans, CubeFormat bFormat>
 __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMxType)
 {
     uint64_t mOffset = params_.mIndex * tilingData_->matMulTilingData.tCubeTiling.baseM;
     uint64_t nOffset = params_.nIndex * tilingData_->matMulTilingData.tCubeTiling.baseN;
     offset_.offsetA = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.Ka +
                       offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.Ka;
-    uint64_t offsetBBatch = offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N *
-                            tilingData_->matMulTilingData.tCubeTiling.Kb;
-    offset_.offsetB =
-        bTrans ? offsetBBatch + nOffset * tilingData_->matMulTilingData.tCubeTiling.Kb : offsetBBatch + nOffset;
+    if constexpr (bFormat == CubeFormat::NZ) {
+        uint64_t offsetBBatch = offset_.batchOffset * alignedOriN_ * alignedKbSize_;
+        offset_.offsetB = offsetBBatch + nOffset * (bTrans ? c0Size_ : alignedKbSize_);
+    } else {
+        uint64_t offsetBBatch = offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N *
+                                tilingData_->matMulTilingData.tCubeTiling.Kb;
+        offset_.offsetB =
+            bTrans ? offsetBBatch + nOffset * tilingData_->matMulTilingData.tCubeTiling.Kb : offsetBBatch + nOffset;
+    }
     offset_.offsetC = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N +
                       offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N + nOffset;
     if (isMxType) {
