@@ -200,20 +200,22 @@ public:
 
     __aicore__ inline void ProcessIndices(const LocalTensor<U> &sortedIndice, uint32_t indicesFactorReal, int64_t &arNum)
     {
+        printf("come in ProcessIndices!");
         LocalTensor<U> indicesLocal = inQueueIndice_.DeQue<U>();
         LocalTensor<int32_t> noDupRes = noDupBuf_.Get<int32_t>();
         LocalTensor<uint32_t> sortedIndiceIndex = sortedIndiceIndexBuf_.Get<uint32_t>();
         LocalTensor<uint8_t> sharedTmpBuffer = sharedTmpBuf_.Get<uint8_t>();
 
         Duplicate(sortedIndice, static_cast<U>(-1), shiftOffset_ * HELP_FRE + indicesFactorReal);
-
+        // PipeBarrier<PIPE_ALL>();
         LocalTensor<U> sortedDstLocal = sortedIndice[shiftOffset_];
         LocalTensor<uint32_t> sortedIndexLocal = sortedIndiceIndex[0];
         static constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
         AscendC::Sort<U, false, sortConfig>(sortedDstLocal, sortedIndexLocal, indicesLocal, sharedTmpBuffer,
             static_cast<uint32_t>(indicesFactorReal));
-
+        
         Duplicate(noDupRes, 0, indicesFactorReal);
+        // PipeBarrier<PIPE_ALL>();
         UniqueGetElm(sortedIndice, noDupRes, indicesFactorReal, arNum);
         arNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
         UniqueStat(noDupRes, arNum);
