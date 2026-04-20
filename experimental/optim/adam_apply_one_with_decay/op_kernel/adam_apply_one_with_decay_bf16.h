@@ -72,7 +72,7 @@ private:
 
     int64_t blockLength_ = 0;
     int64_t ubLength_ = 0;
-    int32_t bufferNum_ = 1;
+    int32_t bufferNum_ = 2;
     float scalar_input4_ = 0;
     float scalar_mul0_x_ = 0;
     float scalar_mul1_x_ = 0;
