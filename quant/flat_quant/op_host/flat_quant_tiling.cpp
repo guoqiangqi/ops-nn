@@ -96,15 +96,17 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     // 获取输入矩阵
     auto xTensor = tilingContext->GetInputTensor(INDEX_ZERO);
     auto p1Tensor = tilingContext->GetInputTensor(INDEX_ONE);
+    auto p2Tensor = tilingContext->GetInputTensor(INDEX_TWO);
     hasP2_ =
-        (tilingContext->GetOptionalInputDesc(INDEX_TWO) != nullptr &&
-         tilingContext->GetOptionalInputShape(INDEX_TWO)->GetOriginShape().GetDimNum() > 0);
-    const gert::Tensor* p2Tensor = nullptr;
-    if (hasP2_) {
-        p2Tensor = tilingContext->GetInputTensor(INDEX_TWO);
-    }
+         (tilingContext->GetInputShape(INDEX_TWO)->GetOriginShape().GetDimNum() > 0);
+
+
+    // const gert::Tensor* p2Tensor = nullptr;
+    // if (hasP2_) {
+    //     p2Tensor = tilingContext->GetInputTensor(INDEX_TWO);
+    // }
     const gert::RuntimeAttrs* attrs = tilingContext->GetAttrs();
-    if (xTensor == nullptr || p1Tensor == nullptr || attrs == nullptr) {
+    if (xTensor == nullptr || p1Tensor == nullptr || p2Tensor == nullptr|| attrs == nullptr) {
         return ge::GRAPH_FAILED;
     }
 
