@@ -46,13 +46,13 @@ private:
 
 private:
     TPipe pipe;
-    TQue<QuePosition::VECIN, 2> input0Queue;
-    TQue<QuePosition::VECIN, 2> input1Queue;
-    TQue<QuePosition::VECIN, 2> input2Queue;
-    TQue<QuePosition::VECIN, 2> input3Queue;
-    TQue<QuePosition::VECOUT, 2> output0Queue;
-    TQue<QuePosition::VECOUT, 2> output1Queue;
-    TQue<QuePosition::VECOUT, 2> output2Queue;
+    TQue<QuePosition::VECIN, 2> input0Que;
+    TQue<QuePosition::VECIN, 2> input1Que;
+    TQue<QuePosition::VECIN, 2> input2Que;
+    TQue<QuePosition::VECIN, 2> input3Que;
+    TQue<QuePosition::VECOUT, 2> output0Que;
+    TQue<QuePosition::VECOUT, 2> output1Que;
+    TQue<QuePosition::VECOUT, 2> output2Que;
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
     TBuf<QuePosition::VECCALC> tmpBuf2;
@@ -118,13 +118,13 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Init(
     scalarAdd2_yGM.SetGlobalBuffer((__gm__ float*)add2_y, 1);
     scalar_add2_y_ = scalarAdd2_yGM.GetValue(0);
 
-    pipe.InitBuffer(input0Queue, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(input1Queue, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(input2Queue, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(input3Queue, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(output0Queue, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(output1Queue, bufferNum_, ubLength_ * sizeof(float));
-    pipe.InitBuffer(output2Queue, bufferNum_, ubLength_ * sizeof(float));
+    pipe.InitBuffer(input0Que, bufferNum_, ubLength_ * sizeof(float));
+    pipe.InitBuffer(input1Que, bufferNum_, ubLength_ * sizeof(float));
+    pipe.InitBuffer(input2Que, bufferNum_, ubLength_ * sizeof(float));
+    pipe.InitBuffer(input3Que, bufferNum_, ubLength_ * sizeof(float));
+    pipe.InitBuffer(output0Que, bufferNum_, ubLength_ * sizeof(float));
+    pipe.InitBuffer(output1Que, bufferNum_, ubLength_ * sizeof(float));
+    pipe.InitBuffer(output2Que, bufferNum_, ubLength_ * sizeof(float));
     pipe.InitBuffer(tmpBuf0, ubLength_ * sizeof(float));
     pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(float));
     pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(float));
@@ -138,33 +138,33 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::CopyIn(int64_t progress, int
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    AscendC::LocalTensor<float> in0Local = input0Queue.template AllocTensor<float>();
+    AscendC::LocalTensor<float> in0Local = input0Que.template AllocTensor<float>();
     AscendC::DataCopyPad(in0Local, input0GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input0Queue.EnQue(in0Local);
+    input0Que.EnQue(in0Local);
 
-    AscendC::LocalTensor<float> in1Local = input1Queue.template AllocTensor<float>();
+    AscendC::LocalTensor<float> in1Local = input1Que.template AllocTensor<float>();
     AscendC::DataCopyPad(in1Local, input1GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input1Queue.EnQue(in1Local);
+    input1Que.EnQue(in1Local);
 
-    AscendC::LocalTensor<float> in2Local = input2Queue.template AllocTensor<float>();
+    AscendC::LocalTensor<float> in2Local = input2Que.template AllocTensor<float>();
     AscendC::DataCopyPad(in2Local, input2GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input2Queue.EnQue(in2Local);
+    input2Que.EnQue(in2Local);
 
-    AscendC::LocalTensor<float> in3Local = input3Queue.template AllocTensor<float>();
+    AscendC::LocalTensor<float> in3Local = input3Que.template AllocTensor<float>();
     AscendC::DataCopyPad(in3Local, input3GM[progress * ubLength_], copyParams, {false, 0, 0, 0});
-    input3Queue.EnQue(in3Local);
+    input3Que.EnQue(in3Local);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayKernel::Compute(int64_t currentNum)
 {
-    AscendC::LocalTensor<float> in0 = input0Queue.template DeQue<float>();
-    AscendC::LocalTensor<float> in1 = input1Queue.template DeQue<float>();
-    AscendC::LocalTensor<float> in2 = input2Queue.template DeQue<float>();
-    AscendC::LocalTensor<float> in3 = input3Queue.template DeQue<float>();
+    AscendC::LocalTensor<float> in0 = input0Que.template DeQue<float>();
+    AscendC::LocalTensor<float> in1 = input1Que.template DeQue<float>();
+    AscendC::LocalTensor<float> in2 = input2Que.template DeQue<float>();
+    AscendC::LocalTensor<float> in3 = input3Que.template DeQue<float>();
 
-    AscendC::LocalTensor<float> out0 = output0Queue.template AllocTensor<float>();
-    AscendC::LocalTensor<float> out1 = output1Queue.template AllocTensor<float>();
-    AscendC::LocalTensor<float> out2 = output2Queue.template AllocTensor<float>();
+    AscendC::LocalTensor<float> out0 = output0Que.template AllocTensor<float>();
+    AscendC::LocalTensor<float> out1 = output1Que.template AllocTensor<float>();
+    AscendC::LocalTensor<float> out2 = output2Que.template AllocTensor<float>();
 
     AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
     AscendC::LocalTensor<float> tmp1 = tmpBuf1.Get<float>();
@@ -190,13 +190,13 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::Compute(int64_t currentNum)
     AscendC::Muls(tmp1, tmp1, scalar_input4_, currentNum); // tmp1 = tmp1 * input4
     AscendC::Sub(out2, in3, tmp1, currentNum);             // output2 = input3 - tmp1
 
-    output0Queue.template EnQue<float>(out0);
-    output1Queue.template EnQue<float>(out1);
-    output2Queue.template EnQue<float>(out2);
-    input0Queue.FreeTensor(in0);
-    input1Queue.FreeTensor(in1);
-    input2Queue.FreeTensor(in2);
-    input3Queue.FreeTensor(in3);
+    output0Que.template EnQue<float>(out0);
+    output1Que.template EnQue<float>(out1);
+    output2Que.template EnQue<float>(out2);
+    input0Que.FreeTensor(in0);
+    input1Que.FreeTensor(in1);
+    input2Que.FreeTensor(in2);
+    input3Que.FreeTensor(in3);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayKernel::CopyOut(int64_t progress, int64_t currentNum)
@@ -207,17 +207,17 @@ __aicore__ inline void AdamApplyOneWithDecayKernel::CopyOut(int64_t progress, in
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    AscendC::LocalTensor<float> out0 = output0Queue.template DeQue<float>();
+    AscendC::LocalTensor<float> out0 = output0Que.template DeQue<float>();
     AscendC::DataCopyPad(output0GM[progress * ubLength_], out0, copyParams);
-    output0Queue.FreeTensor(out0);
+    output0Que.FreeTensor(out0);
 
-    AscendC::LocalTensor<float> out1 = output1Queue.template DeQue<float>();
+    AscendC::LocalTensor<float> out1 = output1Que.template DeQue<float>();
     AscendC::DataCopyPad(output1GM[progress * ubLength_], out1, copyParams);
-    output1Queue.FreeTensor(out1);
+    output1Que.FreeTensor(out1);
 
-    AscendC::LocalTensor<float> out2 = output2Queue.template DeQue<float>();
+    AscendC::LocalTensor<float> out2 = output2Que.template DeQue<float>();
     AscendC::DataCopyPad(output2GM[progress * ubLength_], out2, copyParams);
-    output2Queue.FreeTensor(out2);
+    output2Que.FreeTensor(out2);
 }
 
 __aicore__ inline void AdamApplyOneWithDecayKernel::Process()
