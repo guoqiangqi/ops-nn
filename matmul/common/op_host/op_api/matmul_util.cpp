@@ -987,7 +987,8 @@ op::Shape SwapLastTwoDimValue(const op::Shape tensorShape, int64_t last, int64_t
     isSlice为true时self可能为2维或者3维
 */
 static MmOpInfo GetMatmulOpInfo(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, bool isSelfSlice)
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
+    bool isSelfSlice)
 {
     // 获取m、k、n轴的大小
     op::Shape selfShape = self->GetViewShape();
@@ -1009,7 +1010,7 @@ static MmOpInfo GetMatmulOpInfo(
     mmOpInfo.ori_info.mat2_dtype = mat2->GetDataType();
     mmOpInfo.ori_info.mat2_format = op::Format::FORMAT_ND;
     mmOpInfo.ori_info.output_dtype = self->GetDataType();
-    if (FP16FP32_KEEP_DTYPE == cubeMathType || NeedEnable3510Fp32Output(self, mat2, out, cubeMathType)) {
+    if (FP16FP32_KEEP_DTYPE == cubeMathType || NeedEnable3510Fp32Output(self, mat2, out, cubeMathType, bias)) {
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
     mmOpInfo.ori_info.output_format = op::Format::FORMAT_ND;
@@ -1052,7 +1053,7 @@ static MmOpInfo GetMatmulOpInfo(
 
 MmOpInfo GetMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType, bool isSelfSlice)
 {
-    return GetMatmulOpInfo(self, mat2, nullptr, cubeMathType, isSelfSlice);
+    return GetMatmulOpInfo(self, mat2, nullptr, nullptr, cubeMathType, isSelfSlice);
 }
 
 std::shared_ptr<NpuArchMatMulRuleBase> BuildRule()
@@ -1252,7 +1253,7 @@ static const aclTensor* ExecMmOpWithBiasInner(
         op::ToString(mat2->GetStorageShape()).GetString());
 
     // 解析当前规格matmulop支持的dtype、format能力
-    MmOpInfo mmOpInfo = GetMatmulOpInfo(self, mat2, out, cubeMathType, isSelfSlice);
+    MmOpInfo mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice);
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
     bool needFoldBatch = false;
@@ -1284,7 +1285,7 @@ static const aclTensor* ExecMmOpWithBiasInner(
             selfCastOut = l0op::Reshape(selfCastOut, shape, executor);
             CHECK_RET(selfCastOut != nullptr, nullptr);
             // 更新m n k
-            mmOpInfo = GetMatmulOpInfo(self, mat2, out, cubeMathType, isSelfSlice);
+            mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice);
         }
         // reformat为ND
         self = l0op::ReFormat(self, op::Format::FORMAT_ND);
