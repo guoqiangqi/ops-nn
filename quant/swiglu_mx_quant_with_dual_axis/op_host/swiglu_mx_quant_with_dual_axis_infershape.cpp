@@ -38,35 +38,9 @@ constexpr int64_t INDEX_OUTPUT_MX_SCALE2 = 3;
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = { ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2,
     ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2 };
 
-static graphStatus InferShapeForSwigluMxQuantWithDualAxis(gert::InferShapeContext *context)
+static graphStatus InferShapeForSwigluMxQuantWithDualAxis(gert::InferShapeContext *context, const gert::Shape *xShape,
+    gert::Shape *y1Shape, gert::Shape *y2Shape, gert::Shape *mxScale1Shape, gert::Shape *mxScale2Shape)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSwigluMxQuantWithDualAxis");
-
-    const gert::Shape *xShape = context->GetInputShape(INDEX_INPUT_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-
-    gert::Shape *y1Shape = context->GetOutputShape(INDEX_OUTPUT_Y1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y1Shape);
-
-    gert::Shape *mxScale1Shape = context->GetOutputShape(INDEX_OUTPUT_MX_SCALE1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, mxScale1Shape);
-
-    gert::Shape *y2Shape = context->GetOutputShape(INDEX_OUTPUT_Y2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y2Shape);
-
-    gert::Shape *mxScale2Shape = context->GetOutputShape(INDEX_OUTPUT_MX_SCALE2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, mxScale2Shape);
-
-    // Handle unknown rank
-    if (Ops::Base::IsUnknownRank(*xShape)) {
-        OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set all output shapes to (-2, )");
-        Ops::Base::SetUnknownRank(*y1Shape);
-        Ops::Base::SetUnknownRank(*mxScale1Shape);
-        Ops::Base::SetUnknownRank(*y2Shape);
-        Ops::Base::SetUnknownRank(*mxScale2Shape);
-        return ge::GRAPH_SUCCESS;
-    }
-
     // x must be 2D: [M, 2N]
     OP_CHECK_IF(xShape->GetDimNum() != 2,
         OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be 2.", xShape->GetDimNum()),
@@ -128,8 +102,39 @@ static graphStatus InferShapeForSwigluMxQuantWithDualAxis(gert::InferShapeContex
     mxScale2Shape->SetDim(0, scaleM);
     mxScale2Shape->SetDim(1, dimN);
     mxScale2Shape->SetDim(2, CONST_2);
+    return ge::GRAPH_SUCCESS;
+}
 
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeForSwigluMxQuantWithDualAxis");
+static graphStatus InferShapeForSwigluMxQuantWithDualAxis(gert::InferShapeContext *context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSwigluMxQuantWithDualAxis");
+
+    const gert::Shape *xShape = context->GetInputShape(INDEX_INPUT_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+
+    gert::Shape *y1Shape = context->GetOutputShape(INDEX_OUTPUT_Y1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y1Shape);
+
+    gert::Shape *mxScale1Shape = context->GetOutputShape(INDEX_OUTPUT_MX_SCALE1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, mxScale1Shape);
+
+    gert::Shape *y2Shape = context->GetOutputShape(INDEX_OUTPUT_Y2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y2Shape);
+
+    gert::Shape *mxScale2Shape = context->GetOutputShape(INDEX_OUTPUT_MX_SCALE2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, mxScale2Shape);
+
+    // Handle unknown rank
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set all output shapes to (-2, )");
+        Ops::Base::SetUnknownRank(*y1Shape);
+        Ops::Base::SetUnknownRank(*mxScale1Shape);
+        Ops::Base::SetUnknownRank(*y2Shape);
+        Ops::Base::SetUnknownRank(*mxScale2Shape);
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_CHECK_IF(ComputeOutShape(context, xShape, y1Shape, y2Shape, mxScale1Shape, mxScale2Shape) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "ComputeOutShape failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
