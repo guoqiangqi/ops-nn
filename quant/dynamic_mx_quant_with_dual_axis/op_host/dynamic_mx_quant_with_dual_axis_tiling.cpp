@@ -214,7 +214,7 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::CheckShape() const
         xShape.GetDimNum() < 2,
         OP_LOGE(
             context_->GetNodeName(),
-            "The shape is invalid, axis num [%ld] should be large than or equal to 2, please check.",
+            "The shape is invalid, axis num [%ld] should be larger than or equal to 2, please check.",
             static_cast<int64_t>(xShape.GetDimNum())),
         return ge::GRAPH_FAILED);
 
