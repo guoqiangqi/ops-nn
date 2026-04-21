@@ -85,7 +85,6 @@ public:
 
     __aicore__ inline void Process()
     {
-        //先搬运反向的grad的数据进UB
         if (Base::blockIdx_ >= Base::usedCoreNum_) {
             return;
         }
