@@ -95,12 +95,12 @@ static void RunKernelTest(size_t batchSize, size_t hiddenDim, int64_t activateLe
 TEST_F(SwigluMxQuantWithDualAxisKernelTest, test_swiglu_mx_quant_with_dual_axis_bf16_to_fp8_e4m3)
 {
     RunKernelTest<TPL_MODE_ROTATE, TPL_RINT, TPL_SCALE_ALG_0, TPL_GROUP_INDEX>(
-        1, 256, 1, 36, 64);
+        64, 256, 1, 36, 2);
 }
 
 TEST_F(SwigluMxQuantWithDualAxisKernelTest, test_swiglu_mx_quant_with_dual_axis_bf16_to_fp8_e5m2)
 {
     RunKernelTest<TPL_MODE_BLOCK, TPL_RINT, TPL_SCALE_ALG_0, TPL_GROUP_INDEX>(
-        1, 16640, 1, 35, 64);
+        128, 512, 1, 35, 64);
 }
 
