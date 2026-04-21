@@ -1,0 +1,150 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file adaptive_max_pool3d_grad_simt.h
+ * \brief adaptive_max_pool3d_grad implied by simt
+ */
+
+#ifndef ADAPTIVE_MAX_POOL3D_GRAD_SIMT_H
+#define ADAPTIVE_MAX_POOL3D_GRAD_SIMT_H
+
+#include "kernel_operator.h"
+#include "../inc/load_store_utils.h"
+#include "../inc/platform.h"
+#include "../inc/kernel_utils.h"
+#include "adaptive_max_pool3d_grad_struct.h"
+
+using namespace AscendC;
+
+namespace AdaptiveMaxPool3dGradOp {
+constexpr static uint32_t THREAD_DIM = 512;
+
+template <typename VALUE_T, typename OFFSET_T, const uint32_t IS_CHECK_RANGE>
+class AdaptiveMaxPool3dGradSimt {
+public:
+    __aicore__ inline AdaptiveMaxPool3dGradSimt(
+        TPipe *pipe, const AdaptiveMaxPool3dGradTilingDataV35 *__restrict__ tilingData)
+        : pipe_(pipe), tilingData_(tilingData)
+    {
+    }
+
+    __aicore__ inline void Init(GM_ADDR xGrad, GM_ADDR grad, GM_ADDR argmax);
+    __aicore__ inline void Process();
+
+private:
+    TPipe *pipe_;
+    AscendC::GlobalTensor<VALUE_T> xGrad_;
+    AscendC::GlobalTensor<VALUE_T> grad_;
+    AscendC::GlobalTensor<OFFSET_T> argmax_;
+    const AdaptiveMaxPool3dGradTilingDataV35 *tilingData_;
+};
+
+template <typename OFFSET_T>
+using SimtDivT = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
+
+template <typename VALUE_T, typename OFFSET_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGradNcdhwSimt(
+    const __gm__ VALUE_T* gradData,
+    const __gm__ OFFSET_T* argmaxData,
+    const SimtDivT<OFFSET_T> nDims,
+    const SimtDivT<OFFSET_T> cDims,
+    const SimtDivT<OFFSET_T> inD,
+    const SimtDivT<OFFSET_T> inH,
+    const SimtDivT<OFFSET_T> inW,
+    const SimtDivT<OFFSET_T> outD,
+    const SimtDivT<OFFSET_T> outH,
+    const SimtDivT<OFFSET_T> outW,
+    __gm__ VALUE_T* xGradData)
+{
+    using DIV_T = SimtDivT<OFFSET_T>;
+    using INDEX_T = uint64_t;
+
+    const INDEX_T outCount =
+        static_cast<INDEX_T>(nDims) *
+        static_cast<INDEX_T>(cDims) *
+        static_cast<INDEX_T>(outD) *
+        static_cast<INDEX_T>(outH) *
+        static_cast<INDEX_T>(outW);
+
+    const INDEX_T inPlaneSize =
+        static_cast<INDEX_T>(inD) *
+        static_cast<INDEX_T>(inH) *
+        static_cast<INDEX_T>(inW);
+
+    const INDEX_T ncSize =
+        static_cast<INDEX_T>(nDims) * static_cast<INDEX_T>(cDims);
+
+    const INDEX_T threadStart =
+        static_cast<INDEX_T>(Simt::GetBlockIdx()) * static_cast<INDEX_T>(Simt::GetThreadNum()) +
+        static_cast<INDEX_T>(Simt::GetThreadIdx());
+    const INDEX_T threadStride =
+        static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
+
+    for (INDEX_T index = threadStart; index < outCount; index += threadStride) {
+        const INDEX_T temp1 = index / static_cast<INDEX_T>(outW);
+        const DIV_T ow = static_cast<DIV_T>(index - temp1 * static_cast<INDEX_T>(outW));
+        const INDEX_T temp2 = temp1 / static_cast<INDEX_T>(outH);
+        const DIV_T oh = static_cast<DIV_T>(temp1 - temp2 * static_cast<INDEX_T>(outH));
+        const INDEX_T temp3 = temp2 / static_cast<INDEX_T>(outD);
+        const DIV_T od = static_cast<DIV_T>(temp2 - temp3 * static_cast<INDEX_T>(outD));
+        const INDEX_T n64 = temp3 / static_cast<INDEX_T>(cDims);
+        const DIV_T n = static_cast<DIV_T>(n64);
+        const DIV_T c = static_cast<DIV_T>(temp3 - n64 * static_cast<INDEX_T>(cDims));
+
+        OFFSET_T maxIdx = argmaxData[index];
+        INDEX_T inputIdx = static_cast<INDEX_T>(n) * static_cast<INDEX_T>(cDims) * inPlaneSize +
+                           static_cast<INDEX_T>(c) * inPlaneSize +
+                           static_cast<INDEX_T>(maxIdx);
+
+        VALUE_T gradVal = gradData[index];
+        Simt::AtomicAdd<VALUE_T>(&xGradData[inputIdx], gradVal);
+    }
+}
+
+template <typename VALUE_T, typename OFFSET_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RANGE>::Init(
+    GM_ADDR xGrad, GM_ADDR grad, GM_ADDR argmax)
+{
+    xGrad_.SetGlobalBuffer((__gm__ VALUE_T *)(xGrad));
+    grad_.SetGlobalBuffer((__gm__ VALUE_T *)(grad));
+    argmax_.SetGlobalBuffer((__gm__ OFFSET_T *)(argmax));
+}
+
+template <typename VALUE_T, typename OFFSET_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RANGE>::Process()
+{
+    using DIV_T = SimtDivT<OFFSET_T>;
+
+    const int64_t *tilingPtr = reinterpret_cast<const int64_t *>(tilingData_);
+
+    const DIV_T nDims = static_cast<DIV_T>(tilingPtr[0]);
+    const DIV_T cDims = static_cast<DIV_T>(tilingPtr[1]);
+    const DIV_T inD = static_cast<DIV_T>(tilingPtr[2]);
+    const DIV_T inH = static_cast<DIV_T>(tilingPtr[3]);
+    const DIV_T inW = static_cast<DIV_T>(tilingPtr[4]);
+    const DIV_T outD = static_cast<DIV_T>(tilingPtr[5]);
+    const DIV_T outH = static_cast<DIV_T>(tilingPtr[6]);
+    const DIV_T outW = static_cast<DIV_T>(tilingPtr[7]);
+
+    auto gradData = (__gm__ VALUE_T *)grad_.GetPhyAddr();
+    auto argmaxData = (__gm__ OFFSET_T *)argmax_.GetPhyAddr();
+    auto xGradData = (__gm__ VALUE_T *)xGrad_.GetPhyAddr();
+
+    if constexpr (IS_CHECK_RANGE == 0) {
+        Simt::VF_CALL<AdaptiveMaxPool3dGradNcdhwSimt<VALUE_T, OFFSET_T>>(
+            Simt::Dim3(THREAD_DIM), gradData, argmaxData,
+            nDims, cDims, inD, inH, inW, outD, outH, outW, xGradData);
+    }
+}
+
+} // namespace AdaptiveMaxPool3dGradOp
+
+#endif  // ADAPTIVE_MAX_POOL3D_GRAD_SIMT_H
