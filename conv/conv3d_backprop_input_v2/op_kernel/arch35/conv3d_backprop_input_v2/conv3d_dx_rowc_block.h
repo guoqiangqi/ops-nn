@@ -41,7 +41,7 @@ public:
                                 const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData,
                                 GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
     {
-        if constexpr (!enableC04Flag && !groupMode && !this->tiling_->useUbAccumForSplitK) {
+        if (!enableC04Flag && !groupMode && !this->tiling_->useUbAccumForSplitK) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
