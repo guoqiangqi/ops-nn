@@ -26,8 +26,6 @@ static constexpr int64_t FLOAT16_BYTES = 2;
 static constexpr int64_t FLOAT32_BYTES = 4;
 static constexpr int64_t STORE_ADD_SIZE = 1024;
 static constexpr int64_t UB_BLOCK_BYTES = 32;
-static constexpr int64_t OUTPUT_UB_RESERVE_COUNT = 1024;
-static constexpr int64_t ACCUM_BUFFER_BYTES = 256;
 static constexpr int64_t METADATA_BUFFER_COUNT = 5;
 static constexpr int64_t SINGLE_METADATA_BUFFER_BYTES = 256;
 static constexpr int64_t SEARCH_STAGE_INIT = 0;
@@ -78,9 +76,28 @@ bool AdaptiveAvgPool2dBigKernelMultiCopyTiling::IsCapable()
     tilingInfo_.kernelMaxH = CalKernelSize(input_.hIn, input_.hOut);
     tilingInfo_.kernelMaxW = CalKernelSize(input_.wIn, input_.wOut);
     tilingInfo_.kernelMaxHW = tilingInfo_.kernelMaxH * tilingInfo_.kernelMaxW;
-    bool isCapable = tilingInfo_.kernelMaxHW >= ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD;
-    OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelMultiCopyTiling IsCapable check: %s",
-        isCapable ? "true" : "false");
+    const bool isBigKernel = tilingInfo_.kernelMaxHW >= ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD;
+    if (!isBigKernel) {
+        OP_LOGD(context_->GetNodeName(),
+            "AdaptiveAvgPool2dBigKernelMultiCopyTiling IsCapable check: false, kernelMaxHW=%ld below threshold=%ld.",
+            tilingInfo_.kernelMaxHW,
+            ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD);
+        return false;
+    }
+
+    // Multi-copy must at least be able to hold the minimal 1x1x1 tile. If even one output
+    // window cannot fit in the modeled UB budget, this template cannot work and should fall
+    // back to the original big-kernel path.
+    DoBufferCalculate(1, 1, 1);
+    const bool minTileUbOk = IsMeetUBSize();
+    OP_LOGD(context_->GetNodeName(),
+        "AdaptiveAvgPool2dBigKernelMultiCopyTiling IsCapable check: %s, kernelMaxHW=%ld, minTile=1x1x1, "
+        "totalBufferBytes=%ld, ubSize=%lu.",
+        minTileUbOk ? "true" : "false",
+        tilingInfo_.kernelMaxHW,
+        tilingInfo_.totalBufferBytes,
+        input_.ubSize);
+    bool isCapable = minTileUbOk;
     return isCapable;
 }
 
@@ -134,17 +151,17 @@ void AdaptiveAvgPool2dBigKernelMultiCopyTiling::DoBufferCalculate(int64_t ncInne
     auto outputDesc = context_->GetOutputDesc(0);
     const int64_t outputDtypeBytes = outputDesc == nullptr ? inputDtypeBytes : GetDtypeBytes(outputDesc->GetDataType());
     const int64_t ubBlockSize = std::max<int64_t>(Ops::Base::GetUbBlockSize(context_), UB_BLOCK_BYTES);
-    const int64_t reserveOutputBytes = Ops::Base::CeilAlign(OUTPUT_UB_RESERVE_COUNT * outputDtypeBytes, ubBlockSize);
+    const int64_t tileOutputBytes = Ops::Base::CeilAlign(ncInner * hInner * wInner * outputDtypeBytes, ubBlockSize);
 
     tilingInfo_.wAlignedBytes = Ops::Base::CeilAlign(wInner * tilingInfo_.kernelMaxW * inputDtypeBytes, ubBlockSize);
     tilingInfo_.inputBufferBytes = ncInner * hInner * tilingInfo_.kernelMaxH * tilingInfo_.wAlignedBytes;
     tilingInfo_.inputBufferBytes = Ops::Base::CeilAlign(tilingInfo_.inputBufferBytes, ubBlockSize);
-    tilingInfo_.outputBufferBytes = reserveOutputBytes;
-    tilingInfo_.accumBufferBytes = Ops::Base::CeilAlign(ACCUM_BUFFER_BYTES, ubBlockSize);
-    tilingInfo_.metadataBufferBytes = METADATA_BUFFER_COUNT * SINGLE_METADATA_BUFFER_BYTES;
-    tilingInfo_.totalBufferBytes = tilingInfo_.outputBufferBytes + tilingInfo_.inputBufferBytes * BUFFER_NUM +
-        tilingInfo_.accumBufferBytes + tilingInfo_.metadataBufferBytes;
-    tilingInfo_.availableUbBytes = input_.ubSize - tilingInfo_.outputBufferBytes;
+    tilingInfo_.outputBufferBytes = tileOutputBytes;
+    tilingInfo_.singleMetadataBufferBytes = Ops::Base::CeilAlign(SINGLE_METADATA_BUFFER_BYTES, ubBlockSize);
+    tilingInfo_.metadataBufferBytes = METADATA_BUFFER_COUNT * tilingInfo_.singleMetadataBufferBytes;
+    tilingInfo_.totalBufferBytes = tilingInfo_.outputBufferBytes * BUFFER_NUM +
+        tilingInfo_.inputBufferBytes * BUFFER_NUM + tilingInfo_.metadataBufferBytes;
+    tilingInfo_.availableUbBytes = input_.ubSize - tilingInfo_.outputBufferBytes * BUFFER_NUM;
 }
 
 void AdaptiveAvgPool2dBigKernelMultiCopyTiling::DoBlockTiling()
@@ -196,7 +213,7 @@ void AdaptiveAvgPool2dBigKernelMultiCopyTiling::LogStageCandidate(
     OP_LOGI(context_->GetNodeName(),
         "AdaptiveAvgPool2dBigKernelMultiCopy stage=%s candidate: ncInner=%ld, hInner=%ld, wInner=%ld, "
         "ncOuter=%ld, hOuter=%ld, wOuter=%ld, ubOk=%s, coreOk=%s, wAlignedBytes=%ld, inputBufferBytes=%ld, "
-        "outputBufferBytes=%ld, accumBufferBytes=%ld, metadataBufferBytes=%ld, totalBufferBytes=%ld, "
+        "outputBufferBytes=%ld, singleMetadataBufferBytes=%ld, metadataBufferBytes=%ld, totalBufferBytes=%ld, "
         "availableUbBytes=%ld",
         stage,
         ncInner,
@@ -210,7 +227,7 @@ void AdaptiveAvgPool2dBigKernelMultiCopyTiling::LogStageCandidate(
         tilingInfo_.wAlignedBytes,
         tilingInfo_.inputBufferBytes,
         tilingInfo_.outputBufferBytes,
-        tilingInfo_.accumBufferBytes,
+        tilingInfo_.singleMetadataBufferBytes,
         tilingInfo_.metadataBufferBytes,
         tilingInfo_.totalBufferBytes,
         tilingInfo_.availableUbBytes);
@@ -369,6 +386,9 @@ void AdaptiveAvgPool2dBigKernelMultiCopyTiling::SetTilingData()
     tilingData->coreNums = tilingInfo_.coreNums;
     tilingData->maxCount = tilingInfo_.maxCount;
     tilingData->batchCount = tilingInfo_.batchCount;
+    tilingData->inputBufferBytes = tilingInfo_.inputBufferBytes;
+    tilingData->outputBufferBytes = tilingInfo_.outputBufferBytes;
+    tilingData->metadataBufferBytes = tilingInfo_.singleMetadataBufferBytes;
 }
 
 void AdaptiveAvgPool2dBigKernelMultiCopyTiling::PrintTilingData() const
@@ -401,7 +421,7 @@ void AdaptiveAvgPool2dBigKernelMultiCopyTiling::PrintTilingData() const
     info << ", wAlignedBytes: " << tilingInfo_.wAlignedBytes;
     info << ", inputBufferBytes: " << tilingInfo_.inputBufferBytes;
     info << ", outputBufferBytes: " << tilingInfo_.outputBufferBytes;
-    info << ", accumBufferBytes: " << tilingInfo_.accumBufferBytes;
+    info << ", singleMetadataBufferBytes: " << tilingInfo_.singleMetadataBufferBytes;
     info << ", metadataBufferBytes: " << tilingInfo_.metadataBufferBytes;
     info << ", totalBufferBytes: " << tilingInfo_.totalBufferBytes;
     info << ", availableUbBytes: " << tilingInfo_.availableUbBytes;

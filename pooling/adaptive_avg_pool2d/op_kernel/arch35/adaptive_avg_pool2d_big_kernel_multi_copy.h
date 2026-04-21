@@ -56,49 +56,23 @@ public:
             return;
         }
 
-        PrepareCoreLoop();
-        ResetOutputCacheState();
+        currentCoreIdx_ = GetBlockIdx();
+        currentCoreStartBaseBlock_ = currentCoreIdx_ * normalCoreProcessNum_;
+        coreTileCount_ = normalCoreProcessNum_;
+        if (currentCoreIdx_ == usedCoreNum_ - 1) {
+            coreTileCount_ = tailCoreProcessNum_;
+        }
+
         for (int64_t tileLoopIdx = 0; tileLoopIdx < coreTileCount_; ++tileLoopIdx) {
             PrepareTileLoop(tileLoopIdx);
-            CopyInputToUb();
-            for (int64_t kernelBatchStart = 0; kernelBatchStart < currentKernelCount_;
-                 kernelBatchStart += kernelIndexComputeCount_) {
-                PrepareKernelMetadataBatch(kernelBatchStart);
-                EnsureOutputCacheCapacity(currentKernelBatchCount_, kernelBatchStart);
-                for (int64_t kernelIdxInBatch = 0; kernelIdxInBatch < currentKernelBatchCount_; ++kernelIdxInBatch) {
-                    LoadKernelMetadata(kernelIdxInBatch);
-                    ComputeKernelAverage(kernelIdxInBatch);
-                }
-                CommitOutputCacheBatch(currentKernelBatchCount_);
-            }
+            ProcessPerLoop();
         }
-        FlushOutputCache();
     }
 
 private:
     __aicore__ inline uint64_t AlignToUbBlock(uint64_t bytes) const
     {
         return ops::CeilAlign(bytes, static_cast<uint64_t>(platform::GetUbBlockSize()));
-    }
-
-    __aicore__ inline uint64_t GetInputBufferBytes() const
-    {
-        const uint64_t alignedUnionWBytes =
-            AlignToUbBlock(static_cast<uint64_t>(tilingWInner_) * static_cast<uint64_t>(kernelMaxW_) * sizeof(T));
-        const uint64_t requestedBytes = static_cast<uint64_t>(tilingNcInner_) * static_cast<uint64_t>(tilingHInner_) *
-            static_cast<uint64_t>(kernelMaxH_) * alignedUnionWBytes;
-        return AlignToUbBlock(requestedBytes == 0 ? sizeof(T) : requestedBytes);
-    }
-
-    __aicore__ inline uint64_t GetOutputBufferBytes() const
-    {
-        return AlignToUbBlock(static_cast<uint64_t>(BATCH_COPYOUT_COUNT) * sizeof(T));
-    }
-
-    __aicore__ inline uint64_t GetMetadataBufferBytes() const
-    {
-        const uint64_t elementCount = kernelIndexComputeCount_ > 0 ? kernelIndexComputeCount_ : 1;
-        return AlignToUbBlock(elementCount * sizeof(KernelIndexType));
     }
 
     __aicore__ inline int64_t GetAxisLength(int64_t outerIdx, int64_t outerCount, int64_t inner, int64_t tail) const
@@ -134,25 +108,6 @@ private:
         return static_cast<int64_t>(AlignToUbBlock(static_cast<uint64_t>(elementCount) * sizeof(T)) / sizeof(T));
     }
 
-    __aicore__ inline void RestoreTileFromLinearBaseBlock(int64_t linearBaseBlockIdx)
-    {
-        const int64_t safeWOuter = tilingWOuter_ > 0 ? tilingWOuter_ : 1;
-        const int64_t safeHOuter = tilingHOuter_ > 0 ? tilingHOuter_ : 1;
-        const int64_t hwOuter = safeHOuter * safeWOuter;
-
-        currentTileWOuterIdx_ = linearBaseBlockIdx % safeWOuter;
-        currentTileHOuterIdx_ = (linearBaseBlockIdx / safeWOuter) % safeHOuter;
-        currentTileNcOuterIdx_ = hwOuter > 0 ? (linearBaseBlockIdx / hwOuter) : 0;
-
-        currentTileNcStart_ = currentTileNcOuterIdx_ * tilingNcInner_;
-        currentTileHStart_ = currentTileHOuterIdx_ * tilingHInner_;
-        currentTileWStart_ = currentTileWOuterIdx_ * tilingWInner_;
-
-        currentTileNcLen_ = GetAxisLength(currentTileNcOuterIdx_, tilingNcOuter_, tilingNcInner_, tilingNcTail_);
-        currentTileHLen_ = GetAxisLength(currentTileHOuterIdx_, tilingHOuter_, tilingHInner_, tilingHTail_);
-        currentTileWLen_ = GetAxisLength(currentTileWOuterIdx_, tilingWOuter_, tilingWInner_, tilingWTail_);
-    }
-
     __aicore__ inline void ParseTilingData()
     {
         tilingNcInner_ = tilingData_.ncInner;
@@ -164,134 +119,82 @@ private:
         tilingWInner_ = tilingData_.wInner;
         tilingWOuter_ = tilingData_.wOuter;
         tilingWTail_ = tilingData_.wTail;
+        inputBufferBytes_ = tilingData_.inputBufferBytes;
+        outputBufferBytes_ = tilingData_.outputBufferBytes;
+        metadataBufferBytes_ = tilingData_.metadataBufferBytes;
         totalBaseBlockNum_ = tilingData_.totalBaseBlockNum;
         normalCoreProcessNum_ = tilingData_.normalCoreProcessNum;
         usedCoreNum_ = tilingData_.usedCoreNum;
         tailCoreProcessNum_ = tilingData_.tailCoreProcessNum;
-        kernelMaxH_ = GetKernelMaxSize(tilingData_.hInDim, tilingData_.hOutDim);
-        kernelMaxW_ = GetKernelMaxSize(tilingData_.wInDim, tilingData_.wOutDim);
         kernelIndexComputeCount_ = platform::GetVRegSize() / sizeof(KernelIndexType);
         kernelIndexComputeCount_ = kernelIndexComputeCount_ > 0 ? kernelIndexComputeCount_ : 1;
     }
 
     __aicore__ inline void InitStage1Buffers()
     {
-        pipe_.InitBuffer(inputUB_, AlignToUbBlock(GetInputBufferBytes()));
-        pipe_.InitBuffer(outputUB_, AlignToUbBlock(GetOutputBufferBytes()));
-        pipe_.InitBuffer(computeIndexUB_, AlignToUbBlock(GetMetadataBufferBytes()));
-        pipe_.InitBuffer(scatterIndexUB_, AlignToUbBlock(GetMetadataBufferBytes()));
-        pipe_.InitBuffer(metadataUbRelativeStart_, AlignToUbBlock(GetMetadataBufferBytes()));
-        pipe_.InitBuffer(metadataHStart_, AlignToUbBlock(GetMetadataBufferBytes()));
-        pipe_.InitBuffer(metadataHEnd_, AlignToUbBlock(GetMetadataBufferBytes()));
-        pipe_.InitBuffer(metadataWStart_, AlignToUbBlock(GetMetadataBufferBytes()));
-        pipe_.InitBuffer(metadataWEnd_, AlignToUbBlock(GetMetadataBufferBytes()));
+        pipe_.InitBuffer(inputQue_, USE_BUFFER_NUM, inputBufferBytes_);
+        pipe_.InitBuffer(outputQue_, USE_BUFFER_NUM, outputBufferBytes_);
+        pipe_.InitBuffer(metadataUbRelativeStart_, metadataBufferBytes_);
+        pipe_.InitBuffer(metadataHStart_, metadataBufferBytes_);
+        pipe_.InitBuffer(metadataHEnd_, metadataBufferBytes_);
+        pipe_.InitBuffer(metadataWStart_, metadataBufferBytes_);
+        pipe_.InitBuffer(metadataWEnd_, metadataBufferBytes_);
     }
 
-    __aicore__ inline void PrepareCoreLoop()
+    __aicore__ inline void ComputeCurrentTile(LocalTensor<T> inputLocal, LocalTensor<T> outputLocal)
     {
-        currentCoreIdx_ = GetBlockIdx();
-        currentCoreStartBaseBlock_ = currentCoreIdx_ * normalCoreProcessNum_;
-        coreTileCount_ = normalCoreProcessNum_;
-        if (currentCoreIdx_ == usedCoreNum_ - 1) {
-            coreTileCount_ = tailCoreProcessNum_;
+        for (int64_t kernelBatchStart = 0; kernelBatchStart < currentKernelCount_;
+             kernelBatchStart += kernelIndexComputeCount_) {
+            PrepareKernelMetadataBatch(kernelBatchStart);
+            for (int64_t kernelIdxInBatch = 0; kernelIdxInBatch < currentKernelBatchCount_; ++kernelIdxInBatch) {
+                LoadKernelMetadata(kernelIdxInBatch);
+                ComputeKernelAverage(inputLocal, outputLocal, kernelIdxInBatch);
+            }
         }
+    }
+
+    __aicore__ inline void ProcessPerLoop()
+    {
+        CopyInputToUb();
+        LocalTensor<T> inputLocal = inputQue_.template DeQue<T>();
+        LocalTensor<T> outputLocal = outputQue_.template AllocTensor<T>();
+        ComputeCurrentTile(inputLocal, outputLocal);
+        inputQue_.template FreeTensor<T>(inputLocal);
+        outputQue_.EnQue(outputLocal);
+        CopyOutCurrentTile();
     }
 
     __aicore__ inline void PrepareTileLoop(int64_t tileLoopIdx)
     {
-        currentTileLoopIdx_ = tileLoopIdx;
-        currentTileBaseBlock_ = currentCoreStartBaseBlock_ + tileLoopIdx;
-        RestoreTileFromLinearBaseBlock(currentTileBaseBlock_);
+        const int64_t linearBaseBlockIdx = currentCoreStartBaseBlock_ + tileLoopIdx;
+        const int64_t safeWOuter = tilingWOuter_ > 0 ? tilingWOuter_ : 1;
+        const int64_t safeHOuter = tilingHOuter_ > 0 ? tilingHOuter_ : 1;
+        const int64_t hwOuter = safeHOuter * safeWOuter;
+
+        // Decode the linear tile id back to the NC/H/W tile position and derive the
+        // actual tile shape, including the tail lengths on the boundary tile.
+        const int64_t tileWOuterIdx = linearBaseBlockIdx % safeWOuter;
+        const int64_t tileHOuterIdx = (linearBaseBlockIdx / safeWOuter) % safeHOuter;
+        const int64_t tileNcOuterIdx = hwOuter > 0 ? (linearBaseBlockIdx / hwOuter) : 0;
+
+        currentTileNcStart_ = tileNcOuterIdx * tilingNcInner_;
+        currentTileHStart_ = tileHOuterIdx * tilingHInner_;
+        currentTileWStart_ = tileWOuterIdx * tilingWInner_;
+        currentTileNcLen_ = GetAxisLength(tileNcOuterIdx, tilingNcOuter_, tilingNcInner_, tilingNcTail_);
+        currentTileHLen_ = GetAxisLength(tileHOuterIdx, tilingHOuter_, tilingHInner_, tilingHTail_);
+        currentTileWLen_ = GetAxisLength(tileWOuterIdx, tilingWOuter_, tilingWInner_, tilingWTail_);
         currentKernelCount_ = currentTileNcLen_ * currentTileHLen_ * currentTileWLen_;
         currentTileOutputBaseOffset_ =
             currentTileNcStart_ * outHW_ + currentTileHStart_ * tilingData_.wOutDim + currentTileWStart_;
-    }
 
-    __aicore__ inline void ResetOutputCacheState()
-    {
-        currentOutputCacheCount_ = 0;
-        currentOutputCacheTileBaseBlock_ = -1;
-        currentOutputCacheTileOutputBaseOffset_ = 0;
-        currentOutputCacheTileKernelStart_ = 0;
-        currentOutputCacheTileHLen_ = 0;
-        currentOutputCacheTileWLen_ = 0;
-    }
-
-    __aicore__ inline void EnsureOutputCacheCapacity(int64_t batchCount, int64_t kernelBatchStart)
-    {
-        if (batchCount <= 0) {
-            return;
-        }
-        const bool sameTile = currentOutputCacheTileBaseBlock_ == currentTileBaseBlock_;
-        if (currentOutputCacheCount_ > 0 && !sameTile) {
-            FlushOutputCache();
-        }
-        if (currentOutputCacheCount_ > 0 && currentOutputCacheCount_ + batchCount > static_cast<int64_t>(BATCH_COPYOUT_COUNT)) {
-            FlushOutputCache();
-        }
-        if (currentOutputCacheCount_ == 0) {
-            currentOutputCacheTileBaseBlock_ = currentTileBaseBlock_;
-            currentOutputCacheTileOutputBaseOffset_ = currentTileOutputBaseOffset_;
-            currentOutputCacheTileKernelStart_ = kernelBatchStart;
-            currentOutputCacheTileHLen_ = currentTileHLen_;
-            currentOutputCacheTileWLen_ = currentTileWLen_;
-        }
-    }
-
-    __aicore__ inline void CommitOutputCacheBatch(int64_t batchCount)
-    {
-        currentOutputCacheCount_ += batchCount;
-        if (currentOutputCacheCount_ == static_cast<int64_t>(BATCH_COPYOUT_COUNT)) {
-            FlushOutputCache();
-        }
-    }
-
-    __aicore__ inline void FlushOutputCache()
-    {
-        if (currentOutputCacheCount_ <= 0) {
-            return;
-        }
-
-        event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-        WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-
-        LocalTensor<T> outputLocal = outputUB_.template Get<T>();
-        int64_t remainCount = currentOutputCacheCount_;
-        int64_t flushedCount = 0;
-        const int64_t tileHW = currentOutputCacheTileHLen_ * currentOutputCacheTileWLen_;
-        while (remainCount > 0) {
-            const int64_t tileLinearIdx = currentOutputCacheTileKernelStart_ + flushedCount;
-            const int64_t localNcIdx = tileHW > 0 ? (tileLinearIdx / tileHW) : 0;
-            const int64_t hwLinearIdx = tileHW > 0 ? (tileLinearIdx % tileHW) : 0;
-            const int64_t localHIdx = currentOutputCacheTileWLen_ > 0 ? (hwLinearIdx / currentOutputCacheTileWLen_) : 0;
-            const int64_t localWIdx = currentOutputCacheTileWLen_ > 0 ? (hwLinearIdx % currentOutputCacheTileWLen_) : 0;
-            const int64_t rowRemainCount = currentOutputCacheTileWLen_ - localWIdx;
-            const int64_t flushCount = remainCount < rowRemainCount ? remainCount : rowRemainCount;
-            DataCopyExtParams copyParams = {
-                static_cast<uint16_t>(1),
-                static_cast<uint32_t>(flushCount * sizeof(T)),
-                0,
-                0,
-                0};
-            const int64_t gmOffset = currentOutputCacheTileOutputBaseOffset_ + localNcIdx * outHW_ +
-                localHIdx * tilingData_.wOutDim + localWIdx;
-            DataCopyPad(yGm_[gmOffset], outputLocal[flushedCount], copyParams);
-            flushedCount += flushCount;
-            remainCount -= flushCount;
-        }
-        ResetOutputCacheState();
-    }
-
-    __aicore__ inline void PrepareCopyIn()
-    {
+        // Expand the output tile to the union input window that must be copied from GM
+        // to UB so every kernel window inside this tile can reuse the same input tile.
         currentUnionHStart_ = AdaptiveStartIdx(currentTileHStart_, tilingData_.hInDim, tilingData_.hOutDim);
         currentUnionHEnd_ = AdaptiveEndIdx(
             currentTileHStart_ + currentTileHLen_ - 1, tilingData_.hInDim, tilingData_.hOutDim);
         currentUnionWStart_ = AdaptiveStartIdx(currentTileWStart_, tilingData_.wInDim, tilingData_.wOutDim);
         currentUnionWEnd_ = AdaptiveEndIdx(
             currentTileWStart_ + currentTileWLen_ - 1, tilingData_.wInDim, tilingData_.wOutDim);
-
         currentUnionH_ = currentUnionHEnd_ - currentUnionHStart_;
         currentUnionW_ = currentUnionWEnd_ - currentUnionWStart_;
         currentUnionWAligned_ = GetAlignedElementCount(currentUnionW_);
@@ -299,10 +202,42 @@ private:
             currentTileNcStart_ * inHW_ + currentUnionHStart_ * tilingData_.wInDim + currentUnionWStart_;
     }
 
+    __aicore__ inline void CopyOutCurrentTile()
+    {
+        if (currentKernelCount_ <= 0) {
+            return;
+        }
+
+        event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
+        WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
+
+        LocalTensor<T> outputLocal = outputQue_.template DeQue<T>();
+
+        LoopModeParams loopModeParams;
+        loopModeParams.loop1Size = currentTileNcLen_;
+        loopModeParams.loop2Size = 1;
+        loopModeParams.loop1SrcStride = currentTileHLen_ * currentTileWLen_ * sizeof(T);
+        loopModeParams.loop2SrcStride = 0;
+        loopModeParams.loop1DstStride = outHW_ * sizeof(T);
+        loopModeParams.loop2DstStride = 0;
+
+        DataCopyExtParams copyOutParams = {
+            static_cast<uint16_t>(currentTileHLen_),
+            static_cast<uint32_t>(currentTileWLen_ * sizeof(T)),
+            static_cast<uint32_t>(0),
+            static_cast<uint32_t>((tilingData_.wOutDim - currentTileWLen_) * sizeof(T)),
+            static_cast<uint32_t>(0)};
+
+        SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+        DataCopyPad(yGm_[currentTileOutputBaseOffset_], outputLocal, copyOutParams);
+        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+        outputQue_.template FreeTensor<T>(outputLocal);
+    }
+
     __aicore__ inline void CopyInputToUb()
     {
-        PrepareCopyIn();
-        LocalTensor<T> inputLocal = inputUB_.template Get<T>();
+        LocalTensor<T> inputLocal = inputQue_.AllocTensor<T>();
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
 
         LoopModeParams loopModeParams;
@@ -323,6 +258,7 @@ private:
         SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
         DataCopyPad(inputLocal, xGm_[currentInputBaseOffset_], copyParams, padParams);
         ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
+        inputQue_.EnQue(inputLocal);
     }
 
     __aicore__ inline void PrepareKernelMetadataBatch(int64_t kernelBatchStart)
@@ -332,37 +268,105 @@ private:
         currentKernelBatchCount_ =
             remainKernelCount > kernelIndexComputeCount_ ? kernelIndexComputeCount_ : remainKernelCount;
 
+        if (currentKernelBatchCount_ <= 0) {
+            return;
+        }
+
         LocalTensor<KernelIndexType> metadataUbRelativeStart = metadataUbRelativeStart_.template Get<KernelIndexType>();
         LocalTensor<KernelIndexType> metadataHStart = metadataHStart_.template Get<KernelIndexType>();
         LocalTensor<KernelIndexType> metadataHEnd = metadataHEnd_.template Get<KernelIndexType>();
         LocalTensor<KernelIndexType> metadataWStart = metadataWStart_.template Get<KernelIndexType>();
         LocalTensor<KernelIndexType> metadataWEnd = metadataWEnd_.template Get<KernelIndexType>();
 
-        const int64_t tileHW = currentTileHLen_ * currentTileWLen_;
-        for (int64_t kernelIdxInBatch = 0; kernelIdxInBatch < currentKernelBatchCount_; ++kernelIdxInBatch) {
-            const int64_t kernelLinearIdx = currentKernelBatchStart_ + kernelIdxInBatch;
-            const int64_t localNcIdx = tileHW > 0 ? (kernelLinearIdx / tileHW) : 0;
-            const int64_t hwLinearIdx = tileHW > 0 ? (kernelLinearIdx % tileHW) : 0;
-            const int64_t localHIdx = currentTileWLen_ > 0 ? (hwLinearIdx / currentTileWLen_) : 0;
-            const int64_t localWIdx = currentTileWLen_ > 0 ? (hwLinearIdx % currentTileWLen_) : 0;
+        __local_mem__ KernelIndexType *metadataUbRelativeStartAddr =
+            (__local_mem__ KernelIndexType *)metadataUbRelativeStart.GetPhyAddr();
+        __local_mem__ KernelIndexType *metadataHStartAddr =
+            (__local_mem__ KernelIndexType *)metadataHStart.GetPhyAddr();
+        __local_mem__ KernelIndexType *metadataHEndAddr =
+            (__local_mem__ KernelIndexType *)metadataHEnd.GetPhyAddr();
+        __local_mem__ KernelIndexType *metadataWStartAddr =
+            (__local_mem__ KernelIndexType *)metadataWStart.GetPhyAddr();
+        __local_mem__ KernelIndexType *metadataWEndAddr =
+            (__local_mem__ KernelIndexType *)metadataWEnd.GetPhyAddr();
 
-            const int64_t globalHIdx = currentTileHStart_ + localHIdx;
-            const int64_t globalWIdx = currentTileWStart_ + localWIdx;
-            const int64_t hStart = AdaptiveStartIdx(globalHIdx, tilingData_.hInDim, tilingData_.hOutDim);
-            const int64_t hEnd = AdaptiveEndIdx(globalHIdx, tilingData_.hInDim, tilingData_.hOutDim);
-            const int64_t wStart = AdaptiveStartIdx(globalWIdx, tilingData_.wInDim, tilingData_.wOutDim);
-            const int64_t wEnd = AdaptiveEndIdx(globalWIdx, tilingData_.wInDim, tilingData_.wOutDim);
-            const int64_t ubRelativeHStart = hStart - currentUnionHStart_;
-            const int64_t ubRelativeWStart = wStart - currentUnionWStart_;
-            const int64_t ubRelativeStart =
-                localNcIdx * currentUnionH_ * currentUnionWAligned_ + ubRelativeHStart * currentUnionWAligned_ +
-                ubRelativeWStart;
+        const KernelIndexType tileHW =
+            static_cast<KernelIndexType>((currentTileHLen_ * currentTileWLen_) > 0 ? (currentTileHLen_ * currentTileWLen_) : 1);
+        const KernelIndexType tileWLen = static_cast<KernelIndexType>(currentTileWLen_ > 0 ? currentTileWLen_ : 1);
+        uint32_t activeKernelCount = static_cast<uint32_t>(currentKernelBatchCount_);
 
-            metadataUbRelativeStart.SetValue(kernelIdxInBatch, static_cast<KernelIndexType>(ubRelativeStart));
-            metadataHStart.SetValue(kernelIdxInBatch, static_cast<KernelIndexType>(hStart));
-            metadataHEnd.SetValue(kernelIdxInBatch, static_cast<KernelIndexType>(hEnd));
-            metadataWStart.SetValue(kernelIdxInBatch, static_cast<KernelIndexType>(wStart));
-            metadataWEnd.SetValue(kernelIdxInBatch, static_cast<KernelIndexType>(wEnd));
+        __VEC_SCOPE__
+        {
+            // 用ALL
+            MicroAPI::MaskReg activeMask = MicroAPI::UpdateMask<KernelIndexType>(activeKernelCount);
+            MicroAPI::RegTensor<KernelIndexType> kernelLinearIdx;
+            MicroAPI::Arange(kernelLinearIdx, static_cast<KernelIndexType>(currentKernelBatchStart_));
+
+            MicroAPI::RegTensor<KernelIndexType> localNcIdx;
+            MicroAPI::RegTensor<KernelIndexType> hwLinearIdx;
+            MicroAPI::RegTensor<KernelIndexType> localHIdx;
+            MicroAPI::RegTensor<KernelIndexType> localWIdx;
+            MicroAPI::RegTensor<KernelIndexType> globalHIdx;
+            MicroAPI::RegTensor<KernelIndexType> globalWIdx;
+            MicroAPI::RegTensor<KernelIndexType> hStart;
+            MicroAPI::RegTensor<KernelIndexType> hEnd;
+            MicroAPI::RegTensor<KernelIndexType> wStart;
+            MicroAPI::RegTensor<KernelIndexType> wEnd;
+            MicroAPI::RegTensor<KernelIndexType> ubRelativeStart;
+            MicroAPI::RegTensor<KernelIndexType> tempReg;
+            MicroAPI::RegTensor<KernelIndexType> divisorReg;
+
+            MicroAPI::Duplicate(divisorReg, tileHW);
+            MicroAPI::Div(localNcIdx, kernelLinearIdx, divisorReg, activeMask);
+            MicroAPI::Mul(tempReg, localNcIdx, divisorReg, activeMask);
+            MicroAPI::Sub(hwLinearIdx, kernelLinearIdx, tempReg, activeMask);
+
+            MicroAPI::Duplicate(divisorReg, tileWLen);
+            MicroAPI::Div(localHIdx, hwLinearIdx, divisorReg, activeMask);
+            MicroAPI::Mul(tempReg, localHIdx, divisorReg, activeMask);
+            MicroAPI::Sub(localWIdx, hwLinearIdx, tempReg, activeMask);
+
+            MicroAPI::Adds(globalHIdx, localHIdx, static_cast<KernelIndexType>(currentTileHStart_), activeMask);
+            MicroAPI::Adds(globalWIdx, localWIdx, static_cast<KernelIndexType>(currentTileWStart_), activeMask);
+
+            MicroAPI::Duplicate(divisorReg, static_cast<KernelIndexType>(tilingData_.hInDim));
+            MicroAPI::Mul(hStart, globalHIdx, divisorReg, activeMask);
+            MicroAPI::Duplicate(tempReg, static_cast<KernelIndexType>(tilingData_.hOutDim));
+            MicroAPI::Div(hStart, hStart, tempReg, activeMask);
+
+            MicroAPI::Adds(hEnd, globalHIdx, static_cast<KernelIndexType>(1), activeMask);
+            MicroAPI::Duplicate(divisorReg, static_cast<KernelIndexType>(tilingData_.hInDim));
+            MicroAPI::Mul(hEnd, hEnd, divisorReg, activeMask);
+            MicroAPI::Adds(hEnd, hEnd, static_cast<KernelIndexType>(tilingData_.hOutDim - 1), activeMask);
+            MicroAPI::Duplicate(tempReg, static_cast<KernelIndexType>(tilingData_.hOutDim));
+            MicroAPI::Div(hEnd, hEnd, tempReg, activeMask);
+
+            MicroAPI::Duplicate(divisorReg, static_cast<KernelIndexType>(tilingData_.wInDim));
+            MicroAPI::Mul(wStart, globalWIdx, divisorReg, activeMask);
+            MicroAPI::Duplicate(tempReg, static_cast<KernelIndexType>(tilingData_.wOutDim));
+            MicroAPI::Div(wStart, wStart, tempReg, activeMask);
+
+            MicroAPI::Adds(wEnd, globalWIdx, static_cast<KernelIndexType>(1), activeMask);
+            MicroAPI::Duplicate(divisorReg, static_cast<KernelIndexType>(tilingData_.wInDim));
+            MicroAPI::Mul(wEnd, wEnd, divisorReg, activeMask);
+            MicroAPI::Adds(wEnd, wEnd, static_cast<KernelIndexType>(tilingData_.wOutDim - 1), activeMask);
+            MicroAPI::Duplicate(tempReg, static_cast<KernelIndexType>(tilingData_.wOutDim));
+            MicroAPI::Div(wEnd, wEnd, tempReg, activeMask);
+
+            MicroAPI::Duplicate(divisorReg,
+                static_cast<KernelIndexType>(currentUnionH_ * currentUnionWAligned_));
+            MicroAPI::Mul(ubRelativeStart, localNcIdx, divisorReg, activeMask);
+            MicroAPI::Adds(tempReg, hStart, static_cast<KernelIndexType>(-currentUnionHStart_), activeMask);
+            MicroAPI::Duplicate(divisorReg, static_cast<KernelIndexType>(currentUnionWAligned_));
+            MicroAPI::Mul(tempReg, tempReg, divisorReg, activeMask);
+            MicroAPI::Add(ubRelativeStart, ubRelativeStart, tempReg, activeMask);
+            MicroAPI::Adds(tempReg, wStart, static_cast<KernelIndexType>(-currentUnionWStart_), activeMask);
+            MicroAPI::Add(ubRelativeStart, ubRelativeStart, tempReg, activeMask);
+
+            MicroAPI::DataCopy(metadataUbRelativeStartAddr, ubRelativeStart, activeMask);
+            MicroAPI::DataCopy(metadataHStartAddr, hStart, activeMask);
+            MicroAPI::DataCopy(metadataHEndAddr, hEnd, activeMask);
+            MicroAPI::DataCopy(metadataWStartAddr, wStart, activeMask);
+            MicroAPI::DataCopy(metadataWEndAddr, wEnd, activeMask);
         }
     }
 
@@ -387,15 +391,6 @@ private:
     {
         const int64_t count = platform::GetVRegSize() / sizeof(KernelIndexType);
         return count > 0 ? count : 1;
-    }
-
-    __aicore__ inline int64_t GetMultiWScatterScratchOffset(int64_t scratchElementCount) const
-    {
-        const int64_t outputElementCount = static_cast<int64_t>(BATCH_COPYOUT_COUNT);
-        if (scratchElementCount <= 0 || scratchElementCount >= outputElementCount) {
-            return 0;
-        }
-        return outputElementCount - scratchElementCount;
     }
 
     __aicore__ inline bool ShouldUseSingleWPath() const
@@ -443,38 +438,47 @@ private:
         }
     }
 
-    __aicore__ inline void BuildGatherIndices(int64_t hBatchStart, int64_t activeSegmentCount)
+    __aicore__ inline void BuildGatherIndices(MicroAPI::RegTensor<uint32_t> &gatherIndexCalcReg,
+        MicroAPI::RegTensor<uint32_t> &localHIdxReg, MicroAPI::RegTensor<uint32_t> &localWIdxReg,
+        MicroAPI::RegTensor<uint32_t> &tempReg, MicroAPI::RegTensor<uint32_t> &constReg,
+        int64_t hBatchStart, int64_t activeSegmentCount)
     {
-        LocalTensor<GatherIndexType> gatherIndexLocal = computeIndexUB_.template Get<GatherIndexType>();
-        const uint32_t kernelW = static_cast<uint32_t>(currentKernelWLen_ > 0 ? currentKernelWLen_ : 1);
-        const uint32_t maskCount = static_cast<uint32_t>(activeSegmentCount) * kernelW;
-        for (uint32_t elementIdx = 0; elementIdx < maskCount; ++elementIdx) {
-            const uint32_t localHIdx = static_cast<uint32_t>(hBatchStart) + (elementIdx / kernelW);
-            const uint32_t localWIdx = elementIdx % kernelW;
-            const int64_t gatherIdx = currentKernelUbRelativeStart_ + localHIdx * currentUnionWAligned_ + localWIdx;
-            gatherIndexLocal.SetValue(elementIdx, static_cast<GatherIndexType>(gatherIdx));
+        uint32_t kernelW = static_cast<uint32_t>(currentKernelWLen_ > 0 ? currentKernelWLen_ : 1);
+        uint32_t maskCount = static_cast<uint32_t>(activeSegmentCount) * kernelW;
+        if (maskCount == 0) {
+            return;
         }
+
+        MicroAPI::MaskReg activeMask = MicroAPI::UpdateMask<uint32_t>(maskCount);
+        MicroAPI::Arange((MicroAPI::RegTensor<int32_t>&)gatherIndexCalcReg, 0);
+        MicroAPI::Duplicate(constReg, kernelW);
+        MicroAPI::Div(localHIdxReg, gatherIndexCalcReg, constReg, activeMask);
+        MicroAPI::Mul(tempReg, localHIdxReg, constReg, activeMask);
+        MicroAPI::Sub(localWIdxReg, gatherIndexCalcReg, tempReg, activeMask);
+
+        MicroAPI::Adds(localHIdxReg, localHIdxReg, static_cast<uint32_t>(hBatchStart), activeMask);
+        MicroAPI::Duplicate(constReg, static_cast<uint32_t>(currentUnionWAligned_));
+        MicroAPI::Mul(gatherIndexCalcReg, localHIdxReg, constReg, activeMask);
+        MicroAPI::Add(gatherIndexCalcReg, gatherIndexCalcReg, localWIdxReg, activeMask);
+        MicroAPI::Adds(gatherIndexCalcReg, gatherIndexCalcReg,
+            static_cast<uint32_t>(currentKernelUbRelativeStart_), activeMask);
     }
 
-    __aicore__ inline void BuildScatterIndices(int64_t maskCount)
+    __aicore__ inline void UpdateGatherIndices(MicroAPI::RegTensor<uint32_t> &gatherIndexCalcReg,
+        MicroAPI::RegTensor<uint32_t> &incrementReg, int64_t maskCount, int64_t indexIncrement)
     {
-        LocalTensor<GatherIndexType> scatterIndexLocal = scatterIndexUB_.template Get<GatherIndexType>();
-        for (uint32_t elementIdx = 0; elementIdx < static_cast<uint32_t>(maskCount); ++elementIdx) {
-            scatterIndexLocal.SetValue(elementIdx, static_cast<GatherIndexType>(elementIdx));
+        uint32_t activeCount = static_cast<uint32_t>(maskCount);
+        if (activeCount == 0) {
+            return;
         }
-    }
 
-    __aicore__ inline void UpdateGatherIndices(int64_t maskCount, int64_t indexIncrement)
-    {
-        LocalTensor<GatherIndexType> gatherIndexLocal = computeIndexUB_.template Get<GatherIndexType>();
-        for (uint32_t elementIdx = 0; elementIdx < static_cast<uint32_t>(maskCount); ++elementIdx) {
-            const int64_t updatedIndex = static_cast<int64_t>(gatherIndexLocal.GetValue(elementIdx)) + indexIncrement;
-            gatherIndexLocal.SetValue(elementIdx, static_cast<GatherIndexType>(updatedIndex));
-        }
+        MicroAPI::MaskReg activeMask = MicroAPI::UpdateMask<uint32_t>(activeCount);
+        MicroAPI::Duplicate(incrementReg, static_cast<uint32_t>(indexIncrement));
+        MicroAPI::Add(gatherIndexCalcReg, gatherIndexCalcReg, incrementReg, activeMask);
     }
 
     __aicore__ inline void AccumulateMultiWSegments(MicroAPI::RegTensor<float> &sumReg, MicroAPI::MaskReg &sumMask,
-        __local_mem__ T *inputLocalAddr, __local_mem__ T *scatterLocalAddr)
+        __local_mem__ T *inputLocalAddr)
     {
         const uint32_t kernelH = static_cast<uint32_t>(currentKernelHLen_ > 0 ? currentKernelHLen_ : 1);
         const uint32_t kernelW = static_cast<uint32_t>(currentKernelWLen_ > 0 ? currentKernelWLen_ : 1);
@@ -486,13 +490,18 @@ private:
         const int64_t indexIncrement = static_cast<int64_t>(safeParallelSegmentCount) * currentUnionWAligned_;
         const uint32_t initialSegmentCount = kernelH > safeParallelSegmentCount ? safeParallelSegmentCount : kernelH;
 
+        MicroAPI::RegTensor<uint32_t> gatherIndexCalcReg;
         MicroAPI::RegTensor<GatherIndexType> gatherIndexReg;
-        MicroAPI::RegTensor<GatherIndexType> scatterIndexReg;
+        MicroAPI::RegTensor<uint32_t> localHIdxReg;
+        MicroAPI::RegTensor<uint32_t> localWIdxReg;
+        MicroAPI::RegTensor<uint32_t> tempReg;
+        MicroAPI::RegTensor<uint32_t> constReg;
+        MicroAPI::RegTensor<uint32_t> incrementReg;
         MicroAPI::RegTensor<float> gatherFloatReg;
         MicroAPI::RegTensor<float> gatherReduceReg;
 
-        BuildGatherIndices(0, initialSegmentCount);
-        BuildScatterIndices(maxGatherElementCount);
+        BuildGatherIndices(
+            gatherIndexCalcReg, localHIdxReg, localWIdxReg, tempReg, constReg, 0, initialSegmentCount);
 
         for (uint16_t hLoopIdx = 0; hLoopIdx < static_cast<uint16_t>(hLoopCount); ++hLoopIdx) {
             const uint32_t hBatchStart = static_cast<uint32_t>(hLoopIdx) * safeParallelSegmentCount;
@@ -500,37 +509,32 @@ private:
             const uint32_t activeSegmentCount = remainH > safeParallelSegmentCount ? safeParallelSegmentCount : remainH;
             const uint16_t maskCount = static_cast<uint16_t>(activeSegmentCount * kernelW);
 
-            LocalTensor<GatherIndexType> gatherIndexLocal = computeIndexUB_.template Get<GatherIndexType>();
-            __local_mem__ GatherIndexType *gatherIndexAddr = (__local_mem__ GatherIndexType *)gatherIndexLocal.GetPhyAddr();
-            LocalTensor<GatherIndexType> scatterIndexLocal = scatterIndexUB_.template Get<GatherIndexType>();
-            __local_mem__ GatherIndexType *scatterIndexAddr = (__local_mem__ GatherIndexType *)scatterIndexLocal.GetPhyAddr();
             uint32_t gatherCount = maskCount;
             MicroAPI::MaskReg gatherMask = MicroAPI::UpdateMask<float>(gatherCount);
-            MicroAPI::DataCopy(gatherIndexReg, gatherIndexAddr);
-            MicroAPI::DataCopy(scatterIndexReg, scatterIndexAddr);
 
             if constexpr (IsSameType<T, float>::value) {
-                MicroAPI::DataCopyGather(gatherFloatReg, inputLocalAddr, gatherIndexReg, gatherMask);
-                MicroAPI::DataCopyScatter(scatterLocalAddr, gatherFloatReg, scatterIndexReg, gatherMask);
+                MicroAPI::DataCopyGather(
+                    gatherFloatReg, inputLocalAddr, gatherIndexCalcReg, gatherMask);
             } else {
                 MicroAPI::RegTensor<T> gatherValueReg;
-                MicroAPI::DataCopyGather(gatherValueReg, inputLocalAddr, gatherIndexReg, gatherMask);
-                MicroAPI::DataCopyScatter(scatterLocalAddr, gatherValueReg, scatterIndexReg, gatherMask);
+                MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)gatherIndexReg, gatherIndexCalcReg);
+                MicroAPI::DataCopyGather(
+                    gatherValueReg, inputLocalAddr, gatherIndexReg, gatherMask);
                 MicroAPI::Cast<float, T, CASTB2TOB4>(gatherFloatReg, gatherValueReg, gatherMask);
             }
 
             MicroAPI::ReduceSum(gatherReduceReg, gatherFloatReg, gatherMask);
             MicroAPI::Add(sumReg, sumReg, gatherReduceReg, sumMask);
             if (hLoopIdx + 1 < hLoopCount) {
-                UpdateGatherIndices(maskCount, indexIncrement);
+                UpdateGatherIndices(gatherIndexCalcReg, incrementReg, maskCount, indexIncrement);
             }
         }
     }
 
-    __aicore__ inline void StoreAverageToOutputCache(int64_t outputOffset, MicroAPI::RegTensor<float> &sumReg,
+    __aicore__ inline void StoreAverageToOutputUb(LocalTensor<T> outputLocal, int64_t tileOutputIdx,
+        MicroAPI::RegTensor<float> &sumReg,
         MicroAPI::MaskReg &sumMask)
     {
-        LocalTensor<T> outputLocal = outputUB_.template Get<T>();
         __local_mem__ T *outputLocalAddr = (__local_mem__ T *)outputLocal.GetPhyAddr();
 
         MicroAPI::RegTensor<float> divisorReg;
@@ -540,17 +544,13 @@ private:
         }
         MicroAPI::Duplicate(divisorReg, divisor);
         MicroAPI::Div(sumReg, sumReg, divisorReg, sumMask);
-        StoreOneValue<T, float>(outputLocalAddr, sumReg, sumMask, currentOutputCacheCount_ + outputOffset);
+        StoreOneValue<T, float>(outputLocalAddr, sumReg, sumMask, tileOutputIdx);
     }
 
-    __aicore__ inline void ComputeKernelAverage(int64_t kernelIdxInBatch)
+    __aicore__ inline void ComputeKernelAverage(LocalTensor<T> inputLocal, LocalTensor<T> outputLocal,
+        int64_t kernelIdxInBatch)
     {
-        LocalTensor<T> inputLocal = inputUB_.template Get<T>();
         __local_mem__ T *inputLocalAddr = (__local_mem__ T *)inputLocal.GetPhyAddr();
-        LocalTensor<T> outputLocal = outputUB_.template Get<T>();
-        __local_mem__ T *outputLocalAddr = (__local_mem__ T *)outputLocal.GetPhyAddr();
-        const int64_t multiWScatterScratchOffset =
-            GetMultiWScatterScratchOffset(static_cast<int64_t>(platform::GetVRegSize() / sizeof(T)));
 
         const uint16_t oneRegTensorWCount = static_cast<uint16_t>(GetOneRegTensorWCount());
         const int64_t kernelW = currentKernelWLen_ > 0 ? currentKernelWLen_ : 1;
@@ -570,20 +570,17 @@ private:
                         oneRegTensorWCount, wLoopCount, wLoopTail);
                 }
             } else {
-                AccumulateMultiWSegments(
-                    sumReg, sumMask, inputLocalAddr, outputLocalAddr + multiWScatterScratchOffset);
+                AccumulateMultiWSegments(sumReg, sumMask, inputLocalAddr);
             }
-            StoreAverageToOutputCache(kernelIdxInBatch, sumReg, sumMask);
+            StoreAverageToOutputUb(outputLocal, currentKernelBatchStart_ + kernelIdxInBatch, sumReg, sumMask);
         }
     }
 
     const AdaptivePool2dBigKernelMultiCopyTilingData tilingData_;
     TPipe &pipe_;
     GlobalTensor<T> xGm_, yGm_;
-    TBuf<QuePosition::VECCALC> inputUB_;
-    TBuf<QuePosition::VECCALC> outputUB_;
-    TBuf<QuePosition::VECCALC> computeIndexUB_;
-    TBuf<QuePosition::VECCALC> scatterIndexUB_;
+    TQue<QuePosition::VECIN, USE_BUFFER_NUM> inputQue_;
+    TQue<QuePosition::VECOUT, USE_BUFFER_NUM> outputQue_;
     TBuf<QuePosition::VECCALC> metadataUbRelativeStart_;
     TBuf<QuePosition::VECCALC> metadataHStart_;
     TBuf<QuePosition::VECCALC> metadataHEnd_;
@@ -605,16 +602,12 @@ private:
     int64_t normalCoreProcessNum_ = 1;
     int64_t usedCoreNum_ = 1;
     int64_t tailCoreProcessNum_ = 1;
-    int64_t kernelMaxH_ = 1;
-    int64_t kernelMaxW_ = 1;
+    int64_t inputBufferBytes_ = 0;
+    int64_t outputBufferBytes_ = 0;
+    int64_t metadataBufferBytes_ = 0;
     int64_t currentCoreIdx_ = 0;
     int64_t currentCoreStartBaseBlock_ = 0;
     int64_t coreTileCount_ = 0;
-    int64_t currentTileLoopIdx_ = 0;
-    int64_t currentTileBaseBlock_ = 0;
-    int64_t currentTileNcOuterIdx_ = 0;
-    int64_t currentTileHOuterIdx_ = 0;
-    int64_t currentTileWOuterIdx_ = 0;
     int64_t currentTileNcStart_ = 0;
     int64_t currentTileHStart_ = 0;
     int64_t currentTileWStart_ = 0;
@@ -641,12 +634,6 @@ private:
     KernelIndexType currentKernelWEnd_ = 0;
     KernelIndexType currentKernelHLen_ = 0;
     KernelIndexType currentKernelWLen_ = 0;
-    int64_t currentOutputCacheCount_ = 0;
-    int64_t currentOutputCacheTileBaseBlock_ = -1;
-    int64_t currentOutputCacheTileOutputBaseOffset_ = 0;
-    int64_t currentOutputCacheTileKernelStart_ = 0;
-    int64_t currentOutputCacheTileHLen_ = 0;
-    int64_t currentOutputCacheTileWLen_ = 0;
     bool isActiveCore_ = false;
 };
 } // namespace AdaptiveAvgPool2dOp

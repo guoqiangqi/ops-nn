@@ -141,6 +141,9 @@ public:
     int64_t coreNums = 1;
     int64_t maxCount = 1;
     int64_t batchCount = 1;
+    int64_t inputBufferBytes = 1;
+    int64_t outputBufferBytes = 1;
+    int64_t metadataBufferBytes = 1;
 };
 
 } // namespace AdaptiveAvgPool2dOp

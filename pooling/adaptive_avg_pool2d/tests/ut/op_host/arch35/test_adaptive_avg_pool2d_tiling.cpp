@@ -327,6 +327,9 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_stage2_hit_h)
     ASSERT_EQ(multi_copy_tiling.usedCoreNum, 64);
     ASSERT_EQ(multi_copy_tiling.tailCoreProcessNum, 1);
     ASSERT_GT(multi_copy_tiling.blockFactor, 0);
+    ASSERT_EQ(multi_copy_tiling.inputBufferBytes, 4096);
+    ASSERT_EQ(multi_copy_tiling.outputBufferBytes, 32);
+    ASSERT_EQ(multi_copy_tiling.metadataBufferBytes, 256);
 }
 
 TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_stage4_hit_nc_binary_refine)
@@ -415,4 +418,11 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_stage5_block_t
     ASSERT_EQ(multi_copy_tiling.normalCoreProcessNum, 2);
     ASSERT_EQ(multi_copy_tiling.usedCoreNum, 62);
     ASSERT_EQ(multi_copy_tiling.tailCoreProcessNum, 2);
+}
+
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_fallback_when_min_tile_exceeds_ub)
+{
+    gert::StorageShape x_shape = {{1, 1, 512, 512}, {1, 1, 512, 512}};
+    gert::StorageShape y_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {1, 1}, ge::DT_FLOAT16, 1);
 }

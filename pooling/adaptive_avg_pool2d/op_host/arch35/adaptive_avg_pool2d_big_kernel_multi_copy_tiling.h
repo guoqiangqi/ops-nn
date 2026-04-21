@@ -55,7 +55,7 @@ struct AdaptiveAvgPool2dBigKernelMultiCopyInfo {
     int64_t wAlignedBytes {0};
     int64_t inputBufferBytes {0};
     int64_t outputBufferBytes {0};
-    int64_t accumBufferBytes {0};
+    int64_t singleMetadataBufferBytes {0};
     int64_t metadataBufferBytes {0};
     int64_t totalBufferBytes {0};
     int64_t availableUbBytes {0};
