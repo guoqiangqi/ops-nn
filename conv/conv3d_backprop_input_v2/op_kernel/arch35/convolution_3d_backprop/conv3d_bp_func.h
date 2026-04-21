@@ -958,10 +958,10 @@ struct IterateAll {
                     self->ctx.isFirstIter_ = true;
                 }
 
-                // 非fp32 splitK: 所有段完成后, 从workspace读取fp32结果, cast后写入GM
-                if (self->ctx.useUbAccumForSplitK_) {
-                    CastUbAccumFp32ToDstAndWriteGm<Intf, sync>(self, output);
-                }
+//                // 非fp32 splitK: 所有段完成后, 从workspace读取fp32结果, cast后写入GM
+//                if (self->ctx.useUbAccumForSplitK_) {
+//                    CastUbAccumFp32ToDstAndWriteGm<Intf, sync>(self, output);
+//                }
             } else {
                 while (self->template Iterate<sync>()) {
                     self->template VecPreProcess<sync>(output, enAtomic);

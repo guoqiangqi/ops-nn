@@ -411,7 +411,6 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
     const LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
     // NZ (1, cin1, hi, wi, cin0) -> DN (n, cin, di, hi, wi)
-    //
     FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fixPipeParams;
 
     fixPipeParams.params.dnNum = 1; // not use
@@ -430,12 +429,14 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
 #endif
     uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
-        fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322BF16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.enableSplitK_) ?
+                                     QuantMode_t::NoQuant : QuantMode_t::F322BF16;
     } else if constexpr((std::is_same<typename Intf::DstT, half>::value) &&
         (std::is_same<typename Intf::L0cT, int32_t>::value)) {
         SetQuantInt32ToHalf(self, fixPipeParams);
     } else if constexpr(std::is_same<typename Intf::DstT, half>::value) {
-        fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322F16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.enableSplitK_) ?
+                                     QuantMode_t::NoQuant : QuantMode_t::F322F16;
     } else if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::QF322HIF8_PRE; // Half to Away Round
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
@@ -445,7 +446,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
         fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     }
-    if (self->ctx.enableSplitDk_) {
+    if (self->ctx.enableSplitDk_ || self->ctx.enableSplitK_) {
 #if (__NPU_ARCH__ != 5102)
         Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
             useC1Buf, fixPipeParams);
@@ -465,12 +466,21 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
-    uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
-                    static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin + // di offset, remove useless data
-                    static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
+    uint64_t dstOffset = 0;
+    if (self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) {
+        // 计算workspace内存起始地址
+        uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
+        uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
+        // TODO 确定SingleCoreDin是否更新和di之间有无区别
+        uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->di;
+        dstOffset = GetBlockIdx() * singleCoreWorkspaceSize;
+    } else {
+        dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
+                 static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin + // di offset, remove useless data
+                 static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
+    }
 
     // NZ (1, cin1, hi, wi, cin0) -> ND (n, di, hi, wi, cin)
-    //
     FixpipeParamsC310<CO2Layout::ROW_MAJOR> fixPipeParams;
     fixPipeParams.params.ndNum = 1; // not use
     fixPipeParams.mSize = self->ctx.baseUseM_; // M: hi&wi
@@ -482,78 +492,21 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<
     fixPipeParams.dstStride = self->ctx.tiling_->cin; // dst N stride, loop2_dst_stride (unit: element)
 
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
-        fixPipeParams.quantPre = QuantMode_t::F322BF16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.enableSplitK_) ?
+                                     QuantMode_t::NoQuant : QuantMode_t::F322BF16;
     } else if constexpr(std::is_same<typename Intf::DstT, half>::value) {
-        fixPipeParams.quantPre = QuantMode_t::F322F16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.enableSplitK_) ?
+                                     QuantMode_t::NoQuant : QuantMode_t::F322F16;
     } else if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::QF322HIF8_PRE; // Half to Away Round
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     }
-    Fixpipe<typename Intf::DstT, float, CFG_ROW_MAJOR>(output[dstOffset],
-        useC1Buf, fixPipeParams);
-}
-
-// splitK非fp32场景: L0C -> l0cOutGm_ (fp32 workspace, DN格式)
-// 所有splitK段累加到workspace的同一位置, 通过fp32 atomic add实现累加
-// workspace布局与splitDk相同: D singleCoreCin singleCoreM (每AICore block独立slice)
-template <class Intf>
-static __aicore__ inline void LoadL0c2WorkspaceForSplitKDn(Intf *self,
-                                                           const LocalTensor<typename Intf::L0cT> &useC1Buf, uint8_t enAtomic)
-{
-    if (!self->ctx.needComputeFlag_) {
-        return;
-    }
-
-    if (enAtomic == 1) {
-        SetAtomicAdd<float>();
-    }
-
-    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fixPipeParams;
-    fixPipeParams.params.dnNum = 1;
-    fixPipeParams.params.srcNzMatrixStride = 0;
-    fixPipeParams.params.dstDnMatrixStride = 0;
-    fixPipeParams.mSize = self->ctx.baseUseM_;
-    fixPipeParams.params.srcNzC0Stride = 1;
-    fixPipeParams.nSize = self->ctx.baseUseN_;
-    fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_);
-
-    uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
-
-    // 固定使用fp32写入workspace,不做量化
-    Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
-                                            useC1Buf, fixPipeParams);
-
-    if (enAtomic == 1) {
-        SetAtomicNone();
-    }
-}
-
-// ND格式版本: L0C -> l0cOutGm_ (fp32 workspace, ND格式)
-// 所有splitK段累加到workspace的同一位置
-template <class Intf>
-static __aicore__ inline void LoadL0c2WorkspaceForSplitKNd(Intf *self,
-                                                           const LocalTensor<typename Intf::L0cT> &useC1Buf, uint8_t enAtomic)
-{
-    if (!self->ctx.needComputeFlag_) {
-        return;
-    }
-
-    if (enAtomic == 1) {
-        SetAtomicAdd<float>();
-    }
-
-    FixpipeParamsC310<CO2Layout::ROW_MAJOR> fixPipeParams;
-    fixPipeParams.mSize = self->ctx.baseUseM_;
-    fixPipeParams.nSize = self->ctx.baseUseN_;
-    fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_);
-
-    uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
-
-    Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
-                                            useC1Buf, fixPipeParams);
-
-    if (enAtomic == 1) {
-        SetAtomicNone();
+    if (self->ctx.enableSplitK_) {
+#if (__NPU_ARCH__ != 5102)
+        Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset], useC1Buf, fixPipeParams);
+#endif
+    } else {
+        Fixpipe<typename Intf::DstT, float, CFG_ROW_MAJOR>(output[dstOffset], useC1Buf, fixPipeParams);
     }
 }
 
@@ -790,19 +743,6 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
 
-    // splitK非fp32场景: 写入fp32 workspace, 后续统一cast
-    if (self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) {
-        if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-            LoadL0c2WorkspaceForSplitKDn<Intf>(self, useC1Buf, enAtomic);
-        } else {
-#if (__NPU_ARCH__ != 5102)
-            LoadL0c2WorkspaceForSplitKNd<Intf>(self, useC1Buf, enAtomic);
-#endif
-        }
-        FreeTensorC1Buf(self, useC1Buf);
-        return;
-    }
-
     if constexpr(std::is_same<typename Intf::DstT, float>::value) {
         if (enAtomic == 1) {
             SetAtomicAdd<typename Intf::DstT>();
@@ -812,6 +752,11 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
             // 满足此条件时当前Din不是第一次计算，开启累加
             enAtomic = (self->ctx.curDkIdx_ > 0) &&
                 (self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - self->ctx.tiling_->dout + 1 != self->ctx.curDkIdx_);
+            if (enAtomic == 1) {
+                SetAtomicAdd<float>();
+            }
+        }
+        if (self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) {
             if (enAtomic == 1) {
                 SetAtomicAdd<float>();
             }
