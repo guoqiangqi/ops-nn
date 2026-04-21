@@ -15,7 +15,7 @@
 
 #include "../quant_batch_matmul_v3/quant_batch_matmul_v3.h"
 #include "../quant_batch_matmul_v3/quant_batch_matmul_v3_init_output.h"
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
 #include "../quant_batch_matmul_v3/quant_batch_matmul_v3_cube_basic.h"
 #if (ORIG_DTYPE_Y == DT_BF16 || ORIG_DTYPE_X2_SCALE == DT_FLOAT)
 #include "../quant_batch_matmul_v3/quant_batch_matmul_v3_bf16_basic.h"
@@ -104,7 +104,7 @@ __global__ __aicore__ void fused_quant_mat_mul(GM_ADDR x1, GM_ADDR x2, GM_ADDR b
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV3TilingData);
     GET_TILING_DATA(tilingData, tiling);
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
 static constexpr FusedOpType fusedOpType = static_cast<FusedOpType>(FUSED_OPTYPE);
 using epilogueClass = typename EpilogueTypeTraits<fusedOpType>::Type;
 

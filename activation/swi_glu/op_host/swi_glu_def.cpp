@@ -33,6 +33,7 @@ public:
           .AttrType(OPTIONAL)
           .Int(-1);
       this->AICore().AddConfig("ascend910b");
+      this->AICore().AddConfig("ascend950");
       this->AICore().AddConfig("ascend910_93");
 
       OpAICoreConfig config_without_bf16;
@@ -57,7 +58,7 @@ public:
               .DynamicRankSupportFlag(true)
               .DynamicShapeSupportFlag(true)
               .ExtendCfgInfo("opFile.value", "swi_glu_apt");
-      this->AICore().AddConfig("ascend950", regbaseCfg);
+    //   this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };
 OP_ADD(SwiGlu);
