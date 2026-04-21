@@ -82,6 +82,7 @@ ge::graphStatus ScatterElementsV2AscTiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     totalCoreNum_ = compileInfo->totalCoreNum;
     ubSize_ = compileInfo->ubSizePlatForm;
+    
     OP_TILING_CHECK((ubSize_ <= DCACHE_SIZE),
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "ub size less than Dcache Size"),
                     return ge::GRAPH_FAILED);
