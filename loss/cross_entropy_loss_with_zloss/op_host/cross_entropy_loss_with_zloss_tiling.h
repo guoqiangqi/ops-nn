@@ -51,7 +51,7 @@ TILING_DATA_FIELD_DEF(uint32_t, defaultWeight);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(CrossEntropyLossWithZloss, CrossEntropyLossWithZlossTilingData)
-ge::graphStatus Tiling4CrossEntropyLossWithZlossRegbase(gert::TilingContext* context);
+// ge::graphStatus Tiling4CrossEntropyLossWithZlossRegbase(gert::TilingContext* context);
 } // namespace optiling
 
 #endif // OPS_BUILT_IN_OP_TILING_CROSS_ENTROPY_LOSS_WITH_ZLOSS_H

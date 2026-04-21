@@ -109,7 +109,7 @@ public:
         regbaseConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "cross_entropy_loss_with_zloss_apt");
+            .ExtendCfgInfo("opFile.value", "cross_entropy_loss_with_zloss");
         this->AICore().AddConfig("ascend950", regbaseConfig);
     }
 };

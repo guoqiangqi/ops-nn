@@ -363,11 +363,11 @@ ge::graphStatus Tiling4CrossEntropyLossWithZloss(gert::TilingContext* context)
 {
     auto nodeName = context;
     OP_LOGD(nodeName, "Tiling4CrossEntropyLossWithZloss begin");
-    bool regBase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+    bool regBase = false;
     OP_LOGD(nodeName, "regBase is %d", regBase);
     if (regBase) {
         OP_LOGD(nodeName, "enter Tiling4CrossEntropyLossWithZlossRegbase");
-        return Tiling4CrossEntropyLossWithZlossRegbase(context);
+        // return Tiling4CrossEntropyLossWithZlossRegbase(context);
     }
 
     OP_CHECK_IF(
