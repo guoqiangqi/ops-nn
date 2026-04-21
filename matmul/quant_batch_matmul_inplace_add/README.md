@@ -25,6 +25,14 @@
 
     其中，$gsK$ 代表 K 轴的量化的 block size 即 32，$x1Slice$ 代表 $x1$ 第 m 行长度为 $gsK$ 的向量，$x2Slice$ 代表 $x2$ 第 n 列长度为 $gsK$ 的向量，K 轴均从 $j*gsK$ 起始切片，j 的取值范围 [0, kLoops)，kLoops=ceil($K_i$ / $gsK$)，支持最后的切片长度不足 $gsK$。
 
+  - **HIFLOAT8 TT（pertensor-pertensor）量化：**
+
+    $$
+    y[m,n] = (\sum_{k=0}^{K_i-1} (x1[m,k] * x2[k,n])) * (scale1 * scale2) + y[m,n]
+    $$
+
+    其中，$scale1$ 和 $scale2$ 分别对应 $x1Scale$ 和 $x2Scale$，均为标量（shape 为 $(1)$）；当设置 `transposeX1`/`transposeX2` 时，公式中的 $x1$ 和 $x2$ 按转置后的视图参与计算。
+
 ## 参数说明
 
 <table class="tg"><thead>
