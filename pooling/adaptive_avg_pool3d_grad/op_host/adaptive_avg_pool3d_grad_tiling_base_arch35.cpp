@@ -47,8 +47,8 @@ bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
     std::string data_formatStr = data_format;
 
     // data_format should be NCDHW or NDHWC
-    OP_CHECK_IF(!(data_formatStr == "NCDHW" || data_formatStr == "NDHWC"),
-                OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW].", data_format),
+    OP_CHECK_IF(!(data_formatStr == "NCDHW" || data_formatStr == "NDHWC" || data_formatStr == "CDHW" || data_formatStr == "DHWC"),
+                OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW] or [DHWC] or [CDHW].", data_format),
                 return false);
     
     // xDimNum should be 5 or 4
