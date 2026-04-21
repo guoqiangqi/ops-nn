@@ -45,7 +45,8 @@ static void RunKernelTest(size_t batchSize, size_t hiddenDim, int64_t activateLe
     size_t outputY1Size = batchSize * hiddenDim * sizeof(uint8_t);
     size_t outputY2Size = batchSize * hiddenDim * sizeof(uint8_t);
     size_t scale1Size = batchSize * ((hiddenDim + 63) / 64) * 2 * sizeof(uint8_t);
-    size_t scale2Size = ((batchSize + 63) / 64) * hiddenDim * 2 * sizeof(uint8_t);
+    size_t scale2Size = ((batchSize  / 64) + 1)* hiddenDim * 2 * sizeof(uint8_t);
+    size_t groupIndexSize = sizeof(int64_t);
     size_t tilingDataSize = sizeof(SwigluMxQuantWithDualAxisTilingData);
     size_t workspaceSize = 32;
 
@@ -54,8 +55,12 @@ static void RunKernelTest(size_t batchSize, size_t hiddenDim, int64_t activateLe
     uint8_t* mx_scale1 = (uint8_t*)AscendC::GmAlloc(scale1Size);
     uint8_t* y2 = (uint8_t*)AscendC::GmAlloc(outputY2Size);
     uint8_t* mx_scale2 = (uint8_t*)AscendC::GmAlloc(scale2Size);
+    uint8_t* group_index = (uint8_t*)AscendC::GmAlloc(groupIndexSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+
+    int64_t* groupIndexData = reinterpret_cast<int64_t*>(group_index);
+    *groupIndexData = static_cast<int64_t>(batchSize);
 
     SwigluMxQuantWithDualAxisTilingData* tilingData = reinterpret_cast<SwigluMxQuantWithDualAxisTilingData*>(tiling);
     tilingData->usedCoreNum = blockDim;
@@ -75,26 +80,27 @@ static void RunKernelTest(size_t batchSize, size_t hiddenDim, int64_t activateLe
             x, group_index, y1, mx_scale1, y2, mx_scale2, workspace, tiling);
     };
 
-    ICPU_RUN_KF(kernel_wrapper, blockDim, x, nullptr, y1, mx_scale1, y2, mx_scale2, workspace, tiling);
+    ICPU_RUN_KF(kernel_wrapper, blockDim, x, group_index, y1, mx_scale1, y2, mx_scale2, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y1);
     AscendC::GmFree(mx_scale1);
     AscendC::GmFree(y2);
     AscendC::GmFree(mx_scale2);
+    AscendC::GmFree(group_index);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }
 
 TEST_F(SwigluMxQuantWithDualAxisKernelTest, test_swiglu_mx_quant_with_dual_axis_bf16_to_fp8_e4m3)
 {
-    RunKernelTest<TPL_MODE_ROTATE, TPL_RINT, TPL_SCALE_ALG_0, TPL_NO_GROUP_INDEX>(
-        8, 256, 1, 36, 64);
+    RunKernelTest<TPL_MODE_ROTATE, TPL_RINT, TPL_SCALE_ALG_0, TPL_GROUP_INDEX>(
+        1, 256, 1, 36, 64);
 }
 
 TEST_F(SwigluMxQuantWithDualAxisKernelTest, test_swiglu_mx_quant_with_dual_axis_bf16_to_fp8_e5m2)
 {
-    RunKernelTest<TPL_MODE_BLOCK, TPL_RINT, TPL_SCALE_ALG_0, TPL_NO_GROUP_INDEX>(
-        4, 32768, 1, 35, 64);
+    RunKernelTest<TPL_MODE_BLOCK, TPL_RINT, TPL_SCALE_ALG_0, TPL_GROUP_INDEX>(
+        1, 16640, 1, 35, 64);
 }
 
