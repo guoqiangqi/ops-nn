@@ -983,6 +983,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::TranslateTunerTiling(tuningtiling::Tuning
     dwt.singleCoreK = tunerTiling->singleCoreK;
     blockTiling_.coreBindDirection = tunerTiling->coreBindDirection;
     blockTiling_.isSplitKernelHW = tunerTiling->isSplitKernelHW;
+    blockTiling_.groupEnlarge = tunerTiling->groupEnlarge;
 }
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoOpTiling()
