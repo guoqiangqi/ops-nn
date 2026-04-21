@@ -24,7 +24,6 @@
 #include "conv3d_backprop_filter_v2_common.h"
 #include "../common/conv_backprop_filter_context_utils.h"
 #include "../../../op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
-#include "../common/conv_backprop_filter_tuning_tiling.h"
 
 namespace Ops {
 namespace NN {
@@ -228,13 +227,6 @@ protected:
 
     uint64_t GetBaseK(uint64_t baseM, uint64_t baseN);
 
-    bool GetTilingFromRepo();
- 	bool GetTilingFilterArgs(std::shared_ptr<void>& filterArgs, std::size_t& filterArgsSize);
- 	bool TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
- 	void TranslateRunInfoData();
- 	void TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropFilterTunerTiling> tunerTiling);
-    void PrintRunInfoData();
-    void PrintFormatData();
 
     BasicBlockTilingParamsArch35 blockTiling_;
     MatMulInfoArch35 mmInfo_;
@@ -251,7 +243,6 @@ protected:
     bool isDeterSupportDType_ = false;
     bool deterNotSupportFormat_ = false;
     bool enableSplitW = false;
-    bool isGetTilingFromRepo = false;
 };
 }
 }
