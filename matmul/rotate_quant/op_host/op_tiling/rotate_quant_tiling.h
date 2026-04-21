@@ -18,7 +18,7 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "tiling_base/tiling_base.h"
-#include "../op_kernel/rotate_quant_tiling_data.h"
+#include "../../op_kernel/rotate_quant_tiling_data.h"
 
 namespace optiling {
 using namespace RotateQuantOpt;
