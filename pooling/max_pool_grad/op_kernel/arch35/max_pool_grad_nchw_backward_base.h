@@ -34,7 +34,7 @@ using MaxPoolGradNCHWNameSpace::GenInitial3DIndices;
 
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
-constexpr int32_t HELP_BUFFER = 1024;
+constexpr int32_t HELP_BUFFER = 2048;
 constexpr uint32_t DOUBLE = 2;
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
