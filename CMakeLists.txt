@@ -100,6 +100,7 @@ set(CMAKE_CXX_STANDARD
     17
     CACHE STRING "c++17 is needed for this project")
 include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
+include(cmake/third_party/ops-tensor.cmake)
 include(cmake/dependencies.cmake)
 include(cmake/third_party/nlohmann_json.cmake)
 include(cmake/third_party/abseil-cpp.cmake)
@@ -202,4 +203,12 @@ endif()
 
 install(DIRECTORY ${OPS_CMCT}/
         DESTINATION ${IMPL_INSTALL_DIR}/common/cmct/
+)
+
+install(DIRECTORY ${TENSOR_CMCT}/
+        DESTINATION ${IMPL_INSTALL_DIR}/common/cmct_tensor/
+)
+
+install(DIRECTORY ${TENSOR_API}/
+        DESTINATION ${IMPL_INSTALL_DIR}/common/tensor_api/
 )
