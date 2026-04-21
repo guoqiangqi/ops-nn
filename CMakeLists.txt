@@ -154,6 +154,10 @@ endif()
 
 add_category_subdirectory()
 
+if(ENABLE_EXPERIMENTAL)
+ add_subdirectory(experimental/index)
+endif()
+
 if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_GRAPH_UT)
     include(cmake/gen_ops_info.cmake)

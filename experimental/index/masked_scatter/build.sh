@@ -46,7 +46,8 @@ cmake "${OPS_NN_ROOT}" \
     -DCMAKE_VERBOSE_MAKEFILE=ON \
     -DENABLE_EXPERIMENTAL=ON \
     -DASCEND_COMPUTE_UNIT=ascend910b \
-    -DASCEND_OP_NAME=MaskedScatter \
+    -DASCEND_OP_NAME=masked_scatter \
+ -DASCEND_COMPILE_OPS=masked_scatter \
     -DENABLE_TEST=ON
 
 # ============================================================================
