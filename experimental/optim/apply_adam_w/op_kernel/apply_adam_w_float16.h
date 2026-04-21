@@ -50,10 +50,10 @@ namespace MyApplyAdamW {
         TQue<QuePosition::VECOUT, 2> outQueueM;
         TQue<QuePosition::VECOUT, 2> outQueueV;
 
-        // FP16 计算中需要两个 half 缓冲用于一般计算流转
+
         TBuf<QuePosition::VECCALC> calcBufTmp1;
         TBuf<QuePosition::VECCALC> calcBufTmp2;
-        // 专门为 Sqrt 操作分配的 Float 缓冲（遵循文档：half -> float -> half）
+
         TBuf<QuePosition::VECCALC> calcBufSqrtFloat;
 
         // Global Tensors (half)
@@ -67,7 +67,7 @@ namespace MyApplyAdamW {
         uint64_t AMSGRAD_ = 0;
         uint64_t MAXIMIZE_ = 0;
 
-        // Scalar variables (存储为 float 保证最高精度，避免传参截断，统一到 Compute 下沉计算)
+
         float scalar_beta1_power_ = 0;
         float scalar_beta2_power_ = 0;
         float scalar_lr_ = 0;
@@ -120,9 +120,7 @@ namespace MyApplyAdamW {
         mOutGm.SetGlobalBuffer((__gm__ half*)m_out + globalBufferIndex, coreDataNum);
         vOutGm.SetGlobalBuffer((__gm__ half*)v_out + globalBufferIndex, coreDataNum);
 
-        // =========================================================================
-        // 严格遵循：Init 中仅获取标量数值，不进行预计算加减法
-        // =========================================================================
+
         GlobalTensor<half> beta1PowerGM, beta2PowerGM, lrGM, weightDecayGM, beta1GM, beta2GM, epsilonGM;
         beta1PowerGM.SetGlobalBuffer((__gm__ half*)beta1_power, 1);
         beta2PowerGM.SetGlobalBuffer((__gm__ half*)beta2_power, 1);
@@ -206,9 +204,7 @@ namespace MyApplyAdamW {
         LocalTensor<half> tmp2 = calcBufTmp2.Get<half>();
         LocalTensor<float> fSqrtFloat = calcBufSqrtFloat.Get<float>();
 
-        // =========================================================================
-        // 在 Compute 内完成 TBE 的标量算数计算，并转换为 half 送给向量算子
-        // =========================================================================
+
         half h_neg_one = static_cast<half>(-1.0f);
         half h_beta1 = static_cast<half>(this->scalar_beta1_);
         half h_beta1_minus_1 = static_cast<half>(this->scalar_beta1_ - 1.0f);
@@ -227,76 +223,47 @@ namespace MyApplyAdamW {
         half h_epsilon = static_cast<half>(this->scalar_epsilon_);
         half h_step_size = static_cast<half>(this->scalar_lr_ / beta1_power_out_sub_1);
 
-        // =========================================================================
-        // Block 1: _gt_compute
-        // TBE Logic: gt = -grad if maximize else grad
-        // =========================================================================
+
         if (this->MAXIMIZE_) {
             AscendC::Muls(gradLocal, gradLocal, h_neg_one, currentNum);
         }
 
-        // =========================================================================
-        // Block 2: _output_m_compute
-        // TBE Logic: m_out = m * beta1 - (beta1 + (-1)) * gt
-        // =========================================================================
-        AscendC::Muls(mOutLocal, mLocal, h_beta1, currentNum); // m * beta1
-        AscendC::Muls(tmp1, gradLocal, h_beta1_minus_1, currentNum); // (beta1 + (-1)) * gt
-        AscendC::Sub(mOutLocal, mOutLocal, tmp1, currentNum); // m_out计算完成
 
-        // =========================================================================
-        // Block 3: _output_v_compute
-        // TBE Logic: v_out = v * beta2 - (beta2 + (-1)) * gt * gt
-        // =========================================================================
+        AscendC::Muls(mOutLocal, mLocal, h_beta1, currentNum); 
+        AscendC::Muls(tmp1, gradLocal, h_beta1_minus_1, currentNum); 
+        AscendC::Sub(mOutLocal, mOutLocal, tmp1, currentNum); 
+
+
         AscendC::Muls(vOutLocal, vLocal, h_beta2, currentNum); // v * beta2
-        AscendC::Mul(tmp1, gradLocal, gradLocal, currentNum); // gt * gt
-        AscendC::Muls(tmp1, tmp1, h_beta2_minus_1, currentNum); // (beta2 + (-1)) * gt * gt
-        AscendC::Sub(vOutLocal, vOutLocal, tmp1, currentNum); // v_out计算完成
+        AscendC::Mul(tmp1, gradLocal, gradLocal, currentNum); 
+        AscendC::Muls(tmp1, tmp1, h_beta2_minus_1, currentNum); 
+        AscendC::Sub(vOutLocal, vOutLocal, tmp1, currentNum); 
 
-        // =========================================================================
-        // Block 4: _var_t_compute
-        // TBE Logic: var_t = var * (1 + (-lr * weight_decay))
-        // =========================================================================
-        AscendC::Muls(varOutLocal, varLocal, h_var_t_right, currentNum); // var_t结果借用varOutLocal存储
+        AscendC::Muls(varOutLocal, varLocal, h_var_t_right, currentNum); 
 
-        // =========================================================================
-        // Block 5: Denom and var_out compute
-        // =========================================================================
+
         if (this->AMSGRAD_) {
             maxGradNormLocal = inQueueMaxGradNorm.DeQue<half>();
-            AscendC::Max(tmp1, maxGradNormLocal, vOutLocal, currentNum); // tmp1 = max(max_grad, v_out)
+            AscendC::Max(tmp1, maxGradNormLocal, vOutLocal, currentNum); 
             inQueueMaxGradNorm.FreeTensor(maxGradNormLocal);
-            AscendC::Muls(tmp1, tmp1, h_neg_one, currentNum); // v_t_left = -1 * tmp1
+            AscendC::Muls(tmp1, tmp1, h_neg_one, currentNum); 
         } else {
-            AscendC::Muls(tmp1, vOutLocal, h_neg_one, currentNum); // v_t_left = -1 * v_out
+            AscendC::Muls(tmp1, vOutLocal, h_neg_one, currentNum); 
         }
 
-        // v_t = v_t_left / (beta2_power_out_sub_1_broad)
         AscendC::Muls(tmp1, tmp1, h_inv_beta2_power_out_sub_1, currentNum); // tmp1 为 v_t
         
-        // -------------------------------------------------------------------------
-        // 【关键实现】仅Sqrt时: half -> float -> half 
-        // -------------------------------------------------------------------------
-        AscendC::Cast(fSqrtFloat, tmp1, RoundMode::CAST_NONE, currentNum); // 无损强转到 float
-        AscendC::Sqrt(fSqrtFloat, fSqrtFloat, currentNum); // 高精度 Sqrt 计算
-        AscendC::Cast(tmp1, fSqrtFloat, RoundMode::CAST_ROUND, currentNum); // 带舍入地转回 half
-        // -------------------------------------------------------------------------
+      
+        AscendC::Cast(fSqrtFloat, tmp1, RoundMode::CAST_NONE, currentNum); 
+        AscendC::Sqrt(fSqrtFloat, fSqrtFloat, currentNum); 
+        AscendC::Cast(tmp1, fSqrtFloat, RoundMode::CAST_ROUND, currentNum); 
 
-        // denom = sqrt_v_t + epsilon_broad
         AscendC::Adds(tmp1, tmp1, h_epsilon, currentNum); // tmp1 现为 denom
     
-        // m_out_div_demo = m_out / denom
         AscendC::Div(tmp2, mOutLocal, tmp1, currentNum);
-
-        // m_out_div_demo_mul_step_size = m_out_div_demo * step_size
         AscendC::Muls(tmp2, tmp2, h_step_size, currentNum); 
-
-        // var_out = var_t + m_out_div_demo_mul_step_size
-        // varOutLocal 内存的是已算好的 var_t，直接原地累加
         AscendC::Add(varOutLocal, varOutLocal, tmp2, currentNum); 
 
-        // =========================================================================
-        // Enqueue outputs and Free inputs
-        // =========================================================================
         outQueueVar.EnQue(varOutLocal);
         outQueueM.EnQue(mOutLocal);
         outQueueV.EnQue(vOutLocal);

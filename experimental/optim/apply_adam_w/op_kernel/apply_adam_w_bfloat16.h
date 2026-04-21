@@ -232,49 +232,29 @@ namespace MyApplyAdamW {
         AscendC::Cast(fV, vLocal, RoundMode::CAST_NONE, currentNum);
         AscendC::Cast(fGrad, gradLocal, RoundMode::CAST_NONE, currentNum);
 
-        // =========================================================================
-        // Block 1: _gt_compute
-        // TBE Logic: gt = -grad if maximize else grad
-        // =========================================================================
         if (this->MAXIMIZE_) {
             AscendC::Muls(fGrad, fGrad, -1.0f, currentNum);
         }
 
-        // =========================================================================
-        // Block 2: _output_m_compute
-        // TBE Logic: m_out = m * beta1 - (beta1 + (-1)) * gt
-        // =========================================================================
+   
         float beta1_plus_neg_one = this->scalar_beta1_ - 1.0f;
-        AscendC::Muls(fMOut, fM, this->scalar_beta1_, currentNum); // m * beta1
-        AscendC::Muls(fTmp1, fGrad, beta1_plus_neg_one, currentNum); // (beta1 + (-1)) * gt
-        AscendC::Sub(fMOut, fMOut, fTmp1, currentNum); // m_out完成计算
+        AscendC::Muls(fMOut, fM, this->scalar_beta1_, currentNum); 
+        AscendC::Muls(fTmp1, fGrad, beta1_plus_neg_one, currentNum); 
 
-        // =========================================================================
-        // Block 3: _output_v_compute
-        // TBE Logic: v_out = v * beta2 - (beta2 + (-1)) * gt * gt
-        // =========================================================================
+
         float beta2_plus_neg_one = this->scalar_beta2_ - 1.0f;
-        AscendC::Muls(fVOut, fV, this->scalar_beta2_, currentNum); // v * beta2
-        AscendC::Mul(fTmp1, fGrad, fGrad, currentNum); // gt * gt
-        AscendC::Muls(fTmp1, fTmp1, beta2_plus_neg_one, currentNum); // (beta2 + (-1)) * gt * gt
-        AscendC::Sub(fVOut, fVOut, fTmp1, currentNum); // v_out完成计算
+        AscendC::Muls(fVOut, fV, this->scalar_beta2_, currentNum); 
+        AscendC::Mul(fTmp1, fGrad, fGrad, currentNum); 
+        AscendC::Muls(fTmp1, fTmp1, beta2_plus_neg_one, currentNum);
+        AscendC::Sub(fVOut, fVOut, fTmp1, currentNum); 
 
-        // =========================================================================
-        // Block 4: _var_t_compute
-        // TBE Logic: var_t = var * (1 + (-lr * weight_decay))
-        // =========================================================================
+
         float lr_neg = this->scalar_lr_ * -1.0f;
         float lr_weight_decay_neg = lr_neg * this->scalar_weight_decay_;
         float var_t_right = lr_weight_decay_neg + 1.0f;
         AscendC::Muls(fVarOut, fVar, var_t_right, currentNum); // var_t结果借用 fVarOut 存储
 
-        // =========================================================================
-        // Block 5: Denom and var_out compute (Main logic)
-        // =========================================================================
-        // TBE: data_beta1_power_out = tbe.vmul(beta1_power, beta1)
-        // TBE: data_beta2_power_out = tbe.vmul(beta2_power, beta2)
-        // TBE: beta2_power_out_sub_1 = tbe.vadds(data_beta2_power_out, s_neg_one)
-        // TBE: beta1_power_out_sub_1 = tbe.vadds(data_beta1_power_out, s_neg_one)
+
         float data_beta1_power_out = this->scalar_beta1_power_ * this->scalar_beta1_;
         float data_beta2_power_out = this->scalar_beta2_power_ * this->scalar_beta2_;
         float beta2_power_out_sub_1 = data_beta2_power_out - 1.0f;
@@ -297,33 +277,17 @@ namespace MyApplyAdamW {
             AscendC::Muls(fTmp1, fVOut, -1.0f, currentNum);
         }
 
-        // TBE: v_t = tbe.vdiv(v_t_left, beta2_power_out_sub_1_broad)
-        // Note: 除以标量等于乘以其倒数，提升性能
+    
         float inv_beta2_power_out_sub_1 = 1.0f / beta2_power_out_sub_1;
         AscendC::Muls(fTmp1, fTmp1, inv_beta2_power_out_sub_1, currentNum); // fTmp1为v_t
         
-        // TBE: sqrt_v_t = tbe.vsqrt(v_t)
+
         AscendC::Sqrt(fTmp1, fTmp1, currentNum); 
-
-        // TBE: denom = tbe.vadd(sqrt_v_t, epsilon_broad)
         AscendC::Adds(fTmp1, fTmp1, this->scalar_epsilon_, currentNum); // fTmp1为denom
-    
-        // TBE: step_size = tbe.vdiv(lr, beta1_power_out_sub_1)
         float step_size = this->scalar_lr_ / beta1_power_out_sub_1;
-
-        // TBE: m_out_div_demo = tbe.vdiv(data_m_out, denom)
         AscendC::Div(fTmp2, fMOut, fTmp1, currentNum);
-
-        // TBE: m_out_div_demo_mul_step_size = tbe.vmul(step_size_broad, m_out_div_demo)
         AscendC::Muls(fTmp2, fTmp2, step_size, currentNum); 
-
-        // TBE: data_var_out = tbe.vadd(var_t, m_out_div_demo_mul_step_size)
-        // 注意此时 fVarOut 里存储的是此前的 var_t，直接相加即可得到最终的 var_out
         AscendC::Add(fVarOut, fVarOut, fTmp2, currentNum); 
-
-        // =========================================================================
-        // Cast outputs back to bf16
-        // =========================================================================
         AscendC::Cast(varOutLocal, fVarOut, RoundMode::CAST_ROUND, currentNum);
         AscendC::Cast(mOutLocal, fMOut, RoundMode::CAST_ROUND, currentNum);
         AscendC::Cast(vOutLocal, fVOut, RoundMode::CAST_ROUND, currentNum);

@@ -118,9 +118,7 @@ namespace MyApplyAdamW {
         mOutGm.SetGlobalBuffer((__gm__ float*)m_out + globalBufferIndex, coreDataNum);
         vOutGm.SetGlobalBuffer((__gm__ float*)v_out + globalBufferIndex, coreDataNum);
 
-        // =========================================================================
-        // 只在 Init 中获取标量数值，不进行业务计算
-        // =========================================================================
+
         GlobalTensor<float> beta1PowerGM, beta2PowerGM, lrGM, weightDecayGM, beta1GM, beta2GM, epsilonGM;
         beta1PowerGM.SetGlobalBuffer((__gm__ float*)beta1_power, 1);
         beta2PowerGM.SetGlobalBuffer((__gm__ float*)beta2_power, 1);
@@ -130,7 +128,7 @@ namespace MyApplyAdamW {
         beta2GM.SetGlobalBuffer((__gm__ float*)beta2, 1);
         epsilonGM.SetGlobalBuffer((__gm__ float*)epsilon, 1);
 
-        // fp32 下可以直接获取无需额外类型转换（为了统一规范也可用 GetValue）
+    
         this->scalar_beta1_power_ = beta1PowerGM.GetValue(0);
         this->scalar_beta2_power_ = beta2PowerGM.GetValue(0);
         this->scalar_lr_          = lrGM.GetValue(0);
@@ -139,7 +137,7 @@ namespace MyApplyAdamW {
         this->scalar_beta2_       = beta2GM.GetValue(0);
         this->scalar_epsilon_     = epsilonGM.GetValue(0);
 
-        // fp32-sized queues
+  
         pipe.InitBuffer(inQueueVar, this->bufferNum_, this->tileDataNum_ * sizeof(float));
         pipe.InitBuffer(inQueueM, this->bufferNum_, this->tileDataNum_ * sizeof(float));
         pipe.InitBuffer(inQueueV, this->bufferNum_, this->tileDataNum_ * sizeof(float));
@@ -152,7 +150,7 @@ namespace MyApplyAdamW {
         pipe.InitBuffer(outQueueM, this->bufferNum_, this->tileDataNum_ * sizeof(float));
         pipe.InitBuffer(outQueueV, this->bufferNum_, this->tileDataNum_ * sizeof(float));
 
-        // FP32 分支仅需要 2 个 calc buffer
+   
         pipe.InitBuffer(calcBufTmp1, this->tileDataNum_ * sizeof(float));
         pipe.InitBuffer(calcBufTmp2, this->tileDataNum_ * sizeof(float));
     }
@@ -160,7 +158,7 @@ namespace MyApplyAdamW {
     __aicore__ inline void ApplyAdamWFp32Kernel::CopyIn(int32_t progress, int32_t currentNum) {
         DataCopyParams copyParams;
         copyParams.blockCount = 1;
-        // 注意：此处采用 uint32_t 以防单次处理数据量过大时 16 位整数溢出
+  
         copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(float));
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
@@ -202,48 +200,31 @@ namespace MyApplyAdamW {
         LocalTensor<float> tmp1 = calcBufTmp1.Get<float>();
         LocalTensor<float> tmp2 = calcBufTmp2.Get<float>();
 
-        // FP32分支中，不需要Cast，直接基于获取到的内存资源进行高性能原位复用计算
 
-        // =========================================================================
-        // Block 1: _gt_compute
-        // TBE Logic: gt = -grad if maximize else grad
-        // =========================================================================
         if (this->MAXIMIZE_) {
             AscendC::Muls(gradLocal, gradLocal, -1.0f, currentNum);
         }
 
-        // =========================================================================
-        // Block 2: _output_m_compute
-        // TBE Logic: m_out = m * beta1 - (beta1 + (-1)) * gt
-        // =========================================================================
+
         float beta1_plus_neg_one = this->scalar_beta1_ - 1.0f;
-        AscendC::Muls(mOutLocal, mLocal, this->scalar_beta1_, currentNum); // m * beta1 (存入mOut)
-        AscendC::Muls(tmp1, gradLocal, beta1_plus_neg_one, currentNum); // (beta1 + (-1)) * gt
+        AscendC::Muls(mOutLocal, mLocal, this->scalar_beta1_, currentNum); 
+        AscendC::Muls(tmp1, gradLocal, beta1_plus_neg_one, currentNum); 
         AscendC::Sub(mOutLocal, mOutLocal, tmp1, currentNum); // m_out计算完成
 
-        // =========================================================================
-        // Block 3: _output_v_compute
-        // TBE Logic: v_out = v * beta2 - (beta2 + (-1)) * gt * gt
-        // =========================================================================
+
         float beta2_plus_neg_one = this->scalar_beta2_ - 1.0f;
         AscendC::Muls(vOutLocal, vLocal, this->scalar_beta2_, currentNum); // v * beta2 (存入vOut)
         AscendC::Mul(tmp1, gradLocal, gradLocal, currentNum); // gt * gt
         AscendC::Muls(tmp1, tmp1, beta2_plus_neg_one, currentNum); // (beta2 + (-1)) * gt * gt
         AscendC::Sub(vOutLocal, vOutLocal, tmp1, currentNum); // v_out计算完成
 
-        // =========================================================================
-        // Block 4: _var_t_compute
-        // TBE Logic: var_t = var * (1 + (-lr * weight_decay))
-        // =========================================================================
         float lr_neg = this->scalar_lr_ * -1.0f;
         float lr_weight_decay_neg = lr_neg * this->scalar_weight_decay_;
         float var_t_right = lr_weight_decay_neg + 1.0f;
         // var_t结果借用最终输出队列的 varOutLocal 存储，后续计算追加结果即可
         AscendC::Muls(varOutLocal, varLocal, var_t_right, currentNum); 
 
-        // =========================================================================
-        // Block 5: Denom and var_out compute
-        // =========================================================================
+
         float data_beta1_power_out = this->scalar_beta1_power_ * this->scalar_beta1_;
         float data_beta2_power_out = this->scalar_beta2_power_ * this->scalar_beta2_;
         float beta2_power_out_sub_1 = data_beta2_power_out - 1.0f;
@@ -251,39 +232,32 @@ namespace MyApplyAdamW {
 
         if (this->AMSGRAD_) {
             maxGradNormLocal = inQueueMaxGradNorm.DeQue<float>();
-            AscendC::Max(tmp1, maxGradNormLocal, vOutLocal, currentNum); // tmp1 = max(max_grad, v_out)
+            AscendC::Max(tmp1, maxGradNormLocal, vOutLocal, currentNum); 
             inQueueMaxGradNorm.FreeTensor(maxGradNormLocal);
-            AscendC::Muls(tmp1, tmp1, -1.0f, currentNum); // v_t_left = -1 * tmp1
+            AscendC::Muls(tmp1, tmp1, -1.0f, currentNum); 
         } else {
-            AscendC::Muls(tmp1, vOutLocal, -1.0f, currentNum); // v_t_left = -1 * v_out
+            AscendC::Muls(tmp1, vOutLocal, -1.0f, currentNum); 
         }
 
-        // v_t = v_t_left / (beta2_power_out_sub_1_broad)
+ 
         float inv_beta2_power_out_sub_1 = 1.0f / beta2_power_out_sub_1;
-        AscendC::Muls(tmp1, tmp1, inv_beta2_power_out_sub_1, currentNum); // tmp1 现在为 v_t
+        AscendC::Muls(tmp1, tmp1, inv_beta2_power_out_sub_1, currentNum); 
         
-        // sqrt_v_t = sqrt(v_t)
+     
         AscendC::Sqrt(tmp1, tmp1, currentNum); 
 
-        // denom = sqrt_v_t + epsilon_broad
+    
         AscendC::Adds(tmp1, tmp1, this->scalar_epsilon_, currentNum); // tmp1 现在为 denom
     
         // step_size
         float step_size = this->scalar_lr_ / beta1_power_out_sub_1;
-
         // m_out_div_demo = m_out / denom
         AscendC::Div(tmp2, mOutLocal, tmp1, currentNum);
 
-        // m_out_div_demo_mul_step_size
-        AscendC::Muls(tmp2, tmp2, step_size, currentNum); 
 
-        // var_out = var_t + (上一步结果)
-        // 此时 varOutLocal 内存的是 Block 4 中计算好的 var_t，直接原地累加即可
+        AscendC::Muls(tmp2, tmp2, step_size, currentNum); 
         AscendC::Add(varOutLocal, varOutLocal, tmp2, currentNum); 
 
-        // =========================================================================
-        // Enqueue outputs and Free inputs
-        // =========================================================================
         outQueueVar.EnQue(varOutLocal);
         outQueueM.EnQue(mOutLocal);
         outQueueV.EnQue(vOutLocal);
