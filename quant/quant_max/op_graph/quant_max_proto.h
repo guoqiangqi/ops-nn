@@ -16,52 +16,60 @@
 namespace ge {
 
 /**
-* @brief Quantizes the input.
-
+* @brief Quantizes the input tensor x with the given scale and calculates the
+*        absolute maximum value (amax) of x.
+*
+*        Computes: y = Cast(x * scale, dst_type, round_mode)
+*                  amax = max(|x|)
+*
 * @par Inputs:
-* x: A tensor of type float16 or float32, specifying the input.
-* The format must be NC1HWC0, FRACTAL_NZ, NDC1HWC0 or ND. Shape supports 1D ~ 8D.
-* If "dst_type" is 29, the last dimension of the shape must be divisible by 2. \n
-
+* @li x: A required tensor of type FLOAT, FLOAT16 or BFLOAT16, specifying the input tensor
+*        to be quantized. The format must be ND. Shape supports 1D to 8D.
+*        Empty tensor is supported. \n
+* @li scale: A required 1D tensor of type FLOAT with shape [1], specifying the
+*            quantization scaling factor. Empty tensor is NOT supported. \n
+*
 * @par Attributes:
-* @li scale: A required float32, specifying the scaling ratio.
-* @li offset: A required float32, specifying the offset.
-* @li sqrt_mode: An optional bool, specifying whether to perform square on "scale", either "True" or "False".
-* Defaults to "False".
-* @li round_mode: An optional string, specifying the cast mode.
-* The value range is [Rint, Floor, Ceil, Trunc, Hybrid]. Defaults to "Round".
-* @li dst_type: An optional int32, specifying the output data type.
-* Defaults to "2", represents dtype "DT_INT8". "29" represents dtype "DT_INT4", "34" represents dtype "DT_HIFLOAT8",
-"35" represents dtype "DT_FLOAT8_E5M2", "36" represents dtype "DT_FLOAT8_E4M3FN". \n
-
+* @li dst_type: A required int64, specifying the output quantized data type.
+*               Valid values: 34 (HIFLOAT8), 35 (FLOAT8_E5M2), 36 (FLOAT8_E4M3FN). \n
+* @li round_mode: A required string, specifying the rounding mode for the cast operation.
+*                 Valid values depend on dst_type:
+*                 - For FLOAT8_E5M2 (35) or FLOAT8_E4M3FN (36): only "Rint" is supported.
+*                 - For HIFLOAT8 (34): "Round" or "Hybrid" is supported. \n
+*
 * @par Outputs:
-* y: The quantized output tensor of type int8, int4, hifloat8, float8_e5m2 or float8_e4m3fn.
-* The format must be NC1HWC0, FRACTAL_NZ, NDC1HWC0 or ND. Shape supports 1D ~ 8D.
-* Has the same format and shape as input "x". \n
-
-* @attention Constraints:
-* @li round_mode value range is [Round, Floor, Ceil, Trunc, Hybrid]. \n
-* Round: round to nearest, tie to even(c language rint). \n
-* Floor: round to minus infinity(c language floor). \n
-* Ceil: round to positive infinity(c language ceil). \n
-* Trunc: round to zero(c language trunc). \n
-* Hybrid: only valid when output dtype is hifloat8. \n
-* The following constraints apply to products other than Ascend 950 AI Processor: \n
-* @li When format is FRACTAL_NZ, shape supports 4D ~ 8D.
-* @li When "x" is dynamic shape, shape [-2] is not supported.
-* @li When "x" is dynamic shape, the data type of output "y" does not support int4.
-* @li When the format of "x" is ND, the data type of output "y" does not support int4. \n
-
+* @li y: A required tensor of type HIFLOAT8, FLOAT8_E5M2 or FLOAT8_E4M3FN,
+*        specifying the quantized output. The format must be ND.
+*        Shape is the same as input "x". Data type is determined by dst_type. \n
+* @li amax: A required 1D tensor of type FLOAT, FLOAT16 or BFLOAT16 with shape [1],
+*           specifying the absolute maximum value of input "x".
+*           Data type must be the same as input "x". \n
+*
+* @par Constraints:
+* @li The product support: Ascend 950PR/Ascend 950DT only.
+* @li x dimension must be in range [1, 8].
+* @li scale shape must be [1], scale does not support empty tensor.
+* @li amax shape must be [1], amax dtype must be the same as x dtype.
+* @li y shape must be the same as x shape, y dtype must match dst_type.
+* @li dst_type must be one of {34, 35, 36}.
+* @li round_mode must match dst_type:
+*     - dst_type=35 or 36: round_mode must be "Rint"
+*     - dst_type=34: round_mode must be "Round" or "Hybrid"
+* @li x, scale support non-contiguous tensors.
+* @li y supports non-contiguous tensors.
+* @li amax does not support non-contiguous tensor.
+* @li This operator provides deterministic computation. \n
+*
 * @par Third-party framework compatibility
-* It is a custom operator. It has no corresponding operator in Caffe.
+* It is a custom operator on Ascend NPU. It has no corresponding operator in Caffe.
 */
 REG_OP(QuantMax)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(scale, TensorType({DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .OUTPUT(amax, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .REQUIRED_ATTR(dst_type, Int,DT_FLOAT8_E5M2)
-    .REQUIRED_ATTR(round_mode, String,"rint")
+    .REQUIRED_ATTR(dst_type, Int, DT_FLOAT8_E5M2)
+    .REQUIRED_ATTR(round_mode, String, "rint")
     .OP_END_FACTORY_REG(QuantMax)
 
 } // namespace ge
