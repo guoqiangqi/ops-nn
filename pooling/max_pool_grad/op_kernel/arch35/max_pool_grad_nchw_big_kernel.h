@@ -163,7 +163,7 @@ private:
                     } else {
                         SplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     }
-                    PipeBarrier<PIPE_ALL>();
+                    PipeBarrier<PIPE_V>();
                 }
             }
         }
@@ -198,7 +198,9 @@ private:
             LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
             const uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
             Duplicate(yLocal, T1(0), outCount);
-            PipeBarrier<PIPE_ALL>();
+            int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eventIDVToS);
+            WaitFlag<HardEvent::V_S>(eventIDVToS);
 
             ConvertOutputFromFloat(yLocal, yCalcLocal, calcCount);
 
@@ -435,7 +437,7 @@ private:
             }
         }
 
-        PipeBarrier<PIPE_ALL>();
+        PipeBarrier<PIPE_V>();
         inputQue_.FreeTensor(xLocal);
     }
 };

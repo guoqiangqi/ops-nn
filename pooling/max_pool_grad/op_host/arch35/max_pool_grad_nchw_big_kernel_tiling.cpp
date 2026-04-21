@@ -190,8 +190,6 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
         splitData.outputBufferSize * BIG_DOUBLE_BUFFER +
         splitData.argmaxBufferSize +
         splitData.outputBufferSize;
-
-
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsMeetUBSize()
