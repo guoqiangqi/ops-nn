@@ -171,12 +171,72 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
     auto ret = QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    printf("------------------GetShapeAttrsInfo ----------------");
     isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
     if (isSupportS4S4_) {
+    printf("------------------isSupportS4S4_ ----------------");
+        OP_TILING_CHECK(!CheckS4S4Constraints(),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckS4S4Constraints failed."),
+                        return ge::GRAPH_PARAM_INVALID);
         inputParams_.aDtype = ge::DT_INT8;
         inputParams_.bDtype = ge::DT_INT8;
     }
     return ret;
+}
+
+bool AdaptiveSlidingWindowTiling::CheckS4S4Constraints() const
+{
+    printf("------------------CheckS4S4Constraints ----------------");
+    bool isStaticPerChannel = inputParams_.isPerChannel &&
+                              (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
+
+    // ========== 静态PerChannel场景检查 ==========
+    if (isStaticPerChannel) {
+        // 1. INT4不支持transA
+        printf("------------------isStaticPerChannel ----------------");
+        OP_TILING_CHECK(inputParams_.transA,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "When input dtype is INT4 and quant mode is PerChannel, "
+                                              "trans_a should be false, actual [%s].",
+                                              inputParams_.transA ? "true" : "false"),
+                        return false);
+        OP_TILING_CHECK(inputParams_.cDtype != ge::DT_FLOAT16,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                                "When input dtype is INT4 and quant mode is PerChannel, "
+                                                "output dtype must be FLOAT16, actual is [%s].",
+                                                ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+                        return false);
+    }
+
+    // ========== Pertoken场景 + 静态PerChannel场景共用检查 ==========
+    if (inputParams_.isPertoken || isStaticPerChannel) {
+        printf("------------------isStaticPerChannel isPertoken ----------------");
+        // 2. INT4存储最后一维必须为偶数（2个4bit pack成1byte，最后一维连续排列）
+        //    transA已拦截时x1Inner始终为K；transB=false时x2Inner=N，transB=true时x2Inner=K
+        auto x1Shape = context_->GetInputShape(GetX1Idx())->GetOriginShape();
+        auto x2Shape = context_->GetInputShape(GetX2Idx())->GetOriginShape();
+        auto x1Inner = x1Shape.GetDim(x1Shape.GetDimNum() - 1);
+        auto x2Inner = x2Shape.GetDim(x2Shape.GetDimNum() - 1);
+        OP_TILING_CHECK(x1Inner % 2 != 0,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "When x1 dtype is INT4, last axis of x1 must be even, actual is [%ld].",
+                                              x1Inner),
+                        return false);
+        OP_TILING_CHECK(x2Inner % 2 != 0,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "When x2 dtype is INT4, last axis of x2 must be even, actual is [%ld].",
+                                              x2Inner),
+                        return false);
+
+        // 3. INT4场景x2仅支持2维
+        OP_TILING_CHECK(x2Shape.GetDimNum() != 2,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "When input dtype is INT4, dimension of x2 must be 2, actual is [%zu].",
+                                              x2Shape.GetDimNum()),
+                        return false);
+    }
+    
+    return true;
 }
 
 bool AdaptiveSlidingWindowTiling::CheckCoreNum() const
