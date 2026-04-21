@@ -292,10 +292,11 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
                                             "When input dtype is INT4, output must not be INT32, actual is %s.",
                                             ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
                     return false);
-    // S4S4场景: 当x1和x2都是INT4时，输出必须是FP16
+    // S4S4场景: 当x1和x2都是INT4时，且为PerChannel场景，输出必须是FP16
     OP_TILING_CHECK(
         inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 &&
-            inputParams_.cDtype != ge::DT_FLOAT16,
+        (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64) &&
+        inputParams_.cDtype != ge::DT_FLOAT16,
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                               "When input dtype is INT4 and quant mode is PerChannel, "
                               "output dtype must be FLOAT16, actual is [%s].",
@@ -946,7 +947,7 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &man
     OP_TILING_CHECK(
         inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && x2ShapeLen != 2,
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When input dtype is INT4 and quant mode is PerChannel, "
+                              "When input dtype is INT4 "
                               "x2 only support 2 dim, actual dim is [%zu].",
                               x2ShapeLen),
         return false);
