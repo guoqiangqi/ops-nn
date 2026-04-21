@@ -282,6 +282,37 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
 }
 
 template <class Intf>
+static __aicore__ inline void ComputeForBias(Intf *self, LocalTensor<typename Intf::SrcAT> &l0a,
+    LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c,
+    bool isFirstDk, uint8_t &l0PingPongFlag)
+{
+    printf("hxh ComputeForBias");
+    ComputeBTBias<Intf>(self);
+    if ASCEND_IS_AIC_SCALAR {
+        WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+        l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+        l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+        if (l0PingPongFlag) {
+            l0a = l0a[self->ctx.l0aPingPongAddr_];
+            l0b = l0b[self->ctx.l0bPingPongAddr_];
+        }
+
+        LocalTensor<typename Intf::SrcBT> useA1Buf = self->ctx.biasZeroL1A.template Get<typename Intf::SrcAT>();
+        LocalTensor<typename Intf::SrcBT> useB1Buf = self->ctx.biasZeroL1B.template Get<typename Intf::SrcBT>();
+        LoadL0Zero<Intf>(self, useA1Buf, useB1Buf, l0a, self->ctx.tiling_->baseM, l0b, self->ctx.tiling_->baseN);
+
+        SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+        WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+        CalcParamsMmad<Intf>(self, 0, isFirstDk);
+        printf("hxh start mmad kIdx=%u", 0);
+        MmadLocal<Intf>(self, l0a, l0b, l0c);
+        SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+        l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+    }
+
+}
+
+template <class Intf>
 static __aicore__ inline bool CalcCurDoutIdx(Intf *self, uint64_t curInnerKdIdx, int64_t &curDoutIdx)
 {
     // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
