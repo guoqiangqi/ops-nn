@@ -253,9 +253,8 @@ bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
     return true;
 }
 
-bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
+bool AddRmsNormQuantRegbaseTiling::CheckDtypesInAllowedList()
 {
-    OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling CheckInputDtype.");
     std::vector<ge::DataType> supportedXGammaDtypes = {
         ge::DataType::DT_FLOAT, ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16};
     std::vector<ge::DataType> supportedScalesDtypes = {
@@ -278,7 +277,6 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
         if (!needCheckList[checkIdx]) {
             continue;
         }
-
         ge::DataType srcDtype;
         if (isOptionalList[checkIdx]) {
             srcDtype = context_->GetOptionalInputTensor(idxList[checkIdx])->GetDataType();
@@ -289,17 +287,90 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
             return false;
         };
     }
+    return true;
+}
 
-    ge::DataType x1Dtype = context_->GetInputTensor(X1_INDEX)->GetDataType();
+bool AddRmsNormQuantRegbaseTiling::CheckDtypeBasicRelations(
+    ge::DataType x1Dtype, ge::DataType scales1Dtype, ge::DataType scales2Dtype, ge::DataType betaDtype)
+{
     ge::DataType x2Dtype = context_->GetInputTensor(X2_INDEX)->GetDataType();
     ge::DataType gammaDtype = context_->GetInputTensor(GAMMA_INDEX)->GetDataType();
+    if ((x1Dtype != x2Dtype) || (x1Dtype != gammaDtype)) {
+        OP_LOGE(nodeName.c_str(), "Input x1/gamma/xout dtype should be equal.");
+        return false;
+    }
+    if (tilingParams.hasBeta && (x1Dtype != betaDtype)) {
+        OP_LOGE(nodeName.c_str(), "Input x/beta dtype should be equal.");
+        return false;
+    }
+    if ((x1Dtype != scales1Dtype) && (scales1Dtype != ge::DataType::DT_FLOAT)) {
+        OP_LOGE(nodeName.c_str(), "Input x1/scalse1 dtype should be equal or scalse1 be fp32.");
+        return false;
+    }
+    if (tilingParams.hasScales2 && (scales1Dtype != scales2Dtype)) {
+        OP_LOGE(nodeName.c_str(), "Input scalse1/scalse2 dtype should be equal.");
+        return false;
+    }
+    return true;
+}
+
+bool AddRmsNormQuantRegbaseTiling::CheckHalfDtypeCombination(
+    ge::DataType x1Dtype, ge::DataType scales1Dtype, bool hasZeroPoints, ge::DataType zeroPointsDtype)
+{
+    const char* xTypeName = (x1Dtype == ge::DataType::DT_FLOAT16) ? "fp16" : "bf16";
+    if(scales1Dtype == ge::DataType::DT_FLOAT){
+        if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT && zeroPointsDtype != ge::DataType::DT_INT32){
+            OP_LOGE(context_->GetNodeName(),
+                "Input x dtype is %s and scales1 dtype is fp32, zeropoints dtype should be fp32 or int32.", xTypeName);
+            return false;
+        }
+    }else if(scales1Dtype == x1Dtype){
+        if(hasZeroPoints && zeroPointsDtype != x1Dtype){
+            OP_LOGE(context_->GetNodeName(),
+                "Input x dtype is %s and scales1 dtype is %s, zeropoints dtype should be %s.",
+                xTypeName, xTypeName, xTypeName);
+            return false;
+        }
+    }else {
+        OP_LOGE(context_->GetNodeName(),
+            "Input x dtype is %s, scales1 dtype should be fp32 or %s.", xTypeName, xTypeName);
+        return false;
+    }
+    return true;
+}
+
+bool AddRmsNormQuantRegbaseTiling::CheckDtypeCombination(
+    ge::DataType x1Dtype, ge::DataType scales1Dtype, bool hasZeroPoints, ge::DataType zeroPointsDtype)
+{
+    if(x1Dtype == ge::DataType::DT_FLOAT){
+        if(scales1Dtype != ge::DataType::DT_FLOAT){
+            OP_LOGE(context_->GetNodeName(), "Input x dtype is fp32, scales1 dtype should be fp32.");
+            return false;
+        }
+        if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT){
+            OP_LOGE(context_->GetNodeName(), "Input x dtype is fp32, zeropoints dtype should be fp32.");
+            return false;
+        }
+        return true;
+    }
+    return CheckHalfDtypeCombination(x1Dtype, scales1Dtype, hasZeroPoints, zeroPointsDtype);
+}
+
+bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
+{
+    OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling CheckInputDtype.");
+    if (!CheckDtypesInAllowedList()) {
+        return false;
+    }
+
+    ge::DataType x1Dtype = context_->GetInputTensor(X1_INDEX)->GetDataType();
     ge::DataType scales1Dtype = context_->GetInputTensor(SCALES1_INDEX)->GetDataType();
-    ge::DataType scales2Dtype = ge::DT_BOOL;     // Init one not support dtype
-    ge::DataType zeroPoints1Dtype = ge::DT_BOOL; // Init one not support dtype
-    ge::DataType zeroPoints2Dtype = ge::DT_BOOL; // Init one not support dtype
-    ge::DataType zeroPointsDtype = ge::DT_BOOL; // Init one not support dtype
-    ge::DataType betaDtype = ge::DT_BOOL;        // Init one not support dtype
-    bool hasZeroPoints = false;        
+    ge::DataType scales2Dtype = ge::DT_BOOL;
+    ge::DataType zeroPoints1Dtype = ge::DT_BOOL;
+    ge::DataType zeroPoints2Dtype = ge::DT_BOOL;
+    ge::DataType zeroPointsDtype = ge::DT_BOOL;
+    ge::DataType betaDtype = ge::DT_BOOL;
+    bool hasZeroPoints = false;
     if (tilingParams.hasScales2) {
         scales2Dtype = context_->GetOptionalInputTensor(SCALES2_INDEX)->GetDataType();
     }
@@ -318,66 +389,11 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
     }else if(tilingParams.hasScales2 && tilingParams.hasZeroPoints2){
         zeroPointsDtype = zeroPoints2Dtype;
         hasZeroPoints = true;
-    }    
-    if ((x1Dtype != x2Dtype) || (x1Dtype != gammaDtype)) {
-        OP_LOGE(nodeName.c_str(), "Input x1/gamma/xout dtype should be equal.");
+    }
+    if (!CheckDtypeBasicRelations(x1Dtype, scales1Dtype, scales2Dtype, betaDtype)) {
         return false;
     }
-    if (tilingParams.hasBeta && (x1Dtype != betaDtype)) {
-        OP_LOGE(nodeName.c_str(), "Input x/beta dtype should be equal.");
-        return false;
-    }
-    if ((x1Dtype != scales1Dtype) && (scales1Dtype != ge::DataType::DT_FLOAT)) {
-        OP_LOGE(nodeName.c_str(), "Input x1/scalse1 dtype should be equal or scalse1 be fp32.");
-        return false;
-    }
-    if (tilingParams.hasScales2 && (scales1Dtype != scales2Dtype)) {
-        OP_LOGE(nodeName.c_str(), "Input scalse1/scalse2 dtype should be equal.");
-        return false;
-    }
-    //check support dtypes 
-    if(x1Dtype == ge::DataType::DT_FLOAT){
-        if(scales1Dtype != ge::DataType::DT_FLOAT){
-            OP_LOGE(context_->GetNodeName(), "Input x dtype is fp32, scales1 dtype should be fp32.");
-            return false;
-        }
-        if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT){
-            OP_LOGE(context_->GetNodeName(), "Input x dtype is fp32, zeropoints dtype should be fp32.");
-            return false;
-        }
-    }else if(x1Dtype == ge::DataType::DT_FLOAT16){
-        if(scales1Dtype == ge::DataType::DT_FLOAT){
-            if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT && zeroPointsDtype != ge::DataType::DT_INT32){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is fp16 and scales1 dtype is fp32, zeropoints dtype should be fp32 or int32.");
-                return false;
-            }
-        }else if(scales1Dtype == ge::DataType::DT_FLOAT16){
-            if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT16){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is fp16 and scales1 dtype is fp16, zeropoints dtype should be fp16.");
-                return false;
-            }
-        }else {
-            OP_LOGE(context_->GetNodeName(), "Input x dtype is fp16, scales1 dtype should be fp32 or fp16.");
-            return false;
-        }
-    }else if(x1Dtype == ge::DataType::DT_BF16){
-        if(scales1Dtype == ge::DataType::DT_FLOAT){
-            if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT && zeroPointsDtype != ge::DataType::DT_INT32){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16 and scales1 dtype is fp32, zeropoints dtype should be fp32 or int32.");
-                return false;
-            }
-        }else if(scales1Dtype == ge::DataType::DT_BF16){
-            if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_BF16){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16 and scales1 dtype is bf16, zeropoints dtype should be bf16.");
-                return false;
-            }
-        }else {
-            OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16, scales1 dtype should be fp32 or bf16.");
-            return false;
-        }
-    }
-
-    return true;
+    return CheckDtypeCombination(x1Dtype, scales1Dtype, hasZeroPoints, zeroPointsDtype);
 }
 
 ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()

@@ -150,7 +150,7 @@ private:
         meanQueue_.EnQue(meanOutUb);
         CopyOutMean(aOffset, currentANum);
         meanQueue_.FreeTensor(meanOutUb);
-        CalculateRstdVF(rstdOutUbAddr, currentANum);
+        CalculateRsqrtNewtonRaphsonVF(rstdOutUbAddr, currentANum, tl_->epsilon);
         rstdQueue_.EnQue(rstdOutUb);
         CopyOutRstd(aOffset, currentANum);
 
@@ -482,111 +482,26 @@ private:
         }
     }
 
-    __aicore__ inline void CalculateRstdVF(__local_mem__ float* rstdOutUb, uint16_t currentANum)
-    {
-        uint16_t aLoop = (currentANum + VL_B32 - 1) / VL_B32;
-        float epsilonLocal = tl_->epsilon;
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> mean;
-            RegTensor<float> var;
-
-            RegTensor<float> sqrtVar;
-            RegTensor<float> one;
-            RegTensor<float> rsqrtVar;
-
-            RegTensor<float> runningMean;
-            RegTensor<float> saveMean;
-            RegTensor<float> runningVar;
-            RegTensor<float> saveVar;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> e;
-            RegTensor<float> scalar1;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
-            RegTensor<float> t1;
-            RegTensor<float> t2;
-            RegTensor<float> t3;
-            RegTensor<float> t4;
-            RegTensor<float> rstd;
-
-            MaskReg cmpRegZero;
-            MaskReg cmpRegInf;
-            MaskReg pregLoop;
-
-            Duplicate(one, 1.0, pregMain);
-            uint32_t sreg0 = currentANum;
-            for (uint16_t a = 0; a < aLoop; a++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(scalar1, float(0.5), pregLoop);
-                Duplicate(scalarInf, POS_INF, pregLoop);
-                Duplicate(scalarZero, zero, pregLoop);
-                Duplicate(t1, float(1.5), pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
-
-                // rstd
-                DataCopy(var, rstdOutUb + a * VL_B32);
-                Adds(var, var, epsilonLocal, pregLoop);
-                Div(r, one, var, pregLoop);
-                Sqrt(y, r, pregLoop);
-                Muls(t, var, float(-0.5), pregLoop);
-                Mul(t, t, y, pregLoop);                // -0.5 * x * y
-                Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
-                Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-                Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
-                Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
-                Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
-                Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
-                Mula(s, var, r, pregLoop);             // s + x * t
-                Mul(s, s, rstd, pregLoop);             // e * y
-                Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
-                CompareScalar(cmpRegZero, var, POS_INF, pregLoop);
-                Select(rstd, scalarZero, rstd, cmpRegZero);
-                CompareScalar(cmpRegInf, var, zero, pregLoop);
-                Select(rstd, scalarInf, rstd, cmpRegInf);
-                DataCopy(rstdOutUb + a * VL_B32, rstd, pregLoop);
-            }
-        }
-    }
-
     template <bool hasGammaFlag, bool hasBetaFlag>
-    __aicore__ inline void CalculateNormalizeVF(
+    __aicore__ inline void NormalizePairVF(
         __local_mem__ float* xSubMeanUb, __local_mem__ U* betaInUb, __local_mem__ U* gammaInUb,
-        __local_mem__ T* yOutUb, __local_mem__ float* rstdOutUb, uint16_t currentANum)
+        __local_mem__ T* yOutUb, __local_mem__ float* rstdOutUb,
+        uint32_t reduceNum, uint32_t aStride, uint16_t loopCount, uint16_t pairCount)
     {
-        uint32_t reduceNum = tl_->r;
-        uint32_t aStride = tl_->rAlign;
-        uint16_t loopCount = (reduceNum + VL_B32 - 1) / VL_B32;
-        uint32_t remainderA = currentANum / NUM_TWO * NUM_TWO;
-        uint16_t remainderLoop = currentANum - remainderA;
         __local_mem__ float* rstdOutUbPair = rstdOutUb + 1;
-        __local_mem__ float* rstdOutUbRemainder = rstdOutUb + remainderA;
-
         __VEC_SCOPE__
         {
             RegTensor<float> beta;
             RegTensor<float> gamma;
-
             RegTensor<float> x1;
             RegTensor<float> y1;
             RegTensor<float> rsqrt1;
             RegTensor<float> x2;
             RegTensor<float> y2;
             RegTensor<float> rsqrt2;
-            RegTensor<float> xRemainder;
-            RegTensor<float> yRemainder;
-            RegTensor<float> rsqrtRemainder;
-
             MaskReg pregLoop;
 
-            for (uint16_t a = 0; a < static_cast<uint16_t>(currentANum / static_cast<uint16_t>(NUM_TWO)); a++) {
+            for (uint16_t a = 0; a < pairCount; a++) {
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
                 uint32_t sreg0 = reduceNum;
@@ -619,6 +534,24 @@ private:
                     StoreTensorForDtypeTOut(yOutUb + aStride, y2, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
                 }
             }
+        }
+    }
+
+    template <bool hasGammaFlag, bool hasBetaFlag>
+    __aicore__ inline void NormalizeRemainderVF(
+        __local_mem__ float* xSubMeanUb, __local_mem__ U* betaInUb, __local_mem__ U* gammaInUb,
+        __local_mem__ T* yOutUb, __local_mem__ float* rstdOutUbRemainder,
+        uint32_t reduceNum, uint32_t aStride, uint16_t loopCount, uint32_t remainderA, uint16_t remainderLoop)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> beta;
+            RegTensor<float> gamma;
+            RegTensor<float> xRemainder;
+            RegTensor<float> yRemainder;
+            RegTensor<float> rsqrtRemainder;
+            MaskReg pregLoop;
+
             for (uint16_t a = 0; a < remainderLoop; a++) {
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rsqrtRemainder, rstdOutUbRemainder);
                 uint32_t sreg1 = reduceNum;
@@ -645,6 +578,28 @@ private:
                     StoreTensorForDtypeTOut(yOutUb + aStride * remainderA, yRemainder, pregLoop, (r * VL_B32));
                 }
             }
+        }
+    }
+
+    template <bool hasGammaFlag, bool hasBetaFlag>
+    __aicore__ inline void CalculateNormalizeVF(
+        __local_mem__ float* xSubMeanUb, __local_mem__ U* betaInUb, __local_mem__ U* gammaInUb,
+        __local_mem__ T* yOutUb, __local_mem__ float* rstdOutUb, uint16_t currentANum)
+    {
+        uint32_t reduceNum = tl_->r;
+        uint32_t aStride = tl_->rAlign;
+        uint16_t loopCount = (reduceNum + VL_B32 - 1) / VL_B32;
+        uint32_t remainderA = currentANum / NUM_TWO * NUM_TWO;
+        uint16_t remainderLoop = currentANum - remainderA;
+        uint16_t pairCount = static_cast<uint16_t>(currentANum / static_cast<uint16_t>(NUM_TWO));
+
+        NormalizePairVF<hasGammaFlag, hasBetaFlag>(
+            xSubMeanUb, betaInUb, gammaInUb, yOutUb, rstdOutUb,
+            reduceNum, aStride, loopCount, pairCount);
+        if (remainderLoop > 0) {
+            NormalizeRemainderVF<hasGammaFlag, hasBetaFlag>(
+                xSubMeanUb, betaInUb, gammaInUb, yOutUb, rstdOutUb + remainderA,
+                reduceNum, aStride, loopCount, remainderA, remainderLoop);
         }
     }
 

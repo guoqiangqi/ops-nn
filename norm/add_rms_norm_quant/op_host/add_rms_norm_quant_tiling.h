@@ -207,6 +207,13 @@ public:
         const gert::StorageShape* zeroPoints2Shape);
     bool CheckInputShapeValue();
     bool CheckInputDtype();
+    bool CheckDtypesInAllowedList();
+    bool CheckDtypeBasicRelations(
+        ge::DataType x1Dtype, ge::DataType scales1Dtype, ge::DataType scales2Dtype, ge::DataType betaDtype);
+    bool CheckDtypeCombination(
+        ge::DataType x1Dtype, ge::DataType scales1Dtype, bool hasZeroPoints, ge::DataType zeroPointsDtype);
+    bool CheckHalfDtypeCombination(
+        ge::DataType x1Dtype, ge::DataType scales1Dtype, bool hasZeroPoints, ge::DataType zeroPointsDtype);
     bool CheckOutputDtype();
     ge::graphStatus SetInputParams();
     uint64_t CalUBTotalSize(uint64_t baseM, uint64_t baseN, const uint32_t tilingType);

@@ -117,6 +117,52 @@ static graphStatus InferDtype4LayerNormV4(gert::InferDataTypeContext* context)
     return GRAPH_SUCCESS;
 }
 
+static void UpdateMeanRstdShapeRange(
+    gert::Range<gert::Shape>* mean_shape_range, gert::Range<gert::Shape>* rstd_shape_range,
+    const gert::Range<gert::Shape>* x_shape_range, size_t output_shape_dim_num,
+    int64_t norm_shape_min_len, int64_t norm_shape_max_len)
+{
+    mean_shape_range->GetMax()->SetDimNum(output_shape_dim_num);
+    mean_shape_range->GetMin()->SetDimNum(output_shape_dim_num);
+    rstd_shape_range->GetMax()->SetDimNum(output_shape_dim_num);
+    rstd_shape_range->GetMin()->SetDimNum(output_shape_dim_num);
+    for (size_t i = 0U; i < output_shape_dim_num; i++) {
+        mean_shape_range->GetMax()->SetDim(i, x_shape_range->GetMax()->GetDim(i));
+        mean_shape_range->GetMin()->SetDim(i, x_shape_range->GetMin()->GetDim(i));
+        rstd_shape_range->GetMax()->SetDim(i, x_shape_range->GetMax()->GetDim(i));
+        rstd_shape_range->GetMin()->SetDim(i, x_shape_range->GetMin()->GetDim(i));
+        if (static_cast<int64_t>(i) >= static_cast<int64_t>(output_shape_dim_num) - norm_shape_min_len) {
+            mean_shape_range->GetMax()->SetDim(i, 1);
+            mean_shape_range->GetMin()->SetDim(i, 1);
+            rstd_shape_range->GetMax()->SetDim(i, 1);
+            rstd_shape_range->GetMin()->SetDim(i, 1);
+        } else if (static_cast<int64_t>(i) >= static_cast<int64_t>(output_shape_dim_num) - norm_shape_max_len) {
+            mean_shape_range->GetMin()->SetDim(i, 0);
+            rstd_shape_range->GetMin()->SetDim(i, 0);
+        }
+    }
+}
+
+static ge::graphStatus ParseNormShapeLenRange(
+    gert::InferShapeRangeContext* context, const gert::Range<gert::Shape>* norm_shape_range,
+    size_t output_shape_dim_num, int64_t& norm_shape_min_len, int64_t& norm_shape_max_len)
+{
+    auto norm_shape_max_shape = norm_shape_range->GetMax();
+    norm_shape_max_len = norm_shape_max_shape->GetDimNum() == 0 ? 1 : norm_shape_max_shape->GetDim(0);
+    auto norm_shape_min_shape = norm_shape_range->GetMin();
+    norm_shape_min_len = norm_shape_min_shape->GetDimNum() == 0 ? 1 : norm_shape_min_shape->GetDim(0);
+
+    norm_shape_max_len = norm_shape_max_len == -1 ? output_shape_dim_num : norm_shape_max_len;
+    norm_shape_min_len = norm_shape_min_len == -1 ? 0 : norm_shape_min_len;
+    OP_CHECK_IF(
+        static_cast<int64_t>(norm_shape_max_len) > static_cast<int64_t>(output_shape_dim_num),
+        OP_LOGE(context, "norm_shape_len must be <= xshape rank!"), return GRAPH_FAILED);
+    OP_CHECK_IF(
+        static_cast<int64_t>(norm_shape_min_len) > static_cast<int64_t>(output_shape_dim_num),
+        OP_LOGE(context, "norm_shape_len must be <= xshape rank!"), return GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShapeRange4LayerNormV4(gert::InferShapeRangeContext* context)
 {
     OP_LOGD(context, "InferShapeRange4LayerNormV4 enter");
@@ -144,54 +190,28 @@ static ge::graphStatus InferShapeRange4LayerNormV4(gert::InferShapeRangeContext*
         context, "InferShapeRange4LayerNormV4 norm_shape_range->GetMax() = %s",
         Ops::Base::ToString(*norm_shape_range->GetMax()).c_str());
 
-    bool is_need_update_y_range = y_shape_range->GetMax() != nullptr && y_shape_range->GetMin() != nullptr;
-    bool is_need_update_mean_range = mean_shape_range->GetMax() != nullptr && mean_shape_range->GetMin() != nullptr;
-
     size_t output_shape_dim_num = x_shape_range->GetMax()->GetDimNum();
+    int64_t norm_shape_min_len = 0;
+    int64_t norm_shape_max_len = 0;
+    ge::graphStatus ret = ParseNormShapeLenRange(
+        context, norm_shape_range, output_shape_dim_num, norm_shape_min_len, norm_shape_max_len);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, , return ret);
 
-    auto norm_shape_max_shape = norm_shape_range->GetMax();
-    int64_t norm_shape_max_len = norm_shape_max_shape->GetDimNum() == 0 ? 1 : norm_shape_max_shape->GetDim(0);
-    auto norm_shape_min_shape = norm_shape_range->GetMin();
-    int64_t norm_shape_min_len = norm_shape_min_shape->GetDimNum() == 0 ? 1 : norm_shape_min_shape->GetDim(0);
-
-    norm_shape_max_len = norm_shape_max_len == -1 ? output_shape_dim_num : norm_shape_max_len;
-    norm_shape_min_len = norm_shape_min_len == -1 ? 0 : norm_shape_min_len;
-    OP_CHECK_IF(
-        static_cast<int64_t>(norm_shape_max_len) > static_cast<int64_t>(output_shape_dim_num),
-        OP_LOGE(context, "norm_shape_len must be <= xshape rank!"), return GRAPH_FAILED);
-    OP_CHECK_IF(
-        static_cast<int64_t>(norm_shape_min_len) > static_cast<int64_t>(output_shape_dim_num),
-        OP_LOGE(context, "norm_shape_len must be <= xshape rank!"), return GRAPH_FAILED);
+    bool is_need_update_y_range = y_shape_range->GetMax() != nullptr && y_shape_range->GetMin() != nullptr;
     if (is_need_update_y_range) {
         y_shape_range->GetMax()->SetDimNum(output_shape_dim_num);
         y_shape_range->GetMin()->SetDimNum(output_shape_dim_num);
-
         for (size_t i = 0U; i < output_shape_dim_num; i++) {
             y_shape_range->GetMin()->SetDim(i, x_shape_range->GetMin()->GetDim(i));
             y_shape_range->GetMax()->SetDim(i, x_shape_range->GetMax()->GetDim(i));
         }
     }
 
+    bool is_need_update_mean_range = mean_shape_range->GetMax() != nullptr && mean_shape_range->GetMin() != nullptr;
     if (is_need_update_mean_range) {
-        mean_shape_range->GetMax()->SetDimNum(output_shape_dim_num);
-        mean_shape_range->GetMin()->SetDimNum(output_shape_dim_num);
-        rstd_shape_range->GetMax()->SetDimNum(output_shape_dim_num);
-        rstd_shape_range->GetMin()->SetDimNum(output_shape_dim_num);
-        for (size_t i = 0U; i < output_shape_dim_num; i++) {
-            mean_shape_range->GetMax()->SetDim(i, x_shape_range->GetMax()->GetDim(i));
-            mean_shape_range->GetMin()->SetDim(i, x_shape_range->GetMin()->GetDim(i));
-            rstd_shape_range->GetMax()->SetDim(i, x_shape_range->GetMax()->GetDim(i));
-            rstd_shape_range->GetMin()->SetDim(i, x_shape_range->GetMin()->GetDim(i));
-            if (static_cast<int64_t>(i) >= static_cast<int64_t>(output_shape_dim_num) - norm_shape_min_len) {
-                mean_shape_range->GetMax()->SetDim(i, 1);
-                mean_shape_range->GetMin()->SetDim(i, 1);
-                rstd_shape_range->GetMax()->SetDim(i, 1);
-                rstd_shape_range->GetMin()->SetDim(i, 1);
-            } else if (static_cast<int64_t>(i) >= static_cast<int64_t>(output_shape_dim_num) - norm_shape_max_len) {
-                mean_shape_range->GetMin()->SetDim(i, 0);
-                rstd_shape_range->GetMin()->SetDim(i, 0);
-            }
-        }
+        UpdateMeanRstdShapeRange(
+            mean_shape_range, rstd_shape_range, x_shape_range,
+            output_shape_dim_num, norm_shape_min_len, norm_shape_max_len);
     }
     OP_LOGD(context, "InferShapeRange4LayerNormV4 end");
     return ge::GRAPH_SUCCESS;
