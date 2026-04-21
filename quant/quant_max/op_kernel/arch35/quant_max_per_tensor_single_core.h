@@ -25,8 +25,6 @@
 namespace QuantMax {
 using namespace AscendC;
 
-constexpr int64_t SMALL_DATA_THRESHOLD = 4096;
-
 template <typename T, typename U, uint64_t RoundMode>
 class QuantMaxPerTensorSingleCore : public QuantMaxBase<T, U, RoundMode>{
 public:
@@ -49,7 +47,6 @@ private:
     TQue<QuePosition::VECOUT, bufferNum_> outQueueY_;
     TBuf<TPosition::VECCALC> tileMaxBuf_;
     TBuf<TPosition::VECCALC> amaxBuf_;
-    TBuf<TPosition::VECCALC> reduceDstBuf_;
 
     GlobalTensor<T> xGm_;
     GlobalTensor<U> yGm_;
@@ -78,8 +75,7 @@ __aicore__ inline void QuantMaxPerTensorSingleCore<T, U, RoundMode>::Init(
     pipe_.InitBuffer(tileMaxBuf_, VECTOR_REG_WIDTH);
     LocalTensor<float> initLocal = tileMaxBuf_.Get<float>();
     Duplicate<float>(initLocal, -1.0f, VECTOR_REG_WIDTH / sizeof(float));
-    pipe_.InitBuffer(amaxBuf_, 64 * sizeof(float));
-    pipe_.InitBuffer(reduceDstBuf_, this->BLOCK_SIZE);
+    pipe_.InitBuffer(amaxBuf_, this->BLOCK_SIZE);
     VL = VECTOR_REG_WIDTH / sizeof(float);
 }
 
