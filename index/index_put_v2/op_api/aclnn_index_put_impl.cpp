@@ -1298,8 +1298,8 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
       if (retRts != RT_ERROR_NONE) {
           deterministicValue = 0;
       }
-      const bool usePutV2SpeOpt = l0op::IsSpecialScene(selfRef, masks, accumulate);
-      const bool useSortedV2Opt = l0op::IsUseSortedV2OptScene(isAiCpu, selfRef, indices, values, deterministicValue, accumulate, isNonContiguous, masks, usePutV2SpeOpt);
+      const bool usePutV2SpeOpt = IsSpecialScene(selfRef, masks, accumulate);
+      const bool useSortedV2Opt = l0op::IsUseSortedV2OptScene(isAiCpu, selfRef, indices, values, deterministicValue, accumulate, isNonContiguous, usePutV2SpeOpt);
       const bool disDeterministicHighPrecision = accumulate && deterministicValue == 0 && !useSortedV2Opt &&
           (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16 ||
            selfRef->GetDataType() == op::DataType::DT_INT8 || selfRef->GetDataType() == op::DataType::DT_UINT8);

@@ -254,7 +254,7 @@ bool IsSortV2Scene(const aclTensor* selfRef,
 
 bool IsUseSortedV2OptScene(
     const bool isAiCpu, const aclTensor* self, const aclTensorList* indices, const aclTensor* values,
-    const bool deterministicValue, const bool accumulate, const bool isNonContiguous, const FVector<int64_t, DIMLIMIT>& masks, const bool& usePutV2SpeOpt) {
+    const bool deterministicValue, const bool accumulate, const bool isNonContiguous, const bool& usePutV2SpeOpt) {
     // 1. 基本判断
     if (isAiCpu || deterministicValue || isNonContiguous) {
         return false;
