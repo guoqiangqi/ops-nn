@@ -84,7 +84,7 @@ bool Conv3DDXV2KernelSplitTiling::IsCapable()
         isGetTilingFromRepo = true;
     }
 
-    if (!enableSplitKernel_ && kernelSplitMode_ == 0) {
+    if (!enableSplitKernel_ || kernelSplitMode_ == 0) {
         return false;
     }
 
