@@ -23,15 +23,14 @@ constexpr bool kIsBFloat16 = std::is_same_v<T, bfloat16_t>;
 template <typename TYPE_PREDICT, typename TYPE_LABEL, typename TYPE_DOUT, typename TYPE_GRAD>
 class KernelSmoothL1LossGradV2 {
 public:
-    __aicore__ inline KernelSmoothL1LossGradV2() {}
+    __aicore__ inline KernelSmoothL1LossGradV2()
+    {}
 
     __aicore__ inline void Init(
-        GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient,
-        uint64_t smallCoreDataNum, uint64_t bigCoreDataNum,
-        uint64_t finalBigTileNum, uint64_t finalSmallTileNum,
-        uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum,
-        uint64_t tailBlockNum, uint64_t totalDataNum, uint64_t doutDataNum,
-        float sigma, int reduction)
+        GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient, uint64_t smallCoreDataNum,
+        uint64_t bigCoreDataNum, uint64_t finalBigTileNum, uint64_t finalSmallTileNum, uint64_t tileDataNum,
+        uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t totalDataNum,
+        uint64_t doutDataNum, float sigma, int reduction)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
@@ -39,10 +38,10 @@ public:
         uint64_t globalBufferIndex = bigCoreDataNum * coreId;
         constexpr uint64_t kAlignBytes = 32;
         const uint64_t alignPredict = kAlignBytes / sizeof(TYPE_PREDICT);
-        const uint64_t alignLabel   = kAlignBytes / sizeof(TYPE_LABEL);
-        const uint64_t alignDout    = kAlignBytes / sizeof(TYPE_DOUT);
-        const uint64_t alignGrad    = kAlignBytes / sizeof(TYPE_GRAD);
-        const uint64_t alignFloat   = kAlignBytes / sizeof(float);
+        const uint64_t alignLabel = kAlignBytes / sizeof(TYPE_LABEL);
+        const uint64_t alignDout = kAlignBytes / sizeof(TYPE_DOUT);
+        const uint64_t alignGrad = kAlignBytes / sizeof(TYPE_GRAD);
+        const uint64_t alignFloat = kAlignBytes / sizeof(float);
         uint64_t maxPair1 = (alignPredict > alignLabel) ? alignPredict : alignLabel;
         uint64_t maxPair2 = (alignDout > alignGrad) ? alignDout : alignGrad;
         uint64_t maxPair3 = (alignFloat > maxPair2) ? alignFloat : maxPair2;
@@ -51,9 +50,10 @@ public:
         constexpr uint64_t ubPoolBytes = 196608;
         constexpr uint64_t ubSafetyBytes = 512;
         const uint64_t usableUbBytes = (ubPoolBytes > ubSafetyBytes) ? (ubPoolBytes - ubSafetyBytes) : ubPoolBytes;
-        const uint64_t bytesPerElem = static_cast<uint64_t>(BUFFER_NUM) *
-            (sizeof(TYPE_PREDICT) + sizeof(TYPE_LABEL) + sizeof(TYPE_DOUT) + sizeof(TYPE_GRAD)) +
-            sizeof(float) * 3 + sizeof(uint8_t); // diff, absDiff, gradFloat, mask
+        const uint64_t bytesPerElem =
+            static_cast<uint64_t>(BUFFER_NUM) *
+                (sizeof(TYPE_PREDICT) + sizeof(TYPE_LABEL) + sizeof(TYPE_DOUT) + sizeof(TYPE_GRAD)) +
+            sizeof(float) * 6 + sizeof(uint8_t); // diff, absDiff, temp, smooth1, mask, ones, negOnes
 
         uint64_t maxTileDataNum = (bytesPerElem == 0) ? 0 : (usableUbBytes / bytesPerElem);
         if (maxTileDataNum == 0) {
@@ -62,6 +62,13 @@ public:
         this->tileDataNum = tileDataNum;
         if (this->tileDataNum == 0 || this->tileDataNum > maxTileDataNum) {
             this->tileDataNum = maxTileDataNum;
+        }
+
+        // 保证 tileDataNum 是 64（256字节/float）的倍数，满足硬件对齐要求
+        constexpr uint64_t ALIGN_ELEM = 256 / sizeof(float); // = 64
+        this->alignedTileDataNum = (this->tileDataNum / ALIGN_ELEM) * ALIGN_ELEM;
+        if (this->alignedTileDataNum == 0) {
+            this->alignedTileDataNum = ALIGN_ELEM;
         }
 
         this->sigma = sigma;
@@ -76,17 +83,16 @@ public:
             globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
         }
 
-        if (this->tileDataNum == 0) {
+        if (this->alignedTileDataNum == 0) {
             this->tileNum = 0;
             this->tailDataNum = 0;
         } else {
-            this->tileNum = (this->coreDataNum + this->tileDataNum - 1) / this->tileDataNum;
-            this->tailDataNum = this->coreDataNum - this->tileDataNum * (this->tileNum - 1);
+            this->tileNum = (this->coreDataNum + this->alignedTileDataNum - 1) / this->alignedTileDataNum;
+            this->tailDataNum = this->coreDataNum - this->alignedTileDataNum * (this->tileNum - 1);
         }
 
         predictGm.SetGlobalBuffer((__gm__ TYPE_PREDICT*)predict + globalBufferIndex, this->coreDataNum);
         labelGm.SetGlobalBuffer((__gm__ TYPE_LABEL*)label + globalBufferIndex, this->coreDataNum);
-        //doutGm.SetGlobalBuffer((__gm__ TYPE_DOUT*)dout, doutDataNum); // dout 可能是标量，全量访问
         if (doutDataNum == 1) {
             doutGm.SetGlobalBuffer((__gm__ TYPE_DOUT*)dout, 1);
         } else {
@@ -94,24 +100,32 @@ public:
         }
         gradientGm.SetGlobalBuffer((__gm__ TYPE_GRAD*)gradient + globalBufferIndex, this->coreDataNum);
 
-        pipe.InitBuffer(inQueuePredict, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_PREDICT));
-        pipe.InitBuffer(inQueueLabel,   BUFFER_NUM, this->tileDataNum * sizeof(TYPE_LABEL));
-        pipe.InitBuffer(inQueueDout,    BUFFER_NUM, this->tileDataNum * sizeof(TYPE_DOUT));
-        pipe.InitBuffer(outQueueGrad,   BUFFER_NUM, this->tileDataNum * sizeof(TYPE_GRAD));
-        pipe.InitBuffer(tmpDiff,        this->tileDataNum * sizeof(float));
-        pipe.InitBuffer(tmpAbsDiff,     this->tileDataNum * sizeof(float));
-        pipe.InitBuffer(tmpGradFloat,   this->tileDataNum * sizeof(float));
-        pipe.InitBuffer(tmpMask,        this->tileDataNum * sizeof(uint8_t));
+        pipe.InitBuffer(inQueuePredict, BUFFER_NUM, this->alignedTileDataNum * sizeof(TYPE_PREDICT));
+        pipe.InitBuffer(inQueueLabel, BUFFER_NUM, this->alignedTileDataNum * sizeof(TYPE_LABEL));
+        pipe.InitBuffer(inQueueDout, BUFFER_NUM, this->alignedTileDataNum * sizeof(TYPE_DOUT));
+        pipe.InitBuffer(outQueueGrad, BUFFER_NUM, this->alignedTileDataNum * sizeof(TYPE_GRAD));
+        pipe.InitBuffer(tmpDiff, this->alignedTileDataNum * sizeof(float));
+        pipe.InitBuffer(tmpAbsDiff, this->alignedTileDataNum * sizeof(float));
+        pipe.InitBuffer(tmpTemp, this->alignedTileDataNum * sizeof(float));
+        pipe.InitBuffer(tmpSmooth1, this->alignedTileDataNum * sizeof(float));
+        pipe.InitBuffer(tmpOnes, this->alignedTileDataNum * sizeof(float));
+        pipe.InitBuffer(tmpNegOnes, this->alignedTileDataNum * sizeof(float));
 
+        uint64_t maskBytes = (this->alignedTileDataNum + 7) / 8;
+        maskBytes = (maskBytes + 255) / 256 * 256;
+        pipe.InitBuffer(tmpMask, maskBytes);
+
+        LocalTensor<float> ones = tmpOnes.Get<float>();
+        Duplicate(ones, 1.0f, this->alignedTileDataNum);
+
+        LocalTensor<float> negOnes = tmpNegOnes.Get<float>();
+        Duplicate(negOnes, -1.0f, this->alignedTileDataNum);
     }
 
     __aicore__ inline void Process()
     {
         int32_t loopCount = this->tileNum;
-        if (loopCount <= 0) {
-            return;
-        }
-        this->processDataNum = this->tileDataNum;
+        this->processDataNum = this->alignedTileDataNum;
         for (int32_t i = 0; i < loopCount - 1; i++) {
             CopyIn(i);
             Compute(i);
@@ -128,31 +142,33 @@ private:
     template <typename T>
     __aicore__ inline void CopyGmToLocalAligned(LocalTensor<T> dst, GlobalTensor<T> src, uint64_t count)
     {
-        if (count == 0) return;
+        if (count == 0)
+            return;
         uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
         if (alignedDown > 0) {
             DataCopy(dst, src, alignedDown);
         }
-          
         if (count > alignedDown) {
             uint64_t tailCount = count - alignedDown;
             for (uint64_t i = 0; i < tailCount; ++i) {
                 dst.SetValue(alignedDown + i, src.GetValue(alignedDown + i));
             }
-        }                                    
+        }
     }
 
     template <typename T>
     __aicore__ inline void CopyLocalToGmAligned(GlobalTensor<T> dst, LocalTensor<T> src, uint64_t count)
     {
-        if (count == 0) return;
+        if (count == 0)
+            return;
         uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
         if (alignedDown > 0) {
             DataCopy(dst, src, alignedDown);
         }
         if (count > alignedDown) {
             uint64_t tailCount = (this->alignUnit == 0) ? count : this->alignUnit;
-            if (tailCount > count) tailCount = count;
+            if (tailCount > count)
+                tailCount = count;
             uint64_t tailOffset = (count >= tailCount) ? (count - tailCount) : 0;
             DataCopy(dst[tailOffset], src[tailOffset], tailCount);
         }
@@ -161,14 +177,16 @@ private:
     template <typename T>
     __aicore__ inline void CopyLocalToLocalAligned(LocalTensor<T> dst, LocalTensor<T> src, uint64_t count)
     {
-        if (count == 0) return;
+        if (count == 0)
+            return;
         uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
         if (alignedDown > 0) {
             DataCopy(dst, src, alignedDown);
         }
         if (count > alignedDown) {
             uint64_t tailCount = (this->alignUnit == 0) ? count : this->alignUnit;
-            if (tailCount > count) tailCount = count;
+            if (tailCount > count)
+                tailCount = count;
             uint64_t tailOffset = (count >= tailCount) ? (count - tailCount) : 0;
             DataCopy(dst[tailOffset], src[tailOffset], tailCount);
         }
@@ -178,19 +196,16 @@ private:
     __aicore__ inline void CopyIn(int32_t progress)
     {
         LocalTensor<TYPE_PREDICT> predictLocal = inQueuePredict.AllocTensor<TYPE_PREDICT>();
-        LocalTensor<TYPE_LABEL>   labelLocal   = inQueueLabel.AllocTensor<TYPE_LABEL>();
-        LocalTensor<TYPE_DOUT>    doutLocal    = inQueueDout.AllocTensor<TYPE_DOUT>();
+        LocalTensor<TYPE_LABEL> labelLocal = inQueueLabel.AllocTensor<TYPE_LABEL>();
+        LocalTensor<TYPE_DOUT> doutLocal = inQueueDout.AllocTensor<TYPE_DOUT>();
 
-        CopyGmToLocalAligned(predictLocal, predictGm[progress * this->tileDataNum], this->processDataNum);
-        CopyGmToLocalAligned(labelLocal,   labelGm[progress * this->tileDataNum],   this->processDataNum);
+        CopyGmToLocalAligned(predictLocal, predictGm[progress * this->alignedTileDataNum], this->processDataNum);
+        CopyGmToLocalAligned(labelLocal, labelGm[progress * this->alignedTileDataNum], this->processDataNum);
 
-        
-        uint64_t doutCopyNum = (this->doutDataNum == 1) ? 1 : this->processDataNum;
         if (this->doutDataNum == 1) {
-            doutLocal(0) = doutGm(0);
+            doutLocal.SetValue(0, doutGm.GetValue(0));
         } else {
-            // 正常分块拷贝
-            CopyGmToLocalAligned(doutLocal, doutGm[progress * this->tileDataNum], doutCopyNum);
+            CopyGmToLocalAligned(doutLocal, doutGm[progress * this->alignedTileDataNum], this->processDataNum);
         }
 
         inQueuePredict.EnQue(predictLocal);
@@ -201,7 +216,7 @@ private:
     __aicore__ inline void CopyOut(int32_t progress)
     {
         LocalTensor<TYPE_GRAD> gradLocal = outQueueGrad.DeQue<TYPE_GRAD>();
-        CopyLocalToGmAligned(gradientGm[progress * this->tileDataNum], gradLocal, this->processDataNum);
+        CopyLocalToGmAligned(gradientGm[progress * this->alignedTileDataNum], gradLocal, this->processDataNum);
         outQueueGrad.FreeTensor(gradLocal);
     }
 
@@ -209,95 +224,101 @@ private:
     __aicore__ inline void Compute(int32_t progress)
     {
         LocalTensor<TYPE_PREDICT> predictLocal = inQueuePredict.DeQue<TYPE_PREDICT>();
-        LocalTensor<TYPE_LABEL>   labelLocal   = inQueueLabel.DeQue<TYPE_LABEL>();
-        LocalTensor<TYPE_DOUT>    doutLocal    = inQueueDout.DeQue<TYPE_DOUT>();
-        LocalTensor<TYPE_GRAD>    gradLocal    = outQueueGrad.AllocTensor<TYPE_GRAD>();
+        LocalTensor<TYPE_LABEL> labelLocal = inQueueLabel.DeQue<TYPE_LABEL>();
+        LocalTensor<TYPE_DOUT> doutLocal = inQueueDout.DeQue<TYPE_DOUT>();
+        LocalTensor<TYPE_GRAD> gradLocal = outQueueGrad.AllocTensor<TYPE_GRAD>();
 
-        float sigmaVal = this->sigma; 
-        float invSigma = (sigmaVal == 0.0f) ? 0.0f : 1.0f / sigmaVal;
+        const float eps = 1e-6f;
+        float invSigma = 1.0f / (this->sigma + eps);
 
-        // 分配中间缓冲
-        LocalTensor<float> diff      = tmpDiff.Get<float>();
-        LocalTensor<float> absDiff   = tmpAbsDiff.Get<float>();
-        LocalTensor<float> gradFloat = tmpGradFloat.Get<float>();
-        LocalTensor<uint8_t> mask    = tmpMask.Get<uint8_t>();
+        LocalTensor<float> diff = tmpDiff.Get<float>();
+        LocalTensor<float> absDiff = tmpAbsDiff.Get<float>();
+        LocalTensor<float> temp = tmpTemp.Get<float>();
+        LocalTensor<float> smooth1 = tmpSmooth1.Get<float>();
+        LocalTensor<uint8_t> mask = tmpMask.Get<uint8_t>();
 
-        // 1. 将 predict 和 label cast 到 float
+        LocalTensor<float> ones = tmpOnes.Get<float>();
+        LocalTensor<float> negOnes = tmpNegOnes.Get<float>();
+
+        uint64_t alignedNum = this->alignedTileDataNum;
+        uint64_t processNum = this->processDataNum;
+
+        // 清零缓冲区，确保填充部分为 0，消除未定义行为
+        Duplicate(diff, 0.0f, alignedNum);
+        Duplicate(absDiff, 0.0f, alignedNum);
+        Duplicate(temp, 0.0f, alignedNum);
+
+        // 类型转换（仅前 processDataNum 个有效元素）
         if constexpr (std::is_same_v<TYPE_PREDICT, float>) {
-            CopyLocalToLocalAligned(diff, predictLocal, this->processDataNum);
+            CopyLocalToLocalAligned(diff, predictLocal, processNum);
         } else {
-            Cast(diff, predictLocal, RoundMode::CAST_NONE, this->processDataNum);
+            Cast(diff, predictLocal, RoundMode::CAST_NONE, processNum);
         }
         if constexpr (std::is_same_v<TYPE_LABEL, float>) {
-            CopyLocalToLocalAligned(absDiff, labelLocal, this->processDataNum);
+            CopyLocalToLocalAligned(absDiff, labelLocal, processNum);
         } else {
-            Cast(absDiff, labelLocal, RoundMode::CAST_NONE, this->processDataNum);
-        }
-        
-        // 2. diff = predict - label
-        Sub(diff, diff, absDiff, this->processDataNum);
-
-        // 3. absDiff = |diff|
-        Abs(absDiff, diff, this->processDataNum);
-        PipeBarrier<PIPE_V>();
-
-        // 4. 生成掩码：|diff| < sigma
-        for (uint64_t i = 0; i < this->processDataNum; ++i) {
-            float absVal = absDiff.GetValue(i);
-            mask.SetValue(i, (absVal < sigmaVal) ? 1 : 0);
+            Cast(absDiff, labelLocal, RoundMode::CAST_NONE, processNum);
         }
 
-        // 5. 计算梯度分量
-        //    当 |diff| < sigma 时，grad = diff / sigma
-        //    否则 grad = sign(diff) (即 diff>0?1:-1, diff==0?0)
-        for (uint64_t i = 0; i < this->processDataNum; ++i) {
-            float d = diff.GetValue(i);
-            if (mask.GetValue(i) != 0) {
-                gradFloat.SetValue(i, d * invSigma);
-            } else {
-                gradFloat.SetValue(i, (d > 0.0f) ? 1.0f : ((d < 0.0f) ? -1.0f : 0.0f));
-            }
-        }
-        PipeBarrier<PIPE_V>();
+        // 1. diff = predict - label
+        Sub(diff, diff, absDiff, alignedNum);
 
-        // 6. 处理 dout（可能为标量）
+        // 2. absDiff = |diff|
+        Abs(absDiff, diff, alignedNum);
+
+        // 3. 初始化 smooth1 = 0
+        Duplicate(smooth1, 0.0f, alignedNum);
+
+        float sigmaVal = this->sigma;
+        float negSigma = -sigmaVal;
+
+        // 分支1：diff <= -sigma  -> -1.0
+        Compares(mask, diff, negSigma, CMPMODE::LE, alignedNum);
+        Select(smooth1, mask, negOnes, smooth1, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
+
+        // 分支2：diff >= sigma  -> 1.0
+        Compares(mask, diff, sigmaVal, CMPMODE::GE, alignedNum);
+        Select(smooth1, mask, ones, smooth1, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
+
+        // 分支3：|diff| < sigma -> temp
+        Muls(temp, diff, invSigma, processNum);
+        Compares(mask, absDiff, sigmaVal, CMPMODE::LT, alignedNum);
+        Select(smooth1, mask, temp, smooth1, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
+
+        // 8. 乘以 dout
         if (this->doutDataNum == 1) {
-            // 标量 dout：取出第一个元素并 cast 到 float
             float doutScalar;
             if constexpr (std::is_same_v<TYPE_DOUT, float>) {
                 doutScalar = doutLocal.GetValue(0);
             } else {
-                LocalTensor<float> tmp = tmpDiff.Get<float>(); // 复用 diff 空间
-                Cast(tmp, doutLocal, RoundMode::CAST_NONE, 1);
-                doutScalar = tmp.GetValue(0);
+                Cast(diff, doutLocal, RoundMode::CAST_NONE, 1);
+                doutScalar = diff.GetValue(0);
             }
-            // gradFloat *= doutScalar
-            Muls(gradFloat, gradFloat, doutScalar, this->processDataNum);
+            Muls(smooth1, smooth1, doutScalar, alignedNum);
         } else {
-            // 向量 dout：先 cast 到 float
-            LocalTensor<float> doutFloat = tmpAbsDiff.Get<float>(); // 复用 diff
+            LocalTensor<float> doutFloat = diff;
+            Duplicate(doutFloat, 0.0f, alignedNum);
             if constexpr (std::is_same_v<TYPE_DOUT, float>) {
-                CopyLocalToLocalAligned(doutFloat, doutLocal, this->processDataNum);
+                CopyLocalToLocalAligned(doutFloat, doutLocal, processNum);
             } else {
-                Cast(doutFloat, doutLocal, RoundMode::CAST_NONE, this->processDataNum);
+                Cast(doutFloat, doutLocal, RoundMode::CAST_NONE, processNum);
             }
-            // gradFloat = gradFloat * doutFloat
-            Mul(gradFloat, gradFloat, doutFloat, this->processDataNum);
+            Mul(smooth1, smooth1, doutFloat, processNum);
         }
 
-        // 7. reduction = mean 时，除以 totalDataNum
-        if (this->reduction == 1) { // mean
+        // 9. reduction = mean 时缩放
+        if (this->reduction == 1) {
             float invN = 1.0f / static_cast<float>(static_cast<int64_t>(this->totalDataNum));
-            Muls(gradFloat, gradFloat, invN, this->processDataNum);
+            Muls(smooth1, smooth1, invN, processNum);
         }
-        
-        // 8. cast 回输出类型
+
+        // 10. 写回有效数据（仅前 processDataNum 个）
         if constexpr (std::is_same_v<TYPE_GRAD, float>) {
-            CopyLocalToLocalAligned(gradLocal, gradFloat, this->processDataNum);
+            CopyLocalToLocalAligned(gradLocal, smooth1, processNum);
         } else if constexpr (kIsBFloat16<TYPE_GRAD>) {
-            Cast(gradLocal, gradFloat, RoundMode::CAST_RINT, this->processDataNum);
+            Cast(gradLocal, smooth1, RoundMode::CAST_RINT, processNum);
         } else {
-            Cast(gradLocal, gradFloat, RoundMode::CAST_NONE, this->processDataNum);
+            Cast(gradLocal, smooth1, RoundMode::CAST_NONE, processNum);
         }
 
         outQueueGrad.EnQue<TYPE_GRAD>(gradLocal);
@@ -313,19 +334,23 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueDout;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueGrad;
 
-    TBuf<QuePosition::VECCALC> tmpDiff;      // float
-    TBuf<QuePosition::VECCALC> tmpAbsDiff;   // float
-    TBuf<QuePosition::VECCALC> tmpGradFloat; // float
-    TBuf<QuePosition::VECCALC> tmpMask;      // uint8_t
+    TBuf<QuePosition::VECCALC> tmpDiff;
+    TBuf<QuePosition::VECCALC> tmpAbsDiff;
+    TBuf<QuePosition::VECCALC> tmpTemp;
+    TBuf<QuePosition::VECCALC> tmpSmooth1;
+    TBuf<QuePosition::VECCALC> tmpOnes;    // 全 1.0 常量
+    TBuf<QuePosition::VECCALC> tmpNegOnes; // 全 -1.0 常量
+    TBuf<QuePosition::VECCALC> tmpMask;
 
     GlobalTensor<TYPE_PREDICT> predictGm;
-    GlobalTensor<TYPE_LABEL>   labelGm;
-    GlobalTensor<TYPE_DOUT>    doutGm;
-    GlobalTensor<TYPE_GRAD>    gradientGm;
+    GlobalTensor<TYPE_LABEL> labelGm;
+    GlobalTensor<TYPE_DOUT> doutGm;
+    GlobalTensor<TYPE_GRAD> gradientGm;
 
     uint64_t coreDataNum;
     uint64_t tileNum;
-    uint64_t tileDataNum;
+    uint64_t tileDataNum;        // 原始传入的 tile 大小（可能未对齐）
+    uint64_t alignedTileDataNum; // 对齐后的 tile 大小（256字节对齐）
     uint64_t tailDataNum;
     uint64_t processDataNum;
     uint64_t totalDataNum;

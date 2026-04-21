@@ -10,3 +10,4 @@
 
 #optiling and opapi
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE smooth_l1_loss_grad_v2 ACLNNTYPE aclnn_exclude)
+include_directories(${CMAKE_SOURCE_DIR}/common)
