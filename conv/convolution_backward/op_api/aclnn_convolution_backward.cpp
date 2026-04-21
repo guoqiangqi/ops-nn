@@ -368,6 +368,7 @@ static const aclTensor *View5hdas6hd(const aclTensor *input, aclOpExecutor *exec
     auto originalShape = input->GetOriginalShape();
     auto viewStride = input->GetViewStrides();
     auto storageShape = input->GetStorageShape();
+    auto storageFormat = input->GetStorageFormat();
     auto newStorageFormat = MergeFormat(storageFormat, Format::FORMAT_NDC1HWC0);
 
     op::Strides newViewStride = op::Strides({viewStride[0], viewStride[1], viewStride[1], viewStride[2], viewStride[3]});
