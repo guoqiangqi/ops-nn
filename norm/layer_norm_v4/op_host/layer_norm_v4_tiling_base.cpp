@@ -118,13 +118,13 @@ ge::graphStatus GetCommonShapeAttrsInfo(
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
+static ge::graphStatus ParseDtypeAndAttrs(
+    gert::TilingContext* context, ParamsLayerNomrV4& commonParams)
 {
-    std::string opType(context_->GetNodeType());
-    commonParams.tensorDtype = context_->GetInputDesc(K_INPUT_IDX_X)->GetDataType();
+    commonParams.tensorDtype = context->GetInputDesc(K_INPUT_IDX_X)->GetDataType();
     commonParams.paramDtype = ge::DT_FLOAT;
-    auto gammaDesc = context_->GetOptionalInputDesc(K_INPUT_IDX_GAMMA);
-    auto betaDesc = context_->GetOptionalInputDesc(K_INPUT_IDX_BETA);
+    auto gammaDesc = context->GetOptionalInputDesc(K_INPUT_IDX_GAMMA);
+    auto betaDesc = context->GetOptionalInputDesc(K_INPUT_IDX_BETA);
     if (gammaDesc != nullptr) {
         commonParams.paramDtype = gammaDesc->GetDataType();
     } else if (betaDesc != nullptr) {
@@ -134,29 +134,33 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
     commonParams.betaNullPtr = (betaDesc == nullptr ? 1 : 0);
     commonParams.dtypeKey = GetDTypeKey(commonParams.tensorDtype, commonParams.paramDtype);
 
-    auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     if (attrs->GetFloat(0) != nullptr) {
         commonParams.eps = *(attrs->GetFloat(0));
     } else {
-        OP_LOGE(context_->GetNodeName(), "eps is nullptr");
+        OP_LOGE(context->GetNodeName(), "eps is nullptr");
         return ge::GRAPH_FAILED;
     }
-    
-    uint64_t normalizedShapeLen;
-    const gert::Shape xShape = context_->GetInputShape(K_INPUT_IDX_X)->GetStorageShape();
-    const gert::Shape normalizedShape = context_->GetInputShape(K_INPUT_IDX_NORM_SHAPE)->GetStorageShape();
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ParseAndFuseShape(
+    gert::TilingContext* context, uint64_t& colSize, uint64_t& rowSize)
+{
+    const gert::Shape xShape = context->GetInputShape(K_INPUT_IDX_X)->GetStorageShape();
+    const gert::Shape normalizedShape = context->GetInputShape(K_INPUT_IDX_NORM_SHAPE)->GetStorageShape();
     OP_CHECK_IF(
         normalizedShape.GetDimNum() > 1,
         OP_LOGE(
-            context_->GetNodeName(), "normalizedShape dim num must be 1, dim num: %u",
+            context->GetNodeName(), "normalizedShape dim num must be 1, dim num: %u",
             static_cast<uint32_t>(normalizedShape.GetDimNum())),
         return ge::GRAPH_FAILED);
-    normalizedShapeLen = normalizedShape.IsScalar() ? 1 : normalizedShape.GetDim(0);
+    uint64_t normalizedShapeLen = normalizedShape.IsScalar() ? 1 : normalizedShape.GetDim(0);
     OP_CHECK_IF(
         static_cast<uint64_t>(xShape.GetDimNum()) < normalizedShapeLen,
         OP_LOGE(
-            context_->GetNodeName(),
+            context->GetNodeName(),
             "normalizedShape dim num must be less than xShape dim num, xShape dim num: %u, "
             "normalizedShape dim num: %u",
             static_cast<uint32_t>(xShape.GetDimNum()), static_cast<uint32_t>(normalizedShapeLen)),
@@ -164,13 +168,12 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
     OP_CHECK_IF(
         static_cast<int64_t>(normalizedShapeLen) < 0,
         OP_LOGE(
-            context_->GetNodeName(), "normalizedShapeLen must be greater than 0, normalizedShapeLen: %u",
+            context->GetNodeName(), "normalizedShapeLen must be greater than 0, normalizedShapeLen: %u",
             static_cast<uint32_t>(normalizedShapeLen)),
         return ge::GRAPH_FAILED);
 
-    // fuse axis
-    uint64_t colSize = 1;
-    uint64_t rowSize = 1;
+    colSize = 1;
+    rowSize = 1;
     for (size_t i = 0; i < xShape.GetDimNum(); i++) {
         if (i < xShape.GetDimNum() - normalizedShapeLen) {
             colSize *= xShape.GetDim(i);
@@ -178,6 +181,19 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
             rowSize *= xShape.GetDim(i);
         }
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
+{
+    ge::graphStatus ret = ParseDtypeAndAttrs(context_, commonParams);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, , return ret);
+
+    uint64_t colSize = 1;
+    uint64_t rowSize = 1;
+    ret = ParseAndFuseShape(context_, colSize, rowSize);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, , return ret);
+
     return GetCommonShapeAttrsInfo(context_, colSize, rowSize, commonParams);
 }
 

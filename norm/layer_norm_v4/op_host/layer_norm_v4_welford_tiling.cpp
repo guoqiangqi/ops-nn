@@ -49,42 +49,44 @@ ge::graphStatus LayerNormV4WelfordTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+static int64_t CalcApiTempSize(int64_t tileLength, int64_t gammaBetaTypeSize)
+{
+    uint32_t minValue{0};
+    uint32_t maxValue{0};
+    ge::Shape tensorShape({1, tileLength});
+    AscendC::GetWelfordUpdateMaxMinTmpSize(
+        tensorShape, WELFORD_B32_SIZE, gammaBetaTypeSize, false, true, maxValue, minValue);
+    int64_t welfordUpdateApiTempSize = minValue;
+    AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
+    int64_t welfordFinalizeApiTempSize = minValue;
+    AscendC::GetNormalizeMaxMinTmpSize(
+        tensorShape, WELFORD_B32_SIZE, gammaBetaTypeSize, true, true, false, maxValue, minValue);
+    int64_t normalizeApiTempSize = minValue;
+    return normalizeApiTempSize + welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
+}
+
 bool LayerNormV4WelfordTiling::IsValidTileLength(int64_t tileLength)
 {
-    int64_t xSize = 0;
-    int64_t ySize = 0;
-    int64_t meanSize = 0;
-    int64_t rstdSize = 0;
-    int64_t welfordTempSize = 0;
-    int64_t gammaSize = 0;
-    int64_t betaSize = 0;
-    int64_t apiTempSize = 0;
-
-    // tensor size
+    int64_t tensorTypeSize = WELFORD_B32_SIZE;
     if (commonParams.tensorDtype == ge::DT_FLOAT16 || commonParams.tensorDtype == ge::DT_BF16) {
-        xSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
-        ySize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
-    } else {
-        xSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-        ySize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
+        tensorTypeSize = WELFORD_B16_SIZE;
     }
+    int64_t xSize = WELFORD_DOUBLE_BUFFER * tileLength * tensorTypeSize;
+    int64_t ySize = xSize;
 
-    // mean rstd welfordTemp size
-    meanSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
-    rstdSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
+    int64_t meanSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
+    int64_t rstdSize = meanSize;
+    int64_t welfordTempSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE +
+                              WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
     td_.set_welfordTempSize(welfordTempSize);
 
-    // gamma beta size
-    int64_t GammaBetaTypeSize = WELFORD_B16_SIZE;
-    if (commonParams.paramDtype == ge::DT_FLOAT16 || commonParams.paramDtype == ge::DT_BF16) {
-        gammaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
-        betaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
-    } else {
+    int64_t gammaBetaTypeSize = WELFORD_B16_SIZE;
+    int64_t gammaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
+    int64_t betaSize = gammaSize;
+    if (commonParams.paramDtype != ge::DT_FLOAT16 && commonParams.paramDtype != ge::DT_BF16) {
         gammaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-        betaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-        GammaBetaTypeSize = WELFORD_B32_SIZE;
+        betaSize = gammaSize;
+        gammaBetaTypeSize = WELFORD_B32_SIZE;
     }
     if (commonParams.gammaNullPtr) {
         gammaSize = 0;
@@ -93,25 +95,9 @@ bool LayerNormV4WelfordTiling::IsValidTileLength(int64_t tileLength)
         betaSize = 0;
     }
 
-    // apiTemp size
-    int64_t normalizeApiTempSize = 0;
-    int64_t welfordUpdateApiTempSize = 0;
-    int64_t welfordFinalizeApiTempSize = 0;
-    uint32_t minValue{0};
-    uint32_t maxValue{0};
-    ge::Shape tensorShape({1, tileLength});
-    AscendC::GetWelfordUpdateMaxMinTmpSize(
-        tensorShape, WELFORD_B32_SIZE, GammaBetaTypeSize, false, true, maxValue, minValue);
-    welfordUpdateApiTempSize = minValue;
-    AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
-    welfordFinalizeApiTempSize = minValue;
-    AscendC::GetNormalizeMaxMinTmpSize(
-        tensorShape, WELFORD_B32_SIZE, GammaBetaTypeSize, true, true, false, maxValue, minValue);
-    normalizeApiTempSize = minValue;
-    apiTempSize = normalizeApiTempSize + welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
+    int64_t apiTempSize = CalcApiTempSize(tileLength, gammaBetaTypeSize);
     td_.set_apiTempBufferSize(apiTempSize);
 
-    // total size
     int64_t totalSize =
         (xSize + ySize) + (meanSize + rstdSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize;
     return (totalSize <= static_cast<int64_t>(commonParams.ubSizePlatForm));

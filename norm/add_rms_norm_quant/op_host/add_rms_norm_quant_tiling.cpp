@@ -166,34 +166,16 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
     return ge::GRAPH_SUCCESS;
 }
 
-static void CalcModeAndUbFactor(
-    gert::TilingContext* context, const AddRmsNormQuantCompileInfo* ptrCompileInfo, uint32_t blockFactor,
-    uint32_t numCol)
+static void CalcAllUbFactors(
+    uint64_t actualMaxUbSize, ge::DataType xDataType, uint32_t numCol,
+    uint64_t& normalUbFactor, uint64_t& splitDUbFactor, uint64_t& singleUbFactor)
 {
-    platform_ascendc::SocVersion socVersion;
-    uint64_t ubSize = 0;
-    if (nullptr == ptrCompileInfo) {
-        auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-        socVersion = ascendc_platform.GetSocVersion();
-        ascendc_platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    } else {
-        ubSize = ptrCompileInfo->maxUbSize;
-        socVersion = ptrCompileInfo->curSocVersion;
-    }
-
-    ubSize = ubSize > INT_ZERO ? ubSize : SIZE_OF_UB;
-    uint32_t modeKey = MODE_NORMAL; // 0: Normal, 1: SplitD, 2: MultiN 3: SingleN
-    auto xDataType = context->GetInputDesc(0)->GetDataType();
-    // 默认 8192
-    uint32_t ubFactor = UB_FACTOR_B16;
-    uint64_t actualMaxUbSize = ubSize - CUT_UB_FOR_FREE;
-    // 原始的ubFactor值
-    uint64_t singleUbFactor = UB_FACTOR_SINGLE_N_B16;
-    uint64_t normalUbFactor = UB_FACTOR_B16;
+    normalUbFactor = UB_FACTOR_B16;
+    singleUbFactor = UB_FACTOR_SINGLE_N_B16;
 
     uint32_t colTileNum =
         Ops::Base::CeilDiv(numCol, ((xDataType == ge::DT_FLOAT) ? UB_FACTOR_B32_CUTD : UB_FACTOR_B16_CUTD));
-    uint64_t splitDUbFactor = Ops::Base::CeilDiv(numCol, colTileNum * BLOCK_ALIGN_NUM) * BLOCK_ALIGN_NUM;
+    splitDUbFactor = Ops::Base::CeilDiv(numCol, colTileNum * BLOCK_ALIGN_NUM) * BLOCK_ALIGN_NUM;
 
     if (optionalUbNum_0 > INT_ZERO) {
         uint64_t staticBlockNum4Normal = 20;
@@ -212,7 +194,32 @@ static void CalcModeAndUbFactor(
         uint64_t tmp = actualMaxUbSize / (static_cast<uint64_t>(16) + static_cast<uint64_t>(optionalUbNum_1));
         singleUbFactor = (tmp / BLOCK_ALIGN_NUM_32) * BLOCK_ALIGN_NUM_32;
     }
+}
 
+static void CalcModeAndUbFactor(
+    gert::TilingContext* context, const AddRmsNormQuantCompileInfo* ptrCompileInfo, uint32_t blockFactor,
+    uint32_t numCol)
+{
+    platform_ascendc::SocVersion socVersion;
+    uint64_t ubSize = 0;
+    if (nullptr == ptrCompileInfo) {
+        auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+        socVersion = ascendc_platform.GetSocVersion();
+        ascendc_platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    } else {
+        ubSize = ptrCompileInfo->maxUbSize;
+        socVersion = ptrCompileInfo->curSocVersion;
+    }
+
+    ubSize = ubSize > INT_ZERO ? ubSize : SIZE_OF_UB;
+    uint64_t actualMaxUbSize = ubSize - CUT_UB_FOR_FREE;
+    auto xDataType = context->GetInputDesc(0)->GetDataType();
+
+    uint64_t normalUbFactor, splitDUbFactor, singleUbFactor;
+    CalcAllUbFactors(actualMaxUbSize, xDataType, numCol, normalUbFactor, splitDUbFactor, singleUbFactor);
+
+    uint32_t modeKey = MODE_NORMAL;
+    uint32_t ubFactor = UB_FACTOR_B16;
     if (blockFactor == 1 && socVersion != platform_ascendc::SocVersion::ASCEND310P && numCol <= singleUbFactor) {
         modeKey = MODE_SINGLE_N;
         ubFactor = singleUbFactor;
@@ -314,6 +321,30 @@ ge::graphStatus TilingPrepare4AddRmsNormQuant(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static void CollectOptionalDtypes(
+    gert::TilingContext* context, int32_t& scales2Dtype, int32_t& zeroPoints1Dtype,
+    int32_t& zeroPoints2Dtype, int32_t& betaDtype)
+{
+    scales2Dtype = -1;
+    zeroPoints1Dtype = -1;
+    zeroPoints2Dtype = -1;
+    betaDtype = -1;
+    OP_CHECK_IF(
+        context->GetOptionalInputDesc(SCALES2_INDEX) != nullptr, OP_LOGW(context, "Optional input scale2 exist"),
+        scales2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(SCALES2_INDEX)->GetDataType()));
+    OP_CHECK_IF(
+        context->GetOptionalInputDesc(ZERO_POINTS1_INDEX) != nullptr,
+        OP_LOGW(context, "Optional input zeroPoints1 exist"),
+        zeroPoints1Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINTS1_INDEX)->GetDataType()));
+    OP_CHECK_IF(
+        context->GetOptionalInputDesc(ZERO_POINTS2_INDEX) != nullptr,
+        OP_LOGW(context, "Optional input zeroPoints2 exist"),
+        zeroPoints2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINTS2_INDEX)->GetDataType()));
+    OP_CHECK_IF(
+        context->GetOptionalInputDesc(BETA_INDEX) != nullptr, OP_LOGW(context, "Optional input beta exist"),
+        betaDtype = static_cast<int32_t>(context->GetOptionalInputDesc(BETA_INDEX)->GetDataType()));
+}
+
 inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuant(gert::TilingContext* context, ge::char_t* simplifiedKey)
 {
     OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormQuant", "Context is null"), return ge::GRAPH_FAILED);
@@ -329,28 +360,10 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuant(gert::TilingContext* con
     int32_t x2Dtype = static_cast<int32_t>(context->GetInputDesc(X2_INDEX)->GetDataType());
     int32_t gammaDtype = static_cast<int32_t>(context->GetInputDesc(GAMMA_INDEX)->GetDataType());
     int32_t scales1Dtype = static_cast<int32_t>(context->GetInputDesc(SCALES1_INDEX)->GetDataType());
-
-    int32_t scales2Dtype = -1;
-    int32_t zeroPoints1Dtype = -1;
-    int32_t zeroPoints2Dtype = -1;
-    int32_t betaDtype = -1;
-
     int32_t y1Dtype = static_cast<int32_t>(context->GetOutputDesc(Y1_INDEX)->GetDataType());
 
-    OP_CHECK_IF(
-        context->GetOptionalInputDesc(SCALES2_INDEX) != nullptr, OP_LOGW(context, "Optional input scale2 exist"),
-        scales2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(SCALES2_INDEX)->GetDataType()));
-    OP_CHECK_IF(
-        context->GetOptionalInputDesc(ZERO_POINTS1_INDEX) != nullptr,
-        OP_LOGW(context, "Optional input zeroPoints1 exist"),
-        zeroPoints1Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINTS1_INDEX)->GetDataType()));
-    OP_CHECK_IF(
-        context->GetOptionalInputDesc(ZERO_POINTS2_INDEX) != nullptr,
-        OP_LOGW(context, "Optional input zeroPoints2 exist"),
-        zeroPoints2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINTS2_INDEX)->GetDataType()));
-    OP_CHECK_IF(
-        context->GetOptionalInputDesc(BETA_INDEX) != nullptr, OP_LOGW(context, "Optional input beta exist"),
-        betaDtype = static_cast<int32_t>(context->GetOptionalInputDesc(BETA_INDEX)->GetDataType()));
+    int32_t scales2Dtype, zeroPoints1Dtype, zeroPoints2Dtype, betaDtype;
+    CollectOptionalDtypes(context, scales2Dtype, zeroPoints1Dtype, zeroPoints2Dtype, betaDtype);
 
     std::string simpleKeyTemp = "";
     strcat_s(simplifiedKey, DEST_MAX, "diy,");

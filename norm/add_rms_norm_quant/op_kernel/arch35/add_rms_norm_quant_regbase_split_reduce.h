@@ -101,6 +101,57 @@ public:
         InitPipeBuffers();
     }
 
+    __aicore__ inline void ProcessNBlock(
+        LocalTensor<float>& rstdLocal, uint64_t mIdx, uint32_t nIdx, uint64_t realN, uint64_t realNDtypeAlign)
+    {
+        CopyInGamma(nIdx * baseN_, realN);
+        if constexpr (HAS_BETA) {
+            CopyInBeta(nIdx * baseN_, realN);
+        }
+        CopyInQuant(nIdx * baseN_, realN);
+        LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
+        LocalTensor<T_X> betaLocal;
+        if constexpr (HAS_BETA) {
+            betaLocal = inQueueBeta_.DeQue<T_X>();
+        }
+        LocalTensor<T_SCALES> scales1Local = inQueueScales1_.DeQue<T_SCALES>();
+        LocalTensor<T_SCALES> scales2Local;
+        LocalTensor<T_ZEROPOINTS> zeroPoints1Local, zeroPoints2Local;
+        if constexpr (HAS_SCALE2) {
+            scales2Local = inQueueScales2_.DeQue<T_SCALES>();
+        }
+        if constexpr (HAS_ZEROPOINTS1) {
+            zeroPoints1Local = inQueueZeroPoints1_.DeQue<T_ZEROPOINTS>();
+        }
+        if constexpr (HAS_ZEROPOINTS2) {
+            zeroPoints2Local = inQueueZeroPoints2_.DeQue<T_ZEROPOINTS>();
+        }
+
+        uint64_t gmOffset = mIdx * numN_ + nIdx * baseN_;
+        CopyInX(inQueueX1_, xGm_, gmOffset, realN, 0, realNDtypeAlign - realN);
+        Compute(
+            rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local, zeroPoints2Local, mIdx, nIdx);
+        CopyOutY(y1Gm_, outQueueY1_, gmOffset, realN);
+        if constexpr (HAS_Y2) {
+            CopyOutY(y2Gm_, outQueueY2_, gmOffset, realN);
+        }
+
+        inQueueGamma_.FreeTensor(gammaLocal);
+        if constexpr (HAS_BETA) {
+            inQueueBeta_.FreeTensor(betaLocal);
+        }
+        inQueueScales1_.FreeTensor(scales1Local);
+        if constexpr (HAS_SCALE2) {
+            inQueueScales2_.FreeTensor(scales2Local);
+        }
+        if constexpr (HAS_ZEROPOINTS1) {
+            inQueueZeroPoints1_.FreeTensor(zeroPoints1Local);
+        }
+        if constexpr (HAS_ZEROPOINTS2) {
+            inQueueZeroPoints2_.FreeTensor(zeroPoints2Local);
+        }
+    }
+
     __aicore__ inline void Process()
     {
         uint64_t powerMain = powerSplit_ * powerLoop_;
@@ -119,52 +170,7 @@ public:
             for (uint32_t nIdx = 0; nIdx < nCnt_; nIdx++) {
                 uint64_t realN = (nIdx == nCnt_ - 1) ? tailN_ : baseN_;
                 uint64_t realNDtypeAlign = (nIdx == nCnt_ - 1) ? tailNDtypeAlign_ : baseNDtypeAlign_;
-                CopyInGamma(nIdx * baseN_, realN);
-                if constexpr (HAS_BETA) {
-                    CopyInBeta(nIdx * baseN_, realN);
-                }
-                CopyInQuant(nIdx * baseN_, realN);
-                LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
-                LocalTensor<T_X> betaLocal;
-                if constexpr (HAS_BETA) {
-                    betaLocal = inQueueBeta_.DeQue<T_X>();
-                }
-                LocalTensor<T_SCALES> scales1Local = inQueueScales1_.DeQue<T_SCALES>();
-                LocalTensor<T_SCALES> scales2Local;
-                LocalTensor<T_ZEROPOINTS> zeroPoints1Local, zeroPoints2Local;
-                if constexpr (HAS_SCALE2) {
-                    scales2Local = inQueueScales2_.DeQue<T_SCALES>();
-                }
-                if constexpr (HAS_ZEROPOINTS1) {
-                    zeroPoints1Local = inQueueZeroPoints1_.DeQue<T_ZEROPOINTS>();
-                }
-                if constexpr (HAS_ZEROPOINTS2) {
-                    zeroPoints2Local = inQueueZeroPoints2_.DeQue<T_ZEROPOINTS>();
-                }
-
-                uint64_t gmOffset = mIdx * numN_ + nIdx * baseN_;
-                CopyInX(inQueueX1_, xGm_, gmOffset, realN, 0, realNDtypeAlign - realN);
-                Compute(
-                    rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local, zeroPoints2Local, mIdx, nIdx);
-                CopyOutY(y1Gm_, outQueueY1_, gmOffset, realN);
-                if constexpr (HAS_Y2) {
-                    CopyOutY(y2Gm_, outQueueY2_, gmOffset, realN);
-                }
-
-                inQueueGamma_.FreeTensor(gammaLocal);
-                if constexpr (HAS_BETA) {
-                    inQueueBeta_.FreeTensor(betaLocal);
-                }
-                inQueueScales1_.FreeTensor(scales1Local);
-                if constexpr (HAS_SCALE2) {
-                    inQueueScales2_.FreeTensor(scales2Local);
-                }
-                if constexpr (HAS_ZEROPOINTS1) {
-                    inQueueZeroPoints1_.FreeTensor(zeroPoints1Local);
-                }
-                if constexpr (HAS_ZEROPOINTS2) {
-                    inQueueZeroPoints2_.FreeTensor(zeroPoints2Local);
-                }
+                ProcessNBlock(rstdLocal, mIdx, nIdx, realN, realNDtypeAlign);
             }
         }
     }
