@@ -22,9 +22,6 @@
 namespace optiling {
 static constexpr int64_t T3_INT64_NCHW = 10;
 
-// 使用已有的Tiling数据结构
-using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
-
 struct MaxPoolGradNCHWBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
@@ -74,7 +71,7 @@ struct MaxPoolGradNCHWSplitInfo {
 
 class MaxPoolGradNCHWTilingCommon {
 public:
-    MaxPoolGradNCHWTilingCommon(PoolGradInputInfoCommon* input) : inputData(input)
+    MaxPoolGradNCHWTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input) : inputData(input)
     {}
     void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
@@ -101,7 +98,7 @@ protected:
 
     MaxPoolGradNCHWBaseInfo baseData;
     MaxPoolGradNCHWSplitInfo splitData;
-    PoolGradInputInfoCommon* inputData;
+    MaxPoolGradWithArgmaxInputInfoCommon* inputData;
 };
 
 } // namespace optiling

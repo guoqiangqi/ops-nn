@@ -21,10 +21,8 @@
 #include "max_pool_grad_with_argmax_base_common.h"
 
 namespace MaxPoolGradNCHWNameSpace {
-// 使用已有的Tiling数据结构
-using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
+using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 
-// argmaxReg输入为T3 输出为int32_t
 template <typename T, const uint32_t IS_MUL_NC = 0>
 __aicore__ inline void IndexConvNchw(
     MicroAPI::RegTensor<T>& argmaxReg, MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
@@ -43,15 +41,15 @@ __aicore__ inline void IndexConvNchw(
         AscendC::MicroAPI::Adds(tmpReg, hTmpIndexReg, T(-curHIndex), allMask);
         AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(hIndexReg, tmpReg, allMask);
         AscendC::MicroAPI::Pack(
-            (AscendC::MicroAPI::RegTensor<uint32_t>&)hIndexReg, (AscendC::MicroAPI::RegTensor<int64_t>&)hIndexReg); // int64->int32
+            (AscendC::MicroAPI::RegTensor<uint32_t>&)hIndexReg, (AscendC::MicroAPI::RegTensor<int64_t>&)hIndexReg);
     } else {
-        AscendC::MicroAPI::Adds(hIndexReg, hTmpIndexReg, T(-curHIndex), allMask);   // 计算相对行号
+        AscendC::MicroAPI::Adds(hIndexReg, hTmpIndexReg, T(-curHIndex), allMask);
     }
 
     AscendC::MicroAPI::Mul(wTmpIndexReg, hTmpIndexReg, wOutputConstReg, allMask);
     AscendC::MicroAPI::Sub(wTmpIndexReg, argmaxReg, wTmpIndexReg, allMask);
     if constexpr (std::is_same<T, int64_t>::value) {
-        AscendC::MicroAPI::Adds(tmpReg, wTmpIndexReg, T(-curWIndex), allMask);  //计算相对列号
+        AscendC::MicroAPI::Adds(tmpReg, wTmpIndexReg, T(-curWIndex), allMask);
         AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(wIndexReg, tmpReg, allMask);
         AscendC::MicroAPI::Pack(
             (AscendC::MicroAPI::RegTensor<uint32_t>&)wIndexReg, (AscendC::MicroAPI::RegTensor<int64_t>&)wIndexReg);
@@ -60,16 +58,16 @@ __aicore__ inline void IndexConvNchw(
     }
 
     AscendC::MicroAPI::Muls(
-        (AscendC::MicroAPI::RegTensor<int32_t>&)argmaxReg, hIndexReg, T(wOutputAligned), allMaskU32);   //行相对偏移个数
+        (AscendC::MicroAPI::RegTensor<int32_t>&)argmaxReg, hIndexReg, T(wOutputAligned), allMaskU32);
     AscendC::MicroAPI::Add(
         (AscendC::MicroAPI::RegTensor<int32_t>&)argmaxReg, (AscendC::MicroAPI::RegTensor<int32_t>&)argmaxReg, wIndexReg,
-        allMaskU32);    // +wIndexReg
+        allMaskU32);
 
     AscendC::MicroAPI::Adds(
         (AscendC::MicroAPI::RegTensor<int32_t>&)argmaxReg, (AscendC::MicroAPI::RegTensor<int32_t>&)argmaxReg,
-        highOutputOffset, allMaskU32);  // +NC
+        highOutputOffset, allMaskU32);
 
-    if constexpr (IS_MUL_NC == 1) { //multi NC
+    if constexpr (IS_MUL_NC == 1) {
         AscendC::MicroAPI::RegTensor<int32_t> highIncReg;
         AscendC::MicroAPI::Arange(highIncReg, 0);
         AscendC::MicroAPI::RegTensor<int32_t> constReg;
@@ -101,16 +99,16 @@ __aicore__ inline void DoSingleNCNchw(
     AscendC::MicroAPI::MaskReg pregT1 = AscendC::MicroAPI::UpdateMask<T1>(maskT1);
     AscendC::MicroAPI::MaskReg pregT2 = GenT2Mask<T2, T3>(maskT2);
     GetConCurrentInput<T1, T2, T3>(
-        argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1, pregT2);//根据argmax取val
+        argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1, pregT2);
     IndexConvNchw<T3>(
-        argmaxReg, hIndexReg, wIndexReg, wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, 0, 0);    //ub索引
+        argmaxReg, hIndexReg, wIndexReg, wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, 0, 0);
     uint32_t argmaxMask = argmaxMaskCount;
     AscendC::MicroAPI::MaskReg pregArgmax = AscendC::MicroAPI::UpdateMask<int32_t>(argmaxMask);
     if constexpr (IS_CHECK_RANGE == 1) {
-        FilterMask(pregArgmax, hIndexReg, wIndexReg, zeroConstReg, wMaxReg, hMaxReg);   // 越界
+        FilterMask(pregArgmax, hIndexReg, wIndexReg, zeroConstReg, wMaxReg, hMaxReg);
     }
 
-    GradientAcc<T3>(yAddr, gradReg, argmaxReg, pregArgmax); //gather add scatter
+    GradientAcc<T3>(yAddr, gradReg, argmaxReg, pregArgmax);
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -247,8 +245,8 @@ public:
     __aicore__ inline MaxPoolGradKernelNCHWBase(void){};
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
-        const MaxPoolGradNCHWTilingCommonData& tilingData);
-    __aicore__ inline void ParseTilingData(const MaxPoolGradNCHWTilingCommonData& tilingData);
+        const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData);
+    __aicore__ inline void ParseTilingData(const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData);
     __aicore__ inline void Process();
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void ProcessPerLoop();
@@ -350,7 +348,7 @@ public:
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::ParseTilingData(
-    const MaxPoolGradNCHWTilingCommonData& tilingData)
+    const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
 {
     hArgmax_ = tilingData.hArgmax;
     wArgmax_ = tilingData.wArgmax;
@@ -397,7 +395,7 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::Pa
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::Init(
     GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
-    const MaxPoolGradNCHWTilingCommonData& tilingData)
+    const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
 {
     ParseTilingData(tilingData);
 

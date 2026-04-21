@@ -56,7 +56,7 @@ void MaxPoolGradNCHWTilingCommon::InitializationVars(
         ((inputData->hGrad - 1) * inputData->hStride + inputData->hKernel) != inputData->hX) {
         baseData.isPad = 1;
     }
-    
+
     baseData.hProBatchSize = 1;
     if (inputData->hKernel > inputData->hStride) {
         baseData.hProBatchSize = Ops::Base::CeilDiv(inputData->hKernel, inputData->hStride);
@@ -307,14 +307,11 @@ void MaxPoolGradNCHWTilingCommon::DoUBTiling()
 
 void MaxPoolGradNCHWTilingCommon::DoBlockTiling()
 {
-    splitData.totalBaseBlockNum =
-        splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter; // 外层循环需要的总次数
-    splitData.normalCoreProcessNum =
-        Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum); // totalCoreNum下需要的次数
-    splitData.usedCoreNum =
-        Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum); // 向上取整后需要的核数
-    splitData.tailCoreProcessNum = splitData.totalBaseBlockNum -
-                                   splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1); // 尾核循环需要的次数
+    splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter;
+    splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
+    splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
+    splitData.tailCoreProcessNum =
+        splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
 
 void MaxPoolGradNCHWTilingCommon::PrintBaseData() const
@@ -374,7 +371,8 @@ void MaxPoolGradNCHWTilingCommon::PrintSplitData() const
 
 void MaxPoolGradNCHWTilingCommon::SetTilingData(gert::TilingContext* context_, uint64_t key)
 {
-    MaxPoolGradNCHWTilingCommonData* tilingData = context_->GetTilingData<MaxPoolGradNCHWTilingCommonData>();
+    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData* tilingData =
+        context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
     tilingData->hArgmax = inputData->hGrad;
     tilingData->wArgmax = inputData->wGrad;
     tilingData->hOutput = inputData->hX;
@@ -420,7 +418,8 @@ MaxPoolGradNCHWBaseInfo MaxPoolGradNCHWTilingCommon::GetBaseData()
 
 ge::graphStatus MaxPoolGradNCHWTilingCommon::PostTiling(gert::TilingContext* context_)
 {
-    MaxPoolGradNCHWTilingCommonData* tilingData = context_->GetTilingData<MaxPoolGradNCHWTilingCommonData>();
+    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData* tilingData =
+        context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
     context_->SetTilingKey(tilingData->tilingKey);
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
