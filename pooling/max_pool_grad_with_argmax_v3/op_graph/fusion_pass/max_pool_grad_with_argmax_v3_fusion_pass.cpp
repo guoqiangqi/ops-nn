@@ -197,6 +197,7 @@ es::EsTensorHolder CreatePatternPoolGrad(es::EsGraphBuilder &graphBuilder, const
 }
 } // namespace
 
+
 std::vector<PatternUniqPtr> MaxPoolGradWithArgmaxV3FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patterns;
@@ -207,8 +208,13 @@ std::vector<PatternUniqPtr> MaxPoolGradWithArgmaxV3FusionPass::Patterns()
         auto argmax = graphBuilder.CreateInput(2, "argmax");
         es::EsTensorHolder y;
 
-        // V0/V1/V2: 无 ES API，用 CompliantNodeBuilder
-        y = CreatePatternPoolGrad(graphBuilder, opType, std::string(opType) + "Pattern", x, grad, argmax);
+        if (std::string(opType) == "MaxPoolGradWithArgmax") {
+            // V0: 有 ES API，直接用 es::MaxPoolGradWithArgmax()
+            y = es::MaxPoolGradWithArgmax(x, grad, argmax, {1, 1, 1, 1}, {1, 1, 1, 1}, "VALID");
+        } else {
+            // V1/V2: 无 ES API，用 CompliantNodeBuilder
+            y = CreatePatternPoolGrad(graphBuilder, opType, std::string(opType) + "Pattern", x, grad, argmax);
+        }
 
         auto graph = graphBuilder.BuildAndReset({y});
         auto pattern = std::make_unique<Pattern>(std::move(*graph));

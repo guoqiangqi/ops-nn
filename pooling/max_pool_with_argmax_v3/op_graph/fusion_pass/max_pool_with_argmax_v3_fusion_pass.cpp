@@ -214,8 +214,14 @@ std::vector<PatternUniqPtr> MaxPoolWithArgmaxV3FusionPass::Patterns()
         auto x = graphBuilder.CreateInput(0);
         std::pair<es::EsTensorHolder, es::EsTensorHolder> outputs;
 
-        // V0/V1/V2: 用 CompliantNodeBuilder
-        outputs = CreatePatternPool(graphBuilder, opType, std::string(opType) + "Pattern", x);
+        if (std::string(opType) == "MaxPoolWithArgmax") {
+            // V0: 有 ES API，直接用 es::MaxPoolWithArgmax()
+            auto result = es::MaxPoolWithArgmax(x, {1, 1, 1, 1}, {1, 1, 1, 1}, "VALID");
+            outputs = {result.y, result.argmax};
+        } else {
+            // V1/V2: 无 ES API，用 CompliantNodeBuilder
+            outputs = CreatePatternPool(graphBuilder, opType, std::string(opType) + "Pattern", x);
+        }
 
         auto graph = graphBuilder.BuildAndReset({outputs.first, outputs.second});
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
@@ -224,6 +230,7 @@ std::vector<PatternUniqPtr> MaxPoolWithArgmaxV3FusionPass::Patterns()
     }
     return patterns;
 }
+
 
 bool MaxPoolWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
