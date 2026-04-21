@@ -194,9 +194,14 @@ aclnnStatus aclnnApplyAdamWV2GetWorkspaceSize(
     CHECK_RET(gradContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     
     // 固定写法，将输入step转换成连续的tensor
-    auto stepContiguous = l0op::Contiguous(step, uniqueExecutor.get());
-    CHECK_RET(stepContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    const aclTensor* stepContiguous;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        stepContiguous = l0op::Contiguous(step, uniqueExecutor.get());
+        CHECK_RET(stepContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        stepContiguous = step;
+    }
+    
     bool isNeedCast = IsNeedDtypeCast(varContiguous, mContiguous, vContiguous, maxGradNormContiguous, gradContiguous);
 
     auto varCast = CheckAndExecuteTypeCast(isNeedCast, varContiguous, uniqueExecutor.get());
