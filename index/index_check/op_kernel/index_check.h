@@ -89,7 +89,7 @@ private:
             idx += dimSize;
         }
         
-        assert((0 <= idx && idx < dimSize), 
+        ascendc_assert((0 <= idx && idx < dimSize), 
                "Index %ld out of range[%d, %ld) in dimension %d!\n", 
                idx, 0, dimSize, tensorIdx);
         
