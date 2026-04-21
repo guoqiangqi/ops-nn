@@ -292,6 +292,15 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
                                             "When input dtype is INT4, output must not be INT32, actual is %s.",
                                             ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
                     return false);
+    // S4S4场景: 当x1和x2都是INT4时，输出必须是FP16
+    OP_TILING_CHECK(
+        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 &&
+            inputParams_.cDtype != ge::DT_FLOAT16,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "When input dtype is INT4 and quant mode is PerChannel, "
+                              "output dtype must be FLOAT16, actual is [%s].",
+                              ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+        return false);
     bool isFp4 = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
     bool isFp8 = inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
                     inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E8M0;
@@ -868,6 +877,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
                                               const gert::StorageShape *offsetShape,
                                               const std::vector<int64_t> &dimValueOfMKN) const
 {
+    auto x1Inner = dimValueOfMKN[X1_INNER_IDX];
     auto x2Inner = dimValueOfMKN[X2_INNER_IDX];
     auto x2Outer = dimValueOfMKN[X2_OUTER_IDX];
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
@@ -900,6 +910,23 @@ but it is %ld.",
         OP_TILING_CHECK(!PerTokenDimValueCheck(scaleShape, pertokenShape),
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Check perTokenShape failed"), return false);
     }
+
+    if (inputParams_.aDtype == ge::DT_INT4) {
+        // remainder by 2 to check if it is a even number
+        OP_TILING_CHECK(x1Inner < 0 || x1Inner % 2 != 0 || x2Inner < 0 || x2Inner % 2 != 0,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "if input dtype is int4, \
+                                              last axis of input x1 and x2 has to be a positive even number, \
+                                              but atcually last axis of x1 is [%ld], last axis of x2 is [%ld].",
+                                              x1Inner, x2Inner), return false);
+    }
+    
+    // 当x1为INT4, transA必须为false
+    OP_TILING_CHECK(
+        inputParams_.aDtype == ge::DT_INT4 && inputParams_.transA,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When input dtype is INT4, trans_a should be false, actual [%s]",
+                              inputParams_.transA ? "true" : "false"),
+        return false);
+    
     return true;
 }
 
@@ -913,6 +940,17 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &man
     auto &scaleShape = *mandatoryShape[2]; // using index 2 to get scaleShape
     auto offsetShape = context_->GetOptionalInputShape(GetOffsetIdx());
     size_t outDimNum = std::max(x1Shape.GetDimNum(), x2Shape.GetDimNum());
+
+    // S4S4场景: 当x1和x2都是INT4时，x2仅支持2维
+    auto x2ShapeLen = x2Shape.GetDimNum();
+    OP_TILING_CHECK(
+        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && x2ShapeLen != 2,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "When input dtype is INT4 and quant mode is PerChannel, "
+                              "x2 only support 2 dim, actual dim is [%zu].",
+                              x2ShapeLen),
+        return false);
+
     if (!CheckShapeInRangeForOptionalInputs(scaleShape, biasShape, pertokenShape, offsetShape, outDimNum) ||
         !CheckDimValue(scaleShape, biasShape, pertokenShape, offsetShape, dimValueOfMKN) ||
         !CheckShapeInBoundary(x1Shape, GetX1Idx()) || !CheckShapeInBoundary(x2Shape, GetX2Idx())){
