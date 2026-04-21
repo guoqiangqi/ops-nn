@@ -412,17 +412,24 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const 
     es::EsTensorHolder r_y_offset = input_exists[8] ? replace_builder.CreateInput(input_i++, "y_offset", input_dtypes[8], input_formats[8], input_shapes[8].GetDims()) : es::EsTensorHolder();
     es::EsTensorHolder r_x2_table = input_exists[9] ? replace_builder.CreateInput(input_i++, "x2_table", input_dtypes[9], input_formats[9], input_shapes[9].GetDims()) : es::EsTensorHolder();
 
+    bool old_transpose_x1 = false;
+    quant_bmmv4_node.node.GetAttr("transpose_x1", old_transpose_x1);
     bool old_transpose_x2 = false;
     quant_bmmv4_node.node.GetAttr("transpose_x2", old_transpose_x2);
     auto new_transpose_x2 = !old_transpose_x2;
+    int64_t group_size = -1;
+    quant_bmmv4_node.node.GetAttr("group_size", group_size);
+
 
     TensorDesc output_desc;
     OP_LOGE_IF(quant_bmmv4_node.node.GetOutputDesc(0, output_desc) != GRAPH_SUCCESS, nullptr,
                 kPassName.c_str(), "failed to get output desc");
 
     int64_t dtype = static_cast<int64_t>(output_desc.GetDataType());
+    int64_t compute_type = -1;
+    quant_bmmv4_node.node.GetAttr("compute_type", compute_type);
 
-    auto new_quant_bmmv4 = es::QuantBatchMatmulV4(r_x1, r_x2, r_bias, r_x1_scale, r_x2_scale, r_y_scale, r_x1_offset, r_x2_offset, r_y_offset, r_x2_table, dtype, -1, false, new_transpose_x2);
+    auto new_quant_bmmv4 = es::QuantBatchMatmulV4(r_x1, r_x2, r_bias, r_x1_scale, r_x2_scale, r_y_scale, r_x1_offset, r_x2_offset, r_y_offset, r_x2_table, dtype, compute_type, old_transpose_x1, new_transpose_x2, group_size);
 
     std::vector<es::EsTensorHolder> replace_outputs = {new_quant_bmmv4};
     auto graph = replace_builder.BuildAndReset(replace_outputs);
@@ -435,7 +442,6 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const 
     return graph;
 }
 
-REG_FUSION_PASS(ops::QuantBatchMatmulV4TransposeFusionPass)
-    .Stage(CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(QuantBatchMatmulV4TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 }  // namespace ops
