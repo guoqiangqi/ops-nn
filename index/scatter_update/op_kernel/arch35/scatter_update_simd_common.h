@@ -47,6 +47,16 @@ protected:
     static constexpr int32_t BLOCK_NUM = UB_AGLIN_VALUE_32 / sizeof(T);
     bool needSplitCol_ {true};
     int64_t colOffset_ = 0;
+    int64_t colTotalOffset_ = 0;
+    uint64_t indicesUbFactor_;
+    uint64_t updateUbSize_;
+    uint64_t processRowPerUb_;
+    uint64_t rowLoopByUb_;
+    uint64_t processRowTail_;
+    uint64_t processColNum_;
+    uint64_t processColPerUb_;
+    uint64_t colLoopByUb_;
+    uint64_t processColTail_;
 
     AscendC::GlobalTensor<T> varRefGm_;
     AscendC::GlobalTensor<U> indicesGm_;
@@ -61,17 +71,68 @@ protected:
 template<typename T, typename U, bool updatesIsScalar>
 __aicore__ inline void ScatterUpdateSimdCommon<T, U, updatesIsScalar>::InitBase(GM_ADDR var, GM_ADDR indices, GM_ADDR updates) {
     blockIdx_ = GetBlockIdx();
-    bool isNorm = (blockIdx_ + 1) % tilingData_.colTileNum != 0;
-    needSplitCol_ = isNorm ? tilingData_.normNeedSplitRow : tilingData_.tailNeedSplitRow;
     colOffset_ = blockIdx_ % tilingData_.colTileNum;
+    bool isColNorm = colOffset_ < tilingData_.colFormerNum;
+    needSplitCol_ = isColNorm ? tilingData_.normNeedSplitRow : tilingData_.tailNeedSplitRow;
     int64_t rowOffset = blockIdx_ / tilingData_.colTileNum;
-    updateStart_ = tilingData_.rowBase * rowOffset * tilingData_.colTotal + tilingData_.colBase * colOffset_;
+    // todo：updateStart_的计算需要根据不同核来改
+    if (rowOffset < tilingData_.rowFormerNum && colOffset_ < tilingData_.colFormerNum) {
+        updateStart_ = (tilingData_.rowBase + 1) * rowOffset * tilingData_.colTotal + (tilingData_.colBase + 1) * colOffset_;
+        indicesUbFactor_ = tilingData_.indicesUbFactor[0];
+        updateUbSize_ = tilingData_.updateUbSize[0];
+        colTotalOffset_ = (tilingData_.colBase + 1) * colOffset_;
+        processRowPerUb_ = tilingData_.processRowPerUb[0];
+        rowLoopByUb_ = tilingData_.rowLoopByUb[0];
+        processRowTail_ = tilingData_.processRowTail[0];
+        processColNum_ = tilingData_.colBase + 1;
+        processColPerUb_ = tilingData_.processColPerUb[0];
+        colLoopByUb_ = tilingData_.colLoopByUb[0];
+        processColTail_ = tilingData_.processColTail[0];
+    } else if (rowOffset < tilingData_.rowFormerNum && colOffset_ >= tilingData_.colFormerNum) {
+        updateStart_ = (tilingData_.rowBase + 1) * rowOffset * tilingData_.colTotal + tilingData_.colFormerNum + tilingData_.colBase * colOffset_;
+        indicesUbFactor_ = tilingData_.indicesUbFactor[1];
+        updateUbSize_ = tilingData_.updateUbSize[1];
+        colTotalOffset_ = tilingData_.colFormerNum + tilingData_.colBase * colOffset_;
+        processRowPerUb_ = tilingData_.processRowPerUb[1];
+        rowLoopByUb_ = tilingData_.rowLoopByUb[1];
+        processRowTail_ = tilingData_.processRowTail[1];
+        processColNum_ = tilingData_.colBase;
+        processColPerUb_ = tilingData_.processColPerUb[1];
+        colLoopByUb_ = tilingData_.colLoopByUb[1];
+        processColTail_ = tilingData_.processColTail[1];
+    } else if (rowOffset >= tilingData_.rowFormerNum && colOffset_ < tilingData_.colFormerNum) {
+        updateStart_ = (tilingData_.rowBase * rowOffset + tilingData_.rowFormerNum) * tilingData_.colTotal + (tilingData_.colBase + 1) * colOffset_;
+        indicesUbFactor_ = tilingData_.indicesUbFactor[2];
+        updateUbSize_ = tilingData_.updateUbSize[2];
+        colTotalOffset_ = (tilingData_.colBase + 1) * colOffset_;
+        processRowPerUb_ = tilingData_.processRowPerUb[2];
+        rowLoopByUb_ = tilingData_.rowLoopByUb[2];
+        processRowTail_ = tilingData_.processRowTail[2];
+        processColNum_ = tilingData_.colBase + 1;
+        processColPerUb_ = tilingData_.processColPerUb[2];
+        colLoopByUb_ = tilingData_.colLoopByUb[2];
+        processColTail_ = tilingData_.processColTail[2];
+    } else if (rowOffset >= tilingData_.rowFormerNum && colOffset_ >= tilingData_.colFormerNum) {
+        updateStart_ = (tilingData_.rowBase * rowOffset + tilingData_.rowFormerNum) * tilingData_.colTotal + tilingData_.colFormerNum + tilingData_.colBase * colOffset_;
+        indicesUbFactor_ = tilingData_.indicesUbFactor[3];
+        updateUbSize_ = tilingData_.updateUbSize[3];
+        colTotalOffset_ = tilingData_.colFormerNum + tilingData_.colBase * colOffset_;
+        processRowPerUb_ = tilingData_.processRowPerUb[3];
+        rowLoopByUb_ = tilingData_.rowLoopByUb[3];
+        processRowTail_ = tilingData_.processRowTail[3];
+        processColNum_ = tilingData_.colBase;
+        processColPerUb_ = tilingData_.processColPerUb[3];
+        colLoopByUb_ = tilingData_.colLoopByUb[3];
+        processColTail_ = tilingData_.processColTail[3];
+    }
+    
 
-    pipe_.InitBuffer(indicesInQueue_, DB_BUFFER, tilingData_.indicesUbFactor * sizeof(U));
-    pipe_.InitBuffer(updateInQueue_, DB_BUFFER,  tilingData_.updateUbSize);
+    pipe_.InitBuffer(indicesInQueue_, DB_BUFFER, indicesUbFactor_ * sizeof(U));
+    pipe_.InitBuffer(updateInQueue_, DB_BUFFER,  updateUbSize_);
 
     varRefGm_.SetGlobalBuffer((__gm__ T *)(var));
-    indicesGm_.SetGlobalBuffer((__gm__ U *)(indices) + rowOffset * tilingData_.rowBase);
+    int64_t indicesGmOffset = rowOffset < tilingData_.rowFormerNum ? ((tilingData_.rowBase + 1) * rowOffset) : (tilingData_.rowBase * rowOffset + tilingData_.rowFormerNum);
+    indicesGm_.SetGlobalBuffer((__gm__ U *)(indices) + indicesGmOffset);
     if constexpr (updatesIsScalar) {
         updatesGm_.SetGlobalBuffer((__gm__ T *)(updates));
     } else {
@@ -97,7 +158,7 @@ __aicore__ inline void ScatterUpdateSimdCommon<T, U, updatesIsScalar>::CopyInUpd
         // todo:下面这个同步是updatesValue这个标量和vector之间的，因为vector使用的update
         SyncStoV();
         LocalTensor<T> updatesLocal = updateInQueue_.AllocTensor<T>();
-        Duplicate(updatesLocal, updatesValue, tilingData_.updateUbSize/sizeof(T));
+        Duplicate(updatesLocal, updatesValue, updateUbSize_/sizeof(T));
         updateInQueue_.EnQue(updatesLocal);
     } else {
         LocalTensor<T> updatesInLocal = updateInQueue_.AllocTensor<T>();
