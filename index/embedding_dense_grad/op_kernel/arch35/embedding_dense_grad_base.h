@@ -207,6 +207,9 @@ public:
 
         Duplicate(sortedIndice, static_cast<U>(-1), shiftOffset_ * HELP_FRE + indicesFactorReal);
 
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+
         LocalTensor<U> sortedDstLocal = sortedIndice[shiftOffset_];
         LocalTensor<uint32_t> sortedIndexLocal = sortedIndiceIndex[0];
         static constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
@@ -214,9 +217,24 @@ public:
             static_cast<uint32_t>(indicesFactorReal));
 
         Duplicate(noDupRes, 0, indicesFactorReal);
+
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+
         UniqueGetElm(sortedIndice, noDupRes, indicesFactorReal, arNum);
+
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+
         arNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
+
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+
         UniqueStat(noDupRes, arNum);
+
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
 
         inQueueIndice_.FreeTensor(indicesLocal);
     }

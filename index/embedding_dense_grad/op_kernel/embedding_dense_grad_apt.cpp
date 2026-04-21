@@ -44,6 +44,7 @@ extern "C" __global__ __aicore__ void embedding_dense_grad(GM_ADDR grad, GM_ADDR
     AscendC::TPipe tpipe;
     GET_TILING_DATA(tilingData, tiling);
     if (TILING_KEY_IS(EMBEDDING_BF16_INT32)) {
+        printf("come in 401");
         KernelEmbeddingDenseGrad<bfloat16_t, int32_t, uint16_t> op(tpipe, tilingData);
         op.Init(grad, indices, gradWeight, userWS);
         op.Process();
