@@ -52,6 +52,11 @@ void MaxPoolGradNCHWTilingCommon::InitializationVars(
         baseData.isPad = 1;
     }
 
+    if (((inputData->wGrad - 1) * inputData->wStride + inputData->wKernel) != inputData->wX ||
+        ((inputData->hGrad - 1) * inputData->hStride + inputData->hKernel) != inputData->hX) {
+        baseData.isPad = 1;
+    }
+
     baseData.hProBatchSize = 1;
     if (inputData->hKernel > inputData->hStride) {
         baseData.hProBatchSize = Ops::Base::CeilDiv(inputData->hKernel, inputData->hStride);
@@ -399,6 +404,7 @@ void MaxPoolGradNCHWTilingCommon::SetTilingData(gert::TilingContext* context_, u
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
     tilingData->tilingKey = key;
+    tilingData->isPad = baseData.isPad;
 }
 
 MaxPoolGradNCHWSplitInfo MaxPoolGradNCHWTilingCommon::GetSplitData() const

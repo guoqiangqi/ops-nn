@@ -203,6 +203,9 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     loopModeParamsT1.loop1Size = highAxisActual_;
     loopModeParamsT1.loop1SrcStride = argmaxPlaneSize_ * sizeof(T1);
     loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
+    loopModeParamsT1.loop2Size = 1;
+    loopModeParamsT1.loop2SrcStride = 0;
+    loopModeParamsT1.loop2DstStride = 0;
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT1 = {
         static_cast<uint16_t>(hArgmaxActual_), static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
@@ -226,6 +229,9 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     loopModeParamsT1.loop1Size = highAxisActual_;
     loopModeParamsT1.loop1SrcStride = hOutputActual_ * wOutputAligned_ * sizeof(T1);
     loopModeParamsT1.loop1DstStride = outputPlaneSize * sizeof(T1);
+    loopModeParamsT1.loop2Size = 1;
+    loopModeParamsT1.loop2SrcStride = 0;
+    loopModeParamsT1.loop2DstStride = 0;
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::UB_TO_OUT);
     DataCopyExtParams copyOutParamT1 = {
         static_cast<uint16_t>(hOutputActual_), static_cast<uint32_t>(wOutputActual_ * sizeof(T1)), 0,

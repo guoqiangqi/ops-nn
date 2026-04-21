@@ -173,6 +173,7 @@ public:
     int64_t hProBatchSize = 0;
     int64_t wProBatchSize = 0;
     int64_t tilingKey = 0;
+    int64_t isPad = 0;
 };
 }
 #endif //MAX_POOL_GRAD_WITH_ARGMAX_STRUCT_H
