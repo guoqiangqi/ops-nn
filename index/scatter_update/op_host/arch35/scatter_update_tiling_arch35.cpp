@@ -46,7 +46,7 @@ constexpr uint64_t EXTRA_BYTE_FOR_COUNT = 64;
 constexpr uint64_t UB_AGLIN_VALUE = 32;
 constexpr uint64_t SPLIT_ROW_INDICES_NUM = 64;
 constexpr uint64_t indicesFactorLimit = 1024;
-constexpr uint64_t RESERVE_ROW_SIZE = 16 * 1024;
+constexpr uint64_t RESERVE_ROW_SIZE = 64 * 1024;
 constexpr uint64_t HASH_BUCKET_SIZE = 128 * sizeof(float);
 constexpr size_t VAR_SHAPE_LENGTH = 2;
 constexpr uint64_t SIMD_MIN_SIZE_SORT_INDICES = 500;
@@ -260,8 +260,6 @@ void ScatterUpdateTiling::SetTilingData()
     tilingData->colTotal = colTotalNum_;
     tilingData->rowBase = rowNormalNum_;
     tilingData->colBase = colNormalNum_;
-    tilingData->rowTail = rowTailNum_;
-    tilingData->colTail = colTailNum_;
     tilingData->rowTileNum = rowTileNum_;
     tilingData->colTileNum = colTileNum_;
     tilingData->usedCoreNum = usedCoreNum_;
@@ -270,16 +268,23 @@ void ScatterUpdateTiling::SetTilingData()
     tilingData->tailBlockColNum = tailBlockColNum_;
     tilingData->tailBlockRowNum = tailBlockRowNum_;
     tilingData->normNeedSplitRow = normNeedSplitRow_;
+    std::copy(std::begin(coreNeedSplitRow_), std::end(coreNeedSplitRow_), tilingData->coreNeedSplitRow);
     tilingData->tailNeedSplitRow = tailNeedSplitRow_;
     tilingData->processRowPerUb = processRowPerUb_;
+    std::copy(std::begin(simdProcessRowPerUb_), std::end(simdProcessRowPerUb_), tilingData->processRowPerUb);
     tilingData->processColNum = processColNum_;
-    tilingData->rowLoopByUb = rowLoopByUb_;
-    tilingData->processRowTail = processRowTail_;
+    std::copy(std::begin(rowLoopByUb_), std::end(rowLoopByUb_), tilingData->rowLoopByUb);
+    std::copy(std::begin(processRowTail_), std::end(processRowTail_), tilingData->processRowTail);
     tilingData->indicesUbFactor = indicesUbFactor_;
+    std::copy(std::begin(simdIndicesUbFactor_), std::end(simdIndicesUbFactor_), tilingData->simdIndicesUbFactor);
     tilingData->updateUbSize = updateUbSize_;
+    std::copy(std::begin(simdUpdateUbSize_), std::end(simdUpdateUbSize_), tilingData->simdUpdateUbSize);
     tilingData->processColPerUb = processColPerUb_;
+    std::copy(std::begin(simdProcessColPerUb_), std::end(simdProcessColPerUb_), tilingData->simdProcessColPerUb);
     tilingData->colLoopByUb = colLoopByUb_;
+    std::copy(std::begin(simdColLoopByUb_), std::end(simdColLoopByUb_), tilingData->simdColLoopByUb);
     tilingData->processColTail = processColTail_;
+    std::copy(std::begin(simdProcessColTail_), std::end(simdProcessColTail_), tilingData->simdProcessColTail);
     tilingData->indicesBatchCopySizeAlign = indicesBatchCopySizeAlign_;
     tilingData->varStride = varStride_;
     tilingData->updateColUbFactor = updateColUbFactor_;
@@ -293,6 +298,8 @@ void ScatterUpdateTiling::SetTilingData()
     tilingData->maskTailBlockLen = maskTailBlockLen_;
     tilingData->isIndicesSizeInt64 = isIndicesSizeInt64_;
     tilingData->indicesCastMode = indicesCastMode_;
+    tilingData->rowFormerNum = rowFormerNum_;
+    tilingData->colFormerNum = colFormerNum_;
 }
 
 static uint64_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend)
@@ -541,8 +548,8 @@ ge::graphStatus ScatterUpdateTiling::DoOpTiling()
         AutoTiling();
         rowNormalNum_ = Ops::Base::FloorDiv(rowTotalNum_, rowTileNum_);
         colNormalNum_ = Ops::Base::FloorDiv(colTotalNum_, colTileNum_);
-        rowTailNum_ = rowTotalNum_ - rowNormalNum_ * rowTileNum_ + rowNormalNum_;
-        colTailNum_ = colTotalNum_ - colNormalNum_ * colTileNum_ + colNormalNum_;
+        rowFormerNum_ = rowTotalNum_ - rowNormalNum_ * rowTileNum_;
+        colFormerNum_ = colTotalNum_ - colNormalNum_ * colTileNum_;
         CalcKernelParam();
     } else {
         DoSimtTiling();
@@ -622,87 +629,77 @@ uint64_t ScatterUpdateTiling::CalBestBaseSize(uint64_t baseXoStart, uint64_t bas
     return baseXoStart;
 }
 
-void ScatterUpdateTiling::ClacColUbParam(uint64_t blockColNum)
+void ScatterUpdateTiling::ClacColUbParam(uint64_t blockColNum, int32_t coreTypeIndex)
 {
-    colLoopByUb_ = (blockColNum + processColPerUb_ - 1) / processColPerUb_;
-    processColTail_ = blockColNum - processColPerUb_ * (colLoopByUb_ - 1);
+    simdColLoopByUb_[coreTypeIndex] = (blockColNum + simdProcessColPerUb_[coreTypeIndex] - 1) / simdProcessColPerUb_[coreTypeIndex];
+    simdProcessColTail_[coreTypeIndex] = normCoreCols - simdProcessColPerUb_[coreTypeIndex] * (simdColLoopByUb_[coreTypeIndex] - 1);
 }
 
-void ScatterUpdateTiling::ClacRowUbParam(uint64_t processRowPerub, uint64_t blockColNum)
+void ScatterUpdateTiling::ClacRowUbParam(uint64_t processRowPerub, uint64_t blockRowNum, int32_t coreTypeIndex)
 {
-    processRowPerUb_ = processRowPerub;
-    rowLoopByUb_ = (blockColNum + processRowPerUb_ - 1) / processRowPerUb_;
-    processRowTail_ = blockColNum - processRowPerUb_ * (rowLoopByUb_ - 1);
+    simdProcessRowPerUb_[coreTypeIndex] = processRowPerub;
+    rowLoopByUb_[coreTypeIndex] = (blockRowNum + simdProcessRowPerUb_[coreTypeIndex] - 1) / simdProcessRowPerUb_[coreTypeIndex];
+    processRowTail_[coreTypeIndex] = blockRowNum - simdProcessRowPerUb_[coreTypeIndex] * (rowLoopByUb_[coreTypeIndex] - 1);
+}
+
+void ScatterUpdateTiling::ClacSimdTilingParam(int32_t coreTypeIndex)
+{
+    uint64_t coreCols = coreTypeIndex % 2 == 0 ? (normBlockColNum_ + 1) : normBlockColNum_;
+    uint64_t coreRows = coreTypeIndex / 2 == 0 ? (normBlockRowNum_ + 1) : normBlockRowNum_;
+    uint64_t colProcessAlign = Ops::Base::CeilAlign(coreCols * varTypeSize_, UB_AGLIN_VALUE);
+    int32_t coreNeedSplitCol = coreCols * varTypeSize_ > RESERVE_ROW_SIZE ? 1 : 0;
+    if (coreNeedSplitCol) {
+        coreNeedSplitRow_[coreTypeIndex] = 1;
+        simdIndicesUbFactor_[coreTypeIndex] = CalBestBaseSize(1, coreRows, 0, RESERVE_ROW_SIZE * DB_BUFFER);
+        simdProcessColPerUb_[coreTypeIndex] = RESERVE_ROW_SIZE / varTypeSize_;
+        ClacColUbParam(coreCols);
+        simdUpdateUbSize_[coreTypeIndex] = RESERVE_ROW_SIZE;
+        ClacRowUbParam(simdIndicesUbFactor_[coreTypeIndex], coreRows, coreTypeIndex);
+    } else {
+        processColNum_[coreTypeIndex] = coreCols;
+        simdIndicesUbFactor_[coreTypeIndex] = CalBestBaseSize(1, coreRows, colProcessAlign, 0);
+        ClacRowUbParam(simdIndicesUbFactor_[coreTypeIndex], coreRows, coreTypeIndex);
+        simdUpdateUbSize_[coreTypeIndex] = simdProcessRowPerUb_[coreTypeIndex] * colProcessAlign;
+    }
 }
 
 void ScatterUpdateTiling::ProcessSimdSort()
 {
-    int32_t normNeedSplitCol = normBlockColNum_ * varTypeSize_ > RESERVE_ROW_SIZE ? 1 : 0;
-    int32_t tailNeedSplitCol = tailBlockColNum_ * varTypeSize_ > RESERVE_ROW_SIZE ? 1 : 0;
-    uint64_t normColProcessAlign = Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE);
-    uint64_t tailColProcessAlign = Ops::Base::CeilAlign(tailBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE);
     GetCastType();
-    if (normNeedSplitCol) {
-        normNeedSplitRow_ = 1;
-        indicesUbFactor_ = CalBestBaseSize(1, normBlockRowNum_, 0, RESERVE_ROW_SIZE * DB_BUFFER);
-        processColPerUb_ = RESERVE_ROW_SIZE / varTypeSize_;
-        ClacColUbParam(normBlockColNum_);
-        updateUbSize_ = RESERVE_ROW_SIZE;
-        ClacRowUbParam(indicesUbFactor_, normBlockRowNum_);
+    ClacSimdTilingParam(0);
+    ClacSimdTilingParam(1);
+    ClacSimdTilingParam(2);
+    ClacSimdTilingParam(3);
+}
+
+void ScatterUpdateTiling::ClacSimdTilingParamNonSort(uint64_t existNodeSize, int32_t coreTypeIndex)
+{
+    existNodeSize = existNodeSize / DOUBLE;
+    uint64_t coreCols = coreTypeIndex % 2 == 0 ? (normBlockColNum_ + 1) : normBlockColNum_;
+    uint64_t coreRows = coreTypeIndex / 2 == 0 ? (normBlockRowNum_ + 1) : normBlockRowNum_;
+    uint64_t colProcessAlign = Ops::Base::CeilAlign(coreCols * varTypeSize_, UB_AGLIN_VALUE);
+    int32_t coreNeedSplitCol = coreCols * varTypeSize_ + UB_AGLIN_VALUE > existNodeSize  ? 1 : 0;
+    if (coreNeedSplitCol) {
+        coreNeedSplitRow_[coreTypeIndex] = 1;
+        simdProcessColPerUb_[coreTypeIndex] = ((existNodeSize - SPLIT_ROW_INDICES_NUM * indicesDtypeSize_) / UB_AGLIN_VALUE * UB_AGLIN_VALUE) / varTypeSize_;
+        ClacColUbParam(coreCols);
+        simdIndicesUbFactor_[coreTypeIndex] = SPLIT_ROW_INDICES_NUM;
+        simdUpdateUbSize_[coreTypeIndex] = simdProcessColPerUb_[coreTypeIndex] * varTypeSize_;
+        ClacRowUbParam(SPLIT_ROW_INDICES_NUM, coreRows, coreTypeIndex);
     } else {
-        processColNum_ = normBlockColNum_;
-        indicesUbFactor_ = CalBestBaseSize(1, normBlockRowNum_, normColProcessAlign, 0);
-        ClacRowUbParam(indicesUbFactor_, normBlockRowNum_);
-        updateUbSize_ = processRowPerUb_ * normColProcessAlign;
-    }
-    if (tailNeedSplitCol) {
-        tailNeedSplitRow_ = 1;
-        indicesUbFactor_ = CalBestBaseSize(1, tailBlockRowNum_, 0, RESERVE_ROW_SIZE * DB_BUFFER);
-        processColPerUb_ = RESERVE_ROW_SIZE / varTypeSize_;
-        ClacColUbParam(tailBlockColNum_);
-        updateUbSize_ = RESERVE_ROW_SIZE;
-        ClacRowUbParam(indicesUbFactor_, tailBlockRowNum_);
-    } else {
-        processColNum_ = tailBlockColNum_;
-        indicesUbFactor_ = CalBestBaseSize(1, tailBlockRowNum_, tailColProcessAlign, 0);
-        ClacRowUbParam(indicesUbFactor_, tailBlockRowNum_);
-        updateUbSize_ = processRowPerUb_ * tailColProcessAlign;
+        processColNum_[coreTypeIndex] = coreCols;
+        ClacRowUbParam((existNodeSize - UB_AGLIN_VALUE) / (colProcessAlign + indicesDtypeSize_), coreRows, coreTypeIndex);
+        simdIndicesUbFactor_[coreTypeIndex] = (simdProcessRowPerUb_[coreTypeIndex] * indicesDtypeSize_ + UB_AGLIN_VALUE - 1) / UB_AGLIN_VALUE * UB_AGLIN_VALUE / indicesDtypeSize_;
+        simdUpdateUbSize_[coreTypeIndex] = simdProcessRowPerUb_[coreTypeIndex] * colProcessAlign;
     }
 }
 
 void ScatterUpdateTiling::ProcessSimdNonSort(uint64_t existNodeSize)
 {
-    existNodeSize = existNodeSize / DOUBLE;
-    int32_t normNeedSplitCol = normBlockColNum_ * varTypeSize_ + UB_AGLIN_VALUE > existNodeSize ? 1 : 0;
-    int32_t tailNeedSplitCol = tailBlockColNum_ * varTypeSize_ + UB_AGLIN_VALUE > existNodeSize ? 1 : 0;
-    uint64_t normColProcessAlign = Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE);
-    uint64_t tailColProcessAlign = Ops::Base::CeilAlign(tailBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE);
-    if (normNeedSplitCol) {
-        normNeedSplitRow_ = 1;
-        processColPerUb_ = ((existNodeSize - SPLIT_ROW_INDICES_NUM * indicesDtypeSize_) / UB_AGLIN_VALUE * UB_AGLIN_VALUE) / varTypeSize_;
-        ClacColUbParam(normBlockColNum_);
-        indicesUbFactor_ = SPLIT_ROW_INDICES_NUM;
-        updateUbSize_ = processColPerUb_ * varTypeSize_;
-        ClacRowUbParam(SPLIT_ROW_INDICES_NUM, normBlockRowNum_);
-    } else {
-        processColNum_ = normBlockColNum_;
-        ClacRowUbParam((existNodeSize - UB_AGLIN_VALUE) / (normColProcessAlign + indicesDtypeSize_), normBlockRowNum_);
-        indicesUbFactor_ = (processRowPerUb_ * indicesDtypeSize_ + UB_AGLIN_VALUE - 1) / UB_AGLIN_VALUE * UB_AGLIN_VALUE / indicesDtypeSize_;
-        updateUbSize_ = processRowPerUb_ * normColProcessAlign;
-    }
-    if (tailNeedSplitCol) {
-        tailNeedSplitRow_ = 1;
-        processColPerUb_ = ((existNodeSize - SPLIT_ROW_INDICES_NUM * indicesDtypeSize_) / UB_AGLIN_VALUE * UB_AGLIN_VALUE) / varTypeSize_;
-        ClacColUbParam(tailBlockColNum_);
-        indicesUbFactor_ = SPLIT_ROW_INDICES_NUM;
-        updateUbSize_ = processColPerUb_ * varTypeSize_;
-        ClacRowUbParam(SPLIT_ROW_INDICES_NUM, tailBlockRowNum_);
-    } else {
-        processColNum_ = tailBlockColNum_;
-        ClacRowUbParam((existNodeSize - UB_AGLIN_VALUE) / (tailColProcessAlign + indicesDtypeSize_), tailBlockRowNum_);
-        indicesUbFactor_ = (processRowPerUb_ * indicesDtypeSize_ + UB_AGLIN_VALUE - 1) / UB_AGLIN_VALUE * UB_AGLIN_VALUE / indicesDtypeSize_;
-        updateUbSize_ = processRowPerUb_ * tailColProcessAlign;
-    }
+    ClacSimdTilingParamNonSort(existNodeSize, 0);
+    ClacSimdTilingParamNonSort(existNodeSize, 1);
+    ClacSimdTilingParamNonSort(existNodeSize, 2);
+    ClacSimdTilingParamNonSort(existNodeSize, 3);
 }
 
 void ScatterUpdateTiling::CalcKernelParam()
@@ -710,8 +707,6 @@ void ScatterUpdateTiling::CalcKernelParam()
     OP_LOGD(opName, "ScatterUpdateTiling CalcKernelParam Enter.");
     normBlockColNum_ = colNormalNum_;
     normBlockRowNum_ = rowNormalNum_;
-    tailBlockColNum_ = colTailNum_;
-    tailBlockRowNum_ = rowTailNum_;
     uint64_t existNodeSize = ubSize_;
     isSort_ = normBlockRowNum_ >= SIMD_MIN_SIZE_SORT_INDICES ? isSort_ : 0;
     if (isSort_) {
@@ -770,9 +765,9 @@ void ScatterUpdateTiling::AutoTiling()
         allTiling.push_back({m, n, m * n, delta});
     }
     std::sort(allTiling.begin(), allTiling.end(), [](const std::vector<uint64_t>& a, const std::vector<uint64_t>& b) {
-        constexpr int NIndex = 1;
+        constexpr int MIndex = 0;
         constexpr int DeltaIndex = 3;
-        return std::make_pair(a[DeltaIndex], a[NIndex]) < std::make_pair(b[DeltaIndex], b[NIndex]);
+        return std::make_pair(a[MIndex], a[DeltaIndex]) < std::make_pair(b[MIndex], b[DeltaIndex]);
     });
     colTileNum_ = allTiling[0][0];
     rowTileNum_ = allTiling[0][1];
@@ -860,6 +855,13 @@ void ScatterUpdateTiling::DumpTilingInfo()
 {
     std::ostringstream info;
     info << "varShape: " << varShape_[0] << "," << varShape_[1] << std::endl;
+    info << "coreNeedSplitRow: " << coreNeedSplitRow_[0] << "," << coreNeedSplitRow_[1] << "," << coreNeedSplitRow_[2] << "," << coreNeedSplitRow_[3] << std::endl;
+    info << "simdProcessRowPerUb: " << simdProcessRowPerUb_[0] << "," << simdProcessRowPerUb_[1] << "," << simdProcessRowPerUb_[2] << "," << simdProcessRowPerUb_[3] << std::endl;
+    info << "simdIndicesUbFactor: " << simdIndicesUbFactor_[0] << "," << simdIndicesUbFactor_[1] << "," << simdIndicesUbFactor_[2] << "," << simdIndicesUbFactor_[3] << std::endl;
+    info << "simdUpdateUbSize: " << simdUpdateUbSize_[0] << "," << simdUpdateUbSize_[1] << "," << simdUpdateUbSize_[2] << "," << simdUpdateUbSize_[3] << std::endl;
+    info << "simdProcessColPerUb: " << simdProcessColPerUb_[0] << "," << simdProcessColPerUb_[1] << "," << simdProcessColPerUb_[2] << "," << simdProcessColPerUb_[3] << std::endl;
+    info << "simdColLoopByUb: " << simdColLoopByUb_[0] << "," << simdColLoopByUb_[1] << "," << simdColLoopByUb_[2] << "," << simdColLoopByUb_[3] << std::endl;
+    info << "simdProcessColTail: " << simdProcessColTail_[0] << "," << simdProcessColTail_[1] << "," << simdProcessColTail_[2] << "," << simdProcessColTail_[3] << std::endl;
     info << "indicesSize: " << indicesSize_ << std::endl;
     info << "normBlockIndices: " << normBlockIndices_ << std::endl;
     info << "tailBlockIndices_: " << tailBlockIndices_ << std::endl;
@@ -872,8 +874,6 @@ void ScatterUpdateTiling::DumpTilingInfo()
     info << "colTotalNum: " << colTotalNum_ << std::endl;
     info << "rowNormalNum: " << rowNormalNum_ << std::endl;
     info << "colNormalNum: " << colNormalNum_ << std::endl;
-    info << "rowTailNum: " << rowTailNum_ << std::endl;
-    info << "colTailNum: " << colTailNum_ << std::endl;
     info << "rowTileNum: " << rowTileNum_ << std::endl;
     info << "colTileNum: " << colTileNum_ << std::endl;
     info << "usedCoreNum: " << usedCoreNum_ << std::endl;
@@ -885,8 +885,8 @@ void ScatterUpdateTiling::DumpTilingInfo()
     info << "tailNeedSplitRow: " << tailNeedSplitRow_ << std::endl;
     info << "processRowPerUb: " << processRowPerUb_ << std::endl;
     info << "processColNum: " << processColNum_ << std::endl;
-    info << "rowLoopByUb: " << rowLoopByUb_ << std::endl;
-    info << "processRowTail: " << processRowTail_ << std::endl;
+    info << "rowLoopByUb: " << rowLoopByUb_[0] << "," << rowLoopByUb_[1] << "," << rowLoopByUb_[2] << "," << rowLoopByUb_[3] << std::endl;
+    info << "processRowTail: " << processRowTail_[0] << "," << processRowTail_[1] << "," << processRowTail_[2] << "," << processRowTail_[3] << std::endl;
     info << "indicesUbFactor: " << indicesUbFactor_ << std::endl;
     info << "updateUbSize: " << updateUbSize_ << std::endl;
     info << "processColPerUb: " << processColPerUb_ << std::endl;
