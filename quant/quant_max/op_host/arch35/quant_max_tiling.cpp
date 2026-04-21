@@ -35,7 +35,7 @@ constexpr size_t FIRST_DIM = 0;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
 
-constexpr int64_t SMALL_DATA_THRESHOLD = 8192;
+constexpr int64_t SMALL_DATA_THRESHOLD = 4096;
 
 const gert::Shape g_vec_1_shape = {1};
 
