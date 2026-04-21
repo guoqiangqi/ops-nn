@@ -12,6 +12,7 @@
  * \brief
  */
 #include "aclnn_index_copy.h"
+#include "index/index_put_v2/op_api/index_put_v2.h"
 #include "aclnn_kernels/transpose.h"
 #include "scatter_update.h"
 #include "aclnn_kernels/cast.h"
@@ -296,16 +297,22 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     kernelOut = l0op::ScatterUpdate(selfRefReShape, indexReShape, sourceReShape, uniqueExecutor.get(), false);
     OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
   } else {
-    // 先做transpose再调用ScatterUpdate算子
-    auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());
-    OP_CHECK(selfTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfTransposed is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
-    auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());
-    OP_CHECK(sourceTransposed != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceTransposed is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
-
-    auto transposedKernelOut = l0op::ScatterUpdate(selfTransposed, indexReShape, sourceTransposed, uniqueExecutor.get(), false);
-    OP_CHECK(transposedKernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "transposedKernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
-
-    kernelOut = TransposeBySpecifiedAxis(transposedKernelOut, dim, uniqueExecutor.get());
+    // 非dim0轴的算子调到indexputv2上去
+    FVector<const aclTensor*, 1> definedIndices;
+    definedIndices.emplace_back(indexReShape);
+    const aclTensorList *allIndicesTensorList = uniqueExecutor.get()->AllocTensorList(definedIndices.data(), definedIndices.size());
+    auto dimSize = (int64_t)(selfRefReShape->GetViewShape().GetDimNum());
+    std::vector<int64_t> masks(dimSize);
+    for (int64_t i = 0; i < dimSize; i++) {
+      masks[i] = 0;
+      if(i == dim) {
+        masks[i] = 1;
+      }
+    }
+    auto maskArray = uniqueExecutor.get()->AllocIntArray(masks.data(), dimSize);
+    auto maskTensor = uniqueExecutor.get()->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
+    aclTensor* out = const_cast<aclTensor*>(selfRefReShape);
+    kernelOut = l0op::IndexPutV2(selfRefReShape, allIndicesTensorList, sourceReShape, maskTensor, false, out, uniqueExecutor.get());
     OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
   }
 
