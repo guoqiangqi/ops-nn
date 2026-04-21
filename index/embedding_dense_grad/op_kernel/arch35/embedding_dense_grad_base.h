@@ -207,9 +207,8 @@ public:
 
         Duplicate(sortedIndice, static_cast<U>(-1), shiftOffset_ * HELP_FRE + indicesFactorReal);
 
-        event_t eventV_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-        SetFlag<HardEvent::V_MTE2>(eventV_MTE2);
-        WaitFlag<HardEvent::V_MTE2>(eventV_MTE2);
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
 
         LocalTensor<U> sortedDstLocal = sortedIndice[shiftOffset_];
         LocalTensor<uint32_t> sortedIndexLocal = sortedIndiceIndex[0];
@@ -219,27 +218,23 @@ public:
 
         Duplicate(noDupRes, 0, indicesFactorReal);
 
-        event_t eventV_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_V));
-        SetFlag<HardEvent::V_V>(eventV_V);
-        WaitFlag<HardEvent::V_V>(eventV_V);
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
 
         UniqueGetElm(sortedIndice, noDupRes, indicesFactorReal, arNum);
 
-        event_t eventV_S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(eventV_S);
-        WaitFlag<HardEvent::V_S>(eventV_S);
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
 
         arNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
 
-        event_t eventS_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(eventS_V);
-        WaitFlag<HardEvent::S_V>(eventS_V);
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
 
         UniqueStat(noDupRes, arNum);
 
-        event_t eventV_V_final = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_V));
-        SetFlag<HardEvent::V_V>(eventV_V_final);
-        WaitFlag<HardEvent::V_V>(eventV_V_final);
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
 
         inQueueIndice_.FreeTensor(indicesLocal);
     }
