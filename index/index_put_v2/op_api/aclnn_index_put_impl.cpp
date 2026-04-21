@@ -1158,11 +1158,11 @@ bool IsSpecialScene(const aclTensor* selfRef, FVector<int64_t, DIMLIMIT> masks, 
 
     auto selfDtype = selfRef->GetDataType();
     if (accumulate) {
-        if (atomicAddSupportType.find(selfRef) == atomicAddSupportType.end()) {
+        if (atomicAddSupportType.find(selfDtype) == atomicAddSupportType.end()) {
             return false;
         }
     } else {
-        if (supportType.find(selfRef) == supportType.end()) {
+        if (supportType.find(selfDtype) == supportType.end()) {
             return false;
         }
     }
