@@ -54,7 +54,6 @@ public:
         MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t hInputActualPad, TYPE_ARGMAX left,
         TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg,
         int32_t ncInputOffset, int32_t ncOutputCount, int32_t inputNcSize);
-    __aicore__ inline void MultiNcGather(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void MultiRowGather(
         __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void SingleRowGather(
@@ -118,13 +117,18 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     if (Base::blockIdx_ >= Base::usedCoreNum_) {
         return;
     }
-    Base::curCoreProcessNum_ =
-        (Base::blockIdx_ + 1 == Base::usedCoreNum_) ? Base::tailCoreProcessNum_ : Base::normalCoreProcessNum_;  //一个核一次循环的个数
+    Base::curCoreProcessNum_ = (Base::blockIdx_ + 1 == Base::usedCoreNum_) ?
+                                   Base::tailCoreProcessNum_ :
+                                   Base::normalCoreProcessNum_; // 一个核一次循环的个数
     xGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)orig_x);
     Base::gradGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)grads);
     Base::yGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)y);
 
     IS_PAD = tilingData_.padH != 0 || tilingData_.padW != 0;
+    if (((tilingData_.hArgmax - 1) * tilingData_.hStride + tilingData_.hKernel) != tilingData_.hOutput ||
+        ((tilingData_.wArgmax - 1) * tilingData_.wStride + tilingData_.wKernel) != tilingData_.wOutput) {
+        IS_PAD = true;
+    }
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
     if (IS_PAD) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
@@ -132,7 +136,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
     pipe_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
     pipe_.InitBuffer(Base::gradQue_, BUFFER_NUM, Base::gradBufferSize_);
-    pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);   //1024
+    pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER); // 1024
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -155,8 +159,6 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         SingleRowGather(computeAddr, argmaxAddr);
     } else if (Base::hOutputActual_ * Base::wOutputActual_ * RATIO > Base::vlT2_) {
         MultiRowGather(computeAddr, argmaxAddr);
-    } else {
-        MultiNcGather(computeAddr, argmaxAddr);
     }
 
     inputQue_.FreeTensor(inputLocal);
@@ -186,25 +188,18 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ForwardScalarCompute()
 {
-    int64_t baseBlockIdx = Base::blockIdx_ * Base::normalCoreProcessNum_ + Base::curCoreProcessNum_ - 1;
-    int64_t gradHOuter = Base::hArgmax_ / Base::hArgmaxActual_;
-    int64_t gradWOuter = Base::wArgmax_ / Base::wArgmaxActual_;
-    int64_t h_w_outer = gradHOuter * gradWOuter;
-    int64_t w_outer = gradWOuter;
+    forwardHighAxisIndex_ = Base::highAxisIndex_;
+    forwardhighAxisActual_ = Base::highAxisActual_;
 
-    forwardHighAxisIndex_ = baseBlockIdx / h_w_outer;
-    forwardhighAxisActual_ =
-        forwardHighAxisIndex_ == (tilingData_.highAxisOuter - 1) ? tilingData_.highAxisTail : tilingData_.highAxisInner;
+    forwardHAxisIndex_ = Base::hAxisIndex_;
+    hOutputReal_ = Base::hArgmaxActual_; // 正反向连接
 
-    int64_t forwardtempTail = baseBlockIdx - h_w_outer * (baseBlockIdx / h_w_outer);
-    forwardHAxisIndex_ = forwardtempTail / w_outer;
-    hOutputReal_ = Base::hArgmaxActual_; //正反向连接
-
-    forwardWAxisIndex_ = forwardtempTail - w_outer * (forwardtempTail / w_outer);
-    wOutputReal_ = Base::wArgmaxActual_; //正反向连接
+    forwardWAxisIndex_ = Base::wAxisIndex_;
+    wOutputReal_ = Base::wArgmaxActual_; // 正反向连接
 
     wOutputActualAligned_ = CeilDivision(wOutputReal_, MAX_DATA_NUM_IN_ONE_BLOCK) * MAX_DATA_NUM_IN_ONE_BLOCK;
-    hInputActualPad_ = (hOutputReal_ - 1) * tilingData_.hStride + (tilingData_.hKernel - 1) * tilingData_.dilationH + 1;   // 根据argmax反算需要的正向窗口大小
+    hInputActualPad_ = (hOutputReal_ - 1) * tilingData_.hStride + (tilingData_.hKernel - 1) * tilingData_.dilationH +
+                       1; // 根据argmax反算需要的正向窗口大小
     wInputActualPad_ = (wOutputReal_ - 1) * tilingData_.wStride + (tilingData_.wKernel - 1) * tilingData_.dilationW + 1;
 
     wInputActualAlignedPad_ =
@@ -215,13 +210,16 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     forwardwInputOffset_ = Base::wArgmaxActualStart_ * tilingData_.wStride;
 
     if (IS_PAD) {
-        int64_t tRelBoundDistance = Base::hArgmaxActualStart_ * tilingData_.hStride - tilingData_.padH; //计算除去pad第一个grad窗口的起点，若小于0则有tRelBoundDistance个落在上方
-        int64_t bRelBoundDistance = Base::hArgmaxActualStart_ * tilingData_.hStride +
-                                    (hOutputReal_ - 1) * tilingData_.hStride + tilingData_.hKernel -
-                                    tilingData_.hOutput - tilingData_.padH;     //计算除去pad后最后一个grad窗口的终点位置，若大于0则有bRelBoundDistance个落在下方
+        int64_t tRelBoundDistance =
+            Base::hArgmaxActualStart_ * tilingData_.hStride -
+            tilingData_.padH; // 计算除去pad第一个grad窗口的起点，若小于0则有tRelBoundDistance个落在上方
+        int64_t bRelBoundDistance =
+            Base::hArgmaxActualStart_ * tilingData_.hStride + (hOutputReal_ - 1) * tilingData_.hStride +
+            tilingData_.hKernel - tilingData_.hOutput -
+            tilingData_.padH; // 计算除去pad后最后一个grad窗口的终点位置，若大于0则有bRelBoundDistance个落在下方
         int64_t lRelBoundDistance = Base::wArgmaxActualStart_ * tilingData_.wStride - tilingData_.padW;
         int64_t rRelBoundDistance = Base::wArgmaxActualStart_ * tilingData_.wStride +
-                                    (wOutputReal_ - 1) * tilingData_.wStride + tilingData_.hKernel -
+                                    (wOutputReal_ - 1) * tilingData_.wStride + tilingData_.wKernel -
                                     tilingData_.wOutput - tilingData_.padW;
         leftOffsetToInputLeft_ = lRelBoundDistance >= 0 ? 0 : -lRelBoundDistance;
         rightOffsetToInputRight_ = rRelBoundDistance >= 0 ? rRelBoundDistance : 0;
@@ -229,8 +227,9 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         downOffsetToInputDown_ = bRelBoundDistance >= 0 ? bRelBoundDistance : 0;
         hInputActualNoPad_ = hInputActualPad_ - topOffsetToInputTop_ - downOffsetToInputDown_;
         wInputActualNoPad_ = wInputActualPad_ - leftOffsetToInputLeft_ - rightOffsetToInputRight_;
-        forwardhInputOffset_ =
-            topOffsetToInputTop_ == 0 ? forwardhInputOffset_ - tilingData_.padH * tilingData_.wOutput : 0;  //当前窗口在pad中，topOffsetToInputTop_=0，GM偏移为0，否则减去pad
+        forwardhInputOffset_ = topOffsetToInputTop_ == 0 ?
+                                   forwardhInputOffset_ - tilingData_.padH * tilingData_.wOutput :
+                                   0; // 当前窗口在pad中，topOffsetToInputTop_=0，GM偏移为0，否则减去pad
         forwardwInputOffset_ = leftOffsetToInputLeft_ == 0 ? forwardwInputOffset_ - tilingData_.padW : 0;
     }
 }
@@ -248,10 +247,16 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         loopModeParams.loop1Size = Base::highAxisActual_;
         loopModeParams.loop1SrcStride = Base::hOutput_ * Base::wOutput_ * sizeof(TYPE_ORIG_X);
         loopModeParams.loop1DstStride = hInputActualNoPad_ * wInputActualAlignedNoPad * sizeof(TYPE_ORIG_X);
+        loopModeParams.loop2Size = 1;
+        loopModeParams.loop2SrcStride = 0;
+        loopModeParams.loop2DstStride = 0;
     } else {
         loopModeParams.loop1Size = Base::highAxisActual_;
         loopModeParams.loop1SrcStride = Base::hOutput_ * Base::wOutput_ * sizeof(TYPE_ORIG_X);
         loopModeParams.loop1DstStride = hInputActualPad_ * wInputActualAlignedPad_ * sizeof(TYPE_ORIG_X);
+        loopModeParams.loop2Size = 1;
+        loopModeParams.loop2SrcStride = 0;
+        loopModeParams.loop2DstStride = 0;
     }
     SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
     DataCopyPadExtParams<TYPE_ORIG_X> padParams = {false, 0, 0, 0};
@@ -282,12 +287,12 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     }
 
     for (int64_t loopNum = 0; loopNum < Base::curCoreProcessNum_; loopNum++) {
-        Base::ScalarCompute(loopNum); 
+        Base::ScalarCompute(loopNum);
         if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
             Base::ProcessNoArgmaxBlock();
             continue;
         }
-        ForwardScalarCompute(); //适配反向需要
+        ForwardScalarCompute(); // 适配反向需要
         ForwardCopyIn();
         Forward();
         Base::CopyInGrad();
@@ -328,15 +333,17 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     MicroAPI::MaskReg gtMask;
     MicroAPI::MaskReg tmpMask;
     MicroAPI::UnalignReg u0;
-
+    // 初始-inf
     DuplicateNegInfReg<TYPE_ORIG_X>(maxReg);
-
+    // 起始索引
     MicroAPI::Adds(maxIndexReg, indexReg, hOffset, allMaskU32);
     for (int32_t hIndex = 0; hIndex < hKernel; hIndex++) {
         for (int32_t wIndex = 0; wIndex < wKernel; wIndex++) {
+            // 计算gather地址
             int32_t relIndex = hIndex * wStrideOffset * hDilation + wIndex * wDilation;
             int32_t offset = static_cast<int32_t>(hOffset + relIndex);
             MicroAPI::Adds(indexWithOffset, indexReg, offset, allMaskU32);
+            // gather取数
             if constexpr (std::is_same<TYPE_ORIG_X, float>::value) {
                 MicroAPI::DataCopyGather(
                     calcReg, computeAddr, (MicroAPI::RegTensor<uint32_t>&)indexWithOffset, gatherMask);
@@ -345,9 +352,14 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
                 MicroAPI::Pack(indexConvert, indexWithOffset);
                 MicroAPI::DataCopyGather(calcReg, computeAddr, indexConvert, gatherMask);
             }
+            // 比较与更新最大值索引
+            // 当前值 > 历史最大值
             MicroAPI::Compare<TYPE_ORIG_X, CMPMODE::GT>(gtMask, calcReg, maxReg, gatherMask);
+            // 当前值为nan
             MicroAPI::Compare<TYPE_ORIG_X, CMPMODE::NE>(neMask, calcReg, calcReg, gatherMask);
+            // 大于 or nan 需要进行更新
             MicroAPI::MaskOr(gtMask, gtMask, neMask, gatherMask);
+            // 更新索引
             if constexpr (sizeof(int32_t) / sizeof(TYPE_ORIG_X) == 1) {
                 MicroAPI::Select(maxIndexReg, indexWithOffset, maxIndexReg, gtMask);
             } else {
@@ -379,9 +391,9 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::SingleRowGather(
     __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
 {
-    uint16_t loopW = static_cast<uint16_t>(Base::wOutputActual_) / vlT1_;
-    uint16_t repeatsElem = vlT1_;
-    uint16_t tailRepeatsElem = static_cast<uint16_t>(Base::wOutputActual_) - loopW * vlT1_;
+    uint16_t loopW = static_cast<uint16_t>(Base::wArgmaxActual_) / Base::vlT2_;
+    uint16_t repeatsElem = Base::vlT2_;
+    uint16_t tailRepeatsElem = static_cast<uint16_t>(Base::wArgmaxActual_) - loopW * Base::vlT2_;
     if (tailRepeatsElem == 0) {
         loopW = loopW - 1;
         tailRepeatsElem = repeatsElem;
@@ -389,43 +401,42 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     uint16_t hKernel = Base::kernelH_;
     uint16_t wKernel = Base::kernelW_;
     uint32_t wStride = Base::strideW_;
-    TYPE_ARGMAX left = static_cast<TYPE_ARGMAX>(Base::wAxisIndex_ * Base::wOutputInner_ * wStride - Base::padW_);
+    TYPE_ARGMAX left = static_cast<TYPE_ARGMAX>(Base::wArgmaxActualStart_ * wStride - Base::padW_);
     TYPE_ARGMAX hInput = static_cast<TYPE_ARGMAX>(Base::hOutput_);
-    TYPE_ARGMAX hIndexBase =
-        static_cast<TYPE_ARGMAX>(Base::hAxisIndex_ * Base::hOutputInner_ * Base::strideH_ - Base::padH_);
+    TYPE_ARGMAX hIndexBase = static_cast<TYPE_ARGMAX>(Base::hArgmaxActualStart_ * Base::strideH_ - Base::padH_);
     TYPE_ARGMAX wInput = static_cast<TYPE_ARGMAX>(Base::wOutput_);
     uint32_t highAxisActual = static_cast<uint32_t>(forwardhighAxisActual_);
-    uint32_t hOutputActual = static_cast<uint32_t>(Base::hOutputActual_);
-    uint32_t wOutputActual = static_cast<uint32_t>(Base::wOutputActual_);
+    uint32_t hOutputActual = static_cast<uint32_t>(Base::hArgmaxActual_);
+    uint32_t wOutputActual = static_cast<uint32_t>(Base::wArgmaxActual_);
     uint32_t hInputActualPad = static_cast<uint32_t>(hInputActualPad_);
     uint32_t wInputActualAlignedPad = static_cast<uint32_t>(wInputActualAlignedPad_);
     uint32_t wOutputActualAligned = static_cast<uint32_t>(wOutputActualAligned_);
     uint32_t hDilation = Base::dilationH_;
     uint32_t wDilation = Base::dilationW_;
-    int32_t curHIndex = Base::hAxisIndex_ * Base::hOutputInner_;
-    int32_t curWIndex = Base::wAxisIndex_ * Base::wOutputInner_;
-    int32_t wOutput = Base::wOutput_;
 
     for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<int32_t> indexReg;
-            MicroAPI::RegTensor<int32_t> maxIndexReg;
-            MicroAPI::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-            MicroAPI::UnalignReg u1;
-            MicroAPI::Arange(indexReg, static_cast<int32_t>(0));
-            MicroAPI::MaskReg preg = MicroAPI::CreateMask<TYPE_ORIG_X, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), preg);
-            int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
-            __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
-            for (uint16_t hLoop = 0; hLoop < static_cast<uint16_t>(hOutputActual); hLoop++) {
+        for (uint16_t hLoop = 0; hLoop < static_cast<uint16_t>(hOutputActual); hLoop++) {
+            __VEC_SCOPE__
+            {
+                MicroAPI::RegTensor<int32_t> indexReg;
+                MicroAPI::RegTensor<int32_t> maxIndexReg;
+                MicroAPI::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
+                MicroAPI::UnalignReg u1;
+                MicroAPI::Arange(indexReg, static_cast<int32_t>(0));
+                AscendC::MicroAPI::MaskReg allMaskI32 =
+                    AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                MicroAPI::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), allMaskI32);
+                int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
+                int32_t ncOutOffset = nc * hOutputActual * wOutputActual;
+                int32_t vfMaxAddrOffset = ncOutOffset + hLoop * wOutputActual;
+                __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr + vfMaxAddrOffset;
                 for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
                     int32_t wOffset =
                         ncInputOffset + hLoop * wInputActualAlignedPad * Base::strideH_ + wLoop * repeatsElem * wStride;
-                    int32_t hOffset = curHIndex * wOutput + curWIndex;
                     ProcessW(
-                        computeAddr, hOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg,
+                        computeAddr, wOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg,
                         hKernel, wKernel, repeatsElem, maxIndexReg, hDilation, wDilation);
+                    // ub内的局部索引 -> 全局索引
                     ConvertIndexWithoutPadAlign(
                         maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase, hInput,
                         maxIndexConvertReg, ncInputOffset);
@@ -434,9 +445,8 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
                 }
                 int32_t wOffsetTail =
                     ncInputOffset + hLoop * wInputActualAlignedPad * Base::strideH_ + loopW * repeatsElem * wStride;
-                int32_t hOffset = curHIndex * wOutput + curWIndex;
                 ProcessW(
-                    computeAddr, hOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg,
+                    computeAddr, wOffsetTail, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg,
                     hKernel, wKernel, tailRepeatsElem, maxIndexReg, hDilation, wDilation);
                 ConvertIndexWithoutPadAlign(
                     maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase, hInput,
@@ -453,35 +463,32 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::MultiRowGather(
     __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
 {
-    uint32_t wOutputActual = static_cast<uint32_t>(Base::wOutputActual_);
+    uint32_t wOutputActual = static_cast<uint32_t>(Base::wArgmaxActual_);
     uint16_t hKernel = Base::kernelH_;
     uint16_t wKernel = Base::kernelW_;
     uint32_t wStride = Base::strideW_;
     uint32_t rate2D = wInputActualAlignedPad_ * Base::strideH_;
-    uint16_t hBatchCount = vlT1_ / wOutputActual;
-    uint16_t hLoopTimes = static_cast<uint16_t>(Base::hOutputActual_) / hBatchCount;
-    uint16_t hTail = static_cast<uint16_t>(Base::hOutputActual_) - hLoopTimes * hBatchCount;
+    uint16_t hBatchCount = Base::vlT2_ / wOutputActual;
+    uint16_t hLoopTimes = static_cast<uint16_t>(Base::hArgmaxActual_) / hBatchCount;
+    uint16_t hTail = static_cast<uint16_t>(Base::hArgmaxActual_) - hLoopTimes * hBatchCount;
     if (hTail == 0) {
         hLoopTimes = hLoopTimes - 1;
         hTail = hBatchCount;
     }
     uint16_t repeatsElem = hBatchCount * wOutputActual;
     uint16_t tailRepeatsElem = hTail * wOutputActual;
-    TYPE_ARGMAX left = static_cast<TYPE_ARGMAX>(Base::wAxisIndex_ * Base::wOutputInner_ * wStride - Base::padW_);
+    TYPE_ARGMAX left = static_cast<TYPE_ARGMAX>(Base::wArgmaxActualStart_ * wStride - Base::padW_);
     TYPE_ARGMAX hInput = static_cast<TYPE_ARGMAX>(Base::hOutput_);
-    TYPE_ARGMAX hIndexBase =
-        static_cast<TYPE_ARGMAX>(Base::hAxisIndex_ * Base::hOutputInner_ * Base::strideH_ - Base::padH_);
+    TYPE_ARGMAX hIndexBase = static_cast<TYPE_ARGMAX>(Base::hArgmaxActualStart_ * Base::strideH_ - Base::padH_);
+
     TYPE_ARGMAX wInput = static_cast<TYPE_ARGMAX>(Base::wOutput_);
-    uint32_t highAxisActual = static_cast<uint32_t>(forwardhighAxisActual_);
+    uint32_t highAxisActual = static_cast<uint32_t>(Base::highAxisActual_);
     uint32_t hInputActualPad = static_cast<uint32_t>(hInputActualPad_);
     uint32_t wInputActualAlignedPad = static_cast<uint32_t>(wInputActualAlignedPad_);
-    uint32_t hOutputActual = static_cast<uint32_t>(Base::hOutputActual_);
+    uint32_t hOutputActual = static_cast<uint32_t>(Base::hArgmaxActual_);
     uint32_t hStride = Base::strideH_;
     uint32_t hDilation = Base::dilationH_;
     uint32_t wDilation = Base::dilationW_;
-    int32_t curHIndex = Base::hAxisIndex_ * Base::hOutputInner_;
-    int32_t curWIndex = Base::wAxisIndex_ * Base::wOutputInner_;
-    int32_t wOutput = Base::wOutput_;
 
     __VEC_SCOPE__
     {
@@ -496,9 +503,8 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
             int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
             for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
                 int32_t wOffset = ncInputOffset + hLoop * hBatchCount * hStride * wInputActualAlignedPad;
-                int32_t hOffset = curHIndex * wOutput + curWIndex;
                 ProcessW(
-                    computeAddr, hOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg,
+                    computeAddr, wOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg,
                     hKernel, wKernel, repeatsElem, maxIndexReg, hDilation, wDilation);
                 ConvertIndexWithoutPadAlign(
                     maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase, hInput,
@@ -507,88 +513,15 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
                 MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
             }
             int32_t wOffsetTail = ncInputOffset + hLoopTimes * hBatchCount * hStride * wInputActualAlignedPad;
-            int32_t hOffset = curHIndex * wOutput + curWIndex;
             ProcessW(
-                computeAddr, hOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg, hKernel,
-                wKernel, tailRepeatsElem, maxIndexReg, hDilation, wDilation);
+                computeAddr, wOffsetTail, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg,
+                hKernel, wKernel, tailRepeatsElem, maxIndexReg, hDilation, wDilation);
             ConvertIndexWithoutPadAlign(
                 maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase, hInput,
                 maxIndexConvertReg, ncInputOffset);
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
         }
-    }
-    return;
-}
-
-template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::MultiNcGather(
-    __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
-{
-    uint16_t wKernel = Base::kernelW_;
-    uint16_t hKernel = Base::kernelH_;
-    uint32_t wStride = Base::strideW_;
-    uint16_t rate3D = hInputActualPad_ * wInputActualAlignedPad_;
-    uint16_t num2D = static_cast<uint16_t>(Base::hOutputActual_ * Base::wOutputActual_);
-    uint16_t rate2D = Base::strideH_ * wInputActualAlignedPad_;
-    uint16_t wOutputActual = static_cast<uint16_t>(Base::wOutputActual_);
-    uint16_t eachBatchCount = static_cast<uint16_t>(Base::hOutputActual_ * Base::wOutputActual_);
-    uint16_t ncBatchCount = vlT1_ / eachBatchCount;
-    uint16_t ncLoopTimes = static_cast<uint16_t>(forwardhighAxisActual_) / ncBatchCount;
-    uint16_t ncTail = static_cast<uint16_t>(forwardhighAxisActual_) - ncLoopTimes * ncBatchCount;
-    if (ncTail == 0) {
-        ncLoopTimes = ncLoopTimes - 1;
-        ncTail = ncBatchCount;
-    }
-    uint16_t repeatsElem = ncBatchCount * eachBatchCount;
-    uint16_t tailRepeatsElem = ncTail * eachBatchCount;
-    TYPE_ARGMAX left = static_cast<TYPE_ARGMAX>(Base::wAxisIndex_ * Base::wOutputInner_ * wStride - Base::padW_);
-    TYPE_ARGMAX hInput = static_cast<TYPE_ARGMAX>(Base::hOutput_);
-    TYPE_ARGMAX hIndexBase =
-        static_cast<TYPE_ARGMAX>(Base::hAxisIndex_ * Base::hOutputInner_ * Base::strideH_ - Base::padH_);
-    TYPE_ARGMAX wInput = static_cast<TYPE_ARGMAX>(Base::wOutput_);
-    uint32_t hInputActualPad = static_cast<uint32_t>(hInputActualPad_);
-    uint32_t wInputActualAlignedPad = static_cast<uint32_t>(wInputActualAlignedPad_);
-    uint32_t hOutputActual = static_cast<uint32_t>(Base::hOutputActual_);
-    uint32_t wOutputActualAligned = static_cast<uint32_t>(wOutputActualAligned_);
-    uint32_t hDilation = Base::dilationH_;
-    uint32_t wDilation = Base::dilationW_;
-    int32_t curHIndex = Base::hAxisIndex_ * Base::hOutputInner_;
-    int32_t curWIndex = Base::wAxisIndex_ * Base::wOutputInner_;
-    int32_t wOutput = Base::wOutput_;
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<int32_t> indexReg;
-        MicroAPI::RegTensor<int32_t> maxIndexReg;
-        MicroAPI::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-        MicroAPI::UnalignReg u1;
-        __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
-        GenGatterIndex3D<int32_t>(
-            indexReg, static_cast<int32_t>(rate3D), static_cast<int32_t>(num2D), static_cast<int32_t>(rate2D),
-            static_cast<int32_t>(wOutputActual), static_cast<int32_t>(wStride));
-        for (uint16_t nc = 0; nc < ncLoopTimes; nc++) {
-            uint32_t ncInputOffset = nc * ncBatchCount * hInputActualPad * wInputActualAlignedPad;
-            int32_t hOffset = curHIndex * wOutput + curWIndex;
-            ProcessW(
-                computeAddr, hOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg, hKernel,
-                wKernel, repeatsElem, maxIndexReg, hDilation, wDilation);
-            ConvertIndexWithoutPadAlignNc(
-                maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), hInputActualPad, left, wInput, hIndexBase,
-                hInput, maxIndexConvertReg, ncInputOffset, num2D, rate3D);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-        }
-        uint32_t ncInputOffsetTail = ncLoopTimes * ncBatchCount * hInputActualPad * wInputActualAlignedPad;
-        int32_t hOffset = curHIndex * wOutput + curWIndex;
-        ProcessW(
-            computeAddr, hOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg, hKernel,
-            wKernel, tailRepeatsElem, maxIndexReg, hDilation, wDilation);
-        ConvertIndexWithoutPadAlignNc(
-            maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), hInputActualPad, left, wInput, hIndexBase,
-            hInput, maxIndexConvertReg, ncInputOffsetTail, num2D, rate3D);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
     }
     return;
 }
@@ -637,7 +570,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
             repeatElm); // 将dst内所有数据填充为-inf
         CopyToCalcBuffer(
             dstAddr, srcAddr, highAxis, hRows, loopCols, tailCols, repeatElm, srcBatchStride, srcRowStride,
-            dstBatchStride, dstRowStride, hPad, wPad);  // 将src中的数据嵌入到dst中
+            dstBatchStride, dstRowStride, hPad, wPad); // 将src中的数据嵌入到dst中
     }
 };
 
