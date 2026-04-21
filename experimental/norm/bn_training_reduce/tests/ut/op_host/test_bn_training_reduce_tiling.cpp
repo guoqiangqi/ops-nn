@@ -16,6 +16,10 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
+namespace optiling {
+ge::graphStatus TilingFunc(gert::TilingContext* context);
+}
+
 struct LocalTilingData {
     uint32_t core_num;
     uint32_t channels;
@@ -52,11 +56,7 @@ protected:
         struct BnTrainingReduceCompileInfo {};
         BnTrainingReduceCompileInfo compile_info;
 
-        std::string op_type("BnTrainingReduce");
-        auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-
-        // tilingParseFunc simulate
-        auto kernel_holder = gert::KernelRunContextHolder(); // Mock
+        auto tiling_func = optiling::TilingFunc;
 
         // tilingFunc simulate
         auto param = gert::TilingData::CreateCap(4096);

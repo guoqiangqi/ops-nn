@@ -1,5 +1,5 @@
-#include "kernel_operator.h"
 #include "bn_training_reduce_tiling_data.h"
+#include "kernel_operator.h"
 #include "bn_training_reduce_tiling_key.h"
 
 using namespace AscendC;
@@ -12,6 +12,21 @@ constexpr uint32_t FORMAT_ID_NCDHW = 3;
 constexpr uint32_t FORMAT_ID_NC1HWC0 = 4;
 constexpr uint32_t FORMAT_ID_NDC1HWC0 = 5;
 constexpr uint32_t BUFFER_NUM = 2;
+
+template <typename T>
+__aicore__ inline float ToFloat(T val)
+{
+    return static_cast<float>(val);
+}
+
+template <>
+__aicore__ inline float ToFloat<bfloat16_t>(bfloat16_t val)
+{
+    uint16_t bf16bits = *(reinterpret_cast<uint16_t *>(&val));
+    uint32_t bits = static_cast<uint32_t>(bf16bits) << 16;
+    float result = *(reinterpret_cast<float *>(&bits));
+    return result;
+}
 }
 
 template <typename T>
@@ -113,29 +128,29 @@ private:
         float local_sq1 = 0.0f;
         uint32_t i = 0;
         for (; i + 7 < process_num; i += 8) {
-            float v0 = static_cast<float>(x_proc.GetValue(i));
-            float v1 = static_cast<float>(x_proc.GetValue(i + 1));
-            float v2 = static_cast<float>(x_proc.GetValue(i + 2));
-            float v3 = static_cast<float>(x_proc.GetValue(i + 3));
-            float v4 = static_cast<float>(x_proc.GetValue(i + 4));
-            float v5 = static_cast<float>(x_proc.GetValue(i + 5));
-            float v6 = static_cast<float>(x_proc.GetValue(i + 6));
-            float v7 = static_cast<float>(x_proc.GetValue(i + 7));
+            float v0 = ToFloat(x_proc.GetValue(i));
+            float v1 = ToFloat(x_proc.GetValue(i + 1));
+            float v2 = ToFloat(x_proc.GetValue(i + 2));
+            float v3 = ToFloat(x_proc.GetValue(i + 3));
+            float v4 = ToFloat(x_proc.GetValue(i + 4));
+            float v5 = ToFloat(x_proc.GetValue(i + 5));
+            float v6 = ToFloat(x_proc.GetValue(i + 6));
+            float v7 = ToFloat(x_proc.GetValue(i + 7));
             local_sum0 += (v0 + v1) + (v2 + v3);
             local_sum1 += (v4 + v5) + (v6 + v7);
             local_sq0 += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
             local_sq1 += (v4 * v4 + v5 * v5) + (v6 * v6 + v7 * v7);
         }
         for (; i + 3 < process_num; i += 4) {
-            float v0 = static_cast<float>(x_proc.GetValue(i));
-            float v1 = static_cast<float>(x_proc.GetValue(i + 1));
-            float v2 = static_cast<float>(x_proc.GetValue(i + 2));
-            float v3 = static_cast<float>(x_proc.GetValue(i + 3));
+            float v0 = ToFloat(x_proc.GetValue(i));
+            float v1 = ToFloat(x_proc.GetValue(i + 1));
+            float v2 = ToFloat(x_proc.GetValue(i + 2));
+            float v3 = ToFloat(x_proc.GetValue(i + 3));
             local_sum0 += (v0 + v1) + (v2 + v3);
             local_sq0 += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
         }
         for (; i < process_num; ++i) {
-            float v = static_cast<float>(x_proc.GetValue(i));
+            float v = ToFloat(x_proc.GetValue(i));
             local_sum0 += v;
             local_sq0 += v * v;
         }
@@ -167,7 +182,7 @@ private:
 
         for (uint32_t ridx = 0; ridx < reduce_dim_; ++ridx) {
             uint64_t gm_idx = ComputeOffset(cidx, ridx);
-            float v = static_cast<float>(x_gm_.GetValue(gm_idx));
+            float v = ToFloat(x_gm_.GetValue(gm_idx));
             sum_val += v;
             square_sum_val += v * v;
         }
@@ -246,16 +261,16 @@ private:
                 uint64_t ptr = base_hw + cidx;
                 uint32_t w_idx = 0;
                 for (; w_idx + 3 < w_; w_idx += 4) {
-                    float v0 = static_cast<float>(x_gm_.GetValue(ptr));
-                    float v1 = static_cast<float>(x_gm_.GetValue(ptr + c_));
-                    float v2 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(2) * c_));
-                    float v3 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(3) * c_));
+                    float v0 = ToFloat(x_gm_.GetValue(ptr));
+                    float v1 = ToFloat(x_gm_.GetValue(ptr + c_));
+                    float v2 = ToFloat(x_gm_.GetValue(ptr + static_cast<uint64_t>(2) * c_));
+                    float v3 = ToFloat(x_gm_.GetValue(ptr + static_cast<uint64_t>(3) * c_));
                     sum_val += (v0 + v1) + (v2 + v3);
                     square_sum_val += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
                     ptr += static_cast<uint64_t>(4) * c_;
                 }
                 for (; w_idx < w_; ++w_idx) {
-                    float v = static_cast<float>(x_gm_.GetValue(ptr));
+                    float v = ToFloat(x_gm_.GetValue(ptr));
                     sum_val += v;
                     square_sum_val += v * v;
                     ptr += c_;
@@ -274,16 +289,16 @@ private:
                 uint64_t ptr = base_hw + c0_idx;
                 uint32_t w_idx = 0;
                 for (; w_idx + 3 < w_; w_idx += 4) {
-                    float v0 = static_cast<float>(x_gm_.GetValue(ptr));
-                    float v1 = static_cast<float>(x_gm_.GetValue(ptr + c0_));
-                    float v2 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(2) * c0_));
-                    float v3 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(3) * c0_));
+                    float v0 = ToFloat(x_gm_.GetValue(ptr));
+                    float v1 = ToFloat(x_gm_.GetValue(ptr + c0_));
+                    float v2 = ToFloat(x_gm_.GetValue(ptr + static_cast<uint64_t>(2) * c0_));
+                    float v3 = ToFloat(x_gm_.GetValue(ptr + static_cast<uint64_t>(3) * c0_));
                     sum_val += (v0 + v1) + (v2 + v3);
                     square_sum_val += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
                     ptr += static_cast<uint64_t>(4) * c0_;
                 }
                 for (; w_idx < w_; ++w_idx) {
-                    float v = static_cast<float>(x_gm_.GetValue(ptr));
+                    float v = ToFloat(x_gm_.GetValue(ptr));
                     sum_val += v;
                     square_sum_val += v * v;
                     ptr += c0_;
@@ -303,16 +318,16 @@ private:
                     uint64_t ptr = base_h + c0_idx;
                     uint32_t w_idx = 0;
                     for (; w_idx + 3 < w_; w_idx += 4) {
-                        float v0 = static_cast<float>(x_gm_.GetValue(ptr));
-                        float v1 = static_cast<float>(x_gm_.GetValue(ptr + c0_));
-                        float v2 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(2) * c0_));
-                        float v3 = static_cast<float>(x_gm_.GetValue(ptr + static_cast<uint64_t>(3) * c0_));
+                        float v0 = ToFloat(x_gm_.GetValue(ptr));
+                        float v1 = ToFloat(x_gm_.GetValue(ptr + c0_));
+                        float v2 = ToFloat(x_gm_.GetValue(ptr + static_cast<uint64_t>(2) * c0_));
+                        float v3 = ToFloat(x_gm_.GetValue(ptr + static_cast<uint64_t>(3) * c0_));
                         sum_val += (v0 + v1) + (v2 + v3);
                         square_sum_val += (v0 * v0 + v1 * v1) + (v2 * v2 + v3 * v3);
                         ptr += static_cast<uint64_t>(4) * c0_;
                     }
                     for (; w_idx < w_; ++w_idx) {
-                        float v = static_cast<float>(x_gm_.GetValue(ptr));
+                        float v = ToFloat(x_gm_.GetValue(ptr));
                         sum_val += v;
                         square_sum_val += v * v;
                         ptr += c0_;
@@ -426,7 +441,7 @@ extern "C" __global__ __aicore__ void bn_training_reduce(
     }
 
     if (tiling_data.dtype_id == BNTR_DTYPE_BF16) {
-        KernelBnTrainingReduce<bfloat16> op;
+        KernelBnTrainingReduce<bfloat16_t> op;
         op.Init(x, sum, squareSum, block_idx, tiling_data);
         op.Process();
         return;
