@@ -179,6 +179,7 @@ public:
             if (index == indicesLoop - 1) {
                 currentIndices = indicesLast;
             }
+            
             inputExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * inputOneTime * sizeof(T)), 0, 0, 0};
             indicesExtParams = {
                 (uint16_t)1, static_cast<uint32_t>(currentIndices * indicesOneTime * sizeof(U)), 0, 0, 0};

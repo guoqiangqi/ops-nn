@@ -844,9 +844,11 @@ ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
     auto socVersion = ascendcPlatform.GetSocVersion();
     if (socVersion == platform_ascendc::SocVersion::ASCEND310P) {
         ScatterElementsV2Tiling310P tilingObject(context);
+
         return tilingObject.Init();
     }  else {
         ScatterElementsV2Tiling tilingObject(context);
+        
         if (tilingObject.CacheOpSupport()) {
             return tilingObject.RunCacheOpTiling();
         } else {
