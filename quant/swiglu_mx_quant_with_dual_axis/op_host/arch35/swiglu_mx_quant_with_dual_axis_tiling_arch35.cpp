@@ -132,50 +132,42 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckDtype()
         return ge::GRAPH_FAILED);
 
     auto groupIndexDtype = ge::DT_INT64;
-    tilingParams_.isGroupIdx = 0;
     auto groupIndexPtr = context_->GetOptionalInputDesc(INDEX_INPUT_GROUP_INDEX);
     if (groupIndexPtr != nullptr) {
         groupIndexDtype = groupIndexPtr->GetDataType();
         tilingParams_.isGroupIdx = 1;
+        OP_CHECK_IF(GROUP_INDEX_DTYPE_SET.count(groupIndexDtype) == 0,
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "group_index",
+            ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(), "int64"),
+            return ge::GRAPH_FAILED);
     }
-    OP_CHECK_IF(GROUP_INDEX_DTYPE_SET.count(groupIndexDtype) == 0,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "group_index",
-        ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(), "int64"),
-        return ge::GRAPH_FAILED);
 
     auto outputY1Ptr = context_->GetOutputDesc(INDEX_OUTPUT_Y1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputY1Ptr);
     auto y1Dtype = outputY1Ptr->GetDataType();
-    OP_CHECK_IF(Y_SUPPORT_DTYPE_SET.count(y1Dtype) == 0,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y1",
-        ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(),
-        "[FLOAT4_E2M1, FLOAT4_E1M2, FLOAT8_E4M3FN, FLOAT8_E5M2]"),
+    auto outputY2Ptr = context_->GetOutputDesc(INDEX_OUTPUT_Y2);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputY2Ptr);
+    auto y2Dtype = outputY2Ptr->GetDataType();
+    std::string yDtypeMsg =
+        ge::TypeUtils::DataTypeToSerialString(y1Dtype) + ", " + ge::TypeUtils::DataTypeToSerialString(y2Dtype);
+    OP_CHECK_IF(Y_SUPPORT_DTYPE_SET.count(y1Dtype) == 0 || y2Dtype != y1Dtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y1 and y2",
+        yDtypeMsg.c_str(),
+        "y1 dtype must in [FLOAT4_E2M1, FLOAT4_E1M2, FLOAT8_E4M3FN, FLOAT8_E5M2], and y2 dtype must be same as y1 dtype"),
         return ge::GRAPH_FAILED);
+    
 
     auto outputScale1Ptr = context_->GetOutputDesc(INDEX_OUTPUT_MX_SCALE1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputScale1Ptr);
     auto scale1Dtype = outputScale1Ptr->GetDataType();
-    OP_CHECK_IF(OUTPUT_SCALE_DTYPE_SET.count(scale1Dtype) == 0,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mx_scale1",
-        ge::TypeUtils::DataTypeToSerialString(scale1Dtype).c_str(), "FLOAT8_E8M0"),
-        return ge::GRAPH_FAILED);
-    auto outputY2Ptr = context_->GetOutputDesc(INDEX_OUTPUT_Y2);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outputY2Ptr);
-    auto y2Dtype = outputY2Ptr->GetDataType();
-    std::string dtypeMsg =
-        ge::TypeUtils::DataTypeToSerialString(y1Dtype) + ", " + ge::TypeUtils::DataTypeToSerialString(y2Dtype);
-    OP_CHECK_IF(y2Dtype != y1Dtype,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y1 and y2", dtypeMsg.c_str(),
-        "y1 and y2 dtype must be same"),
-        return ge::GRAPH_FAILED);
     auto outputScale2Ptr = context_->GetOutputDesc(INDEX_OUTPUT_MX_SCALE2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputScale2Ptr);
     auto scale2Dtype = outputScale2Ptr->GetDataType();
-    std::string dtypeScaleMsg =
+    std::string scaleDtypeMsg =
         ge::TypeUtils::DataTypeToSerialString(scale1Dtype) + ", " + ge::TypeUtils::DataTypeToSerialString(scale2Dtype);
-    OP_CHECK_IF(scale2Dtype != scale1Dtype,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mx_scale1 and mx_scale2",
-        dtypeScaleMsg.c_str(), "mx_scale1 and mx_scale2 dtype must be same"),
+    OP_CHECK_IF(OUTPUT_SCALE_DTYPE_SET.count(scale1Dtype) == 0 || OUTPUT_SCALE_DTYPE_SET.count(scale2Dtype) == 0,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "mx_scale1 and mx_scale2",
+        scaleDtypeMsg.c_str(), "mx_scale1 and mx_scal2 dtype must be FLOAT8_E8M0"),
         return ge::GRAPH_FAILED);
     tilingParams_.yDtype = y1Dtype;
     return ge::GRAPH_SUCCESS;
@@ -222,7 +214,7 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckScaleShape(const gert::Sha
     std::string reasonScale2MsgDim0 = "x shape is " + Ops::Base::ToString(xShape) + " isGroupIdx is " +
         std::to_string(tilingParams_.isGroupIdx) + " numGroups is " +
         std::to_string(tilingParams_.numGroups) +
-        "M represents the 0th dimension of x shape, numGroups represents the 0th dimension of group_index shape, "
+        " M represents the 0th dimension of x shape, numGroups represents the 0th dimension of group_index shape, "
         "isGroupIdx indicates whether input group_index exists, when group_index exists, dim0 = CeilDiv(M, 64) + "
         "numGroups, when not exists, dim0 = FloorDiv(M, 64)";
     OP_CHECK_IF(mxScale2Shape.GetDim(0) != mxScaleShapeDim2,
@@ -450,7 +442,7 @@ void SwigluMxQuantWithDualAxisTiling::PrintTilingData()
 ge::graphStatus SwigluMxQuantWithDualAxisTiling::DoTiling()
 {
     OP_LOGI(context_->GetNodeName(), "Enter SwigluMxQuantWithDualAxisTiling DoTiling.");
-
+    tilingParams_.isGroupIdx = 0;
     OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed."),
         return ge::GRAPH_FAILED);
 

@@ -137,7 +137,7 @@ TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp8_e4m3fn)
     gert::StorageShape y1Shape = {{8, 4096}, {8, 4096}};
     gert::StorageShape mxScale1Shape = {{8, 64, 2}, {8, 64, 2}};
     gert::StorageShape y2Shape = {{8, 4096}, {8, 4096}};
-    gert::StorageShape mxScale2Shape = {{8, 4096, 2}, {8, 4096, 2}};
+    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(
         xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -156,7 +156,7 @@ TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_bf16_to_fp8_e5m2)
     gert::StorageShape y1Shape = {{4, 1024}, {4, 1024}};
     gert::StorageShape mxScale1Shape = {{4, 16, 2}, {4, 16, 2}};
     gert::StorageShape y2Shape = {{4, 1024}, {4, 1024}};
-    gert::StorageShape mxScale2Shape = {{4, 1024, 2}, {4, 1024, 2}};
+    gert::StorageShape mxScale2Shape = {{1, 1024, 2}, {1, 1024, 2}};
     ExecuteTestCase(
         xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -175,7 +175,7 @@ TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp4_e2m1)
     gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
     gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
     gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale2Shape = {{4, 2048, 2}, {4, 2048, 2}};
+    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
     ExecuteTestCase(
         xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -194,7 +194,7 @@ TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_bf16_to_fp4_e1m2)
     gert::StorageShape y1Shape = {{2, 1024}, {2, 1024}};
     gert::StorageShape mxScale1Shape = {{2, 16, 2}, {2, 16, 2}};
     gert::StorageShape y2Shape = {{2, 1024}, {2, 1024}};
-    gert::StorageShape mxScale2Shape = {{2, 1024, 2}, {2, 1024, 2}};
+    gert::StorageShape mxScale2Shape = {{1, 1024, 2}, {1, 1024, 2}};
     ExecuteTestCase(
         xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -213,7 +213,7 @@ TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_invalid_round_mode_fp8)
     gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
     gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
     gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale2Shape = {{4, 2048, 2}, {4, 2048, 2}};
+    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
     ExecuteTestCase(
         xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -232,7 +232,7 @@ TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_invalid_dst_type)
     gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
     gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
     gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale2Shape = {{4, 2048, 2}, {4, 2048, 2}};
+    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
     ExecuteTestCase(
         xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -251,7 +251,7 @@ TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_scale_alg_1)
     gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
     gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
     gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale2Shape = {{4, 2048, 2}, {4, 2048, 2}};
+    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
     ExecuteTestCase(
         xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
