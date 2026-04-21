@@ -428,6 +428,8 @@ __aicore__ inline void InitTque(Intf *self)
 
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.biasZeroL1A, 0);
+        self->ctx.pipe_.InitBuffer(self->ctx.biasZeroL1B, 0);
 
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
 
@@ -484,6 +486,10 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         ComputeForKIter<Intf>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
+    printf("hxh end ComputeForNoTilingHWk computeBiasOnce=%d", self->ctx.computeBiasOnce);
+    if (!self->ctx.computeBiasOnce) {
+        ComputeForBias<Intf>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
+    }
 }
 
 template <class Intf>
@@ -521,7 +527,7 @@ static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::
 template <class Intf>
 static __aicore__ inline void Compute(Intf *self)
 {
-    if (!self->ctx.needComputeFlag_) {
+    if (!self->ctx.needComputeFlag_ && Intf::Config::eType::format == Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         FreeFullLoadL1Tensor<Intf>(self);
         return;
     }
@@ -531,10 +537,17 @@ static __aicore__ inline void Compute(Intf *self)
     LocalTensor<typename Intf::L0cT> l0c;
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
-        ComputeForNoTilingHWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
+    //有bias场景 加bias再退出
+    if (!self->ctx.needComputeFlag_) {
+        printf("hxh skip compute, add bias reset needComputeFlag_=1");
+        ComputeForBias<Intf>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
+        self->ctx.needComputeFlag_ = true;
     } else {
-        ComputeForTilingHkWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+            ComputeForNoTilingHWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
+        } else {
+            ComputeForTilingHkWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
+        }
     }
     ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
 }
