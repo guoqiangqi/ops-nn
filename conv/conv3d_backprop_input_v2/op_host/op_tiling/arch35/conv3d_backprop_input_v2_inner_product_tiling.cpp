@@ -153,7 +153,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
         (hkWk >= MAX_K_VALUE_SPLIT_K) ?
             runInfo_.dedy_cout_g :
             std::max(Ops::Base::FloorDiv(MAX_K_VALUE_SPLIT_K, hkWk), ONE_U32);
-    coutThreshold = Ops::Base::FloorAlign(coutThreshold, tilingRunInfo_.k0);
+    coutThreshold = std::max(Ops::Base::FloorAlign(coutThreshold, tilingRunInfo_.k0), ONE_U32);
 
     // CoutSegmentCount: Cout方向的分段数量
     // CoutSegmentCount = ceil(Cout / CoutThreshold)
