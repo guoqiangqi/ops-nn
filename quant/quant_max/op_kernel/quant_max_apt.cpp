@@ -18,11 +18,10 @@
 using namespace AscendC;
 using namespace QuantMax;
 
-// 多核模式 kernel（原有实现）
+// multi
 template <uint64_t RoundMode>
 __global__ __aicore__ void quant_max_multi_core(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax,
-    GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax, GM_ADDR workspace, GM_ADDR tiling)
 {
     int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     REGISTER_TILING_DEFAULT(QuantMaxTilingData);
@@ -35,11 +34,10 @@ __global__ __aicore__ void quant_max_multi_core(
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 }
 
-// 单核模式 kernel（新实现，数据量 < 4K）
+// single
 template <uint64_t RoundMode>
 __global__ __aicore__ void quant_max_single_core(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax,
-    GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax, GM_ADDR workspace, GM_ADDR tiling)
 {
     int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     REGISTER_TILING_DEFAULT(QuantMaxTilingData);
@@ -51,12 +49,9 @@ __global__ __aicore__ void quant_max_single_core(
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 }
 
-// 统一的 kernel 入口，根据 isSingleCore 模板参数选择实现
-// 模板参数：RoundMode, isSingleCore
 template <uint64_t RoundMode, uint32_t IsSingleCore>
 __global__ __aicore__ void quant_max(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax,
-    GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax, GM_ADDR workspace, GM_ADDR tiling)
 {
     if constexpr (IsSingleCore == TPL_SINGLE_CORE_MODE) {
         quant_max_single_core<RoundMode>(x, scale, y, amax, workspace, tiling);

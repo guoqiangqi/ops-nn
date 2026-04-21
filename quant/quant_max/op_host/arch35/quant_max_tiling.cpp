@@ -38,8 +38,7 @@ static constexpr int64_t INT4_NUMS_IN_INT8_SPACE = 2;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
 
-// 小数据量阈值：当输入元素数小于 4K 时使用单核
-constexpr int64_t SMALL_DATA_THRESHOLD = 4096;
+constexpr int64_t SMALL_DATA_THRESHOLD = 8192;
 
 const gert::Shape g_vec_1_shape = {1};
 
@@ -314,22 +313,24 @@ void QuantMaxRegbase::CalcPerTensorUBFactor(int64_t numPerCache)
 
 void QuantMaxRegbase::CalcTiling()
 {
-    // per tensor
-    int64_t shape = xInputShape_.GetDim(FIRST_DIM);
-
-    // 判断是否为小数据量（小于 4K 元素）
-    isSingleCore_ = (shape < SMALL_DATA_THRESHOLD);
-
-    if (isSingleCore_) {
-        // 单核模式：设置 actCoreNum_ = 1，直接处理全部数据
-        actCoreNum_ = 1;
-        blockFactor_ = shape;
-        blockTailFactor_ = shape;
-
-        int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
-        int64_t maxBase = CalcMaxBaseLen(availableUb);
-        baseLen_ = std::min(shape, maxBase);
-        return;
+    int64_t shape = xInputShape_.GetDim(FIRST_DIM);                                                                                                                                                                                                                                   
+      int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);                                                                                                                                                                                                                               
+                                                                                                                                                                                                                                                                                        
+    // 计算实际数据搬运总量：输入 x + 输出 y (FP8=1字节)                                                                                                                                                                                                                              
+    int64_t totalDataSize = shape * (dtypeSize + 1);                                                                                                                                                                                                                                  
+                                                                                                                                                                                                                                                                                    
+    isSingleCore_ = (totalDataSize < SMALL_DATA_THRESHOLD);                                                                                                                                                                                                                
+                                                                                                                                                                                                                                                                                    
+    if (isSingleCore_) {                                                                                                                                                                                                                                                              
+        // 单核模式                                                                                                                                                                                                                                                                 
+        actCoreNum_ = 1;                                                                                                                                                                                                                                                              
+        blockFactor_ = shape;                                                                                                                                                                                                                                                         
+        blockTailFactor_ = shape;                                                                                                                                                                                                                                                     
+                                                                                                                                                                                                                                                                                    
+        int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;                                                                                                                                                                                                             
+        int64_t maxBase = CalcMaxBaseLen(availableUb);                                                                                                                                                                                                                                
+        baseLen_ = std::min(shape, maxBase);                                                                                                                                                                                                                                          
+        return;                                                                                                                                                                                                                                                                       
     }
 
     // 多核模式
