@@ -173,21 +173,6 @@ TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v1_to_v3_success)
     CheckFusedNodeExists(graph, true);
 }
 
-TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v0_valid_to_v3_success)
-{
-    auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_v0_valid_to_v3_success");
-    auto x = graphBuilder.CreateInput(0, "x", DT_BF16, FORMAT_NCHW, {64, 32, 32, 32});
-    auto outputs = CreatePoolNode(graphBuilder, "MaxPoolWithArgmax", x, {1, 2, 2, 1}, {1, 2, 2, 1},
-        {0, 0, 0, 0}, {1, 1, 1, 1});
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({outputs.first, outputs.second});
-
-    CustomPassContext passContext;
-    MaxPoolWithArgmaxV3FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-
-    CheckFusedNodeExists(graph, true);
-}
-
 TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v2_nhwc_to_v3_success)
 {
     auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_v2_nhwc_to_v3_success");
@@ -336,20 +321,6 @@ TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v2_nchw_identity_dil
     CheckFusedNodeExists(graph, true);
 }
 
-TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v0_invalid_format_not_fused)
-{
-    auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_v0_invalid_format_not_fused");
-    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_ND, {64, 32, 32, 32});
-    auto outputs = CreatePoolNode(graphBuilder, "MaxPoolWithArgmax", x, {1, 2, 2, 1}, {1, 2, 2, 1},
-        {0, 0, 0, 0}, {1, 1, 1, 1});
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({outputs.first, outputs.second});
-
-    CustomPassContext passContext;
-    MaxPoolWithArgmaxV3FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
-    ExpectNodeTypeNotFound(graph, "MaxPoolWithArgmaxV3");
-}
-
 TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v2_invalid_format_not_fused)
 {
     auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_v2_invalid_format_not_fused");
@@ -362,21 +333,6 @@ TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v2_invalid_format_no
     MaxPoolWithArgmaxV3FusionPass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
     ExpectNodeTypeNotFound(graph, "MaxPoolWithArgmaxV3");
-}
-
-TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v0_float16_to_v3_success)
-{
-    auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_v0_float16_to_v3_success");
-    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCHW, {1, 64, 112, 112});
-    auto outputs = CreatePoolNode(graphBuilder, "MaxPoolWithArgmax", x, {1, 4, 4, 1}, {1, 4, 4, 1},
-        {0, 0, 0, 0}, {1, 1, 1, 1});
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({outputs.first, outputs.second});
-
-    CustomPassContext passContext;
-    MaxPoolWithArgmaxV3FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-
-    CheckFusedNodeExists(graph, true);
 }
 
 TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v1_large_window_success)
@@ -401,21 +357,6 @@ TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v2_unsupported_soc_9
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NHWC, {2, 24, 24, 16});
     auto outputs = CreatePoolNode(graphBuilder, "MaxPoolWithArgmaxV2", x, {1, 3, 3, 1}, {1, 2, 2, 1},
         {0, 1, 1, 0}, {1, 1, 1, 1});
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({outputs.first, outputs.second});
-
-    CustomPassContext passContext;
-    MaxPoolWithArgmaxV3FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-
-    CheckFusedNodeExists(graph, true);
-}
-
-TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v0_same_to_v3_success)
-{
-    auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_v0_same_to_v3_success");
-    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCHW, {64, 32, 32, 32});
-    auto outputs = CreatePoolNode(graphBuilder, "MaxPoolWithArgmax", x, {1, 2, 2, 1}, {1, 2, 2, 1},
-        {0, 0, 0, 0}, {1, 1, 1, 1}, false, "SAME");
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({outputs.first, outputs.second});
 
     CustomPassContext passContext;

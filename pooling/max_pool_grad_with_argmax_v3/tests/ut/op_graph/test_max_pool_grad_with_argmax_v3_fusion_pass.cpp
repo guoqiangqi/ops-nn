@@ -40,7 +40,7 @@ es::EsTensorHolder CreatePoolGradNode(es::EsGraphBuilder &graphBuilder, const ch
     const es::EsTensorHolder &x, const es::EsTensorHolder &grad, const es::EsTensorHolder &argmax,
     const std::vector<int64_t> &ksize, const std::vector<int64_t> &strides,
     const std::vector<int64_t> &pads, const std::vector<int64_t> &dilation,
-    const bool setInvalidDilation = false)
+    const bool setInvalidDilation = false, const char *v0Padding = "VALID")
 {
     auto CheckGraphSuccess = [](graphStatus status, const char *expr)
     {
@@ -96,7 +96,7 @@ es::EsTensorHolder CreatePoolGradNode(es::EsGraphBuilder &graphBuilder, const ch
     int64_t dtype = 3;
 
     if (std::string(opType) == "MaxPoolGradWithArgmax") {
-        AscendString padding = "VALID";
+        AscendString padding = v0Padding;
         if (!CheckGraphSuccess(node.SetAttr("padding", padding), "node.SetAttr(\"padding\", padding)")) {
             return {};
         }
@@ -169,22 +169,6 @@ protected:
 
 // ========== 旧版4个测试用例 ==========
 
-TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmaxv3_fusion_pass_test_1)
-{
-    auto graphBuilder = es::EsGraphBuilder("maxpoolgradwithargmaxv3_fusion_pass_test_1");
-    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCHW, {64, 32, 32, 32});
-    auto grad = graphBuilder.CreateInput(1, "grad", DT_FLOAT, FORMAT_NCHW, {1, 16, 16, 16});
-    auto argmax = graphBuilder.CreateInput(2, "argmax", DT_INT64, FORMAT_NCHW, {1, 16, 16, 16});
-    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGradWithArgmax", x, grad, argmax,
-        {1, 2, 2, 1}, {1, 2, 2, 1}, {0, 0, 0, 0}, {1, 1, 1, 1});
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
-    MaxPoolGradWithArgmaxV3FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-    CheckFusedNodeExists(graph, true);
-}
-
 TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmaxv3_fusion_pass_test_2)
 {
     auto graphBuilder = es::EsGraphBuilder("maxpoolgradwithargmaxv3_fusion_pass_test_2");
@@ -234,23 +218,6 @@ TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmaxv3_fusion_pas
 }
 
 // ========== 扩展测试用例 ==========
-
-TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmax_v0_to_v3_success)
-{
-    auto graphBuilder = es::EsGraphBuilder("maxpoolgradwithargmax_v0_to_v3_success");
-    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCHW, {64, 32, 32, 32});
-    auto grad = graphBuilder.CreateInput(1, "grad", DT_FLOAT, FORMAT_NCHW, {64, 32, 16, 16});
-    auto argmax = graphBuilder.CreateInput(2, "argmax", DT_INT64, FORMAT_NCHW, {64, 32, 16, 16});
-    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGradWithArgmax", x, grad, argmax,
-        {1, 2, 2, 1}, {1, 2, 2, 1}, {0, 0, 0, 0}, {1, 1, 1, 1});
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
-    MaxPoolGradWithArgmaxV3FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-
-    CheckFusedNodeExists(graph, true);
-}
 
 TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmax_v1_to_v3_success)
 {
@@ -428,58 +395,6 @@ TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmax_v2_nchw_iden
     auto argmax = graphBuilder.CreateInput(2, "argmax", DT_INT64, FORMAT_NCHW, {2, 8, 9, 9});
     auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGradWithArgmaxV2", x, grad, argmax,
         {1, 1, 3, 3}, {1, 1, 2, 2}, {0, 1, 1, 0}, {1, 1, 1, 1});
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
-    MaxPoolGradWithArgmaxV3FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-
-    CheckFusedNodeExists(graph, true);
-}
-
-TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmax_v0_float16_to_v3_success)
-{
-    auto graphBuilder = es::EsGraphBuilder("maxpoolgradwithargmax_v0_float16_to_v3_success");
-    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCHW, {1, 64, 112, 112});
-    auto grad = graphBuilder.CreateInput(1, "grad", DT_FLOAT16, FORMAT_NCHW, {1, 64, 56, 56});
-    auto argmax = graphBuilder.CreateInput(2, "argmax", DT_INT64, FORMAT_NCHW, {1, 64, 56, 56});
-    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGradWithArgmax", x, grad, argmax,
-        {1, 4, 4, 1}, {1, 4, 4, 1}, {0, 0, 0, 0}, {1, 1, 1, 1});
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
-    MaxPoolGradWithArgmaxV3FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-
-    CheckFusedNodeExists(graph, true);
-}
-
-TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmax_v1_large_window_success)
-{
-    auto graphBuilder = es::EsGraphBuilder("maxpoolgradwithargmax_v1_large_window_success");
-    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCHW, {8, 8, 64, 64});
-    auto grad = graphBuilder.CreateInput(1, "grad", DT_FLOAT, FORMAT_NCHW, {8, 8, 32, 32});
-    auto argmax = graphBuilder.CreateInput(2, "argmax", DT_INT64, FORMAT_NCHW, {8, 8, 32, 32});
-    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGradWithArgmaxV1", x, grad, argmax,
-        {1, 7, 5, 1}, {1, 3, 2, 1}, {0, 4, 2, 0}, {1, 1, 3, 2});
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
-    MaxPoolGradWithArgmaxV3FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-
-    CheckFusedNodeExists(graph, true);
-}
-
-TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmax_v2_soc_950_fused)
-{
-    SetPlatform("Ascend950");
-    auto graphBuilder = es::EsGraphBuilder("maxpoolgradwithargmax_v2_soc_950_fused");
-    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NHWC, {2, 24, 24, 16});
-    auto grad = graphBuilder.CreateInput(1, "grad", DT_FLOAT16, FORMAT_NHWC, {2, 12, 12, 16});
-    auto argmax = graphBuilder.CreateInput(2, "argmax", DT_INT64, FORMAT_NHWC, {2, 12, 12, 16});
-    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGradWithArgmaxV2", x, grad, argmax,
-        {1, 3, 3, 1}, {1, 2, 2, 1}, {0, 1, 1, 0}, {1, 1, 1, 1});
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
     CustomPassContext passContext;

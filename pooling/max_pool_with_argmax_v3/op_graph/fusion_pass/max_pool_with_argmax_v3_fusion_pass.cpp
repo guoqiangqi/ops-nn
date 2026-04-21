@@ -56,7 +56,7 @@ using namespace fusion;
 namespace ops {
 namespace {
 const std::string kPassName = "MaxPoolWithArgmaxV3FusionPass";
-const std::array<const char *, 3> kSourceOpTypes = {"MaxPoolWithArgmax", "MaxPoolWithArgmaxV1", "MaxPoolWithArgmaxV2"};
+const std::array<const char *, 2> kSourceOpTypes = {"MaxPoolWithArgmaxV1", "MaxPoolWithArgmaxV2"};
 const int64_t kCaptureInput = 0L;
 const int64_t kCapturePool = 1L;
 const size_t kShapeAttrSize = 4U;
@@ -120,9 +120,9 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
         return false;
     }
 
-    const bool isNchwV2 = (inputFormat == FORMAT_NCHW) && isV2;
-    const size_t hIdx = isNchwV2 ? 2U : 1U;
-    const size_t wIdx = isNchwV2 ? 3U : 2U;
+    const bool isNchw = (inputFormat == FORMAT_NCHW);
+    const size_t hIdx = (isNchw && isV2) ? 2U : 1U;
+    const size_t wIdx = (isNchw && isV2) ? 3U : 2U;
     ksizeV3 = {ksize[hIdx], ksize[wIdx]};
     stridesV3 = {strides[hIdx], strides[wIdx]};
 
@@ -136,15 +136,15 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
         if (padding == "VALID") {
             padsV3 = {0, 0};
         } else if (padding == "SAME") {
-            const size_t hDim = isNchwV2 ? 2U : 1U;
-            const size_t wDim = isNchwV2 ? 3U : 2U;
+            const size_t hDim = isNchw ? 2U : 1U;
+            const size_t wDim = isNchw ? 3U : 2U;
             int64_t padHBegin = 0;
             int64_t padHEnd = 0;
             int64_t padWBegin = 0;
             int64_t padWEnd = 0;
             ComputeSamePadding(inputDims[hDim], ksizeV3[0], stridesV3[0], padHBegin, padHEnd);
             ComputeSamePadding(inputDims[wDim], ksizeV3[1], stridesV3[1], padWBegin, padWEnd);
-            padsV3 = {padHBegin + padHEnd, padWBegin + padWEnd};
+            padsV3 = {std::max(padHBegin, padHEnd), std::max(padWBegin, padWEnd)};
         } else {
             OPS_LOG_D(kPassName.c_str(), "Padding mode %s is not supported.", padding.c_str());
             return false;
@@ -212,16 +212,7 @@ std::vector<PatternUniqPtr> MaxPoolWithArgmaxV3FusionPass::Patterns()
     for (const char *opType : kSourceOpTypes) {
         auto graphBuilder = es::EsGraphBuilder(opType);
         auto x = graphBuilder.CreateInput(0);
-        std::pair<es::EsTensorHolder, es::EsTensorHolder> outputs;
-
-        if (std::string(opType) == "MaxPoolWithArgmax") {
-            // V0: 有 ES API，直接用 es::MaxPoolWithArgmax()
-            auto result = es::MaxPoolWithArgmax(x, {1, 1, 1, 1}, {1, 1, 1, 1}, "VALID");
-            outputs = {result.y, result.argmax};
-        } else {
-            // V1/V2: 无 ES API，用 CompliantNodeBuilder
-            outputs = CreatePatternPool(graphBuilder, opType, std::string(opType) + "Pattern", x);
-        }
+        auto outputs = CreatePatternPool(graphBuilder, opType, std::string(opType) + "Pattern", x);
 
         auto graph = graphBuilder.BuildAndReset({outputs.first, outputs.second});
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
@@ -230,6 +221,7 @@ std::vector<PatternUniqPtr> MaxPoolWithArgmaxV3FusionPass::Patterns()
     }
     return patterns;
 }
+
 
 bool MaxPoolWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
@@ -263,6 +255,10 @@ bool MaxPoolWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<Match
     poolNode.GetType(type);
     const bool isV0 = (type == "MaxPoolWithArgmax");
     const bool isV2 = (type == "MaxPoolWithArgmaxV2");
+    if (isV0) {
+        OPS_LOG_D(kPassName.c_str(), "V0 MaxPoolWithArgmax has different argmax format, skip fusion.");
+        return false;
+    }
     if (!BuildV3Attrs(poolNode, inputDesc.GetFormat(), isV0, isV2, inputDesc.GetShape().GetDims(),
             dummyKsize, dummyStrides, dummyPads, dummyDilation, dataFormat, hasDilation)) {
         return false;
@@ -303,8 +299,10 @@ GraphUniqPtr MaxPoolWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<Ma
     bool ceilMode = false;
     (void)sourceNode.GetAttr("ceil_mode", ceilMode);
     int32_t dtypeI32 = 3;
-    if (sourceNode.GetAttr("dtype", dtypeI32) != SUCCESS) {
-        dtypeI32 = 3;
+    if (isV0) {
+        (void)sourceNode.GetAttr("Targmax", dtypeI32);
+    } else {
+        (void)sourceNode.GetAttr("dtype", dtypeI32);
     }
     int64_t dtype = static_cast<int64_t>(dtypeI32);
 
@@ -313,9 +311,19 @@ GraphUniqPtr MaxPoolWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<Ma
         inputDesc.GetShape().GetDims());
     auto outputs = es::MaxPoolWithArgmaxV3(repX, ksize, strides, pads, dtype,
         hasDilation ? dilation : std::vector<int64_t>{1, 1}, ceilMode, dataFormat.GetString());
+
+    TensorDesc yOutputDesc;
+    OP_LOGE_IF(sourceNode.GetOutputDesc(0, yOutputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get y output desc failed.");
+    TensorDesc argmaxOutputDesc;
+    OP_LOGE_IF(sourceNode.GetOutputDesc(1, argmaxOutputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get argmax output desc failed.");
+    auto outNode = outputs.y.GetProducer();
+    outNode->UpdateOutputDesc(0, yOutputDesc);
+    outNode->UpdateOutputDesc(1, argmaxOutputDesc);
+    outNode->UpdateInputDesc(0, inputDesc);
+
     auto replaceGraph = graphBuilder.BuildAndReset({outputs.y, outputs.argmax});
     return replaceGraph;
 }
 
-REG_FUSION_PASS(MaxPoolWithArgmaxV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(MaxPoolWithArgmaxV3FusionPass).Stage(CustomPassStage::kAfterInferShape);
 } // namespace ops
