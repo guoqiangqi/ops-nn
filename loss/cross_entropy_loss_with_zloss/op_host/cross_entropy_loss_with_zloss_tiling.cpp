@@ -48,29 +48,29 @@ constexpr uint32_t TILING_KEY_BF16 = 1;
 constexpr uint32_t TILING_KEY_FP16 = 2;
 constexpr uint32_t TILING_KEY_FP32 = 3;
 
-CrossEntropyLossWithZlossTilingData crossEntropyLossTiling;
+CrossEntropyLossWithZlossTilingData crossEntropyLossWithZlossTiling;
 
 static void PrintInfo(const gert::TilingContext* context)
 {
     auto nodeName = context;
     OP_LOGD(nodeName, ">>>>>>>>>>>>> cross_entropy_loss_with_zloss tiling data begin <<<<<<<<<<<<<");
-    OP_LOGD(nodeName, "targetNum = %lu.", crossEntropyLossTiling.get_targetNum());
-    OP_LOGD(nodeName, "frontCoreNum = %lu.", crossEntropyLossTiling.get_frontCoreNum());
-    OP_LOGD(nodeName, "tailCoreNum = %lu.", crossEntropyLossTiling.get_tailCoreNum());
-    OP_LOGD(nodeName, "frontBatchNum = %lu.", crossEntropyLossTiling.get_frontBatchNum());
-    OP_LOGD(nodeName, "tailBatchNum = %lu.", crossEntropyLossTiling.get_tailBatchNum());
-    OP_LOGD(nodeName, "inputUbSize = %lu.", crossEntropyLossTiling.get_inputUbSize());
-    OP_LOGD(nodeName, "castTmpBufByte = %lu.", crossEntropyLossTiling.get_castTmpBufByte());
-    OP_LOGD(nodeName, "lnTmpBufSize = %lu.", crossEntropyLossTiling.get_lnTmpBufSize());
-    OP_LOGD(nodeName, "weightTmpBufSize = %lu.", crossEntropyLossTiling.get_weightTmpBufSize());
-    OP_LOGD(nodeName, "totalTmpBufByte = %lu.", crossEntropyLossTiling.get_totalTmpBufByte());
-    OP_LOGD(nodeName, "ubLoopNum = %lu.", crossEntropyLossTiling.get_ubLoopNum());
-    OP_LOGD(nodeName, "ubTailNum = %lu.", crossEntropyLossTiling.get_ubTailNum());
-    OP_LOGD(nodeName, "vecLoopNum = %lu.", crossEntropyLossTiling.get_vecLoopNum());
-    OP_LOGD(nodeName, "vecTailNum = %lu.", crossEntropyLossTiling.get_vecTailNum());
-    OP_LOGD(nodeName, "tailVecLoopNum = %lu.", crossEntropyLossTiling.get_tailVecLoopNum());
-    OP_LOGD(nodeName, "tailVecTailNum = %lu.", crossEntropyLossTiling.get_tailVecTailNum());
-    OP_LOGD(nodeName, "defaultWeight = %u.", crossEntropyLossTiling.get_defaultWeight());
+    OP_LOGD(nodeName, "targetNum = %lu.", crossEntropyLossWithZlossTiling.get_targetNum());
+    OP_LOGD(nodeName, "frontCoreNum = %lu.", crossEntropyLossWithZlossTiling.get_frontCoreNum());
+    OP_LOGD(nodeName, "tailCoreNum = %lu.", crossEntropyLossWithZlossTiling.get_tailCoreNum());
+    OP_LOGD(nodeName, "frontBatchNum = %lu.", crossEntropyLossWithZlossTiling.get_frontBatchNum());
+    OP_LOGD(nodeName, "tailBatchNum = %lu.", crossEntropyLossWithZlossTiling.get_tailBatchNum());
+    OP_LOGD(nodeName, "inputUbSize = %lu.", crossEntropyLossWithZlossTiling.get_inputUbSize());
+    OP_LOGD(nodeName, "castTmpBufByte = %lu.", crossEntropyLossWithZlossTiling.get_castTmpBufByte());
+    OP_LOGD(nodeName, "lnTmpBufSize = %lu.", crossEntropyLossWithZlossTiling.get_lnTmpBufSize());
+    OP_LOGD(nodeName, "weightTmpBufSize = %lu.", crossEntropyLossWithZlossTiling.get_weightTmpBufSize());
+    OP_LOGD(nodeName, "totalTmpBufByte = %lu.", crossEntropyLossWithZlossTiling.get_totalTmpBufByte());
+    OP_LOGD(nodeName, "ubLoopNum = %lu.", crossEntropyLossWithZlossTiling.get_ubLoopNum());
+    OP_LOGD(nodeName, "ubTailNum = %lu.", crossEntropyLossWithZlossTiling.get_ubTailNum());
+    OP_LOGD(nodeName, "vecLoopNum = %lu.", crossEntropyLossWithZlossTiling.get_vecLoopNum());
+    OP_LOGD(nodeName, "vecTailNum = %lu.", crossEntropyLossWithZlossTiling.get_vecTailNum());
+    OP_LOGD(nodeName, "tailVecLoopNum = %lu.", crossEntropyLossWithZlossTiling.get_tailVecLoopNum());
+    OP_LOGD(nodeName, "tailVecTailNum = %lu.", crossEntropyLossWithZlossTiling.get_tailVecTailNum());
+    OP_LOGD(nodeName, "defaultWeight = %u.", crossEntropyLossWithZlossTiling.get_defaultWeight());
     OP_LOGD(nodeName, ">>>>>>>>>>>>> cross_entropy_loss_with_zloss tiling data end <<<<<<<<<<<<<");
 }
 
@@ -132,10 +132,10 @@ static void CoresSplitTiling(gert::TilingContext* context)
         tailBatchNum = batchRemainder == 0 ? 0 : batchDiv;
         usedCoreNum = totalCoreNum;
     }
-    crossEntropyLossTiling.set_frontCoreNum(frontCoreNum);
-    crossEntropyLossTiling.set_tailCoreNum(tailCoreNum);
-    crossEntropyLossTiling.set_frontBatchNum(frontBatchNum);
-    crossEntropyLossTiling.set_tailBatchNum(tailBatchNum);
+    crossEntropyLossWithZlossTiling.set_frontCoreNum(frontCoreNum);
+    crossEntropyLossWithZlossTiling.set_tailCoreNum(tailCoreNum);
+    crossEntropyLossWithZlossTiling.set_frontBatchNum(frontBatchNum);
+    crossEntropyLossWithZlossTiling.set_tailBatchNum(tailBatchNum);
     context->SetBlockDim(usedCoreNum);
 }
 
@@ -146,7 +146,7 @@ static void UbSplitTiling(const gert::TilingContext* context)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, maxUbSize);
     auto inputDtype = context->GetInputDesc(INPUT_DATA_IDX)->GetDataType();
     // ub align
-    uint64_t frontBatchNum = crossEntropyLossTiling.get_frontBatchNum();
+    uint64_t frontBatchNum = crossEntropyLossWithZlossTiling.get_frontBatchNum();
     uint64_t lnTmpBufByte = CeilDiv(frontBatchNum * DTYPE_LEN_FP32, BLOCK_32) * BLOCK_32;
     uint64_t weightTmpBufByte = lnTmpBufByte;
     uint64_t smoothingLossBufByte = lnTmpBufByte;
@@ -157,13 +157,13 @@ static void UbSplitTiling(const gert::TilingContext* context)
                          reduceResTmpBufByte + workLocalByte;
     // label smoothing
     bool needWeightBuf =
-        crossEntropyLossTiling.get_labelSmoothing() > 0 && context->GetOptionalInputDesc(INPUT_WEIGHT_IDX) != nullptr;
+        crossEntropyLossWithZlossTiling.get_labelSmoothing() > 0 && context->GetOptionalInputDesc(INPUT_WEIGHT_IDX) != nullptr;
     uint64_t inputUbByte = 0;
     uint64_t castTmpBufByte = 0;
     uint64_t probOutBufByte = 0;
     uint64_t weight4SmoothingBufByte = 0;
     uint64_t inputUbSize = 0;
-    uint64_t targetNum = crossEntropyLossTiling.get_targetNum();
+    uint64_t targetNum = crossEntropyLossWithZlossTiling.get_targetNum();
     uint64_t oneBatchByte = 0;
     uint64_t weightBuf = 0;
     if (inputDtype == ge::DT_FLOAT) {
@@ -187,20 +187,20 @@ static void UbSplitTiling(const gert::TilingContext* context)
         inputUbSize = GetDiv(inputUbByte, NUM_2);
     }
     uint64_t totalTmpBufByte = reserveUb + castTmpBufByte + probOutBufByte + weight4SmoothingBufByte;
-    crossEntropyLossTiling.set_inputUbSize(inputUbSize);
-    crossEntropyLossTiling.set_castTmpBufByte(castTmpBufByte);
-    crossEntropyLossTiling.set_lnTmpBufSize(lnTmpBufByte / DTYPE_LEN_FP32);
-    crossEntropyLossTiling.set_weightTmpBufSize(weightTmpBufByte / DTYPE_LEN_FP32);
-    crossEntropyLossTiling.set_weight4SmoothingBufSize(weight4SmoothingBufByte / DTYPE_LEN_FP32);
-    crossEntropyLossTiling.set_totalTmpBufByte(totalTmpBufByte);
+    crossEntropyLossWithZlossTiling.set_inputUbSize(inputUbSize);
+    crossEntropyLossWithZlossTiling.set_castTmpBufByte(castTmpBufByte);
+    crossEntropyLossWithZlossTiling.set_lnTmpBufSize(lnTmpBufByte / DTYPE_LEN_FP32);
+    crossEntropyLossWithZlossTiling.set_weightTmpBufSize(weightTmpBufByte / DTYPE_LEN_FP32);
+    crossEntropyLossWithZlossTiling.set_weight4SmoothingBufSize(weight4SmoothingBufByte / DTYPE_LEN_FP32);
+    crossEntropyLossWithZlossTiling.set_totalTmpBufByte(totalTmpBufByte);
 }
 
 static void VecCalcTiling()
 {
-    uint64_t targetNum = crossEntropyLossTiling.get_targetNum();
+    uint64_t targetNum = crossEntropyLossWithZlossTiling.get_targetNum();
     uint64_t ubLoopNum;
     uint64_t ubTailNum;
-    uint64_t inputUbSize = crossEntropyLossTiling.get_inputUbSize();
+    uint64_t inputUbSize = crossEntropyLossWithZlossTiling.get_inputUbSize();
     if (targetNum > inputUbSize) {
         ubLoopNum = CeilDiv(targetNum, inputUbSize);
         ubTailNum = GetRemainder(targetNum, inputUbSize);
@@ -211,21 +211,21 @@ static void VecCalcTiling()
         ubLoopNum = 0;
         ubTailNum = targetNum;
     }
-    crossEntropyLossTiling.set_ubLoopNum(ubLoopNum);
-    crossEntropyLossTiling.set_ubTailNum(ubTailNum);
+    crossEntropyLossWithZlossTiling.set_ubLoopNum(ubLoopNum);
+    crossEntropyLossWithZlossTiling.set_ubTailNum(ubTailNum);
 
     // splited by 128 repeat
     uint64_t vecLoopNum;
     uint64_t vecTailNum;
     SplitByRepeat(inputUbSize, vecLoopNum, vecTailNum);
-    crossEntropyLossTiling.set_vecLoopNum(vecLoopNum);
-    crossEntropyLossTiling.set_vecTailNum(vecTailNum);
+    crossEntropyLossWithZlossTiling.set_vecLoopNum(vecLoopNum);
+    crossEntropyLossWithZlossTiling.set_vecTailNum(vecTailNum);
 
     uint64_t tailVecLoopNum;
     uint64_t tailVecTailNum;
     SplitByRepeat(ubTailNum, tailVecLoopNum, tailVecTailNum);
-    crossEntropyLossTiling.set_tailVecLoopNum(tailVecLoopNum);
-    crossEntropyLossTiling.set_tailVecTailNum(tailVecTailNum);
+    crossEntropyLossWithZlossTiling.set_tailVecLoopNum(tailVecLoopNum);
+    crossEntropyLossWithZlossTiling.set_tailVecTailNum(tailVecTailNum);
 }
 
 static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
@@ -257,7 +257,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
         OP_LOGE(context, "Reduction should be in ['none', 'mean', 'sum']");
         return ge::GRAPH_FAILED;
     }
-    crossEntropyLossTiling.set_reduction(reduction);
+    crossEntropyLossWithZlossTiling.set_reduction(reduction);
 
     // reduction为None时，不需要全核同步
     if (reduction != REDUCTION_NONE) {
@@ -267,7 +267,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
     int64_t ignoreIndex = DEFAULT_IGNORE_INDEX;
     const int64_t* ignoreIndexAttr = attrs->GetAttrPointer<int64_t>(ATTR_IGNORE_INDEX_IDX);
     ignoreIndex = ignoreIndexAttr == nullptr ? DEFAULT_IGNORE_INDEX : *ignoreIndexAttr;
-    crossEntropyLossTiling.set_ignoreIndex(ignoreIndex);
+    crossEntropyLossWithZlossTiling.set_ignoreIndex(ignoreIndex);
 
     float labelSmoothing = 0.0;
     const float* labelSmoothingAttr = attrs->GetAttrPointer<float>(ATTR_LABEL_SMOOTHING_IDX);
@@ -276,7 +276,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
         OP_LOGE(context, "labelSmoothing should be in [0.0, 1.0]");
         return ge::GRAPH_FAILED;
     }
-    crossEntropyLossTiling.set_labelSmoothing(labelSmoothing);
+    crossEntropyLossWithZlossTiling.set_labelSmoothing(labelSmoothing);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -342,14 +342,14 @@ static ge::graphStatus CheckInputShape(gert::TilingContext* context)
 static ge::graphStatus GetTilingData(gert::TilingContext* context)
 {
     uint64_t targetNum = context->GetInputShape(INPUT_DATA_IDX)->GetStorageShape().GetDim(DIM_1);
-    crossEntropyLossTiling.set_targetNum(targetNum);
+    crossEntropyLossWithZlossTiling.set_targetNum(targetNum);
     CoresSplitTiling(context);
     UbSplitTiling(context);
     VecCalcTiling();
     // default weight is all 1
     auto weightDesc = context->GetOptionalInputDesc(INPUT_WEIGHT_IDX);
     bool defaultWeight = (weightDesc == nullptr) ? 1 : 0;
-    crossEntropyLossTiling.set_defaultWeight(defaultWeight);
+    crossEntropyLossWithZlossTiling.set_defaultWeight(defaultWeight);
     // workspace
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t usrWorkspace = DTYPE_LEN_FP32 * NUM_3 * NUM_64;
@@ -382,9 +382,9 @@ ge::graphStatus Tiling4CrossEntropyLossWithZloss(gert::TilingContext* context)
     OP_CHECK_IF(
         GetTilingData(context) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "GetTilingData failed."),
         return ge::GRAPH_FAILED);
-    crossEntropyLossTiling.SaveToBuffer(
+    crossEntropyLossWithZlossTiling.SaveToBuffer(
         context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(crossEntropyLossTiling.GetDataSize());
+    context->GetRawTilingData()->SetDataSize(crossEntropyLossWithZlossTiling.GetDataSize());
     PrintInfo(context);
     OP_LOGD(nodeName, "Tiling4CrossEntropyLossWithZloss end");
     return ge::GRAPH_SUCCESS;
