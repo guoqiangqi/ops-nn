@@ -1,3 +1,4 @@
+
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -17,7 +18,7 @@
 #include "../inc/platform.h"
 #include "max_pool_grad_nchw_backward_base.h"
 #include "../pool_3d_common/arch35/pool_big_kernel_utils.h"
-#include "../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
+#include "../../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
 
 namespace MaxPoolGradNCHWBigKernelNameSpace {
 using namespace AscendC;
