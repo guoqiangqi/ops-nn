@@ -68,8 +68,8 @@ REG_OP(QuantMax)
     .INPUT(scale, TensorType({DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .OUTPUT(amax, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .REQUIRED_ATTR(dst_type, Int, DT_FLOAT8_E5M2)
-    .REQUIRED_ATTR(round_mode, String, "rint")
+    .ATTR(dst_type, Int, DT_FLOAT8_E5M2)
+    .ATTR(round_mode, String, "rint")
     .OP_END_FACTORY_REG(QuantMax)
 
 } // namespace ge
