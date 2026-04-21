@@ -219,7 +219,7 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
 }
 
 bool IsSortV2Scene(const aclTensor* selfRef, 
-    const aclTensorList* indices, const aclTensor* values, const FVector<int64_t, DIMLIMIT> masks, const bool& accumulate, const bool& usePutV2SpeOpt)
+    const aclTensorList* indices, const aclTensor* values, const bool& usePutV2SpeOpt)
 {
     if (!usePutV2SpeOpt) {
         return false;
@@ -284,7 +284,7 @@ bool IsUseSortedV2OptScene(
         return false;
     }
     // 8. sortv2优化判断
-    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2Scene(self, indices, values, masks, accumulate)) {
+    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2Scene(self, indices, values, usePutV2SpeOpt)) {
         return false;
     }
 
