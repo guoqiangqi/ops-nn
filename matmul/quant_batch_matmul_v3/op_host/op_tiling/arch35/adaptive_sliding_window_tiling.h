@@ -132,6 +132,7 @@ protected:
     uint64_t singleCoreBSizeWithFullLoad_ = 0;
     bool isSupportS4S4_ = false;
 
+    bool CheckS4S4Constraints() const;
     bool CheckL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb) const;
     void AdjustStepK(uint64_t leftL1Size, uint64_t &tempStepKa, uint64_t &tempStepKb, bool isStepKa) const;
     // 调整stepKa stepKb, 使其搬运量可以打满带宽

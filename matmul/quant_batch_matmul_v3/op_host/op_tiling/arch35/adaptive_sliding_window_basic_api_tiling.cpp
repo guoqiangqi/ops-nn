@@ -72,8 +72,13 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::GetShapeAttrsInfo()
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
     auto ret = QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    printf("------------------GetShapeAttrsInfo ----------------");
     isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
     if (isSupportS4S4_) {
+    printf("------------------isSupportS4S4_ ----------------");
+        OP_TILING_CHECK(!CheckS4S4Constraints(),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckS4S4Constraints failed."),
+                        return ge::GRAPH_PARAM_INVALID);
         inputParams_.aDtype = ge::DT_INT8;
         inputParams_.bDtype = ge::DT_INT8;
     }
