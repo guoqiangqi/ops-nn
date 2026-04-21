@@ -1,4 +1,4 @@
-/**
+/*
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -42,12 +42,20 @@ static ge::graphStatus TilingParseForL1LossGrad([[maybe_unused]] gert::TilingPar
 }
 
 static ge::graphStatus CalculateCoreBlockNums(
-    uint64_t inputLengthAlgin, int64_t coreNum, uint64_t tileBlockNum, uint64_t inputBytes, uint64_t tileDataNum,
-    uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum, uint64_t& bigTailDataNum,
-    uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
+    gert::TilingContext* context, uint64_t inputLengthAlgin, int64_t coreNum, uint64_t tileBlockNum,
+    uint64_t inputBytes, uint64_t tileDataNum, uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum,
+    uint64_t& smallTailDataNum, uint64_t& bigTailDataNum, uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum,
+    uint64_t& tailBlockNum)
 {
-    uint64_t everyCoreInputBlockNum = inputLengthAlgin / BLOCK_SIZE_32 / coreNum;
-    tailBlockNum = (inputLengthAlgin / BLOCK_SIZE_32) % coreNum;
+    OP_CHECK_IF(
+        context == nullptr || coreNum <= 0 || tileBlockNum == 0 || inputBytes == 0,
+        OP_LOGE(
+            context, "invalid params, coreNum=%ld tileBlockNum=%lu inputBytes=%lu", coreNum, tileBlockNum, inputBytes),
+        return ge::GRAPH_FAILED);
+
+    const uint64_t coreNumU64 = static_cast<uint64_t>(coreNum);
+    uint64_t everyCoreInputBlockNum = inputLengthAlgin / BLOCK_SIZE_32 / coreNumU64;
+    tailBlockNum = (inputLengthAlgin / BLOCK_SIZE_32) % coreNumU64;
 
     smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE_32 / inputBytes;
     uint64_t smallTileNum = everyCoreInputBlockNum / tileBlockNum;
@@ -158,9 +166,10 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
     uint64_t finalBigTileNum = 0;
     uint64_t tailBlockNum = 0;
 
-    CalculateCoreBlockNums(
-        inputLengthAlgin, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
+    ge::graphStatus ret = CalculateCoreBlockNums(
+        context, inputLengthAlgin, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
         smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums failed"), return ge::GRAPH_FAILED);
 
     L1LossGradTilingData tiling;
     tiling.set_smallCoreDataNum(smallCoreDataNum);

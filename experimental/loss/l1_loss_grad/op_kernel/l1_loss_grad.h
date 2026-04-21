@@ -1,4 +1,4 @@
-/**
+/*
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -40,6 +40,10 @@ public:
     __aicore__ inline void Process();
 
 private:
+    __aicore__ inline uint64_t AlignUpElems(uint64_t x, uint64_t align) const;
+    __aicore__ inline void InitCoreTiling(
+        uint64_t coreId, const L1LossGradTilingData& tilingData, uint64_t& globalBufferIndex);
+    __aicore__ inline void InitBuffers();
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void Compute(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
@@ -73,39 +77,56 @@ __aicore__ inline void KernelL1LossGrad<T>::Init(
 {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = AscendC::GetBlockIdx();
-
-    // 直接使用宏取得的本地 tilingData（已在 kernel 入口拷贝到本地寄存器）
-    uint64_t smallCoreDataNum = tilingData.smallCoreDataNum;
-    uint64_t bigCoreDataNum = tilingData.bigCoreDataNum;
-    uint64_t finalBigTileNum = tilingData.finalBigTileNum;
-    uint64_t finalSmallTileNum = tilingData.finalSmallTileNum;
-    uint64_t tileDataNum = tilingData.tileDataNum;
-    uint64_t smallTailDataNum = tilingData.smallTailDataNum;
-    uint64_t bigTailDataNum = tilingData.bigTailDataNum;
-    uint64_t tailBlockNum = tilingData.tailBlockNum;
-    this->scaleValue = tilingData.scaleValue;
-
-    uint64_t globalBufferIndex = bigCoreDataNum * coreId;
-    this->tileDataNum = tileDataNum;
-
-    if (coreId < tailBlockNum) {
-        this->coreDataNum = bigCoreDataNum;
-        this->tileNum = finalBigTileNum;
-        this->tailDataNum = bigTailDataNum;
-    } else {
-        this->coreDataNum = smallCoreDataNum;
-        this->tileNum = finalSmallTileNum;
-        this->tailDataNum = smallTailDataNum;
-        globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
-    }
+    uint64_t globalBufferIndex = 0;
+    InitCoreTiling(coreId, tilingData, globalBufferIndex);
 
     gradsGm.SetGlobalBuffer((__gm__ T*)grads + globalBufferIndex, this->coreDataNum);
     predictGm.SetGlobalBuffer((__gm__ T*)predict + globalBufferIndex, this->coreDataNum);
     labelGm.SetGlobalBuffer((__gm__ T*)label + globalBufferIndex, this->coreDataNum);
     yGm.SetGlobalBuffer((__gm__ T*)y + globalBufferIndex, this->coreDataNum);
 
-    auto AlignUpElems = [](uint64_t x, uint64_t align) -> uint64_t { return (x + align - 1) / align * align; };
+    InitBuffers();
+}
 
+template <typename T>
+__aicore__ inline uint64_t KernelL1LossGrad<T>::AlignUpElems(uint64_t x, uint64_t align) const
+{
+    return (x + align - 1) / align * align;
+}
+
+template <typename T>
+__aicore__ inline void KernelL1LossGrad<T>::InitCoreTiling(
+    uint64_t coreId, const L1LossGradTilingData& tilingData, uint64_t& globalBufferIndex)
+{
+    // 直接使用宏取得的本地 tilingData（已在 kernel 入口拷贝到本地寄存器）
+    uint64_t smallCoreDataNum = tilingData.smallCoreDataNum;
+    uint64_t bigCoreDataNum = tilingData.bigCoreDataNum;
+    uint64_t finalBigTileNum = tilingData.finalBigTileNum;
+    uint64_t finalSmallTileNum = tilingData.finalSmallTileNum;
+    uint64_t smallTailDataNum = tilingData.smallTailDataNum;
+    uint64_t bigTailDataNum = tilingData.bigTailDataNum;
+    uint64_t tailBlockNum = tilingData.tailBlockNum;
+
+    this->scaleValue = tilingData.scaleValue;
+    this->tileDataNum = tilingData.tileDataNum;
+    globalBufferIndex = bigCoreDataNum * coreId;
+
+    if (coreId < tailBlockNum) {
+        this->coreDataNum = bigCoreDataNum;
+        this->tileNum = finalBigTileNum;
+        this->tailDataNum = bigTailDataNum;
+        return;
+    }
+
+    this->coreDataNum = smallCoreDataNum;
+    this->tileNum = finalSmallTileNum;
+    this->tailDataNum = smallTailDataNum;
+    globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
+}
+
+template <typename T>
+__aicore__ inline void KernelL1LossGrad<T>::InitBuffers()
+{
     uint64_t alignElemsT = 32 / sizeof(T);
     uint64_t tileDataNumAlign = AlignUpElems(this->tileDataNum, alignElemsT);
     uint64_t tileBytes = tileDataNumAlign * sizeof(T);
