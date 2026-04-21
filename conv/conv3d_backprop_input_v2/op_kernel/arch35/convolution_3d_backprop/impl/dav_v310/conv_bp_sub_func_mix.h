@@ -814,38 +814,25 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
 // workspace布局与splitDk相同: D singleCoreCin/baseN singleCoreM/baseM baseN baseM (每AICore block独立slice)
 // 所有splitK段已累加到同一位置, 此处只需遍历(din, m, n)并cast
 template <class Intf, bool sync>
-__aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self,
-                                                      const GlobalTensor<typename Intf::DstT> &output)
+__aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self, const GlobalTensor<typename Intf::DstT> &output)
 {
     if ASCEND_IS_AIC_SHOULD_RETURN {
         return;
     }
+
     if (GetSubBlockIdx() > 0) {
         return;
     }
 
-    // 遍历所有(din, m, n)位置, 从workspace读取fp32并cast
-    self->ctx.curMIdx_ = 0;
-    self->ctx.curNIdx_ = 0;
-    self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
-    self->ctx.isFirstIter_ = true;
-
-    while (self->template Iterate<sync>()) {
-        // 单核切Dk时DinIdx超出范围则跳过
-        if (self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
-            continue;
-        }
-
+    if (!enSequentialWrite) {
         // 计算workspace中当前(din, n, m)位置的fp32数据起始偏移
         // workspace格式: D singleCoreCinAlignBaseN singleCoreMAlignBaseM
         uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
         uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
+        // TODO 计算完整的di搬运
         uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
-                                           self->ctx.tiling_->singleCoreDin;
-        uint64_t srcOffset = (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN *
-                                 singleCoreMAlignBaseM + self->ctx.curNIdx_ * self->ctx.tiling_->baseN *
-                                 singleCoreMAlignBaseM + self->ctx.curMIdx_ * self->ctx.tiling_->baseN *
-                                 self->ctx.tiling_->baseM + GetAicBlockIdx() * singleCoreWorkspaceSize;
+                                           self->ctx.tiling_->di;
+        uint64_t srcOffset = GetAicBlockIdx() * singleCoreWorkspaceSize;
 
         // 获取UB cast缓冲区
         self->ctx.castVecTensor_ = self->ctx.vecBuf_.template Get<float>();
@@ -889,7 +876,6 @@ __aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self,
                                                                self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
 #endif
     }
-    self->ctx.isFirstIter_ = true;
 }
 
 template <class Intf>
@@ -1500,6 +1486,7 @@ __aicore__ inline void InitUbByteSize(Intf *self)
         }
     } else {
         if ASCEND_IS_AIV_SCALAR {
+            printf("lrh init vecBuf_ UB_SIZE");
             self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
         }
     }

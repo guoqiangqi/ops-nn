@@ -390,11 +390,11 @@ static __aicore__ inline uint64_t ComputeDstOffset(Intf *self, FixpipeParamsC310
             GetBlockIdx() * singleCoreWorkspaceSize;
     } else if (self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) {
         // workspace格式: D singleCoreCin/baseN singleCoreM/baseM baseN baseM
+        // TODO 可能有踩踏
         fixPipeParams.dstStride = self->ctx.baseUseM_;
         uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
         uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
         uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->di;
-        printf("lrh singleCoreDin=%d, di=%d", self->ctx.tiling_->singleCoreDin, self->ctx.tiling_->di);
         dstOffset = GetBlockIdx() * singleCoreWorkspaceSize;
     } else {
         // loop2_dst_stride, element, c

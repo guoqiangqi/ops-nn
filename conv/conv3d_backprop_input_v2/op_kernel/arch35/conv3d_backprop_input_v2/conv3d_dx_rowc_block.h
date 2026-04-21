@@ -65,6 +65,9 @@ public:
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
 #endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+        InitMixCoreBuffer(workSpace);
+#endif
         this->dedx_.Init(&(tilingData->conv3DDxTiling));
     }
 
@@ -330,6 +333,11 @@ protected:
             // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放
             this->dedx_.FreeB1Tensor();
         }
+    }
+
+    __aicore__ inline void InitMixCoreBuffer(GM_ADDR workSpace)
+    {
+        this->dedx_.ctx.l0cOutGm_.SetGlobalBuffer((__gm__ float *)workSpace);
     }
 };
 }
