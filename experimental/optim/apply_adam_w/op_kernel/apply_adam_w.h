@@ -59,6 +59,8 @@ private:
     float lrDBeta2PowOutS1;
     uint32_t amsgrad;
     uint32_t maximize;
+    int32_t eventIDMTE2ToV;
+    int32_t eventIDVToMTE3;
 };
 
 template <typename TYPE_X, uint64_t BUFFER_NUM>
@@ -89,19 +91,19 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::Init(GM_ADDR var, G
     varGm.SetGlobalBuffer((__gm__ TYPE_X *)var + globalBufferIndex, this->coreDataNum);
     mGm.SetGlobalBuffer((__gm__ TYPE_X *)m + globalBufferIndex, this->coreDataNum);
     vGm.SetGlobalBuffer((__gm__ TYPE_X *)v + globalBufferIndex, this->coreDataNum);
-    gradGm.SetGlobalBuffer((__gm__ TYPE_Y *)grad + globalBufferIndex, this->coreDataNum);
-    mgnGm.SetGlobalBuffer((__gm__ TYPE_Y *)max_grad_norm + globalBufferIndex, this->coreDataNum);
-    varOutGm.SetGlobalBuffer((__gm__ TYPE_Y *)var_out + globalBufferIndex, this->coreDataNum);
-    mOutGm.SetGlobalBuffer((__gm__ TYPE_Y *)m_out + globalBufferIndex, this->coreDataNum);
-    vOutGm.SetGlobalBuffer((__gm__ TYPE_Y *)v_out + globalBufferIndex, this->coreDataNum);
+    gradGm.SetGlobalBuffer((__gm__ TYPE_X *)grad + globalBufferIndex, this->coreDataNum);
+    mgnGm.SetGlobalBuffer((__gm__ TYPE_X *)max_grad_norm + globalBufferIndex, this->coreDataNum);
+    varOutGm.SetGlobalBuffer((__gm__ TYPE_X *)var_out + globalBufferIndex, this->coreDataNum);
+    mOutGm.SetGlobalBuffer((__gm__ TYPE_X *)m_out + globalBufferIndex, this->coreDataNum);
+    vOutGm.SetGlobalBuffer((__gm__ TYPE_X *)v_out + globalBufferIndex, this->coreDataNum);
     
-    // beta1PowGm.SetGlobalBuffer((__gm__ TYPE_Y *)beta1_pow, 16);
-    // beta2PowGm.SetGlobalBuffer((__gm__ TYPE_Y *)beta2_pow, 16);
-    // lrGm.SetGlobalBuffer((__gm__ TYPE_Y *)lr, 16);
-    // wdGm.SetGlobalBuffer((__gm__ TYPE_Y *)weight_decay, 16);
-    // beta1Gm.SetGlobalBuffer((__gm__ TYPE_Y *)beta1, 16);
-    // beta2Gm.SetGlobalBuffer((__gm__ TYPE_Y *)beta2, 16);
-    // epsGm.SetGlobalBuffer((__gm__ TYPE_Y *)epsilon, 16);
+    // beta1PowGm.SetGlobalBuffer((__gm__ TYPE_X *)beta1_pow, 16);
+    // beta2PowGm.SetGlobalBuffer((__gm__ TYPE_X *)beta2_pow, 16);
+    // lrGm.SetGlobalBuffer((__gm__ TYPE_X *)lr, 16);
+    // wdGm.SetGlobalBuffer((__gm__ TYPE_X *)weight_decay, 16);
+    // beta1Gm.SetGlobalBuffer((__gm__ TYPE_X *)beta1, 16);
+    // beta2Gm.SetGlobalBuffer((__gm__ TYPE_X *)beta2, 16);
+    // epsGm.SetGlobalBuffer((__gm__ TYPE_X *)epsilon, 16);
     
     // if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value)
     // {
@@ -196,7 +198,7 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOp(int32_t off
         Muls(gradLocal, gradLocal, (TYPE_X)-1.0f, this->processDataNum);
     }
     Muls(tmpLocal, gradLocal, (TYPE_X)this->negBeta1S1, this->processDataNum);
-    Mul(mLocal, mLocal, (TYPE_X)this->beta1, this->processDataNum);
+    Muls(mLocal, mLocal, (TYPE_X)this->beta1Value, this->processDataNum);
     Add(mLocal, mLocal, tmpLocal, this->processDataNum);
 
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -205,7 +207,7 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOp(int32_t off
 
     Mul(gradLocal, gradLocal, gradLocal, this->processDataNum);
     Muls(gradLocal, gradLocal, (TYPE_X)this->negBeta2S1, this->processDataNum);
-    Mul(vLocal, vLocal, (TYPE_X)this->beta2, this->processDataNum);
+    Muls(vLocal, vLocal, (TYPE_X)this->beta2Value, this->processDataNum);
     Add(vLocal, vLocal, gradLocal, this->processDataNum);
     
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -270,7 +272,7 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOpBf16(int32_t
         Muls(gradLocalFp, gradLocalFp, (float)-1.0f, this->processDataNum);
     }
     Muls(varLocalFp, gradLocalFp, (float)this->negBeta1S1, this->processDataNum);
-    Mul(mLocalFp, mLocalFp, (float)this->beta1, this->processDataNum);
+    Muls(mLocalFp, mLocalFp, (float)this->beta1Value, this->processDataNum);
     Add(mLocalFp, mLocalFp, varLocalFp, this->processDataNum);
     Cast(mLocal, mLocalFp, RoundMode::CAST_RINT, this->processDataNum);
 
@@ -279,9 +281,9 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOpBf16(int32_t
     DataCopy(mOutGm[offset], mLocal, this->processDataNum);
 
     Cast(vLocalFp, vLocal, RoundMode::CAST_NONE, this->processDataNum);
-    Mul(gradLocalFp, gradLocalFp, gradLocal, this->processDataNum);
+    Mul(gradLocalFp, gradLocalFp, gradLocalFp, this->processDataNum);
     Muls(gradLocalFp, gradLocalFp, (float)this->negBeta2S1, this->processDataNum);
-    Mul(vLocalFp, vLocalFp, (float)this->beta2, this->processDataNum);
+    Muls(vLocalFp, vLocalFp, (float)this->beta2Value, this->processDataNum);
     Add(vLocalFp, vLocalFp, gradLocalFp, this->processDataNum);
     Cast(vLocal, vLocalFp, RoundMode::CAST_RINT, this->processDataNum);
     

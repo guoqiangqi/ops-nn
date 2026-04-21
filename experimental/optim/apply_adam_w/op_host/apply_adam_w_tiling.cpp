@@ -257,33 +257,33 @@ namespace optiling {
         auto dataType = context->GetInputDesc(0)->GetDataType();
         if (dataType == ge::DT_FLOAT)
         {
-            beta1PowValue = context->GetInputTensor(BETA1_POW_INDEX)->GetData<float>()[0];
-            beta2PowValue = context->GetInputTensor(BETA2_POW_INDEX)->GetData<float>()[0];
+            beta1PowValue = context->GetInputTensor(BETA1_POWER_INDEX)->GetData<float>()[0];
+            beta2PowValue = context->GetInputTensor(BETA2_POWER_INDEX)->GetData<float>()[0];
             lrValue = context->GetInputTensor(LR_INDEX)->GetData<float>()[0];
             wdValue = context->GetInputTensor(WD_INDEX)->GetData<float>()[0];
             beta1Value = context->GetInputTensor(BETA1_INDEX)->GetData<float>()[0];
             beta2Value = context->GetInputTensor(BETA2_INDEX)->GetData<float>()[0];
-            epsilonValue = context->GetInputTensor(EPSILON_INDEX)->GetData<float>()[0];
+            epsilonValue = context->GetInputTensor(ESPILON_INDEX)->GetData<float>()[0];
         }
         if (dataType == ge::DT_FLOAT16)
         {
-            beta1PowValue = castutil::half_to_float(context->GetInputTensor(BETA1_POW_INDEX)->GetData<int16_t>()[0]);
-            beta2PowValue = castutil::half_to_float(context->GetInputTensor(BETA2_POW_INDEX)->GetData<int16_t>()[0]);
+            beta1PowValue = castutil::half_to_float(context->GetInputTensor(BETA1_POWER_INDEX)->GetData<int16_t>()[0]);
+            beta2PowValue = castutil::half_to_float(context->GetInputTensor(BETA2_POWER_INDEX)->GetData<int16_t>()[0]);
             lrValue = castutil::half_to_float(context->GetInputTensor(LR_INDEX)->GetData<int16_t>()[0]);
             wdValue = castutil::half_to_float(context->GetInputTensor(WD_INDEX)->GetData<int16_t>()[0]);
             beta1Value = castutil::half_to_float(context->GetInputTensor(BETA1_INDEX)->GetData<int16_t>()[0]);
             beta2Value = castutil::half_to_float(context->GetInputTensor(BETA2_INDEX)->GetData<int16_t>()[0]);
-            epsilonValue = castutil::half_to_float(context->GetInputTensor(EPSILON_INDEX)->GetData<int16_t>()[0]);
+            epsilonValue = castutil::half_to_float(context->GetInputTensor(ESPILON_INDEX)->GetData<int16_t>()[0]);
         }
         if (dataType == ge::DT_BF16)
         {
-            beta1PowValue = castutil::bfloat16_to_float(context->GetInputTensor(BETA1_POW_INDEX)->GetData<int16_t>()[0]);
-            beta2PowValue = castutil::bfloat16_to_float(context->GetInputTensor(BETA2_POW_INDEX)->GetData<int16_t>()[0]);
+            beta1PowValue = castutil::bfloat16_to_float(context->GetInputTensor(BETA1_POWER_INDEX)->GetData<int16_t>()[0]);
+            beta2PowValue = castutil::bfloat16_to_float(context->GetInputTensor(BETA2_POWER_INDEX)->GetData<int16_t>()[0]);
             lrValue = castutil::bfloat16_to_float(context->GetInputTensor(LR_INDEX)->GetData<int16_t>()[0]);
             wdValue = castutil::bfloat16_to_float(context->GetInputTensor(WD_INDEX)->GetData<int16_t>()[0]);
             beta1Value = castutil::bfloat16_to_float(context->GetInputTensor(BETA1_INDEX)->GetData<int16_t>()[0]);
             beta2Value = castutil::bfloat16_to_float(context->GetInputTensor(BETA2_INDEX)->GetData<int16_t>()[0]);
-            epsilonValue = castutil::bfloat16_to_float(context->GetInputTensor(EPSILON_INDEX)->GetData<int16_t>()[0]);
+            epsilonValue = castutil::bfloat16_to_float(context->GetInputTensor(ESPILON_INDEX)->GetData<int16_t>()[0]);
         }
         return ge::GRAPH_SUCCESS;
     }
@@ -324,10 +324,8 @@ namespace optiling {
                                     finalBigTileNum, tailBlockNum);
         OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
             OP_LOGE(context, "CalculateCoreBlockNums error"), return ret);
-        float beta1PowValue, beta2PowValue,
-            lrValue, wdValue, beat1Value,
-            beat2Value, epsilonValue;
-        ret = GetFp32Value(context, BETA1_POWER_INDEX, beta1PowValue, beta2PowValue,
+        float beta1PowValue, beta2PowValue, lrValue, wdValue, beta1Value, beta2Value, epsilonValue;
+        ret = GetFp32Value(context, beta1PowValue, beta2PowValue,
                             lrValue, wdValue, beta1Value, beta2Value, epsilonValue);
         OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
             OP_LOGE(context, "GetFp32Value error"), return ret);
