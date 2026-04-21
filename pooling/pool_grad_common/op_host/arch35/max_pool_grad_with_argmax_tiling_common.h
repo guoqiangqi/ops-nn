@@ -101,10 +101,5 @@ static inline bool IsGreaterThanInt32MaxNHWC(const MaxPoolGradWithArgmaxInputInf
     return planeSize > static_cast<int64_t>(INT32_MAX);
 }
 
-static inline bool IsGreaterThanInt32MaxNCHW(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
-{
-    int64_t cubeSize = inputData.hX * inputData.wX;
-    return cubeSize > static_cast<int64_t>(INT32_MAX);
-}
 } // namespace optiling
 #endif
