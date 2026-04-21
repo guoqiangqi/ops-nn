@@ -268,6 +268,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.isFreeA1_ = false;
     self->ctx.isFreeB1_ = false;
     self->ctx.isLastDk_ = true;
+    self->ctx.isLastKSegment_ = true;
     self->ctx.needComputeFlag_ = true;
 }
 
@@ -935,18 +936,28 @@ struct IterateAll {
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
-                for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
-                    self->ctx.curCoutStartIdx_ = kIdx;
-                    UpdateSplitKTail<Intf>(self, kIdx);
-                    if (self->ctx.useUbAccumForSplitK_) {
-                        // 非fp32: 写入fp32 workspace, 第一段覆盖,后续段atomic累加
+                // 非fp32: 写入fp32 workspace, 第一段覆盖,后续段atomic累加
+                if (self->ctx.useUbAccumForSplitK_) {
+                    for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
+                        self->ctx.curCoutStartIdx_ = kIdx;
+                        UpdateSplitKTail<Intf>(self, kIdx);
                         uint8_t wsAtomic = (kIdx == 0) ? 0 : 1;
                         while (self->template Iterate<sync>()) {
                             self->template VecPreProcess<sync>(output, 0);
                             self->template GetTensorC<sync>(output, wsAtomic);
                             self->template VecPostProcess<sync>(output, 0);
                         }
-                    } else {
+                        self->ctx.isFirstIter_ = true;
+                    }
+                    if ASCEND_IS_AIV_SCALAR {
+                        CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
+                        CastUbAccumFp32ToDstAndWriteGm<Intf, sync>(self, output);
+                    }
+                } else {
+                    // fp32直接在GM上累加
+                    for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
+                        self->ctx.curCoutStartIdx_ = kIdx;
+                        UpdateSplitKTail<Intf>(self, kIdx);
                         // fp32: 使用atomic累加到GM
                         enAtomic = (kIdx == 0) ? 0 : 1;
                         while (self->template Iterate<sync>()) {
@@ -954,14 +965,9 @@ struct IterateAll {
                             self->template GetTensorC<sync>(output, enAtomic);
                             self->template VecPostProcess<sync>(output, enAtomic);
                         }
+                        self->ctx.isFirstIter_ = true;
                     }
-                    self->ctx.isFirstIter_ = true;
                 }
-
-//                // 非fp32 splitK: 所有段完成后, 从workspace读取fp32结果, cast后写入GM
-//                if (self->ctx.useUbAccumForSplitK_) {
-//                    CastUbAccumFp32ToDstAndWriteGm<Intf, sync>(self, output);
-//                }
             } else {
                 while (self->template Iterate<sync>()) {
                     self->template VecPreProcess<sync>(output, enAtomic);
@@ -1042,6 +1048,14 @@ struct VecPostProcess {
                     CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
                     CastToDstType<Intf>(self, output, enAtomic, enSequentialWrite);
                     CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
+                }
+            }
+        }
+        // workSpace累加UB cast搬出
+        if (self->ctx.useUbAccumForSplitK_) {
+            if ASCEND_IS_AIC_SCALAR {
+                if (self->ctx.isLastKSegment_) {
+                    CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
                 }
             }
         }
