@@ -425,7 +425,6 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
                 MicroAPI::Arange(indexReg, static_cast<int32_t>(0));
                 AscendC::MicroAPI::MaskReg allMaskI32 =
                     AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                // MicroAPI::MaskReg preg = MicroAPI::CreateMask<TYPE_ORIG_X, MicroAPI::MaskPattern::ALL>();
                 MicroAPI::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), allMaskI32);
                 int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
                 int32_t ncOutOffset = nc * hOutputActual * wOutputActual;
