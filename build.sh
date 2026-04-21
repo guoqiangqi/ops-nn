@@ -1579,6 +1579,7 @@ build_pytorch_extension() {
   if [[ "$ENABLE_BUILD_PE" == "TRUE" ]]; then
     bash "${BASE_PATH}/scripts/torch_extension/build_experimental.sh" --ops=$COMPILED_OPS -j$THREAD_NUM --soc=$COMPUTE_UNIT
   fi
+  return 0
 }
 
 
