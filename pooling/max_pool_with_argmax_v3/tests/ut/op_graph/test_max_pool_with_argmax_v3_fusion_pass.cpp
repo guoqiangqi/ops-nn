@@ -424,3 +424,18 @@ TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v0_same_to_v3_succes
 
     CheckFusedNodeExists(graph, true);
 }
+
+TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v0_same_asymmetric_pad_to_v3_success)
+{
+    auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_v0_same_asymmetric_pad_to_v3_success");
+    auto x = graphBuilder.CreateInput(0, "x", DT_BF16, FORMAT_NCHW, {28, 16, 8, 23});
+    auto outputs = CreatePoolNode(graphBuilder, "MaxPoolWithArgmax", x, {1, 1, 7, 3}, {1, 1, 4, 8},
+        {0, 0, 0, 0}, {1, 1, 1, 1}, false, "SAME");
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({outputs.first, outputs.second});
+
+    CustomPassContext passContext;
+    MaxPoolWithArgmaxV3FusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    CheckFusedNodeExists(graph, true);
+}

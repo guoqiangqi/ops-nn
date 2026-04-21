@@ -40,7 +40,7 @@ es::EsTensorHolder CreatePoolGradNode(es::EsGraphBuilder &graphBuilder, const ch
     const es::EsTensorHolder &x, const es::EsTensorHolder &grad, const es::EsTensorHolder &argmax,
     const std::vector<int64_t> &ksize, const std::vector<int64_t> &strides,
     const std::vector<int64_t> &pads, const std::vector<int64_t> &dilation,
-    const bool setInvalidDilation = false)
+    const bool setInvalidDilation = false, const char *v0Padding = "VALID")
 {
     auto CheckGraphSuccess = [](graphStatus status, const char *expr)
     {
@@ -96,7 +96,7 @@ es::EsTensorHolder CreatePoolGradNode(es::EsGraphBuilder &graphBuilder, const ch
     int64_t dtype = 3;
 
     if (std::string(opType) == "MaxPoolGradWithArgmax") {
-        AscendString padding = "VALID";
+        AscendString padding = v0Padding;
         if (!CheckGraphSuccess(node.SetAttr("padding", padding), "node.SetAttr(\"padding\", padding)")) {
             return {};
         }
@@ -519,4 +519,21 @@ TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmax_v2_invalid_f
     MaxPoolGradWithArgmaxV3FusionPass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
     ExpectNodeTypeNotFound(graph, "MaxPoolGradWithArgmaxV3");
+}
+
+TEST_F(MaxPoolGradWithArgmaxV3FusionPassTest, maxpoolgradwithargmax_v0_same_asymmetric_pad_to_v3_success)
+{
+    auto graphBuilder = es::EsGraphBuilder("maxpoolgradwithargmax_v0_same_asymmetric_pad_to_v3_success");
+    auto x = graphBuilder.CreateInput(0, "x", DT_BF16, FORMAT_NCHW, {28, 16, 8, 23});
+    auto grad = graphBuilder.CreateInput(1, "grad", DT_BF16, FORMAT_NCHW, {28, 16, 2, 3});
+    auto argmax = graphBuilder.CreateInput(2, "argmax", DT_INT64, FORMAT_NCHW, {28, 16, 2, 3});
+    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGradWithArgmax", x, grad, argmax,
+        {1, 1, 7, 3}, {1, 1, 4, 8}, {0, 0, 0, 0}, {1, 1, 1, 1}, false, "SAME");
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
+
+    CustomPassContext passContext;
+    MaxPoolGradWithArgmaxV3FusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    CheckFusedNodeExists(graph, true);
 }

@@ -120,9 +120,9 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
         return false;
     }
 
-    const bool isNchwV2 = (inputFormat == FORMAT_NCHW) && isV2;
-    const size_t hIdx = isNchwV2 ? 2U : 1U;
-    const size_t wIdx = isNchwV2 ? 3U : 2U;
+    const bool isNchw = (inputFormat == FORMAT_NCHW);
+    const size_t hIdx = isNchw ? 2U : 1U;
+    const size_t wIdx = isNchw ? 3U : 2U;
     ksizeV3 = {ksize[hIdx], ksize[wIdx]};
     stridesV3 = {strides[hIdx], strides[wIdx]};
 
@@ -136,15 +136,15 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
         if (padding == "VALID") {
             padsV3 = {0, 0};
         } else if (padding == "SAME") {
-            const size_t hDim = isNchwV2 ? 2U : 1U;
-            const size_t wDim = isNchwV2 ? 3U : 2U;
+            const size_t hDim = isNchw ? 2U : 1U;
+            const size_t wDim = isNchw ? 3U : 2U;
             int64_t padHBegin = 0;
             int64_t padHEnd = 0;
             int64_t padWBegin = 0;
             int64_t padWEnd = 0;
             ComputeSamePadding(inputDims[hDim], ksizeV3[0], stridesV3[0], padHBegin, padHEnd);
             ComputeSamePadding(inputDims[wDim], ksizeV3[1], stridesV3[1], padWBegin, padWEnd);
-            padsV3 = {padHBegin + padHEnd, padWBegin + padWEnd};
+            padsV3 = {std::max(padHBegin, padHEnd), std::max(padWBegin, padWEnd)};
         } else {
             OPS_LOG_D(kPassName.c_str(), "Padding mode %s is not supported.", padding.c_str());
             return false;
@@ -164,7 +164,7 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
             OPS_LOG_D(kPassName.c_str(), "Attr dilation size %zu is invalid.", dilation.size());
             return false;
         }
-        if ((inputFormat == FORMAT_NCHW) && isV2) {
+        if (inputFormat == FORMAT_NCHW) {
             dilationV3 = {dilation[2], dilation[3]};
         } else {
             dilationV3 = {dilation[1], dilation[2]};
@@ -230,6 +230,7 @@ std::vector<PatternUniqPtr> MaxPoolWithArgmaxV3FusionPass::Patterns()
     }
     return patterns;
 }
+
 
 bool MaxPoolWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
@@ -313,9 +314,19 @@ GraphUniqPtr MaxPoolWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<Ma
         inputDesc.GetShape().GetDims());
     auto outputs = es::MaxPoolWithArgmaxV3(repX, ksize, strides, pads, dtype,
         hasDilation ? dilation : std::vector<int64_t>{1, 1}, ceilMode, dataFormat.GetString());
+
+    TensorDesc yOutputDesc;
+    OP_LOGE_IF(sourceNode.GetOutputDesc(0, yOutputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get y output desc failed.");
+    TensorDesc argmaxOutputDesc;
+    OP_LOGE_IF(sourceNode.GetOutputDesc(1, argmaxOutputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get argmax output desc failed.");
+    auto outNode = outputs.y.GetProducer();
+    outNode->UpdateOutputDesc(0, yOutputDesc);
+    outNode->UpdateOutputDesc(1, argmaxOutputDesc);
+    outNode->UpdateInputDesc(0, inputDesc);
+
     auto replaceGraph = graphBuilder.BuildAndReset({outputs.y, outputs.argmax});
     return replaceGraph;
 }
 
-REG_FUSION_PASS(MaxPoolWithArgmaxV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(MaxPoolWithArgmaxV3FusionPass).Stage(CustomPassStage::kAfterInferShape);
 } // namespace ops
