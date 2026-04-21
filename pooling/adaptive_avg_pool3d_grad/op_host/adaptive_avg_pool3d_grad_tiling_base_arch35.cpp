@@ -46,7 +46,7 @@ bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, data_format);
     std::string data_formatStr = data_format;
 
-    // data_format should be NCDHW or NDHWC
+    // data_format should be NCDHW or NDHWC or CDHW or DHWC
     OP_CHECK_IF(!(data_formatStr == "NCDHW" || data_formatStr == "NDHWC" || data_formatStr == "CDHW" || data_formatStr == "DHWC"),
                 OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW] or [DHWC] or [CDHW].", data_format),
                 return false);
