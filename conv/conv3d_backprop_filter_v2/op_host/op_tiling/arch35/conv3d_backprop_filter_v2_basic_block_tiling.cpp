@@ -1107,31 +1107,6 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
     PrintInputsAttrs(tiling);
 }
 
-void Conv3DDWV2BasicBlockTilingArch35::PrintRunInfoData()
-{
-    std::stringstream ss;
-    ss << "batch: " << runInfo_.batch
-    << " co: " << runInfo_.co << " ci: " << runInfo_.ci
-    << " cout1_g: " << runInfo_.cout1_g << " cin1_g: " << runInfo_.cin1_g
-    << " dout: " << runInfo_.dout << " ho: " << runInfo_.ho << " wo: " << runInfo_.wo
-    << " hi: " << runInfo_.hi << " wi: " << runInfo_.wi << " di: " << runInfo_.di
-    << " kd: " << runInfo_.kd << " kh: " << runInfo_.kh << " kw: " << runInfo_.kw
-    << " real_g: " << runInfo_.real_g
-    << " stride_d: " << runInfo_.stride_d << " stride_h: " << runInfo_.stride_h << " stride_w: " << runInfo_.stride_w
-    << " pad_f: " << runInfo_.pad_f << " pad_b: " << runInfo_.pad_b << " pad_u: " << runInfo_.pad_u
-    << " pad_d: " << runInfo_.pad_d << " pad_l: " << runInfo_.pad_l << " pad_r: " << runInfo_.pad_r
-    << " dilation_d: " << runInfo_.dilation_d << " dilation_h: " << runInfo_.dilation_h << " dilation_w: " << runInfo_.dilation_w
-    << " ci1: " << runInfo_.ci1
-    << " groups: " << runInfo_.groups << " mag_factor: " << runInfo_.mag_factor
-    << " k0: " << runInfo_.k0 << " m0: " << runInfo_.m0 << " n0: " << runInfo_.n0
-    << " hf32Flag: " << runInfo_.hf32Flag
-    << " a_dtype: " << static_cast<int>(runInfo_.a_dtype) << " b_dtype: " << static_cast<int>(runInfo_.b_dtype)
-    << " c_dtype: " << static_cast<int>(runInfo_.c_dtype)
-    << " a_dtype_bytes: " << runInfo_.a_dtype_bytes << " b_dtype_bytes: " << runInfo_.b_dtype_bytes
-    << " c_dtype_bytes: " << runInfo_.c_dtype_bytes;
-    OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
-}
-
 bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DDwTiling& tiling)
 {
     auto inputInfo = GetTensorInfo(context_, OUTPUT_BP_INDEX, true, kConv3DbpDim);
@@ -1166,7 +1141,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()
 {
-    PrintRunInfoData();
     PrintTilingData();
 }
 }
