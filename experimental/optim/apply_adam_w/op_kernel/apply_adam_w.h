@@ -41,22 +41,26 @@ private:
 private:
     TPipe* pipe;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM> bindQue;
-    TBuf<QuePosition::VECCALC> tmpBuf;
+    TBuf<QuePosition::VECCALC> tmpBuf, castBuf;
     GlobalTensor<TYPE_X> varGm, mGm, vGm, gradGm, mgnGm;
     GlobalTensor<TYPE_X> varOutGm, mOutGm, vOutGm;
+    GlobalTensor<TYPE_X> beta1PowGm, beta2PowGm, lrGm, wdGm, beta1Gm, beta2Gm, epsGm;
     uint32_t coreDataNum;
     uint32_t tileNum;
     uint32_t tileDataNum;
     uint32_t tailDataNum;
     uint32_t processDataNum;
+    float beta1PowValue;
     float beta1Value;
+    float beta2PowValue;
     float beta2Value;
+    float lrValue, wdValue;
     float epsilonValue;
     float negBeta1S1;
     float negBeta2S1;
     float varTP;
-    float negBeta1PowOutS1;
-    float lrDBeta2PowOutS1;
+    float negBeta2PowOutS1;
+    float lrDBeta1PowOutS1;
     uint32_t amsgrad;
     uint32_t maximize;
     int32_t eventIDMTE2ToV;
@@ -97,47 +101,59 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::Init(GM_ADDR var, G
     mOutGm.SetGlobalBuffer((__gm__ TYPE_X *)m_out + globalBufferIndex, this->coreDataNum);
     vOutGm.SetGlobalBuffer((__gm__ TYPE_X *)v_out + globalBufferIndex, this->coreDataNum);
     
-    // beta1PowGm.SetGlobalBuffer((__gm__ TYPE_X *)beta1_pow, 16);
-    // beta2PowGm.SetGlobalBuffer((__gm__ TYPE_X *)beta2_pow, 16);
-    // lrGm.SetGlobalBuffer((__gm__ TYPE_X *)lr, 16);
-    // wdGm.SetGlobalBuffer((__gm__ TYPE_X *)weight_decay, 16);
-    // beta1Gm.SetGlobalBuffer((__gm__ TYPE_X *)beta1, 16);
-    // beta2Gm.SetGlobalBuffer((__gm__ TYPE_X *)beta2, 16);
-    // epsGm.SetGlobalBuffer((__gm__ TYPE_X *)epsilon, 16);
+    beta1PowGm.SetGlobalBuffer((__gm__ TYPE_X *)beta1_power, 16);
+    beta2PowGm.SetGlobalBuffer((__gm__ TYPE_X *)beta2_power, 16);
+    lrGm.SetGlobalBuffer((__gm__ TYPE_X *)lr, 16);
+    wdGm.SetGlobalBuffer((__gm__ TYPE_X *)weight_decay, 16);
+    beta1Gm.SetGlobalBuffer((__gm__ TYPE_X *)beta1, 16);
+    beta2Gm.SetGlobalBuffer((__gm__ TYPE_X *)beta2, 16);
+    epsGm.SetGlobalBuffer((__gm__ TYPE_X *)epsilon, 16);
     
-    // if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value)
-    // {
-
-    // }
-    // if constexpr ( IsSameType<TYPE_X, half>::value)
-    // {
-        
-    // }
-    // if constexpr ( IsSameType<TYPE_X, float>::value)
-    // {
-    //     this->beta1PowValue = beta1PowGm.GetValue(0);
-    //     this->beta2PowValue = beta2PowGm.GetValue(0);
-    //     this->lrValue = lrGm.GetValue(0);
-    //     this->wdValue = wdGm.GetValue(0);
-    //     this->beat1Value = beta1Gm.GetValue(0);
-    //     this->beat2Value = beta2Gm.GetValue(0);
-    //     this->epsilonValue = epsGm.GetValue(0);
-    // }
-    // this->negBeta1S1 = 1.0f - this->beta1Value;
-    // this->negBeta2S1 = 1.0f - this->beta2Value;
-    // this->varTP = 1.0f - this->lrValue * this->wdValue;
-    // this->negBeta1PowOutS1 = 1.0f - this->beta1PowValue * this->beta1;
-    // this->lrDBeta2PowOutS1 = this->lr / (this->beta2PowValue * this->beta2 - 1.0f);
+    if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value || IsSameType<TYPE_X, half>::value)
+    {
+        pipe->InitBuffer(tmpBuf, 16 * sizeof(TYPE_X));
+        pipe->InitBuffer(castBuf, 16 * sizeof(float));
+        LocalTensor<TYPE_X> castLocal = tmpBuf.Get<TYPE_X>();
+        LocalTensor<float> castLocalFp = castBuf.Get<float>();
+        int32_t eventIDSToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        castLocal.SetValue(0, beta1PowGm.GetValue(0));
+        castLocal.SetValue(1, beta2PowGm.GetValue(0));
+        castLocal.SetValue(2, lrGm.GetValue(0));
+        castLocal.SetValue(3, wdGm.GetValue(0));
+        castLocal.SetValue(4, beta1Gm.GetValue(0));
+        castLocal.SetValue(5, beta2Gm.GetValue(0));
+        castLocal.SetValue(6, epsGm.GetValue(0));
+        SetFlag<HardEvent::S_V>(eventIDSToV);
+        WaitFlag<HardEvent::S_V>(eventIDSToV);
+        Cast(castLocalFp, castLocal, RoundMode::CAST_NONE, 16);
+        SetFlag<HardEvent::V_S>(eventIDVToS);
+        WaitFlag<HardEvent::V_S>(eventIDVToS);
+        this->beta1PowValue = castLocalFp.GetValue(0);
+        this->beta2PowValue = castLocalFp.GetValue(1);
+        this->lrValue = castLocalFp.GetValue(2);
+        this->wdValue = castLocalFp.GetValue(3);
+        this->beta1Value = castLocalFp.GetValue(4);
+        this->beta2Value = castLocalFp.GetValue(5);
+        this->epsilonValue = castLocalFp.GetValue(6);
+        pipe->Reset();
+    }
+    if constexpr ( IsSameType<TYPE_X, float>::value)
+    {
+        this->beta1PowValue = beta1PowGm.GetValue(0);
+        this->beta2PowValue = beta2PowGm.GetValue(0);
+        this->lrValue = lrGm.GetValue(0);
+        this->wdValue = wdGm.GetValue(0);
+        this->beta1Value = beta1Gm.GetValue(0);
+        this->beta2Value = beta2Gm.GetValue(0);
+        this->epsilonValue = epsGm.GetValue(0);
+    }
+    this->negBeta1S1 = 1.0f - this->beta1Value;
+    this->negBeta2S1 = 1.0f - this->beta2Value;
+    this->varTP = 1.0f - this->lrValue * this->wdValue;
+    this->negBeta2PowOutS1 = 1.0f - this->beta2PowValue * this->beta2Value;
+    this->lrDBeta1PowOutS1 = this->lrValue / (this->beta1PowValue * this->beta2Value - 1.0f);
     
-
-    this->beta1Value = tilingData->beta1Value;
-    this->beta2Value = tilingData->beta2Value;
-    this->epsilonValue = tilingData->epsilonValue;
-    this->negBeta1S1 = tilingData->negBeta1S1;
-    this->negBeta2S1 = tilingData->negBeta2S1;
-    this->varTP = tilingData->varTP;
-    this->negBeta1PowOutS1 = tilingData->negBeta1PowOutS1;
-    this->lrDBeta2PowOutS1 = tilingData->lrDBeta2PowOutS1;
     this->amsgrad = tilingData->amsgrad;
     this->maximize = tilingData->maximize;
     this->eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
@@ -218,17 +234,17 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOp(int32_t off
     if(amsgrad)
     {
         Max(tmpLocal, mgnLocal, vLocal, this->processDataNum);
-        Muls(tmpLocal, tmpLocal, (TYPE_X)this->negBeta1PowOutS1, this->processDataNum);
+        Muls(tmpLocal, tmpLocal, (TYPE_X)this->negBeta2PowOutS1, this->processDataNum);
     }
     else
     {
-        Muls(tmpLocal, vLocal, (TYPE_X)this->negBeta1PowOutS1, this->processDataNum);
+        Muls(tmpLocal, vLocal, (TYPE_X)this->negBeta2PowOutS1, this->processDataNum);
     }
     Sqrt(tmpLocal, tmpLocal, this->processDataNum);
     Adds(tmpLocal, tmpLocal, (TYPE_X)this->epsilonValue, this->processDataNum);
 
     Div(tmpLocal, mLocal, tmpLocal, this->processDataNum);
-    Muls(tmpLocal, tmpLocal, (TYPE_X)this->lrDBeta2PowOutS1, this->processDataNum);
+    Muls(tmpLocal, tmpLocal, (TYPE_X)this->lrDBeta1PowOutS1, this->processDataNum);
     Add(varLocal, varLocal, tmpLocal, this->processDataNum);
 
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -298,17 +314,17 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOpBf16(int32_t
     {
         Cast(mgnLocalFp, mgnLocal, RoundMode::CAST_NONE, this->processDataNum);
         Max(tmpLocalFp, mgnLocalFp, vLocalFp, this->processDataNum);
-        Muls(tmpLocalFp, tmpLocalFp, (float)this->negBeta1PowOutS1, this->processDataNum);
+        Muls(tmpLocalFp, tmpLocalFp, (float)this->negBeta2PowOutS1, this->processDataNum);
     }
     else
     {
-        Muls(tmpLocalFp, vLocalFp, (float)this->negBeta1PowOutS1, this->processDataNum);
+        Muls(tmpLocalFp, vLocalFp, (float)this->negBeta2PowOutS1, this->processDataNum);
     }
     Sqrt(tmpLocalFp, tmpLocalFp, this->processDataNum);
     Adds(tmpLocalFp, tmpLocalFp, (float)this->epsilonValue, this->processDataNum);
 
     Div(tmpLocalFp, mLocalFp, tmpLocalFp, this->processDataNum);
-    Muls(tmpLocalFp, tmpLocalFp, (float)this->lrDBeta2PowOutS1, this->processDataNum);
+    Muls(tmpLocalFp, tmpLocalFp, (float)this->lrDBeta1PowOutS1, this->processDataNum);
     Add(varLocalFp, varLocalFp, tmpLocalFp, this->processDataNum);
     Cast(varLocal, varLocalFp, RoundMode::CAST_RINT, this->processDataNum);
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);

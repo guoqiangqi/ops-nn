@@ -25,14 +25,6 @@ struct ApplyAdamWTilingData{
     uint64_t smallTailDataNum;
     uint64_t bigTailDataNum;
     uint64_t tailBlockNum;
-    float beta1Value;
-    float beta2Value;
-    float epsilonValue;
-    float negBeta1S1;
-    float negBeta2S1;
-    float varTP;
-    float negBeta1PowOutS1;
-    float lrDBeta2PowOutS1;
     uint32_t amsgrad;
     uint32_t maximize;
 } ;
