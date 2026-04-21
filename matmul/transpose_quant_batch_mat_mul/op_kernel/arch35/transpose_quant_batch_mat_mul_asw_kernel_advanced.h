@@ -160,18 +160,20 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
 {
     pipe_ = pipe;
     tilingData_ = static_cast<const BatchMatMulV3TilingData*>(tilingData);
-    if ASCEND_IS_AIC {
-        mm.Init(&tilingData_->matMulTilingData.tCubeTiling, pipe);
-        SetOrgShape();
-    }
     if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
         if ASCEND_IS_AIV {
             return;
         }
+        mm.Init(&tilingData_->matMulTilingData.tCubeTiling, pipe);
         mm.SetSubBlockIdx(0);
         blockIdx_ = AscendC::GetBlockIdx();
         UpdateGlobalAddr(aGM, bGM, scaleGM, ptScaleGM, cGM, workSpace);
+        SetOrgShape();
     } else {
+        if ASCEND_IS_AIC {
+            mm.Init(&tilingData_->matMulTilingData.tCubeTiling, pipe);
+            SetOrgShape();
+        }
         blockIdx_ = AscendC::GetBlockIdx();
         if ASCEND_IS_AIV {
             blockIdx_ = blockIdx_ / AscendC::GetTaskRation();
@@ -200,16 +202,22 @@ LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::SetOrgShape()
 {
     uint64_t mergeBatchK = tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.Ka;
-    mm.SetOrgShape(tilingData_->matMulTilingData.tCubeTiling.M, tilingData_->matMulTilingData.tCubeTiling.N,
-                   mergeBatchK, tilingData_->matMulTilingData.tCubeTiling.Kb,
-                   tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N);
+    if constexpr (bFormat == CubeFormat::NZ) {
+        mm.SetOrgShape(tilingData_->matMulTilingData.tCubeTiling.M, block_.GetAlignedOriN(), mergeBatchK,
+                       block_.GetAlignedKbSize(),
+                       tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N);
+    } else {
+        mm.SetOrgShape(tilingData_->matMulTilingData.tCubeTiling.M, tilingData_->matMulTilingData.tCubeTiling.N,
+                       mergeBatchK, tilingData_->matMulTilingData.tCubeTiling.Kb,
+                       tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N);
+    }
 }
 
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::UpdateGlobalAddr(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scaleGM, GM_ADDR ptScaleGM, GM_ADDR cGM, GM_ADDR workSpace)
 {
-    block_.Init(tilingData_, blockIdx_);
+    block_.template Init<bTrans, bFormat>(tilingData_, blockIdx_);
     if ASCEND_IS_AIC {
         aGlobal_.SetGlobalBuffer((__gm__ aType*)aGM);
         bGlobal_.SetGlobalBuffer((__gm__ bType*)bGM);
