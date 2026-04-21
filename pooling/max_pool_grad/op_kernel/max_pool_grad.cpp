@@ -23,15 +23,23 @@ __global__ __aicore__ void max_pool_grad(
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
     // NCHW Big Kernel arch35
     if constexpr (IS_BIG_KERNEL == 1 && IS_CHANNEL_LAST == 0 && IS_SIMT == 0) {
-        // REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxNCHWTilingCommonData);
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
-        if constexpr (IS_BIGGER_THAN_INT32 == 0) {
-            MaxPoolGradNCHWBigKernel<DTYPE_X1, int32_t, int32_t> op;
-            op.Init(orig_x, grads, y, pipe, tilingData);
+
+        if constexpr (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 0) {
+            MaxPoolGradNCHWBigKernel<DTYPE_X1, int32_t, int32_t, 0> op;
+            op.Init(orig_x, orig_y, grads, y, pipe, tilingData);
             op.Process();
-        } else {
-            MaxPoolGradNCHWBigKernel<DTYPE_X1, int64_t, int64_t> op;
-            op.Init(orig_x, grads, y, pipe, tilingData);
+        } else if constexpr (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1) {
+            MaxPoolGradNCHWBigKernel<DTYPE_X1, int32_t, int32_t, 1> op;
+            op.Init(orig_x, orig_y, grads, y, pipe, tilingData);
+            op.Process();
+        } else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 0) {
+            MaxPoolGradNCHWBigKernel<DTYPE_X1, int64_t, int64_t, 0> op;
+            op.Init(orig_x, orig_y, grads, y, pipe, tilingData);
+            op.Process();
+        } else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 1) {
+            MaxPoolGradNCHWBigKernel<DTYPE_X1, int64_t, int64_t, 1> op;
+            op.Init(orig_x, orig_y, grads, y, pipe, tilingData);
             op.Process();
         }
     }
