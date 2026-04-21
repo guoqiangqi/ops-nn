@@ -52,6 +52,11 @@ if [ "$TORCH_MAJOR" -lt 2 ] || [ "$TORCH_MAJOR" -eq 2 -a "$TORCH_MINOR" -lt 6 ];
 fi
 echo "PyTorch version: $TORCH_VERSION"
 
+if ! python3 -c "import build" &>/dev/null; then
+    echo "Installing Python build module..."
+    pip install build
+fi
+
 CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OPS_NN_DIR="$(cd "$CURRENT_DIR/../.." && pwd)"
 SCRIPT_DIR="$OPS_NN_DIR/build/torch_extension"
