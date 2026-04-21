@@ -146,6 +146,16 @@ __aicore__ inline void GetConCurrentInput(
     }
 }
 
+template <typename T1, typename T2, typename T3>
+__aicore__ inline void GetConCurrentInput(
+    MicroAPI::RegTensor<T3>& argmaxReg, MicroAPI::RegTensor<computeType>& gradReg, __local_mem__ T1* gradAddr,
+    __local_mem__ T2* argmaxAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex, MicroAPI::MaskReg& pregT1,
+    MicroAPI::MaskReg& pregT2)
+{
+    GetConCurrentInput<T1, T2, T3>(
+        argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, pregT1, pregT2);
+}
+
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
 __aicore__ inline void TransArgmaxHWC2HW(MicroAPI::RegTensor<T3>& argmaxReg, int64_t curCIndex, int32_t cOutputActual)
 {
