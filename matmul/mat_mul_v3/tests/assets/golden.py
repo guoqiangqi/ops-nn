@@ -12,6 +12,9 @@
 __golden__ = {
         "kernel": {
             "mat_mul_v3": "mat_mul_v3_golden"
+        },
+        "e2e": {
+            "torch.matmul": "torch_mat_mul_golden"
         }
 }
 
@@ -76,3 +79,46 @@ def _to_float_tensor(arr, dtype_name):
 
 def _gen_axes_for_transpose(offset, base):
     return [x for x in range(offset)] + [x + offset for x in base]
+
+
+def torch_mat_mul_golden(x1, x2, **kwargs):
+    soc_ver = get_version()
+
+    stride0, stride1 = x1.strides
+    transpose_x1 = stride0 == 1 and stride1 == x1.shape[0]
+    stride0, stride1 = x2.strides
+    transpose_x2 = stride0 == 1 and stride1 == x2.shape[0]
+
+    input_dtype = x1.dtype
+    if params.get("cubemathtype") in [1, 3] and input_dtype == "fp32":
+        if soc_ver == "Ascend910" or (("Ascend310P" in soc_ver)):
+            x1 = x1.to(torch.float32)
+            x2 = x2.to(torch.float32)
+        else:
+            print("===========hf32=============")
+            x1 = torch.from_numpy(fp32_to_hf32_to_fp32(x1.numpy()))
+            x2 = torch.from_numpy(fp32_to_hf32_to_fp32(x2.numpy()))
+    elif params.get("cubemathtype") == 2:
+        x1 = x1.to(torch.float32)
+        x2 = x2.to(torch.float32)
+
+    print("###############start to run Matmul funcs#################")
+    print(transpose_x1,transpose_x2)
+    if action_type != 'bm_output_gold':
+        if input_dtype == 'fp32':
+            x1 = x1.to(torch.float64)
+            x2 = x2.to(torch.float64)
+        else:
+            x1 = x1.to(torch.float32)
+            x2 = x2.to(torch.float32)
+    output_data = torch.matmul(x1, x2)
+
+    return output_data
+
+def fp32_to_hf32_to_fp32(input_fp32):
+    # Simulate npu hf32
+    input1_hf32 = input_fp32.view(np.int32)
+    input1_hf32 = np.right_shift(np.right_shift(input1_hf32, 11) + 1, 1)
+    input1_hf32 = np.left_shift(input1_hf32, 12)
+    input1_hf32 = input1_hf32.view(np.float32)
+    return input1_hf32
