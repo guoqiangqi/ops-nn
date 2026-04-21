@@ -30,6 +30,19 @@ using Ops::NN::Optiling::TilingBaseClass;
 using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 
 static constexpr int64_t KERNEL_OFFSET = 1;
+// ============================
+// big kernel tiling declarations
+// ============================
+constexpr int64_t BIG_FLOAT16_SIZE = 2;
+constexpr int64_t BIG_FLOAT32_SIZE = 4;
+constexpr int64_t BIG_INT32_SIZE = 4;
+constexpr int64_t BIG_INT64_SIZE = 8;
+constexpr int64_t BIG_UB_RESERVED_SIZE = 1024;
+constexpr int64_t BIG_DOUBLE_BUFFER = 2;
+
+constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
+constexpr int64_t BIG_MAX_KERNEL_COUNT = 512;
+constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 
 struct MaxPoolGradNCHWBigBaseInfo {
     int64_t vRegSize{0};
