@@ -97,6 +97,7 @@ namespace optiling {
                 break;
             case ge::DT_BF16:
                 ubDataNumber = DATA_NUM_FP16 + (amsgrad ? 1 : 0);  // 可能需要更多中间缓冲区
+                break;
             case ge::DT_FLOAT16:
                 ubDataNumber = DATA_NUM_BF16 + (amsgrad ? 3 : 0);  // 可能需要更多中间缓冲区
                 break;
@@ -188,7 +189,7 @@ namespace optiling {
 
         auto attrs = context->GetAttrs();
         bool amsgrad = *(attrs->GetBool(0));
-        bool maximize = *(attrs->GetBool(0));
+        bool maximize = *(attrs->GetBool(1));
 
         ret = GetShapeAttrsInfo(context, ubSize, coreNum, inputNum, inputBytes, tileBlockNum,
                                tileDataNum, inputLengthAlgin, bufferNum, amsgrad);
@@ -219,7 +220,6 @@ namespace optiling {
         tiling->finalSmallTileNum = finalSmallTileNum;
         tiling->finalBigTileNum = finalBigTileNum;
         tiling->tailBlockNum = tailBlockNum;
-        
         
         tiling->amsgrad = amsgrad ? 1 : 0;
         tiling->maximize = maximize ? 1 : 0;
