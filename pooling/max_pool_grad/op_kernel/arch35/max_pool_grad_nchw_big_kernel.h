@@ -69,7 +69,7 @@ public:
         //正向求 argmax 时，从 GM 读进来的窗口数据先放这里 （最多512个元素）
         pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, maxCount_ * sizeof(T1));
         //当一个窗口被拆成多块时，用它存“当前已经合并出的最大值”
-        pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);\
+        pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
         //数据类型非float，反向 scatter 先算到 float 的中间 buffer 里，再转成目标类型
         if constexpr (!std::is_same<T1, float>::value) {
             pipeIn.InitBuffer(outputCalcBuf_, Base::outputBufferSize_);
