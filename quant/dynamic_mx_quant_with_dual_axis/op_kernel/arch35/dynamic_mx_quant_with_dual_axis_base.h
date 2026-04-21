@@ -492,21 +492,12 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 x0, x1, xAddr, vlForHalfNumber_ * DIGIT_TWO);
             if constexpr (IsSameType<xDtype, half>::value) {
-                // // 提取指数位
-                // MicroAPI::And(x0ExpFP16, (MicroAPI::RegTensor<uint16_t>&)x0, expMaskFP16, maskAll);
-                // MicroAPI::And(x1ExpFP16, (MicroAPI::RegTensor<uint16_t>&)x1, expMaskFP16, maskAll);
-                // // 比较INF/NAN数据
-                // MicroAPI::Compare<uint16_t, CMPMODE::NE>(infNanDataMask0, x0ExpFP16, expMaskFP16, maskAll);
-                // MicroAPI::Compare<uint16_t, CMPMODE::NE>(infNanDataMask1, x1ExpFP16, expMaskFP16, maskAll);
                 // 原始数据转成bf16
                 MicroAPI::Cast<bfloat16_t, xDtype, castTraitHalf2BF16>(x0BF16, x0, maskAll);
                 MicroAPI::Cast<bfloat16_t, xDtype, castTraitHalf2BF16>(x1BF16, x1, maskAll);
                 // 提取指数位
                 MicroAPI::And(x0ExpBF16, (MicroAPI::RegTensor<uint16_t>&)x0BF16, expMaskBF16, maskAll);
                 MicroAPI::And(x1ExpBF16, (MicroAPI::RegTensor<uint16_t>&)x1BF16, expMaskBF16, maskAll);
-                // 选择数据，INF/NAN数据时设成BF的INF/NAN
-                // MicroAPI::Select<uint16_t>(x0ExpBF16, x0ExpBF16, expMaskBF16, infNanDataMask0);
-                // MicroAPI::Select<uint16_t>(x1ExpBF16, x1ExpBF16, expMaskBF16, infNanDataMask1);
             } else {
                 // 提取指数位
                 MicroAPI::And(x0ExpBF16, (MicroAPI::RegTensor<uint16_t>&)x0, expMaskBF16, maskAll);
@@ -1898,15 +1889,14 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     // -1轴 1/scale
     tmpScale1BufferSize_ = ubRowCount_ * UBBlockSize_;
 
-    pipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_);       // 2 * 256 * 64 *2 = 65536
-    pipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_); // 2 * 64 * 32 = 4096
-    pipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_);   // 2 * 256 * 2 = 1024
-    pipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);             // 2 * 256 * 64 = 32768
-    pipe_->InitBuffer(outQueue2, DB_BUFFER, outBufferSize);             // 2 * 256 * 64 = 32768
-    pipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);     // 64 * 32 = 2048
-    pipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);     // 256 * 2 * 2 = 1024 
+    pipe_->InitBuffer(inQueue, DB_BUFFER, inBufferSize_);
+    pipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_);
+    pipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_);
+    pipe_->InitBuffer(outQueue1, DB_BUFFER, outBufferSize);
+    pipe_->InitBuffer(outQueue2, DB_BUFFER, outBufferSize);
+    pipe_->InitBuffer(mxScale1ReciprocalBuf, tmpScale1BufferSize_);
+    pipe_->InitBuffer(mxScale2ReciprocalBuf, tmpScale2BufferSize_);
     pipe_->InitBuffer(tmpScale2Buf, mxScale2BufferSize_);
-    // 65536 + 4096 + 1024 + 32768 * 2 + 2048 + 1024 = 139264
 }
 
 template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
