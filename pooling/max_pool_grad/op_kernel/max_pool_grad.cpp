@@ -4,8 +4,6 @@
 #include "arch35/max_pool_grad_nchw_small_kernel.h"
 #include "arch35/max_pool_grad_nchw_big_kernel.h"
 #include "arch35/max_pool_grad_simt.h"
-#include "arch35/max_pool_grad_nhwc_small_c_kernel.h"
-#include "arch35/max_pool_grad_nhwc_big_c_kernel.h"
 
 using namespace AscendC;
 using namespace MaxPoolGradNCHWSmallKernelNameSpace;
