@@ -19,8 +19,7 @@
 #include "util/math_util.h"
 #include "util/platform_util.h"
 
-namespace optiling
-{
+namespace optiling {
 using namespace Ops::Base;
 
 constexpr bool DEFAULT_RETURN_IDX = false;
@@ -31,7 +30,7 @@ constexpr int32_t RETURN_INVID_IDX = 0;
 constexpr int32_t RETURN_COUNTS_IDX = 1;
 constexpr int32_t AXIS_IDX = 2;
 constexpr int32_t OUT_DTYPE_IDX = 3;
-constexpr int32_t SHAPE_LEN = 27; //3 * (1 + 8), each of the 3 outputs has 1 axis number and 8 axis information
+constexpr int32_t SHAPE_LEN = 27; // 3 * (1 + 8), each of the 3 outputs has 1 axis number and 8 axis information
 
 constexpr int64_t MAX_BYTES_SINGLE_CORE = 1024;
 constexpr int64_t MAGIC_GM_PAGE_SIZE = 128;
@@ -81,45 +80,48 @@ bool UniqueConsecutiveTilingHelper::GetPlatformInfo()
     this->blockSize_ = GetUbBlockSize(this->context_);
     this->vecRegSize_ = GetVRegSize(this->context_);
     this->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
-    
-    OP_CHECK_IF((this->ubSize_ <= 0),
-        OP_LOGE(context_->GetNodeName(), "ubSize_ less or equal than zero, please check."),
-        return false);
-    OP_CHECK_IF((this->aivCoreNum_ <= 0),
-        OP_LOGE(context_->GetNodeName(), "socCoreNums_ less or equal than zero, please check."),
-        return false);
 
-    OP_LOGI("GetPlatformInfo", "aivCoreNum: %d, ubSize: %ld, blockSize: %d, vecRegSize: %d", this->aivCoreNum_,
-            this->ubSize_, this->blockSize_, this->vecRegSize_);
+    OP_CHECK_IF(
+        (this->ubSize_ <= 0), OP_LOGE(context_->GetNodeName(), "ubSize_ less or equal than zero, please check."),
+        return false);
+    OP_CHECK_IF(
+        (this->aivCoreNum_ <= 0),
+        OP_LOGE(context_->GetNodeName(), "socCoreNums_ less or equal than zero, please check."), return false);
+
+    OP_LOGI(
+        "GetPlatformInfo", "aivCoreNum: %d, ubSize: %ld, blockSize: %d, vecRegSize: %d", this->aivCoreNum_,
+        this->ubSize_, this->blockSize_, this->vecRegSize_);
     return true;
 }
 
 bool UniqueConsecutiveTilingHelper::GetAttrs()
 {
     auto attrs = context_->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr,
-                    OP_LOGE(context_->GetNodeName(), "Get attrs nullptr, return false."),
-                    return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE(context_->GetNodeName(), "Get attrs nullptr, return false."), return false);
 
     int32_t axis = GetOptionalAttr<int32_t>(attrs, AXIS_IDX, DEFAULT_AXIS);
     bool returnInvIdx = GetOptionalAttr<bool>(attrs, RETURN_INVID_IDX, DEFAULT_RETURN_IDX);
     this->outIdxDtype_ = GetOptionalAttr<ge::DataType>(attrs, OUT_DTYPE_IDX, ge::DataType::DT_INT64);
 
-    OP_CHECK_IF(axis != DEFAULT_AXIS, OP_LOGE(context_->GetNodeName(), "UniqueConsecutive Aicore only support flatten tensor."),
-                return false);
+    OP_CHECK_IF(
+        axis != DEFAULT_AXIS, OP_LOGE(context_->GetNodeName(), "UniqueConsecutive Aicore only support flatten tensor."),
+        return false);
     this->debugOnlyMaxSingleCoreBytes_ = axis;
     OP_LOGI("GetAttrsDebugOptional", "axis(debugOnlyMaxSingleCoreBytes_)=%ld", this->debugOnlyMaxSingleCoreBytes_);
 
-    OP_CHECK_IF(returnInvIdx, OP_LOGE(context_->GetNodeName(), "UniqueConsecutive Aicore not support 'return_idx = true'."),
-                return false);
-    OP_CHECK_IF((ge::DataType::DT_INT32 != outIdxDtype_) && (ge::DataType::DT_INT64 != outIdxDtype_),
-                OP_LOGE(context_->GetNodeName(), "UniqueConsecutive Aicore only support return int32 or int64 idx/counts."),
-                return false);
+    OP_CHECK_IF(
+        returnInvIdx, OP_LOGE(context_->GetNodeName(), "UniqueConsecutive Aicore not support 'return_idx = true'."),
+        return false);
+    OP_CHECK_IF(
+        (ge::DataType::DT_INT32 != outIdxDtype_) && (ge::DataType::DT_INT64 != outIdxDtype_),
+        OP_LOGE(context_->GetNodeName(), "UniqueConsecutive Aicore only support return int32 or int64 idx/counts."),
+        return false);
 
     this->retCounts_ = GetOptionalAttr<bool>(attrs, RETURN_COUNTS_IDX, DEFAULT_RETURN_COUNTS);
 
-    OP_LOGI("GetAttrs", "return_idx=%d, return_counts=%d, axis=%d, outIdxDtype_=%d", returnInvIdx, this->retCounts_,
-            axis, static_cast<int32_t>(outIdxDtype_));
+    OP_LOGI(
+        "GetAttrs", "return_idx=%d, return_counts=%d, axis=%d, outIdxDtype_=%d", returnInvIdx, this->retCounts_, axis,
+        static_cast<int32_t>(outIdxDtype_));
     return true;
 }
 
@@ -131,9 +133,10 @@ bool UniqueConsecutiveTilingHelper::GetShapeInfo()
     this->dtSizeX_ = GetSizeByDataType(this->dataTypeX_);
     this->totalSize_ = context_->GetInputShape(0)->GetStorageShape().GetShapeSize();
     this->isInt64_ = (this->totalSize_ > INT32_MAX) ? true : false;
-    
-    OP_LOGI("GetShapeInfo", "dataTypeX=%d, dtSizeX=%ld, totalSize=%ld", static_cast<int32_t>(this->dataTypeX_),
-            this->dtSizeX_, this->totalSize_);
+
+    OP_LOGI(
+        "GetShapeInfo", "dataTypeX=%d, dtSizeX=%ld, totalSize=%ld", static_cast<int32_t>(this->dataTypeX_),
+        this->dtSizeX_, this->totalSize_);
     return true;
 }
 
@@ -157,8 +160,9 @@ bool UniqueConsecutiveTilingHelper::DoBlockTiling()
     }
     this->tileLengthTailCore_ = this->totalSize_ - (this->useCoreNums_ - 1) * this->tileLengthPerCore_;
 
-    OP_LOGI("DoBlockTiling", "useCoreNums=%ld, tileLengthPerCore=%ld, tileLengthTailCore=%ld", this->useCoreNums_,
-            this->tileLengthPerCore_, this->tileLengthTailCore_);
+    OP_LOGI(
+        "DoBlockTiling", "useCoreNums=%ld, tileLengthPerCore=%ld, tileLengthTailCore=%ld", this->useCoreNums_,
+        this->tileLengthPerCore_, this->tileLengthTailCore_);
     return true;
 }
 
@@ -167,45 +171,44 @@ bool UniqueConsecutiveTilingHelper::DoUbTiling()
     this->collectingCntBufSize_ = static_cast<int64_t>(this->aivCoreNum_) * static_cast<int64_t>(sizeof(int64_t));
     this->offsetCntBufSize_ = static_cast<int64_t>(this->aivCoreNum_) * static_cast<int64_t>(sizeof(int64_t));
     this->prevIdxBufSize_ = static_cast<int64_t>(this->blockSize_);
-    this->shapeBufSize_ = CeilAlign(static_cast<int64_t>(SHAPE_LEN * sizeof(uint64_t)), 
-        static_cast<int64_t>(this->blockSize_));
-    this->tempUbSize_ = this->collectingCntBufSize_ + this->offsetCntBufSize_ + this->prevIdxBufSize_ + this->shapeBufSize_;
+    this->shapeBufSize_ =
+        CeilAlign(static_cast<int64_t>(SHAPE_LEN * sizeof(uint64_t)), static_cast<int64_t>(this->blockSize_));
+    this->tempUbSize_ =
+        this->collectingCntBufSize_ + this->offsetCntBufSize_ + this->prevIdxBufSize_ + this->shapeBufSize_;
     if (this->outIdxDtype_ == ge::DataType::DT_INT64) {
-        this->byteSize_ = this->dtSizeX_ + this->dtSizeX_ 
-                        + static_cast<int64_t>(sizeof(int64_t)) + static_cast<int64_t>(sizeof(int64_t));
+        this->byteSize_ = this->dtSizeX_ + this->dtSizeX_ + static_cast<int64_t>(sizeof(int64_t)) +
+                          static_cast<int64_t>(sizeof(int64_t));
     } else {
-        this->byteSize_ = this->dtSizeX_ + this->dtSizeX_ 
-                        + static_cast<int64_t>(sizeof(int32_t)) + static_cast<int64_t>(sizeof(int32_t));
+        this->byteSize_ = this->dtSizeX_ + this->dtSizeX_ + static_cast<int64_t>(sizeof(int32_t)) +
+                          static_cast<int64_t>(sizeof(int32_t));
     }
     this->tileLength_ = (static_cast<int64_t>(this->ubSize_) - this->tempUbSize_) / this->byteSize_;
-    this->valueQueueSize_ = (this->tileLength_ * this->dtSizeX_) 
-                            / static_cast<int64_t>(this->blockSize_) 
-                            * static_cast<int64_t>(this->blockSize_);
+    this->valueQueueSize_ = (this->tileLength_ * this->dtSizeX_) / static_cast<int64_t>(this->blockSize_) *
+                            static_cast<int64_t>(this->blockSize_);
     int64_t alignValueLength = this->valueQueueSize_ / this->dtSizeX_;
     int64_t alignCountLength = 0;
     if (outIdxDtype_ == ge::DataType::DT_INT64) {
-        this->countQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int64_t))) 
-                                / (static_cast<int64_t>(this->blockSize_) * ALIGNMENT_SCALE_FACTOR) 
-                                * (static_cast<int64_t>(this->blockSize_) * ALIGNMENT_SCALE_FACTOR);
-        this->idxCopyInQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int64_t))) 
-                                    / static_cast<int64_t>(this->blockSize_) 
-                                    * static_cast<int64_t>(this->blockSize_);
+        this->countQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int64_t))) /
+                                (static_cast<int64_t>(this->blockSize_) * ALIGNMENT_SCALE_FACTOR) *
+                                (static_cast<int64_t>(this->blockSize_) * ALIGNMENT_SCALE_FACTOR);
+        this->idxCopyInQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int64_t))) /
+                                    static_cast<int64_t>(this->blockSize_) * static_cast<int64_t>(this->blockSize_);
         alignCountLength = this->countQueueSize_ / static_cast<int64_t>(sizeof(int64_t));
     } else {
-        this->countQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int32_t))) 
-                                / static_cast<int64_t>(this->blockSize_) 
-                                * static_cast<int64_t>(this->blockSize_);
-        this->idxCopyInQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int32_t))) 
-                                    / static_cast<int64_t>(this->blockSize_) 
-                                    * static_cast<int64_t>(this->blockSize_);
+        this->countQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int32_t))) /
+                                static_cast<int64_t>(this->blockSize_) * static_cast<int64_t>(this->blockSize_);
+        this->idxCopyInQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int32_t))) /
+                                    static_cast<int64_t>(this->blockSize_) * static_cast<int64_t>(this->blockSize_);
         alignCountLength = this->countQueueSize_ / static_cast<int64_t>(sizeof(int32_t));
     }
     this->adjUbTileLength_ = alignValueLength < alignCountLength ? alignValueLength : alignCountLength;
     return true;
 }
 
-bool UniqueConsecutiveTilingHelper::ComputeWorkspaces()
+bool UniqueConsecutiveTilingHelper::ComputeWorkSpaces()
 {
+    // 多核优化方案：Phase2只计算去重个数，Phase4重新读取GM数据去重
+    // 不需要 valueWorkSpace 和 idxWorkSpace，只需 coreWorkSpace 存储核间协调信息
     this->coreWorkSpace_ = this->useCoreNums_ * MAGIC_GM_PAGE_SIZE;
 
     OP_LOGI("ComputeWorkspaces", "coreWorkSpace=%ld", this->coreWorkSpace_);
@@ -231,8 +234,8 @@ void UniqueConsecutiveTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(Unique
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     this->useCoreNums_ = (this->useCoreNums_ > 0) ? this->useCoreNums_ : 1;
 
-    currentWorkspace[0] = (this->useCoreNums_ == 1) ? 0
-                                                    : this->sysWorkspaceSize_ + this->coreWorkSpace_;
+    // 多核优化方案：只需 sysWorkspaceSize + coreWorkSpace
+    currentWorkspace[0] = (this->useCoreNums_ == 1) ? 0 : this->sysWorkspaceSize_ + this->coreWorkSpace_;
 
     uint64_t tilingKey = (this->useCoreNums_ == 1) ? TILING_KEY_SINGLE_CORE : TILING_KEY_MULTI_CORE;
     if (this->retCounts_) {
@@ -268,15 +271,18 @@ static ge::graphStatus TilingPrepare4UniqueConsecutive(gert::TilingParseContext*
     compileInfo->ubSize_ = ubSizePlatform;
     compileInfo->vecRegSize_ = GetVRegSize(context);
     compileInfo->blockSize_ = GetUbBlockSize(context);
-    OP_LOGI(context->GetNodeName(), "aivCoreNum %u, ubSize %lu, blockSize %u, vecRegSize %u, sysWorkspaceSize %u",
-            compileInfo->aivCoreNum_, compileInfo->ubSize_, compileInfo->blockSize_, compileInfo->vecRegSize_,
-            compileInfo->sysWorkspaceSize_);
+    OP_LOGI(
+        context->GetNodeName(), "aivCoreNum %u, ubSize %lu, blockSize %u, vecRegSize %u, sysWorkspaceSize %u",
+        compileInfo->aivCoreNum_, compileInfo->ubSize_, compileInfo->blockSize_, compileInfo->vecRegSize_,
+        compileInfo->sysWorkspaceSize_);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus Tiling4UniqueConsecutive(gert::TilingContext* context)
 {
-    OP_CHECK_IF(nullptr == context, OP_LOGE("Tiling4UniqueConsecutive", "TilingContext is NULL, failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        nullptr == context, OP_LOGE("Tiling4UniqueConsecutive", "TilingContext is NULL, failed"),
+        return ge::GRAPH_FAILED);
 
     UniqueConsecutiveTilingData tiling;
     OP_LOGI(context->GetNodeName(), "Begin to do Tiling4UniqueConsecutive");
@@ -292,4 +298,4 @@ static ge::graphStatus Tiling4UniqueConsecutive(gert::TilingContext* context)
 IMPL_OP_OPTILING(UniqueConsecutive)
     .Tiling(Tiling4UniqueConsecutive)
     .TilingParse<UniqueConsecutiveCompileInfo>(TilingPrepare4UniqueConsecutive);
-}  // namespace optiling
+} // namespace optiling
