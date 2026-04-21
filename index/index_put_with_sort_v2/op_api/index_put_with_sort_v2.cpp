@@ -231,7 +231,6 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
 
     auto indexCount = indices->Size();
     auto selfShape = selfRef->GetViewShape();
-    auto selfDims = selfRef->GetViewShape().GetDims();
     int64_t indexNums = 0;
 
     for (size_t i = 0; i < indexCount; i++) {
@@ -259,8 +258,8 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
     int64_t indexAxisNums = 0;
     auto indexCount = indices->Size();
     auto selfShape = selfRef->GetViewShape();
-    auto selfDims = selfRef->GetViewShape().GetDims();
-    int64_t selfShapeSize = static_cast<int64_t>(selfRef.GetViewShape().GetShapeSize());
+    auto selfDimNum = selfRef->GetViewShape().GetDimNum();
+    int64_t selfShapeSize = static_cast<int64_t>(selfRef->GetViewShape().GetShapeSize());
     int64_t indexNums = 0;
     for (int64_t i = 0; i < indexCount; i++) {
       if ((*indices)[i]) {
@@ -270,7 +269,7 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
         }
       }
     }
-    if (indexAxisNums != selfDims || (selfShapeSize / indexNums < 100)) {
+    if (indexAxisNums != selfDimNum || (selfShapeSize / indexNums < 100)) {
         return false;
     } 
     return true;
