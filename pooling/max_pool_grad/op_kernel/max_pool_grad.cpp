@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file max_pool_grad.cpp
+ * \brief
+ */
+
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/max_pool_grad_struct.h"
@@ -52,9 +57,9 @@ __global__ __aicore__ void max_pool_grad(
             MaxPoolGradNCHWBigKernel<DTYPE_X1, int32_t, int32_t> op;
             op.Init(orig_x, grads, y, pipe, tilingData);
             op.Process();
-        } else {
-            MaxPoolGradNCHWBigKernel<DTYPE_X1, int64_t, int64_t> op;
-            op.Init(orig_x, grads, y, pipe, tilingData);
+        } else if constexpr (IS_BIGGER_THAN_INT32 == 1 && IS_CHECK_RANGE == 1) {
+            MaxPoolGradNCHWBigKernel<DTYPE_X1, int64_t, int64_t, 1> op;
+            op.Init(orig_x, orig_y, grads, y, pipe, tilingData);
             op.Process();
         }
     } else if constexpr (KERNEL_MODE == TPL_NCHW_SMALL_KERNEL) {
