@@ -814,7 +814,9 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
 // workspace布局与splitDk相同: D singleCoreCin/baseN singleCoreM/baseM baseN baseM (每AICore block独立slice)
 // 所有splitK段已累加到同一位置, 此处只需遍历(din, m, n)并cast
 template <class Intf, bool sync>
-__aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self, const GlobalTensor<typename Intf::DstT> &output)
+__aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self,
+                                                      const GlobalTensor<typename Intf::DstT> &output,
+                                                      bool enSequentialWrite = false)
 {
     if ASCEND_IS_AIC_SHOULD_RETURN {
         return;
