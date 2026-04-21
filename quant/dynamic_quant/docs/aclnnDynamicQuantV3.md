@@ -20,43 +20,58 @@
 - 计算公式：
   - 对称量化：
     - 若不输入smoothScalesOptional，则
+
       $$
         scaleOut=\max_{t}(abs(x))/DTYPE_{MAX}
       $$
+
       $$
         yOut=round(x/scaleOut)
       $$
+
     - 若输入smoothScalesOptional，则
+
       $$
         input = x\cdot smoothScalesOptional
       $$
+
       $$
         scaleOut=\max_{t}(abs(input))/DTYPE_{MAX}
       $$
+
       $$
         yOut=round(input/scaleOut)
       $$
+
   - 非对称量化：
     - 若不输入smoothScalesOptional，则
+
       $$
         scaleOut=(\max_{t}(x) - \min_{t}(x))/(DTYPE_{MAX} - DTYPE_{MIN})
       $$
+
       $$
         offset=DTYPE_{MAX}-\max_{t}(x)/scaleOut
       $$
+
       $$
         yOut=round(x/scaleOut+offset)
       $$
+
     - 若输入smoothScalesOptional，则
+
       $$
         input = x\cdot smoothScalesOptional
       $$
+
       $$
         scaleOut=(\max_{t}(input) - \min_{t}(input))/(DTYPE_{MAX} - DTYPE_{MIN})
       $$
+
       $$
         offset=DTYPE_{MAX}-\max_{t}(input)/scaleOut
       $$
+      
       $$
         yOut=round(input/scaleOut+offset)
       $$

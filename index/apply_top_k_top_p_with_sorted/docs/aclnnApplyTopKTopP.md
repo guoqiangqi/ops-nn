@@ -17,41 +17,56 @@
 
 - 计算公式：
   - 对输入logits按最后一轴进行升序排序，得到对应的排序结果sortedValue和sortedIndices。
-  $$sortedValue, sortedIndices = sort(logits, dim=-1, descending=false, stable=true)$$
+
+    $$sortedValue, sortedIndices = sort(logits, dim=-1, descending=false, stable=true)$$
+
   - 计算保留的阈值（第k大的值）。
-  $$topKValue[b][v] = sortedValue[b][sortedValue.size(1) - k[b]]$$
+
+    $$topKValue[b][v] = sortedValue[b][sortedValue.size(1) - k[b]]$$
+
   - 生成top-k需要过滤的mask。
-  $$topKMask = sortedValue < topKValue$$
+
+    $$topKMask = sortedValue < topKValue$$
+
   - 通过topKMask将小于阈值的部分置为-Inf。
 
-  $$
-  sortedValue[b][v] =
-  \begin{cases}
-  -Inf & \text{topKMask[b][v]=true}\\
-  sortedValue[b][v] & \text{topKMask[b][v]=false}
-  \end{cases}
-  $$
+    $$
+    sortedValue[b][v] =
+    \begin{cases}
+    -Inf & \text{topKMask[b][v]=true}\\
+    sortedValue[b][v] & \text{topKMask[b][v]=false}
+    \end{cases}
+    $$
 
   - 通过softmax将经过top-k过滤后的数据按最后一轴转换为概率分布。
-  $$probsValue = softmax(sortedValue, dim=-1)$$
-  - 按最后一轴计算累计概率（从最小的概率开始累加）
-  $$probsSum = cumsum(probsValue, dim=-1)$$
-  - 生成top-p的mask，累计概率小于等于1-p的位置需要过滤掉，并保证每个batch至少保留一个元素。
-  $$topPMask[b][v] = probsSum[b][v] <= 1-p[b]$$
-  $$topPMask[b][-1] = false$$
-  - 通过topPMask将小于阈值的部分置为-Inf。
 
-  $$
-  sortedValue[b][v] =
-  \begin{cases}
-  -Inf & \text{topPMask[b][v]=true}\\
-  sortedValue[b][v] & \text{topPMask[b][v]=false}
-  \end{cases}
-  $$
+    $$probsValue = softmax(sortedValue, dim=-1)$$
+
+    - 按最后一轴计算累计概率（从最小的概率开始累加）
+
+    $$probsSum = cumsum(probsValue, dim=-1)$$
+
+  - 生成top-p的mask，累计概率小于等于1-p的位置需要过滤掉，并保证每个batch至少保留一个元素。
+
+    $$topPMask[b][v] = probsSum[b][v] <= 1-p[b]$$
+
+    $$topPMask[b][-1] = false$$
+
+    - 通过topPMask将小于阈值的部分置为-Inf。
+
+    $$
+    sortedValue[b][v] =
+    \begin{cases}
+    -Inf & \text{topPMask[b][v]=true}\\
+    sortedValue[b][v] & \text{topPMask[b][v]=false}
+    \end{cases}
+    $$
 
   - 将过滤后的结果按sortedIndices还原到原始顺序。
-  $$out[b][v] = sortedValue[b][sortedIndices[b][v]]$$
-  其中$0 \le b \lt logits.size(0), 0 \le v \lt logits.size(1)$。
+
+    $$out[b][v] = sortedValue[b][sortedIndices[b][v]]$$
+    
+    其中$0 \le b \lt logits.size(0), 0 \le v \lt logits.size(1)$。
 
 ## 函数原型
 

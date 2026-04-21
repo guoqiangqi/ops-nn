@@ -322,9 +322,9 @@ aclnnStatus aclnnMaxPool2dWithMask(
 
 - <term>Atlas 推理系列产品</term>：当ceilMode=True时，暂不支持如下stride场景：
 
-$$s_h >= (H_{in} + padding\_size) / (H_{out} - 1)$$
+  $$s_h >= (H_{in} + padding\_size) / (H_{out} - 1)$$
 
-$$s_w >= (W_{in} + padding\_size) / (W_{out} - 1)$$
+  $$s_w >= (W_{in} + padding\_size) / (W_{out} - 1)$$
 
 ## 调用示例
 

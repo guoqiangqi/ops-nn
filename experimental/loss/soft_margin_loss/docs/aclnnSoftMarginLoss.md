@@ -17,7 +17,6 @@ $$\text{loss}_i = \log\!\left(1 + e^{-\text{target}_i \times \text{self}_i}\righ
 - `reduction=0`（none）：不归约，输出 shape 与输入相同。
 - `reduction=1`（mean）：对所有元素求均值，输出为标量。
 - `reduction=2`（sum）：对所有元素求和，输出为标量。
-
 - `self` 与 `target` 须具有相同的 shape 和数据类型。
 - 支持数据类型：float32、float16。
 
@@ -27,21 +26,21 @@ $$\text{loss}_i = \log\!\left(1 + e^{-\text{target}_i \times \text{self}_i}\righ
 aclnnStatus aclnnSoftMarginLossGetWorkspaceSize(
     const aclTensor *self,
     const aclTensor *target,
-    int64_t reduction,
+    int64_t          reduction,
     const aclTensor *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor);
+    uint64_t        *workspaceSize,
+    aclOpExecutor   **executor);
 
 aclnnStatus aclnnSoftMarginLoss(
-    void *workspace,
-    uint64_t workspaceSize,
+    void          *workspace,
+    uint64_t       workspaceSize,
     aclOpExecutor *executor,
-    aclrtStream stream);
+    aclrtStream    stream);
 ```
 
 ## aclnnSoftMarginLossGetWorkspaceSize
 
-### 参数说明
+- **参数说明**
 
 | 参数名 | 输入/输出 | 描述 |
 |-------|---------|------|
@@ -52,13 +51,13 @@ aclnnStatus aclnnSoftMarginLoss(
 | workspaceSize | 输出 | 算子执行所需 workspace 大小，单位为 Byte。由本函数返回，调用方须据此分配 workspace 内存。 |
 | executor | 输出 | 算子执行器，包含算子计算流信息，由本函数返回后传入 aclnnSoftMarginLoss 执行。 |
 
-### 返回值说明
+- **返回值**
 
 返回 `aclnnStatus` 错误码，详见 [aclnn 错误码](#错误码)。
 
 ## aclnnSoftMarginLoss
 
-### 参数说明
+- **参数说明**
 
 | 参数名 | 输入/输出 | 描述 |
 |-------|---------|------|
@@ -67,7 +66,7 @@ aclnnStatus aclnnSoftMarginLoss(
 | executor | 输入 | 算子执行器，由 aclnnSoftMarginLossGetWorkspaceSize 返回。 |
 | stream | 输入 | ACL stream，用于异步调度算子执行。 |
 
-### 返回值说明
+- **返回值**
 
 返回 `aclnnStatus` 错误码，详见 [aclnn 错误码](#错误码)。
 
