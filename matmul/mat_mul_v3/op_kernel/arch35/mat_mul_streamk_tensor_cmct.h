@@ -12,14 +12,13 @@
  * \file mat_mul_streamk_tensor_cmct.h
  * \brief
  */
-#ifndef MAT_MUL_STREAMK_TENSOR_CMCT_H
-#define MAT_MUL_STREAMK_TENSOR_CMCT_H
+#pragma once
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct_tensor/kernel/kernel_matmul_streamk.h"
 #include "cmct_tensor/block/block_mmad_streamk.h"
-#include "block_scheduler_streamk.h"
+#include "cmct_tensor/block/block_scheduler_streamk.h"
 
 using namespace Cmct;
 using namespace Cmct::Gemm;
@@ -49,31 +48,31 @@ __aicore__ inline void MatMulStreamKTensorKernel(
     }
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = BuiltInStreamKScheduler;
+    using BlockScheduler = BuiltInStreamKTensorScheduler;
 
     // 定义MMAD类型
     using BlockMmad = Block::BlockMmadSk<
-        MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>, L1TileShape, L0TileShape, AType, LayoutA, BType,
+        MatmulMultiBlockWithStreamKTensor<MATMUL_L0C2OUT, FUSED_OP_TYPE>, L1TileShape, L0TileShape, AType, LayoutA, BType,
         LayoutB, OutType, LayoutC, BiasType, LayoutC, void>;
     // 定义Fusion类型
     using FusionOp = Block::DefaultFusion<OutType, OutType>;
 
     // 定义BlockEpilogue类型
     using BlockEpilogue =
-        Block::BlockEpilogueStreamK<float, OutType, MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
+        Block::BlockEpilogueStreamK<float, OutType, MatmulMultiBlockWithStreamKTensor<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
 
     // 定义Kernel类型
-    using MatmulKernel = Kernel::KernelMatmulStreamK<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Kernel::KernelMatmulStreamKTensor<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, cGM, biasGM, nullptr, workspaceGM},     // gm addr
         {cGM, workspaceGM},                                // epilogue args
-        {&tilingData}};
+        {tilingData.usedCoreNum, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.skSingleCoreK,
+         tilingData.kL1, tilingData.isHf32}};              // schedule params
     MatmulKernel mm;
     mm(params);
 }
-#endif

@@ -30,10 +30,10 @@ struct KernelIterBatch {};         // Multi-tile pipelined transfer with batch c
 struct KernelMergeBatch {};         // Multi-tile pipelined transfer with batch caching
 struct KernelMmadWithScale {};     // Multi-block with scale
 struct KernelMultiBlockStreamK {}; // Multi-tile transfer with K-axis spliting and caching
-struct KernelMultiBlockStreamKDemo {}; // Multi-tile transfer with K-axis spliting and caching
+struct KernelMultiBlockStreamKTensor {}; // Multi-tile transfer with K-axis spliting and caching
 struct KernelBatchMatMulToMul {};  // BatchMatmul to mul
 struct KernelMixWithWeightPrologue {};
-struct KernelMatMulToMul {}; 
+struct KernelMatMulToMul {};
 
 enum class MatMulL0C2Out : std::uint8_t {
     ON_THE_FLY = 0,
@@ -173,7 +173,7 @@ struct MatmulMultiBlockWithStreamK {
 };
 
 /**
- * @struct MatmulMultiBlockWithStreamKDemo
+ * @struct MatmulMultiBlockWithStreamKTensor
  * @brief Matrix multiplication split k axis processing structure, no quant, no bias, implemented base on layout
  * @param [in] FixpOpti: enum, judge if enabling fixp align optimize, default is ON_THE_FLY
  * @param [in] ENABLE_RELU: execute relu after mmad , default is false
@@ -181,8 +181,8 @@ struct MatmulMultiBlockWithStreamK {
  */
 template <MatMulL0C2Out FixpOpti = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OP_TYPE_ = 0,
     class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
-struct MatmulMultiBlockWithStreamKDemo {
-    using ScheduleType = KernelMultiBlockStreamKDemo;
+struct MatmulMultiBlockWithStreamKTensor {
+    using ScheduleType = KernelMultiBlockStreamKTensor;
     using SingleShape = SingleCoreShape;
     constexpr static bool enableInputDataLenCheck = false;
     constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU);

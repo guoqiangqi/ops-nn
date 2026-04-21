@@ -24,6 +24,7 @@ struct BuiltInAswtScheduler {
     static constexpr uint64_t FULL_LOAD_MODE = FULL_LOAD_MODE_;
 };
 struct BuiltInStreamKScheduler {};
+struct BuiltInStreamKTensorScheduler {};
 struct BuiltInIterBatchScheduler {};
 struct BuiltInMergeBatchScheduler {};
 struct BuiltInBatchMatmulToMulScheduler {};
