@@ -273,43 +273,6 @@ void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo &compileInfo, con
     iter(compileInfo, args, runInfo);
 }
 
-L2CacheMode MatMulV3TilingHelper::GetDisableL2cache(const MatmulV3CompileInfo &compileInfo,
-    const MatMulV3Args &args, MatMulV3RunInfo &runInfo) const
-{
-    L2CacheMode cacheMode = L2CacheMode::L2_CACHE_DEFAULT;
-    uint64_t innerA = args.isATrans ? args.mValue : args.kValue;
-    uint64_t innerB = args.isBTrans ? args.kValue : args.nValue;
-
-    uint64_t totalSize = args.mValue * args.nValue * ge::GetSizeByDataType(args.cType) +
-                            args.mValue * args.kValue * args.aDtypeSize +
-                            args.kValue * args.nValue * args.bDtypeSize;
-    if (batchInfo_ != nullptr) {
-        totalSize = args.mValue * args.nValue * ge::GetSizeByDataType(args.cType) * batchInfo_->batchC +
-                    args.mValue * args.kValue * args.aDtypeSize * batchInfo_->batchA +
-                    args.kValue * args.nValue * args.bDtypeSize * batchInfo_->batchB;
-    }
-
-    if (totalSize < compileInfo.l2Size) { 
-        return cacheMode;
-    }
-    // 左矩阵UNCACHE
-    bool leftNotL2Cache = runInfo.baseN >= args.nValue && runInfo.tailInfo.nCnt <= 1 &&
-        innerA * args.aDtypeSize % ALIGN_128 == 0;
-    // 右矩阵UNCACHE
-    bool rightNotL2Cache = runInfo.baseM >= args.mValue && runInfo.tailInfo.mCnt <= 1 &&
-        innerB * args.bDtypeSize % ALIGN_128 == 0;
-
-    if (leftNotL2Cache && rightNotL2Cache) {
-        cacheMode = L2CacheMode::ALL_L2_CACHE_DISABLE;
-    } else if (leftNotL2Cache) {
-        cacheMode = L2CacheMode::A_L2_CACHE_DISABLE;
-    } else if (rightNotL2Cache) {
-        cacheMode = L2CacheMode::B_L2_CACHE_DISABLE;
-    }
-
-    return cacheMode;
-}
-
 void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
             MatMulV3RunInfo &runInfo)
 {
