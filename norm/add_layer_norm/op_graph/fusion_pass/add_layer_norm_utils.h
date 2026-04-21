@@ -25,21 +25,30 @@ static bool IsDynamicShape(const Shape& shape)
 
 static void GetInputsInfo(
     const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
-    std::vector<DataType>& input_dtpyes, std::vector<Format>& input_formats)
+    std::vector<DataType>& input_dtypes, std::vector<Format>& input_formats)
 {
     for (const auto& subgraph_input : subgraph_inputs) {
         auto match_node = subgraph_input.GetAllInputs().at(0);
         TensorDesc tensor_desc;
         AscendString node_type;
+
+        AscendString node_name;
+        match_node.node.GetName(node_name);
+        OPS_LOG_D(pass_name.c_str(), "GetInputsInfo node_name: %s", node_name.GetString());
+
         match_node.node.GetType(node_type);
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
+
+        OPS_LOG_D(kPassName.c_str(),"input_dtypes and input_formats : %d and  %d", tensor_desc.GetDataType(), tensor_desc.GetFormat());
+        OPS_LOG_D(kPassName.c_str(),"input_shapes size of is : %d", tensor_desc.GetShape().GetDims().size());
+
         input_shapes.emplace_back(tensor_desc.GetShape());
-        input_dtpyes.emplace_back(tensor_desc.GetDataType());
+        input_dtypes.emplace_back(tensor_desc.GetDataType());
         input_formats.emplace_back(tensor_desc.GetFormat());
     }
 }
 
-static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
+static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs, const std::string& pass_name)
 {
     OPS_LOG_D(pass_name.c_str(), "Begin infershape for replacements.");
     std::vector<Shape> input_shapes;
@@ -48,6 +57,7 @@ static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<Su
         TensorDesc tensor_desc;
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
         input_shapes.emplace_back(tensor_desc.GetShape());
+        // todo 临时打印shape信息
     }
     return GeUtils::InferShape(*replace_graph, input_shapes);
 }
@@ -102,7 +112,7 @@ static bool IsCast1HasControlEdge(
     AscendString cast1_node_name;
     cast1_node.node.GetName(cast1_node_name);
     if (cast1_node.node.GetInControlNodes().size() != 0 || cast1_node.node.GetOutControlNodes().size() != 0) {
-        OPS_LOG_D(kPassName.c_str(), "%s node can not have control edge", cast1_node_name.GetString());
+        OPS_LOG_D(pass_name.c_str(), "%s node can not have control edge", cast1_node_name.GetString());
         return true;
     }
     return false;
