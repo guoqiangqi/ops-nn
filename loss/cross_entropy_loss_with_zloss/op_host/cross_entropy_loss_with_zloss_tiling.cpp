@@ -41,7 +41,7 @@ constexpr uint32_t REDUCTION_NONE = 0;
 constexpr uint32_t REDUCTION_MEAN = 1;
 constexpr uint32_t REDUCTION_SUM = 2;
 constexpr int64_t DEFAULT_IGNORE_INDEX = -100LL;
-uint32_t WORKSPACE_16MB_SIZE = 16 * 1024 * 1024;
+static uint32_t WORKSPACE_16MB_SIZE = 16 * 1024 * 1024;
 
 // tiling key
 constexpr uint32_t TILING_KEY_BF16 = 1;
