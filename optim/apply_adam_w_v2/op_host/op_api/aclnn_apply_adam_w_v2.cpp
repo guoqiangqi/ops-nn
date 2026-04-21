@@ -29,6 +29,8 @@ using namespace op;
 extern "C" {
 #endif
 
+static const size_t SCALAR_DIM = 5;
+
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
@@ -196,6 +198,11 @@ aclnnStatus aclnnApplyAdamWV2GetWorkspaceSize(
     // 固定写法，将输入step转换成连续的tensor
     auto stepContiguous = l0op::Contiguous(step, uniqueExecutor.get());
     CHECK_RET(stepContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (stepContiguous->GetStorageShape().GetDimNum() == SCALAR_DIM) { 
+        op::Shape scalaeTensorShape = op::Shape({ 1 });
+        stepContiguous->SetOriginalShape(scalaeTensorShape);
+        stepContiguous->SetStorageShape(scalaeTensorShape);
+    } 
 
     bool isNeedCast = IsNeedDtypeCast(varContiguous, mContiguous, vContiguous, maxGradNormContiguous, gradContiguous);
 
