@@ -407,7 +407,7 @@ bool Conv3DBackpropInputV2TilingArch35::AnalyzeDtype() const
         !hif8flag && !fp8e4m3flag && !bf16flag && !f16flag && !f32flag && !int8flag,
         CUBE_INNER_ERR_REPORT(
             opName_,
-            "the dtype of outputBackprop, filter, y only support DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT,"
+            "the dtype of outputBackprop, filter, y only support DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT/DT_INT8,"
             "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
             ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
@@ -1088,7 +1088,6 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " hf32Flag: " << static_cast<uint32_t>(tiling.hf32Flag)
        << " initOutputFlag: " << static_cast<uint32_t>(tiling.initOutputFlag)
        << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad)
-       << " quantMode: " << static_cast<uint32_t>(tiling.quantMode)
        << " cinG: " << tiling.cinG
        << " coutG: " << tiling.coutG << " cout1: " << tiling.cout1 << " cin1: " << tiling.cin1
        << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G  
