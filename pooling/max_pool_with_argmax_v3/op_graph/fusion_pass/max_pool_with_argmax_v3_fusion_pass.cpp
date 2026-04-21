@@ -120,9 +120,9 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
         return false;
     }
 
-    const bool isNchwV2 = (inputFormat == FORMAT_NCHW) && isV2;
-    const size_t hIdx = isNchwV2 ? 2U : 1U;
-    const size_t wIdx = isNchwV2 ? 3U : 2U;
+    const bool isNchw = (inputFormat == FORMAT_NCHW);
+    const size_t hIdx = isNchw ? 2U : 1U;
+    const size_t wIdx = isNchw ? 3U : 2U;
     ksizeV3 = {ksize[hIdx], ksize[wIdx]};
     stridesV3 = {strides[hIdx], strides[wIdx]};
 
@@ -136,8 +136,8 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
         if (padding == "VALID") {
             padsV3 = {0, 0};
         } else if (padding == "SAME") {
-            const size_t hDim = isNchwV2 ? 2U : 1U;
-            const size_t wDim = isNchwV2 ? 3U : 2U;
+            const size_t hDim = isNchw ? 2U : 1U;
+            const size_t wDim = isNchw ? 3U : 2U;
             int64_t padHBegin = 0;
             int64_t padHEnd = 0;
             int64_t padWBegin = 0;
@@ -164,7 +164,7 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
             OPS_LOG_D(kPassName.c_str(), "Attr dilation size %zu is invalid.", dilation.size());
             return false;
         }
-        if ((inputFormat == FORMAT_NCHW) && isV2) {
+        if (inputFormat == FORMAT_NCHW) {
             dilationV3 = {dilation[2], dilation[3]};
         } else {
             dilationV3 = {dilation[1], dilation[2]};

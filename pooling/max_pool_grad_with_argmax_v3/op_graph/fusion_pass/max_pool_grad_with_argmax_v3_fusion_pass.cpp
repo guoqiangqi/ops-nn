@@ -112,7 +112,7 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
         return false;
     }
 
-    if ((inputFormat == FORMAT_NCHW) && isV2) {
+    if (inputFormat == FORMAT_NCHW) {
         ksizeV3 = {ksize[2], ksize[3]};
         stridesV3 = {strides[2], strides[3]};
     } else {
@@ -150,7 +150,7 @@ bool BuildV3Attrs(const GNode &sourceNode, const Format inputFormat, const bool 
             OPS_LOG_D(kPassName.c_str(), "Attr dilation size %zu is invalid.", dilation.size());
             return false;
         }
-        if ((inputFormat == FORMAT_NCHW) && isV2) {
+        if (inputFormat == FORMAT_NCHW) {
             dilationV3 = {dilation[2], dilation[3]};
         } else {
             dilationV3 = {dilation[1], dilation[2]};
