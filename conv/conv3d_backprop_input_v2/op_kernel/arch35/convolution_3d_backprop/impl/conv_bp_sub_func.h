@@ -58,6 +58,7 @@ static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename I
     if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce) {
             // bias 通路，C矩阵初始值通过BT（C2）进行初始化
+            printf("hxh mmad bias cmatrixInitVal=1");
             self->ctx.mmad_.cmatrixInitVal = 0; //不初始化，使用bias的值
             self->ctx.mmad_.cmatrixSource = 1; // 第一次mmad，cmatrix值从BT buffer获取
             uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) : 0;
@@ -367,6 +368,46 @@ template <class Intf>
 static __aicore__ inline void LoadToA2(Intf *self, const LocalTensor<typename Intf::SrcAT> &l1A1Matrix, LocalTensor<typename Intf::SrcAT> &l0a)
 {
     LoadDataWithStride(l0a, l1A1Matrix, self->ctx.load3d_);
+}
+
+template <class Intf>
+static __aicore__ inline void LoadL0Zero(
+    //l1不会读取到,随便传个大小超过c0的tensor应该就行
+    Intf *self,
+    const LocalTensor<typename Intf::SrcAT>& dummyC0L1A,
+    const LocalTensor<typename Intf::SrcBT>& dummyC0L1B,
+    const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
+    const LocalTensor<typename Intf::SrcBT>& l0b, uint32_t baseN)
+{
+    printf("hxh LoadL0zero");
+    constexpr uint8_t k0 = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
+    LoadData3DParamsV2<typename Intf::SrcBT> load3d;
+    load3d.filterW = 1;
+    load3d.filterH = 1;
+
+    //baseM/baseN不会超过256,当前padding配置足够覆盖
+    load3d.padList[0] = 255;
+    load3d.padList[1] = 0;
+    load3d.padList[2] = 1;
+    load3d.padList[3] = 0;
+
+    load3d.l1H = 1;
+    load3d.l1W = 1;
+    load3d.channelSize = k0;
+    load3d.kStartPt = 0;
+    load3d.mStartPt = 0;
+    load3d.kExtension = k0;
+
+    LoadDataRepeatParam repeat = {};
+    repeat.repeatTime = 1;
+    //重置repeat参数
+    SetLoadDataRepeat(repeat);
+
+    load3d.mExtension = AlignUp(baseM, BLOCK_CUBE);
+    LoadData(l0a, dummyC0L1A, load3d);
+
+    load3d.mExtension = AlignUp(baseN, BLOCK_CUBE);
+    LoadData(l0b, dummyC0L1B, load3d);
 }
 
 template <class Intf>
