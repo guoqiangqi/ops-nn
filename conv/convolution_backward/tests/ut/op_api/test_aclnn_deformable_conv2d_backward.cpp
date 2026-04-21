@@ -83,8 +83,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP16)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -125,8 +125,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP32)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -167,8 +167,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_BF16)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -209,8 +209,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_groups)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -251,8 +251,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_deformable
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -293,8 +293,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride2)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -335,8 +335,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation2)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -377,8 +377,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel5x5)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -419,8 +419,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel7x7)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -461,8 +461,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride4)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -503,8 +503,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation3)
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -545,8 +545,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_of
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -587,8 +587,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_of
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -629,8 +629,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_gr
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -671,8 +671,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_we
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
-        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+            kernel_size_desc, stride_desc, padding_desc, dilation_desc, groups, deformableGroups, modulated),
+        OUTPUT(gradInput, gradWeight, gradOffset, gradBias));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
