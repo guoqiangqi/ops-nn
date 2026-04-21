@@ -30,6 +30,19 @@ class l2_adaptive_avg_pool2d_test : public testing::Test {
   }
 };
 
+static void RunAdaptiveAvgPool2dPrecisionCase(const vector<int64_t>& input_shape,
+                                              const vector<int64_t>& output_size,
+                                              aclDataType dtype,
+                                              double abs_precision = 0.03,
+                                              double rel_precision = 0.03) {
+  auto input_tensor = TensorDesc(input_shape, dtype, ACL_FORMAT_NCHW).ValueRange(0, 1);
+  vector<int64_t> output_shape = {input_shape[0], input_shape[1], output_size[0], output_size[1]};
+  auto int_array_desc = IntArrayDesc(output_size);
+  auto output_tensor = TensorDesc(output_shape, dtype, ACL_FORMAT_NCHW).Precision(abs_precision, rel_precision);
+  auto ut = OP_API_UT(aclnnAdaptiveAvgPool2d, INPUT(input_tensor, int_array_desc), OUTPUT(output_tensor));
+  ut.TestPrecision();
+}
+
 TEST_F(l2_adaptive_avg_pool2d_test, adaptive_avg_pool2d_outputsize_one_one) {
   vector<aclDataType> dtypes{ACL_FLOAT, ACL_FLOAT16};
   vector<int64_t> output_size = {1, 1};
@@ -276,4 +289,16 @@ TEST_F(l2_adaptive_avg_pool2d_test, adaptive_avg_pool2d_nc_dim_invalid) {
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
   }
+}
+
+TEST_F(l2_adaptive_avg_pool2d_test, adaptive_avg_pool2d_big_kernel_multi_copy_kernel_tail_precision) {
+  RunAdaptiveAvgPool2dPrecisionCase({1, 33, 64, 64}, {4, 4}, ACL_FLOAT16);
+}
+
+TEST_F(l2_adaptive_avg_pool2d_test, adaptive_avg_pool2d_big_kernel_multi_copy_w_tail_precision) {
+  RunAdaptiveAvgPool2dPrecisionCase({1, 1, 64, 2048}, {2, 65}, ACL_FLOAT16);
+}
+
+TEST_F(l2_adaptive_avg_pool2d_test, adaptive_avg_pool2d_big_kernel_multi_copy_core_tail_precision) {
+  RunAdaptiveAvgPool2dPrecisionCase({1, 65, 64, 64}, {4, 4}, ACL_FLOAT16);
 }
