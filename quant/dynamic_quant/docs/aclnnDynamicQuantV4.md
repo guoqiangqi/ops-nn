@@ -20,46 +20,62 @@
 - 计算公式：
   - 对称量化：
     - 若不输入smoothScalesOptional，则
+
       $$
         scaleOut=\max_{t}(abs(x))/DTYPE_{MAX}
       $$
+
       $$
         yOut=round(x/scaleOut)
       $$
+
     - 若输入smoothScalesOptional，则
+
       $$
         input = x\cdot smoothScalesOptional
       $$
+
       $$
         scaleOut=\max_{t}(abs(input))/DTYPE_{MAX}
       $$
+
       $$
         yOut=round(input/scaleOut)
       $$
+
   - 非对称量化：
     - 若不输入smoothScalesOptional，则
+
       $$
         scaleOut=(\max_{t}(x) - \min_{t}(x))/(DTYPE_{MAX} - DTYPE_{MIN})
       $$
+
       $$
         offset=DTYPE_{MAX}-\max_{t}(x)/scaleOut
       $$
+
       $$
         yOut=round(x/scaleOut+offset)
       $$
+
     - 若输入smoothScalesOptional，则
+
       $$
         input = x\cdot smoothScalesOptional
       $$
+
       $$
         scaleOut=(\max_{t}(input) - \min_{t}(input))/(DTYPE_{MAX} - DTYPE_{MIN})
       $$
+
       $$
         offset=DTYPE_{MAX}-\max_{t}(input)/scaleOut
       $$
+
       $$
         yOut=round(input/scaleOut+offset)
       $$
+      
   其中$\max_{t}$/$\min_{t}$代表求最大/最小值的模式，如果quantMode为“pertoken”，则$t=row$，表示对每个token计算最大/最小值；如果quantMode为“pertensor”，则$t=all$，表示求整个tensor的最大/最小值；如果quantMode为“perchannel”，则$t=col$，表示对每个channel求最大/最小值。$DTYPE_{MAX}$是输出类型的最大值，$DTYPE_{MIN}$是输出类型的最小值。在HiFloat8场景下，支持$DTYPE_{MAX}$（$DTYPE_{MIN}$）的自定义输入。
 
 ## 函数原型

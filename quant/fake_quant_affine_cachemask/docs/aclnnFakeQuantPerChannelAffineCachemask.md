@@ -17,21 +17,24 @@
 - 计算公式：根据算子功能先计算临时变量qval，再计算得出out和mask。
 
   - zero\_point的数据类型为int32
-  $$
-  qval = Round(std::nearby\_int(self / scale) + zero\_point)
-  $$
+
+    $$
+    qval = Round(std::nearby\_int(self / scale) + zero\_point)
+    $$
+
   - zero\_point的数据类型为float16或float32
-  $$
-  qval = std::lrintf(self / scale + zero\_point)       
-  $$
 
-  $$
-  out = (Min(quant\_max, Max(quant\_min, qval)) - zero\_point) * scale
-  $$
+    $$
+    qval = std::lrintf(self / scale + zero\_point)       
+    $$
 
-  $$
-  mask = (qval >= quant\_min)   \&  (qval <= quant\_max)
-  $$
+    $$
+    out = (Min(quant\_max, Max(quant\_min, qval)) - zero\_point) * scale
+    $$
+
+    $$
+    mask = (qval >= quant\_min)   \&  (qval <= quant\_max)
+    $$
 
 ## 函数原型
 

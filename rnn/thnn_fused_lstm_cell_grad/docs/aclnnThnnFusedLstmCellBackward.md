@@ -16,44 +16,44 @@
 - 算子功能：LSTMCell中四个门中matmul后剩余计算的反向传播，计算正向输出四个门激活前的值gates、输入cx、偏置b的梯度。
 - 计算公式：
 
-**变量定义**
+  **变量定义**
 
-* **输入梯度**：$\delta h_t$ (`gradHy`)， $\delta c_t$ (`gradC`)
-* **前向缓存**：$i，f，g，o$ (各门激活值`storage`)，$c_{t-1}$ (`cx`)，$c_t$ (`cy`)
-* **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入 `gradGatesOut`)，$\delta c_{t-1}$ (`gradCxOut`)
+  * **输入梯度**：$\delta h_t$ (`gradHy`)， $\delta c_t$ (`gradC`)
+  * **前向缓存**：$i，f，g，o$ (各门激活值`storage`)，$c_{t-1}$ (`cx`)，$c_t$ (`cy`)
+  * **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入 `gradGatesOut`)，$\delta c_{t-1}$ (`gradCxOut`)
 
-**第一阶段：中间梯度与状态回传**
+  **第一阶段：中间梯度与状态回传**
 
-首先计算隐藏状态对细胞状态的贡献，并汇总得到当前时刻细胞的总梯度 $\text{grad\_}c_{total}$：
+  首先计算隐藏状态对细胞状态的贡献，并汇总得到当前时刻细胞的总梯度 $\text{grad\_}c_{total}$：
 
-$$
-\begin{aligned}
-gcx &= \tanh(c_t) \\
-\text{grad\_}c_{total} &= \delta h_t \cdot o \cdot (1 - gcx^2) + \delta c_t \\
-\delta c_{t-1} &= \text{grad\_}c_{total} \cdot f
-\end{aligned}
-$$
+  $$
+  \begin{aligned}
+  gcx &= \tanh(c_t) \\
+  \text{grad\_}c_{total} &= \delta h_t \cdot o \cdot (1 - gcx^2) + \delta c_t \\
+  \delta c_{t-1} &= \text{grad\_}c_{total} \cdot f
+  \end{aligned}
+  $$
 
-**第二阶段：门控分量梯度 (Pre-activation)**
+  **第二阶段：门控分量梯度 (Pre-activation)**
 
-根据代码逻辑，各门控在进入激活函数前的梯度 $\delta a$ 计算如下：
+  根据代码逻辑，各门控在进入激活函数前的梯度 $\delta a$ 计算如下：
 
-$$
-\begin{aligned}
-\delta a_o &= (\delta h_t \cdot gcx) \cdot o \cdot (1 - o) \\
-\delta a_i &= (\text{grad\_}c_{total} \cdot g) \cdot i \cdot (1 - i) \\
-\delta a_f &= (\text{grad\_}c_{total} \cdot c_{t-1}) \cdot f \cdot (1 - f) \\
-\delta a_g &= (\text{grad\_}c_{total} \cdot i) \cdot (1 - g^2)
-\end{aligned}
-$$
+  $$
+  \begin{aligned}
+  \delta a_o &= (\delta h_t \cdot gcx) \cdot o \cdot (1 - o) \\
+  \delta a_i &= (\text{grad\_}c_{total} \cdot g) \cdot i \cdot (1 - i) \\
+  \delta a_f &= (\text{grad\_}c_{total} \cdot c_{t-1}) \cdot f \cdot (1 - f) \\
+  \delta a_g &= (\text{grad\_}c_{total} \cdot i) \cdot (1 - g^2)
+  \end{aligned}
+  $$
 
-**第三阶段：参数梯度 (db)**
+  **第三阶段：参数梯度 (db)**
 
-**1. 偏置梯度 (db)：**对 Batch 维度（$N$）进行求和：
+  **1. 偏置梯度 (db)：**对 Batch 维度（$N$）进行求和：
 
-$$
-\delta b = \sum_{n=1}^{N} \begin{bmatrix} \delta a_i \\ \delta a_f \\ \delta a_g \\ \delta a_o \end{bmatrix}_n
-$$
+  $$
+  \delta b = \sum_{n=1}^{N} \begin{bmatrix} \delta a_i \\ \delta a_f \\ \delta a_g \\ \delta a_o \end{bmatrix}_n
+  $$
 
 ## 函数原型
 
@@ -219,6 +219,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>-</td>
     </tr>
   </tbody></table>
+  
 - **返回值：**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -336,7 +337,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 }
 
 int Init(int32_t deviceId, aclrtStream* stream) {
-  // 固定写法，AscendCL初始化
+  // 固定写法，资源初始化
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);

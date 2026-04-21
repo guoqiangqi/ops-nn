@@ -41,7 +41,7 @@ aclnnStatus aclnnMvGetWorkspaceSize(
   const aclTensor *self, 
   const aclTensor *vec, 
   aclTensor       *out, 
-  int8_t          cubeMathType, 
+  int8_t           cubeMathType, 
   uint64_t        *workspaceSize, 
   aclOpExecutor   **executor)
 ```
@@ -51,7 +51,7 @@ aclnnStatus aclnnMv(
   void          *workspace, 
   uint64_t       workspaceSize, 
   aclOpExecutor *executor, 
-  aclrtStream    stream)`
+  aclrtStream    stream)
 ```
 
 ## aclnnMvGetWorkspaceSize
@@ -232,6 +232,7 @@ aclnnStatus aclnnMv(
     </tr>
   </tbody>
   </table>
+  
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。

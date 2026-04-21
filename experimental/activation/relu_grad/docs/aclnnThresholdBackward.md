@@ -4,18 +4,21 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
 - 算子功能：完成Relu的反向。
 - 计算公式：
-$$
-y=\begin{cases} 1, & x\ge 0,\\0, & x < 0\end{cases}
-$$
+
+  $$
+  y=\begin{cases} 1, & x\ge 0,\\0, & x < 0\end{cases}
+  $$
+
 - 调用说明: 调用relugrad算子时，threshold参数始终传0。 
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnThresholdBackwardGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnThresholdBackward”接口执行计算。
 
 ```Cpp
