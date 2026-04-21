@@ -10,7 +10,7 @@
 
 /*!
  * \file unique_consecutive_multi_core_kernel.h
- * \brief
+ * \brief 多核优化方案：Phase2只计算去重个数，Phase4重新读取GM数据去重，节省workspace内存
  */
 
 #ifndef UNIQUE_CONSECUTIVE_MULTI_CORE_KERNEL_H
@@ -21,15 +21,37 @@
 constexpr int64_t MAGIC_GM_PAGE_SIZE = 128;
 constexpr int32_t BUFFER_NUM_MULTI = 1;
 
+/**
+ * @brief 多核优化的连续去重算子类
+ * 多核优化方案：Phase2只计算去重个数，Phase4重新读取GM数据去重，节省workspace内存
+ * @tparam T 数据类型
+ * @tparam T1 比较时使用的类型
+ * @tparam DTYPE_COUNT 计数输出类型
+ * @tparam COUNT_OUT 是否输出计数
+ * @tparam ISINT64 是否为int64类型
+ */
 template <typename T, typename T1, typename DTYPE_COUNT, bool COUNT_OUT, bool ISINT64>
-class UniqueConsecutiveMutilCoreKerenl
-{
+class UniqueConsecutiveMutilCoreKerenl {
 public:
+    /**
+     * @brief 构造函数
+     * @param pipe 流水线指针
+     */
     __aicore__ inline UniqueConsecutiveMutilCoreKerenl(TPipe* pipe)
     {
         pipe_ = pipe;
     }
 
+    /**
+     * @brief 初始化函数，设置全局内存地址和流水线缓冲区
+     * @param x 输入数据全局内存地址
+     * @param y 输出数据全局内存地址
+     * @param idx 输出索引全局内存地址
+     * @param count 输出计数全局内存地址
+     * @param shape_out 输出形状全局内存地址
+     * @param workspace 工作空间全局内存地址
+     * @param tilingData Tiling数据指针
+     */
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR y, GM_ADDR idx, GM_ADDR count, GM_ADDR shape_out, GM_ADDR workspace,
         const UniqueConsecutiveTilingData* tilingData)
@@ -67,6 +89,10 @@ public:
         collectNumGm_.SetGlobalBuffer((__gm__ int64_t*)(workspace));
     }
 
+    /**
+     * @brief 主处理流程
+     * 分为收集阶段和合并阶段，最终输出去重后的数据和形状信息
+     */
     __aicore__ inline void Process()
     {
         if (isFinalCore_) {
@@ -97,6 +123,12 @@ public:
         }
     }
 
+    /**
+     * @brief 收集阶段处理
+     * 分块读取输入数据，计算每个核的去重数量和最后一个索引
+     * @param coreCollectNums 输出：当前核收集的元素个数
+     * @param coreLastIdx 输出：当前核的最后一个索引
+     */
     __aicore__ inline void ProcessCollecting(int64_t& coreCollectNums, int64_t& coreLastIdx)
     {
         int64_t copyLength = isFinalCore_ ? coreTileLength_ : coreTileLength_ + 1;
@@ -133,20 +165,25 @@ public:
         CopyOutCntAndLastIdx2Workspace(coreCollectNums, coreLastIdx);
     }
 
+    /**
+     * @brief 计算收集数量和最后索引
+     * 对输入数据进行连续去重，只统计去重后的元素个数和最后一个索引，不进行数据收集
+     * @tparam TAIL_LOOP 是否为尾部循环
+     * @param innerBaseCount 内部基础计数
+     * @param nums 元素个数
+     * @param loopOffset 循环偏移
+     * @param gatherCnt 输出：收集的数量
+     * @param lastIdx 输出：最后的索引
+     */
     template <bool TAIL_LOOP>
     __aicore__ inline void ComputeCollectNumsAndLastIdx(
         int64_t innerBaseCount, int64_t nums, int64_t loopOffset, int64_t& gatherCnt, int64_t& lastIdx)
     {
         LocalTensor<T> xLocal = xQueue_.template DeQue<T>();
-        LocalTensor<T> outTensor = yQueue_.template AllocTensor<T>();
-        uint64_t reduceCntValue = -1;
-
-        CollectPostUniqueValue<T, T1, TAIL_LOOP>(outTensor, xLocal, nums, reduceCntValue);
-        yQueue_.EnQue(outTensor);
-        gatherCnt = reduceCntValue;
+        uint64_t reduceCntValue = 0;
 
         if constexpr (COUNT_OUT) {
-            uint64_t reduceCntIdx = -1;
+            uint64_t reduceCntIdx = 0;
             if constexpr (ISINT64) {
                 LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
                 uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
@@ -154,6 +191,7 @@ public:
                 LocalTensor<int64_t> outCount = countLocal.template ReinterpretCast<int64_t>();
                 CastAndAddsOffsets(outCount, countLocal, reduceCntIdx, alignPosition, loopOffset);
                 countQueue_.EnQue(outCount);
+                gatherCnt = reduceCntIdx;
                 if (reduceCntIdx > 0) {
                     lastIdx = outCount.GetValue(reduceCntIdx - 1);
                 }
@@ -163,17 +201,25 @@ public:
                 CollectPostUniqueIdx<T, T1, TAIL_LOOP>(
                     idxLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
                 idxCopyInQueue_.EnQue(idxLocal);
+                gatherCnt = reduceCntIdx;
                 if (reduceCntIdx > 0) {
                     lastIdx = static_cast<int64_t>(idxLocal.GetValue(reduceCntIdx - 1));
                 }
                 idxCopyInQueue_.FreeTensor(idxLocal);
             }
+        } else {
+            CountUniqueOnly<T, T1, TAIL_LOOP>(xLocal, nums, reduceCntValue);
+            gatherCnt = reduceCntValue;
         }
 
         xQueue_.FreeTensor(xLocal);
-        yQueue_.FreeTensor(outTensor);
     }
 
+    /**
+     * @brief 从全局内存拷贝输入数据到本地内存
+     * @param offset 输入数据的偏移量
+     * @param copyLen 拷贝长度
+     */
     __aicore__ inline void CopyInX(int64_t offset, int64_t copyLen)
     {
         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
@@ -184,6 +230,11 @@ public:
         xQueue_.EnQue(xLocal);
     }
 
+    /**
+     * @brief 将收集数量和最后索引拷贝到工作空间
+     * @param coreCollectNums 当前核收集的元素个数
+     * @param coreLastIdx 当前核的最后一个索引
+     */
     __aicore__ inline void CopyOutCntAndLastIdx2Workspace(int64_t coreCollectNums, int64_t coreLastIdx)
     {
         LocalTensor<int64_t> cntLocal = collectingCntBuf_.Get<int64_t>();
@@ -197,6 +248,13 @@ public:
         Copy2GmEx<int64_t>(collectNumGm_[workspaceOffset], cntLocal, 1, COUNT_OUT ? DOUBLE_OFFSET : 1, 0, 0);
     }
 
+    /**
+     * @brief 计算输出偏移量和前一个核的尾部计数
+     * 通过规约所有核的收集数量来计算当前核的输出偏移
+     * @param yOffset 输出：当前核的输出偏移量
+     * @param prevTail 输出：前一个核的尾部计数值
+     * @param coreCollectNums 当前核收集的元素个数
+     */
     __aicore__ inline void FindOffset(int64_t& yOffset, int64_t& prevTail, int64_t coreCollectNums)
     {
         LocalTensor<int64_t> countLocal = collectingCntBuf_.Get<int64_t>();
@@ -224,6 +282,10 @@ public:
         }
     }
 
+    /**
+     * @brief 从工作空间拷贝所有核的收集数量
+     * @param countLocal 本地计数张量，用于存储读取的数据
+     */
     __aicore__ inline void CopyInCollectNums(LocalTensor<int64_t>& countLocal)
     {
         DataCopyPadExtParams<int64_t> padParams{false, 0, 0, 0};
@@ -236,6 +298,13 @@ public:
         DataCopyPad<int64_t, PaddingMode::Compact>(countLocal, collectNumGm_, dataCopyParams, padParams);
     }
 
+    /**
+     * @brief 合并阶段处理
+     * 重新读取输入数据，根据之前计算的偏移量输出去重后的数据
+     * @param yOffset 输出偏移量
+     * @param collectNums 收集的元素个数
+     * @param prevTailCount 前一个核的尾部计数
+     */
     __aicore__ inline void ProcessMerging(int64_t yOffset, int64_t collectNums, int64_t prevTailCount)
     {
         int64_t copyLength = isFinalCore_ ? coreTileLength_ : coreTileLength_ + 1;
@@ -262,6 +331,16 @@ public:
         CopyInAndComputeCount(copyOutOffset, innerBaseCount, ubTailLength, loopOffset, prevTailCount, isFinalCore_);
     }
 
+    /**
+     * @brief 拷入数据并计算计数
+     * 从队列获取输入数据，进行去重操作并输出
+     * @param yOffset 输出偏移量
+     * @param innerBaseCount 内部基础计数
+     * @param nums 元素个数
+     * @param loopOffset 循环偏移
+     * @param prevTailCount 前一个核的尾部计数
+     * @param isTail 是否为尾部
+     */
     __aicore__ inline void CopyInAndComputeCount(
         int64_t yOffset, int64_t innerBaseCount, int64_t nums, int64_t loopOffset, int64_t& prevTailCount, bool isTail)
     {
@@ -280,6 +359,15 @@ public:
         OutputUniqueValue(yOffset, outTensor, xLocal, reduceCntValue);
     }
 
+    /**
+     * @brief 收集唯一值
+     * 对输入数据进行连续去重，收集唯一值
+     * @param outTensor 输出张量
+     * @param xLocal 输入张量
+     * @param nums 元素个数
+     * @param reduceCntValue 输出：去重后的元素个数
+     * @param isTail 是否为尾部处理
+     */
     __aicore__ inline void CollectUniqueValue(
         LocalTensor<T>& outTensor, LocalTensor<T>& xLocal, int64_t nums, uint64_t& reduceCntValue, bool isTail)
     {
@@ -290,6 +378,18 @@ public:
         }
     }
 
+    /**
+     * @brief 计算并输出计数信息
+     * 根据数据类型分别处理int64和int32类型的计数输出
+     * @param yOffset 输出偏移量
+     * @param innerBaseCount 内部基础计数
+     * @param nums 元素个数
+     * @param loopOffset 循环偏移
+     * @param prevTailCount 前一个核的尾部计数
+     * @param isTail 是否为尾部处理
+     * @param xLocal 输入张量
+     * @param reduceCntIdx 输出：去重后的索引个数
+     */
     __aicore__ inline void ComputeAndOutputCount(
         int64_t yOffset, int64_t innerBaseCount, int64_t nums, int64_t loopOffset, int64_t& prevTailCount, bool isTail,
         LocalTensor<T>& xLocal, uint64_t& reduceCntIdx)
@@ -301,6 +401,17 @@ public:
         }
     }
 
+    /**
+     * @brief 计算并输出int64类型的计数信息
+     * 收集唯一索引，转换为int64类型并计算差分作为计数输出
+     * @param yOffset 输出偏移量
+     * @param nums 元素个数
+     * @param loopOffset 循环偏移
+     * @param prevTailCount 前一个核的尾部计数
+     * @param isTail 是否为尾部处理
+     * @param xLocal 输入张量
+     * @param reduceCntIdx 输出：去重后的索引个数
+     */
     __aicore__ inline void ComputeAndOutputCountInt64(
         int64_t yOffset, int64_t nums, int64_t loopOffset, int64_t& prevTailCount, bool isTail, LocalTensor<T>& xLocal,
         uint64_t& reduceCntIdx)
@@ -329,6 +440,17 @@ public:
         countQueue_.FreeTensor(outCount);
     }
 
+    /**
+     * @brief 计算并输出int32类型的计数信息
+     * 收集唯一索引，计算差分作为计数输出
+     * @param yOffset 输出偏移量
+     * @param innerBaseCount 内部基础计数
+     * @param nums 元素个数
+     * @param prevTailCount 前一个核的尾部计数
+     * @param isTail 是否为尾部处理
+     * @param xLocal 输入张量
+     * @param reduceCntIdx 输出：去重后的索引个数
+     */
     __aicore__ inline void ComputeAndOutputCountInt32(
         int64_t yOffset, int64_t innerBaseCount, int64_t nums, int64_t& prevTailCount, bool isTail,
         LocalTensor<T>& xLocal, uint64_t& reduceCntIdx)
@@ -355,6 +477,14 @@ public:
         idxCopyInQueue_.FreeTensor(idxLocal);
     }
 
+    /**
+     * @brief 输出唯一值到全局内存
+     * 将去重后的数据从本地内存拷贝到全局内存
+     * @param yOffset 输出偏移量
+     * @param outTensor 输出张量
+     * @param xLocal 输入张量
+     * @param reduceCntValue 去重后的元素个数
+     */
     __aicore__ inline void OutputUniqueValue(
         int64_t yOffset, LocalTensor<T>& outTensor, LocalTensor<T>& xLocal, uint64_t reduceCntValue)
     {
@@ -368,6 +498,12 @@ public:
         SimpleNativePipeSync<HardEvent::MTE3_MTE2>();
     }
 
+    /**
+     * @brief 输出形状信息到全局内存
+     * 将最终结果的维度信息写入输出形状张量
+     * @param dimNumValue 值张量的维度大小
+     * @param dimNumIdx 索引张量的维度大小
+     */
     __aicore__ inline void CopyOutShape(uint64_t dimNumValue, uint64_t dimNumIdx)
     {
         LocalTensor<uint64_t> shapeTensor = shapeBuf_.Get<uint64_t>();
@@ -428,4 +564,4 @@ private:
 
     TPipe* pipe_ = nullptr;
 };
-#endif  // UNIQUE_CONSECUTIVE_MULTI_CORE_KERNEL_H
+#endif // UNIQUE_CONSECUTIVE_MULTI_CORE_KERNEL_H
