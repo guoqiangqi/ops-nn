@@ -18,7 +18,7 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct_tensor/kernel/kernel_matmul_basic.h"
-#include "cmct_tensor/block/block_mmmad_pingpong_basic.h"
+#include "cmct_tensor/block/block_mmad_pingpong_basic.h"
 #include "block_scheduler_aswt.h"
 
 namespace MatmulV3Advanced {
