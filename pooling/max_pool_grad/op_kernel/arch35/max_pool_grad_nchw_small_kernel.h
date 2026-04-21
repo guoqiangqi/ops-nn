@@ -107,7 +107,6 @@ public:
         BLOCK_SIZE / sizeof(TYPE_ORIG_X) >= BLOCK_SIZE / sizeof(TYPE_ARGMAX) ? BLOCK_SIZE / sizeof(TYPE_ORIG_X) :
                                                                                BLOCK_SIZE / sizeof(TYPE_ARGMAX);
     constexpr static uint16_t vlT1_ = platform::GetVRegSize() / sizeof(TYPE_ORIG_X);
-    constexpr static uint16_t vlT2_ = platform::GetVRegSize() / sizeof(TYPE_ARGMAX);
 };
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -162,9 +161,6 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     } else if (Base::hOutputActual_ * Base::wOutputActual_ * RATIO > Base::vlT2_) {
         MultiRowGather(computeAddr, argmaxAddr);
     }
-    // else {
-    //     MultiNcGather(computeAddr, argmaxAddr);
-    // }
 
     inputQue_.FreeTensor(inputLocal);
 }
@@ -396,9 +392,9 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::SingleRowGather(
     __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
 {
-    uint16_t loopW = static_cast<uint16_t>(Base::wArgmaxActual_) / vlT2_;
-    uint16_t repeatsElem = vlT2_;
-    uint16_t tailRepeatsElem = static_cast<uint16_t>(Base::wArgmaxActual_) - loopW * vlT2_;
+    uint16_t loopW = static_cast<uint16_t>(Base::wArgmaxActual_) / Base::vlT2_;
+    uint16_t repeatsElem = Base::vlT2_;
+    uint16_t tailRepeatsElem = static_cast<uint16_t>(Base::wArgmaxActual_) - loopW * Base::vlT2_;
     if (tailRepeatsElem == 0) {
         loopW = loopW - 1;
         tailRepeatsElem = repeatsElem;
