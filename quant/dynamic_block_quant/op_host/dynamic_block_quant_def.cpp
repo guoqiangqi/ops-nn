@@ -59,7 +59,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "dynamic_block_quant_apt");
+            .ExtendCfgInfo("opFile.value", "dynamic_block_quant");
         this->AICore().AddConfig("ascend950", aicoreConfig);
 
         OpAICoreConfig aicoreConfig910b;
@@ -86,6 +86,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->AICore().AddConfig("ascend910b", aicoreConfig910b);
+        // this->AICore().AddConfig("ascend950", aicoreConfig910b);
         this->AICore().AddConfig("ascend910_93", aicoreConfig910b);
     }
 };

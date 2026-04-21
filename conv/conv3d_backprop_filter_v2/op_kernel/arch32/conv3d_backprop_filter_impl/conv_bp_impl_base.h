@@ -52,7 +52,7 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, b1Pong_, TPosition::B1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, transdataPing_, TPosition::VECIN, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, transdataPong_, TPosition::VECIN, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, transdataResultPing_, TPosition::VECOUT, 1);

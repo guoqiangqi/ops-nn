@@ -104,6 +104,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "bn_infer_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig910B);
+        this->AICore().AddConfig("ascend950", aicoreConfig910B);
     }
 };
 OP_ADD(BnInferGrad);

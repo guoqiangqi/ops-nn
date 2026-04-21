@@ -31,9 +31,7 @@ bool MaxPool3DWithArgmaxV2NoSplitTiling::IsCapable()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
-        return false;
-    } 
+
     array<uint64_t, DHW_DIMS> tmpOutShape{
         inputData.outShape[D_DIM], inputData.outShape[H_DIM], inputData.outShape[W_DIM]};
     auto summaryMemory = CalcBufferSizes(

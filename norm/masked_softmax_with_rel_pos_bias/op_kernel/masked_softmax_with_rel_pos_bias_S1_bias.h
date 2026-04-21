@@ -61,7 +61,7 @@ class MaskedSoftmaxWithRelPosBiasBS1Bias {
     }
   }
   __aicore__ inline void Process() {
-#if (__CCE_AICORE__ == 220)
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     PRELOAD(2);  // 2 is for 16kb
 #endif
     if (batchSize == 0) {

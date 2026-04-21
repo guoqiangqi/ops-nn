@@ -44,7 +44,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "max_pool3_d_apt");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
+        // this->AICore().AddConfig("ascend950", aiCoreConfig);
         this->AICore().AddConfig("mc62cm12a", aiCoreConfig);
     }
 };
