@@ -46,7 +46,7 @@ private:
 };
 
 const std::string IndexFillDTest::rootPath = "../../../../experimental/";
-const std::string IndexFillDTest::dataPath = rootPath + "math/index_fill_d/tests/ut/op_kernel/index_fill_d_data";
+const std::string IndexFillDTest::dataPath = rootPath + "index/index_fill_d/tests/ut/op_kernel/index_fill_d_data";
 
 template <typename T1, typename T2>
 inline T1 CeilAlign(T1 a, T2 b)
