@@ -1,32 +1,17 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/**
- * @file main.cpp
- */
-#include <algorithm>
-#include <cstdint>
 #include <iostream>
 #include <vector>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#include <fstream>
-#include <fcntl.h>
-
 #include "acl/acl.h"
-#include "aclnnop/aclnn_cross_entropy_loss.h"
-
-#define INFO_LOG(fmt, args...) fprintf(stdout, "[INFO]  " fmt "\n", ##args)
-#define WARN_LOG(fmt, args...) fprintf(stdout, "[WARN]  " fmt "\n", ##args)
-#define ERROR_LOG(fmt, args...) fprintf(stderr, "[ERROR]  " fmt "\n", ##args)
+#include "aclnnop/aclnn_cross_entropy_loss_with_zloss.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -40,68 +25,6 @@
     printf(message, ##__VA_ARGS__); \
   } while (0)
 
-bool ReadFile(const std::string &filePath, size_t fileSize, void *buffer, size_t bufferSize)
-{
-    struct stat sBuf;
-    int fileStatus = stat(filePath.data(), &sBuf);
-    if (fileStatus == -1) {
-        ERROR_LOG("failed to get file %s", filePath.c_str());
-        return false;
-    }
-    if (S_ISREG(sBuf.st_mode) == 0) {
-        ERROR_LOG("%s is not a file, please enter a file", filePath.c_str());
-        return false;
-    }
-
-    std::ifstream file;
-    file.open(filePath, std::ios::binary);
-    if (!file.is_open()) {
-        ERROR_LOG("Open file failed. path = %s", filePath.c_str());
-        return false;
-    }
-
-    std::filebuf *buf = file.rdbuf();
-    size_t size = buf->pubseekoff(0, std::ios::end, std::ios::in);
-    if (size == 0) {
-        ERROR_LOG("file size is 0");
-        file.close();
-        return false;
-    }
-    if (size > bufferSize) {
-        ERROR_LOG("file size is larger than buffer size");
-        file.close();
-        return false;
-    }
-    buf->pubseekpos(0, std::ios::in);
-    buf->sgetn(static_cast<char *>(buffer), size);
-    fileSize = size;
-    file.close();
-    return true;
-}
-
-bool WriteFile(const std::string &filePath, const void *buffer, size_t size)
-{
-    if (buffer == nullptr) {
-        ERROR_LOG("Write file failed. buffer is nullptr");
-        return false;
-    }
-
-    int fd = open(filePath.c_str(), O_RDWR | O_CREAT | O_TRUNC, S_IRUSR | S_IWRITE);
-    if (fd < 0) {
-        ERROR_LOG("Open file failed. path = %s", filePath.c_str());
-        return false;
-    }
-
-    auto writeSize = write(fd, buffer, size);
-    (void) close(fd);
-    if (writeSize != size) {
-        ERROR_LOG("Write file Failed.");
-        return false;
-    }
-
-    return true;
-}
-
 int64_t GetShapeSize(const std::vector<int64_t>& shape) {
   int64_t shape_size = 1;
   for (auto i : shape) {
@@ -111,7 +34,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 }
 
 int Init(int32_t deviceId, aclrtStream* stream) {
-  // 固定写法，AscendCL初始化
+  // 固定写法，初始化
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);
@@ -146,7 +69,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-    // 1. （固定写法）device/stream初始化, 参考AscendCL对外接口列表
+    // 1. （固定写法）device/stream初始化, 参考acl API对外接口列表
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -154,13 +77,13 @@ int main() {
     // check根据自己的需要处理
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> inputShape = {4096, 1024};
-    std::vector<int64_t> targetShape = {4096,};
-    std::vector<int64_t> weightShape = {1024,};
+    std::vector<int64_t> inputShape = {2, 5};
+    std::vector<int64_t> targetShape = {2,};
+    std::vector<int64_t> weightShape = {5,};
     std::vector<int64_t> lossOutShape = {1,};
-    std::vector<int64_t> logProbOutShape = {4096,1024};
-    std::vector<int64_t> zlossOutShape = {1,}; // 暂不支持
-    std::vector<int64_t> lseForZlossOutShape = {1,}; // 暂不支持
+    std::vector<int64_t> logProbOutShape = {2,5};
+    std::vector<int64_t> zlossOutShape = {1,};
+    std::vector<int64_t> lseForZlossOutShape = {2,};
 
     void* inputDeviceAddr = nullptr;
     void* targetDeviceAddr = nullptr;
@@ -170,7 +93,6 @@ int main() {
     void* logProbOutDeviceAddr = nullptr;
     void* zlossDeviceAddr = nullptr;
     void* lseForZlossDeviceAddr = nullptr;
-
     aclTensor* input = nullptr;
     aclTensor* target = nullptr;
     aclTensor* weight = nullptr;
@@ -179,33 +101,16 @@ int main() {
     aclTensor* zloss = nullptr;
     aclTensor* lseForZloss = nullptr;
 
-    size_t inputShapeSize = inputShape[0] * inputShape[1];
-    size_t targetShapeSize = targetShape[0];
-    size_t weightShapeSize = weightShape[0];
-    size_t lossShapeSize = lossOutShape[0];
-    size_t logProbOutShapeSize = inputShapeSize;
-
-    std::vector<aclFloat16> inputHostData(inputShapeSize);
-    std::vector<int64_t> targetHostData(targetShapeSize);
-    std::vector<float> weightHostData(weightShapeSize);
-
-    std::vector<aclFloat16> lossHostData(lossShapeSize);
-    std::vector<aclFloat16> logProbHostData(logProbOutShapeSize);
-
-    void** inputLogic=(void**)(&inputHostData);
-    void** inputTarget=(void**)(&targetHostData);
-    void** inputWeight=(void**)(&weightHostData);
-
-    size_t inputTypeLen = sizeof(short);
-    size_t fileSize = 0;
     // data
-    //读取数据
-    ReadFile("../input/input.bin", fileSize, *inputLogic, inputShapeSize * inputTypeLen);
-    ReadFile("../input/target.bin", fileSize, *inputTarget, targetShapeSize * sizeof(int64_t));
-    ReadFile("../input/weight.bin", fileSize, *inputWeight, weightShapeSize * sizeof(float));
-
-    std::vector<float> zlossHostData = {0};
-    std::vector<float> lseForZlossHostData = {0, 0};
+    std::vector<float> inputHostData = {5, 0, 3, 3, 7,
+                                            9, 3, 5, 2, 4};
+    std::vector<int64_t> targetHostData = {0, 0};
+    std::vector<float> lossOutHostData = {1.0937543};
+    std::vector<float> logProbOutHostData = {
+        -2.159461, -7.159461, -4.159461, -4.159461, -0.159461,
+        -0.0280476, -6.0280476, -4.0280476, -7.0280476, -5.0280476};
+    std::vector<float> zlossOutHostData = {0};
+    std::vector<float> lseForZlossOutHostData = {0, 0};
 
     // attr
     char* reduction = "mean";
@@ -215,26 +120,23 @@ int main() {
     bool returnZloss = 0;
 
     // 创建input aclTensor
-    ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT16, &input);
+    ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建target aclTensor
     ret = CreateAclTensor(targetHostData, targetShape, &targetDeviceAddr, aclDataType::ACL_INT64, &target);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建weight aclTensor
-    ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    
+
     // 创建lossOut aclTensor
-    ret = CreateAclTensor(lossHostData, lossOutShape, &lossOutDeviceAddr, aclDataType::ACL_FLOAT16, &lossOut);
+    ret = CreateAclTensor(lossOutHostData, lossOutShape, &lossOutDeviceAddr, aclDataType::ACL_FLOAT, &lossOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建logProbOut aclTensor
-    ret = CreateAclTensor(logProbHostData, logProbOutShape, &logProbOutDeviceAddr, aclDataType::ACL_FLOAT16, &logProbOut);
+    ret = CreateAclTensor(logProbOutHostData, logProbOutShape, &logProbOutDeviceAddr, aclDataType::ACL_FLOAT, &logProbOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建zloss aclTensor
-    ret = CreateAclTensor(zlossHostData, zlossOutShape, &zlossDeviceAddr, aclDataType::ACL_FLOAT16, &zloss);
+    ret = CreateAclTensor(zlossOutHostData, zlossOutShape, &zlossDeviceAddr, aclDataType::ACL_FLOAT, &zloss);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // lseForZloss aclTensor
-    ret = CreateAclTensor(lseForZlossHostData, lseForZlossOutShape, &lseForZlossDeviceAddr, aclDataType::ACL_FLOAT16, &lseForZloss);
+    ret = CreateAclTensor(lseForZlossOutHostData, lseForZlossOutShape, &lseForZlossDeviceAddr, aclDataType::ACL_FLOAT, &lseForZloss);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     uint64_t workspaceSize = 0;
@@ -280,26 +182,30 @@ int main() {
     ret = aclrtMemcpy(resultData1.data(), resultData1.size() * sizeof(resultData1[0]), lossOutDeviceAddr,
                         size1 * sizeof(resultData1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy loss result from device to host failed. ERROR: %d\n", ret); return ret);
-    void** output1 = (void**)(&resultData1);
-    WriteFile("../output/npu_loss.bin", *output1, size1 * inputTypeLen);
+    LOG_PRINT("loss is: \n[");
+    for (int64_t i = 0; i < size1; i++) {
+        LOG_PRINT("%f, ", i, resultData1[i]);
+    }
+    LOG_PRINT("]\n");
 
     ret = aclrtMemcpy(resultData2.data(), resultData2.size() * sizeof(resultData2[0]), logProbOutDeviceAddr,
                         size2 * sizeof(resultData2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy logProb result from device to host failed. ERROR: %d\n", ret); return ret);
-    void** output2 = (void**)(&resultData2);
-    WriteFile("../output/npu_logProb.bin", *output2, size2 * inputTypeLen);
+    LOG_PRINT("logprob is: \n [");
+    for (int64_t i = 0; i < size2; i++) {
+        LOG_PRINT("%f,", i, resultData2[i]);
+    }
+    LOG_PRINT("]\n");
 
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(input);
     aclDestroyTensor(target);
-    aclDestroyTensor(weight);
     aclDestroyTensor(lossOut);
     aclDestroyTensor(logProbOut);
 
     // 7. 释放device资源
     aclrtFree(inputDeviceAddr);
     aclrtFree(targetDeviceAddr);
-    aclrtFree(weightDeviceAddr);
     aclrtFree(lossOutDeviceAddr);
     aclrtFree(logProbOutDeviceAddr);
     if (workspaceSize > 0) {

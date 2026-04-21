@@ -1,90 +1,152 @@
-## `CrossEntropyLoss`自定义算子样例说明 
-本样例通过`Ascend C`编程语言实现了`CrossEntropyLoss`算子。
+# CrossEntropyLoss
 
-### 免责声明
-该算子接口与cross_entropy_loss保持一致，在此基础上使能了zloss、lseForZloss计算返回功能。
-当前仅支持fp32数据类型、reduction=none模式下的zloss和lseForZloss计算。
+## 产品支持情况
 
-### 算子描述
-`CrossEntropyLoss`算子对log_probs等输入进行梯度计算，返回log_probs梯度。
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
-## 算子规格描述
+## 功能说明
 
-<table>
-<tr><th align="center">算子类型(OpType)</th><th colspan="4" align="center">CrossEntropyLoss</th></tr> 
-<tr><td align="center"> </td><td align="center">name</td><td align="center">Type</td><td align="center">data type</td><td align="center">format</td></tr>  
-<tr><td rowspan="8" align="center">算子输入</td>
+- 算子功能：计算输入的交叉熵损失。
+- 计算表达式：
+  
+  reductionOptional = mean时，交叉熵损失loss的计算公式为：
+  $$
+  l_n = -weight_{y_n}*log\frac{exp(x_{n,y_n})}{\sum_{c=1}^Cexp(x_{n,c})}*1\{y_n\ !=\ ignoreIndex \}
+  $$
+  $$
+  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = ‘mean’} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = ‘sum’ }\\\{l_0,l_1,...,l_n\},&\text{if reductionOptional = ‘None’ }\end{cases}
+  $$
+  log\_prob计算公式为：
+  $$
+  lse_n = log*\sum_{c=1}^{C}exp(x_{n,c})
+  $$
+  $$
+  logProb_{n,c} = x_{n,c} - lse_n
+  $$
+  zloss计算公式为：
+  $$
+  zloss_n = lseSquareScaleForZloss * （lse_n）^2 
+  $$
+  其中，N为batch数，C为标签数。
 
-<tr><td align="center">grad_out</td><td align="center">tensor</td><td align="center">float32,float16,bfloat16</td><td align="center">ND</td></tr>  
+## 参数说明
 
-<tr><td align="center">log_probs</td><td align="center">tensor</td><td align="center">float32,float16,bfloat16</td><td align="center">ND</td></tr> 
-
-<tr><td align="center">targets</td><td align="center">tensor</td><td align="center">int32,int64</td><td align="center">ND</td></tr> 
-
-<tr><td align="center">input_lengths</td><td align="center">tensor</td><td align="center">int32,int64</td><td align="center">ND</td></tr>
-
-<tr><td align="center">target_lengths</td><td align="center">tensor</td><td align="center">int32,int64</td><td align="center">ND</td></tr>
-
-<tr><td align="center">neg_log_likely_hood</td><td align="center">tensor</td><td align="center">float32,float16,bfloat16</td><td align="center">ND</td></tr>
-
-<tr><td align="center">log_alpha</td><td align="center">tensor</td><td align="center">float32,float16,bfloat16</td><td align="center">ND</td></tr>
-
-<tr><td rowspan="1" align="center">算子输出</td>
-
-<td align="center">grad</td><td align="center">tensor</td><td align="center">float32,float16,bfloat16</td><td align="center">ND</td></tr>
-
-<tr><td rowspan="2" align="center">算子属性</td>
-<td align="center">blank</td><td align="center">scalar</td><td align="center">int</td><td align="center">-</td></tr>
-<td align="center">zero_infinity</td><td align="center">scalar</td><td align="center">bool</td><td align="center">-</td></tr>
-
-<tr><td rowspan="1" align="center">核函数名</td><td colspan="4" align="center">CrossEntropyLoss</td></tr>
-</table>
-
-## 支持的产品型号
-本样例支持如下产品型号：
-- Atlas A2 训练系列产品
-
-## 目录结构介绍
-```
-├── docs                        // 算子文档目录
-├── example                     // 调用示例目录
-├── op_host                     // host目录
-├── op_kernel                   // kernel目录
-├── opp_kernel_aicpu            // aicpu目录
-└── tests                       // 测试用例目录
-```
-
-## 环境要求
-编译运行此样例前，请参考[《CANN软件安装指南》](https://hiascend.com/document/redirect/CannCommunityInstSoftware)完成开发运行环境的部署。
-
-### 算子包编译部署
-  - 进入到仓库目录
-
-    ```bash
-    cd ${git_clone_path}/cann-ops
-    ```
-
-  - 执行编译
-
-    ```bash
-    bash build.sh
-    ```
-
-  - 部署算子包
-
-    ```bash
-    bash build_out/CANN-custom_ops-<cann_version>-linux.<arch>.run
-    ```
-
-### 算子调用
-<table>
-    <th>目录</th><th>描述</th>
+<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 170px">
+  <col style="width: 312px">
+  <col style="width: 213px">
+  <col style="width: 100px">
+  </colgroup>
+  <thead>
     <tr>
-        <td><a href="./examples/AclNNInvocationNaive"> AclNNInvocationNaive</td><td>通过aclnn调用的方式调用CrossEntropyLoss算子。</td>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td><ul>公式中的x。</ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
+      <td>ND</td>
     </tr>
-</table>
+    <tr>
+      <td>y</td>
+      <td>输入</td>
+      <td><ul>表示标签，公式中的y。</ul></td>
+      <td>INT64，INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>weight</td>
+      <td>可选输入</td>
+      <td><ul><li>表示为每个类别指定的缩放权重，公式中的weight。</li><li>默认为全1。</li></ul></td>
+      <td>FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>reductionOptional</td>
+      <td>可选属性</td>
+      <td><ul><li>表示loss的归约方式。</li><li>默认值为“mean”。</li></ul></td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>ignoreIndex</td>
+      <td>可选属性</td>
+      <td><ul><li>指定被忽略的标签值。</li><li>默认值为-100。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>labelSmoothing</td>
+      <td>可选属性</td>
+      <td><ul><li>表示计算loss时的平滑量。</li><li>默认值为0。</li></ul></td>
+      <td>DOUBLE</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>lseSquareScaleForZloss</td>
+      <td>可选属性</td>
+      <td><ul><li>表示zloss计算所需的scale。</li><li>当前暂不支持。</li></ul></td>
+      <td>DOUBLE</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>returnZloss</td>
+      <td>可选属性</td>
+      <td><ul><li>控制是否返回zloss输出。Host侧的布尔值。需要输出zLoss时传入True，否则传入False。</li><li>当前暂不支持。</li></ul></td>
+      <td>BOOL</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>lossOut</td>
+      <td>输出</td>
+      <td><ul>表示输出损失，对应公式中的loss。</ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>logProbOut</td>
+      <td>输出</td>
+      <td><ul>输出给反向计算的输出，对应公式中的logProb。</ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>zlossOut</td>
+      <td>输出</td>
+      <td><ul><li>表示辅助损失，对应公式中的zlossOut。</li><li>当前暂不支持。</li></ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>lseForZlossOut</td>
+      <td>输出</td>
+      <td><ul><li>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None，对应公式中的lse。</li><li>当前暂不支持。</li></ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
+      <td>ND</td>
+    </tr>
+  </tbody></table>
 
-## 更新说明
-| 时间 | 更新事项 |
-|----|------|
-| 2025/03/24 | 新增本readme |
+## 约束说明
+
+  - target仅支持类标签索引，不支持概率输入。
+  - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
+
+## 调用说明
+
+| 调用方式   | 样例代码           | 说明                                         |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| aclnn接口  | [test_aclnn_cross_entropy_loss](examples/test_aclnn_cross_entropy_loss.cpp) | 通过[aclnnCrossEntropyLoss](docs/aclnnCrossEntropyLoss.md)接口方式调用CrossEntropyLoss算子。 |

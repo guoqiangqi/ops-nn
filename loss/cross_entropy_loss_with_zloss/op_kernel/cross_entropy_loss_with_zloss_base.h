@@ -1,19 +1,19 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file cross_entropy_loss_base.h
+ * \file cross_entropy_loss_with_zloss_base.h
  * \brief
  */
 
-#ifndef CROSS_ENTROPY_LOSS_BASE_WITH_ZLOSS_H
-#define CROSS_ENTROPY_LOSS_BASE_WITH_ZLOSS_H
+#ifndef CROSS_ENTROPY_LOSS_WITH_ZLOSS_BASE_H
+#define CROSS_ENTROPY_LOSS_WITH_ZLOSS_BASE_H
 
 #include "kernel_operator.h"
 
@@ -27,7 +27,7 @@ constexpr uint32_t FP32_128_REPEAT = 8192;
 constexpr uint32_t FP32_PER_BLOCK = 8;
 constexpr uint32_t FP32_BYTE_LEN = 4;
 constexpr uint32_t HALF_ONE_REPEAT = 2;
-constexpr float MIN_FLT =  -3.4028235e+38;
+constexpr float MIN_FLT = -3.4028235e+38;
 
 constexpr uint32_t NUM_1 = 1;
 constexpr uint32_t NUM_64 = 64;
@@ -40,28 +40,36 @@ constexpr uint32_t REDUCTION_MEAN = 1;
 constexpr uint32_t REDUCTION_SUM = 2;
 
 template <typename OriT>
-class CrossEntropyLossBase {
+class CrossEntropyLossBase
+{
 public:
-    __aicore__ inline CrossEntropyLossBase() {};
+    __aicore__ inline CrossEntropyLossBase(){};
 
 protected:
     __aicore__ inline void InitTiling(const CrossEntropyLossTilingData& tilingData);
-    __aicore__ inline void InitGlobalTensor(GM_ADDR input, GM_ADDR target, GM_ADDR weight, 
-                                            GM_ADDR loss, GM_ADDR logProb, GM_ADDR zloss,
-                                            GM_ADDR lseForZloss, GM_ADDR workspace);
+    __aicore__ inline void InitGlobalTensor(
+        GM_ADDR input, GM_ADDR target, GM_ADDR weight, GM_ADDR loss, GM_ADDR logProb, GM_ADDR workspace);
     __aicore__ inline void InitUB();
     __aicore__ inline void CopyIn(const LocalTensor<float>& castLocal, const uint64_t offset, const uint32_t len);
-    __aicore__ inline void CopyOut(const LocalTensor<float>& srcLocal, const LocalTensor<OriT>& dstLocal, 
-                                   const uint64_t offset, const uint32_t len);
+    __aicore__ inline void CopyOut(
+        const LocalTensor<float>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset,
+        const uint32_t len);
+    __aicore__ inline void CopyOutNoCast(
+        const LocalTensor<OriT>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset, 
+        const uint32_t len);
     __aicore__ inline void CopyWeightIn(const uint64_t offset, const uint32_t len);
-    __aicore__ inline void GetReduceSum(const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal,
-                                        const LocalTensor<float>& dstLocal, const uint32_t len);
-    __aicore__ inline void ReduceSumSmall(const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal,
-                                          const LocalTensor<float>& dstLocal, const uint32_t len);
-    __aicore__ inline void GetReduceMax(const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal,
-                                        const LocalTensor<float>& resTmpBuf, const LocalTensor<float>& dstLocal, const uint32_t len);
-    __aicore__ inline void ReduceMaxSmall(const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal,
-                                          const LocalTensor<float>& dstLocal, const uint32_t len);
+    __aicore__ inline void GetReduceSum(
+        const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal, const LocalTensor<float>& dstLocal,
+        const uint32_t len);
+    __aicore__ inline void ReduceSumSmall(
+        const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal, const LocalTensor<float>& dstLocal,
+        const uint32_t len);
+    __aicore__ inline void GetReduceMax(
+        const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal, const LocalTensor<float>& resTmpBuf,
+        const LocalTensor<float>& dstLocal, const uint32_t len);
+    __aicore__ inline void ReduceMaxSmall(
+        const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal, const LocalTensor<float>& dstLocal,
+        const uint32_t len);
     TPipe pipe;
     TQue<QuePosition::VECIN, 1> inQueue;
 
@@ -72,8 +80,6 @@ protected:
     GlobalTensor<float> weightGm;
     GlobalTensor<OriT> logProbGm;
     GlobalTensor<OriT> lossGm;
-    GlobalTensor<OriT> zlossGm;
-    GlobalTensor<OriT> lseForZlossGm;
     GlobalTensor<float> workspaceGm;
 
     AscendC::LocalTensor<OriT> inputLocal;
@@ -83,8 +89,6 @@ protected:
     AscendC::LocalTensor<float> reduceCalc;
     AscendC::LocalTensor<float> reduceRes;
     AscendC::LocalTensor<float> lnLocal;
-    AscendC::LocalTensor<float> zlossLocal;
-    AscendC::LocalTensor<float> lseForZlossLocal;
     AscendC::LocalTensor<float> weightLocal;
     AscendC::LocalTensor<float> smoothingLossLocal;
 
@@ -122,7 +126,7 @@ protected:
 };
 
 template <typename OriT>
-__aicore__ inline void CrossEntropyLossBase<OriT>::InitTiling(const CrossEntropyLossTilingData& tilingData) 
+__aicore__ inline void CrossEntropyLossBase<OriT>::InitTiling(const CrossEntropyLossTilingData& tilingData)
 {
     this->targetNum = tilingData.targetNum;
     this->frontCoreNum = tilingData.frontCoreNum;
@@ -150,8 +154,8 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::InitTiling(const CrossEntropy
 }
 
 template <typename OriT>
-__aicore__ inline void CrossEntropyLossBase<OriT>::InitGlobalTensor(GM_ADDR input, GM_ADDR target, GM_ADDR weight, GM_ADDR loss,
-                            GM_ADDR logProb, GM_ADDR zloss, GM_ADDR lseForZloss, GM_ADDR workspace)
+__aicore__ inline void CrossEntropyLossBase<OriT>::InitGlobalTensor(
+    GM_ADDR input, GM_ADDR target, GM_ADDR weight, GM_ADDR loss, GM_ADDR logProb, GM_ADDR workspace)
 {
     this->coreIndex = GetBlockIdx();
     uint64_t coreAddrOffset;
@@ -159,22 +163,22 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::InitGlobalTensor(GM_ADDR inpu
     if (this->tailCoreNum == 0 || this->coreIndex < this->frontCoreNum) {
         this->batchNum = this->frontBatchNum;
         totalLenPerCore = this->frontBatchNum * this->targetNum;
-        coreAddrOffset = this->coreIndex * this->batchNum *this->targetNum;
+        coreAddrOffset = this->coreIndex * this->batchNum * this->targetNum;
         this->startBatchIndex = this->coreIndex * this->frontBatchNum;
     } else {
         this->batchNum = this->tailBatchNum;
         totalLenPerCore = this->tailBatchNum * this->targetNum;
-        coreAddrOffset = this->frontCoreNum * this->frontBatchNum * this->targetNum + (this->coreIndex - this->frontCoreNum) * this->batchNum * this->targetNum;
-        this->startBatchIndex = this->frontCoreNum * this->frontBatchNum + (this->coreIndex - this->frontCoreNum) * this->tailBatchNum;
+        coreAddrOffset = this->frontCoreNum * this->frontBatchNum * this->targetNum +
+                         (this->coreIndex - this->frontCoreNum) * this->batchNum * this->targetNum;
+        this->startBatchIndex =
+            this->frontCoreNum * this->frontBatchNum + (this->coreIndex - this->frontCoreNum) * this->tailBatchNum;
     }
-    inputGm.SetGlobalBuffer((__gm__ OriT *)(input) + coreAddrOffset, totalLenPerCore);
-    targetGm.SetGlobalBuffer((__gm__ int64_t *)(target));
-    weightGm.SetGlobalBuffer((__gm__ float *)(weight));
-    lossGm.SetGlobalBuffer((__gm__ OriT *)(loss) + this->startBatchIndex, this->batchNum);
-    logProbGm.SetGlobalBuffer((__gm__ OriT *)(logProb) + coreAddrOffset, totalLenPerCore);
-    zlossGm.SetGlobalBuffer((__gm__ OriT *)(zloss) + this->startBatchIndex, this->batchNum);
-    lseForZlossGm.SetGlobalBuffer((__gm__ OriT *)(lseForZloss) + this->startBatchIndex, this->batchNum);
-    workspaceGm.SetGlobalBuffer((__gm__ float *)(workspace));
+    inputGm.SetGlobalBuffer((__gm__ OriT*)(input) + coreAddrOffset, totalLenPerCore);
+    targetGm.SetGlobalBuffer((__gm__ int64_t*)(target));
+    weightGm.SetGlobalBuffer((__gm__ float*)(weight));
+    lossGm.SetGlobalBuffer((__gm__ OriT*)(loss) + this->startBatchIndex, this->batchNum);
+    logProbGm.SetGlobalBuffer((__gm__ OriT*)(logProb) + coreAddrOffset, totalLenPerCore);
+    workspaceGm.SetGlobalBuffer((__gm__ float*)(workspace));
 }
 
 template <typename OriT>
@@ -189,7 +193,8 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::InitUB()
     this->castTmpBuf = this->calcBuf.template Get<float>(castTmpBufSize);
     this->probOutBuf = this->calcBuf.template GetWithOffset<OriT>(castTmpBufSize, this->workLocalOffset);
     this->workLocalOffset += castTmpBufSize * this->inputTypeSize;
-    this->weight4SmoothingBuf = this->calcBuf.template GetWithOffset<float>(weight4SmoothingBufSize, this->workLocalOffset);
+    this->weight4SmoothingBuf =
+        this->calcBuf.template GetWithOffset<float>(weight4SmoothingBufSize, this->workLocalOffset);
     this->workLocalOffset += weight4SmoothingBufSize * FP32_BYTE_LEN;
     this->reduceCalc = this->calcBuf.template GetWithOffset<float>(FP32_PER_BLOCK, this->workLocalOffset);
     this->workLocalOffset += BLOCK_32;
@@ -199,16 +204,14 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::InitUB()
     this->workLocalOffset += this->lnTmpBufSize * FP32_BYTE_LEN;
     this->weightLocal = this->calcBuf.template GetWithOffset<float>(this->weightTmpBufSize, this->workLocalOffset);
     this->workLocalOffset += this->weightTmpBufSize * FP32_BYTE_LEN;
-    this->smoothingLossLocal = this->calcBuf.template GetWithOffset<float>(this->weightTmpBufSize, this->workLocalOffset);
+    this->smoothingLossLocal =
+        this->calcBuf.template GetWithOffset<float>(this->weightTmpBufSize, this->workLocalOffset);
     this->workLocalOffset += this->weightTmpBufSize * FP32_BYTE_LEN;
-    this->zlossLocal = this->calcBuf.template GetWithOffset<float>(this->lnTmpBufSize, this->workLocalOffset);
-    this->workLocalOffset += this->lnTmpBufSize * FP32_BYTE_LEN;
-    this->lseForZlossLocal = this->calcBuf.template GetWithOffset<float>(this->lnTmpBufSize, this->workLocalOffset);
-    this->workLocalOffset += this->lnTmpBufSize * FP32_BYTE_LEN;
 }
 
 template <typename OriT>
-__aicore__ inline void CrossEntropyLossBase<OriT>::CopyIn(const LocalTensor<float>& castLocal, const uint64_t offset, const uint32_t len)
+__aicore__ inline void CrossEntropyLossBase<OriT>::CopyIn(
+    const LocalTensor<float>& castLocal, const uint64_t offset, const uint32_t len)
 {
     if (len == FP32_128_REPEAT || len % BLOCK_32 == 0) {
         DataCopy(this->inputLocal, inputGm[offset], len);
@@ -225,11 +228,12 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::CopyIn(const LocalTensor<floa
     event_t eventVMTE2 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE2));
     SetFlag<HardEvent::V_MTE2>(eventVMTE2);
     WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 }
 
 template <>
-__aicore__ inline void CrossEntropyLossBase<float>::CopyIn(const LocalTensor<float>& castLocal, const uint64_t offset, const uint32_t len)
+__aicore__ inline void CrossEntropyLossBase<float>::CopyIn(
+    const LocalTensor<float>& castLocal, const uint64_t offset, const uint32_t len)
 {
     event_t eventVMTE2 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE2));
     SetFlag<HardEvent::V_MTE2>(eventVMTE2);
@@ -265,8 +269,8 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::CopyWeightIn(const uint64_t o
 }
 
 template <typename OriT>
-__aicore__ inline void CrossEntropyLossBase<OriT>::CopyOut(const LocalTensor<float>& srcLocal, const LocalTensor<OriT>& dstLocal, 
-                                                           const uint64_t offset, const uint32_t len)
+__aicore__ inline void CrossEntropyLossBase<OriT>::CopyOut(
+    const LocalTensor<float>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset, const uint32_t len)
 {
     event_t eventMTE3V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE3_V));
     SetFlag<HardEvent::MTE3_V>(eventMTE3V);
@@ -283,9 +287,9 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::CopyOut(const LocalTensor<flo
     }
 }
 
-template <>
-__aicore__ inline void CrossEntropyLossBase<float>::CopyOut(const LocalTensor<float>& srcLocal, const LocalTensor<float>& dstLocal, 
-                                                           const uint64_t offset, const uint32_t len)
+template <typename OriT>
+__aicore__ inline void CrossEntropyLossBase<OriT>::CopyOutNoCast(
+    const LocalTensor<OriT>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset, const uint32_t len)
 {
     event_t eventVMTE3 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventVMTE3);
@@ -302,108 +306,113 @@ __aicore__ inline void CrossEntropyLossBase<float>::CopyOut(const LocalTensor<fl
 }
 
 template <typename OriT>
-__aicore__ inline void CrossEntropyLossBase<OriT>::GetReduceSum(const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal,
-                                                                const LocalTensor<float>& dstLocal, const uint32_t len)
+__aicore__ inline void CrossEntropyLossBase<OriT>::GetReduceSum(
+    const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal, const LocalTensor<float>& dstLocal,
+    const uint32_t len)
 {
     if (len == FP32_128_REPEAT) {
         AscendC::BlockReduceSum(workLocal, srcLocal, 128, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceSum(workLocal, workLocal, 16, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceSum(workLocal, workLocal, 2, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::WholeReduceSum(dstLocal, workLocal, 16, 1, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     } else if (len <= NUM_4096) {
         ReduceSumSmall(srcLocal, workLocal, dstLocal, len);
     } else {
         AscendC::BlockReduceSum(workLocal, srcLocal, 64, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         AscendC::BlockReduceSum(workLocal, workLocal, 8, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         AscendC::WholeReduceSum(dstLocal, workLocal, 64, 1, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         ReduceSumSmall(srcLocal[NUM_4096], workLocal, dstLocal[1], len - NUM_4096);
     }
 }
 
 template <typename OriT>
-__aicore__ inline void CrossEntropyLossBase<OriT>::ReduceSumSmall(const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal,
-                                                                const LocalTensor<float>& dstLocal, const uint32_t len)
+__aicore__ inline void CrossEntropyLossBase<OriT>::ReduceSumSmall(
+    const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal, const LocalTensor<float>& dstLocal,
+    const uint32_t len)
 {
     uint32_t repeat = len / 64;
     uint32_t tailNum = len % 64;
     if (repeat > 0) {
         AscendC::WholeReduceSum(workLocal, srcLocal, 64, repeat, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
     if (tailNum != 0) {
         AscendC::WholeReduceSum(workLocal[repeat], srcLocal[len - tailNum], tailNum, 1, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         repeat += 1;
     }
     AscendC::WholeReduceSum(dstLocal, workLocal, repeat, 1, 1, 1, 8);
 }
 
 template <typename OriT>
-__aicore__ inline void CrossEntropyLossBase<OriT>::GetReduceMax(const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal,
-                                                                const LocalTensor<float>& dstLocal, const LocalTensor<float>& resTmpBuf, const uint32_t len)
+__aicore__ inline void CrossEntropyLossBase<OriT>::GetReduceMax(
+    const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal, const LocalTensor<float>& dstLocal,
+    const LocalTensor<float>& resTmpBuf, const uint32_t len)
 {
     if (len == FP32_128_REPEAT) {
         AscendC::BlockReduceMax(workLocal, srcLocal, 128, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceMax(workLocal, workLocal, 16, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceMax(workLocal, workLocal, 2, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::WholeReduceMax(resTmpBuf, workLocal, 16, 1, 1, 1, 8, ReduceOrder::ORDER_ONLY_VALUE);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     } else if (len <= NUM_4096) {
         ReduceMaxSmall(srcLocal, workLocal, resTmpBuf, len);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     } else {
         AscendC::BlockReduceMax(workLocal, srcLocal, 64, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceMax(workLocal, workLocal, 8, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
-        
+        PipeBarrier<PIPE_V>();
+
         AscendC::WholeReduceMax(resTmpBuf, workLocal, 64, 1, 1, 1, 8);
-        pipe_barrier(PIPE_V);
-        
-        AscendC::Max(dstLocal, dstLocal, resTmpBuf, 1, 1, {1,1,1,8,8,8});
-        pipe_barrier(PIPE_V);
-        
+        PipeBarrier<PIPE_V>();
+
+        AscendC::Max(dstLocal, dstLocal, resTmpBuf, 1, 1, {1, 1, 1, 8, 8, 8});
+        PipeBarrier<PIPE_V>();
+
         ReduceMaxSmall(srcLocal[NUM_4096], workLocal, resTmpBuf, len - NUM_4096);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
-    AscendC::Max(dstLocal, dstLocal, resTmpBuf, 1, 1, {1,1,1,8,8,8});
-    pipe_barrier(PIPE_V);
+    AscendC::Max(dstLocal, dstLocal, resTmpBuf, 1, 1, {1, 1, 1, 8, 8, 8});
+    PipeBarrier<PIPE_V>();
 }
 
 template <typename OriT>
-__aicore__ inline void CrossEntropyLossBase<OriT>::ReduceMaxSmall(const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal,
-                                                                const LocalTensor<float>& dstLocal, const uint32_t len)
+__aicore__ inline void CrossEntropyLossBase<OriT>::ReduceMaxSmall(
+    const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal, const LocalTensor<float>& dstLocal,
+    const uint32_t len)
 {
     uint32_t repeat = len / 64;
     uint32_t tailNum = len % 64;
     if (repeat > 0) {
         AscendC::WholeReduceMax(workLocal, srcLocal, 64, repeat, 1, 1, 8, ReduceOrder::ORDER_ONLY_VALUE);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
     if (tailNum != 0) {
-        AscendC::WholeReduceMax(workLocal[repeat], srcLocal[len - tailNum], tailNum, 1, 1, 1, 8, ReduceOrder::ORDER_ONLY_VALUE);
-        pipe_barrier(PIPE_V);
+        AscendC::WholeReduceMax(
+            workLocal[repeat], srcLocal[len - tailNum], tailNum, 1, 1, 1, 8, ReduceOrder::ORDER_ONLY_VALUE);
+        PipeBarrier<PIPE_V>();
         repeat += 1;
     }
     AscendC::WholeReduceMax(dstLocal, workLocal, repeat, 1, 1, 1, 8, ReduceOrder::ORDER_ONLY_VALUE);
-}  
+}
 } // namespace CrossEntropyLossCustom
 
-#endif  // CROSS_ENTROPY_LOSS_BASE_H
+#endif // CROSS_ENTROPY_LOSS_WITH_ZLOSS_BASE_H
