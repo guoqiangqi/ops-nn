@@ -9,34 +9,48 @@
  */
 
 
-#include "register/op_impl_registry.h"
-#include "exe_graph/runtime/infer_shape_context.h"
-#include "log/log.h"
-
-using namespace ge;
-
-namespace ops {
-static constexpr int64_t IDX_0 = 0;
-
-static ge::graphStatus InferShapeApplyAdamW(gert::InferShapeContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeApplyAdamW");
-
-    // get input shapes
-    const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-
-    // get output shapes
-    gert::Shape* yShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-
-    // 填充输出shape大小
-       // 填充输出shape大小
-    *yShape = *xShape;
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeSqrt");
-    return GRAPH_SUCCESS;
-
-}
-
-IMPL_OP_INFERSHAPE(ApplyAdamW).InferShape(InferShapeApplyAdamW);
-} // namespace ops
+ #include "register/op_impl_registry.h"
+ #include "exe_graph/runtime/infer_shape_context.h"
+ #include "log/log.h"
+ 
+ using namespace ge;
+ 
+ namespace ops {
+ // 输入索引
+ static constexpr int64_t IN_IDX_VAR = 0;
+ 
+ // 输出索引
+ static constexpr int64_t OUT_IDX_VAR = 0;
+ static constexpr int64_t OUT_IDX_M = 1;
+ static constexpr int64_t OUT_IDX_V = 2;
+ 
+ static ge::graphStatus InferShapeApplyAdamW(gert::InferShapeContext* context)
+ {
+     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeApplyAdamW");
+ 
+     // 获取输入 var 的 shape
+     const gert::Shape* varShape = context->GetInputShape(IN_IDX_VAR);
+     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+ 
+     // 获取三个输出的 shape 指针
+     gert::Shape* varOutShape = context->GetOutputShape(OUT_IDX_VAR);
+     gert::Shape* mOutShape = context->GetOutputShape(OUT_IDX_M);
+     gert::Shape* vOutShape = context->GetOutputShape(OUT_IDX_V);
+ 
+     // 填充输出shape大小：三个输出都和输入 var 完全一致
+     if (varOutShape != nullptr) {
+         *varOutShape = *varShape;
+     }
+     if (mOutShape != nullptr) {
+         *mOutShape = *varShape;
+     }
+     if (vOutShape != nullptr) {
+         *vOutShape = *varShape;
+     }
+ 
+     OP_LOGD(context->GetNodeName(), "End to do InferShapeApplyAdamW");
+     return GRAPH_SUCCESS;
+ }
+ 
+ IMPL_OP_INFERSHAPE(ApplyAdamW).InferShape(InferShapeApplyAdamW);
+ } // namespace ops
