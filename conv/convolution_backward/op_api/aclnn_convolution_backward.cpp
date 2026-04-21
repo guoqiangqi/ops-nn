@@ -348,19 +348,34 @@ static const aclTensor *CreateTensorView(
     return newTensor;
 }
 
+static op::Format MergeFormat(
+    op::Format formatA,
+    op::Format formatB)
+{
+    uint32_t valA = static_cast<uint32_t>(formatA);
+    uint32_t valB = static_cast<uint32_t>(formatB);
+
+    // valA 保留高 24 位 (预留位、C0、subFormat)
+    // valB 只提取低 8 位 (主 Format)
+    uint32_t mergedVal = (valA & 0xFFFFFF00) | (valB & 0x000000FF);
+
+    return static_cast<op::Format>(mergedVal);
+}
+
 static const aclTensor *View5hdas6hd(const aclTensor *input, aclOpExecutor *executor)
 {
     CHECK_RET(input != nullptr, nullptr);
     auto originalShape = input->GetOriginalShape();
     auto viewStride = input->GetViewStrides();
     auto storageShape = input->GetStorageShape();
-    
+    auto newStorageFormat = MergeFormat(storageFormat, Format::FORMAT_NDC1HWC0);
+
     op::Strides newViewStride = op::Strides({viewStride[0], viewStride[1], viewStride[1], viewStride[2], viewStride[3]});
     op::Shape newOriginalShape = op::Shape({originalShape[0], originalShape[1], 1, originalShape[2], originalShape[3]});
     op::Shape newStorageShape = op::Shape({storageShape[0], 1, storageShape[1], storageShape[2], storageShape[3], storageShape[4]});
     
     return CreateTensorView(input, newOriginalShape, newStorageShape, newViewStride,
-                           Format::FORMAT_NCDHW, Format::FORMAT_NCDHW, Format::FORMAT_NDC1HWC0, executor);
+                           Format::FORMAT_NCDHW, Format::FORMAT_NCDHW, newStorageFormat, executor);
 }
 
 static const aclTensor *ViewFZasFZ3D(const aclTensor *input, aclOpExecutor *executor)
@@ -369,12 +384,14 @@ static const aclTensor *ViewFZasFZ3D(const aclTensor *input, aclOpExecutor *exec
     auto originalShape = input->GetOriginalShape();
     auto viewStride = input->GetViewStrides();
     auto storageShape = input->GetStorageShape();
-    
+    auto storageFormat = input->GetStorageFormat();
+    auto newStorageFormat = MergeFormat(storageFormat, Format::FORMAT_FRACTAL_Z_3D);
+
     op::Strides newViewStride = op::Strides({viewStride[0], viewStride[1], viewStride[1], viewStride[2], viewStride[3]});
     op::Shape newOriginalShape = op::Shape({originalShape[0], originalShape[1], 1, originalShape[2], originalShape[3]});
     
     return CreateTensorView(input, newOriginalShape, storageShape, newViewStride,
-                           Format::FORMAT_NCDHW, Format::FORMAT_NCDHW, Format::FORMAT_FRACTAL_Z_3D, executor);
+                           Format::FORMAT_NCDHW, Format::FORMAT_NCDHW, newStorageFormat, executor);
 }
 
 static const aclTensor *ViewFZ3DasFZ(const aclTensor *input, aclOpExecutor *executor)
@@ -383,12 +400,14 @@ static const aclTensor *ViewFZ3DasFZ(const aclTensor *input, aclOpExecutor *exec
     auto originalShape = input->GetOriginalShape();
     auto viewStride = input->GetViewStrides();
     auto storageShape = input->GetStorageShape();
+    auto storageFormat = input->GetStorageFormat();
+    auto newStorageFormat = MergeFormat(storageFormat, Format::FORMAT_FRACTAL_Z);
     
     op::Strides newViewStride = op::Strides({viewStride[0], viewStride[1], viewStride[3], viewStride[4]});
     op::Shape newOriginalShape = op::Shape({originalShape[0], originalShape[1], originalShape[3], originalShape[4]});
     
     return CreateTensorView(input, newOriginalShape, storageShape, newViewStride,
-                           Format::FORMAT_NCHW, Format::FORMAT_NCHW, Format::FORMAT_FRACTAL_Z, executor);
+                           Format::FORMAT_NCHW, Format::FORMAT_NCHW, newStorageFormat, executor);
 }
 }
 
@@ -1316,7 +1335,7 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
 
     int64_t deterministicValue = GetDeterministicValue();
 
-    if (deterministicValue && params.groups == 1 && IsPaddingValidFor3D(inputTensor.weight, params)) {
+    if (deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params)) {
       FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
       FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
       FVector<int64_t> newPadding = {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
@@ -1428,7 +1447,7 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
     const aclTensor *gradWeightFZ = nullptr;
     
     int64_t deterministicValue = GetDeterministicValue();
-    if (deterministicValue && params.groups == 1 && IsPaddingValidFor3D(inputTensor.weight, params)) {
+    if (deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params)) {
       FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
       FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
       FVector<int64_t> newPadding = {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
@@ -2660,7 +2679,7 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
   }
   if (curArch == NpuArch::DAV_2201) {
     int64_t deterministicValue = GetDeterministicValue();
-    if (deterministicValue && (*params.outputMask)[1] && (!(*params.outputMask)[0] || params.groups > 1)) {
+    if (deterministicValue && (*params.outputMask)[1] && (!(*params.outputMask)[0])) {
       if (!IsPaddingValidFor3D(inputTensor.weight, params)) {
         return false;
       }
