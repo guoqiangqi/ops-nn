@@ -86,6 +86,9 @@ protected:
     ge::graphStatus CaclVecTilingData();
     bool SetMatmulTiling();
     bool SetRotateQuantTiling();
+    uint32_t CalcMaxHandleRowsPerUb(uint32_t ubSize);
+    ge::graphStatus CalcStepLoop(uint32_t maxHandleRowsPerUb, uint32_t loopPerHeadCore,
+                                  uint32_t loopPerHeadCubeCore, uint32_t& stepLoop);
 
     RotateQuantTilingData tilingData_;
     RotateQuantInfo inputParams_;

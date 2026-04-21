@@ -13,7 +13,6 @@
  * \brief
  */
 #include "rotate_quant_tiling.h"
-
 #include "error_util.h"
 #include "log/log.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -21,7 +20,7 @@
 #include "register/op_def_registry.h"
 #include "tiling_base/tiling_key.h"
 #include "tiling_base/tiling_templates_registry.h"
-#include "util/math_util.h"
+#include "matmul/common/op_host/math_util.h"
 
 using namespace optiling;
 
@@ -257,12 +256,7 @@ ge::graphStatus RotateQuantTiling::CaclVecTilingData()
     uint32_t aicCoreNum = compileInfo_.aicNum;
     uint32_t ubSize = static_cast<uint32_t>(compileInfo_.ubSize);
 
-    uint32_t maxUbLen = ubSize - RESERVED_LENGTH -
-                        (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
-    maxUbLen = maxUbLen / MULTI_ROW_NO_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
-    maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(MAX_UB_REPEAT_COUNT * ONE_REPEAT_ELE));
-    uint32_t maxHandleRowsPerUb = maxUbLen / static_cast<uint32_t>(inputParams_.N);
-    maxHandleRowsPerUb = std::min(maxHandleRowsPerUb, static_cast<uint32_t>(inputParams_.M));
+    uint32_t maxHandleRowsPerUb = CalcMaxHandleRowsPerUb(ubSize);
 
     uint32_t loopM = (maxHandleRowsPerUb == 0) ? 0 :
                      ops::CeilDiv<uint32_t>(static_cast<uint32_t>(inputParams_.M), maxHandleRowsPerUb);
@@ -283,22 +277,8 @@ ge::graphStatus RotateQuantTiling::CaclVecTilingData()
     uint32_t lastUbRows = (tailMod == 0 || lastMod == 0) ? maxHandleRowsPerUb : tailMod;
 
     uint32_t stepLoop;
-    if (inputParams_.K <= STEP_LOOP_SMALL_K_THRESHOLD) {
-        uint32_t groupSize = (loopPerHeadCubeCore <= STEP_LOOP_CUBE_CORE_THRESHOLD)
-            ? STEP_LOOP_SMALL_GROUP_SIZE
-            : STEP_LOOP_LARGE_GROUP_SIZE;
-        stepLoop = std::max(ops::CeilDiv<uint32_t>(loopPerHeadCubeCore, groupSize), 1U);
-    } else {
-        stepLoop = std::max(BASE_M / (static_cast<uint32_t>(inputParams_.numBlocks) * maxHandleRowsPerUb * STEP_LOOP_UB_COEFF), 1U);
-        if (stepLoop == 0) {
-            OP_LOGE(context_->GetNodeName(), "stepLoop cannot be zero.");
-            return ge::GRAPH_FAILED;
-        }
-        if (loopPerHeadCore / stepLoop >= STEP_LOOP_MIN_ITERS_PER_CORE) {
-            stepLoop = BASE_M / (static_cast<uint32_t>(inputParams_.numBlocks) * maxHandleRowsPerUb);
-        }
-    }
-    inputParams_.stepLoop = stepLoop;
+    OP_TILING_CHECK(CalcStepLoop(maxHandleRowsPerUb, loopPerHeadCore, loopPerHeadCubeCore, stepLoop) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(inputParams_.opName, "CalcStepLoop failed."), return ge::GRAPH_FAILED);
 
     tilingData_.headCoreNum = headCoreNum;
     tilingData_.rowPerHeadCore = rowPerHeadCore;
@@ -319,6 +299,38 @@ ge::graphStatus RotateQuantTiling::CaclVecTilingData()
     tilingData_.stepLoop = stepLoop;
     tilingData_.lastUbRows = lastUbRows;
 
+    return ge::GRAPH_SUCCESS;
+}
+
+uint32_t RotateQuantTiling::CalcMaxHandleRowsPerUb(uint32_t ubSize)
+{
+    uint32_t maxUbLen = ubSize - RESERVED_LENGTH -
+                        (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
+    maxUbLen = maxUbLen / MULTI_ROW_NO_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
+    maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(MAX_UB_REPEAT_COUNT * ONE_REPEAT_ELE));
+    uint32_t maxHandleRowsPerUb = maxUbLen / static_cast<uint32_t>(inputParams_.N);
+    return std::min(maxHandleRowsPerUb, static_cast<uint32_t>(inputParams_.M));
+}
+
+ge::graphStatus RotateQuantTiling::CalcStepLoop(uint32_t maxHandleRowsPerUb, uint32_t loopPerHeadCore,
+                                                 uint32_t loopPerHeadCubeCore, uint32_t& stepLoop)
+{
+    if (inputParams_.K <= STEP_LOOP_SMALL_K_THRESHOLD) {
+        uint32_t groupSize = (loopPerHeadCubeCore <= STEP_LOOP_CUBE_CORE_THRESHOLD)
+            ? STEP_LOOP_SMALL_GROUP_SIZE
+            : STEP_LOOP_LARGE_GROUP_SIZE;
+        stepLoop = std::max(ops::CeilDiv<uint32_t>(loopPerHeadCubeCore, groupSize), 1U);
+    } else {
+        stepLoop = std::max(BASE_M / (static_cast<uint32_t>(inputParams_.numBlocks) * maxHandleRowsPerUb * STEP_LOOP_UB_COEFF), 1U);
+        if (stepLoop == 0) {
+            OP_LOGE(context_->GetNodeName(), "stepLoop cannot be zero.");
+            return ge::GRAPH_FAILED;
+        }
+        if (loopPerHeadCore / stepLoop >= STEP_LOOP_MIN_ITERS_PER_CORE) {
+            stepLoop = BASE_M / (static_cast<uint32_t>(inputParams_.numBlocks) * maxHandleRowsPerUb);
+        }
+    }
+    inputParams_.stepLoop = stepLoop;
     return ge::GRAPH_SUCCESS;
 }
 
