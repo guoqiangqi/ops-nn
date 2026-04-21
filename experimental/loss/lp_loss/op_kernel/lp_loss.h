@@ -242,18 +242,8 @@ private:
     {
         AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template AllocTensor<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template AllocTensor<TYPE_X>();
-
-        if (IsBlockAlignedBytes(this->processDataNum, sizeof(TYPE_X))) {
-            AscendC::DataCopy(predictLocal, predictGm[progress * this->tileDataNum], this->processDataNum);
-            AscendC::DataCopy(labelLocal, labelGm[progress * this->tileDataNum], this->processDataNum);
-        } else {
-            AscendC::DataCopyExtParams copyParams{
-                1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_X)), 0, 0, 0};
-            AscendC::DataCopyPadExtParams<TYPE_X> padParams{true, 0, 0, 0};
-            AscendC::DataCopyPad(predictLocal, predictGm[progress * this->tileDataNum], copyParams, padParams);
-            AscendC::DataCopyPad(labelLocal, labelGm[progress * this->tileDataNum], copyParams, padParams);
-        }
-
+        AscendC::DataCopy(predictLocal, predictGm[progress * this->tileDataNum], this->processDataNum);
+        AscendC::DataCopy(labelLocal, labelGm[progress * this->tileDataNum], this->processDataNum);
         inQueuePredict.EnQue(predictLocal);
         inQueueLabel.EnQue(labelLocal);
     }
