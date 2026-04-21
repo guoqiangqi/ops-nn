@@ -334,7 +334,7 @@ void QuantMaxRegbase::CalcTiling()
         blockFactor_ = shape;
         blockTailFactor_ = shape;
 
-        int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
+        int64_t availableUb = static_cast<int64_t>(ubSize_) - 512;
         int64_t maxBase = CalcMaxBaseLen(availableUb);
         baseLen_ = std::min(shape, maxBase);
         return;
