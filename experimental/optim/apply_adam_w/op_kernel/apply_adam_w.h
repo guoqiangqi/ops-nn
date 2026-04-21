@@ -1,0 +1,355 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file apply_adam_w.h
+ * \brief
+*/
+#ifndef APPLY_ADAM_W_H
+#define APPLY_ADAM_W_H
+
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "apply_adam_w_tiling_data.h"
+#include "apply_adam_w_tiling_key.h"
+
+namespace MyApplyAdamW {
+
+using namespace AscendC;
+
+template <typename TYPE_X, uint64_t BUFFER_NUM>
+class KernelApplyAdamW {
+public:
+    __aicore__ inline KernelApplyAdamW(){};
+
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR beta1_power,
+                                        GM_ADDR beta2_power, GM_ADDR lr, GM_ADDR weight_decay, GM_ADDR beta1,
+                                        GM_ADDR beta2, GM_ADDR epsilon, GM_ADDR grad, GM_ADDR max_grad_norm,
+                                        GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out, const ApplyAdamWTilingData* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Process();
+
+private:
+    __aicore__ inline void DoRunOp(int32_t offset);
+    __aicore__ inline void DoRunOpBf16(int32_t offset);
+private:
+    TPipe* pipe;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM> bindQue;
+    TBuf<QuePosition::VECCALC> tmpBuf;
+    GlobalTensor<TYPE_X> varGm, mGm, vGm, gradGm, mgnGm;
+    GlobalTensor<TYPE_X> varOutGm, mOutGm, vOutGm;
+    uint32_t coreDataNum;
+    uint32_t tileNum;
+    uint32_t tileDataNum;
+    uint32_t tailDataNum;
+    uint32_t processDataNum;
+    float beta1Value;
+    float beta2Value;
+    float epsilonValue;
+    float negBeta1S1;
+    float negBeta2S1;
+    float varTP;
+    float negBeta1PowOutS1;
+    float lrDBeta2PowOutS1;
+    uint32_t amsgrad;
+    uint32_t maximize;
+};
+
+template <typename TYPE_X, uint64_t BUFFER_NUM>
+__aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::Init(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR beta1_power,
+                                        GM_ADDR beta2_power, GM_ADDR lr, GM_ADDR weight_decay, GM_ADDR beta1,
+                                        GM_ADDR beta2, GM_ADDR epsilon, GM_ADDR grad, GM_ADDR max_grad_norm,
+                                        GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out, const ApplyAdamWTilingData* tilingData, TPipe* pipeIn)
+{
+    ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
+    uint32_t coreNum = GetBlockIdx();
+    uint32_t globalBufferIndex = tilingData->bigCoreDataNum * GetBlockIdx();
+    this->tileDataNum = tilingData->tileDataNum;
+    this->pipe = pipeIn;
+    if (coreNum < tilingData->tailBlockNum)
+    {
+        this->coreDataNum = tilingData->bigCoreDataNum;
+        this->tileNum = tilingData->finalBigTileNum;
+        this->tailDataNum = tilingData->bigTailDataNum;
+    }
+    else
+    {
+        this->coreDataNum = tilingData->smallCoreDataNum;
+        this->tileNum = tilingData->finalSmallTileNum;
+        this->tailDataNum = tilingData->smallTailDataNum;
+        globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (GetBlockIdx() - tilingData->tailBlockNum);
+    }
+
+    varGm.SetGlobalBuffer((__gm__ TYPE_X *)var + globalBufferIndex, this->coreDataNum);
+    mGm.SetGlobalBuffer((__gm__ TYPE_X *)m + globalBufferIndex, this->coreDataNum);
+    vGm.SetGlobalBuffer((__gm__ TYPE_X *)v + globalBufferIndex, this->coreDataNum);
+    gradGm.SetGlobalBuffer((__gm__ TYPE_Y *)grad + globalBufferIndex, this->coreDataNum);
+    mgnGm.SetGlobalBuffer((__gm__ TYPE_Y *)max_grad_norm + globalBufferIndex, this->coreDataNum);
+    varOutGm.SetGlobalBuffer((__gm__ TYPE_Y *)var_out + globalBufferIndex, this->coreDataNum);
+    mOutGm.SetGlobalBuffer((__gm__ TYPE_Y *)m_out + globalBufferIndex, this->coreDataNum);
+    vOutGm.SetGlobalBuffer((__gm__ TYPE_Y *)v_out + globalBufferIndex, this->coreDataNum);
+    
+    // beta1PowGm.SetGlobalBuffer((__gm__ TYPE_Y *)beta1_pow, 16);
+    // beta2PowGm.SetGlobalBuffer((__gm__ TYPE_Y *)beta2_pow, 16);
+    // lrGm.SetGlobalBuffer((__gm__ TYPE_Y *)lr, 16);
+    // wdGm.SetGlobalBuffer((__gm__ TYPE_Y *)weight_decay, 16);
+    // beta1Gm.SetGlobalBuffer((__gm__ TYPE_Y *)beta1, 16);
+    // beta2Gm.SetGlobalBuffer((__gm__ TYPE_Y *)beta2, 16);
+    // epsGm.SetGlobalBuffer((__gm__ TYPE_Y *)epsilon, 16);
+    
+    // if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value)
+    // {
+
+    // }
+    // if constexpr ( IsSameType<TYPE_X, half>::value)
+    // {
+        
+    // }
+    // if constexpr ( IsSameType<TYPE_X, float>::value)
+    // {
+    //     this->beta1PowValue = beta1PowGm.GetValue(0);
+    //     this->beta2PowValue = beta2PowGm.GetValue(0);
+    //     this->lrValue = lrGm.GetValue(0);
+    //     this->wdValue = wdGm.GetValue(0);
+    //     this->beat1Value = beta1Gm.GetValue(0);
+    //     this->beat2Value = beta2Gm.GetValue(0);
+    //     this->epsilonValue = epsGm.GetValue(0);
+    // }
+    // this->negBeta1S1 = 1.0f - this->beta1Value;
+    // this->negBeta2S1 = 1.0f - this->beta2Value;
+    // this->varTP = 1.0f - this->lrValue * this->wdValue;
+    // this->negBeta1PowOutS1 = 1.0f - this->beta1PowValue * this->beta1;
+    // this->lrDBeta2PowOutS1 = this->lr / (this->beta2PowValue * this->beta2 - 1.0f);
+    
+
+    this->beta1Value = tilingData->beta1Value;
+    this->beta2Value = tilingData->beta2Value;
+    this->epsilonValue = tilingData->epsilonValue;
+    this->negBeta1S1 = tilingData->negBeta1S1;
+    this->negBeta2S1 = tilingData->negBeta2S1;
+    this->varTP = tilingData->varTP;
+    this->negBeta1PowOutS1 = tilingData->negBeta1PowOutS1;
+    this->lrDBeta2PowOutS1 = tilingData->lrDBeta2PowOutS1;
+    this->amsgrad = tilingData->amsgrad;
+    this->maximize = tilingData->maximize;
+    this->eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    this->eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    if(this->amsgrad)
+    {
+        pipe->InitBuffer(bindQue, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X) * 5);
+    }
+    else
+    {
+        pipe->InitBuffer(bindQue, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X) * 4);
+    }
+    if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value)
+    {
+        if(this->amsgrad)
+        {
+            pipe->InitBuffer(tmpBuf, this->tileDataNum * sizeof(float) * 5);
+        }
+        else
+        {
+            pipe->InitBuffer(tmpBuf, this->tileDataNum * sizeof(float) * 4);
+        }
+    }
+    if constexpr ( IsSameType<TYPE_X, half>::value)
+    {
+        pipe->InitBuffer(tmpBuf, this->tileDataNum * sizeof(half));
+    }
+    if constexpr ( IsSameType<TYPE_X, float>::value)
+    {
+        pipe->InitBuffer(tmpBuf, this->tileDataNum * sizeof(float));
+    }
+}
+
+template <typename TYPE_X, uint64_t BUFFER_NUM>
+__aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOp(int32_t offset)
+{
+    LocalTensor<TYPE_X> varLocal = bindQue.template AllocTensor<TYPE_X>();
+    LocalTensor<TYPE_X> mLocal = varLocal[this->processDataNum];
+    LocalTensor<TYPE_X> vLocal = mLocal[this->processDataNum];
+    LocalTensor<TYPE_X> gradLocal = vLocal[this->processDataNum];
+    LocalTensor<TYPE_X> mgnLocal;
+    LocalTensor<TYPE_X> tmpLocal = tmpBuf.Get<TYPE_X>();
+
+    DataCopy(varLocal, varGm[offset], this->processDataNum);
+    DataCopy(mLocal, mGm[offset], this->processDataNum);
+    DataCopy(vLocal, vGm[offset], this->processDataNum);
+    DataCopy(gradLocal, gradGm[offset], this->processDataNum);
+    if(amsgrad)
+    {
+        mgnLocal = gradLocal[this->processDataNum];
+        DataCopy(mgnLocal, mgnGm[offset], this->processDataNum);
+    }
+    SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+    WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+
+    if(maximize)
+    {
+        Muls(gradLocal, gradLocal, (TYPE_X)-1.0f, this->processDataNum);
+    }
+    Muls(tmpLocal, gradLocal, (TYPE_X)this->negBeta1S1, this->processDataNum);
+    Mul(mLocal, mLocal, (TYPE_X)this->beta1, this->processDataNum);
+    Add(mLocal, mLocal, tmpLocal, this->processDataNum);
+
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    DataCopy(mOutGm[offset], mLocal, this->processDataNum);
+
+    Mul(gradLocal, gradLocal, gradLocal, this->processDataNum);
+    Muls(gradLocal, gradLocal, (TYPE_X)this->negBeta2S1, this->processDataNum);
+    Mul(vLocal, vLocal, (TYPE_X)this->beta2, this->processDataNum);
+    Add(vLocal, vLocal, gradLocal, this->processDataNum);
+    
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    DataCopy(vOutGm[offset], vLocal, this->processDataNum);
+
+    Muls(varLocal, varLocal, (TYPE_X)this->varTP, this->processDataNum);
+    if(amsgrad)
+    {
+        Max(tmpLocal, mgnLocal, vLocal, this->processDataNum);
+        Muls(tmpLocal, tmpLocal, (TYPE_X)this->negBeta1PowOutS1, this->processDataNum);
+    }
+    else
+    {
+        Muls(tmpLocal, vLocal, (TYPE_X)this->negBeta1PowOutS1, this->processDataNum);
+    }
+    Sqrt(tmpLocal, tmpLocal, this->processDataNum);
+    Adds(tmpLocal, tmpLocal, (TYPE_X)this->epsilonValue, this->processDataNum);
+
+    Div(tmpLocal, mLocal, tmpLocal, this->processDataNum);
+    Muls(tmpLocal, tmpLocal, (TYPE_X)this->lrDBeta2PowOutS1, this->processDataNum);
+    Add(varLocal, varLocal, tmpLocal, this->processDataNum);
+
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    DataCopy(varOutGm[offset], varLocal, this->processDataNum);
+    bindQue.template FreeTensor(varLocal);
+}
+
+template <typename TYPE_X, uint64_t BUFFER_NUM>
+__aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOpBf16(int32_t offset)
+{
+    LocalTensor<bfloat16_t> mLocal = bindQue.template AllocTensor<TYPE_X>();
+    LocalTensor<bfloat16_t> vLocal = mLocal[this->processDataNum];
+    LocalTensor<bfloat16_t> varLocal = vLocal[this->processDataNum];
+    LocalTensor<bfloat16_t> gradLocal = varLocal[this->processDataNum];
+    LocalTensor<bfloat16_t> mgnLocal = gradLocal[this->processDataNum];
+    LocalTensor<float> varLocalFp = tmpBuf.Get<float>();
+    LocalTensor<float> mLocalFp = varLocalFp[this->processDataNum];
+    LocalTensor<float> gradLocalFp = mLocalFp[this->processDataNum];
+    LocalTensor<float> vLocalFp = gradLocalFp[this->processDataNum];
+    LocalTensor<float> tmpLocalFp = mLocalFp[this->processDataNum];
+    LocalTensor<float> mgnLocalFp;
+
+
+    DataCopy(varLocal, varGm[offset], this->processDataNum);
+    DataCopy(mLocal, mGm[offset], this->processDataNum);
+    DataCopy(vLocal, vGm[offset], this->processDataNum);
+    DataCopy(gradLocal, gradGm[offset], this->processDataNum);
+    if(amsgrad)
+    {
+        mgnLocalFp = vLocalFp[this->processDataNum];
+        DataCopy(mgnLocal, mgnGm[offset], this->processDataNum);
+    }
+    SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+    WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+    Cast(mLocalFp, mLocal, RoundMode::CAST_NONE, this->processDataNum);
+    Cast(gradLocalFp, gradLocal, RoundMode::CAST_NONE, this->processDataNum);
+
+    if(maximize)
+    {
+        Muls(gradLocalFp, gradLocalFp, (float)-1.0f, this->processDataNum);
+    }
+    Muls(varLocalFp, gradLocalFp, (float)this->negBeta1S1, this->processDataNum);
+    Mul(mLocalFp, mLocalFp, (float)this->beta1, this->processDataNum);
+    Add(mLocalFp, mLocalFp, varLocalFp, this->processDataNum);
+    Cast(mLocal, mLocalFp, RoundMode::CAST_RINT, this->processDataNum);
+
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    DataCopy(mOutGm[offset], mLocal, this->processDataNum);
+
+    Cast(vLocalFp, vLocal, RoundMode::CAST_NONE, this->processDataNum);
+    Mul(gradLocalFp, gradLocalFp, gradLocal, this->processDataNum);
+    Muls(gradLocalFp, gradLocalFp, (float)this->negBeta2S1, this->processDataNum);
+    Mul(vLocalFp, vLocalFp, (float)this->beta2, this->processDataNum);
+    Add(vLocalFp, vLocalFp, gradLocalFp, this->processDataNum);
+    Cast(vLocal, vLocalFp, RoundMode::CAST_RINT, this->processDataNum);
+    
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    DataCopy(vOutGm[offset], vLocal, this->processDataNum);
+
+    Cast(varLocalFp, varLocal, RoundMode::CAST_NONE, this->processDataNum);
+    Muls(varLocalFp, varLocalFp, (float)this->varTP, this->processDataNum);
+    
+    if(amsgrad)
+    {
+        Cast(mgnLocalFp, mgnLocal, RoundMode::CAST_NONE, this->processDataNum);
+        Max(tmpLocalFp, mgnLocalFp, vLocalFp, this->processDataNum);
+        Muls(tmpLocalFp, tmpLocalFp, (float)this->negBeta1PowOutS1, this->processDataNum);
+    }
+    else
+    {
+        Muls(tmpLocalFp, vLocalFp, (float)this->negBeta1PowOutS1, this->processDataNum);
+    }
+    Sqrt(tmpLocalFp, tmpLocalFp, this->processDataNum);
+    Adds(tmpLocalFp, tmpLocalFp, (float)this->epsilonValue, this->processDataNum);
+
+    Div(tmpLocalFp, mLocalFp, tmpLocalFp, this->processDataNum);
+    Muls(tmpLocalFp, tmpLocalFp, (float)this->lrDBeta2PowOutS1, this->processDataNum);
+    Add(varLocalFp, varLocalFp, tmpLocalFp, this->processDataNum);
+    Cast(varLocal, varLocalFp, RoundMode::CAST_RINT, this->processDataNum);
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    DataCopy(varOutGm[offset], varLocal, this->processDataNum);
+    bindQue.template FreeTensor(mLocal);
+}
+
+template <typename TYPE_X, uint64_t BUFFER_NUM>
+__aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::Process()
+{
+    int32_t loopCount = this->tileNum - 1;
+    this->processDataNum = this->tileDataNum;
+    int32_t offset = 0;
+    for (int32_t i = 0; i < loopCount; i++, offset+=this->tileDataNum)
+    {
+        if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value)
+        {
+            DoRunOpBf16(offset);
+        }
+        if constexpr ( IsSameType<TYPE_X, float>::value)
+        {
+            DoRunOp(offset);
+        }
+        if constexpr ( IsSameType<TYPE_X, half>::value)
+        {
+            DoRunOp(offset);
+        }
+    }
+    this->processDataNum = this->tailDataNum;
+    if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value)
+    {
+        DoRunOpBf16(offset);
+    }
+    if constexpr ( IsSameType<TYPE_X, float>::value)
+    {
+        DoRunOp(offset);
+    }
+    if constexpr ( IsSameType<TYPE_X, half>::value)
+    {
+        DoRunOp(offset);
+    }
+}
+
+} // namespace KernelApplyAdamW
+#endif // APPLY_ADAM_W_H
