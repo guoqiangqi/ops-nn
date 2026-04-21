@@ -1459,13 +1459,17 @@ template <class Intf>
 __aicore__ inline void InitUbByteSize(Intf *self)
 {
 #if __CCE_AICORE__ == 310 || (__NPU_ARCH__ == 5102)
-    if (GetSubBlockIdx() != 0) {
+    // 切K场景非fp32需要初始化AIV
+    if (self->ctx.useUbAccumForSplitK_) {
+        if (GetSubBlockIdx() != 0) {
+            return;
+        }
+        if ASCEND_IS_AIV_SCALAR {
+            self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
+        }
         return;
     }
-    if ASCEND_IS_AIV_SCALAR {
-        self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
-    }
-    return;
+
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (GetSubBlockIdx() != 0) {
             return;
@@ -1493,13 +1497,6 @@ __aicore__ inline void InitUbByteSize(Intf *self)
             self->ctx.pipe_.InitBuffer(self->ctx.idxVecBuf_, AscendC::VECTOR_REG_WIDTH);
             self->ctx.pipe_.InitBuffer(self->ctx.maskVecBuf_, MASK_REG_WIDTH);
         }
-//    } else if (self->ctx.useUbAccumForSplitK_) {
-//        if (GetSubBlockIdx() != 0) {
-//            return;
-//        }
-//        if ASCEND_IS_AIV_SCALAR {
-//            self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
-//        }
     } else {
         if ASCEND_IS_AIV_SCALAR {
             self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
