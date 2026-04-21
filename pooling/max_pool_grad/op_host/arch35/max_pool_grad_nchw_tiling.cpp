@@ -26,6 +26,7 @@ static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t DOUBLE = 2;
+static constexpr int64_t KERNEL_OFFSET = 1;
 
 void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 {
@@ -45,7 +46,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
         wInputAligned * baseData.inputBytes;
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
-    splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
+    splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.indexBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
 
     int64_t tmpTotalBufferSize =
