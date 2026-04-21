@@ -24,12 +24,12 @@ namespace MaxPoolGradNCHWBigKernelNameSpace {
 using namespace AscendC;
 using MaxPoolGradNCHWTilingCommonData =
     MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
-using PoolBigKernelUtils::CalcRealIndex;  //把“局部窗口内索引”转成“反向 scatter 真正要用的绝对索引”
-using PoolBigKernelUtils::DuplicateNegInf; //把尾部无效元素补成 -inf
-using PoolBigKernelUtils::LoadOneElement;   //读单个标量值或索引值
+using PoolBigKernelUtils::CalcRealIndex;
+using PoolBigKernelUtils::DuplicateNegInf;
+using PoolBigKernelUtils::LoadOneElement;
 using PoolBigKernelUtils::LoadOneTensor;
-using PoolBigKernelUtils::ReduceMaxWithIndex; //做 max+index 归约
-using PoolBigKernelUtils::StoreOneElement; ////写单个标量值或索引值
+using PoolBigKernelUtils::ReduceMaxWithIndex;
+using PoolBigKernelUtils::StoreOneElement;
 
 constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
 constexpr int32_t BK_BUFFER_NUM = 2;
@@ -66,19 +66,16 @@ public:
         inHW_ = Base::hOutput_ * Base::wOutput_;
         int64_t fullKernelCount = Base::kernelH_ * Base::kernelW_;
         maxCount_ = (fullKernelCount > MAX_KERNEL_COUNT) ? MAX_KERNEL_COUNT : fullKernelCount;
-        //正向求 argmax 时，从 GM 读进来的窗口数据先放这里 （最多512个元素）
+
         pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, maxCount_ * sizeof(T1));
-        //当一个窗口被拆成多块时，用它存“当前已经合并出的最大值”
         pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
-        //数据类型非float，反向 scatter 先算到 float 的中间 buffer 里，再转成目标类型
+        pipeIn.InitBuffer(dbgBuf_, 128);
         if constexpr (!std::is_same<T1, float>::value) {
             pipeIn.InitBuffer(outputCalcBuf_, Base::outputBufferSize_);
         }
-        //正向计算出来的argmax --按照反向期待的布局写到这里
+        // pipeIn.InitBuffer(outputCalcBuf_, Base::outputBufferSize_);
         pipeIn.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
-        //Scatter后的grad 由copyout写回GM
         pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
-        //反向需要搬运grad进UB
         pipeIn.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, Base::gradBufferSize_);
         pipeIn.InitBuffer(Base::helpBuf_, MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER);
     }
@@ -115,7 +112,6 @@ private:
     int64_t maxCount_ = 1;
 
 private:
-    //float转T1
     __aicore__ inline T1 ConvertFloatToDst(float value) const
     {
         if constexpr (std::is_same<T1, float>::value) {
@@ -126,7 +122,7 @@ private:
             return static_cast<T1>(value);
         }
     }
-    //逐元素类型转换
+
     __aicore__ inline void ConvertOutputFromFloat(LocalTensor<T1>& dstLocal, LocalTensor<computeType>& srcLocal, uint32_t count)
     {
         __local_mem__ T1* dstAddr = (__local_mem__ T1*)dstLocal.GetPhyAddr();
@@ -142,7 +138,6 @@ private:
         Duplicate(argmaxLocal, T2(-1), Base::argmaxBufferSize_ / sizeof(T2));
 
         const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
-        //遍历当前每个tile的pool-output的输出点  目的是为了这个位置算出一个argmax
         for (int64_t highIdx = 0; highIdx < Base::highAxisActual_; ++highIdx) {
             for (int64_t hIdx = 0; hIdx < Base::hArgmaxActual_; ++hIdx) {
                 for (int64_t wIdx = 0; wIdx < Base::wArgmaxActual_; ++wIdx) {
@@ -162,7 +157,16 @@ private:
                     } else {
                         SplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     }
-                    PipeBarrier<PIPE_V>();
+
+                    // DEBUG: dump 全量 argmax (NC, h, w) -> argmax
+                    PipeBarrier<PIPE_ALL>();
+                    // long long amv = (long long)argmaxLocal.GetValue(bufferOffset);
+                    // int64_t ncGlobal = Base::highAxisIndex_ * Base::highAxisInner_ + highIdx;
+                    // int64_t hoGlobal = Base::hArgmaxActualStart_ + hIdx;
+                    // int64_t woGlobal = Base::wArgmaxActualStart_ + wIdx;
+                    // printf("[FULL_ARGMAX] blk=%d NC=%lld ho=%lld wo=%lld kH=%lld kW=%lld curOrigIdx=%lld argmax=%lld\n",
+                    //        (int)Base::blockIdx_, (long long)ncGlobal, (long long)hoGlobal, (long long)woGlobal,
+                    //        (long long)curkH, (long long)curkW, (long long)curOriginIndex, amv);
                 }
             }
         }
@@ -197,9 +201,7 @@ private:
             LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
             const uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
             Duplicate(yLocal, T1(0), outCount);
-            int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventIDVToS);
-            WaitFlag<HardEvent::V_S>(eventIDVToS);
+            PipeBarrier<PIPE_ALL>();
 
             ConvertOutputFromFloat(yLocal, yCalcLocal, calcCount);
 
@@ -208,7 +210,7 @@ private:
 
         Base::gradQue_.FreeTensor(gradLocal);
     }
-    //算出当前kernel的左上角
+
     __aicore__ inline void CalcKernelSize(
         int64_t highIdx, int64_t hIdx, int64_t wIdx,
         int64_t& curkH, int64_t& curkW,
@@ -217,12 +219,13 @@ private:
         const int64_t ncOffset = Base::highAxisIndex_ * Base::highAxisInner_ + highIdx;
         const int64_t ho = Base::hArgmaxActualStart_ + hIdx;
         const int64_t wo = Base::wArgmaxActualStart_ + wIdx;
-        //根据output反推输入的左上角
+
         int64_t curOriginH = ho * Base::strideH_ - Base::padH_;
         int64_t curOriginW = wo * Base::strideW_ - Base::padW_;
         curkH = Base::kernelH_;
         curkW = Base::kernelW_;
 
+        // 裁剪到整个 input 平面边界（pad 处理）
         if (curOriginH < 0) {
             curkH += curOriginH;
             curOriginH = 0;
@@ -239,8 +242,8 @@ private:
             curkW = Base::wOutput_ - curOriginW;
         }
 
-        curOriginIndex = curOriginH * Base::wOutput_ + curOriginW; //平面内的索引
-        curInOffset = ncOffset * inHW_ + curOriginIndex; //获取绝对索引
+        curOriginIndex = curOriginH * Base::wOutput_ + curOriginW;
+        curInOffset = ncOffset * inHW_ + curOriginIndex;
     }
 
     __aicore__ inline void CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
@@ -280,18 +283,16 @@ private:
 
     __aicore__ inline void SplitKernelProcess(
         int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t curOriginIndex, int64_t bufferOffset)
-    { 
-        //lastRes=-inf index=-1
+    {
         InitMergeBuffer(bufferOffset);
-        
-        if (curkW <= maxCount_) {
-            //按H多行搬运
-            const int64_t hFactor = maxCount_ / curkW; //一次搬多少H
-            const int64_t hLoops = (curkH + hFactor - 1) / hFactor; //分成多少个H搬运
-            const int64_t hTail = curkH - (hLoops - 1) * hFactor; //尾巴搬运的数据
 
-            int64_t inputOffset = curInOffset; //从GM搬运的起始索引
-            int64_t kernelOffset = curOriginIndex; //索引映射坐标
+        if (curkW <= maxCount_) {
+            const int64_t hFactor = maxCount_ / curkW;
+            const int64_t hLoops = (curkH + hFactor - 1) / hFactor;
+            const int64_t hTail = curkH - (hLoops - 1) * hFactor;
+
+            int64_t inputOffset = curInOffset;
+            int64_t kernelOffset = curOriginIndex;
             for (int64_t hLoop = 0; hLoop < hLoops; ++hLoop) {
                 const int64_t curhFactor = (hLoop == hLoops - 1) ? hTail : hFactor;
                 CopyInMultiRows(inputOffset, curkW, curhFactor);
@@ -345,19 +346,25 @@ private:
             StoreOneElement<T2, T2>(argmaxAddr, negOneIndex, pregOne, bufferOffset);
         }
     }
-    //MERGE:是否整窗  SPLITKW：是二位块还是一维
+
+    // NaN 处理语义 (忽略 NaN + 相等取首个最大值, 对齐 CUDA 行为):
+    //   per-lane 循环内: NaN lane 永不选 (忽略), 用严格 GT 比较, 相等时保留 res (first-wins);
+    //   跨 lane 归约   : res 不会是 NaN (per-lane 已过滤), ReduceMaxWithIndex 的 NaN 分支自然失效,
+    //                    取首个 tie (最小 srcIndex);
+    //   MERGE 分支     : res/lastRes 均非 NaN, 严格 GT 比较, 相等时保留 lastRes (更早出现的 tile).
+    //   全 NaN 窗口    : resIndex 初值 = 0 (窗口首元素). 等价于 CUDA 将 NaN 预处理为 -inf 后的
+    //                    first-max-wins 结果 (所有 lane 皆 -inf, argmax 返回 0).
     template <bool MERGE, bool SPLITKW>
     __aicore__ inline void ComputeSingleArgmax(
         int64_t dataCount, int64_t curKw, int64_t curOriginIndex, int64_t bufferOffset)
     {
-        //input搬运进UB的数据
         LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
 
         __local_mem__ T1* xLocalAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
-        //最终scatter的索引缓冲
+
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
         __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
-        //窗口内的最大值
+
         LocalTensor<float> maxValLocal = maxValBuf_.template Get<float>();
         __local_mem__ float* maxValAddr = (__local_mem__ float*)maxValLocal.GetPhyAddr();
 
@@ -367,19 +374,21 @@ private:
         } minValue;
         minValue.i = FLOAT32_NEG_INF;
 
-        constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float); //寄存器一次能处理的元素数量
-        const uint16_t repeatTimes = static_cast<uint16_t>((dataCount + repeatElm - 1) / repeatElm);    //当前dataCount个元素需要循环多少次
-        uint32_t num = repeatTimes * repeatElm;    //补齐后的总宽度
-        const uint32_t padNum = num - dataCount;  //无效元素数量
+        constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float);
+        const uint16_t repeatTimes = static_cast<uint16_t>((dataCount + repeatElm - 1) / repeatElm);
+        uint32_t num = repeatTimes * repeatElm;
+        const uint32_t padNum = num - dataCount;
         constexpr int32_t padIndex = -1;
+        // 全 NaN 窗口时, 初始化 resIndex = 0 使 argmax 落在窗口首元素,
+        // 对齐 CUDA (NaN 预处理为 -inf 后 first-max-wins) 行为.
         constexpr int32_t initIndex = 0;
 
         __VEC_SCOPE__
         {
-            DuplicateNegInf<T1>(xLocalAddr, padNum, dataCount); //把后面pad的元素全部置为-inf --不会抢走最大值
+            DuplicateNegInf<T1>(xLocalAddr, padNum, dataCount);
 
-            MicroAPI::RegTensor<float> res; //最大值寄存器
-            MicroAPI::RegTensor<int32_t> resIndex; //最大值局部索引寄存器
+            MicroAPI::RegTensor<float> res;
+            MicroAPI::RegTensor<int32_t> resIndex;
             MicroAPI::RegTensor<int32_t> index;
             MicroAPI::RegTensor<float> vd0;
             MicroAPI::MaskReg notVd0NanReg;         // vd0 不是 NaN (CMPMODE::EQ self 得到)
@@ -394,39 +403,37 @@ private:
                 uint32_t maskNum = num;
                 MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<float>(maskNum);
                 MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
-                LoadOneTensor<T1>(xLocalAddr, vd0, p0, offset); //把xLocal第i批的repeatElm个元素搬到vd0里面
+                LoadOneTensor<T1>(xLocalAddr, vd0, p0, offset);
 
                 // 忽略 NaN: 用 EQ self 判非 NaN (IEEE: NaN == NaN = false); 严格 GT => 相等时保留 res
                 MicroAPI::Compare<float, CMPMODE::EQ>(notVd0NanReg, vd0, vd0, maskAll);   // vd0 == vd0 (not NaN)
-                MicroAPI::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);     // vd0 > res (strict) //逐lane比较 得出最大值的mask
-                MicroAPI::MaskAnd(cmpMaskReg, cmpMaskReg, notVd0NanReg, maskAll); //晒出去NAN值
+                MicroAPI::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);     // vd0 > res (strict)
+                MicroAPI::MaskAnd(cmpMaskReg, cmpMaskReg, notVd0NanReg, maskAll);
 
-                MicroAPI::Select(res, vd0, res, cmpMaskReg); //拿出最大值
-                MicroAPI::Select(resIndex, index, resIndex, cmpMaskReg); //更新出最大值索引
-                MicroAPI::Adds(index, index, repeatElm, maskAll); //准备下一轮的索引
+                MicroAPI::Select(res, vd0, res, cmpMaskReg);
+                MicroAPI::Select(resIndex, index, resIndex, cmpMaskReg);
+                MicroAPI::Adds(index, index, repeatElm, maskAll);
             }
 
             ReduceMaxWithIndex<float>(res, index, res, resIndex, padIndex);
 
             MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
             MicroAPI::RegTensor<T2> realResIndex;
-            //写回Scatter需要的绝对索引
             CalcRealIndex<T2, SPLITKW>(realResIndex, index, curKw, Base::wOutput_, curOriginIndex);
 
             if constexpr (MERGE) {
-                MicroAPI::RegTensor<T2> lastResIndex; //读历史最大值索引
+                MicroAPI::RegTensor<T2> lastResIndex;
                 LoadOneElement<T2, T2>(argmaxAddr, lastResIndex, pregOne, bufferOffset);
 
-                MicroAPI::RegTensor<float> lastRes; //读历史最大值
+                MicroAPI::RegTensor<float> lastRes;
                 LoadOneElement<float, float>(maxValAddr, lastRes, pregOne, 0);
 
                 // MERGE 语义: res/lastRes 均非 NaN (per-lane 已过滤). 严格 GT 比较, 相等时保留 lastRes (first-wins).
                 MicroAPI::MaskReg selReg;
                 MicroAPI::Compare<float, CMPMODE::GT>(selReg, res, lastRes, maskAll);
-                //更新最大值和索引
+
                 MicroAPI::Select(res, res, lastRes, selReg);
                 MicroAPI::Select(realResIndex, realResIndex, lastResIndex, selReg);
-                //本地buffer读历史最大值和索引，然后计算当前值和历史值的最大值，和后面的写隔开
                 MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
             }
 
@@ -436,7 +443,7 @@ private:
             }
         }
 
-        PipeBarrier<PIPE_V>();
+        PipeBarrier<PIPE_ALL>();
         inputQue_.FreeTensor(xLocal);
     }
 };
