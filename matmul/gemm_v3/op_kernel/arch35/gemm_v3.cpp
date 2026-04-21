@@ -9,16 +9,16 @@
  */
 
 /* !
- * \file gemm_v3_apt.cpp
+ * \file gemm_v3.cpp
  * \brief
  */
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-#include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
-#include "arch35/gemm_v3_tiling_key.h"
-#include "../mat_mul_v3/arch35/mat_mul_asw_kernel.h"
+#include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#include "gemm_v3_tiling_key.h"
+#include "../../mat_mul_v3/arch35/mat_mul_asw_kernel.h"
 
 #else
-#include "../mat_mul_v3/mat_mul_base_kernel.h"
+#include "../../mat_mul_v3/mat_mul_base_kernel.h"
 #endif
 
 using namespace AscendC;
@@ -48,11 +48,11 @@ using namespace matmul;
         using aType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_A, transA>; \
         using bType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_B, transB>; \
                                                                                            \
-        /* 创建模板类实例并初始化 */                                                         \
+        /* 创建模板类实例并初始化 */                                                       \
         templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                      \
         op.Init(aGM, bGM, yGM, biasGM, nullptr, user, &tilingData, &pipe);                 \
                                                                                            \
-        /* 执行处理逻辑 */                                                                  \
+        /* 执行处理逻辑 */                                                                 \
         op.Process(1);                                                                     \
     } while (0)
 
