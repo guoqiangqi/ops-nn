@@ -22,6 +22,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include <set>
 using namespace op;
 
 namespace l0op {
@@ -171,6 +172,7 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     const aclTensorList* indices, const aclTensor* values) {
     constexpr int64_t MIN_TAIL_AXIS_ELEMENTS = 2048;
     constexpr int64_t MEMORY_LIMIT_BYTES = 64 * 1024 * 1024; // 64MB
+    constexpr int64_t MIN_INDEX_NUM = 512;
 
     auto selfShape = selfRef->GetViewShape();
     auto selfDimNum = selfShape.GetDimNum();
@@ -178,6 +180,7 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     if (selfDimNum <= indexCount) {
         return false;
     }
+
     // 尾轴元素个数大于等于 2048
     int64_t tailElementsCount = 1;
     for (size_t i = indexCount; i < selfDimNum; i++) {
@@ -196,14 +199,33 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
         OP_LOGD("IndexPutWithSortV2 Opt skip: total data size is less than %ld bytes!", MEMORY_LIMIT_BYTES);
         return false;
     }
+
+    auto selfDtype = selfRef->GetDataType();
+    int64_t indexNums = 0;
+    for (int64_t i = 0; i < indexCount; i++) {
+      if ((*indices)[i]) {
+          indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
+          if (indexNums > 0) {
+            break;
+          }
+      }
+    }
+    if (selfDtype == ge::DT_INT8 && indexNums < MIN_INDEX_NUM) {
+        OP_LOGD("IndexPutWithSortV2 Opt skip: SelfDtype is INT8 And Too few indexes!");
+        return false;
+    }
+
     return true;
 }
 
 bool IsSortV2Scene(const aclTensor* selfRef, 
-    const aclTensorList* indices, const aclTensor* values)
+    const aclTensorList* indices, const aclTensor* values, const FVector<int64_t, DIMLIMIT> masks, const bool& accumulate)
 {
-    constexpr int64_t REPEAT_DEGREE = 1024;
-    constexpr int64_t MIN_INDEX_NUM = 1024;
+    if (!IsSpecialScene(selfRef, masks, accumulate)) {
+        return false;
+    }
+    constexpr int64_t REPEAT_DEGREE = 30;
+    constexpr int64_t MIN_INDEX_NUM = 512;
     int64_t headElementsCount = 1;
     int64_t indexNums = 0;
 
@@ -230,9 +252,69 @@ bool IsSortV2Scene(const aclTensor* selfRef,
     return true;
 }
 
+bool IsSpecialScene(const aclTensor* selfRef, FVector<int64_t, DIMLIMIT> masks, const bool& accumulate)
+{
+    constexpr int64_t NON_INDEX_LENGTH_LIMIT = 256;
+    std::set<ge::DataType> supportType = {
+        ge::DT_BOOL, ge::DT_INT8, ge::DT_UINT8, ge::DT_FLOAT16,
+        ge::DT_BF16, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT64
+    };
+    std::set<ge::DataType> atomicAddSupportType = {ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT, ge::DT_BF16};
+
+    auto selfDtype = selfRef->GetDataType();
+    if (accumulate) {
+        if (atomicAddSupportType.find(selfRef) == atomicAddSupportType.end()) {
+            return false;
+        }
+    } else {
+        if (supportType.find(selfRef) == supportType.end()) {
+            return false;
+        }
+    }
+
+    int64_t selfDimNum = selfRef->GetViewShape().GetDimNum();
+    while(masks.size() < selfDimNum) {
+        masks.emplace_back(0);
+    }
+    int64_t masksSize = static_cast<int64_t>(masks.size());
+    int64_t firstZeroPos = masksSize;
+    for (int64_t i = 0; i < masksSize; i++) {
+        if (masks[i] == 0) {
+            firstZeroPos = i;
+            break;
+        }
+    }
+
+    if (firstZeroPos == 0 || firstZeroPos >= selfDimNum) {
+        return false;
+    }
+
+    for (int64_t i = 0; i < firstZeroPos; i++) {
+        if(masks[i] != 1) {
+            return false;
+        }
+    }
+
+    for (int64_t i = firstZeroPos; i < masksSize; i++) {
+        if (masks[i] != 0) {
+            return false;
+        }
+    }
+
+    int64_t nonIndexedLength = 1;
+    for (int64_t i = firstZeroPos; i < selfDimNum; i++) {
+        nonIndexedLength *= selfRef->GetViewShape().GetDim(i);
+    }
+    int64_t dtypeSize = GetSizeByDataType(selfRef->GetDataType());
+    if (dtypeSize * nonIndexedLength < NON_INDEX_LENGTH_LIMIT) {
+        return false;
+    }
+    return true;
+}
+
 bool IsUseSortedV2OptScene(
     const bool isAiCpu, const aclTensor* self, const aclTensorList* indices, const aclTensor* values,
-    const bool deterministicValue, const bool accumulate, const bool isNonContiguous) {
+    const bool deterministicValue, const bool accumulate, const bool isNonContiguous, const FVector<int64_t, DIMLIMIT>& masks) {
     // 1. 基本判断
     if (isAiCpu || deterministicValue || isNonContiguous) {
         return false;
@@ -262,7 +344,7 @@ bool IsUseSortedV2OptScene(
         return false;
     }
     // 8. sortv2优化判断
-    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2Scene(self, indices, values)) {
+    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2Scene(self, indices, values, masks, accumulate)) {
         return false;
     }
 
