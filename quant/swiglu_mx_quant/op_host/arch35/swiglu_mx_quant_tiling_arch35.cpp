@@ -14,7 +14,6 @@
  */
 
 #include "swiglu_mx_quant_tiling_arch35.h"
-#include "../../op_kernel/arch35/swiglu_mx_quant_tiling_data.h"
 
 #include <cmath>
 #include <sstream>
