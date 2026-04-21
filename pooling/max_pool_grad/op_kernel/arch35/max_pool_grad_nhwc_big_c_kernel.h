@@ -600,7 +600,16 @@ __aicore__ inline void MaxPoolGradNHWCBigCKernel<T1, T2, T3, IS_CHECK_RANGE>::Fo
                         uint32_t maskCount = curChunk;
                         MicroAPI::MaskReg dM = MicroAPI::UpdateMask<T1>(maskCount);
                         SetNegInfReg<T1>(maxR);
-                        MicroAPI::Duplicate(bestArg, T2(0));
+                        // Initialize bestArg to the first kernel position (kh=0, kw=0) of the current
+                        // grad element, so that even when all comparisons fail (e.g. NaN inputs where
+                        // NaN > -inf is false), the argmax points to a valid position inside the
+                        // current output tile instead of global position 0.
+                        {
+                            int64_t hG0 = hGBase + hIndex * sH;
+                            int64_t wG0 = wGBase + wIndex * sW;
+                            T2 initBase = static_cast<T2>((hG0 * wInput + wG0) * cInput + cGlobalOffset + cOff);
+                            MicroAPI::Arange(bestArg, initBase);
+                        }
                         for (uint16_t kh = 0; kh < kH; ++kh) {
                             for (uint16_t kw = 0; kw < kW; ++kw) {
                                 uint32_t hUb = hIndex * sH + kh * dilationH_;
