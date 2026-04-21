@@ -219,9 +219,9 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
 }
 
 bool IsSortV2Scene(const aclTensor* selfRef, 
-    const aclTensorList* indices, const aclTensor* values, const FVector<int64_t, DIMLIMIT> masks, const bool& accumulate)
+    const aclTensorList* indices, const aclTensor* values, const FVector<int64_t, DIMLIMIT> masks, const bool& accumulate, const bool& usePutV2SpeOpt)
 {
-    if (!IsSpecialScene(selfRef, masks, accumulate)) {
+    if (!usePutV2SpeOpt) {
         return false;
     }
     constexpr int64_t REPEAT_DEGREE = 30;
@@ -252,69 +252,9 @@ bool IsSortV2Scene(const aclTensor* selfRef,
     return true;
 }
 
-bool IsSpecialScene(const aclTensor* selfRef, FVector<int64_t, DIMLIMIT> masks, const bool& accumulate)
-{
-    constexpr int64_t NON_INDEX_LENGTH_LIMIT = 256;
-    std::set<ge::DataType> supportType = {
-        ge::DT_BOOL, ge::DT_INT8, ge::DT_UINT8, ge::DT_FLOAT16,
-        ge::DT_BF16, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT64
-    };
-    std::set<ge::DataType> atomicAddSupportType = {ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT, ge::DT_BF16};
-
-    auto selfDtype = selfRef->GetDataType();
-    if (accumulate) {
-        if (atomicAddSupportType.find(selfRef) == atomicAddSupportType.end()) {
-            return false;
-        }
-    } else {
-        if (supportType.find(selfRef) == supportType.end()) {
-            return false;
-        }
-    }
-
-    int64_t selfDimNum = selfRef->GetViewShape().GetDimNum();
-    while(masks.size() < selfDimNum) {
-        masks.emplace_back(0);
-    }
-    int64_t masksSize = static_cast<int64_t>(masks.size());
-    int64_t firstZeroPos = masksSize;
-    for (int64_t i = 0; i < masksSize; i++) {
-        if (masks[i] == 0) {
-            firstZeroPos = i;
-            break;
-        }
-    }
-
-    if (firstZeroPos == 0 || firstZeroPos >= selfDimNum) {
-        return false;
-    }
-
-    for (int64_t i = 0; i < firstZeroPos; i++) {
-        if(masks[i] != 1) {
-            return false;
-        }
-    }
-
-    for (int64_t i = firstZeroPos; i < masksSize; i++) {
-        if (masks[i] != 0) {
-            return false;
-        }
-    }
-
-    int64_t nonIndexedLength = 1;
-    for (int64_t i = firstZeroPos; i < selfDimNum; i++) {
-        nonIndexedLength *= selfRef->GetViewShape().GetDim(i);
-    }
-    int64_t dtypeSize = GetSizeByDataType(selfRef->GetDataType());
-    if (dtypeSize * nonIndexedLength < NON_INDEX_LENGTH_LIMIT) {
-        return false;
-    }
-    return true;
-}
-
 bool IsUseSortedV2OptScene(
     const bool isAiCpu, const aclTensor* self, const aclTensorList* indices, const aclTensor* values,
-    const bool deterministicValue, const bool accumulate, const bool isNonContiguous, const FVector<int64_t, DIMLIMIT>& masks) {
+    const bool deterministicValue, const bool accumulate, const bool isNonContiguous, const FVector<int64_t, DIMLIMIT>& masks, const bool& usePutV2SpeOpt) {
     // 1. 基本判断
     if (isAiCpu || deterministicValue || isNonContiguous) {
         return false;
