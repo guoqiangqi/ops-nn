@@ -320,6 +320,9 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
                 ((curCubeBoundParam / curBalanceRate == runInfo.cubeBoundParam / balanceRate) &&
                   curBalanceRate > balanceRate);
             if (cubeBoundCond || balanceCond) {
+                if (cubeBoundCond) {
+                    runInfo.cubeBoundEdge = curCubeBoundParam;
+                }
                 runInfo.baseM = curBaseM;
                 runInfo.baseN = curBaseN;
                 runInfo.cubeBoundParam = curCubeBoundParam;
