@@ -1,103 +1,103 @@
 /**
  * MaskedScatter operator tiling implementation
- * Follows ops-nn framework naming: <optype>_tiling.cpp
+ * ops-nn framework compatible (CANN 8.5.0)
  *
  * Generates tiling data for AscendC kernel execution.
  * Two modes:
- *   - Scalar mode (tilingKey=0): updates has 1 element, used as fill value
- *   - Tensor mode (tilingKey=1): updates has N elements, scattered sequentially
+ * - Scalar mode (tilingKey=0): updates has 1 element, used as fill value
+ * - Tensor mode (tilingKey=1): updates has N elements, scattered sequentially
  */
-#include "register/op_impl_registry.h"
-#include "tiling/tiling_util.h"
+#include "log/log.h"
 #include "util/math_util.h"
+#include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/masked_scatter_tiling_data.h"
 #include "../op_kernel/masked_scatter_tiling_key.h"
 
 namespace optiling {
-
 constexpr uint32_t WS_SYS_SIZE = 0;
+
+struct MaskedScatterCompileInfo {};
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
-    (void)context;
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    size_t usrSize = 0;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    currentWorkspace[0] = usrSize + sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus MaskedScatterTilingFunc(gert::TilingContext* context)
 {
-    MaskedScatterTilingData* tiling =
-        static_cast<MaskedScatterTilingData*>(context->GetUserContext<MaskedScatterTilingData>());
-    if (tiling == nullptr) {
-        OP_LOGE("MaskedScatter", "tiling data is null");
-        return ge::GRAPH_FAILED;
-    }
+    MaskedScatterTilingData* tiling = context->GetTilingData<MaskedScatterTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(MaskedScatterTilingData), 0, sizeof(MaskedScatterTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    if (optiling::Memset_s(tiling, sizeof(MaskedScatterTilingData), 0,
-                 sizeof(MaskedScatterTilingData)) != 0) {
-        OP_LOGE("MaskedScatter", "memset_s tiling data failed");
-        return ge::GRAPH_FAILED;
-    }
+    // ---------- 1. Platform info ----------
+    uint64_t ubSize;
+    uint32_t coreNum;
+    auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    coreNum = plat.GetCoreNum();
 
-    // Get input shapes
-    const ge::TensorDesc* xDesc = context->GetInputDesc(0);
-    const ge::TensorDesc* updatesDesc = context->GetInputDesc(2);
+    // ---------- 2. Get input shapes ----------
+    auto xShape = context->GetInputShape(0)->GetStorageShape();
+    auto updatesShape = context->GetInputShape(2)->GetStorageShape();
 
+    // ---------- 3. Get total element counts ----------
     uint32_t totalElements = 1;
-    if (xDesc != nullptr) {
-        auto& shape = xDesc->shape;
-        for (size_t i = 0; i < shape.size(); ++i) {
-            totalElements *= static_cast<uint32_t>(shape[i]);
-        }
+    for (int32_t i = 0; i < xShape.GetDimNum(); ++i) {
+        totalElements *= xShape.GetDim(i);
     }
 
     uint32_t updatesElements = 1;
-    if (updatesDesc != nullptr) {
-        auto& shape = updatesDesc->shape;
-        for (size_t i = 0; i < shape.size(); ++i) {
-            updatesElements *= static_cast<uint32_t>(shape[i]);
-        }
+    for (int32_t i = 0; i < updatesShape.GetDimNum(); ++i) {
+        updatesElements *= updatesShape.GetDim(i);
     }
 
-    // tilingKey: 0 = scalar (1-element updates), 1 = tensor (N-element updates)
+    // ---------- 4. tilingKey: 0=scalar, 1=tensor ----------
     uint32_t tilingKey = (updatesElements == 1) ?
         MASKED_SCATTER_TPL_SCH_MODE_SCALAR :
         MASKED_SCATTER_TPL_SCH_MODE_TENSOR;
 
-    // Ascend 910B has 32 AI cores
-    uint32_t coreNum = 32;
+    // ---------- 5. Core allocation ----------
     uint32_t usedCores = coreNum;
     if (totalElements < coreNum && totalElements > 0) {
         usedCores = totalElements;
     }
     if (usedCores == 0) {
-        OP_LOGE("MaskedScatter", "usedCores is 0");
+        OP_LOGE(context, "usedCores is 0");
         return ge::GRAPH_FAILED;
     }
 
+    // ---------- 6. Per-core data ----------
     uint32_t coreDataNum = (totalElements + usedCores - 1) / usedCores;
-    uint32_t tailDataNum = coreDataNum % 16;
-    if (tailDataNum == 0) tailDataNum = coreDataNum;
-
-    // Tile size based on UB budget (256KB)
-    uint32_t typeLength = 4;  // float32 default
-    if (xDesc != nullptr) {
-        switch (xDesc->GetDataType()) {
-            case 1:  typeLength = 2; break;   // float16
-            case 6:  typeLength = 4; break;   // int32
-            default: typeLength = 4; break;   // float32
-        }
+    uint32_t tailDataNum = totalElements % coreDataNum;
+    if (tailDataNum == 0 && coreDataNum > 0) {
+        tailDataNum = coreDataNum;
     }
 
-    constexpr uint64_t UB_SIZE = 256 * 1024;
-    constexpr uint64_t RESERVED_UB = 2048;
-    constexpr uint32_t BUFFER_NUM = 2;
+    // ---------- 7. Get dtype length ----------
+    uint32_t typeLength = 0;
+    auto dt = context->GetInputDesc(0)->GetDataType();
+    ge::TypeUtils::GetDataTypeLength(dt, typeLength);
 
-    uint64_t availUb = (UB_SIZE > RESERVED_UB) ? (UB_SIZE - RESERVED_UB) : (UB_SIZE / 2);
-    uint64_t bytesPerElem = (static_cast<uint64_t>(typeLength) * 2 + 1) * BUFFER_NUM;
+    // ---------- 8. Tile size from UB budget ----------
+    constexpr uint64_t RESERVED_UB = 2048;
+    uint64_t availUbPerBuffer = (ubSize > RESERVED_UB ? ubSize - RESERVED_UB : ubSize / 2) / 2;
+    uint64_t bytesPerElement = static_cast<uint64_t>(typeLength) * 2 + 1;
+
     uint32_t alignNum = (typeLength > 0 && 32 / typeLength > 1) ? (32 / typeLength) : 1;
-    uint64_t maxTileElements = (bytesPerElem > 0) ? (availUb / bytesPerElem) : 0;
+    if (alignNum == 0) alignNum = 1;
+
+    uint64_t maxTileElements = (bytesPerElement == 0) ? 0 : (availUbPerBuffer / bytesPerElement);
     if (alignNum > 1) {
-        maxTileElements = (maxTileElements / alignNum) * alignNum;
+        maxTileElements &= ~(uint64_t)(alignNum - 1);
     }
     if (maxTileElements == 0) maxTileElements = alignNum;
 
@@ -105,30 +105,43 @@ static ge::graphStatus MaskedScatterTilingFunc(gert::TilingContext* context)
     if (tileSize > coreDataNum) tileSize = coreDataNum;
     if (tileSize == 0) tileSize = 1;
 
+    // ---------- 9. Tile count ----------
     uint32_t tileNum = (coreDataNum + tileSize - 1) / tileSize;
     uint32_t actualTailDataNum = coreDataNum % tileSize;
     if (actualTailDataNum == 0 && tileNum > 0) {
         actualTailDataNum = tileSize;
     }
 
-    tiling->totalElements   = totalElements;
+    // ---------- 10. Write tiling data ----------
+    tiling->totalElements = totalElements;
     tiling->updatesElements = updatesElements;
-    tiling->coreDataNum     = coreDataNum;
-    tiling->tileSize        = tileSize;
-    tiling->tileNum         = tileNum;
-    tiling->tailDataNum     = actualTailDataNum;
-    tiling->coreNum         = usedCores;
-    tiling->tilingKey       = tilingKey;
+    tiling->coreDataNum = coreDataNum;
+    tiling->tileSize = tileSize;
+    tiling->tileNum = tileNum;
+    tiling->tailDataNum = actualTailDataNum;
+    tiling->coreNum = usedCores;
+    tiling->tilingKey = tilingKey;
 
+    // ---------- 11. Workspace / blockDim ----------
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
     context->SetBlockDim(tiling->coreNum);
 
-    OP_LOGD("MaskedScatter",
-            "tiling: total=%u, cores=%u, coreData=%u, tileSize=%u, tileNum=%u, key=%u",
-            totalElements, usedCores, coreDataNum, tileSize, tileNum, tilingKey);
+    OP_LOGD(context->GetNodeName(),
+        "tiling: total=%u, cores=%u, coreData=%u, tileSize=%u, tileNum=%u, key=%u",
+        totalElements, usedCores, coreDataNum, tileSize, tileNum, tilingKey);
 
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus TilingParseForMaskedScatter([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_OPTILING(MaskedScatter)
-    .Tiling(MaskedScatterTilingFunc);
-}  // namespace optiling
+    .Tiling(MaskedScatterTilingFunc)
+    .TilingParse<MaskedScatterCompileInfo>(TilingParseForMaskedScatter);
+} // namespace optiling

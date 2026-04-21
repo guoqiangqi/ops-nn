@@ -1,32 +1,32 @@
 /**
  * MaskedScatter InferShape implementation
- * Follows ops-nn framework naming: <optype>_infershape.cpp
+ * ops-nn framework compatible (CANN 8.5.0)
  *
- * Output shape = input x shape (in-place scatter on mask positions)
+ * Output shape = input x shape (masked scatter in-place)
  */
 #include "register/op_impl_registry.h"
+#include "log/log.h"
+
+using namespace ge;
 
 namespace ops {
 
 static ge::graphStatus InferShapeMaskedScatter(gert::InferShapeContext* context)
 {
-    if (context->GetInputNum() < 3 || context->GetOutputNum() < 1) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeMaskedScatter");
 
-    // Output y has the same shape as input x
-    const ge::TensorDesc* xDesc = context->GetInputDesc(0);
-    if (xDesc == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    // y has the same shape as x (input at index 0)
+    const gert::Shape* xShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
-    ge::TensorDesc yDesc = *xDesc;
-    context->SetOutputDesc(yDesc, 0);
+    gert::Shape* yShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    return ge::GRAPH_SUCCESS;
+    *yShape = *xShape;
+    OP_LOGD(context->GetNodeName(), "End to do InferShapeMaskedScatter");
+    return GRAPH_SUCCESS;
 }
 
-}  // namespace ops
+} // namespace ops
 
-IMPL_OP_INFERSHAPE(MaskedScatter)
-    .InferShape(ops::InferShapeMaskedScatter);
+IMPL_OP_INFERSHAPE(MaskedScatter).InferShape(ops::InferShapeMaskedScatter);
