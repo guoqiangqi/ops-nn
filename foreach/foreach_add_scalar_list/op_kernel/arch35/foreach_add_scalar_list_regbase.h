@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -18,6 +18,7 @@
 #include "../../foreach_utils/arch35/foreach_regbase_unary_scalar_list.h"
 #include "../../inc/platform.h"
 #include "kernel_operator.h"
+#include "../../inc/load_store_utils.h"
 
 namespace ForeachAddScalarList {
 using namespace AscendC;
@@ -37,31 +38,48 @@ public:
     {
         Base::Init(tensor1, outputs, workspace, tilingData, tPipe);
         inScalarGM_.SetGlobalBuffer((__gm__ ScalarT*)scalars);
-        tPipe->InitBuffer(castBuf, inputsTensorUbSize_ * sizeof(float));
-        inputsTensorUbSize_ = tilingData->inputsTensorUbSize;
     }
 
     __aicore__ inline void Compute(
-        LocalTensor<T> inLocal, LocalTensor<T> outLocal, int64_t tensorIndex, int64_t dataCount)
+        LocalTensor<T> tensorLocal, LocalTensor<T> outLocal, int64_t tensorIndex, int64_t dataCount)
     {
-        if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-            scalarVal = inScalarGM_.GetValue(tensorIndex);
-            castLocal = castBuf.Get<float>();
-            Cast(this->castLocal, inLocal, RoundMode::CAST_NONE, dataCount);
-            Adds(this->castLocal, this->castLocal, float(this->scalarVal), dataCount);
-            Cast(outLocal, this->castLocal, RoundMode::CAST_RINT, dataCount);
-        } else {
-            scalarVal = T(inScalarGM_.GetValue(tensorIndex));
-            Adds(outLocal, inLocal, this->scalarVal, dataCount);
+        __local_mem__ T* inUbAddr = (__ubuf__ T*)tensorLocal.GetPhyAddr();
+        __local_mem__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
+
+        using scalarCalcType = typename Conditional<AscendC::IsSameType<T, int32_t>::value, int32_t, float>::type;
+        scalarCalcType scalarVal = scalarCalcType(inScalarGM_.GetValue(tensorIndex));
+
+        uint32_t dataCountPerLoop = VL_SIZE / sizeof(float);
+        uint16_t repeatTimes = CeilDivision(dataCount, dataCountPerLoop);
+        uint32_t sreg = (uint32_t)dataCount;
+
+        __VEC_SCOPE__
+        {
+            MaskReg maskReg;
+            if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value || IsSameType<T, float>::value) {
+                RegTensor<float> inRegToFloat;
+                RegTensor<float> outReg;
+                for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+                    maskReg = UpdateMask<float>(sreg);
+                    ops::LoadOneTensorForDtypeT<T>(inUbAddr, inRegToFloat, maskReg, i * dataCountPerLoop);
+                    Adds(outReg, inRegToFloat, scalarVal, maskReg);
+                    ops::StoreOneTensorForDtypeT<T>(outUbAddr, outReg, maskReg, i * dataCountPerLoop);
+                }
+            } else {
+                RegTensor<T> inReg;
+                RegTensor<T> outReg;
+                for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+                    maskReg = UpdateMask<float>(sreg);
+                    DataCopy(inReg, inUbAddr + i * dataCountPerLoop);
+                    Adds(outReg, inReg, scalarVal, maskReg);
+                    DataCopy(outUbAddr + i * dataCountPerLoop, outReg, maskReg);
+                }
+            }
         }
     }
 
 private:
     GlobalTensor<ScalarT> inScalarGM_;
-    TBuf<TPosition::VECCALC> castBuf;
-    LocalTensor<float> castLocal;
-    ScalarT scalarVal = 0;
-    uint64_t inputsTensorUbSize_;
 };
 } // namespace ForeachAddScalarList
 
