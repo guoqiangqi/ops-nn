@@ -61,18 +61,21 @@ public:
     uint64_t m_{1};
     uint64_t n_{1};
     uint64_t k_{1};
+    uint64_t blkK_{1};
     uint64_t kAlign_{1};
     uint64_t l1BufNum_{1};
     uint64_t kL1Iter_{0};
     uint64_t mL1_{1};
     uint64_t nL1_{1};
     uint64_t kL1_{1};
+    bool isSplitSingleK_{false};
     uint64_t baseM_{16};
     uint64_t baseN_{16};
     uint64_t baseK_{16};
     bool isBias_{false};
     uint64_t sliceM_{1};
     uint64_t srcNdStride_{1};
+    int64_t innerBatch_{1};
     constexpr static uint64_t BUFFER_NUM = 2;
     constexpr static uint64_t SPLIT_M_ALIGN = 2;
     constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(A_T);
@@ -281,7 +284,7 @@ public:
 
             kL1OffsetLength += curKL1;
             uint64_t kL0Iter = (curKL1 + baseK_ - 1) / baseK_;
-            
+
             for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
                 uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
