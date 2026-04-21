@@ -90,8 +90,10 @@ static const int X1_SCALE_INDEX = 3;
 static const int X2_SCALE_INDEX = 4;
 
 constexpr int kQuantBmmv4CaptureIdx = 0;
-constexpr int kTransposeCaptureIdx = 1;
-constexpr int kX2ScaleCaptureIdx = 2;
+// constexpr int kTransposeCaptureIdx = 1;
+// constexpr int kX2ScaleCaptureIdx = 2;
+constexpr int kX2TransCaptureIdx = 1;
+constexpr int kX2ScaleTransCaptureIdx = 2;
 constexpr int kReshapeCaptureIdx = 3;
 constexpr int kPackCaptureIdx = 4;
 constexpr int kGatherCaptureIdx = 5;
@@ -365,6 +367,12 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const 
     ge::fusion::NodeIo quant_bmmv4_node;
     OP_LOGE_IF(match_result->GetCapturedTensor(kQuantBmmv4CaptureIdx, quant_bmmv4_node) != SUCCESS, nullptr,
                 kPassName.c_str(), "get quant batch matmul node failed");
+    ge::fusion::NodeIo x2_trans_node;
+    OP_LOGE_IF(match_result->GetCapturedTensor(kX2TransCaptureIdx, x2_trans_node) != SUCCESS, nullptr,
+                kPassName.c_str(), "get x2 trans node failed");
+    ge::fusion::NodeIo x2_scale_trans_node;
+    OP_LOGE_IF(match_result->GetCapturedTensor(kX2ScaleTransCaptureIdx, x2_scale_trans_node) != SUCCESS, nullptr,
+                kPassName.c_str(), "get x2_scale trans/reshape node failed");
 
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
@@ -382,19 +390,20 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const 
         }
         // 查询算子对应input是否存在
         TensorDesc node_tensor_desc;
-        auto result = quant_bmmv4_node.node.GetInputDesc(i, node_tensor_desc);
+        ge::graphStatus result;
+        if (i == 1) { // x2
+            result = x2_trans_node.node.GetInputDesc(0, node_tensor_desc);
+        } else if (i == 4) { // x2_scale
+            result = x2_scale_trans_node.node.GetInputDesc(0, node_tensor_desc);
+        } else {
+            result = quant_bmmv4_node.node.GetInputDesc(i, node_tensor_desc);
+        }
         if (result != ge::GRAPH_SUCCESS) {
             continue;
         }
-        auto match_node = subgraph_inputs[graph_input_i++].GetAllInputs().at(0);
-        TensorDesc tensor_desc;
-        AscendString node_type;
-        match_node.node.GetType(node_type);
-        match_node.node.GetInputDesc(match_node.index, tensor_desc);
-        // 循环
-        input_shapes[i] = tensor_desc.GetShape();
-        input_dtypes[i] = tensor_desc.GetDataType();
-        input_formats[i] = tensor_desc.GetFormat();
+        input_shapes[i] = node_tensor_desc.GetShape();
+        input_dtypes[i] = node_tensor_desc.GetDataType();
+        input_formats[i] = node_tensor_desc.GetFormat();
         input_exists[i] = true;
     }
 
