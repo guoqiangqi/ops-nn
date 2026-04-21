@@ -147,7 +147,7 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskUb(int64_t length, LocalTensor<int8_t>& maskUb)
 {
-    // 需要额外32字节前哨兵区 + length * sizeof(INDEX_TYPE) + 1个INDEX_TYPE后哨兵区 + length * sizeof(int32_t/int64_t)的ub空间
+    // sortedOut输出结果的ub布局: 32字节前哨兵区 + length * sizeof(INDEX_TYPE) + 1个sizeof(INDEX_TYPE)后哨兵区
     int64_t shiftOffset = UB_AGLIN_VALUE / sizeof(INDEX_TYPE);
     LocalTensor<INDEX_TYPE> sortedOut = indicesBuff_.Get<INDEX_TYPE>();
     LocalTensor<int32_t> uniqueIndicesOut = uniqueIdBuff_.Get<int32_t>();
@@ -213,9 +213,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
     int64_t tailIndicesUbFactor = indicesNumForCurrentCore - (loop - 1) * indicesUbFactor;
     CopyInIndices(offset, tailIndicesUbFactor);
     FillMaskUb(tailIndicesUbFactor, maskUb);
-
-    // mask搬出到GM
-    CopyOutMask(maskUb, 0, maskUbFactor);
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
