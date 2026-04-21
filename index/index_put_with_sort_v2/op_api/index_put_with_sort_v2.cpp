@@ -218,7 +218,7 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     return true;
 }
 
-bool IsSortV2Scene(const aclTensor* selfRef, 
+bool IsSortV2SpecialScene(const aclTensor* selfRef, 
     const aclTensorList* indices, const aclTensor* values, const bool& usePutV2SpeOpt)
 {
     if (!usePutV2SpeOpt) {
@@ -227,20 +227,22 @@ bool IsSortV2Scene(const aclTensor* selfRef,
     constexpr int64_t REPEAT_DEGREE = 30;
     constexpr int64_t MIN_INDEX_NUM = 512;
     int64_t headElementsCount = 1;
-    int64_t indexNums = 0;
+    int64_t indexAxisNums = 0;
 
     auto indexCount = indices->Size();
     auto selfShape = selfRef->GetViewShape();
+    auto selfDims = selfRef->GetViewShape().GetDims();
+    int64_t indexNums = 0;
 
     for (size_t i = 0; i < indexCount; i++) {
         headElementsCount *= static_cast<int64_t>(selfShape.GetDim(i));
     }
     for (int64_t i = 0; i < indexCount; i++) {
       if ((*indices)[i]) {
-          indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
-          if (indexNums > 0) {
+        indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
+        if (indexNums > 0) {
             break;
-          }
+        }
       }
     }
     OP_LOGD("headElementsCount %ld indexNums %ld", headElementsCount, indexNums);
@@ -249,6 +251,28 @@ bool IsSortV2Scene(const aclTensor* selfRef,
         return false;
     }
 
+    return true;
+}
+
+bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
+{
+    int64_t indexAxisNums = 0;
+    auto indexCount = indices->Size();
+    auto selfShape = selfRef->GetViewShape();
+    auto selfDims = selfRef->GetViewShape().GetDims();
+    int64_t selfShapeSize = static_cast<int64_t>(selfRef.GetViewShape().GetShapeSize());
+    int64_t indexNums = 0;
+    for (int64_t i = 0; i < indexCount; i++) {
+      if ((*indices)[i]) {
+        if ((*indices)[i]->GetViewShape().GetShapeSize() > 0) {
+            indexAxisNums++;
+            indexNums = (*indices)[i]->GetViewShape().GetShapeSize();
+        }
+      }
+    }
+    if (indexAxisNums != selfDims || (selfShapeSize / indexNums < 100)) {
+        return false;
+    } 
     return true;
 }
 
@@ -284,7 +308,7 @@ bool IsUseSortedV2OptScene(
         return false;
     }
     // 8. sortv2优化判断
-    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2Scene(self, indices, values, usePutV2SpeOpt)) {
+    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2SpecialScene(self, indices, values, usePutV2SpeOpt) && !IsSortV2Scene(self, indices)) {
         return false;
     }
 
