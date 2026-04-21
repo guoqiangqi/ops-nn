@@ -21,6 +21,15 @@
 
 namespace LayerNormV4 {
 using namespace AscendC;
+using AscendC::MicroAPI::CreateMask;
+using AscendC::MicroAPI::LoadDist;
+using AscendC::MicroAPI::LocalMemBar;
+using AscendC::MicroAPI::MaskPattern;
+using AscendC::MicroAPI::MaskReg;
+using AscendC::MicroAPI::MemType;
+using AscendC::MicroAPI::RegTensor;
+using AscendC::MicroAPI::StoreDist;
+using AscendC::MicroAPI::UpdateMask;
 
 constexpr static int64_t BLOCK_SIZE = 32;
 constexpr static uint32_t FLOAT_BYTES = 4;
@@ -47,6 +56,54 @@ constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
+
+/**
+ * @brief Newton-Raphson rsqrt: rstdBuf[i] = 1/sqrt(rstdBuf[i] + epsilon).
+ *        Handles +inf input (maps to 0) and 0 input (maps to POS_INF).
+ *        Operates in-place on rstdBuf which holds variance values on entry
+ *        and rstd values on exit.
+ */
+__aicore__ inline void CalculateRstdNewtonRaphsonVF(
+    __local_mem__ float* rstdBuf, uint16_t currentANum, float epsilonVal)
+{
+    uint16_t aLoop = (currentANum + VL_B32 - 1) / VL_B32;
+    __VEC_SCOPE__
+    {
+        RegTensor<float> var, one, r, y, s, t, scalar1, scalarInf, scalarZero, t1, t3, t4, rstd;
+        MaskReg cmpRegZero, cmpRegInf, pregLoop;
+        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+        Duplicate(one, 1.0, pregMain);
+        Duplicate(scalar1, float(0.5), pregMain);
+        Duplicate(scalarInf, POS_INF, pregMain);
+        Duplicate(scalarZero, zero, pregMain);
+        uint32_t sreg0 = currentANum;
+        for (uint16_t a = 0; a < aLoop; a++) {
+            pregLoop = UpdateMask<float>(sreg0);
+            Duplicate(t1, float(1.5), pregLoop);
+            Duplicate(s, float(1.0), pregLoop);
+            DataCopy(var, rstdBuf + a * VL_B32);
+            Adds(var, var, epsilonVal, pregLoop);
+            Div(r, one, var, pregLoop);
+            Sqrt(y, r, pregLoop);
+            Muls(t, var, float(-0.5), pregLoop);
+            Mul(t, t, y, pregLoop);
+            Mula(t1, t, y, pregLoop);
+            Mul(rstd, y, t1, pregLoop);
+            Muls(t3, var, float(-1.0), pregLoop);
+            Mula(s, t3, r, pregLoop);
+            Muls(t4, rstd, float(-1.0), pregLoop);
+            Mula(r, t4, rstd, pregLoop);
+            Mula(s, var, r, pregLoop);
+            Mul(s, s, rstd, pregLoop);
+            Mula(rstd, s, scalar1, pregLoop);
+            CompareScalar(cmpRegZero, var, POS_INF, pregLoop);
+            Select(rstd, scalarZero, rstd, cmpRegZero);
+            CompareScalar(cmpRegInf, var, zero, pregLoop);
+            Select(rstd, scalarInf, rstd, cmpRegInf);
+            DataCopy(rstdBuf + a * VL_B32, rstd, pregLoop);
+        }
+    }
+}
 
 } // namespace LayerNormV4
 

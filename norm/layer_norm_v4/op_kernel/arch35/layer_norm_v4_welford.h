@@ -106,6 +106,45 @@ public:
         pipe_->InitBuffer(apiTempBuffer, td_->apiTempBufferSize);
     }
 
+    __aicore__ inline void ProcessOneRow(int64_t rowIdx)
+    {
+        // Welford Algorithm
+        WelfordInitialize(mean_, variance_, td_->tileLength);
+        for (int64_t welfordUpdateCount = 0; welfordUpdateCount < td_->welfordUpdateTimes; welfordUpdateCount++) {
+            int64_t offset = rowIdx * td_->N + welfordUpdateCount * td_->tileLength;
+            ProcessWelfordUpdate(offset, td_->tileLength);
+        }
+        if (td_->welfordUpdateTail > 0) {
+            int64_t offset = rowIdx * td_->N + td_->welfordUpdateTimes * td_->tileLength;
+            ProcessWelfordUpdate(offset, td_->welfordUpdateTail);
+        }
+
+        WelfordFinalizePara para;
+        para.rnLength = welfordCount;
+        para.abLength = td_->tileLength;
+        para.headCount = welfordCount;
+        para.headCountLength = td_->welfordUpdateTail;
+        para.tailCount = welfordCount - (td_->welfordUpdateTail > 0);
+        para.tailCountLength = td_->tileLength - td_->welfordUpdateTail;
+        para.abRec = 1.0f / static_cast<float>(td_->tileLength);
+        para.rRec = 1.0f / static_cast<float>(td_->N);
+        WelfordFinalize<true>(
+            meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], mean_, variance_, shared_,
+            para);
+
+        // Normalize
+        for (int64_t welfordUpdateCount = 0; welfordUpdateCount < td_->welfordUpdateTimes; welfordUpdateCount++) {
+            int64_t fmOffset = rowIdx * td_->N + welfordUpdateCount * td_->tileLength;
+            int64_t paramOffset = welfordUpdateCount * td_->tileLength;
+            ProcessNormalize(fmOffset, paramOffset, td_->tileLength);
+        }
+        if (td_->welfordUpdateTail > 0) {
+            int64_t fmOffset = rowIdx * td_->N + td_->welfordUpdateTimes * td_->tileLength;
+            int64_t paramOffset = td_->welfordUpdateTimes * td_->tileLength;
+            ProcessNormalize(fmOffset, paramOffset, td_->welfordUpdateTail);
+        }
+    }
+
     __aicore__ inline void Process()
     {
         // Process
@@ -121,41 +160,7 @@ public:
         shared_ = apiTempBuffer.Get<uint8_t>();
 
         for (int64_t i = 0; i < currentBlockFactor; ++i) {
-            // Welford Algorithm
-            WelfordInitialize(mean_, variance_, td_->tileLength);
-            for (int64_t welfordUpdateCount = 0; welfordUpdateCount < td_->welfordUpdateTimes; welfordUpdateCount++) {
-                int64_t offset = i * td_->N + welfordUpdateCount * td_->tileLength;
-                ProcessWelfordUpdate(offset, td_->tileLength);
-            }
-            if (td_->welfordUpdateTail > 0) {
-                int64_t offset = i * td_->N + td_->welfordUpdateTimes * td_->tileLength;
-                ProcessWelfordUpdate(offset, td_->welfordUpdateTail);
-            }
-
-            WelfordFinalizePara para;
-            para.rnLength = welfordCount;
-            para.abLength = td_->tileLength;
-            para.headCount = welfordCount;
-            para.headCountLength = td_->welfordUpdateTail;
-            para.tailCount = welfordCount - (td_->welfordUpdateTail > 0);
-            para.tailCountLength = td_->tileLength - td_->welfordUpdateTail;
-            para.abRec = 1.0f / static_cast<float>(td_->tileLength);
-            para.rRec = 1.0f / static_cast<float>(td_->N);
-            WelfordFinalize<true>(
-                meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], mean_, variance_, shared_,
-                para);
-
-            // Normalize
-            for (int64_t welfordUpdateCount = 0; welfordUpdateCount < td_->welfordUpdateTimes; welfordUpdateCount++) {
-                int64_t fmOffset = i * td_->N + welfordUpdateCount * td_->tileLength;
-                int64_t paramOffset = welfordUpdateCount * td_->tileLength;
-                ProcessNormalize(fmOffset, paramOffset, td_->tileLength);
-            }
-            if (td_->welfordUpdateTail > 0) {
-                int64_t fmOffset = i * td_->N + td_->welfordUpdateTimes * td_->tileLength;
-                int64_t paramOffset = td_->welfordUpdateTimes * td_->tileLength;
-                ProcessNormalize(fmOffset, paramOffset, td_->welfordUpdateTail);
-            }
+            ProcessOneRow(i);
 
             // check cache buffer
             if (cacheCount >= AGGREGATION_COUNT) {
@@ -308,6 +313,44 @@ private:
         inQueueX.FreeTensor(xTensor);
     }
 
+    __aicore__ inline void DispatchNormalize(const int64_t elemCnt)
+    {
+        NormalizePara para;
+        para.aLength = 1;
+        para.rLength = elemCnt;
+        para.rLengthWithPadding = elemCnt;
+
+        if (td_->nullptrGamma == 0 && td_->nullptrBeta == 0) {
+            constexpr static NormalizeConfig hasGammaBetaNormalizeConfig = {
+                ReducePattern::AR,-1,false,false,false
+            };
+            Normalize<U, T, false, hasGammaBetaNormalizeConfig>(
+                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount],
+                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+        } else if (td_->nullptrGamma == 0 && !td_->nullptrBeta == 0) {
+            constexpr static NormalizeConfig hasGammaNoBetaNormalizeConfig = {
+                ReducePattern::AR,-1,true,false,false
+            };
+            Normalize<U, T, false, hasGammaNoBetaNormalizeConfig>(
+                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount],
+                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+        } else if (!td_->nullptrGamma == 0 && td_->nullptrBeta == 0) {
+            constexpr static NormalizeConfig noGammaHasBetaNormalizeConfig = {
+                ReducePattern::AR,-1,false,true,false
+            };
+            Normalize<U, T, false, noGammaHasBetaNormalizeConfig>(
+                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount],
+                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+        } else if (!td_->nullptrGamma == 0 && !td_->nullptrBeta == 0) {
+            constexpr static NormalizeConfig noGammaNoBetaNormalizeConfig = {
+                ReducePattern::AR,-1,true,true,false
+            };
+            Normalize<U, T, false, noGammaNoBetaNormalizeConfig>(
+                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount],
+                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+        }
+    }
+
     __aicore__ inline void ProcessNormalize(const int64_t fmOffset, const int64_t paramOffset, const int64_t elemCnt)
     {
         // ProcessNormalize
@@ -330,41 +373,7 @@ private:
         }
 
         yTensor = outQueueY.template AllocTensor<T>();
-
-        NormalizePara para;
-        para.aLength = 1;
-        para.rLength = elemCnt;
-        para.rLengthWithPadding = elemCnt;
-
-        if (td_->nullptrGamma == 0 && td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig hasGammaBetaNormalizeConfig = {
-                ReducePattern::AR,-1,false,false,false
-            };
-            Normalize<U, T, false, hasGammaBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
-        } else if (td_->nullptrGamma == 0 && !td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig hasGammaNoBetaNormalizeConfig = {
-                ReducePattern::AR,-1,true,false,false
-            };
-            Normalize<U, T, false, hasGammaNoBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
-        } else if (!td_->nullptrGamma == 0 && td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig noGammaHasBetaNormalizeConfig = {
-                ReducePattern::AR,-1,false,true,false
-            };
-            Normalize<U, T, false, noGammaHasBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
-        } else if (!td_->nullptrGamma == 0 && !td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig noGammaNoBetaNormalizeConfig = {
-                ReducePattern::AR,-1,true,true,false
-            };
-            Normalize<U, T, false, noGammaNoBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
-        }
+        DispatchNormalize(elemCnt);
 
         inQueueX.FreeTensor(xTensor);
         if (td_->nullptrGamma == 0) {

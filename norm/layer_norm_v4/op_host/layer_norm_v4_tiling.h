@@ -280,6 +280,7 @@ public:
 protected:
     bool IsCapable() override;
     ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetDtypeAndAttrsInfo();
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
@@ -402,6 +403,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
 protected:
+    int64_t CalcApiTempSize(int64_t tileLength, int64_t GammaBetaTypeSize);
     bool IsValidTileLength(int64_t tileLength);
 };
 
