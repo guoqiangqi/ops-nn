@@ -19,6 +19,7 @@
 #include <string>
 
 #include "../../../../op_host/arch35/adaptive_avg_pool2d_tiling.h"
+#include "../../../../op_kernel/arch35/adaptive_avg_pool2d_struct.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -158,6 +159,96 @@ static void ExecuteAdaptiveAvgPool2d950TestCase(gert::StorageShape xShape, gert:
     dlog_setlevel(0, 3, 0);
 }
 
+static void ExecuteAdaptiveAvgPool2d950MultiCopyTestCase(
+    gert::StorageShape xShape,
+    gert::StorageShape yShape,
+    std::vector<int64_t> outputSize,
+    ge::DataType dtype,
+    uint64_t expect_tiling_key,
+    AdaptiveAvgPool2dOp::AdaptivePool2dBigKernelMultiCopyTilingData &tilingOut)
+{
+    dlog_setlevel(0, 0, 0);
+
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64}
+                          })";
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    std::map<std::string, std::string> soc_version_infos = {
+        {"Short_SoC_version", "Ascend950"},
+        {"NpuArch", "3510"}
+    };
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::AdaptiveAvgPool2dCompileInfo compile_info;
+    std::string op_type("AdaptiveAvgPool2d");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(1, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto tiling_data = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, dtype, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(outputSize)}})
+                      .TilingData(tiling_data.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
+    ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), expect_tiling_key);
+
+    auto raw_tiling = tiling_context->GetRawTilingData();
+    ASSERT_NE(raw_tiling, nullptr);
+    auto multi_copy_tiling =
+        reinterpret_cast<const AdaptiveAvgPool2dOp::AdaptivePool2dBigKernelMultiCopyTilingData*>(raw_tiling->GetData());
+    ASSERT_NE(multi_copy_tiling, nullptr);
+    tilingOut = *multi_copy_tiling;
+    dlog_setlevel(0, 3, 0);
+}
+
 // 测试用例1: simt - 4D
 TEST_F(AdaptiveAvgPool2dTiling950Test, test_simt_4d_enough)
 {
@@ -171,7 +262,7 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_simt_3d_enough)
 {
     gert::StorageShape x_shape = {{2, 9226, 3}, {2, 9226, 3}};
     gert::StorageShape y_shape = {{2, 88, 53}, {2, 88, 53}};
-    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {88, 53}, ge::DT_FLOAT16, 1);
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {88, 53}, ge::DT_FLOAT16, 3);
 }
 
 // 测试用例1: FP32 小kernel 2x2，n*c=64 >= 32
@@ -213,4 +304,124 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_small_kernel_non_square_output)
     gert::StorageShape x_shape = {{1, 64, 6, 8}, {1, 64, 6, 8}}; // n*c = 64
     gert::StorageShape y_shape = {{1, 64, 3, 4}, {1, 64, 3, 4}};
     ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {3, 4}, ge::DT_FLOAT, 0);
+}
+
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_stage2_hit_h)
+{
+    gert::StorageShape x_shape = {{1, 32, 64, 64}, {1, 32, 64, 64}};
+    gert::StorageShape y_shape = {{1, 32, 4, 4}, {1, 32, 4, 4}};
+    AdaptiveAvgPool2dOp::AdaptivePool2dBigKernelMultiCopyTilingData multi_copy_tiling;
+    ExecuteAdaptiveAvgPool2d950MultiCopyTestCase(x_shape, y_shape, {4, 4}, ge::DT_FLOAT16, 3, multi_copy_tiling);
+    ASSERT_EQ(multi_copy_tiling.nc, 32);
+    ASSERT_EQ(multi_copy_tiling.ncInner, 1);
+    ASSERT_EQ(multi_copy_tiling.ncOuter, 32);
+    ASSERT_EQ(multi_copy_tiling.ncTail, 1);
+    ASSERT_EQ(multi_copy_tiling.hInner, 2);
+    ASSERT_EQ(multi_copy_tiling.hOuter, 2);
+    ASSERT_EQ(multi_copy_tiling.hTail, 2);
+    ASSERT_EQ(multi_copy_tiling.wInner, 4);
+    ASSERT_EQ(multi_copy_tiling.wOuter, 1);
+    ASSERT_EQ(multi_copy_tiling.wTail, 4);
+    ASSERT_EQ(multi_copy_tiling.totalBaseBlockNum, 64);
+    ASSERT_EQ(multi_copy_tiling.normalCoreProcessNum, 1);
+    ASSERT_EQ(multi_copy_tiling.usedCoreNum, 64);
+    ASSERT_EQ(multi_copy_tiling.tailCoreProcessNum, 1);
+    ASSERT_EQ(multi_copy_tiling.inputBufferBytes, 4096);
+    ASSERT_EQ(multi_copy_tiling.outputBufferBytes, 32);
+    ASSERT_EQ(multi_copy_tiling.metadataBufferBytes, 256);
+}
+
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_stage4_hit_nc_binary_refine)
+{
+    gert::StorageShape x_shape = {{1, 192, 32, 384}, {1, 192, 32, 384}};
+    gert::StorageShape y_shape = {{1, 192, 28, 1}, {1, 192, 28, 1}};
+    AdaptiveAvgPool2dOp::AdaptivePool2dBigKernelMultiCopyTilingData multi_copy_tiling;
+    ExecuteAdaptiveAvgPool2d950MultiCopyTestCase(x_shape, y_shape, {28, 1}, ge::DT_FLOAT16, 3, multi_copy_tiling);
+    ASSERT_EQ(multi_copy_tiling.nc, 192);
+    ASSERT_EQ(multi_copy_tiling.ncInner, 2);
+    ASSERT_EQ(multi_copy_tiling.ncOuter, 96);
+    ASSERT_EQ(multi_copy_tiling.ncTail, 2);
+    ASSERT_EQ(multi_copy_tiling.hInner, 28);
+    ASSERT_EQ(multi_copy_tiling.hOuter, 1);
+    ASSERT_EQ(multi_copy_tiling.hTail, 28);
+    ASSERT_EQ(multi_copy_tiling.wInner, 1);
+    ASSERT_EQ(multi_copy_tiling.wOuter, 1);
+    ASSERT_EQ(multi_copy_tiling.wTail, 1);
+    ASSERT_EQ(multi_copy_tiling.totalBaseBlockNum, 96);
+    ASSERT_EQ(multi_copy_tiling.normalCoreProcessNum, 2);
+    ASSERT_EQ(multi_copy_tiling.usedCoreNum, 48);
+    ASSERT_EQ(multi_copy_tiling.tailCoreProcessNum, 2);
+}
+
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_stage2_hit_w)
+{
+    gert::StorageShape x_shape = {{1, 1, 64, 2048}, {1, 1, 64, 2048}};
+    gert::StorageShape y_shape = {{1, 1, 2, 64}, {1, 1, 2, 64}};
+    AdaptiveAvgPool2dOp::AdaptivePool2dBigKernelMultiCopyTilingData multi_copy_tiling;
+    ExecuteAdaptiveAvgPool2d950MultiCopyTestCase(x_shape, y_shape, {2, 64}, ge::DT_FLOAT16, 3, multi_copy_tiling);
+    ASSERT_EQ(multi_copy_tiling.nc, 1);
+    ASSERT_EQ(multi_copy_tiling.ncInner, 1);
+    ASSERT_EQ(multi_copy_tiling.ncTail, 1);
+    ASSERT_EQ(multi_copy_tiling.hInner, 1);
+    ASSERT_EQ(multi_copy_tiling.hOuter, 2);
+    ASSERT_EQ(multi_copy_tiling.hTail, 1);
+    ASSERT_EQ(multi_copy_tiling.wInner, 2);
+    ASSERT_EQ(multi_copy_tiling.wOuter, 32);
+    ASSERT_EQ(multi_copy_tiling.wTail, 2);
+    ASSERT_EQ(multi_copy_tiling.ncOuter, 1);
+    ASSERT_EQ(multi_copy_tiling.totalBaseBlockNum, 64);
+    ASSERT_EQ(multi_copy_tiling.normalCoreProcessNum, 1);
+    ASSERT_EQ(multi_copy_tiling.usedCoreNum, 64);
+    ASSERT_EQ(multi_copy_tiling.tailCoreProcessNum, 1);
+}
+
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_stage3_ub_gate_hit_h)
+{
+    gert::StorageShape x_shape = {{1, 64, 224, 224}, {1, 64, 224, 224}};
+    gert::StorageShape y_shape = {{1, 64, 20, 20}, {1, 64, 20, 20}};
+    AdaptiveAvgPool2dOp::AdaptivePool2dBigKernelMultiCopyTilingData multi_copy_tiling;
+    ExecuteAdaptiveAvgPool2d950MultiCopyTestCase(x_shape, y_shape, {20, 20}, ge::DT_FLOAT, 3, multi_copy_tiling);
+    ASSERT_EQ(multi_copy_tiling.nc, 64);
+    ASSERT_EQ(multi_copy_tiling.ncInner, 1);
+    ASSERT_EQ(multi_copy_tiling.ncOuter, 64);
+    ASSERT_EQ(multi_copy_tiling.ncTail, 1);
+    ASSERT_EQ(multi_copy_tiling.hInner, 10);
+    ASSERT_EQ(multi_copy_tiling.hOuter, 2);
+    ASSERT_EQ(multi_copy_tiling.hTail, 10);
+    ASSERT_EQ(multi_copy_tiling.wInner, 20);
+    ASSERT_EQ(multi_copy_tiling.wOuter, 1);
+    ASSERT_EQ(multi_copy_tiling.wTail, 20);
+    ASSERT_EQ(multi_copy_tiling.totalBaseBlockNum, 128);
+    ASSERT_EQ(multi_copy_tiling.normalCoreProcessNum, 2);
+    ASSERT_EQ(multi_copy_tiling.usedCoreNum, 64);
+    ASSERT_EQ(multi_copy_tiling.tailCoreProcessNum, 2);
+}
+
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_stage5_block_tail)
+{
+    gert::StorageShape x_shape = {{1, 31, 64, 64}, {1, 31, 64, 64}};
+    gert::StorageShape y_shape = {{1, 31, 4, 4}, {1, 31, 4, 4}};
+    AdaptiveAvgPool2dOp::AdaptivePool2dBigKernelMultiCopyTilingData multi_copy_tiling;
+    ExecuteAdaptiveAvgPool2d950MultiCopyTestCase(x_shape, y_shape, {4, 4}, ge::DT_FLOAT16, 3, multi_copy_tiling);
+    ASSERT_EQ(multi_copy_tiling.nc, 31);
+    ASSERT_EQ(multi_copy_tiling.ncInner, 1);
+    ASSERT_EQ(multi_copy_tiling.ncOuter, 31);
+    ASSERT_EQ(multi_copy_tiling.ncTail, 1);
+    ASSERT_EQ(multi_copy_tiling.hInner, 1);
+    ASSERT_EQ(multi_copy_tiling.hOuter, 4);
+    ASSERT_EQ(multi_copy_tiling.hTail, 1);
+    ASSERT_EQ(multi_copy_tiling.wInner, 4);
+    ASSERT_EQ(multi_copy_tiling.wOuter, 1);
+    ASSERT_EQ(multi_copy_tiling.wTail, 4);
+    ASSERT_EQ(multi_copy_tiling.totalBaseBlockNum, 124);
+    ASSERT_EQ(multi_copy_tiling.normalCoreProcessNum, 2);
+    ASSERT_EQ(multi_copy_tiling.usedCoreNum, 62);
+    ASSERT_EQ(multi_copy_tiling.tailCoreProcessNum, 2);
+}
+
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_fallback_when_min_tile_exceeds_ub)
+{
+    gert::StorageShape x_shape = {{1, 1, 512, 512}, {1, 1, 512, 512}};
+    gert::StorageShape y_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {1, 1}, ge::DT_FLOAT16, 1);
 }

@@ -26,9 +26,17 @@ namespace AdaptiveAvgPool2dOp {
 #define TPL_SMALL_KERNEL 0
 #define TPL_BIG_KERNEL 1
 #define TPL_SIMT_KERNEL 2
+#define TPL_BIG_KERNEL_MULTI_COPY 3
 
 ASCENDC_TPL_ARGS_DECL(AdaptiveAvgPool2d,
-    ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 2, ASCENDC_TPL_UI_LIST, TPL_SMALL_KERNEL, TPL_BIG_KERNEL, TPL_SIMT_KERNEL),
+    ASCENDC_TPL_UINT_DECL(
+        TEMPLATE_MODE,
+        2,
+        ASCENDC_TPL_UI_LIST,
+        TPL_SMALL_KERNEL,
+        TPL_BIG_KERNEL,
+        TPL_SIMT_KERNEL,
+        TPL_BIG_KERNEL_MULTI_COPY),
     ASCENDC_TPL_UINT_DECL(DTYPE_MODE, 3, ASCENDC_TPL_UI_LIST, TPL_INT32_UINT32, TPL_INT64_UINT64),
 );
 
@@ -44,6 +52,12 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_BIG_KERNEL),
         ASCENDC_TPL_UINT_SEL(DTYPE_MODE, ASCENDC_TPL_UI_LIST, TPL_INT32_UINT32),
         ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool2dBigKernelTilingData),
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_BIG_KERNEL_MULTI_COPY),
+        ASCENDC_TPL_UINT_SEL(DTYPE_MODE, ASCENDC_TPL_UI_LIST, TPL_INT32_UINT32),
+        ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool2dBigKernelMultiCopyTilingData),
     ),
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
@@ -99,6 +113,31 @@ public:
     int64_t coreNums = 1;
     int64_t maxCount = 1;
     int64_t batchCount = 1;
+};
+
+class AdaptivePool2dBigKernelMultiCopyTilingData {
+public:
+    int64_t nc = 1;
+    int64_t hInDim = 1;
+    int64_t wInDim = 1;
+    int64_t hOutDim = 1;
+    int64_t wOutDim = 1;
+    int64_t ncInner = 1;
+    int64_t ncOuter = 1;
+    int64_t ncTail = 1;
+    int64_t hInner = 1;
+    int64_t hOuter = 1;
+    int64_t hTail = 1;
+    int64_t wInner = 1;
+    int64_t wOuter = 1;
+    int64_t wTail = 1;
+    int64_t totalBaseBlockNum = 1;
+    int64_t normalCoreProcessNum = 1;
+    int64_t usedCoreNum = 1;
+    int64_t tailCoreProcessNum = 1;
+    int64_t inputBufferBytes = 1;
+    int64_t outputBufferBytes = 1;
+    int64_t metadataBufferBytes = 1;
 };
 
 } // namespace AdaptiveAvgPool2dOp
