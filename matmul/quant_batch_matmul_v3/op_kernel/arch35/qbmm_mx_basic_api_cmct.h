@@ -16,8 +16,8 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/epilogue/block_epilogue_empty.h"
-#include "cmct/block/block_mmad_mx.h"
-#include "cmct/kernel/kernel_qbmm_mx.h"
+#include "cmct_tensor/block/block_mmad_mx.h"
+#include "cmct_tensor/kernel/kernel_qbmm_mx.h"
 using namespace Cmct;
 using namespace Cmct::Gemm;
 template <
