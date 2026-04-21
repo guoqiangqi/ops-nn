@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ASCEND_QUANT_REGBASE_TILING_H
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_ASCEND_QUANT_REGBASE_TILING_H
 
@@ -15,10 +15,10 @@
 #include "op_host/tiling_base.h"
 #include "../../op_kernel/arch35/quant_max_struct.h"
 
+namespace optiling {
+
 using namespace Ops::NN::Optiling;
 using namespace QuantMaxOp;
-
-namespace optiling {
 
 struct QuantMaxCompileInfo {
     uint64_t ubSize = 0;
@@ -42,7 +42,9 @@ protected:
     ge::graphStatus GetOpParam();
     ge::graphStatus CheckDtype();
     ge::graphStatus CheckAttrs();
-    ge::graphStatus CheckShape(const gert::Shape& xShape, const gert::Shape& scaleShape, const gert::Shape& yShape, const gert::Shape& amaxShape) const;
+    ge::graphStatus CheckShape(
+        const gert::Shape& xShape, const gert::Shape& scaleShape, const gert::Shape& yShape,
+        const gert::Shape& amaxShape) const;
     RoundMode GetRoundMode(std::string& roundMode);
     void MergeInputShape(const gert::Shape& input);
     int64_t GetCoreNum(int64_t factor, int64_t coreNum) const;
@@ -73,7 +75,7 @@ private:
     int64_t blockFactor_{-1};
     int64_t blockTailFactor_{-1};
     int64_t baseLen_{1};
-    bool isSingleCore_{false};  // 是否使用单核模式（数据量 < 4K）
+    bool isSingleCore_{false};
     uint64_t tilingKey_{0};
     std::string errorMsg_ = "";
 };

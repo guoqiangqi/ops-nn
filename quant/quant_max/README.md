@@ -11,11 +11,10 @@
 |Atlas 推理系列产品|×|
 |Atlas 训练系列产品|×|
 
-> 说明：QuantMax 算子依赖 FP8 数据类型（FLOAT8_E5M2、FLOAT8_E4M3、HIFLOAT8），为 Ascend950（arch35）独有特性，因此仅支持 Atlas A5 系列产品。
 
 ## 功能说明
 
-- 算子功能：对输入张量进行 FP8 量化，同时计算输入张量绝对值的最大值（per-tensor amax）。将量化（Elementwise Cast）与绝对值最大值计算（Reduction Max）融合为一个算子，减少 Global Memory 访问，提升推理性能。
+- 算子功能：根据输入的scale对输入x进行量化,并计算输入x的绝对值的最大值amax。
 
 - 计算公式：
 
@@ -90,7 +89,6 @@ $$amax = \max(|x|)$$
 
 ## 约束说明
 
-- 仅支持 Ascend 950PR/Ascend 950DT（Atlas A5 系列），FP8 数据类型为 arch35 独有特性。
 - x 的数据类型必须为 FLOAT、FLOAT16、BFLOAT16 之一。
 - scale 的数据类型固定为 FLOAT，shape 固定为 [1]，仅支持 per-tensor 量化。
 - y 的数据类型由 dst_type 属性决定，shape 与 x 完全一致。

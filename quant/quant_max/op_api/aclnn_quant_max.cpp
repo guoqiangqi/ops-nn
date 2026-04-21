@@ -203,7 +203,7 @@ extern "C" aclnnStatus aclnnQuantMaxGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-extern "C" aclnnStatus aclnnQuantMax(
+aclnnStatus aclnnQuantMax(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnQuantMax);
