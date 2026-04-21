@@ -54,7 +54,6 @@ public:
         MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t hInputActualPad, TYPE_ARGMAX left,
         TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg,
         int32_t ncInputOffset, int32_t ncOutputCount, int32_t inputNcSize);
-    __aicore__ inline void MultiNcGather(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void MultiRowGather(
         __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void SingleRowGather(
@@ -470,7 +469,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     uint16_t wKernel = Base::kernelW_;
     uint32_t wStride = Base::strideW_;
     uint32_t rate2D = wInputActualAlignedPad_ * Base::strideH_;
-    uint16_t hBatchCount = vlT2_ / wOutputActual;
+    uint16_t hBatchCount = Base::vlT2_ / wOutputActual;
     uint16_t hLoopTimes = static_cast<uint16_t>(Base::hArgmaxActual_) / hBatchCount;
     uint16_t hTail = static_cast<uint16_t>(Base::hArgmaxActual_) - hLoopTimes * hBatchCount;
     if (hTail == 0) {
