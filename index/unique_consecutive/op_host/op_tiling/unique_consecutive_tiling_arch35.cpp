@@ -205,7 +205,7 @@ bool UniqueConsecutiveTilingHelper::DoUbTiling()
     return true;
 }
 
-bool UniqueConsecutiveTilingHelper::ComputeWorkSpaces()
+bool UniqueConsecutiveTilingHelper::ComputeWorkspaces()
 {
     // 多核优化方案：Phase2只计算去重个数，Phase4重新读取GM数据去重
     // 不需要 valueWorkSpace 和 idxWorkSpace，只需 coreWorkSpace 存储核间协调信息
