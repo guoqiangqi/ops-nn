@@ -196,6 +196,13 @@ GraphUniqPtr MaxPoolFusionPass::Replacement(const std::unique_ptr<MatchResult>& 
     auto repX = graphBuilder.CreateInput(0, "x", inputDesc.GetDataType(), inputDesc.GetFormat(),
         inputDesc.GetShape().GetDims());
     auto repY = es::MaxPoolV3(repX, ksize, strides, paddingMode.GetString(), pads, dataFormat, false, false);
+
+    TensorDesc outputDesc;
+    OP_LOGE_IF(sourceNode.GetOutputDesc(0, outputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get output desc failed.");
+    auto outNode = repY.GetProducer();
+    outNode->UpdateOutputDesc(0, outputDesc);
+    outNode->UpdateInputDesc(0, inputDesc);
+
     auto replaceGraph = graphBuilder.BuildAndReset({repY});
     return replaceGraph;
 }

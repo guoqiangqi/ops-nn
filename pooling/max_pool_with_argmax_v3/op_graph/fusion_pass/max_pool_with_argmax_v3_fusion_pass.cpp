@@ -314,6 +314,16 @@ GraphUniqPtr MaxPoolWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<Ma
         inputDesc.GetShape().GetDims());
     auto outputs = es::MaxPoolWithArgmaxV3(repX, ksize, strides, pads, dtype,
         hasDilation ? dilation : std::vector<int64_t>{1, 1}, ceilMode, dataFormat.GetString());
+
+    TensorDesc yOutputDesc;
+    OP_LOGE_IF(sourceNode.GetOutputDesc(0, yOutputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get y output desc failed.");
+    TensorDesc argmaxOutputDesc;
+    OP_LOGE_IF(sourceNode.GetOutputDesc(1, argmaxOutputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get argmax output desc failed.");
+    auto outNode = outputs.y.GetProducer();
+    outNode->UpdateOutputDesc(0, yOutputDesc);
+    outNode->UpdateOutputDesc(1, argmaxOutputDesc);
+    outNode->UpdateInputDesc(0, inputDesc);
+
     auto replaceGraph = graphBuilder.BuildAndReset({outputs.y, outputs.argmax});
     return replaceGraph;
 }

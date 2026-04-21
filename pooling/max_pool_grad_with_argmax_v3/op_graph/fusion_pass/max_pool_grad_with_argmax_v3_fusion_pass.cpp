@@ -319,6 +319,17 @@ GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_pt
         gradDesc.GetShape().GetDims());
     auto repY = es::MaxPoolGradWithArgmaxV3(repX, repGrad, repArgmax, ksize, strides, pads, dtype,
         hasDilation ? dilation : std::vector<int64_t>{1, 1}, ceilMode, dataFormat.GetString());
+
+    TensorDesc outputDesc;
+    OP_LOGE_IF(sourceNode.GetOutputDesc(0, outputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get output desc failed.");
+    TensorDesc argmaxInputDesc;
+    repArgmax.GetProducer()->GetOutputDesc(0, argmaxInputDesc);
+    auto outNode = repY.GetProducer();
+    outNode->UpdateOutputDesc(0, outputDesc);
+    outNode->UpdateInputDesc(0, inputDesc);
+    outNode->UpdateInputDesc(1, gradDesc);
+    outNode->UpdateInputDesc(2, argmaxInputDesc);
+
     auto replaceGraph = graphBuilder.BuildAndReset({repY});
     return replaceGraph;
 }
