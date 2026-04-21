@@ -208,7 +208,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
     <tr>
       <td>y1Out (aclTensor*)</td>
       <td>输出</td>
-      <td>表示 SwiGLU 结果量化 -1 轴后的对应结果，对应公式中的 $P_i$。</td>
+      <td>表示 SwiGLU 结果量化 -1 轴后的对应结果，对应公式中的 <i>P<sub>i</sub></i>。</td>
       <td><ul><li>shape 为 [M, N]，即 SwiGLU 输出的一半。</li></ul></td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
@@ -228,7 +228,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
     <tr>
       <td>y2Out (aclTensor*)</td>
       <td>输出</td>
-      <td>表示 SwiGLU 结果量化 -2 轴后的对应结果，对应公式中的 $P_j$。</td>
+      <td>表示 SwiGLU 结果量化 -2 轴后的对应结果，对应公式中的 <i>P<sub>j</sub></i>。</td>
       <td><ul><li>shape 为 [M, N]。</li></ul></td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
