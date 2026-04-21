@@ -5,10 +5,9 @@
 
 namespace l0op {
 
-const aclTensor* QuantMax(const aclTensor* x, const aclTensor* scale,
-                           int64_t dstType, const char* roundMode,
-                           const aclTensor* y, const aclTensor* amax,
-                           aclOpExecutor* executor);
+const aclTensor* QuantMax(
+    const aclTensor* x, const aclTensor* scale, int64_t dstType, const char* roundMode, const aclTensor* y,
+    const aclTensor* amax, aclOpExecutor* executor);
 
 } // namespace l0op
 

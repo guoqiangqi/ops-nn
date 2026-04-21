@@ -314,7 +314,7 @@ void QuantMaxRegbase::CalcPerTensorUBFactor(int64_t numPerCache)
 void QuantMaxRegbase::CalcTiling()
 {
     int64_t shape = xInputShape_.GetDim(FIRST_DIM);                                                                                                                                                                                                                                   
-      int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);                                                                                                                                                                                                                               
+    int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);                                                                                                                                                                                                                               
                                                                                                                                                                                                                                                                                         
     // 计算实际数据搬运总量：输入 x + 输出 y (FP8=1字节)                                                                                                                                                                                                                              
     int64_t totalDataSize = shape * (dtypeSize + 1);                                                                                                                                                                                                                                  
@@ -334,7 +334,6 @@ void QuantMaxRegbase::CalcTiling()
     }
 
     // 多核模式
-    int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
     int64_t cacheLineNum = CeilDiv(shape, cacheLine_ / dtypeSize);
     int64_t actCoreNum = GetCoreNum(cacheLineNum, coreNum_);
 
