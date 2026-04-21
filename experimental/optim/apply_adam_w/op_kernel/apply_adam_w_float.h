@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 #ifndef __APPLY_ADAM_W_FP32_H__
 #define __APPLY_ADAM_W_FP32_H__
 
@@ -17,8 +17,6 @@ using namespace AscendC;
 
 namespace MyApplyAdamW {
 
-    constexpr int32_t SINGLE_BUFFER = 1;
-    constexpr int32_t DOUBLE_BUFFER = 2;
 
     class ApplyAdamWFp32Kernel {
     public:
@@ -42,15 +40,15 @@ namespace MyApplyAdamW {
         TPipe pipe;
         
         // Input/Output queues store float
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueVar;
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueM;
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueV;
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueGrad;
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueMaxGradNorm;
+        TQue<QuePosition::VECIN, 2> inQueueVar;
+        TQue<QuePosition::VECIN, 2> inQueueM;
+        TQue<QuePosition::VECIN, 2> inQueueV;
+        TQue<QuePosition::VECIN, 2> inQueueGrad;
+        TQue<QuePosition::VECIN, 2> inQueueMaxGradNorm;
         
-        TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueVar;
-        TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueM;
-        TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueV;
+        TQue<QuePosition::VECOUT, 2> outQueueVar;
+        TQue<QuePosition::VECOUT, 2> outQueueM;
+        TQue<QuePosition::VECOUT, 2> outQueueV;
 
         // FP32 计算中只需要两个临时 buffer 即可满足所有的中间结果流转
         TBuf<QuePosition::VECCALC> calcBufTmp1;
@@ -89,7 +87,7 @@ namespace MyApplyAdamW {
         this->tileDataNum_ = tileDataNum; 
         this->AMSGRAD_ = amsgrad;
         this->MAXIMIZE_ = maximize;
-        this->bufferNum_ = (buffersign == 1) ? DOUBLE_BUFFER : SINGLE_BUFFER;
+        this->bufferNum_ = (buffersign == 1) ? 2 : 1;
         
         uint64_t coreDataNum = 0;
         uint64_t globalBufferIndex = 0;

@@ -17,8 +17,6 @@ using namespace AscendC;
 
 namespace MyApplyAdamW {
 
-    constexpr int32_t SINGLE_BUFFER = 1;
-    constexpr int32_t DOUBLE_BUFFER = 2;
 
     class ApplyAdamWBf16Kernel {
     public:
@@ -42,15 +40,15 @@ namespace MyApplyAdamW {
         TPipe pipe;
         
         // Input/Output queues store bf16
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueVar;
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueM;
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueV;
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueGrad;
-        TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueMaxGradNorm;
+        TQue<QuePosition::VECIN, 2> inQueueVar;
+        TQue<QuePosition::VECIN, 2> inQueueM;
+        TQue<QuePosition::VECIN, 2> inQueueV;
+        TQue<QuePosition::VECIN, 2> inQueueGrad;
+        TQue<QuePosition::VECIN, 2> inQueueMaxGradNorm;
         
-        TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueVar;
-        TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueM;
-        TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueV;
+        TQue<QuePosition::VECOUT, 2> outQueueVar;
+        TQue<QuePosition::VECOUT, 2> outQueueM;
+        TQue<QuePosition::VECOUT, 2> outQueueV;
 
         // Float temp buffers for computation (API doesn't support bf16 for Muls/Adds)
         TBuf<QuePosition::VECCALC> calcBufVarFloat;
@@ -97,7 +95,7 @@ namespace MyApplyAdamW {
         this->tileDataNum_ = tileDataNum; 
         this->AMSGRAD_ = amsgrad;
         this->MAXIMIZE_ = maximize;
-        this->bufferNum_ = (buffersign == 1) ? DOUBLE_BUFFER : SINGLE_BUFFER;
+        this->bufferNum_ = (buffersign == 1) ? 2 : 1;
         
         uint64_t coreDataNum = 0;
         uint64_t globalBufferIndex = 0;
