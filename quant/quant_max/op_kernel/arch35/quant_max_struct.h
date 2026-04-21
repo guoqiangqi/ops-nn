@@ -13,8 +13,8 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-#define TPL_ROUND_MODE_ROUND 0
-#define TPL_ROUND_MODE_RINT 1
+#define TPL_ROUND_MODE_RINT 0
+#define TPL_ROUND_MODE_ROUND 1
 #define TPL_ROUND_MODE_HYBRID 2
 
 // 单核/多核模式标志位

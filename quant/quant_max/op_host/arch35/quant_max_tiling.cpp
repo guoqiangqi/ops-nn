@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 #include "quant_max_tiling.h"
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
@@ -29,12 +28,10 @@ constexpr size_t ATTR_DST_TYPE_INDEX = 1;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t OUTPUT_AMAX_INDEX = 1;
 
-constexpr size_t SYNC_WORKSPACE_SIZE = 16777216;
 constexpr int64_t CACHE_SIZE_910D = 128;
 
 constexpr size_t FIRST_DIM = 0;
 
-static constexpr int64_t INT4_NUMS_IN_INT8_SPACE = 2;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
 
@@ -53,8 +50,8 @@ inline static const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
 ge::graphStatus QuantMaxRegbase::DoQuantMaxTiling()
 {
     OP_CHECK_IF(
-        (GetPlatform() != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "DoQuantMaxTiling GetPlatform Failed."), return ge::GRAPH_FAILED);
+        (GetPlatform() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "DoQuantMaxTiling GetPlatform Failed."),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (GetOpParam() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "DoQuantMaxTiling GetOpParam Failed."),
         return ge::GRAPH_FAILED);
@@ -85,6 +82,12 @@ ge::graphStatus QuantMaxRegbase::GetPlatform()
     coreNum_ = static_cast<int64_t>(coreNum);
     ubSize_ = ubSize;
     cacheLine_ = CACHE_SIZE_910D;
+
+    size_t usrSize = 2097152;
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    currentWorkspace[0] = usrSize + sysWorkspaceSize;
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -113,22 +116,23 @@ ge::graphStatus QuantMaxRegbase::CheckDtype()
     auto yOutputDesc = context_->GetOutputDesc(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yOutputDesc);
     yDtype_ = yOutputDesc->GetDataType();
-    OP_CHECK_IF(yDtype_ != ge::DT_HIFLOAT8 &&
-            yDtype_ != ge::DT_FLOAT8_E5M2 && yDtype_ != ge::DT_FLOAT8_E4M3FN,
+    OP_CHECK_IF(
+        yDtype_ != ge::DT_HIFLOAT8 && yDtype_ != ge::DT_FLOAT8_E5M2 && yDtype_ != ge::DT_FLOAT8_E4M3FN,
         OP_LOGE(
             context_->GetNodeName(),
             "output y dtype [%s] not supported, only support [DT_HIFLOAT8, DT_FLOAT8_E5M2, "
             "DT_FLOAT8_E4M3FN]",
             ge::TypeUtils::DataTypeToSerialString(yDtype_).c_str()),
         return ge::GRAPH_FAILED);
-    
+
     auto amaxOutputDesc = context_->GetOutputDesc(OUTPUT_AMAX_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, amaxOutputDesc);
     amaxDtype_ = amaxOutputDesc->GetDataType();
-    OP_CHECK_IF(amaxDtype_ != xDtype_,
+    OP_CHECK_IF(
+        amaxDtype_ != xDtype_,
         OP_LOGE(
             context_->GetNodeName(), "output amax dtype %s is not same as input x dtype %s",
-                Ops::Base::ToString(amaxDtype_).c_str(), Ops::Base::ToString(xDtype_).c_str()),
+            Ops::Base::ToString(amaxDtype_).c_str(), Ops::Base::ToString(xDtype_).c_str()),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -169,8 +173,7 @@ ge::graphStatus QuantMaxRegbase::CheckAttrs()
     dstType_ = *dstType;
 
     // check dstType and output dtype, must be same
-    if (dstType_ != ge::DT_HIFLOAT8 &&
-        dstType_ != ge::DT_FLOAT8_E5M2 && dstType_ != ge::DT_FLOAT8_E4M3FN) {
+    if (dstType_ != ge::DT_HIFLOAT8 && dstType_ != ge::DT_FLOAT8_E5M2 && dstType_ != ge::DT_FLOAT8_E4M3FN) {
         OP_LOGE(
             context_->GetNodeName(), "dst type:%s is invalid", ToString(static_cast<ge::DataType>(dstType_)).c_str());
         return ge::GRAPH_FAILED;
@@ -193,7 +196,9 @@ ge::graphStatus QuantMaxRegbase::CheckAttrs()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus QuantMaxRegbase::CheckShape(const gert::Shape& xShape, const gert::Shape& scaleShape, const gert::Shape& yShape, const gert::Shape& amaxShape) const
+ge::graphStatus QuantMaxRegbase::CheckShape(
+    const gert::Shape& xShape, const gert::Shape& scaleShape, const gert::Shape& yShape,
+    const gert::Shape& amaxShape) const
 {
     size_t xDimNum = xShape.GetDimNum();
     size_t scaleDimNum = scaleShape.GetDimNum();
@@ -313,24 +318,26 @@ void QuantMaxRegbase::CalcPerTensorUBFactor(int64_t numPerCache)
 
 void QuantMaxRegbase::CalcTiling()
 {
-    int64_t shape = xInputShape_.GetDim(FIRST_DIM);                                                                                                                                                                                                                                   
-    int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);                                                                                                                                                                                                                               
-                                                                                                                                                                                                                                                                                        
-    // 计算实际数据搬运总量：输入 x + 输出 y (FP8=1字节)                                                                                                                                                                                                                              
-    int64_t totalDataSize = shape * (dtypeSize + 1);                                                                                                                                                                                                                                  
-                                                                                                                                                                                                                                                                                    
-    isSingleCore_ = (totalDataSize < SMALL_DATA_THRESHOLD);                                                                                                                                                                                                                
-                                                                                                                                                                                                                                                                                    
-    if (isSingleCore_) {                                                                                                                                                                                                                                                              
-        // 单核模式                                                                                                                                                                                                                                                                 
-        actCoreNum_ = 1;                                                                                                                                                                                                                                                              
-        blockFactor_ = shape;                                                                                                                                                                                                                                                         
-        blockTailFactor_ = shape;                                                                                                                                                                                                                                                     
-                                                                                                                                                                                                                                                                                    
-        int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;                                                                                                                                                                                                             
-        int64_t maxBase = CalcMaxBaseLen(availableUb);                                                                                                                                                                                                                                
-        baseLen_ = std::min(shape, maxBase);                                                                                                                                                                                                                                          
-        return;                                                                                                                                                                                                                                                                       
+    int64_t shape = xInputShape_.GetDim(FIRST_DIM);
+    int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
+
+    // 计算实际数据搬运总量：输入 x + 输出 y (FP8=1字节)
+    int64_t totalDataSize = shape * (dtypeSize + 1);
+
+    isSingleCore_ = (totalDataSize < SMALL_DATA_THRESHOLD);
+    OP_LOGD(
+        context_->GetNodeName(), "shape:%ld, dtypeSize:%ld, totalDataSize:%ld, isSingleCore_:%ld", shape, dtypeSize,
+        totalDataSize, isSingleCore_);
+    if (isSingleCore_) {
+        // 单核模式
+        actCoreNum_ = 1;
+        blockFactor_ = shape;
+        blockTailFactor_ = shape;
+
+        int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
+        int64_t maxBase = CalcMaxBaseLen(availableUb);
+        baseLen_ = std::min(shape, maxBase);
+        return;
     }
 
     // 多核模式
@@ -347,6 +354,7 @@ void QuantMaxRegbase::CalcTilingKey()
 {
     uint32_t roundModeKey = static_cast<uint32_t>(roundMode_);
     uint32_t isSingleCoreKey = isSingleCore_ ? TPL_SINGLE_CORE_MODE : TPL_MULTI_CORE_MODE;
+    OP_LOGD(context_->GetNodeName(), "isSingleCoreKey:%ld", isSingleCoreKey);
     tilingKey_ = GET_TPL_TILING_KEY(roundModeKey, isSingleCoreKey);
 }
 
@@ -359,7 +367,6 @@ ge::graphStatus QuantMaxRegbase::WriteTilingData()
     QuantMaxTilingData* tilingData_ = context_->GetTilingData<QuantMaxTilingData>();
     tilingData_->roundMode = static_cast<int64_t>(roundMode_);
 
-
     OP_LOGD(
         context_->GetNodeName(), "actCoreNum:%ld, blockFactor:%ld, blockTailFactor:%ld, baseLen:%ld", actCoreNum_,
         blockFactor_, blockTailFactor_, baseLen_);
@@ -370,18 +377,13 @@ ge::graphStatus QuantMaxRegbase::WriteTilingData()
 
     tilingData_->dim0 = xInputShape_.GetDim(FIRST_DIM);
 
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    currentWorkspace[0] = SYNC_WORKSPACE_SIZE;
-
     return ge::GRAPH_SUCCESS;
 }
 static ge::graphStatus TilingForQuantMax(gert::TilingContext* context)
 {
     OP_LOGD("QuantMaxTiling", "Enter TilingForQuantMaxTiling");
 
-    OP_CHECK_IF(
-        context == nullptr, OP_LOGE("QuantMaxTiling", "Tiling context is null."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE("QuantMaxTiling", "Tiling context is null."), return ge::GRAPH_FAILED);
 
     auto compile_info = reinterpret_cast<const QuantMaxCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_IF(
@@ -395,7 +397,5 @@ static ge::graphStatus TilingPrepareForQuantMax(gert::TilingParseContext* contex
 {
     return ge::GRAPH_SUCCESS;
 }
-IMPL_OP_OPTILING(QuantMax)
-    .Tiling(TilingForQuantMax)
-    .TilingParse<QuantMaxCompileInfo>(TilingPrepareForQuantMax);
+IMPL_OP_OPTILING(QuantMax).Tiling(TilingForQuantMax).TilingParse<QuantMaxCompileInfo>(TilingPrepareForQuantMax);
 } // namespace optiling

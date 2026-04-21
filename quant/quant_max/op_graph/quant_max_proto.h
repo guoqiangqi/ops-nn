@@ -46,7 +46,6 @@ namespace ge {
 *           Data type must be the same as input "x". \n
 *
 * @par Constraints:
-* @li The product support: Ascend 950PR/Ascend 950DT only.
 * @li x dimension must be in range [1, 8].
 * @li scale shape must be [1], scale does not support empty tensor.
 * @li amax shape must be [1], amax dtype must be the same as x dtype.
@@ -54,11 +53,7 @@ namespace ge {
 * @li dst_type must be one of {34, 35, 36}.
 * @li round_mode must match dst_type:
 *     - dst_type=35 or 36: round_mode must be "Rint"
-*     - dst_type=34: round_mode must be "Round" or "Hybrid"
-* @li x, scale support non-contiguous tensors.
-* @li y supports non-contiguous tensors.
-* @li amax does not support non-contiguous tensor.
-* @li This operator provides deterministic computation. \n
+*     - dst_type=34: round_mode must be "Round" or "Hybrid" \n
 *
 * @par Third-party framework compatibility
 * It is a custom operator on Ascend NPU. It has no corresponding operator in Caffe.
