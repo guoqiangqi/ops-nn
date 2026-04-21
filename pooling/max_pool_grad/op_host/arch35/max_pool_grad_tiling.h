@@ -147,7 +147,7 @@ private:
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetPlatformInfo() override;
 };
-
+//
 class MaxPoolGradNCHWBigTilingCommon : public MaxPoolGradTilingBase {
 public:
     explicit MaxPoolGradNCHWBigTilingCommon(gert::TilingContext* context)
@@ -188,16 +188,6 @@ protected:
 protected:
     MaxPoolGradNCHWBigBaseInfo baseData{};
     MaxPoolGradNCHWBigSplitInfo splitData{};
-};
-
-class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
-public:
-    explicit MaxPoolGradNCHWTilingHelper(PoolGradInputInfoCommon* input)
-        : MaxPoolGradNCHWTilingCommon(input)
-    {}
-
-protected:
-    void DoBufferCalculate() override;
 };
 
 class MaxPoolGradNCHWBigTilingHelper : public MaxPoolGradNCHWBigTilingCommon {
