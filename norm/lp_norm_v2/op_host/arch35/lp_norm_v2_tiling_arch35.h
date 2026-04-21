@@ -27,7 +27,7 @@ namespace optiling
 {
 struct LpNormV2TilingKey {
     ReduceTilingKey reduceTiling;
-    uint32_t templateNum;
+    uint32_t templateNum = 0;
 };
 
 class LpNormV2Tiling
