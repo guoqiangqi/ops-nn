@@ -41,7 +41,8 @@ private:
 private:
     TPipe* pipe;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM> bindQue;
-    TBuf<QuePosition::VECCALC> tmpBuf, castBuf;
+    TBuf<QuePosition::VECCALC> tmpBuf;
+    TBuf<QuePosition::VECCALC> scalarTmpBuf, scalarCastBuf;
     GlobalTensor<TYPE_X> varGm, mGm, vGm, gradGm, mgnGm;
     GlobalTensor<TYPE_X> varOutGm, mOutGm, vOutGm;
     GlobalTensor<TYPE_X> beta1PowGm, beta2PowGm, lrGm, wdGm, beta1Gm, beta2Gm, epsGm;
@@ -111,10 +112,10 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::Init(GM_ADDR var, G
     
     if constexpr ( IsSameType<TYPE_X, bfloat16_t>::value || IsSameType<TYPE_X, half>::value)
     {
-        pipe->InitBuffer(tmpBuf, 16 * sizeof(TYPE_X));
-        pipe->InitBuffer(castBuf, 16 * sizeof(float));
-        LocalTensor<TYPE_X> castLocal = tmpBuf.Get<TYPE_X>();
-        LocalTensor<float> castLocalFp = castBuf.Get<float>();
+        pipe->InitBuffer(scalarTmpBuf, 16 * sizeof(TYPE_X));
+        pipe->InitBuffer(scalarCastBuf, 16 * sizeof(float));
+        LocalTensor<TYPE_X> castLocal = scalarTmpBuf.Get<TYPE_X>();
+        LocalTensor<float> castLocalFp = scalarCastBuf.Get<float>();
         int32_t eventIDSToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         castLocal.SetValue(0, beta1PowGm.GetValue(0));
@@ -152,7 +153,7 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::Init(GM_ADDR var, G
     this->negBeta2S1 = 1.0f - this->beta2Value;
     this->varTP = 1.0f - this->lrValue * this->wdValue;
     this->negBeta2PowOutS1 = 1.0f / (1.0f - this->beta2PowValue * this->beta2Value);
-    this->lrDBeta1PowOutS1 = this->lrValue / (this->beta1PowValue * this->beta2Value - 1.0f);
+    this->lrDBeta1PowOutS1 = this->lrValue / (this->beta1PowValue * this->beta1Value - 1.0f);
     
     this->amsgrad = tilingData->amsgrad;
     this->maximize = tilingData->maximize;
