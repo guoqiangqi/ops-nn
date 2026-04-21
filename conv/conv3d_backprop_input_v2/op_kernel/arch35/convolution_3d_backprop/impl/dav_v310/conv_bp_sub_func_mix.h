@@ -1479,16 +1479,22 @@ __aicore__ inline void InitUbByteSize(Intf *self)
         }
     } else if constexpr (Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SCALAR {
-            constexpr uint32_t C04_UB_BUF_SIZE = (UB_SIZE - AscendC::VECTOR_REG_WIDTH -
-                MASK_REG_WIDTH - AscendC::ONE_BLOCK_SIZE) >> 1;
+            constexpr uint32_t C04_UB_BUF_SIZE =
+                (UB_SIZE - AscendC::VECTOR_REG_WIDTH - MASK_REG_WIDTH - AscendC::ONE_BLOCK_SIZE) >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, C04_UB_BUF_SIZE);
             self->ctx.pipe_.InitBuffer(self->ctx.nzVecBuf_, C04_UB_BUF_SIZE);
             self->ctx.pipe_.InitBuffer(self->ctx.idxVecBuf_, AscendC::VECTOR_REG_WIDTH);
             self->ctx.pipe_.InitBuffer(self->ctx.maskVecBuf_, MASK_REG_WIDTH);
         }
+    } else if (self->ctx.useUbAccumForSplitK_) {
+        if (GetSubBlockIdx() != 0) {
+            return;
+        }
+        if ASCEND_IS_AIV_SCALAR {
+            self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
+        }
     } else {
         if ASCEND_IS_AIV_SCALAR {
-            printf("lrh init vecBuf_ UB_SIZE");
             self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
         }
     }
