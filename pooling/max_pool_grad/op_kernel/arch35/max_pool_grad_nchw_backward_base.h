@@ -196,6 +196,29 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::CopyInGrad()
 {
+    // LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
+    // uint32_t gradElemCount = static_cast<uint32_t>(gradBufferSize_ / sizeof(T1));
+    // Duplicate(gradLocal, T1(0), gradElemCount);
+    // PipeBarrier<PIPE_V>();
+    // SyncAll();
+
+    // int64_t argmaxGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
+
+    // DataCopyPadExtParams<T1> padParams = {false, 0, 0, 0};
+    // for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
+    //     int64_t srcHighBase = argmaxGmOffset + highIdx * argmaxPlaneSize_;
+    //     int64_t dstHighBase = highIdx * hArgmaxActual_ * wArgmaxAligned_;
+    //     for (int64_t hIdx = 0; hIdx < hArgmaxActual_; ++hIdx) {
+    //         int64_t srcOffset = srcHighBase + hIdx * wArgmax_;
+    //         int64_t dstOffset = dstHighBase + hIdx * wArgmaxAligned_;
+    //         DataCopyExtParams rowCopyParam = {1, static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)), 0, 0, 0};
+    //         DataCopyPad(gradLocal[dstOffset], gradGm_[srcOffset], rowCopyParam, padParams);
+    //     }
+    // }
+
+    // SyncAll();
+    // gradQue_.EnQue(gradLocal);
+
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
@@ -203,6 +226,9 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     loopModeParamsT1.loop1Size = highAxisActual_;
     loopModeParamsT1.loop1SrcStride = argmaxPlaneSize_ * sizeof(T1);
     loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
+    loopModeParamsT1.loop2Size = 1;
+    loopModeParamsT1.loop2SrcStride = 0;
+    loopModeParamsT1.loop2DstStride = 0;
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT1 = {
         static_cast<uint16_t>(hArgmaxActual_), static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
@@ -215,6 +241,30 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::CopyOut()
 {
+    // LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
+    // __local_mem__ T1* yAddr = (__local_mem__ T1*)yLocal.GetPhyAddr();
+
+    // int64_t outputPlaneSize = hOutput_ * wOutput_;
+    // int64_t highOutputAxisOffset = highAxisIndex_ * highAxisInner_ * outputPlaneSize;
+    // int64_t hOutputAxisOffset = hAxisIndex_ * hOutputInner_ * wOutput_;
+    // int64_t wOutputAxisOffset = wAxisIndex_ * wOutputInner_;
+    // int64_t outputGmOffset = highOutputAxisOffset + hOutputAxisOffset + wOutputAxisOffset;
+
+    // int64_t totalCount = highAxisActual_ * hOutputActual_ * wOutputAligned_;
+    // DataCopyExtParams rowCopyParam = {1, static_cast<uint32_t>(wOutputActual_ * sizeof(T1)), 0, 0, 0};
+
+    // for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
+    //     int64_t dstHighBase = outputGmOffset + highIdx * outputPlaneSize;
+    //     int64_t srcHighBase = highIdx * hOutputActual_ * wOutputAligned_;
+    //     for (int64_t hIdx = 0; hIdx < hOutputActual_; ++hIdx) {
+    //         int64_t dstOffset = dstHighBase + hIdx * wOutput_;
+    //         int64_t srcOffset = srcHighBase + hIdx * wOutputAligned_;
+    //         DataCopyPad(yGm_[dstOffset], yLocal[srcOffset], rowCopyParam);
+    //     }
+    // }
+
+    // outputQue_.FreeTensor(yLocal);
+
     LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
     int64_t outputPlaneSize = hOutput_ * wOutput_;
     int64_t highOutputAxisOffset = highAxisIndex_ * highAxisInner_ * outputPlaneSize;
@@ -226,6 +276,9 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     loopModeParamsT1.loop1Size = highAxisActual_;
     loopModeParamsT1.loop1SrcStride = hOutputActual_ * wOutputAligned_ * sizeof(T1);
     loopModeParamsT1.loop1DstStride = outputPlaneSize * sizeof(T1);
+    loopModeParamsT1.loop2Size = 1;
+    loopModeParamsT1.loop2SrcStride = 0;
+    loopModeParamsT1.loop2DstStride = 0;
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::UB_TO_OUT);
     DataCopyExtParams copyOutParamT1 = {
         static_cast<uint16_t>(hOutputActual_), static_cast<uint32_t>(wOutputActual_ * sizeof(T1)), 0,
