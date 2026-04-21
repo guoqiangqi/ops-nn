@@ -88,6 +88,67 @@ private:
     ge::graphStatus GetPlatformInfo() override;
 };
 
+class MaxPoolGradNCHWBigTilingCommon : public MaxPoolGradTilingBase {
+public:
+    explicit MaxPoolGradNCHWBigTilingCommon(gert::TilingContext* context)
+        : MaxPoolGradTilingBase(context)
+    {}
+
+    ~MaxPoolGradNCHWBigTilingCommon() override = default;
+
+protected:
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+
+    bool IsCapable() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+
+    void InitializationVars();
+    bool CheckUBSize();
+    bool IsMeetTargetCoreNum() const;
+    void DoBufferCalculate();
+    bool IsMeetUBSize();
+
+    bool TrySplitNC();
+    bool TrySplitAlignH();
+    bool TrySplitAlignW();
+
+    void DynamicAdjustmentWH();
+    void SplitUnalignHW();
+    void SearchBestTiling();
+    void DoUBTiling();
+    void DoBlockTiling();
+    ge::graphStatus SetTilingData();
+
+    void PrintBaseData() const;
+    void PrintSplitData() const;
+
+protected:
+    MaxPoolGradNCHWBigBaseInfo baseData{};
+    MaxPoolGradNCHWBigSplitInfo splitData{};
+};
+
+class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
+public:
+    explicit MaxPoolGradNCHWTilingHelper(PoolGradInputInfoCommon* input)
+        : MaxPoolGradNCHWTilingCommon(input)
+    {}
+
+protected:
+    void DoBufferCalculate() override;
+};
+
+class MaxPoolGradNCHWBigTilingHelper : public MaxPoolGradNCHWBigTilingCommon {
+public:
+    explicit MaxPoolGradNCHWBigTilingHelper(gert::TilingContext* context)
+        : MaxPoolGradNCHWBigTilingCommon(context)
+    {}
+
+    ~MaxPoolGradNCHWBigTilingHelper() override = default;
+};
+
 } // namespace optiling
 
 #endif
