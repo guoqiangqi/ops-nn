@@ -187,7 +187,7 @@ pip3 install -r requirements.txt
 
     \$\{static\_lib\_path\}表示静态库解压路径。解压后目录结构如下：
 
-    ```
+    ```text
     ├── cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}
     │   ├── lib64
     │   │   ├── libcann_nn_static.a               # 静态库文件
@@ -199,7 +199,7 @@ pip3 install -r requirements.txt
 
 若在没有连接互联网的环境下编译，需要提前准备好依赖的第三方软件，再进行源码编译。具体过程如下：
 
-2. **下载第三方依赖**
+1. **下载第三方依赖**
 
     在联网环境中提前下载第三方软件，目前有如下方式，请按需选择：
 
@@ -213,7 +213,7 @@ pip3 install -r requirements.txt
 
     \$\{scripts\_dir\}表示脚本存放路径，下载的第三方软件包默认存放在当前脚本所在目录。
 
-3. **编译算子包**
+2. **编译算子包**
 
     将下载好的第三方软件上传至离线环境，可存放在`third_party`目录或自定义目录下。**推荐前者，其编译命令与联网编译场景下的命令一致。**
 
@@ -253,11 +253,11 @@ pip3 install -r requirements.txt
             # bash build.sh --pkg --static --soc=ascend910b --cann_3rd_lib_path=/path/cann_3rd_lib_path
             ```
 
-4. **安装/卸载算子包**
+3. **安装/卸载算子包**
 
     未联网和联网场景下编译得到算子包结果一样，默认存放于项目根目录build_out目录下，并且安装和卸载的操作命令也一样，具体参见[联网编译](#联网编译)。
 
-## 本地验证 
+## 本地验证
 
 源码包部署后，可通过项目根目录build.sh执行UT用例，验证项目功能是否正常。
 
