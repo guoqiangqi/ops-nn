@@ -326,7 +326,6 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_big_kernel_multi_copy_stage2_hit_h)
     ASSERT_EQ(multi_copy_tiling.normalCoreProcessNum, 1);
     ASSERT_EQ(multi_copy_tiling.usedCoreNum, 64);
     ASSERT_EQ(multi_copy_tiling.tailCoreProcessNum, 1);
-    ASSERT_GT(multi_copy_tiling.blockFactor, 0);
     ASSERT_EQ(multi_copy_tiling.inputBufferBytes, 4096);
     ASSERT_EQ(multi_copy_tiling.outputBufferBytes, 32);
     ASSERT_EQ(multi_copy_tiling.metadataBufferBytes, 256);

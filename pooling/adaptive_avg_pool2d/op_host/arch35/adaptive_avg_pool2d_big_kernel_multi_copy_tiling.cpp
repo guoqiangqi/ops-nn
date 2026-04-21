@@ -20,11 +20,9 @@
 namespace optiling {
 
 static constexpr int64_t ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD = 128;
-static constexpr int64_t UB_MAX_INDICES_USE_COUNT = 1024;
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t FLOAT16_BYTES = 2;
 static constexpr int64_t FLOAT32_BYTES = 4;
-static constexpr int64_t STORE_ADD_SIZE = 1024;
 static constexpr int64_t UB_BLOCK_BYTES = 32;
 static constexpr int64_t METADATA_BUFFER_COUNT = 5;
 static constexpr int64_t SINGLE_METADATA_BUFFER_BYTES = 256;
@@ -104,26 +102,6 @@ bool AdaptiveAvgPool2dBigKernelMultiCopyTiling::IsCapable()
 uint64_t AdaptiveAvgPool2dBigKernelMultiCopyTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(TPL_BIG_KERNEL_MULTI_COPY, TPL_INT32_UINT32);
-}
-
-void AdaptiveAvgPool2dBigKernelMultiCopyTiling::InitLegacyBlockTiling()
-{
-    tilingInfo_.totalIdx = input_.nIn * input_.cIn * input_.hOut * input_.wOut;
-    tilingInfo_.blockFactor = tilingInfo_.totalIdx / input_.coreNum;
-    tilingInfo_.blockTail = tilingInfo_.totalIdx % input_.coreNum;
-
-    if (tilingInfo_.blockFactor == 0) {
-        tilingInfo_.coreNums = tilingInfo_.totalIdx;
-    } else {
-        tilingInfo_.coreNums = input_.coreNum;
-    }
-
-    int64_t vRegSize = Ops::Base::GetVRegSize(context_);
-    auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;
-    int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT - FLOAT32_BYTES * STORE_ADD_SIZE;
-    int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);
-    tilingInfo_.maxCount = defaultMaxSize / FLOAT32_BYTES;
-    tilingInfo_.batchCount = tilingInfo_.maxCount / tilingInfo_.kernelMaxHW;
 }
 
 void AdaptiveAvgPool2dBigKernelMultiCopyTiling::InitStageOneRuleTile()
@@ -380,12 +358,6 @@ void AdaptiveAvgPool2dBigKernelMultiCopyTiling::SetTilingData()
     tilingData->normalCoreProcessNum = tilingInfo_.normalCoreProcessNum;
     tilingData->usedCoreNum = tilingInfo_.usedCoreNum;
     tilingData->tailCoreProcessNum = tilingInfo_.tailCoreProcessNum;
-    tilingData->blockFactor = tilingInfo_.blockFactor;
-    tilingData->blockTail = tilingInfo_.blockTail;
-    tilingData->totalIdx = tilingInfo_.totalIdx;
-    tilingData->coreNums = tilingInfo_.coreNums;
-    tilingData->maxCount = tilingInfo_.maxCount;
-    tilingData->batchCount = tilingInfo_.batchCount;
     tilingData->inputBufferBytes = tilingInfo_.inputBufferBytes;
     tilingData->outputBufferBytes = tilingInfo_.outputBufferBytes;
     tilingData->metadataBufferBytes = tilingInfo_.singleMetadataBufferBytes;
@@ -412,11 +384,6 @@ void AdaptiveAvgPool2dBigKernelMultiCopyTiling::PrintTilingData() const
     info << ", tailCoreProcessNum: " << tilingInfo_.tailCoreProcessNum;
     info << ", blockOrder: NC_OUTER->H_OUTER->W_OUTER";
     info << ", searchStage: " << GetSearchStageName(tilingInfo_.searchStage);
-    info << ", legacyBlockFactor: " << tilingInfo_.blockFactor;
-    info << ", legacyBlockTail: " << tilingInfo_.blockTail;
-    info << ", legacyCoreNums: " << tilingInfo_.coreNums;
-    info << ", maxCount: " << tilingInfo_.maxCount;
-    info << ", batchCount: " << tilingInfo_.batchCount;
     info << ", kernelMaxH/kernelMaxW: " << tilingInfo_.kernelMaxH << "/" << tilingInfo_.kernelMaxW;
     info << ", wAlignedBytes: " << tilingInfo_.wAlignedBytes;
     info << ", inputBufferBytes: " << tilingInfo_.inputBufferBytes;
@@ -434,7 +401,6 @@ ge::graphStatus AdaptiveAvgPool2dBigKernelMultiCopyTiling::DoOpTiling()
     OP_CHECK_IF(CheckOutputDtypeInfo() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2d big kernel multi copy output dtype unexpected"),
         return ge::GRAPH_FAILED);
-    InitLegacyBlockTiling();
     InitStageOneRuleTile();
     DoUBTiling();
     SetTilingData();
@@ -444,7 +410,7 @@ ge::graphStatus AdaptiveAvgPool2dBigKernelMultiCopyTiling::DoOpTiling()
 
 ge::graphStatus AdaptiveAvgPool2dBigKernelMultiCopyTiling::PostTiling()
 {
-    context_->SetBlockDim(tilingInfo_.coreNums);
+    context_->SetBlockDim(tilingInfo_.usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 

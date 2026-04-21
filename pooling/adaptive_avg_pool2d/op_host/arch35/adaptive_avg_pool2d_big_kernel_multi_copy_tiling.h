@@ -29,15 +29,9 @@ using namespace AdaptiveAvgPool2dOp;
 namespace optiling {
 
 struct AdaptiveAvgPool2dBigKernelMultiCopyInfo {
-    int64_t blockFactor {0};
-    int64_t blockTail {0};
-    int64_t totalIdx {0};
-    int64_t coreNums {0};
-    int64_t maxCount {0};
     int64_t kernelMaxHW {0};
     int64_t kernelMaxH {0};
     int64_t kernelMaxW {0};
-    int64_t batchCount {1};
     int64_t ncInner {1};
     int64_t ncOuter {1};
     int64_t ncTail {1};
@@ -68,7 +62,6 @@ public:
 private:
     ge::graphStatus CheckOutputDtypeInfo();
     int64_t CalKernelSize(int64_t inSize, int64_t outSize);
-    void InitLegacyBlockTiling();
     void InitStageOneRuleTile();
     void DoUBTiling();
     void DoBufferCalculate(int64_t ncInner, int64_t hInner, int64_t wInner);

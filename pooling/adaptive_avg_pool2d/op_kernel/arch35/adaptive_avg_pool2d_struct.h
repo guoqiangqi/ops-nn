@@ -135,12 +135,6 @@ public:
     int64_t normalCoreProcessNum = 1;
     int64_t usedCoreNum = 1;
     int64_t tailCoreProcessNum = 1;
-    int64_t blockFactor = 1;
-    int64_t blockTail = 1;
-    int64_t totalIdx = 1;
-    int64_t coreNums = 1;
-    int64_t maxCount = 1;
-    int64_t batchCount = 1;
     int64_t inputBufferBytes = 1;
     int64_t outputBufferBytes = 1;
     int64_t metadataBufferBytes = 1;
