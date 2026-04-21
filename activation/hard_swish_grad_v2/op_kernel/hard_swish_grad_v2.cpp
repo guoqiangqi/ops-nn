@@ -14,7 +14,7 @@
  */
 #include "hard_swish_grad_v2_base.h"
 
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
 #include "hard_swish_grad_v2_220.h"
 #elif __CCE_AICORE__ == 100
 #include "hard_swish_grad_v2_100.h"
@@ -34,7 +34,7 @@ extern "C" __global__ __aicore__ void hard_swish_grad_v2(GM_ADDR gradOutput,
 
     GM_ADDR userWs = nullptr;
 
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         HardSwishGradV2220<DTYPE_SELF> op;
         op.Init(gradOutput, self, out, userWs, &tilingData);
         op.Process();

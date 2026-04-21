@@ -149,7 +149,7 @@ __aicore__ inline constexpr uint32_t GetTaskRation()
     return 1U;
 }
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
 __aicore__ inline void CalcDequantParams(
     uint32_t curAivM, uint32_t curAivN, AscendC::DequantParams& dequantParams, bool needUpdate = true)
 {

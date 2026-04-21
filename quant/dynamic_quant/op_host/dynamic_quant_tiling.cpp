@@ -717,15 +717,11 @@ static ge::graphStatus TilingForDynamicQuant(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     ge::graphStatus ret = ge::GRAPH_FAILED;
-    if (IsRegbaseSocVersion(context)) {
-        static thread_local DynamicQuantRegbaseTiling tilingRegbase;
-        ret = tilingRegbase.RunFusionKernelTiling(context);
-        return ret;
-    }
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     switch (ascendcPlatform.GetCurNpuArch()) {
         case NpuArch::DAV_2201:
+        case NpuArch::DAV_3510:
         case NpuArch::DAV_3003:
         case NpuArch::DAV_3113:
             static thread_local DynamicQuantTiling tiling;

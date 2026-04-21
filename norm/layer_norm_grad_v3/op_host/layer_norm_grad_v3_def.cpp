@@ -98,13 +98,14 @@ public:
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "layer_norm_grad_v3");
         this->AICore().AddConfig("ascend910b", membaseCfg);
+        this->AICore().AddConfig("ascend950", membaseCfg);
         this->AICore().AddConfig("ascend910_93", membaseCfg);
         OpAICoreConfig regbaseCfg;
         regbaseCfg.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "layer_norm_grad_v3_apt");
-        this->AICore().AddConfig("ascend950", regbaseCfg);
+        // this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };
 
