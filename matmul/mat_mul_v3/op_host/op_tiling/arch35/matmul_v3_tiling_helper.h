@@ -42,9 +42,9 @@ public:
     static bool IsSelfNonContiguous(const gert::TilingContext *context);
     static void GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                   MatMulV3RunInfo& runInfo);
-    static double GetHbmBandWidth();
-    static double GetL2BandWidth();
-    static double GetCoreFreq();
+    static double GetHbmBW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args);
+    static double GetL2BW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args);
+    static double GetCoreFreq(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args);
 };
 }
 }
