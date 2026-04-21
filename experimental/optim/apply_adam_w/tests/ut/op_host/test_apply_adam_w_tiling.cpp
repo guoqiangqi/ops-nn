@@ -16,7 +16,7 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
-#include "../../../../op_host/arch35/apply_adam_w_tiling.h"
+#include "apply_adam_w_tiling.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"

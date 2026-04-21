@@ -151,7 +151,7 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::Init(GM_ADDR var, G
     this->negBeta1S1 = 1.0f - this->beta1Value;
     this->negBeta2S1 = 1.0f - this->beta2Value;
     this->varTP = 1.0f - this->lrValue * this->wdValue;
-    this->negBeta2PowOutS1 = 1.0f - this->beta2PowValue * this->beta2Value;
+    this->negBeta2PowOutS1 = 1.0f / (1.0f - this->beta2PowValue * this->beta2Value);
     this->lrDBeta1PowOutS1 = this->lrValue / (this->beta1PowValue * this->beta2Value - 1.0f);
     
     this->amsgrad = tilingData->amsgrad;
