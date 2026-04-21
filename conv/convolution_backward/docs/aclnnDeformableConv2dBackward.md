@@ -1,7 +1,5 @@
 # aclnnDeformableConv2dBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_backward)
-
 ## 产品支持情况
 
 |产品             |  是否支持  |
@@ -422,18 +420,26 @@ aclnnStatus aclnnDeformableConv2dBackward(
         }                            \
     } while (0)
 
+#define CHECK_FREE_RET(cond, return_expr)        \
+    do {                                         \
+        if (!(cond)) {                           \
+            Finalize(deviceId, stream); \
+            return_expr;                         \
+        }                                        \
+    } while (0)
+
 #define LOG_PRINT(message, ...)         \
     do {                                \
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
-int64_t GetShapeSize(const std::vector<int64_t>& shape)
+int64_t GetShapeSize(const std::vector<int64_t> &shape)
 {
-    int64_t shape_size = 1;
+    int64_t shapeSize = 1;
     for (auto i : shape) {
-        shape_size *= i;
+        shapeSize *= i;
     }
-    return shape_size;
+    return shapeSize;
 }
 
 int Init(int32_t deviceId, aclrtStream* stream)
@@ -475,12 +481,15 @@ int CreateAclTensor(
     return 0;
 }
 
-int main()
+void Finalize(int32_t deviceId, aclrtStream stream)
 {
-    // 1. （固定写法）device/stream初始化, 参考acl API手册
-    // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
-    aclrtStream stream;
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+}
+
+int aclnnDeformableConv2dBackwardTest(int32_t deviceId, aclrtStream& stream)
+{
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -489,11 +498,11 @@ int main()
     std::vector<int64_t> gradOutputShape = {1, 4, 2, 4};
     std::vector<int64_t> offsetOutShape = {1, 6, 10, 20};
     std::vector<int64_t> weightShape = {4, 3, 5, 5};
-    std::vector<int64_t> offsetShape = {1, 751, 2, 4};
+    std::vector<int64_t> offsetShape = {1, 75, 2, 4};
     std::vector<int64_t> gradInputShape = {1, 6, 2, 4};
     std::vector<int64_t> gradWeightShape = {4, 3, 5, 5};
     std::vector<int64_t> gradBiasShape = {4};
-    std::vector<int64_t> gradOffsetShape = {1, 751, 2, 4};
+    std::vector<int64_t> gradOffsetShape = {1, 75, 2, 4};
     std::vector<int64_t> kernelSize = {5, 5};
     std::vector<int64_t> stride = {1, 1, 1, 1};
     std::vector<int64_t> padding = {2, 2, 2, 2};
@@ -522,16 +531,17 @@ int main()
     std::vector<float> gradOutputHostData(1 * 4 * 2 * 4, 1);
     std::vector<float> offsetOutHostData(1 * 6 * 10 * 20, 1);
     std::vector<float> weightHostData(4 * 3 * 5 * 5, 1);
-    std::vector<float> offsetHostData(1 * 751 * 2 * 4, 1);
+    std::vector<float> offsetHostData(1 * 75 * 2 * 4, 1);
     std::vector<float> gradInputHostData(1 * 6 * 2 * 4, 0);
     std::vector<float> gradWeightHostData(4 * 3 * 5 * 5, 0);
     std::vector<float> gradBiasHostData(4, 0);
-    std::vector<float> gradOffsetHostData(1 * 751 * 2 * 4, 0);
+    std::vector<float> gradOffsetHostData(1 * 75 * 2 * 4, 0);
     // 创建input aclTensor
     ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建gradOutput aclTensor
-    ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
+    ret = CreateAclTensor(
+        gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建offsetOut aclTensor
     ret = CreateAclTensor(offsetOutHostData, offsetOutShape, &offsetOutDeviceAddr, aclDataType::ACL_FLOAT, &offsetOut);
@@ -546,13 +556,15 @@ int main()
     ret = CreateAclTensor(gradInputHostData, gradInputShape, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建gradWeight aclTensor
-    ret = CreateAclTensor(gradWeightHostData, gradWeightShape, &gradWeightDeviceAddr, aclDataType::ACL_FLOAT, &gradWeight);
+    ret = CreateAclTensor(
+        gradWeightHostData, gradWeightShape, &gradWeightDeviceAddr, aclDataType::ACL_FLOAT, &gradWeight);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建gradBias aclTensor
     ret = CreateAclTensor(gradBiasHostData, gradBiasShape, &gradBiasDeviceAddr, aclDataType::ACL_FLOAT, &gradBias);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建gradOffset aclTensor
-    ret = CreateAclTensor(gradOffsetHostData, gradOffsetShape, &gradOffsetDeviceAddr, aclDataType::ACL_FLOAT, &gradOffset);
+    ret = CreateAclTensor(
+        gradOffsetHostData, gradOffsetShape, &gradOffsetDeviceAddr, aclDataType::ACL_FLOAT, &gradOffset);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建kernelSize aclIntArray
@@ -573,11 +585,11 @@ int main()
     aclOpExecutor* executor;
     // 调用aclnnDeformableConv2dBackward第一段接口
     ret = aclnnDeformableConv2dBackwardGetWorkspaceSize(
-        input, gradOutput, offsetOut, weight, offset, kernelSizeArray, 
-        strideArray, paddingArray, dilationArray,groups, deformableGroups, true,
-        gradInput, gradWeight, gradOffset, gradBias, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
-              return ret);
+        input, gradOutput, offsetOut, weight, offset, kernelSizeArray, strideArray, paddingArray, dilationArray, groups,
+        deformableGroups, true, gradInput, gradWeight, gradOffset, gradBias, &workspaceSize, &executor);
+    CHECK_RET(
+        ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
+        return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
@@ -601,36 +613,34 @@ int main()
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    
-
     size = GetShapeSize(gradWeightShape);
     std::vector<float> gradWeightShapeData(size, 0);
     ret = aclrtMemcpy(
-        gradWeightShapeData.data(), gradWeightShapeData.size() * sizeof(gradWeightShapeData[0]), gradInputDeviceAddr, size * sizeof(float),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+        gradWeightShapeData.data(), gradWeightShapeData.size() * sizeof(gradWeightShapeData[0]), gradWeightDeviceAddr,
+        size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, gradWeightShapeData[i]);
     }
 
     size = GetShapeSize(gradOffsetShape);
-    std::vector<float> gradOffsetShape(size, 0);
+    std::vector<float> gradOffsetShapeData(size, 0);
     ret = aclrtMemcpy(
-        gradOffsetShape.data(), gradOffsetShape.size() * sizeof(gradOffsetShape[0]), gradInputDeviceAddr, size * sizeof(float),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+        gradOffsetShapeData.data(), gradOffsetShapeData.size() * sizeof(gradOffsetShapeData[0]), gradOffsetDeviceAddr,
+        size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, gradOffsetShape[i]);
     }
-    
-    size = GetShapeSize(gradBiaShape);
-    std::vector<float> gradBiaShapeData(size, 0);
+
+    size = GetShapeSize(gradBiasShape);
+    std::vector<float> gradBiasShapeData(size, 0);
     ret = aclrtMemcpy(
-        gradBiaShapeData.data(), gradBiaShapeData.size() * sizeof(gradBiaShapeData[0]), gradInputDeviceAddr, size * sizeof(float),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+        gradBiasShapeData.data(), gradBiasShapeData.size() * sizeof(gradBiasShapeData[0]), gradBiasDeviceAddr,
+        size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, gradBiaShapeData[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, gradBiasShapeData[i]);
     }
 
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
@@ -657,9 +667,20 @@ int main()
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
+    return ACL_SUCCESS;
+}
+
+int main()
+{
+    // 1. （固定写法）device/stream初始化
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = aclnnDeformableConv2dBackwardTest(deviceId, stream);
+    CHECK_FREE_RET(
+        ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dBackwardTest failed. ERROR: %d\n", ret); return ret);
+
+    Finalize(deviceId, stream);
     return 0;
 }
 ```
