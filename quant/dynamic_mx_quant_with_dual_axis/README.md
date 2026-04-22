@@ -70,27 +70,15 @@
     - 当dstTypeMax = 0.0/6.0/7.0时，使用指数域addValueBit进位法计算scale。
     - 当dstTypeMax为其他自定义值时，使用FP32精度invDstTypeMax乘法法计算scale。
 
-## 接口说明
-
-本算子提供两个aclnn接口版本：
-
-### aclnnDynamicMxQuantWithDualAxis（V1接口）
-
-支持scale_alg=0（OCP）和scale_alg=1（CuBALS，仅FP8类型）。
-
-### aclnnDynamicMxQuantWithDualAxisV2（V2接口）
-
-在V1基础上新增dstTypeMax参数，支持scale_alg=0/1/2（scaleAlg=2为DynamicDtypeRange算法，仅FP4_E2M1类型）。
-
 ## 参数说明
 
-### V1接口参数（aclnnDynamicMxQuantWithDualAxis）
+- V1接口参数（aclnnDynamicMxQuantWithDualAxis）
 
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
-  <col style="width: 100px">
+  <col style="width: 130px">
   <col style="width: 150px">
-  <col style="width: 280px">
   <col style="width: 330px">
+  <col style="width: 280px">
   <col style="width: 120px">
   </colgroup>
   <thead>
@@ -161,7 +149,7 @@
   </tbody>
 </table>
 
-### V2接口参数（aclnnDynamicMxQuantWithDualAxisV2）
+- V2接口参数（aclnnDynamicMxQuantWithDualAxisV2）
 
 V2接口在V1基础上新增dstTypeMax参数，其余参数与V1一致。
 
@@ -266,5 +254,5 @@ V2接口在V1基础上新增dstTypeMax参数，其余参数与V1一致。
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口(V1)  | [test_aclnn_dynamic_mx_quant_with_dual_axis](examples/arch35/test_aclnn_dynamic_mx_quant_with_dual_axis.cpp) | 通过[aclnnDynamicMxQuantWithDualAxis](docs/aclnnDynamicMxQuantWithDualAxis.md)接口方式调用，支持scale_alg=0/1。 |
-| aclnn接口(V2)  | [test_aclnn_dynamic_mx_quant_with_dual_axis](examples/arch35/test_aclnn_dynamic_mx_quant_with_dual_axis.cpp) | 通过[aclnnDynamicMxQuantWithDualAxisV2](docs/aclnnDynamicMxQuantWithDualAxisV2.md)接口方式调用，支持scale_alg=0/1/2。 |
+| aclnn接口(V2)  | [test_aclnn_dynamic_mx_quant_with_dual_axis_v2](examples/arch35/test_aclnn_dynamic_mx_quant_with_dual_axis_v2.cpp) | 通过[aclnnDynamicMxQuantWithDualAxisV2](docs/aclnnDynamicMxQuantWithDualAxisV2.md)接口方式调用，支持scale_alg=0/1/2。 |
 | 图模式 | -  | 通过[算子IR](op_graph/dynamic_mx_quant_with_dual_axis_proto.h)构图方式调用DynamicMxQuantWithDualAxis算子。         |

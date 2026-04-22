@@ -175,7 +175,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       <td>x</td>
       <td>输入</td>
       <td>表示输入x，对应公式中V<sub>i</sub>和d<sub>i</sub>。</td>
-      <td><ul><li>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。</li></ul></td>
+      <td>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-7</td>
@@ -195,7 +195,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       <td>dstType</td>
       <td>输入</td>
       <td>表示指定数据转换后y1Out和y2Out的类型，对应公式中的DType。</td>
-      <td><ul><li>输入范围为{35, 36, 40, 41}，分别对应输出y1Out和y2Out的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</li></ul></td>
+      <td>输入范围为{35, 36, 40, 41}，分别对应输出y1Out和y2Out的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -225,7 +225,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       <td>y1Out</td>
       <td>输出</td>
       <td>表示输入x量化-1轴后的对应结果，对应公式中的P<sub>i</sub>和d<sup>i</sup>。</td>
-      <td><ul><li>shape和输入x一致。</li></ul></td>
+      <td>shape和输入x一致。</td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>2-7</td>
@@ -245,7 +245,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       <td>y2Out</td>
       <td>输出</td>
       <td>表示输入x量化-2轴后的对应结果，对应公式中的P<sub>j</sub>和d<sup>j</sup>。</td>
-      <td><ul><li>shape和输入x一致。</li></ul></td>
+      <td>shape和输入x一致。</td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>2-7</td>
@@ -390,7 +390,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
   #include <memory>
   #include <vector>
   #include "acl/acl.h"
-  #include "aclnnop/aclnn_dynamic_mx_quant_with_dual_axis.h"
+  #include "aclnnop/aclnn_dynamic_mx_quant_with_dual_axis_v2.h"
 
   #define CHECK_RET(cond, return_expr) \
       do {                             \
