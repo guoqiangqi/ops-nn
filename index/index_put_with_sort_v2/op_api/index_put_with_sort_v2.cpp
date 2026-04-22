@@ -255,7 +255,9 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
 
 bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
 {
-    constexpr int64_t REPEAT_DEGREE = 100;
+    constexpr int64_t REPEAT_DEGREE = 300;
+    constexpr int64_t FULL_LOAD_SIZE = 228 * 1024;
+    constexpr int64_t MIN_INDEX_NUM = 512;
 
     int64_t indexAxisNums = 0;
     auto indexCount = indices->Size();
@@ -264,6 +266,8 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
     int64_t selfShapeSize = static_cast<int64_t>(selfRef->GetViewShape().GetShapeSize());
     int64_t indexNums = 0;
     auto selfDtype = selfRef->GetDataType();
+    int64_t selfTypeSize = ge::GetSizeByDataType(selfDataType);
+    int64_t selfSize = selfShapeSize * selfTypeSize;
     for (int64_t i = 0; i < indexCount; i++) {
       if ((*indices)[i]) {
         if ((*indices)[i]->GetViewShape().GetShapeSize() > 0) {
@@ -272,10 +276,24 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
         }
       }
     }
-    OP_LOGD("selfShapeSize %ld  indexNums %ld ", selfShapeSize, indexNums);
-    if (indexAxisNums != selfDimNum || (selfShapeSize / indexNums < REPEAT_DEGREE)) {
+
+    if (indexAxisNums != selfDimNum) {
         return false;
     }
+
+    if (selfDtype != op::DataType::DT_FLOAT16 || selfDtype != op::DataType::DT_BF16 || 
+            selfDtype != op::DataType::DT_INT8 || selfDtype != op::DataType::DT_UINT8) {
+        return false;
+    }
+
+    if (selfSize < FULL_LOAD_SIZE) {
+        return false;
+    }
+
+    if (selfShapeSize / indexNums < REPEAT_DEGREE) {
+        return false;
+    }
+
     OP_LOGD("IsSortV2Scene!");
     return true;
 }
