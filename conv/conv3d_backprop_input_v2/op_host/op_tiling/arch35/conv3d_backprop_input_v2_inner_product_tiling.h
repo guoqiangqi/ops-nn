@@ -92,8 +92,6 @@ protected:
     bool TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
     void TranslateRunInfoData();
     void TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
-    void PrintTilingRunInfo();
-    void PrintTilingData();
     bool isGetTilingFromRepo = false;
     
 private:
