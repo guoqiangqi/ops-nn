@@ -102,9 +102,9 @@ struct Init {
             if constexpr (Intf::groupOptFlag) {
                 self->ctx.ciPerGroup = self->ctx.convTilingData->convApiTiling.orgCi / self->ctx.convTilingData->convApiTiling.groups;
                 self->ctx.singleGroupOpt = self->ctx.convTilingData->convApiTiling.singleCoreGroupOpt;
-                OptGroupCalcBL1LoadTimes<Intf>(self);
+OptGroupCalcBL1LoadTimes<Intf>(self);
             }
-        } 
+        }
         if ASCEND_IS_AIV_CONV {
             if constexpr (Intf::groupOptFlag) {
                 OptGroupVecInit<Intf>(self);
@@ -202,7 +202,7 @@ struct SetSingleOutputShape {
                 InitHoDirectionValue<Intf>(self);
                 InitDoDirectionValue<Intf>(self);
                 if constexpr (Intf::groupOptFlag) {
-                    OptGroupCalcBL1LoadTimes<Intf>(self);
+OptGroupCalcBL1LoadTimes<Intf>(self);
                 }
             }
             if ASCEND_IS_AIV_CONV {
