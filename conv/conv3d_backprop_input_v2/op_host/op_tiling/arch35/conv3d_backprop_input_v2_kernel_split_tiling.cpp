@@ -144,28 +144,28 @@ void Conv3DDXV2KernelSplitTiling::SetParamForKernelSplit(bool isKernelSplitOnlyH
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHW11Enable()
 {
     uint64_t mValueForCheck = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-        uint64_t nValueForCheck = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
-        uint64_t kValueForCheck = runInfo_.dedy_cout1_g * BASIC_BLOCK_SIZE_32 / dtypeByteL0b_;        
-        if (runInfo_.dedx_cin_g <= BASIC_BLOCK_SIZE_32 || runInfo_.dedy_cout_g <= BASIC_BLOCK_SIZE_32) { // 小shape不准入
-            return false;
-        }
-        // 判断是否能走进fullload tiling模板
-        bool fullLoadCondition = (runInfo_.kernel_d <= 1) &&
-                                (mValueForCheck > nValueForCheck) &&
-                             (runInfo_.dedx_w <= static_cast<int32_t>(BASIC_BLOCK_SIZE_512));
+    uint64_t nValueForCheck = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
+    uint64_t kValueForCheck = runInfo_.dedy_cout1_g * BASIC_BLOCK_SIZE_32 / dtypeByteL0b_;
+    if (runInfo_.dedx_cin_g <= BASIC_BLOCK_SIZE_32 || runInfo_.dedy_cout_g <= BASIC_BLOCK_SIZE_32) { // 小shape不准入
+        return false;
+    }
+    // 判断是否能走进fullload tiling模板
+    bool fullLoadCondition = (runInfo_.kernel_d <= 1) &&
+                            (mValueForCheck > nValueForCheck) &&
+                         (runInfo_.dedx_w <= static_cast<int32_t>(BASIC_BLOCK_SIZE_512));
     if (fullLoadCondition) {
-            bool isMTE2BoundThreshold = (mValueForCheck * nValueForCheck) < (mValueForCheck + nValueForCheck) * BASIC_BLOCK_SIZE_512;
-            bool isFixpBoundThreshold = kValueForCheck <= BASIC_BLOCK_SIZE_128;
-            if (isMTE2BoundThreshold || isFixpBoundThreshold) {
-                uint64_t bestBaseN = BASIC_BLOCK_SIZE_256;
-                bestBaseN = std::min(bestBaseN, nValueForCheck);
-                if (kValueForCheck * bestBaseN * dtypeByteL0b_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
-                    return false; // 能走进fullload tiling模板的用例
-                }
+        bool isMTE2BoundThreshold = (mValueForCheck * nValueForCheck) < (mValueForCheck + nValueForCheck) * BASIC_BLOCK_SIZE_512;
+        bool isFixpBoundThreshold = kValueForCheck <= BASIC_BLOCK_SIZE_128;
+        if (isMTE2BoundThreshold || isFixpBoundThreshold) {
+            uint64_t bestBaseN = BASIC_BLOCK_SIZE_256;
+            bestBaseN = std::min(bestBaseN, nValueForCheck);
+            if (kValueForCheck * bestBaseN * dtypeByteL0b_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
+                return false; // 能走进fullload tiling模板的用例
             }
         }
-        if (runInfo_.dedx_h > runInfo_.dedx_w || runInfo_.dedx_cin_g > runInfo_.dedy_cout_g) {
-            return false;  // MTE2 bound性能恶化 经验判断公式
+    }
+    if (runInfo_.dedx_h > runInfo_.dedx_w || runInfo_.dedx_cin_g > runInfo_.dedy_cout_g) {
+        return false;  // MTE2 bound性能恶化 经验判断公式
     }
     return true;
 }
