@@ -428,8 +428,8 @@ __aicore__ inline void InitTque(Intf *self)
 
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
-        self->ctx.pipe_.InitBuffer(self->ctx.biasZeroL1A, 0);
-        self->ctx.pipe_.InitBuffer(self->ctx.biasZeroL1B, 0);
+        self->ctx.pipe_.InitBuffer(self->ctx.biasZeroL1A, GetDataBlockSizeInBytes());
+        self->ctx.pipe_.InitBuffer(self->ctx.biasZeroL1B, GetDataBlockSizeInBytes());
 
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
 
@@ -487,7 +487,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         isFirstDk = false;
     }
     printf("hxh end ComputeForNoTilingHWk computeBiasOnce=%d", self->ctx.computeBiasOnce);
-    if (!self->ctx.computeBiasOnce) {
+    if (!self->ctx.computeBiasOnce && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         ComputeForBias<Intf>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
     }
 }
