@@ -288,7 +288,7 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
         args_.kValue > FP32_K_SWITCH_THRESHOLD ? FP32_SPLIT_K_THRESHOLD2 : FP32_SPLIT_K_THRESHOLD1;
     bool isSplitK = false;
     // 连续且非全载场景才支持切K
-    if (!runInfo_.isSlice && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
+    if (!isSlice && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
         isSplitK = true;
     }
