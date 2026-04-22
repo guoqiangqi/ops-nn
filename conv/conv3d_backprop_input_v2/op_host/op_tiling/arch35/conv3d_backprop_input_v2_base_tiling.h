@@ -231,7 +231,6 @@ protected:
     bool CheckDtypeFormatAttrs(size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const;
     bool AnalyzeDtype() const;
     void SetDxTilingFromTbeTiling();
-    void PrintTilingData();
     void PrintTbeTiling();
     int32_t GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLits) const;
     int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk = false) const;
