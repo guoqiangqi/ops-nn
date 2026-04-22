@@ -41,17 +41,20 @@ public:
                                 const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData,
                                 GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
     {
-//        if constexpr (!enableC04Flag && !groupMode) {
-//            if (!this->tiling_->useUbAccumForSplitK) {
-//                if ASCEND_IS_AIV_SHOULD_RETURN {
-//                    return;
-//                }
-//            }
-//        }
-        
         constexpr int8_t saturationControlBit = 48; // CTRL 寄存器饱和度控制位为48位
         AscendC::SetCtrlSpr<saturationControlBit,saturationControlBit>(0); // 0为饱和模式
         InitTilingData(tilingData);
+
+        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
+            if ASCEND_IS_AIV_SHOULD_RETURN {
+                return;
+            }
+        }
+
+        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+            return;
+        }
+
         if (!this->enableVecTrans_) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
         } else {
@@ -74,11 +77,15 @@ public:
     }
 
     __aicore__ inline void Process() {
-//        if constexpr (!enableC04Flag && !groupMode) {
-//            if ASCEND_IS_AIV_SHOULD_RETURN {
-//                return;
-//            }
-//        }
+        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
+            if ASCEND_IS_AIV_SHOULD_RETURN {
+                return;
+            }
+        }
+
+        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+            return;
+        }
 
         if (GetAicBlockIdx() >= this->usedCoreNum_) {
             ProcessForUnUsedCore();
@@ -106,6 +113,7 @@ protected:
     uint64_t usedCoreNum_ = 0;
     uint64_t preOffsetB_ = 0;
     uint8_t preEnableFullLoad = 0;
+    uint8_t useUbAccumForSplitK_ = 0;
 
      __aicore__ inline void CrossCoreWaitVecTrans()
     {
@@ -254,6 +262,7 @@ protected:
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
         this->enableVecTrans_ = this->tiling_->enableVecTrans;
+        this->useUbAccumForSplitK_ = this->tiling_->useUbAccumForSplitK;
         this->CalBasicBlockCnt();
         this->InitBasicBlockLoopDirect();
         this->InitBlockStride();

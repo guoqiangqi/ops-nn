@@ -813,7 +813,7 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
 // splitK非fp32场景: 从fp32 workspace读取累加结果, cast到DstT, 写入GM
 // workspace布局与splitDk相同: D singleCoreCin/baseN singleCoreM/baseM baseN baseM (每AICore block独立slice)
 // 所有splitK段已累加到同一位置, 此处只需遍历(din, m, n)并cast
-template <class Intf, bool sync>
+template <class Intf>
 __aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self,
                                                       const GlobalTensor<typename Intf::DstT> &output,
                                                       bool enSequentialWrite = false)
@@ -863,9 +863,8 @@ __aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self,
         WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
 
         // 写入GM: 根据输出格式(NCDHW)计算偏移并设置stride
-        uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN *
-                                 self->ctx.diHiWi_ + // cin offset
-                             static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ + // di offset
+        uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
+                             static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ + // di offset
                              static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
 
         DataCopyExtParams mte3Param;

@@ -268,7 +268,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.isFreeA1_ = false;
     self->ctx.isFreeB1_ = false;
     self->ctx.isLastDk_ = true;
-    self->ctx.isLastKSegment_ = true;
+    self->ctx.isLastKSegment_ = false;
     self->ctx.needComputeFlag_ = true;
 }
 
@@ -681,9 +681,10 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf *self)
 template <class Intf>
 static __aicore__ inline void UpdateSplitKTail(Intf *self, uint32_t kIdx)
 {
-    if (kIdx + self->ctx.kSegment_ <= self->ctx.tiling_->coutG) {
+    if (kIdx + self->ctx.kSegment_ < self->ctx.tiling_->coutG) {
         return;
     }
+    self->ctx.isLastKSegment_ = true;
     self->ctx.singleShapeCout_ = self->ctx.kSegmentTail_;
     uint64_t tmpSingleCoreK = 0;
     uint32_t singleShapeCout1 = DivCeilC0<Intf>(self, self->ctx.singleShapeCout_);
@@ -951,7 +952,7 @@ struct IterateAll {
                     }
                     if ASCEND_IS_AIV_SCALAR {
                         CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
-                        CastUbAccumFp32ToDstAndWriteGm<Intf, sync>(self, output);
+                        CastUbAccumFp32ToDstAndWriteGm<Intf>(self, output);
                     }
                 } else {
                     // fp32直接在GM上累加
