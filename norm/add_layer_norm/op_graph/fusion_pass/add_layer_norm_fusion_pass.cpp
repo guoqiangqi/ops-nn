@@ -308,11 +308,11 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     std::vector<DataType> input_dtypes;
     std::vector<Format> input_formats;
     GetInputsInfo(subgraph_inputs, input_shapes, input_dtypes, input_formats);
-    if (input_shapes[1].GetDims() == input_shapes[4].GetDims()) {
+    if (input_shapes[1].GetDims().size() == input_shapes[4].GetDims().size()) {
         OPS_LOG_E(kPassName.c_str(), "not support element-wise add");
         return nullptr;
     }
-    bool x2first = input_shapes[1].GetDims() > input_shapes[4].GetDims();
+    bool x2first = input_shapes[1].GetDims().size() > input_shapes[4].GetDims().size();
 
     auto replace_graph_builder = es::EsGraphBuilder("replacement");
     auto r_x1 = replace_graph_builder.CreateInput(

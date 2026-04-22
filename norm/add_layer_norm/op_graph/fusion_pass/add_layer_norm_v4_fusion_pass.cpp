@@ -428,11 +428,11 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
     std::vector<DataType> input_dtpyes;
     std::vector<Format> input_formats;
     GetInputsInfo(subgraph_inputs, input_shapes, input_dtpyes, input_formats);
-    if (input_shapes[1].GetDims() == input_shapes[2].GetDims()) {
+    if (input_shapes[1].GetDims().size() == input_shapes[2].GetDims().size()) {
         OPS_LOG_E(kPassName.c_str(), "not support element-wise add");
         return nullptr;
     }
-    bool x2first = input_shapes[1].GetDims() > input_shapes[2].GetDims();
+    bool x2first = input_shapes[1].GetDims().size() > input_shapes[2].GetDims().size();
 
     auto r_x1 = replace_graph_builder.CreateInput(0, "x1", input_dtpyes[0], input_formats[0], input_shapes[0].GetDims());
     auto r_x2_or_bias = replace_graph_builder.CreateInput(1, x2first ? kAddInputsName[0].c_str():kAddInputsName[1].c_str(),
