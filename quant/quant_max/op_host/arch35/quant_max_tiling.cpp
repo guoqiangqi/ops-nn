@@ -37,15 +37,6 @@ constexpr int64_t BUFF_NUM = 2;
 
 constexpr int64_t SMALL_DATA_THRESHOLD = 4096;
 
-const gert::Shape g_vec_1_shape = {1};
-
-inline static const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
-{
-    if (in_shape.IsScalar()) {
-        return g_vec_1_shape;
-    }
-    return in_shape;
-}
 
 ge::graphStatus QuantMaxRegbase::DoQuantMaxTiling()
 {
@@ -217,7 +208,10 @@ ge::graphStatus QuantMaxRegbase::CheckShape(
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        xShape != yShape, OP_LOGE(context_->GetNodeName(), "input x and output y shape not same"),
+        xShape != yShape,
+        OP_LOGE(
+            context_->GetNodeName(), "input x %ld and output y %ld shape not same", xShape.GetDimNum(),
+            yShape.GetDimNum()),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -241,19 +235,19 @@ ge::graphStatus QuantMaxRegbase::GetOpParam()
 {
     auto xInput = context_->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInput);
-    const gert::Shape& xInputShape = EnsureNotScalar(xInput->GetStorageShape());
+    const gert::Shape& xInputShape = Ops::Base::EnsureNotScalar(xInput->GetStorageShape());
 
     auto scaleInput = context_->GetInputShape(INPUT_SCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleInput);
-    const gert::Shape& scaleInputShape = EnsureNotScalar(scaleInput->GetStorageShape());
+    const gert::Shape& scaleInputShape = Ops::Base::EnsureNotScalar(scaleInput->GetStorageShape());
 
     auto yOutput = context_->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yOutput);
-    const gert::Shape& yOutputShape = EnsureNotScalar(yOutput->GetStorageShape());
+    const gert::Shape& yOutputShape = Ops::Base::EnsureNotScalar(yOutput->GetStorageShape());
 
     auto amaxOutput = context_->GetOutputShape(OUTPUT_AMAX_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, amaxOutput);
-    const gert::Shape& amaxOutputShape = EnsureNotScalar(amaxOutput->GetStorageShape());
+    const gert::Shape& amaxOutputShape = Ops::Base::EnsureNotScalar(amaxOutput->GetStorageShape());
 
     size_t xSizeNum = xInputShape.GetShapeSize();
     if (xSizeNum == 0ULL) {
