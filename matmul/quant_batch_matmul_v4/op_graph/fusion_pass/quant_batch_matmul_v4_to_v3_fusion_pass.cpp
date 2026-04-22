@@ -158,7 +158,7 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     auto dtype = 0;
     auto transpose_x1 = false;
     auto transpose_x2 = false;
-    auto group_size = 0;
+    int64_t group_size = 0;
 
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "set QuantBatchMatmulV4 attr start.");
     quantBatchMatmulV4GNode.GetAttr("dtype", dtype);
@@ -168,8 +168,6 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "set QuantBatchMatmulV4 attr end.");
     auto y = es::QuantBatchMatmulV3(x1, x2, x2Scale, offset, bias, x1Scale, dtype, transpose_x1, transpose_x2, group_size);
     GNode quantBatchMatmulV3Node = *y.GetProducer();
-
-    GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({y});
 
     if(quantBatchMatmulV4GNode.GetInputDesc(0, x1Desc) == ge::GRAPH_SUCCESS){
         quantBatchMatmulV3Node.UpdateInputDesc(0, x1Desc);
@@ -189,13 +187,13 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     if(quantBatchMatmulV4GNode.GetInputDesc(3, x1ScaleDesc) == ge::GRAPH_SUCCESS){
         quantBatchMatmulV3Node.UpdateInputDesc(5, x1ScaleDesc);
     }
-    // quantBatchMatmulV3Node.UpdateInputDesc(1, x2Desc);
-    // quantBatchMatmulV3Node.UpdateInputDesc(2, x2ScaleDesc);
-    // quantBatchMatmulV3Node.UpdateInputDesc(3, offsetDesc);
-    // quantBatchMatmulV3Node.UpdateInputDesc(4, biasDesc);
-    // quantBatchMatmulV3Node.UpdateInputDesc(5, x1ScaleDesc);
     quantBatchMatmulV3Node.UpdateOutputDesc(0, outputDesc);
+    quantBatchMatmulV3Node.SetAttr("dtype", dtype);
+    quantBatchMatmulV3Node.SetAttr("transpose_x1", transpose_x1);
+    quantBatchMatmulV3Node.SetAttr("transpose_x2", transpose_x2);
+    quantBatchMatmulV3Node.SetAttr("group_size", group_size);
 
+    GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({y});
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "end Replacement for QuantBatchMatmulV4ToV3FusionPass");
     return std::move(replaceGraph);
 }
