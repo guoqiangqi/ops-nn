@@ -65,11 +65,6 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
         }
     }
 
-    if ASCEND_IS_AIC{
-        if (GetBlockIdx != 0) {
-            return;
-        }
-    }
 
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         CONV3D_DX_INPUT_RUN_OP(Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP,

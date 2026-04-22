@@ -58,7 +58,6 @@ static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename I
     if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce) {
             // bias 通路，C矩阵初始值通过BT（C2）进行初始化
-            printf("hxh mmad bias cmatrixInitVal=1");
             self->ctx.mmad_.cmatrixInitVal = 0; //不初始化，使用bias的值
             self->ctx.mmad_.cmatrixSource = 1; // 第一次mmad，cmatrix值从BT buffer获取
             uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) : 0;
@@ -379,7 +378,6 @@ static __aicore__ inline void LoadL0Zero(
     const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
     const LocalTensor<typename Intf::SrcBT>& l0b, uint32_t baseN)
 {
-    printf("hxh LoadL0zero");
     constexpr uint8_t k0 = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
     LoadData3DParamsV2<typename Intf::SrcBT> load3d;
     load3d.filterW = 1;
