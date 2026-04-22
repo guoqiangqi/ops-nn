@@ -59,6 +59,7 @@ constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int32_t DIM_2 = 2;
 constexpr uint32_t INDEX_PERF_TILING_KEY = 1000;
 constexpr uint32_t INDEX_SUPPORT_INT64_TILING_KEY = 10000;
+constexpr uint32_t LARGE_SHAPE_TILING_KEY_OFFSET = 1000;
 
 uint64_t GetDataTypeInByte(gert::TilingContext* context)
 {
@@ -273,7 +274,7 @@ ge::graphStatus IndexSimtTiling::GenerateTilingKey()
         tilingKey_ += IDX_TYPE_TILING_KEY_WEIGHT;
     }
     if (isLargeShape_) {
-        tilingKey_ += 1000;
+        tilingKey_ += LARGE_SHAPE_TILING_KEY_OFFSET;
     }
     OP_LOGD("IndexSimt", "tiling key is %u", tilingKey_);
     return ge::GRAPH_SUCCESS;
