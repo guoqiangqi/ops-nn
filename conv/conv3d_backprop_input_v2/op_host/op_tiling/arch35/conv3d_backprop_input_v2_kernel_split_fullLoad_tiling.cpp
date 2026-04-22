@@ -40,7 +40,7 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
         isGetTilingFromRepo = true;
     }
 
-    if (!enableSplitKernel_ && kernelSplitMode_ == 0) {
+    if (!tilingRunInfo_.enableSplitKernelFlag) {
         return false;
     }
 
