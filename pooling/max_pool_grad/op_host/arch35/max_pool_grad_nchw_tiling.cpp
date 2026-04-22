@@ -93,8 +93,8 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 
 bool MaxPoolGradNCHWTiling::IsCapable()
 {
-    int64_t sizeT2 = inputData->isInt32Meet == 1 ? INT64_SIZE : INT32_SIZE;
-    int64_t vlT2_ = Ops::Base::GetVRegSize(context_); / sizeT2;
+    int64_t sizeT2 = inputData.isInt32Meet == 1 ? INT64_SIZE : INT32_SIZE;
+    int64_t vlT2_ = Ops::Base::GetVRegSize(context_) / sizeT2;
 
     if (inputData.inputFormat != ge::Format::FORMAT_NCHW) {
         OP_LOGI("IsCapable", "inputFormat error, expected NCHW");
