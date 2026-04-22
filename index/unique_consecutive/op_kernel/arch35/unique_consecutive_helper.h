@@ -400,35 +400,40 @@ __aicore__ inline void CollectPostUniqueValue(
 }
 
 /**
- * @brief 向量函数：只统计掩码中1的数量（不做数据收集）
- * 遍历输入数据，比较相邻元素，统计不相等的数量，不进行GatherMask操作
- * 使用 ReduceSum 直接对掩码位置求和，无需GatherMask收集
- * 结果通过 AR 寄存器返回，每写入一个元素，AR 增加 sizeof(int32_t)
+ * @brief 向量函数：只统计掩码中1的数量（不做实际数据收集）
+ * 遍历输入数据，比较相邻元素，统计不相等的数量
+ * 参考 swiglu_mx_quant 算子的 ReduceAllVf 实现方式：
+ * 使用 ReduceSum 得到计数，DataCopy(VL1 mask) 将计数写入到累加位置
  * @tparam T 数据类型
  * @tparam T1 比较时使用的类型
  * @tparam REP_LENGTH 每次处理的元素个数
  * @param srcValueAddr 源数据地址
+ * @param countAddr 计数累加地址（int32_t，需要预先初始化为0）
  * @param repeatTimes 循环次数
  * @param totalNums 总元素个数（用于统计的元素对数量）
  */
 template <typename T, typename T1, int REP_LENGTH>
-static __aicore__ inline void VFCountUniqueOnly(__ubuf__ T* srcValueAddr, uint32_t repeatTimes, uint32_t totalNums)
+static __aicore__ inline void VFCountUniqueOnly(
+    __ubuf__ T* srcValueAddr, __ubuf__ int32_t* countAddr, uint32_t repeatTimes, uint32_t totalNums)
 {
     MicroAPI::RegTensor<T> xPrev;
     MicroAPI::RegTensor<T> xNext;
-
     MicroAPI::RegTensor<int32_t> onesReg;
     MicroAPI::RegTensor<int32_t> countReg;
+    MicroAPI::RegTensor<int32_t> sumReg;
+    MicroAPI::RegTensor<int32_t> addReg;
 
     MicroAPI::UnalignReg uregIn;
 
     MicroAPI::MaskReg cmpRet;
     MicroAPI::MaskReg pregLoop;
+    MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::VL1>();
 
     uint32_t sreg0 = totalNums;
 
-    MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
     MicroAPI::Duplicate(onesReg, (int32_t)1);
+    MicroAPI::DataCopy(sumReg, countAddr, pregOne);
 
     for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
         pregLoop = MicroAPI::UpdateMask<T>(sreg0);
@@ -442,33 +447,42 @@ static __aicore__ inline void VFCountUniqueOnly(__ubuf__ T* srcValueAddr, uint32
             cmpRet, (MicroAPI::RegTensor<T1>&)xPrev, (MicroAPI::RegTensor<T1>&)xNext, pregLoop);
 
         MicroAPI::ReduceSum(countReg, onesReg, cmpRet);
-        uint32_t curCount = countReg.GetValue(0);
-        MicroAPI::AddSpr<AscendC::SpecialPurposeReg::AR>(curCount * sizeof(int32_t));
+        MicroAPI::Add(addReg, sumReg, countReg, pregOne);
+        MicroAPI::DataCopy(sumReg, addReg, pregOne);
     }
+    MicroAPI::DataCopy(countAddr, sumReg, pregOne);
 }
 
 /**
  * @brief 只统计去重数量（不做数据收集）
  * 对于输入张量x，计算mask[i] = (x[i] != x[i+1])，返回mask中1的数量
- * 使用ReduceSum在寄存器层面统计，无需临时UB缓冲区
+ * 参考 swiglu_mx_quant 算子的 ReduceAllVf 实现：
+ * 使用 ReduceSum + DataCopy(VL1) 将计数累加到临时位置
  * @tparam VALUE_TYPE 值类型
  * @tparam INPUT_TYPE 输入类型
  * @tparam IS_TAIL 是否为尾部处理
- * @param srcValue 源数据张量
+ * @param srcValue 源数据张量（需预留前NUM_COUNT_SIZE字节用于计数累加）
  * @param nums 元素个数
  * @param cnt 输出：去重后的数量（不含尾部元素）
  */
 template <typename VALUE_TYPE, typename INPUT_TYPE, bool IS_TAIL>
 __aicore__ inline void CountUniqueOnly(LocalTensor<VALUE_TYPE>& srcValue, uint32_t nums, uint64_t& cnt)
 {
+    constexpr uint32_t NUM_COUNT_SIZE = 8;
     __local_mem__ VALUE_TYPE* srcValueAddr = (__local_mem__ VALUE_TYPE*)srcValue[0].GetPhyAddr();
+    __ubuf__ int32_t* countAddr = (__ubuf__ int32_t*)srcValueAddr;
 
     constexpr uint32_t repNums = GetVLEleNums<VALUE_TYPE>();
     uint32_t totalNums = nums - 1;
     uint32_t repTimes = CEIL_DIV(totalNums, repNums);
 
-    AscendC::VF_CALL<VFCountUniqueOnly<VALUE_TYPE, INPUT_TYPE, repNums>>(srcValueAddr, repTimes, totalNums);
-    cnt = GetSpr<SpecialPurposeReg::AR>() / sizeof(int32_t);
+    Duplicate(srcValue, (VALUE_TYPE)0, NUM_COUNT_SIZE);
+
+    __ubuf__ VALUE_TYPE* adjustedSrcAddr = (__ubuf__ VALUE_TYPE*)(srcValueAddr + NUM_COUNT_SIZE);
+    AscendC::VF_CALL<VFCountUniqueOnly<VALUE_TYPE, INPUT_TYPE, repNums>>(
+        adjustedSrcAddr, countAddr, repTimes, totalNums);
+
+    cnt = srcValue.GetValue(0);
 }
 
 /**
