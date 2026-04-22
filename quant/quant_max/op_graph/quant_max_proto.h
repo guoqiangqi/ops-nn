@@ -30,12 +30,12 @@ namespace ge {
 *            quantization scaling factor. Empty tensor is NOT supported. \n
 *
 * @par Attributes:
-* @li dst_type: A required int64, specifying the output quantized data type.
-*               Valid values: 34 (HIFLOAT8), 35 (FLOAT8_E5M2), 36 (FLOAT8_E4M3FN). \n
 * @li round_mode: A required string, specifying the rounding mode for the cast operation.
 *                 Valid values depend on dst_type:
-*                 - For FLOAT8_E5M2 (35) or FLOAT8_E4M3FN (36): only "Rint" is supported.
-*                 - For HIFLOAT8 (34): "Round" or "Hybrid" is supported. \n
+*                 - For FLOAT8_E5M2 (35) or FLOAT8_E4M3FN (36): only "rint" is supported.
+*                 - For HIFLOAT8 (34): "round" or "hybrid" is supported. \n
+* @li dst_type: A required int64, specifying the output quantized data type.
+*               Valid values: 34 (HIFLOAT8), 35 (FLOAT8_E5M2), 36 (FLOAT8_E4M3FN). \n
 *
 * @par Outputs:
 * @li y: A required tensor of type HIFLOAT8, FLOAT8_E5M2 or FLOAT8_E4M3FN,
@@ -63,8 +63,8 @@ REG_OP(QuantMax)
     .INPUT(scale, TensorType({DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .OUTPUT(amax, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .ATTR(dst_type, Int, DT_FLOAT8_E5M2)
     .ATTR(round_mode, String, "rint")
+    .ATTR(dst_type, Int, DT_FLOAT8_E5M2)
     .OP_END_FACTORY_REG(QuantMax)
 
 } // namespace ge
