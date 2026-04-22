@@ -480,7 +480,6 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         ComputeForKIter<Intf>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
-    printf("hxh end ComputeForNoTilingHWk computeBiasOnce=%d", self->ctx.computeBiasOnce);
     if (!self->ctx.computeBiasOnce && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         ComputeForBias<Intf>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
     }
@@ -533,7 +532,6 @@ static __aicore__ inline void Compute(Intf *self)
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     //有bias场景 加bias再退出
     if (!self->ctx.needComputeFlag_) {
-        printf("hxh skip compute, add bias reset needComputeFlag_=1");
         ComputeForBias<Intf>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
         self->ctx.needComputeFlag_ = true;
     } else {
