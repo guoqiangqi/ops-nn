@@ -256,7 +256,7 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
 bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
 {
     constexpr int64_t REPEAT_DEGREE = 300;
-    constexpr int64_t FULL_LOAD_SIZE = 228 * 1024;
+    constexpr int64_t MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
     constexpr int64_t MIN_INDEX_NUM = 512;
 
     int64_t indexAxisNums = 0;
@@ -288,12 +288,12 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
         return false;
     }
 
-    if (selfSize < FULL_LOAD_SIZE) {
-        OP_LOGD("AAAAA3!");
-        return false;
-    }
+    // if (selfSize < MEMORY_LIMIT_BYTES) {
+    //     OP_LOGD("AAAAA3!");
+    //     return false;
+    // }
 
-    if (selfShapeSize / indexNums < REPEAT_DEGREE) {
+    if (selfSize < MEMORY_LIMIT_BYTES && selfShapeSize / indexNums < REPEAT_DEGREE) {
         OP_LOGD("AAAAA4!");
         return false;
     }
