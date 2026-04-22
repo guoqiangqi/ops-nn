@@ -282,8 +282,8 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
         return false;
     }
 
-    if (selfDtype != op::DataType::DT_FLOAT16 || selfDtype != op::DataType::DT_BF16 || 
-            selfDtype != op::DataType::DT_INT8 || selfDtype != op::DataType::DT_UINT8) {
+    if (selfDtype != op::DataType::DT_FLOAT16 && selfDtype != op::DataType::DT_BF16 && 
+            selfDtype != op::DataType::DT_INT8 && selfDtype != op::DataType::DT_UINT8) {
         OP_LOGD("AAAAA2!");
         return false;
     }
