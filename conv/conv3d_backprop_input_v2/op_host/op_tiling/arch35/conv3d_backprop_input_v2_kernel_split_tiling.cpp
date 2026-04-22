@@ -244,7 +244,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHWEnable(
     }
 
     // 经验值，耦合架构下，K轴小场景kernel拆分没有明显收益，会引入更多scaler
-    if (IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2 && runInfo_.groups == 1) {
+    if (!kernelSplitPara_.isA16W8GroupNoEnlarge && IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2 && runInfo_.groups == 1) {
         return false;
     }
 
@@ -296,7 +296,8 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
 bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
 {
     if (!IsSocVersionFuse(context_)) {
-        return true;
+        // 非52场景，kernel拆分不支持group
+        return runInfo_.groups == 1;
     }
 
     size_t filterIndex = FILTER_INDEX;
@@ -308,12 +309,13 @@ bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
 
     ge::DataType filterDtype = context_->GetInputDesc(filterIndex)->GetDataType();
     ge::DataType outputBackpropDtype = context_->GetInputDesc(outputBackpropIndex)->GetDataType();
-    return !(outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_INT8);
+    kernelSplitPara_.isA16W8GroupNoEnlarge = outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_INT8 && runInfo_.groups > 1 && runInfo_.enlarge == 1;
+    return !kernelSplitPara_.isA16W8GroupNoEnlarge;
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckBasicConstraints()
 {
-    if ((runInfo_.groups > 1 && runInfo_.enlarge > 1) || runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1) {
+    if (runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1) {
         return false;
     }
 
@@ -328,6 +330,9 @@ bool Conv3DDXV2KernelSplitTiling::CheckBasicConstraints()
 
 bool Conv3DDXV2KernelSplitTiling::CheckShapeValue() const
 {
+    if (kernelSplitPara_.isA16W8GroupNoEnlarge) {
+        return true;
+    }
     constexpr uint32_t bestBaseMN = 256; // kernel拆分M N最优基本块
     uint64_t mValue = static_cast<uint64_t>(runInfo_.dedx_w) * runInfo_.dedx_h;
     return !(mValue < bestBaseMN && runInfo_.dedy_cout1_g == 1); // 当输入shape较少时，拆分后还多了几次数据搬运，性能可能没有正收益
@@ -380,6 +385,7 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 {
+    bool isA16W8GroupNoEnlarge = false;
     if (!CheckDtypeCompatibility() || !CheckBasicConstraints() || !CheckShapeValue()) {
         return false;
     }
