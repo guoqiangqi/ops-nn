@@ -1,8 +1,10 @@
-# 概述
+# mat_mul_v3算子BaseBlockArgs结构体参数介绍
+
+## 概述
 
 `BaseBlockArgs` 结构体定义在 [mat_mul_base_block.h](https://gitcode.com/cann/ops-nn/blob/master/https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h) 中，用于存储 mat_mul_v3 算子核函数执行时的分块参数。该结构体在 `MatmulBaseKernel` 模板类中被使用，用于管理多核并行计算时的任务分配和数据偏移计算，是 mat_mul_v3 算子执行tiling和调用算子时的关键结构体参数。
 
-# 分块层级体系
+## 分块层级体系
 
 矩阵乘法算子采用 **四级分块** 策略，从宏观到微观依次为：
 
@@ -17,16 +19,16 @@
 
 **在 MatmulBaseKernel 中**：`singleCoreM = baseM`，`singleCoreN = baseN`，因此 **单核任务块与 L0C基本块尺寸相同**，一个单核任务块就是一次 Iterate。但在 AL1 Full Load 等场景中，`singleCoreM` 可以远大于 `baseM`，此时一个单核任务块包含多个 L0C基本块。
 
-# 字段总表
+## 字段总表
 
-## 第四级 L0C基本块参数
+### 第四级 L0C基本块参数
 
 | 字段名       | 类型     | 含义                   | 数据来源             |
 | ------------ | -------- | ---------------------- | -------------------- |
 | `blockBaseM` | uint64_t | L0C基本块的 M 方向大小 | `matmulTiling.baseM` |
 | `blockBaseN` | uint64_t | L0C基本块的 N 方向大小 | `matmulTiling.baseN` |
 
-## 第三级 单核任务块参数
+### 第三级 单核任务块参数
 
 | 字段名        | 类型     | 含义                               | 数据来源                          |
 | ------------- | -------- | ---------------------------------- | --------------------------------- |
@@ -37,7 +39,7 @@
 | `mTotalCnt`   | uint64_t | M 方向单核任务块总数               | `ceil(M / singleCoreM)`           |
 | `nTotalCnt`   | uint64_t | N 方向单核任务块总数               | `ceil(N / singleCoreN)`           |
 
-## 第二级 L2缓存块参数
+### 第二级 L2缓存块参数
 
 | 字段名            | 类型     | 含义                                       | 数据来源                            |
 | ----------------- | -------- | ------------------------------------------ | ----------------------------------- |
@@ -53,7 +55,7 @@
 | `mTileAddrOffset` | uint64_t | 当前 L2缓存块的 M 方向地址偏移             | `mTileIndex × mCnt × singleCoreM`   |
 | `nTileAddrOffset` | uint64_t | 当前 L2缓存块的 N 方向地址偏移             | `nTileIndex × nCnt × singleCoreN`   |
 
-## 全局矩阵 NZ 格式参数
+### 全局矩阵 NZ 格式参数
 
 | 字段名          | 类型     | 含义                                                         | 数据来源                         |
 | --------------- | -------- | ------------------------------------------------------------ | -------------------------------- |
@@ -63,7 +65,7 @@
 | `alignedKaSize` | uint64_t | 全局矩阵 Ka 维度按 NZ 格式对齐后的大小                       | `ceil(Ka/alignUnit) × alignUnit` |
 | `alignedKbSize` | uint64_t | 全局矩阵 Kb 维度按 NZ 格式对齐后的大小                       | `ceil(Kb/alignUnit) × alignUnit` |
 
-## 多核负载均衡参数
+### 多核负载均衡参数
 
 | 字段名          | 类型     | 含义                                | 数据来源                           |
 | --------------- | -------- | ----------------------------------- | ---------------------------------- |
@@ -75,7 +77,7 @@
 | `blockIdxStart` | uint64_t | 块索引起始值                        | 运行时计算                         |
 | `blockIdxEnd`   | uint64_t | 块索引结束值                        | 运行时计算                         |
 
-## 矩阵属性参数
+### 矩阵属性参数
 
 | 字段名         | 类型     | 含义               | 数据来源               |
 | -------------- | -------- | ------------------ | ---------------------- |
@@ -85,11 +87,11 @@
 
 ---
 
-# 字段详细说明
+## 字段详细说明
 
-## 第四级 L0C基本块参数
+### 第四级 L0C基本块参数
 
-### `blockBaseM` 和 `blockBaseN`
+#### `blockBaseM` 和 `blockBaseN`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -114,9 +116,9 @@ params_.blockBaseN = static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseN
 
 ---
 
-## 第三级 单核任务块参数
+### 第三级 单核任务块参数
 
-### `mTotalCnt` 和 `nTotalCnt`
+#### `mTotalCnt` 和 `nTotalCnt`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -129,7 +131,7 @@ params_.nTotalCnt = ceil(N / singleCoreN);  // N 方向单核任务块总数
 
 ---
 
-### `mBaseTail` 和 `nBaseTail`
+#### `mBaseTail` 和 `nBaseTail`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -142,7 +144,7 @@ params_.nBaseTail = N - (nTotalCnt - 1) * singleCoreN;  // N 方向最后一个�
 
 ---
 
-### `singleCoreM` 和 `singleCoreN`
+#### `singleCoreM` 和 `singleCoreN`
 
 **运行时更新逻辑** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -163,9 +165,9 @@ void UpdateBlockParams(mTileIndex, nTileIndex) {
 
 ---
 
-## 第二级 L2缓存块参数
+### 第二级 L2缓存块参数
 
-### `mTileCntL2` 和 `nTileCntL2`
+#### `mTileCntL2` 和 `nTileCntL2`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -189,7 +191,7 @@ nTileCntL2 = ceil(N / (nTileBlock × baseN))
 
 ---
 
-### `mCnt` 和 `nCnt`
+#### `mCnt` 和 `nCnt`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -216,7 +218,7 @@ if (tilingL2.mTileBlock > 0 && tilingL2.nTileBlock > 0) {
 
 ---
 
-### `mCntTail` 和 `nCntTail`
+#### `mCntTail` 和 `nCntTail`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -229,7 +231,7 @@ params_.nCntTail = nTotalCnt - (nTileCntL2 - 1) * nCnt;
 
 ---
 
-### `mTileAddrOffset` 和 `nTileAddrOffset`
+#### `mTileAddrOffset` 和 `nTileAddrOffset`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -242,7 +244,7 @@ params_.nTileAddrOffset = nTileIndex * nCnt * singleCoreN;
 
 ---
 
-### `mCntUse` 和 `nCntUse`
+#### `mCntUse` 和 `nCntUse`
 
 **运行时更新逻辑** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -263,9 +265,9 @@ void UpdateBlockCnt(mTileIndex, nTileIndex) {
 
 ---
 
-## 全局矩阵 NZ 格式参数
+### 全局矩阵 NZ 格式参数
 
-### `c0Size`
+#### `c0Size`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -291,7 +293,7 @@ else                                c0Size = 16;  // fp16/bf16
 
 ---
 
-### `alignedOriM`, `alignedOriN`, `alignedKaSize`, `alignedKbSize`
+#### `alignedOriM`, `alignedOriN`, `alignedKaSize`, `alignedKbSize`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -331,9 +333,9 @@ else                                c0Size = 16;  // fp16/bf16
 
 ---
 
-## 多核负载均衡参数
+### 多核负载均衡参数
 
-### `round` 和 `preCoreNum`
+#### `round` 和 `preCoreNum`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -351,7 +353,7 @@ params_.preCoreNum = totalTileCnt % usedCoreNum;
 
 ---
 
-### `rowOrder`
+#### `rowOrder`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -368,9 +370,9 @@ COL_FIRST = 2  → 列优先遍历单核任务块
 
 ---
 
-## 矩阵属性参数
+### 矩阵属性参数
 
-### `isTransposeA`, `isTransposeB`, `isHf32`
+#### `isTransposeA`, `isTransposeB`, `isHf32`
 
 **来源代码** ([mat\_mul\_base\_block.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h)):
 
@@ -386,7 +388,7 @@ params_.isHf32 = matmulTilingData_->matmulRunInfo.isHf32;
 
 ---
 
-# Kernel 中的遍历流程
+## Kernel 中的遍历流程
 
 在 `MatmulBaseKernel::Process` 中，四级分块的嵌套遍历如下：
 
@@ -413,7 +415,7 @@ for (mTileIndex = 0; mTileIndex < mTileCntL2; mTileIndex++) {
 
 ---
 
-# 数值示例
+## 数值示例
 
 **场景**：`M=4096, N=8192, K=4096, fp16, baseM=128, baseN=256, aicNum=24`
 
@@ -444,7 +446,7 @@ for (mTileIndex = 0; mTileIndex < mTileCntL2; mTileIndex++) {
 
 ---
 
-# 术语对照表
+## 术语对照表
 
 | 分块层级 | 名称             | 代码变量                                                     | Tiling 侧变量                                            | 曾用名/别名                        |
 | -------- | ---------------- | ------------------------------------------------------------ | -------------------------------------------------------- | ---------------------------------- |

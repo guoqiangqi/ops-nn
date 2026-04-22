@@ -1,4 +1,4 @@
-# mat_mul_v3 - base模板
+# mat_mul_v3算子base模板介绍
 
 ## 涉及模板头文件
 
