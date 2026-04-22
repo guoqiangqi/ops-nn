@@ -583,6 +583,7 @@
     {"name":"IndexFill", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"IndexFillD", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"ScatterNdAdd", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "high_precision", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
+    {"name":"ScatterNdMax", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "high_precision", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"RoiAlignRotatedGrad", "compute_units": ["ascend910", "ascend910b","ascend910_93", "ascend310p"], "auto_sync" : true},
     {"name":"RoiAlignRotated", "compute_units": ["ascend910", "ascend910b","ascend910_93", "ascend310p"], "auto_sync" : true},
     {"name":"ScaledMaskedSoftmaxV2", "compute_units": ["ascend910b","ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : true},
