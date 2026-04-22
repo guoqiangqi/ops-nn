@@ -244,7 +244,7 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
         }
       }
     }
-
+    
     if (indexNums < MIN_INDEX_NUM || (indexNums / headElementsCount) < REPEAT_DEGREE) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: The number of indexes is too small Or Too few repetitions!");
         return false;
@@ -272,6 +272,7 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
         }
       }
     }
+    OP_LOGD("selfShapeSize %ld  indexNums %ld ", selfShapeSize, indexNums);
     if (indexAxisNums != selfDimNum || (selfShapeSize / indexNums < REPEAT_DEGREE)) {
         return false;
     }
