@@ -776,8 +776,7 @@ static aclnnStatus SetMatmulOpSupportFormat(
 
 namespace Ops {
 namespace NN {
-bool NeedEnable3510Fp32Output(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, const aclTensor* bias)
+bool NeedEnable3510Fp32Output(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
     if (out == nullptr || op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;
@@ -785,8 +784,8 @@ bool NeedEnable3510Fp32Output(
     bool sameLowPrecisionInput =
         (self->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
         (self->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16);
-    bool is2dUseFp32Add = bias != nullptr && bias->GetViewShape().GetDimNum() == 2 && cubeMathType == USE_FP32_ADD;
-    return sameLowPrecisionInput && (out->GetDataType() == op::DataType::DT_FLOAT || is2dUseFp32Add);
+    return sameLowPrecisionInput &&
+           (out->GetDataType() == op::DataType::DT_FLOAT || cubeMathType == FP16FP32_KEEP_DTYPE);
 }
 
 // 非连续条件的shape范围限制
@@ -1010,7 +1009,7 @@ static MmOpInfo GetMatmulOpInfo(
     mmOpInfo.ori_info.mat2_dtype = mat2->GetDataType();
     mmOpInfo.ori_info.mat2_format = op::Format::FORMAT_ND;
     mmOpInfo.ori_info.output_dtype = self->GetDataType();
-    if (FP16FP32_KEEP_DTYPE == cubeMathType || NeedEnable3510Fp32Output(self, mat2, out, cubeMathType, bias)) {
+    if (FP16FP32_KEEP_DTYPE == cubeMathType || NeedEnable3510Fp32Output(self, mat2, out, cubeMathType)) {
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
     mmOpInfo.ori_info.output_format = op::Format::FORMAT_ND;
@@ -2353,7 +2352,7 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
             return ACLNN_SUCCESS;
         }
 
-        bool enable3510Fp32Output = NeedEnable3510Fp32Output(matA, matB, out, cubeMathType, bias);
+        bool enable3510Fp32Output = NeedEnable3510Fp32Output(matA, matB, out, cubeMathType);
 
         // 更新 kernel support outputDtype
         mmOpInfo.support_info.output_dtype = enable3510Fp32Output ?
@@ -2390,7 +2389,7 @@ NpuArchMatMulRuleBase::PromoteResult Dav2201MatMulRule::GetUpperDtypeByLookUpTab
         static constexpr const char*  WARN6 = "The inputs are BF16 and FP32 with cubeMathType USE_FP16, BF16 will be cast to FP16 for computation.";
 
         if (FP16FP32_KEEP_DTYPE == cubeMathType) {
-            if (npuArch_ != NpuArch::DAV_2201) {
+            if (npuArch_ != NpuArch::DAV_2201 && npuArch_ != NpuArch::DAV_3510) {
                 return {FP32, true, "Unsupported cubeMathType(FP16FP32_KEEP_DTYPE) for Cube"};
             } else {
                 // cubeMathType为KEEP_DTYPE时保持一致
