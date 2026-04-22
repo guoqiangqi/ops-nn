@@ -834,7 +834,7 @@ __aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self,
         // TODO 计算完整的di搬运
         uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
                                            self->ctx.tiling_->di;
-        uint64_t srcOffset = GetBlockIdx() * singleCoreWorkspaceSize;
+        uint64_t srcOffset = GetAicBlockIdx() * singleCoreWorkspaceSize;
 
         // 获取UB cast缓冲区
         self->ctx.castVecTensor_ = self->ctx.vecBuf_.template Get<float>();

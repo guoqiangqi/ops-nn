@@ -41,13 +41,13 @@ public:
                                 const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData,
                                 GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
     {
-        if constexpr (!enableC04Flag && !groupMode) {
-            if (!this->tiling_->useUbAccumForSplitK) {
-                if ASCEND_IS_AIV_SHOULD_RETURN {
-                    return;
-                }
-            }
-        }
+//        if constexpr (!enableC04Flag && !groupMode) {
+//            if (!this->tiling_->useUbAccumForSplitK) {
+//                if ASCEND_IS_AIV_SHOULD_RETURN {
+//                    return;
+//                }
+//            }
+//        }
         
         constexpr int8_t saturationControlBit = 48; // CTRL 寄存器饱和度控制位为48位
         AscendC::SetCtrlSpr<saturationControlBit,saturationControlBit>(0); // 0为饱和模式
@@ -74,11 +74,11 @@ public:
     }
 
     __aicore__ inline void Process() {
-        if constexpr (!enableC04Flag && !groupMode) {
-            if ASCEND_IS_AIV_SHOULD_RETURN {
-                return;
-            }
-        }
+//        if constexpr (!enableC04Flag && !groupMode) {
+//            if ASCEND_IS_AIV_SHOULD_RETURN {
+//                return;
+//            }
+//        }
 
         if (GetAicBlockIdx() >= this->usedCoreNum_) {
             ProcessForUnUsedCore();
