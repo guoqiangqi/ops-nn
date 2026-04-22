@@ -285,6 +285,7 @@ protected:
     conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData tilingData_ = {};
     Conv3dBpInputV2RunInfo runInfo_ = {};
     PlatformInfo platformInfo_;
+    TilingRunInfo tilingRunInfo_;
 
 private:
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};
