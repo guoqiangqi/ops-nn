@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
+         
 /*!
  * \file adaptive_max_pool3d_grad_ncdhw_simd_tiling.cpp
  * \brief Unified SIMD tiling for adaptive_max_pool3d_grad
@@ -26,7 +26,8 @@ constexpr int64_t INT32_SIZE = 4;
 constexpr int64_t INT64_SIZE = 8;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t MAX_INT32 = 2147483647;
-
+constexpr uint32_t SMID_BUFFER_NUM = 2;
+constexpr uint32_t SIMD_DOUBLE = 2;
 void AdaptiveMaxPool3DGradSimdTiling::InitializationVars()
 {
     gradInputN = inputData.nGrad;
@@ -273,7 +274,6 @@ void AdaptiveMaxPool3DGradSimdTiling::SetTilingData()
 {
     AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dNCDHWSimdTilingDataV35* tilingData =
         context_->GetTilingData<AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dNCDHWSimdTilingDataV35>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
 
     tilingData->dInput = gradInputD;
     tilingData->hInput = gradInputH;

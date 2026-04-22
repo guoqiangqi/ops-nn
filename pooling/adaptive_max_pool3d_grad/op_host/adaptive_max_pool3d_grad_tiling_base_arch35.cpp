@@ -24,8 +24,6 @@ constexpr size_t CDHW_DIM_NUM = 4U;
 constexpr uint64_t X_INDEX_V35 = 0;
 constexpr uint64_t GRAD_INDEX_V35 = 1;
 constexpr uint64_t ARGMAX_INDEX_V35 = 2;
-constexpr uint64_t NCDHW_DIM_NUM = 5;
-constexpr size_t NC_DIM_NUM = 2;
 constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
 bool AdaptiveMaxPool3dGradTilingBaseV35::CheckInputShape()
