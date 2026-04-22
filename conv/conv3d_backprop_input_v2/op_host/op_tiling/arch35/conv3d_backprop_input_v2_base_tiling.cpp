@@ -1142,9 +1142,9 @@ void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
 void Conv3DBackpropInputV2TilingArch35::PrintTilingRunInfo()
 {
     std::stringstream ss;
-    ss << "enableC04Flag: " << tilingRunInfo_.enableC04Flag << "enableFullLoadTiling: " << tilingRunInfo_.enableFullLoadTiling
-       << "enableVecTransFlag: " << tilingRunInfo_.enableVecTransFlag << "enableSplitKernelFlag: " << tilingRunInfo_.enableSplitKernelFlag
-       << "tilingHkWkMode: " << tilingRunInfo_.tilingHkWkMode;
+    ss << "enableC04Flag: " << tilingRunInfo_.enableC04Flag << " enableFullLoadTiling: " << tilingRunInfo_.enableFullLoadTiling
+       << " enableVecTransFlag: " << tilingRunInfo_.enableVecTransFlag << " enableSplitKernelFlag: " << tilingRunInfo_.enableSplitKernelFlag
+       << " tilingHkWkMode: " << tilingRunInfo_.tilingHkWkMode;
     OP_LOGD(opName_, "TilingRunInfo: %s", ss.str().c_str());
 }
 
