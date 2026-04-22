@@ -2359,6 +2359,9 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
             op::DataType::DT_FLOAT :
             UpdateOutputDtype(upperDtype, out->GetDataType(), cubeMathType);
 
+        if(enable3510Fp32Output){
+            mmOpInfo.ori_info.output_dtype =  op::DataType::DT_FLOAT;
+        }
         // 更新 biasDtype
         if (bias != nullptr){
             mmOpInfo.support_info.bias_dtype = UpdateBiasDtype(upperDtype, bias->GetDataType());
