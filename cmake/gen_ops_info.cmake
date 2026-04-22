@@ -493,26 +493,6 @@ function(gen_binary_info_config_json)
   endif()
 endfunction()
 
-# ######################################################################################################################
-# check op_type is or not support in compute_unit
-# ######################################################################################################################
-function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
-  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"' {} \;")
-  execute_process(
-    COMMAND bash -c "${cmd}"
-    OUTPUT_VARIABLE op_supported_compute_unit
-    )
-  if(NOT op_supported_compute_unit)
-    set(op_supported_compute_unit FALSE)
-  else()
-    set(op_supported_compute_unit TRUE)
-  endif()
-  set(${OP_SUPPORTED_COMPUTE_UNIT}
-      ${op_supported_compute_unit}
-      PARENT_SCOPE
-    )
-endfunction()
-
 # binary compile
 function(gen_ops_info_and_python)
   gen_aclnn_with_opdef()

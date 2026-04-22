@@ -987,7 +987,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
-            .ExtendCfgInfo("opFile.value", "quant_batch_matmul_v4_apt");
+            .ExtendCfgInfo("opFile.value", "quant_batch_matmul_v4");
 
         this->AICore().AddConfig("ascend950", aicore_config);
 
