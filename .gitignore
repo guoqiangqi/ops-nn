@@ -71,3 +71,7 @@ tbetoolkits-*.log
 single/
 scripts/ci/tmp/
 pr_filelist.txt
+# OpenCode 配置
+.opencode/
+ops/
+session-ses_2700.md
