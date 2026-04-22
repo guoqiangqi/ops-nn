@@ -160,7 +160,7 @@ ge::graphStatus MatmulV3BaseTiling::GetPlatformInfo() // 检查平台信息是�
         compileInfo_ = *compileInfoPtr;
     }
     if (compileInfo_.aicNum == 0) {
-        OP_LOGE(context_->GetNodeName(), "compileInfo.aicNum is zero.");
+        OP_LOGE_E60108(context_->GetNodeName(), "compileInfo.aicNum is zero");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -315,7 +315,7 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext &context, const
         };
         if (!isMatrix(context.GetInputShape(0)->GetOriginShape()) ||
             !isMatrix(context.GetInputShape(1)->GetOriginShape())) {
-            OP_LOGE(args.opName, "invalid input dim num");
+            OP_LOGE_E60006(args.opName, "input", "2", "invalid dim num");
             return ge::GRAPH_FAILED;
         }
     }
@@ -325,7 +325,8 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext &context, const
         const gert::Shape &biasShape = context.GetInputShape(BIAS_IDX)->GetOriginShape();
         const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
         if (args.nOriValue != static_cast<uint64_t>(biasValue)) {
-            OP_LOGE(args.opName, "illegal value: bias[%ld], n[%lu]", biasValue, args.nOriValue);
+            OP_LOGE_E60000(args.opName, "bias",
+                std::to_string(args.nOriValue).c_str(), std::to_string(biasValue).c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -348,8 +349,8 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext &context, const
                 return ge::GRAPH_SUCCESS;
             }
         }
-        OP_LOGE(args.opName, "Unsupported data type: x1[%d], x2[%d], y[%d], bias[%d], hasBias[%d]",
-                args.aType, args.bType, args.cType, args.biasType, args.hasBias);
+        OP_LOGE_E60005("x1", args.opName, "DT_FLOAT16, DT_FLOAT, DT_BF16",
+            Ops::Base::ToString(args.aType).c_str());
         return ge::GRAPH_FAILED;
     };
     return isValidDtype(dtype);
@@ -360,7 +361,8 @@ static ge::graphStatus SetMatmulDimensions(
 {
     auto isValidDimValue = [](int64_t dim) -> bool { return (dim > 0) && (dim <= INT32_MAX); };
     if (!isValidDimValue(m) || !isValidDimValue(k) || !isValidDimValue(n)) {
-        OP_LOGE(args.opName, "illegal value: m[%ld], k[%ld], n[%ld]", m, k, n);
+        OP_LOGE_E60011(args.opName, "m, k, n", "positive and <= INT32_MAX",
+            (std::to_string(m) + "," + std::to_string(k) + "," + std::to_string(n)).c_str());
         return ge::GRAPH_FAILED;
     }
     args.mValue = static_cast<uint64_t>(m);
@@ -371,7 +373,7 @@ static ge::graphStatus SetMatmulDimensions(
     const gert::Shape& cShape = context.GetOutputShape(0)->GetOriginShape();
     const size_t cDimNum = cShape.GetDimNum();
     if (cDimNum < TWO_BATCH_DIM) {
-        OP_LOGE(args.opName, "illegal value: output dim num (%zu)", cDimNum);
+        OP_LOGE_E60006(args.opName, "output", "2", std::to_string(cDimNum).c_str());
         return ge::GRAPH_FAILED;
     }
     args.nOriValue = cShape[cDimNum - LAST_DIM];
@@ -406,7 +408,7 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
     int64_t knDims[TWO_BATCH_DIM];
     if ((GetInputDims(context.GetInputShape(0)->GetStorageShape(), args.aFormat, mkDims) != ge::GRAPH_SUCCESS) ||
         (GetInputDims(context.GetInputShape(1)->GetStorageShape(), args.bFormat, knDims) != ge::GRAPH_SUCCESS)) {
-        OP_LOGE(args.opName, "invalid input dim num");
+        OP_LOGE_E60006(args.opName, "input", "2", "invalid dim num");
         return ge::GRAPH_FAILED;
     }
     int64_t kDimsIndex = args.isATrans ? 0 : 1;
@@ -426,7 +428,7 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
         kRight = knDims[dimIndex];
     }
     if (k != kRight) {
-        OP_LOGE(args.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", k, kRight);
+        OP_LOGE_E60009(args.opName, std::to_string(k).c_str(), std::to_string(kRight).c_str());
         return ge::GRAPH_FAILED;
     }
     int64_t mDimsIndex = args.isATrans ? 1 : 0;
@@ -586,7 +588,7 @@ ge::graphStatus MatmulV3BaseTiling::SelectNZTiling()
         if (tilingSelect_ == TilingCalcSelect::ALL) { 
             tilingSelect_ = TilingCalcSelect::BASE; 
         } else if (tilingSelect_ != TilingCalcSelect::BASE) { 
-            OP_LOGE(args_.opName, "weightNz don't support this tiling select yet."); 
+            OP_LOGE_E60114(args_.opName, "weightNz don't support this tiling select", "not BASE");
             return ge::GRAPH_FAILED; 
         } 
     } 
@@ -855,13 +857,13 @@ ge::graphStatus MatmulV3BaseTiling::CheckDimsAligned310P()
     }
     if (args_.outFormat == ge::FORMAT_ND) {
         if (args_.nOriValue * bDtypeSize_ % BLOCK_BYTE_SIZE != 0) {
-            OP_LOGE(args_.opName, "shape of n should be 32-byte aligned");
+            OP_LOGE_E60011(args_.opName, "n shape", "32-byte aligned", "not aligned");
             return ge::GRAPH_FAILED;
         }
     }
     if (args_.aFormat == ge::FORMAT_ND) {
         if (args_.mOriValue * aDtypeSize_ % BLOCK_BYTE_SIZE != 0) {
-            OP_LOGE(args_.opName, "shape of m should be 32-byte aligned");
+            OP_LOGE_E60011(args_.opName, "m shape", "32-byte aligned", "not aligned");
             return ge::GRAPH_FAILED;
         }
     }
@@ -885,7 +887,7 @@ ge::graphStatus MatmulV3BaseTiling::InitTilingData()
     }
     mm_.SetBufferSpace(compileInfo_.l1Size, compileInfo_.l0CSize, compileInfo_.ubSize);
     if (mm_.GetTiling(tilingData_.matmulTiling) == -1) {
-        OP_LOGE(args_.opName, "MatmulV3 Get Tiling Failed!");
+        OP_LOGE_E60108(args_.opName, "MatmulV3 Get Tiling Failed");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -1405,7 +1407,7 @@ void MatmulV3BaseTiling::FormulateBasicBlockDavid()
         runInfo_.baseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCore), BASIC_BLOCK_SIZE_16);
         mCore = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
         if (mCore == 0) {
-            OP_LOGE(args_.opName, "mCore is zero.");
+            OP_LOGE_E60108(args_.opName, "mCore is zero");
             return;
         }
         nCore = runInfo_.usedCoreNum / mCore;
@@ -1414,7 +1416,7 @@ void MatmulV3BaseTiling::FormulateBasicBlockDavid()
         runInfo_.baseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCore), BASIC_BLOCK_SIZE_16);
         nCore = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
         if (nCore == 0) {
-            OP_LOGE(args_.opName, "nCore is zero.");
+            OP_LOGE_E60108(args_.opName, "nCore is zero");
             return;
         }
         mCore = runInfo_.usedCoreNum / nCore;
@@ -2817,12 +2819,12 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
 {
     size_t tilingDataSize = sizeof(MatmulTilingData);
     OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0,
-        OP_LOGE(args_.opName, "tiling data size[%zu] is not aligned to 8", tilingDataSize),
+        OP_LOGE_E60108(args_.opName, "tiling data size is not aligned to 8"),
         return ge::GRAPH_FAILED);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), reinterpret_cast<void *>(&tilingData_), tilingDataSize);
     if (ret != EOK){
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        OP_LOGE_E60108(context_->GetNodeName(), "memcpy_s failed");
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);

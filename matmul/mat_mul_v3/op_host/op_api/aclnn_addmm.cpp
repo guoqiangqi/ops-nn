@@ -87,14 +87,9 @@ static inline bool CheckWeightNzDtypeValid(
     OP_CHECK_DTYPE_NOT_SUPPORT(mat1, dtypeListMat1AndMat2, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeListMat1AndMat2, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeList, return false);
-    if (!bf16flag && (self->GetDataType() == op::DataType::DT_BF16 || mat1->GetDataType() == op::DataType::DT_BF16 ||
-                      mat2->GetDataType() == op::DataType::DT_BF16 || out->GetDataType() == op::DataType::DT_BF16)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Bfloat16 is unsupported by the current SOC version [%s], self is %s, mat1 is %s, mat2 is %s, out is %s",
-            op::ToString(socVersion).GetString(), op::ToString(self->GetDataType()).GetString(),
-            op::ToString(mat1->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString(),
-            op::ToString(out->GetDataType()).GetString());
+if (!bf16flag && (self->GetDataType() == op::DataType::DT_BF16 || mat1->GetDataType() == op::DataType::DT_BF16 ||
+                       mat2->GetDataType() == op::DataType::DT_BF16 || out->GetDataType() == op::DataType::DT_BF16)) {
+        OP_LOGE_E60038("Addmm", "Bfloat16 is unsupported by the current SOC version");
         return false;
     }
 
@@ -110,14 +105,14 @@ static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, con
     OP_CHECK_WRONG_DIMENSION(mat2, 2, return false);
 
     if ((mat1->GetViewShape())[1] != (mat2->GetViewShape())[0]) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different.");
+        OP_LOGE_E60009("Addmm", std::to_string((mat1->GetViewShape())[1]).c_str(),
+            std::to_string((mat2->GetViewShape())[0]).c_str());
         return false;
     }
 
     if (self->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The formats of self should be ND, but the actual formats are [%s]",
-                op::ToString(self->GetStorageFormat()).GetString());
+        OP_LOGE_E60004("self", "Addmm", "FORMAT_ND",
+            op::ToString(self->GetStorageFormat()).GetString());
         return false;
     }
 
@@ -127,11 +122,12 @@ static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, con
 static inline bool CheckBroadcast(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2)
 {
     if (self->GetViewShape().GetDimNum() > DIM_SIZE_TWO) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of self should be less than 3.");
+        OP_LOGE_E60006("Addmm", "self", "2",
+            std::to_string(self->GetViewShape().GetDimNum()).c_str());
         return false;
     }
     if (self->GetStorageShape().GetDimNum() < DIM_SIZE_ONE) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self can not be empty.");
+        OP_LOGE_E60038("Addmm", "Self can not be empty");
         return false;
     }
     op::Shape matmulShape = {(mat1->GetViewShape())[0], (mat2->GetViewShape())[1]};
@@ -151,8 +147,8 @@ static inline bool CheckOutShape(const aclTensor* mat1, const aclTensor* mat2, c
         return out->IsEmpty();
     }
     if (n != out_n || p != out_p) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Shape of out should be [%ld,%ld], but the current is %s.", n, p,
+        OP_LOGE_E60000("Addmm", "out",
+            (std::to_string(n) + "," + std::to_string(p)).c_str(),
             op::ToString(out->GetViewShape()).GetString());
         return false;
     }
@@ -384,38 +380,36 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
 {
     if (mat1->GetDataType() == op::DataType::DT_FLOAT || mat2->GetDataType() == op::DataType::DT_FLOAT ||
         mat1->GetDataType() != mat2->GetDataType()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "invalid mat1 dtype [%s] or mat2 dtype [%s] ",
-            op::ToString(mat1->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
+        OP_LOGE_E60005("mat1 or mat2", "AddmmWeightNz", "DT_FLOAT16 or DT_BF16 (same dtype)",
+            op::ToString(mat1->GetDataType()).GetString());
         return false;
     }
     auto storageShape = mat2->GetStorageShape();
     auto storageShapeDim = storageShape.GetDimNum();
     OP_CHECK(
         storageShapeDim == 4,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support mat2 storageShapeDim is 4, which are [%zu].", storageShapeDim),
+        OP_LOGE_E60006("AddmmWeightNz", "mat2 storageShape", "4", std::to_string(storageShapeDim).c_str()),
         return false);
 
     // Check storage shape Nz shape
     op::Shape weightNzShape = GetWeightNzShape(mat2, false);
     if (!CheckWeightNzStorageShape(weightNzShape, mat2->GetStorageShape())) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "mat2'format only support NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
+        OP_LOGE_E60004("mat2", "AddmmWeightNz", "FRACTAL_NZ", "not NZ format");
         return false;
     }
 
     if (mat1->GetViewShape().GetDimNum() != DIM_SIZE_TWO || mat2->GetViewShape().GetDimNum() != DIM_SIZE_TWO) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of mat1 and mat2 should be 2.");
+        OP_LOGE_E60006("AddmmWeightNz", "mat1 or mat2", "2", "not 2");
         return false;
     }
     if ((mat1->GetViewShape())[1] != (mat2->GetViewShape())[0]) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different.");
+        OP_LOGE_E60009("AddmmWeightNz", std::to_string((mat1->GetViewShape())[1]).c_str(),
+            std::to_string((mat2->GetViewShape())[0]).c_str());
         return false;
     }
 
     if ((mat2->GetViewShape())[0] == 1 || (mat2->GetViewShape())[1] == 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
+        OP_LOGE_E60114("AddmmWeightNz", "The k-axis or n-axis can not be 1", "1");
         return false;
     }
 
@@ -428,9 +422,7 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     bool isSupportNpuArch = ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510));
     if (!isSupportNpuArch) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",
-            op::ToString(socVersion).GetString());
+        OP_LOGE_E60118(op::ToString(socVersion).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     // 1. 检查参数是否为空指针
@@ -440,11 +432,8 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
     if (addmmTensor.self->GetStorageFormat() != Format::FORMAT_ND ||
         addmmTensor.mat1->GetStorageFormat() != Format::FORMAT_ND ||
         addmmTensor.mat2->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Invalid format, Format of self is [%s], mat1 is [%s], mat2 is [%s].",
-            op::ToString(addmmTensor.self->GetStorageFormat()).GetString(),
-            op::ToString(addmmTensor.mat1->GetStorageFormat()).GetString(),
-            op::ToString(addmmTensor.mat2->GetStorageFormat()).GetString());
+        OP_LOGE_E60004("self, mat1, mat2", "AddmmWeightNz", "self:ND, mat1:ND, mat2:FRACTAL_NZ",
+            "mixed format");
         return ACLNN_ERR_PARAM_INVALID;
     }
 

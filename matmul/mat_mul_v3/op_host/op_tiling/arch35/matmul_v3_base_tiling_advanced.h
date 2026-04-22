@@ -41,11 +41,11 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override
     {
         if (context_ == nullptr) {
-            OP_LOGE("MatMulV3", "context_ is nullptr");
+            OP_LOGE_E60108("MatMulV3", "context_ is nullptr");
             return ge::GRAPH_FAILED;
         }
         if (args_.kValue == 0UL && args_.hasBias) {
-            OP_LOGE(args_.opName, "Can not support inputShape hasBias when kValue equals zero.");
+            OP_LOGE_E60114(args_.opName, "Can not support inputShape hasBias when kValue equals zero", "0");
             return ge::GRAPH_FAILED;
         }
         auto isValidDimValue = [](int64_t dim) -> bool {
@@ -55,11 +55,12 @@ protected:
             return (dim >= 0) && (dim <= INT32_MAX);
         };
         if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
-            OP_LOGE(args_.opName, "illegal value: m[%lu], k[%lu], n[%lu]", args_.mValue, args_.kValue, args_.nValue);
+            OP_LOGE_E60011(args_.opName, "m, k, n", "positive and <= INT32_MAX",
+                (std::to_string(args_.mValue) + "," + std::to_string(args_.kValue) + "," + std::to_string(args_.nValue)).c_str());
             return ge::GRAPH_FAILED;
         }
         if (compileInfo_.aicNum == 0UL) {
-            OP_LOGE(context_->GetNodeName(), "compileInfo.aicNum is 0");
+            OP_LOGE_E60108(context_->GetNodeName(), "compileInfo.aicNum is 0");
             return ge::GRAPH_FAILED;
         }
         return ge::GRAPH_SUCCESS;
@@ -159,7 +160,7 @@ protected:
         try {
             tilingDataPtr = std::make_shared<TilingDataType>();
         } catch (const std::bad_alloc& e) {
-            OP_LOGE(context_->GetNodeName(), "Failed to allocate memory for tilingData ");
+            OP_LOGE_E60108(context_->GetNodeName(), "Failed to allocate memory for tilingData");
             return ge::GRAPH_FAILED;
         }
         getTilingRet = GetTilingDataProcess(*tilingDataPtr);
@@ -177,7 +178,7 @@ protected:
         ge::graphStatus getTilingRet = ge::GRAPH_SUCCESS;  
  	    getTilingRet = GetTilingData(tiling);
         if (getTilingRet == ge::GRAPH_FAILED) {
-            OP_LOGE(context_->GetNodeName(), "Get tiling data from api failed");
+            OP_LOGE_E60108(context_->GetNodeName(), "Get tiling data from api failed");
             return ge::GRAPH_FAILED;
         }
         if (cfg_.needUpdate) {
@@ -222,17 +223,14 @@ protected:
                                dtypeMap_.at(args_.biasType));
             }
         } catch (const std::out_of_range &e) {
-            OP_LOGE(args_.opName, "MatMulV3 Set Type Failed! %d, %d, %d, %d",
-                    static_cast<int32_t>(args_.aType),
-                    static_cast<int32_t>(args_.bType),
-                    static_cast<int32_t>(args_.cType),
-                    static_cast<int32_t>(args_.biasType));
+            OP_LOGE_E60005("input", args_.opName, "DT_FLOAT16, DT_FLOAT, DT_BF16",
+                Ops::Base::ToString(args_.aType).c_str());
             return ge::GRAPH_FAILED;
         }
 
         mm.SetBufferSpace(compileInfo_.l1Size, compileInfo_.l0CSize, compileInfo_.ubSize);
         if (mm.GetTiling(tCubeTiling) == -1) {
-            OP_LOGE(args_.opName, "MatMulV3 Get Tiling Failed!");
+            OP_LOGE_E60108(args_.opName, "MatMulV3 Get Tiling Failed");
             return ge::GRAPH_FAILED;
         }
         return ge::GRAPH_SUCCESS;
@@ -247,7 +245,7 @@ protected:
                                        context_->GetRawTilingData()->GetCapacity() - i * TILINGDATA_OFFSET,
                                        tiling.tilingData.get(), tiling.tilingDataSize);
                 if (ret != EOK) {
-                    OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+                    OP_LOGE_E60108(context_->GetNodeName(), "memcpy_s failed");
                     return ge::GRAPH_FAILED;
                 }
             }
@@ -257,7 +255,7 @@ protected:
             errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                                    tiling.tilingData.get(), tiling.tilingDataSize);
             if (ret != EOK) {
-                OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+                OP_LOGE_E60108(context_->GetNodeName(), "memcpy_s failed");
                 return ge::GRAPH_FAILED;
             }
             context_->GetRawTilingData()->SetDataSize(tiling.tilingDataSize);
