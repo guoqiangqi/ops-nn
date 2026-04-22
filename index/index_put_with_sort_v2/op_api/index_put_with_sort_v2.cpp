@@ -266,7 +266,7 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
     int64_t selfShapeSize = static_cast<int64_t>(selfRef->GetViewShape().GetShapeSize());
     int64_t indexNums = 0;
     auto selfDtype = selfRef->GetDataType();
-    int64_t selfTypeSize = ge::GetSizeByDataType(selfDataType);
+    int64_t selfTypeSize = ge::GetSizeByDataType(selfDtype);
     int64_t selfSize = selfShapeSize * selfTypeSize;
     for (int64_t i = 0; i < indexCount; i++) {
       if ((*indices)[i]) {

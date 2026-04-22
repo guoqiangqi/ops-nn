@@ -1150,11 +1150,11 @@ static bool IsIndexPutV2Scene()
 bool IsSpecialScene(const aclTensor* selfRef, FVector<int64_t, DIMLIMIT> masks, const bool& accumulate)
 {
     constexpr int64_t NON_INDEX_LENGTH_LIMIT = 256;
-    std::set<op::DataType::DataType> supportType = {
+    std::set<op::DataType> supportType = {
         op::DataType::DT_BOOL, op::DataType::DT_INT8, op::DataType::DT_UINT8, op::DataType::DT_FLOAT16,
         op::DataType::DT_BF16, op::DataType::DT_INT32, op::DataType::DT_FLOAT, op::DataType::DT_INT64
     };
-    std::set<op::DataType::DataType> atomicAddSupportType = {op::DataType::DT_INT8, op::DataType::DT_FLOAT16, 
+    std::set<op::DataType> atomicAddSupportType = {op::DataType::DT_INT8, op::DataType::DT_FLOAT16, 
                                                             op::DataType::DT_INT32, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 
     auto selfDtype = selfRef->GetDataType();
