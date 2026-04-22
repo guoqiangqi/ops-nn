@@ -11,21 +11,15 @@
 #ifndef INDEX_INDEXBYTENSOR_STATIC_FUSION_PASS_H_
 #define INDEX_INDEXBYTENSOR_STATIC_FUSION_PASS_H_
 
-#include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "ge/fusion/pass/fusion_base_pass.h"
 
 namespace ops {
 using namespace ge;
 using namespace fusion;
 
-class __attribute__((visibility("default"))) IndexByTensorStaticFusionPass : public PatternFusionPass {
-protected:
-    Status Run(GraphPtr& graph, CustomPassContext& passContext) override;
-
-    std::vector<PatternUniqPtr> Patterns() override;
-
-    bool MeetRequirements(const std::unique_ptr<MatchResult>& matchResult) override;
-
-    GraphUniqPtr Replacement(const std::unique_ptr<MatchResult>& matchResult) override;
+class __attribute__((visibility("default"))) IndexByTensorStaticFusionPass : public FusionBasePass {
+public:
+    Status Run(GraphPtr &graph, CustomPassContext &passContext) override;
 };
 
 } // namespace ops
