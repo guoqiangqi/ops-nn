@@ -402,7 +402,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint16_t hFullBatchCount = hArgmaxActual / hProBatchSize;
     uint16_t wRemainTail = wArgmaxActual % wProBatchSize;
 
-    uint16_t hConcurrentCount = V_REG_SIZE / (wFullBatchCount * sizeof(T2));
+    uint16_t hConcurrentCount = V_REG_SIZE / (wFullBatchCount * sizeof(T2)); //
 
     uint16_t blockConcurrentCount = hFullBatchCount / hConcurrentCount;
     uint16_t hRemain = hArgmaxActual - blockConcurrentCount * hConcurrentCount * hProBatchSize;
@@ -451,7 +451,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
             uint32_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxAligned;
-            uint32_t highIndexOffset = highIdx * hArgmaxActual * wArgmaxActual;
+            uint32_t highIndexOffset = highIdx * hArgmaxActual * wArgmaxActual; //
             uint32_t highOutputOffset = highIdx * hOutputActual * wOutputAligned;
             for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
@@ -461,7 +461,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                              hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + highArgmaxOffset);
                         T2 indexOffset =
                             (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                             hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount + highIndexOffset);
+                             hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount + highIndexOffset); //
                         AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
                         DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
@@ -475,12 +475,12 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                              hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + highArgmaxOffset);
                         T2 indexOffset =
                             (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
-                             hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount + highIndexOffset);
+                             hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount + highIndexOffset); 
                         AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGradOne, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, indexOffset, allMaskU32);
                         DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, blockOne, wOutputConstReg,
-                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg); // 多了一个parallelRegGrad
                     }
                 }
             }

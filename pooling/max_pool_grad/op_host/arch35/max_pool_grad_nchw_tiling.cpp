@@ -27,38 +27,75 @@ static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t KERNEL_OFFSET = 1;
+static constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
+
 
 void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 {
-    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
-    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
-    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
-    int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
-    int64_t wInputAligned = Ops::Base::CeilAlign(
-        splitData.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
-        baseData.maxDataNumInOneBlock); // w对齐，考虑pad的情况
+    int64_t isBigKernel = inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD ? 1 : 0;
 
-    int64_t inputPlaneSizeHW = hInputInner * wInputInnerAligned;
-    int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
+    if (isBigKernel) {
+        const int64_t hArgmaxInner =
+            std::min<int64_t>(inputData.hGrad,
+                            Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride));
+        const int64_t wArgmaxInner =
+            std::min<int64_t>(inputData.wGrad,
+                            Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - 1, inputData.wStride));
 
-    splitData.inputBufferSize =
-        splitData.highAxisInner *
-        (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
-        wInputAligned * baseData.inputBytes; // 输入buffer的大小
-    splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
-    splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.indexBytes;
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
+        const int64_t wArgmaxInnerAligned = Ops::Base::CeilAlign(wArgmaxInner, baseData.maxDataNumInOneBlock);
+        const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
 
-    int64_t tmpTotalBufferSize =
-        splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
-    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
-    if (baseData.isPad == 1) {
-        splitData.totalBufferSize += splitData.inputBufferSize; // padding模式需要一块额外的buffer
-    }
+        const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
+        const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
+
+        const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
+        const int64_t maxCount = std::min<int64_t>(fullKernelCount, BIG_MAX_KERNEL_COUNT);
+        splitData.inputBufferSize = maxCount * baseData.inputBytes;
+
+        splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
+        splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
+        splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
+
+        int64_t forwardBufferSize = splitData.inputBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize + BIG_MERGE_BUF_ALIGN;
+        int64_t backdBufferSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize;
+        
+        splitData.totalBufferSize = max(forwardBufferSize, backBufferSize);
+    } else {
+        int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
+        int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
+        int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
+        int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
+        int64_t wInputAligned = Ops::Base::CeilAlign(
+            splitData.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
+            baseData.maxDataNumInOneBlock); // w对齐，考虑pad的情况
+
+        int64_t inputPlaneSizeHW = hInputInner * wInputInnerAligned;
+        int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
+
+        splitData.inputBufferSize =
+            splitData.highAxisInner *
+            (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
+            wInputAligned * baseData.inputBytes; // 输入buffer的大小
+        splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
+        splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * (inputData->isInt32Meet == 1 ? INT64_SIZE : INT32_SIZE);
+        splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
+
+        int64_t forwardBufferSize = splitData.inputBufferSize * DOUBLE + splitData.argmaxBufferSize;
+        if (baseData.isPad == 1) {
+            forwardBufferSize  = forwardBufferSize + splitData.inputBufferSize;
+        }
+
+        int64_t backBufferSize = splitData.gradBufferSize * DOUBLE + splitData.outputBufferSize * DOUBLE + splitData.argmaxBufferSize;
+
+        splitData.totalBufferSize = max(forwardBufferSize, backBufferSize);
+    } 
 }
 
 bool MaxPoolGradNCHWTiling::IsCapable()
 {
+    int64_t sizeT2 = inputData->isInt32Meet == 1 ? INT64_SIZE : INT32_SIZE;
+    int64_t vlT2_ = platform::GetVRegSize() / sizeT2;
+
     if (inputData.inputFormat != ge::Format::FORMAT_NCHW) {
         OP_LOGI("IsCapable", "inputFormat error, expected NCHW");
         return false;
@@ -68,6 +105,14 @@ bool MaxPoolGradNCHWTiling::IsCapable()
         return false;
     }
     commonTiling.InitializationVars(context_, &hwInfo);
+
+    if (tilingData_.hOutputTail * tilingData_.wOutputTail * DOUBLE <= vlT2_ || 
+        tilingData_.hOutputTail * tilingData_.wOutputInner * DOUBLE <= vlT2_ || 
+        tilingData_.hOutputInner * tilingData_.wOutputTail * DOUBLE <= vlT2_ ||
+        tilingData_.hOutputInner * tilingData_.wOutputInner * DOUBLE <= vlT2_) {
+        return false;
+    }
+
     return commonTiling.CheckUBSize();
 }
 
