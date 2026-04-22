@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：用于实现两个张量列表内容的复制。
@@ -51,7 +50,7 @@ aclnnStatus aclnnForeachCopy(
 
 ## aclnnForeachCopyGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
@@ -89,7 +88,7 @@ aclnnStatus aclnnForeachCopy(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行内容复制的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据格式与入参`x`的数据格式一致，shape size大于等于入参`x`的shape size。</li><li>数据类型与入参`x`的数据类型存在一定的对应关系：<ul><li>当入参`x`的数据类型为FLOAT32时，输出的数据类型支持FLOAT16或者BFLOAT16。</li><li>当入参`x`的数据类型为FLOAT16时，输出的数据类型支持FLOAT32。</li><li>当输入`x`的数据类型不为FLOAT32或者FLOAT16时，输出的数据类型与输入`x`的数据类型保持一致。</li></ul></li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT8、UINT8、INT16、UINT16、INT32、UINT32、INT64、DOUBLE、BOOL</td>
       <td>ND</td>
       <td>0-8</td>
@@ -118,7 +117,7 @@ aclnnStatus aclnnForeachCopy(
   </tbody>
   </table>
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -165,7 +164,7 @@ aclnnStatus aclnnForeachCopy(
 
 ## aclnnForeachCopy
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -202,7 +201,7 @@ aclnnStatus aclnnForeachCopy(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -375,4 +374,3 @@ int main()
     return 0;
 }
 ```
-

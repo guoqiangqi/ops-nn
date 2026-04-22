@@ -13,7 +13,6 @@
 | <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
 
-
 ## 功能说明
 
 - 接口功能 ：LayerNorm算子是大模型常用的归一化操作。LayerNormQuant算子将LayerNorm归一化输出和下游的量化算子融合起来，减少搬入搬出操作。
@@ -81,7 +80,7 @@ aclnnStatus aclnnLayerNormQuant(
 
 ## aclnnLayerNormQuantGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -159,7 +158,7 @@ aclnnStatus aclnnLayerNormQuant(
       <td>quantMode（int）</td>
       <td>输入</td>
       <td>量化模式，用于确定融合算子融合的时静态还是动态量化算子。对应公式中的`quantMode`。取值为0（静态量化）或1（动态量化）。</td>
-      <td>-</td>
+      <td>当前仅支持取值为0。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -218,7 +217,7 @@ aclnnStatus aclnnLayerNormQuant(
   </tbody>
   </table>
   
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -243,8 +242,8 @@ aclnnStatus aclnnLayerNormQuant(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>硬件平台不在支持的产品范围内。</td>
     </tr>
     <tr>
@@ -262,11 +261,14 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>zeroPointsOptional、scale的shape不相同。</td>
     </tr>
+    <tr>
+      <td>quantMode的取值不为0。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnLayerNormQuant
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -303,7 +305,7 @@ aclnnStatus aclnnLayerNormQuant(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -311,7 +313,6 @@ aclnnStatus aclnnLayerNormQuant(
 
 - 确定性计算：
   - aclnnLayerNormQuant默认确定性实现。
-
 
 ## 调用示例
 
@@ -452,7 +453,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // aclnnLayerNormQuant接口调用示例
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
 
     // 调用aclnnLayerNormQuant第一段接口
     uint64_t workspaceSize = 0;

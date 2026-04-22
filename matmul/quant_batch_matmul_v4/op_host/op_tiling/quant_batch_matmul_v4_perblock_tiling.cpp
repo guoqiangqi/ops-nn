@@ -85,19 +85,19 @@ bool QuantBatchMatmulV4PerblockTiling::AnalyzeAttrs()
                     return false);
     inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
     inputParams_.groupSizeM = (static_cast<uint64_t>(inputParams_.groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
-    inputParams_.groupSizeK = (static_cast<uint64_t>(inputParams_.groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
-    inputParams_.groupSizeN = static_cast<uint64_t>(inputParams_.groupSize) & GROUP_MNK_BIT_SIZE;
+    inputParams_.groupSizeN = (static_cast<uint64_t>(inputParams_.groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
+    inputParams_.groupSizeK = static_cast<uint64_t>(inputParams_.groupSize) & GROUP_MNK_BIT_SIZE;
     OP_TILING_CHECK(inputParams_.groupSize == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size cannot be 0."),
                     return false);
     OP_TILING_CHECK(inputParams_.groupSizeM == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size M cannot be 0."),
                     return false);
-    OP_TILING_CHECK(inputParams_.groupSizeK == 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size K cannot be 0."),
+    OP_TILING_CHECK(inputParams_.groupSizeK != 128,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size K should be 128."),
                     return false);
-    OP_TILING_CHECK(inputParams_.groupSizeN == 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size N cannot be 0."),
+    OP_TILING_CHECK(inputParams_.groupSizeN != 128,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size N should be 128."),
                     return false);
 
     // check transposeX1
@@ -152,6 +152,8 @@ bool QuantBatchMatmulV4PerblockTiling::AnalyzeDtype()
 
 bool QuantBatchMatmulV4PerblockTiling::AnalyzeInputs()
 {
+    constexpr uint32_t KAlignedLimit = 128;
+    constexpr uint32_t NAlignedLimit = 256;
     auto x1Shape = GetShape(X1_IDX);
     auto x2Shape = GetShape(X2_IDX);
     auto x1ShapeDim = x1Shape.GetDimNum();
@@ -176,12 +178,16 @@ bool QuantBatchMatmulV4PerblockTiling::AnalyzeInputs()
     OP_TILING_CHECK(x1Outer != x2kSize,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "The size of k dimension in x1[%ld] is not equal to the size of k dimension in x2[%ld].",
                                                 x1Outer, x2Inner), return false);
-    OP_TILING_CHECK(x2nSize % basicTiling_.baseN != 0,
+    OP_TILING_CHECK(x2nSize % NAlignedLimit != 0,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "The size of N [%ld] does not align with baseN [%lu].",
-                                                x2Outer, basicTiling_.baseN), return false);
+                                                x2Outer, NAlignedLimit), return false);
     inputParams_.mSize = x1Inner;
     inputParams_.kSize = x1Outer;
     inputParams_.nSize = inputParams_.transB ? x2Inner : x2Outer;
+    
+    OP_TILING_CHECK(inputParams_.kSize % KAlignedLimit != 0 || inputParams_.kSize % (KAlignedLimit * 4) != 0, // k must align BaseK and BaseK * 4
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "G-B Scene: The size of K -> %ld does not align with baseK -> %lu and baseK * 4 -> %lu * 4.",
+                                                x2Outer, KAlignedLimit, KAlignedLimit), return false);
 
     auto aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
@@ -359,7 +365,6 @@ ge::graphStatus QuantBatchMatmulV4PerblockTiling::DoOpTiling()
         return ge::GRAPH_FAILED);
     SetTilingData();
 
-    constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
     workspaceSize_ = SYS_WORKSPACE_SIZE +
                      compileInfo_.aicNum * basicTiling_.baseN * basicTiling_.baseM * sizeof(int32_t) * CV_PARALL_NUM;
     return ge::GRAPH_SUCCESS;
@@ -407,7 +412,7 @@ ge::graphStatus QuantBatchMatmulV4PerblockTiling::DoLibApiTiling()
     size_t tilingDataSize = sizeof(QuantBatchMatmulV4PerblockTilingData);
     context_->SetBlockDim(compileInfo_.aicNum);
     context_->SetScheduleMode(1);   // 独占全核，设置以后会让所有核空闲以后才启动，有多核同步指令需要做此设置避免影响整网其他算子
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), reinterpret_cast<void *>(&tilingData_), tilingDataSize);
+    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), reinterpret_cast<void *>(tilingData_), tilingDataSize);
     if (ret != EOK){
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;

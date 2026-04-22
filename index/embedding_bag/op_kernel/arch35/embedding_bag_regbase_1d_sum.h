@@ -45,10 +45,10 @@ public:
         if (GetBlockIdx() >= tiling_.usedCoreNum) {
             return;
         }
-        if (GetBlockIdx() == 0){
+        if (GetBlockIdx() == 0) {
             InitGlobalMemory(this->yGm_, tiling_.embeddingDim * tiling_.nBags, (T)(0));
         }
-        
+
         this->weightCoreOfset_ = (GetBlockIdx() % tiling_.colTileNum) * tiling_.colNormalNum;
         this->offsetStart_ = GetBlockIdx() / tiling_.colTileNum * tiling_.rowNormalNum;
         this->curCoreBag_ =
@@ -247,7 +247,10 @@ public:
                 } else if (curBagIndiceNumber > tiling_.indicesFactor) {
                     HandleBigBagSumNoPerSample(curBagIndiceNumber, indiceStart, curOffsetStart, bagIdx, bagSizeLocal);
                 } else {
-                    this->CopyIndicesFromGm(indiceStart, tiling_.indicesFactor);
+                    int64_t indicesCopyLen = tiling_.indicesFactor < tiling_.indicesNumel - indiceStart ?
+                                                 tiling_.indicesFactor :
+                                                 tiling_.indicesNumel - indiceStart;
+                    this->CopyIndicesFromGm(indiceStart, indicesCopyLen);
                     this->copyIndicesStart_ = indiceStart;
                     this->copyIndicesEnd_ = indiceStart + tiling_.indicesFactor;
                     HandleBagSumNoPerSample(curBagIndiceNumber, indiceStart, curOffsetStart, bagIdx, bagSizeLocal);
@@ -304,6 +307,9 @@ public:
                 int64_t weightLocalOffset = 0;
                 LocalTensor<T> weightLocal_ = this->inQueueWeight_.template AllocTensor<T>();
                 LocalTensor<float> perSampleWeightCountLocal = this->perSampleWeightsBuf_.template Get<float>();
+                int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+                SetFlag<HardEvent::V_S>(eventIDVToS);
+                WaitFlag<HardEvent::V_S>(eventIDVToS);
                 for (uint64_t indicesIdx = 0; indicesIdx < curIndicesNumber; ++indicesIdx) {
                     int64_t indiceLocalIdx = indiceStart + indicesIdx - this->copyIndicesStart_;
                     U weightIndex = indicesLocal_(indiceLocalIdx);
@@ -330,8 +336,7 @@ public:
                     weightLocalOffset = weightLocalOffset + tiling_.weightDimFactor;
                 }
                 this->ComputeAddPerSample(
-                    curWeightNumber, (uint16_t)validRowNumber, outYLocal_, weightLocal_,
-                    perSampleWeightCountLocal);
+                    curWeightNumber, (uint16_t)validRowNumber, outYLocal_, weightLocal_, perSampleWeightCountLocal);
                 this->inQueueWeight_.template FreeTensor(weightLocal_);
                 indiceStart = indiceStart + curIndicesNumber;
             }
@@ -345,6 +350,7 @@ public:
         }
         bagSizeLocal(bagIdx) = bagSizeLocal(bagIdx) - paddingCount;
         this->inQueueIndices_.template EnQue(indicesLocal_);
+        this->inQueueperSampleWeights_.template EnQue(perSampleWeightsLocal_);
     }
 
     __aicore__ inline void HandleBigBagSumPerSample(
@@ -396,6 +402,9 @@ public:
                     int64_t indicesIndex = 0;
                     LocalTensor<float> perSampleWeightCountLocal = this->perSampleWeightsBuf_.template Get<float>();
                     LocalTensor<T> weightLocal_ = this->inQueueWeight_.template AllocTensor<T>();
+                    int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+                    SetFlag<HardEvent::V_S>(eventIDVToS);
+                    WaitFlag<HardEvent::V_S>(eventIDVToS);
                     for (uint64_t indicesIdx = 0; indicesIdx < curIndicesNumber; ++indicesIdx) {
                         int64_t indiceLocalIdx = indiceStart + indicesIdx - this->copyIndicesStart_;
                         U weightIndex = indicesLocal_(indiceLocalIdx);
@@ -487,10 +496,14 @@ public:
                 } else if (curBagIndiceNumber > tiling_.indicesFactor) {
                     HandleBigBagSumPerSample(curBagIndiceNumber, indiceStart, curOffsetStart, bagIdx, bagSizeLocal);
                 } else {
-                    this->CopyIndicesFromGm(indiceStart, tiling_.indicesFactor);
+                    int64_t indicesCopyLen = tiling_.indicesFactor < tiling_.indicesNumel - indiceStart ?
+                                                 tiling_.indicesFactor :
+                                                 tiling_.indicesNumel - indiceStart;
+                    this->CopyIndicesFromGm(indiceStart, indicesCopyLen);
                     int64_t sampleWeightsDataLen = tiling_.indicesFactor;
-                    if (indiceStart + curBagIndiceNumber > tiling_.sampleWeightNum) {
-                        sampleWeightsDataLen = tiling_.sampleWeightNum - indiceStart;
+                    if (indiceStart + tiling_.indicesFactor > tiling_.sampleWeightNum) {
+                        sampleWeightsDataLen =
+                            tiling_.sampleWeightNum > indiceStart ? tiling_.sampleWeightNum - indiceStart : 0;
                     }
                     this->CopyPerSampleWeightsFromGm(indiceStart, sampleWeightsDataLen);
                     this->copyIndicesStart_ = indiceStart;

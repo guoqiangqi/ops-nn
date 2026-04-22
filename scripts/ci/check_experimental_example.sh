@@ -13,7 +13,7 @@ export BUILD_PATH="${BASE_PATH}/build"
 pr_file=$(realpath "${1:-pr_filelist.txt}")
 
 mkdir -p "${BUILD_PATH}"
-cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=TRUE -DPREPROCESS_ONLY=ON ..
+cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=TRUE -DPREPROCESS_ONLY=ON .. &>/dev/null
 
 cd "${BASE_PATH}"
 {
@@ -35,3 +35,7 @@ for op in "${ops[@]}"; do
     fi
     bash build.sh --run_example ${op} eager cust --vendor_name=ci_test  --experimental
 done
+
+echo "================================================"
+echo "All experimental examples executed successfully!"
+echo "================================================"

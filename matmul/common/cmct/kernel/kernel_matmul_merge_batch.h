@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef MATMUL_KERNEL_KERNEL_MATMUL_MERGE_BATCH_H
-#define MATMUL_KERNEL_KERNEL_MATMUL_MERGE_BATCH_H
+#pragma once
 
 #define ASCENDC_CUBE_ONLY
 #if ASC_DEVKIT_MAJOR >= 9
@@ -34,6 +33,7 @@
 #include "../block/block_mmad_builder.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
+#include "../epilogue/block_epilogue_empty.h"
 namespace Cmct {
 namespace Gemm {
 namespace Kernel {
@@ -229,4 +229,4 @@ public:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

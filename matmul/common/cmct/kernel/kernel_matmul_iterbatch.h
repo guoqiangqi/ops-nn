@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef MATMUL_KERNEL_KERNEL_MATMUL_ITERBATCH_H
-#define MATMUL_KERNEL_KERNEL_MATMUL_ITERBATCH_H
+#pragma once
 
 #define ASCENDC_CUBE_ONLY
 #if ASC_DEVKIT_MAJOR >= 9
@@ -33,6 +32,7 @@
 #include "../block/block_mmad_iterbatch.h"
 #include "../block/block_mmad_builder.h"
 #include "../epilogue/block_epilogue_empty.h"
+
 #include "../epilogue/block_epilogue_iterbatch.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
@@ -58,10 +58,15 @@ class KernelMatMulIterBatch {
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
 class KernelMatMulIterBatch<
     ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
+    // ON_THE_FLY: EMPYT/RELU    ND_FIXPIPE_1_2: EMPYT/ADD
     AscendC::Std::enable_if_t<
         (AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueEmpty> &&
-         AscendC::Std::is_same_v<
-             MatmulIterBatch<MatMulL0C2Out::ON_THE_FLY>, typename BlockMmadBuilder_::BlockMatmulPolicy>) ||
+         (AscendC::Std::is_same_v<
+              MatmulIterBatch<MatMulL0C2Out::ON_THE_FLY, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_EMPTY>,
+              typename BlockMmadBuilder_::BlockMatmulPolicy> ||
+          AscendC::Std::is_same_v<
+              MatmulIterBatch<MatMulL0C2Out::ON_THE_FLY, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>,
+              typename BlockMmadBuilder_::BlockMatmulPolicy>)) ||
         ((AscendC::Std::is_base_of_v<
               BlockEpilogue_, Block::BlockEpilogueIterbatch<float, float, Block::FusionAdd<float, float>>> ||
           AscendC::Std::is_base_of_v<
@@ -75,9 +80,13 @@ class KernelMatMulIterBatch<
               Block::BlockEpilogueIterbatch<bfloat16_t, bfloat16_t, Block::FusionAdd<bfloat16_t, bfloat16_t>>> ||
           AscendC::Std::is_base_of_v<
               BlockEpilogue_, Block::BlockEpilogueIterbatch<
-                                  bfloat16_t, bfloat16_t, Block::DefaultFusion<bfloat16_t, bfloat16_t>>>)&&AscendC::
-             Std::is_same_v<
-                 MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2>, typename BlockMmadBuilder_::BlockMatmulPolicy>)>> {
+                                  bfloat16_t, bfloat16_t, Block::DefaultFusion<bfloat16_t, bfloat16_t>>>) && 
+          (AscendC::Std::is_same_v<
+               MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_EMPTY>,
+               typename BlockMmadBuilder_::BlockMatmulPolicy> ||
+           AscendC::Std::is_same_v<
+               MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_ADD>,
+               typename BlockMmadBuilder_::BlockMatmulPolicy>))>> {
 public:
     __aicore__ inline KernelMatMulIterBatch() {}
     __aicore__ inline ~KernelMatMulIterBatch() {}
@@ -290,7 +299,8 @@ public:
             if (tileIdx + blockNum >= tileNum) {
                 isFinalRound = true;
             }
-            if ASCEND_IS_AIC {
+            // ASCEND_IS_NOT_AIV 等价于 (分离架构ASCEND_IS_AIC OR 耦合架构)
+            if ASCEND_IS_NOT_AIV {
                 if constexpr (!AscendC::Std::is_same_v<BlockEpilogue, Block::BlockEpilogueEmpty>) {
                     blockMmadOp(cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_, blockNum, curIterBatchL1,
                                 nextIterBatchL1, mainIterBatchL1, mainIterBatchL0, baseM, baseN, baseK, isPreLoadRound,
@@ -318,4 +328,4 @@ public:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

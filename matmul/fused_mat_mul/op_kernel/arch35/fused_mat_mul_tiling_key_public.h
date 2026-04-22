@@ -12,8 +12,7 @@
  * \file fused_mat_mul_tiling_key_public.h
  * \brief
  */
-#ifndef FUSED_MAT_MUL_TILING_KEY_PUBLIC_H
-#define FUSED_MAT_MUL_TILING_KEY_PUBLIC_H
+#pragma once
 #if defined(__CCE_AICORE__)
 #include "../../mat_mul_v3/arch35/mat_mul_v3_tiling_key_public.h"
 #else
@@ -31,7 +30,8 @@
 #define F_OPTYPE_GELU_ERF 3
 #define F_OPTYPE_GELU_TANH 4
 #define F_OPTYPE_RELU 5
+#define F_OPTYPE_16CAST32 6
 
 #define MAT_MUL_FOR_BATCH 0
 #define MAT_MUL_ITER_BATCH_SINGLE_BIAS 1
-#endif
+#define MAT_MUL_FOR_FUSED_BATCH 4 // define成4的原因是为了和enum class MatMulV3BatchModel保持一致

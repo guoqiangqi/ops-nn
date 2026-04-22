@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef MATMUL_BLOCK_BLOCK_MMAD_PINGPONG_WITHOUT_QUE_H
-#define MATMUL_BLOCK_BLOCK_MMAD_PINGPONG_WITHOUT_QUE_H
+#pragma once
 #include "./block_mmad.h"
 #include "../utils/common_utils.h"
 #include "../utils/layout_utils.h"
@@ -52,6 +51,7 @@ class BlockMmad<
             MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE, OP_TYPE_RELU>,
             DispatchPolicy_>>> {
 public:
+    using L0cType = typename GetL0CAndBtType::Type;
     using AType = AType_;
     using BType = BType_;
     using CType = CType_;
@@ -86,11 +86,12 @@ public:
     constexpr static uint64_t BUFFER_NUM = 2;
     constexpr static uint64_t SPLIT_M_ALIGN = 2;
     constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(A_T);
-    constexpr static uint64_t HALF_L0C_SIZE = AscendC::TOTAL_L0C_SIZE / DOUBLE_BUFFER_COUNT / sizeof(float);
+    constexpr static uint64_t HALF_L0C_SIZE = AscendC::TOTAL_L0C_SIZE / DOUBLE_BUFFER_COUNT / sizeof(L0cType);
     // C0_SIZE equals 8 in order to adapt to the fp32 matrix
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<typename AType::T>();
     constexpr static int32_t BIAS_C0 = AscendC::AuxGetC0Size<typename BiasType::T>();
     constexpr static uint64_t halfL0Size_ = L0AUF_SIZE / BUFFER_NUM / sizeof(A_T);
+    constexpr static uint64_t HALF_L1_SIZE = AscendC::TOTAL_L1_SIZE / DOUBLE_BUFFER_COUNT / sizeof(A_T);
     // Set unitflag state: 3 = final accumulation, 2 = non-final accumulation
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
@@ -104,7 +105,8 @@ public:
 
     __aicore__ inline BlockMmad()
     {
-        if ASCEND_IS_AIC {
+        // ASCEND_IS_NOT_AIV 等价于 (分离架构ASCEND_IS_AIC OR 耦合架构)
+        if ASCEND_IS_NOT_AIV {
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(FIRST_FLAG);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(SECOND_FLAG);
@@ -118,7 +120,8 @@ public:
 
     __aicore__ inline ~BlockMmad()
     {
-        if ASCEND_IS_AIC {
+        // ASCEND_IS_NOT_AIV 等价于 (分离架构ASCEND_IS_AIC OR 耦合架构)
+        if ASCEND_IS_NOT_AIV {
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(FIRST_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SECOND_FLAG);
@@ -152,18 +155,12 @@ public:
         l1BufNum_ = l1BufNum;
         enableL0cPingPong_ = l0cDB;
         // init tensor
-        if (isBias_) {
-            // l1Loca以A_T为单位
-            biasL1Offset_ = nL1_ * sizeof(Bias_T) / sizeof(A_T) * l1BufNum_;
-        }
         if constexpr (FULL_LOAD_MODE_ == A_FULL_LOAD_MODE) {
             // A全载
             aL1OneBuffer_ = mL1_ * kAlign_;
-            bL1Init_ = biasL1Offset_ + aL1OneBuffer_;
         } else {
             // 非全载和B全载
             aL1OneBuffer_ = mL1_ * kL1_;
-            bL1Init_ = biasL1Offset_ + aL1OneBuffer_ * l1BufNum_;
         }
         // 当前B全载后续未用到bL1OneBuffer_
         if constexpr (FULL_LOAD_MODE_ == B_FULL_LOAD_MODE) {
@@ -276,20 +273,24 @@ public:
     // 重载函数，适用于A全载场景
     __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<B_T> &aGlobal, uint64_t curML1, uint64_t curKL1)
     {
-        CopyInA1(aGlobal, l1Local_[biasL1Offset_], curML1, curKL1);
+        // A全载-AL1搬入偏移位置：*AL1*-BL1Ping-BL1Pong-BiasPing-BiasPong
+        CopyInA1(aGlobal, l1Local_, curML1, curKL1);
     }
 
     // 重载函数，适用于B全载场景
     template <CubeFormat LayoutB = CubeFormat::ND>
     __aicore__ inline void CopyInB1(const AscendC::GlobalTensor<B_T>& bGlobal, uint64_t curNL1, uint64_t curKL1)
     {
-        CopyInB1<LayoutB>(bGlobal, l1Local_[bL1Init_], curNL1, curKL1);
+        // B全载-BL1搬入偏移位置：AL1Ping-AL1Pong-*BL1*-Bias
+        CopyInB1<LayoutB>(bGlobal, l1Local_[aL1OneBuffer_ * l1BufNum_], curNL1, curKL1);
     }
 
     __aicore__ inline void CopyInC1(const AscendC::GlobalTensor<Bias_T> &biasGlobal, uint64_t curNL1)
     {
         if (isBias_) {
-            AscendC::LocalTensor<Bias_T> biasL1Local = l1Local_.template ReinterpretCast<Bias_T>();
+            // B全载-Bias搬入偏移位置：AL1Ping-AL1Pong-BL1-*Bias*
+            AscendC::LocalTensor<Bias_T> biasL1Local =
+                l1Local_[aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_].template ReinterpretCast<Bias_T>();
             CopyInC1(biasGlobal, biasL1Local, curNL1);
         }
     }
@@ -304,7 +305,7 @@ public:
     }
 
     __aicore__ inline void CopyInC2(const AscendC::LocalTensor<Bias_T> &biasL1Local,
-        const AscendC::LocalTensor<float> &biasBt, uint64_t nl1Align, bool needBias)
+        const AscendC::LocalTensor<L0cType> &biasBt, uint64_t nl1Align, bool needBias)
     {
         if (!needBias) {
             return;
@@ -400,11 +401,42 @@ public:
         }
     }
 
-    __aicore__ inline void CopyOut(
-        const AscendC::GlobalTensor<C_T> &cGlobal, AscendC::LocalTensor<float> &c1Local, uint64_t baseM, uint64_t baseN)
+    __aicore__ inline void CopyOutForArch5102(
+        const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
+        uint64_t baseN)
     {
-        if (isSplitSingleK_ && !isFirstSplitK_) {
-            AscendC::SetAtomicAdd<float>();
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        fixpipeParams.nSize = static_cast<uint16_t>(baseN);
+        fixpipeParams.mSize = static_cast<uint16_t>(baseM);
+        fixpipeParams.dstStride = n_;
+        fixpipeParams.srcStride = CeilAlign(baseM, BLOCK_CUBE);
+        fixpipeParams.params = {1, static_cast<uint16_t>(baseM), static_cast<uint16_t>(baseN)};
+        fixpipeParams.quantPre = QuantMode_t::DEQF16;
+        const float FIX_VAL_RECIPROCAL = 1.0f / (1 << 16);
+        const uint64_t quantScalar =
+            static_cast<const uint64_t>(*reinterpret_cast<const int32_t*>(&FIX_VAL_RECIPROCAL));
+        fixpipeParams.deqScalar = quantScalar;
+        fixpipeParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION; // 3 unitflag
+        fixpipeParams.params.ndNum = 1;
+        fixpipeParams.params.srcNdStride = 1;
+        fixpipeParams.params.dstNdStride = 1;
+        if constexpr (DispatchPolicy::enableRelu) {
+            fixpipeParams.reluEn = 1;
+        } else {
+            fixpipeParams.reluEn = 0;
+        }
+        AscendC::Fixpipe<C_T, L0cType, AscendC::CFG_ROW_MAJOR>(cGlobal, c1Local, fixpipeParams);
+    }
+
+    __aicore__ inline void CopyOutForOtherArch(
+        const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
+        uint64_t baseN)
+    {
+        if (isSplitSingleK_) {
+            PipeBarrier<PIPE_FIX>();
+            if (!isFirstSplitK_) {
+                AscendC::SetAtomicAdd<float>();
+            }
         }
         AscendC::DataCopyCO12DstParams intriParams;
         intriParams.nSize = baseN;
@@ -433,9 +465,21 @@ public:
         }
     }
 
+    __aicore__ inline void CopyOut(
+        const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
+        uint64_t baseN)
+    {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        CopyOutForArch5102(cGlobal, c1Local, baseM, baseN);
+#else
+        CopyOutForOtherArch(cGlobal, c1Local, baseM, baseN);
+#endif
+    }
+
     // fixpipe CopyOut实现c01拷贝到UB
     __aicore__ inline void CopyOut(
-        const AscendC::LocalTensor<C_T>& dstLocal, AscendC::LocalTensor<float>& c1Local, uint64_t baseM, uint64_t baseN)
+        const AscendC::LocalTensor<C_T>& dstLocal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
+        uint64_t baseN)
     {
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams; // ROW_MAJOR默认使能NZ2ND
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
@@ -457,14 +501,14 @@ public:
         fixpipeParams.params.ndNum = 1;                                       // ndNum
         fixpipeParams.params.srcNdStride = 1;                                 // srcNdStride
         fixpipeParams.params.dstNdStride = 1;                                 // dstNdStride
-        AscendC::Fixpipe<C_T, float, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
+        AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
     }
-    
+
     // 重载GlobalTensor
     __aicore__ inline void DoubleCopyOut(
         const AscendC::GlobalTensor<C_T>& cGlobal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN)
     {
-        AscendC::LocalTensor<float> c1Local = c1Local_[l0cOffset];
+        AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         return CopyOut(cGlobal, c1Local, baseM, baseN);
     }
 
@@ -472,7 +516,7 @@ public:
     __aicore__ inline void DoubleCopyOut(
         const AscendC::LocalTensor<C_T> &dstLocal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN)
     {
-        AscendC::LocalTensor<float> c1Local = c1Local_[l0cOffset];
+        AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;  // ROW_MAJOR默认使能NZ2ND
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         uint64_t halfBaseM = Cmct::Gemm::CeilDiv(baseM, SPLIT_M_ALIGN);
@@ -494,17 +538,17 @@ public:
         fixpipeParams.params.ndNum = 1;                                        // ndNum
         fixpipeParams.params.srcNdStride = 1;                                  // srcNdStride
         fixpipeParams.params.dstNdStride = 1;                                  // dstNdStride
-        AscendC::Fixpipe<C_T, float, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
+        AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
 
         // 第二条Fixpipe指令
         if (baseM == 1) {
             return;
         }
         // LOC偏移[M/2*16]
-        AscendC::LocalTensor<float> c1LocalNext = c1Local_[l0cOffset + halfBaseM * AscendC::BLOCK_CUBE];
+        AscendC::LocalTensor<L0cType> c1LocalNext = c1Local_[l0cOffset + halfBaseM * AscendC::BLOCK_CUBE];
         fixpipeParams.mSize = baseM - halfBaseM;    // baseM - baseM/2
         fixpipeParams.subBlockId = 1;               // aiv1
-        AscendC::Fixpipe<C_T, float, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1LocalNext, fixpipeParams);
+        AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1LocalNext, fixpipeParams);
     }
 
     template <typename T, CubeFormat LayoutB = CubeFormat::ND>
@@ -540,7 +584,7 @@ public:
         mmadParams.m = curML0;
         mmadParams.n = curNL0;
         mmadParams.disableGemv = true;
-        AscendC::LocalTensor<Bias_T> biasL1LocalInit = l1Local_.template ReinterpretCast<Bias_T>();
+        AscendC::LocalTensor<Bias_T> biasL1LocalInit;
         AscendC::LocalTensor<B_T> bl1Local;
         uint64_t kl1Offset = 0;
         uint64_t l0cOffset = (l0cPingPong_ & 0x1) * HALF_L0C_SIZE;
@@ -559,24 +603,41 @@ public:
             // A搬运数据到L1，开启4buffer
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t offsetA = AType::isTrans ? kL1OffsetLength * m_ : kL1OffsetLength;
-            uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId;
+            // 普通模板-2buffer-AL1搬入偏移位置：*AL1Ping*-BL1Ping-BiasPing|*AL1Pong*-BL1Pong-BiasPong
+            // 普通模板-4buffer-AL1搬入偏移位置: *AL1Ping-AL1Pong*-BL1Ping-BL1Pong-BiasPing-BiasPong
+            uint64_t offsetAl1 = (DispatchPolicy::fullLoadMode == 0 && l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                                 (HALF_L1_SIZE * l1BufId) : aL1OneBuffer_ * l1BufId;
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
 
             CopyInA1(aGlobal[offsetA], l1Local_[offsetAl1], curML1, curKL1);
             if constexpr (DispatchPolicy::fullLoadMode == 0) {
                 if (isBias_ && iter0 == 0) {
-                    biasL1Local = biasL1LocalInit[nL1_ * l1BufId];
+                    // 普通模板-2buffer-Bias搬入偏移位置：AL1Ping-BL1Ping-*BiasPing*|AL1Pong-BL1Pong-*BiasPong*
+                    // 普通模板-4buffer-Bias搬入偏移位置: AL1Ping-AL1Pong-BL1Ping-BL1Pong-*BiasPing-BiasPong*
+                    biasL1LocalInit = l1Local_[(l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                        HALF_L1_SIZE * l1BufId + aL1OneBuffer_ + bL1OneBuffer_ :
+                        aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_ * l1BufNum_].template ReinterpretCast<Bias_T>();
+                    biasL1Local = biasL1LocalInit[(l1BufNum_ == DOUBLE_BUFFER_COUNT) ? 0 : nL1_ * l1BufId];
                     CopyInC1(biasGlobal, biasL1Local, curNL1);
                 }
                 // B搬运数据到L1，开启4buffer
-                bl1Local = l1Local_[bL1Init_ + bL1OneBuffer_ * l1BufId];
+                // 普通模板-2buffer-BL1搬入偏移位置：AL1Ping-*BL1Ping*-BiasPing|AL1Pong-*BL1Pong*-BiasPong
+                // 普通模板-4buffer-BL1搬入偏移位置: AL1Ping-AL1Pong-*BL1Ping-BL1Pong*-BiasPing-BiasPong
+                uint64_t offsetBl1 = (l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                                     (HALF_L1_SIZE * l1BufId + aL1OneBuffer_) :
+                                     (aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_ * l1BufId);
+                bl1Local = l1Local_[offsetBl1];
                 uint64_t offsetB = BType::isTrans ? kL1OffsetLength : kL1OffsetLength * n_;
                 CopyInB1(bGlobal[offsetB], bl1Local, curNL1, curKL1);
                 kbL1Size = curKL1;
             } else {
-                bl1Local = l1Local_[bL1Init_];
+                // B全载-BL1搬入偏移位置：AL1Ping-AL1Pong-*BL1*-Bias
+                bl1Local = l1Local_[aL1OneBuffer_ * l1BufNum_];
                 kl1Offset = kL1OffsetLength;
+                // B全载-Bias搬入偏移位置：AL1Ping-AL1Pong-BL1-*Bias*
+                biasL1LocalInit =
+                    l1Local_[aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_].template ReinterpretCast<Bias_T>();
                 biasL1Local = biasL1LocalInit[nL1Offset];
                 kbL1Size = kAlign_;
             }
@@ -658,7 +719,7 @@ public:
         mmadParams.m = curML0;
         mmadParams.n = curNL0;
         mmadParams.disableGemv = true;
-        AscendC::LocalTensor<Bias_T> biasL1LocalInit = l1Local_.template ReinterpretCast<Bias_T>();
+        AscendC::LocalTensor<Bias_T> biasL1LocalInit;
         AscendC::LocalTensor<B_T> bl1Local;
         uint64_t kl1Offset = 0;
         uint64_t l0cOffset = (l0cPingPong_ & 0x1) * HALF_L0C_SIZE;
@@ -689,18 +750,32 @@ public:
             // A搬运数据到L1，开启4buffer
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t offsetA = AType::isTrans ? kL1OffsetLength * m_ : kL1OffsetLength;
-            uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId;
+            // 普通模板-2buffer-AL1搬入偏移位置：*AL1Ping*-BL1Ping-BiasPing|*AL1Pong*-BL1Pong-BiasPong
+            // 普通模板-4buffer-AL1搬入偏移位置: *AL1Ping-AL1Pong*-BL1Ping-BL1Pong-BiasPing-BiasPong
+            uint64_t offsetAl1 = (DispatchPolicy::fullLoadMode == 0 && l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                                 (HALF_L1_SIZE * l1BufId) :
+                                 aL1OneBuffer_ * l1BufId;
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
 
             CopyInA1(aGlobal[offsetA], l1Local_[offsetAl1], curML1, curKL1);
             if constexpr (DispatchPolicy::fullLoadMode == 0) {
                 if (isBias_ && iter0 == 0) {
-                    biasL1Local = biasL1LocalInit[nL1_ * l1BufId];
+                    // 普通模板-2buffer-Bias搬入偏移位置：AL1Ping-BL1Ping-*BiasPing*|AL1Pong-BL1Pong-*BiasPong*
+                    // 普通模板-4buffer-Bias搬入偏移位置: AL1Ping-AL1Pong-BL1Ping-BL1Pong-*BiasPing-BiasPong*
+                    biasL1LocalInit = l1Local_[(l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                        HALF_L1_SIZE * l1BufId + aL1OneBuffer_ + bL1OneBuffer_ :
+                        aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_ * l1BufNum_].template ReinterpretCast<Bias_T>();
+                    biasL1Local = biasL1LocalInit[(l1BufNum_ == DOUBLE_BUFFER_COUNT) ? 0 : nL1_ * l1BufId];
                     CopyInC1(biasGlobal, biasL1Local, curNL1);
                 }
                 // B搬运数据到L1，开启4buffer
-                bl1Local = l1Local_[bL1Init_ + bL1OneBuffer_ * l1BufId];
+                // 普通模板-2buffer-BL1搬入偏移位置：AL1Ping-*BL1Ping*-BiasPing|AL1Pong-*BL1Pong*-BiasPong
+                // 普通模板-4buffer-BL1搬入偏移位置: AL1Ping-AL1Pong-*BL1Ping-BL1Pong*-BiasPing-BiasPong
+                uint64_t offsetBl1 = (l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                                     (HALF_L1_SIZE * l1BufId + aL1OneBuffer_) :
+                                     (aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_ * l1BufId);
+                bl1Local = l1Local_[offsetBl1];
                 uint64_t offsetB = BType::isTrans ? kL1OffsetLength : kL1OffsetLength * n_;
                 if constexpr (LayoutB == CubeFormat::NZ) {
                     if constexpr (BType::isTrans) {
@@ -712,8 +787,12 @@ public:
                 CopyInB1<LayoutB>(bGlobal[offsetB], bl1Local, curNL1, curKL1);
                 kbL1Size = curKL1;
             } else {
-                bl1Local = l1Local_[bL1Init_];
+                // B全载-BL1搬入偏移位置：AL1Ping-AL1Pong-*BL1*-Bias
+                bl1Local = l1Local_[aL1OneBuffer_ * l1BufNum_];
                 kl1Offset = kL1OffsetLength;
+                // B全载-Bias搬入偏移位置：AL1Ping-AL1Pong-BL1-*Bias*
+                biasL1LocalInit =
+                    l1Local_[aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_].template ReinterpretCast<Bias_T>();
                 biasL1Local = biasL1LocalInit[nL1Offset];
                 kbL1Size = kAlign_;
             }
@@ -762,7 +841,7 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             abL1LoopCnt_++;
         }
-        AscendC::LocalTensor<float> c1Local = c1Local_[l0cOffset];
+        AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
@@ -792,7 +871,9 @@ public:
         mmadParams.m = curML0;
         mmadParams.n = curNL0;
         mmadParams.disableGemv = true;
-        AscendC::LocalTensor<Bias_T> biasL1LocalInit = l1Local_.template ReinterpretCast<Bias_T>();
+        // A全载-Bias搬入偏移位置：AL1-BL1Ping-BL1Pong-*BiasPing-BiasPong*
+        AscendC::LocalTensor<Bias_T> biasL1LocalInit =
+            l1Local_[aL1OneBuffer_ + bL1OneBuffer_ * l1BufNum_].template ReinterpretCast<Bias_T>();
         AscendC::LocalTensor<A_T> aL1Local;
 
         uint64_t l0cOffset = (l0cPingPong_ & 0x1) * HALF_L0C_SIZE;
@@ -806,7 +887,8 @@ public:
             uint64_t curKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t offsetB = BType::isTrans ? iter0 * kL1_ : iter0 * kL1_ * n_;
-            uint64_t offsetBl1 = bL1Init_ + bL1OneBuffer_ * l1BufId;
+            // A全载-BL1搬入偏移位置：AL1-*BL1Ping-BL1Pong*-BiasPing-BiasPong
+            uint64_t offsetBl1 = aL1OneBuffer_ + bL1OneBuffer_ * l1BufId;
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             // B -> L1
             if constexpr (LayoutB == CubeFormat::NZ) {
@@ -823,7 +905,7 @@ public:
                 CopyInC1(biasGlobal, biasL1Local, curNL1);
             }
             // A -> L1
-            aL1Local = l1Local_[biasL1Offset_];  // biasL1 -> AL1 -> BL1
+            aL1Local = l1Local_;  // biasL1 -> AL1 -> BL1
             kL1Offset = iter0 * kL1_;
             kaL1Size = kAlign_;
 
@@ -876,7 +958,7 @@ public:
             abL1LoopCnt_++;
         }
 
-        AscendC::LocalTensor<float> c1Local = c1Local_[l0cOffset];
+        AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
@@ -897,7 +979,7 @@ private:
             return isBias_ && kIter0 == 0 && kIter1 == 0 && isFirstSplitK_;
         } else {
             return isBias_ && kIter0 == 0 && kIter1 == 0;
-        } 
+        }
     }
 
     __aicore__ inline void Mmad(
@@ -929,17 +1011,15 @@ private:
     constexpr static uint16_t TWO_ALIGN = 2;
     constexpr static uint16_t NUM_TWO = 2;
     constexpr static int32_t BT_SIZE = 4096;
-    uint64_t biasL1Offset_ = 0;
-    uint64_t bL1Init_ = 0;
     uint64_t aL1OneBuffer_ = 0;
     uint64_t bL1OneBuffer_ = 0;
     AscendC::LocalTensor<A_T> l0aLocal_{AscendC::TPosition::A2, 0, L0A_SIZE};
     AscendC::LocalTensor<B_T> l0bLocal_{AscendC::TPosition::B2, 0, L0B_SIZE};
-    AscendC::LocalTensor<float> c1Local_{AscendC::TPosition::CO1, 0, AscendC::TOTAL_L0C_SIZE};
-    AscendC::LocalTensor<float> biasBt_{AscendC::TPosition::C2, 0, BT_SIZE};
+    AscendC::LocalTensor<L0cType> c1Local_{AscendC::TPosition::CO1, 0, AscendC::TOTAL_L0C_SIZE};
+    AscendC::LocalTensor<L0cType> biasBt_{AscendC::TPosition::C2, 0, BT_SIZE};
     AscendC::LocalTensor<A_T> l1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
 };
 }  // namespace Block
 }  // namespace Gemm
 }  // namespace Cmct
-#endif
+

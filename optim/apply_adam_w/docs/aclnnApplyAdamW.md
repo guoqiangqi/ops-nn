@@ -13,17 +13,16 @@
 |  <term>Atlas 推理系列产品</term>     |     √    |
 |  <term>Atlas 训练系列产品</term>    |     √    |
 
-
 ## 功能说明
 
-- **接口功能：** 实现adamW优化器功能。
+- **接口功能：** 实现AdamW优化器功能。
 
 - **计算公式：**
 
   $$
   g_t=\begin{cases}-g_t
-  & \text{ if } maxmize= true\\
-  g_t  & \text{ if } maxmize=false
+  & \text{ if } maximize= true\\
+  g_t  & \text{ if } maximize=false
   \end{cases}
   $$
 
@@ -98,7 +97,6 @@ aclnnStatus aclnnApplyAdamW(
 
 - **参数说明：**
 
-  </style>
   <table class="tg" style="undefined;table-layout: fixed; width: 1428px"><colgroup>
   <col style="width: 230px">
   <col style="width: 120px">
@@ -134,7 +132,7 @@ aclnnStatus aclnnApplyAdamW(
     <tr>
       <td class="tg-0lax">mRef（aclTensor*）</td>
       <td class="tg-0lax">输入/输出</td>
-      <td class="tg-0lax">adamw优化器中m参数，公式中的m。</td>
+      <td class="tg-0lax">AdamW优化器中m参数，公式中的m。</td>
       <td class="tg-0lax">shape要求与输入varRef保持一致。</td>
       <td class="tg-0lax">与varRef保持一致</td>
       <td class="tg-0lax">ND</td>
@@ -144,7 +142,7 @@ aclnnStatus aclnnApplyAdamW(
     <tr>
       <td class="tg-0pky">vRef（aclTensor*）</td>
       <td class="tg-0pky">输入/输出</td>
-      <td class="tg-0pky">adamw优化器中v参数，公式中的v。</td>
+      <td class="tg-0pky">AdamW优化器中v参数，公式中的v。</td>
       <td class="tg-0pky">shape要求与输入varRef保持一致。</td>
       <td class="tg-0pky">与varRef保持一致</td>
       <td class="tg-0pky">ND</td>
@@ -174,7 +172,7 @@ aclnnStatus aclnnApplyAdamW(
     <tr>
       <td class="tg-0pky">lr（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">学习率，公式中的η，通常情况下为1-e3、1-恶、1-e9。</td>
+      <td class="tg-0pky">学习率，公式中的η，通常情况下为1e-3、1e-6、1-e9。</td>
       <td class="tg-0pky">shape要求为[1]。</td>
       <td class="tg-0pky">与varRef保持一致</td>
       <td class="tg-0pky">ND</td>
@@ -288,7 +286,7 @@ aclnnStatus aclnnApplyAdamW(
   aclnnStatus： 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  </style>
+  
   <table class="tg" style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 270px">
   <col style="width: 130px">
@@ -378,7 +376,9 @@ aclnnStatus aclnnApplyAdamW(
   - aclnnApplyAdamW默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

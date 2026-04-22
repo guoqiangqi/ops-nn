@@ -44,6 +44,7 @@ constexpr uint64_t GM_ALIGN = 512;
 constexpr uint64_t MIN_SIZE_SORT_INDICES_128 = 128;
 constexpr uint64_t INT32_TYPE_SIZE = 4;
 constexpr uint64_t VAR_TAIL_DIM_SIZE = 128;
+constexpr uint64_t VAR_TAIL_DIM_SIZE_SORT = 512;
 constexpr uint32_t TILING_KEY_PLACE_HOLD = 3;
 constexpr size_t VAR_SHAPE_LENGTH = 2;
 constexpr uint32_t SORT_UTIL_SIZE = 20;
@@ -54,9 +55,10 @@ constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t THREE = 3;
 constexpr uint32_t TEN = 10;
 constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
-static constexpr uint64_t BASE_A_SIZE = 512;
-static constexpr uint64_t BASE_BLOCK_SIZE = 1024;
-static constexpr uint64_t COL_LIMIT_SIZE = 1024;
+static constexpr uint64_t SORT_MIN_INDICES = 8;
+static constexpr uint64_t BASE_A_SIZE = 4096;
+static constexpr uint64_t BASE_BLOCK_SIZE = 4096;
+static constexpr uint64_t COL_LIMIT_SIZE = 4096;
 static constexpr uint32_t SORT_STAT_PADDING = 64;
 static constexpr uint64_t CASTMODE1 = 1;   // int32 Cast int16
 static constexpr uint64_t CASTMODE2 = 2;   // int64 Cast int32
@@ -68,6 +70,7 @@ static constexpr uint64_t DETERMIN_THRESHOLD_BOT = 16;
 static constexpr float SCALE_FACOTR = 0.8;
 static constexpr uint64_t INDICES_THRESHOLD = 4096;
 static constexpr uint64_t VAR_LASTDIM_10W = 100000;
+static constexpr uint64_t MIN_SIMT_BLOCK_SIZE = 128;
 
 static const std::unordered_map<ge::DataType, uint64_t> INDICE_DATA_TYPE_TO_INT{{ge::DataType::DT_INT32, 1},
                                                                                 {ge::DataType::DT_INT64, 2}};
@@ -107,7 +110,7 @@ static std::string ToString(const T* value, size_t size) {
   return r;
 }
 
-uint64_t ScatterAddTiling::GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend)
+uint64_t ScatterAddTiling::GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend) const
 {
     std::vector<int64_t> shapeVec = { lastAxisNum };
     ge::Shape srcShape(shapeVec);
@@ -123,7 +126,7 @@ uint64_t ScatterAddTiling::GetSortTmpSize(ge::DataType dataType, uint32_t lastAx
 }
 
 ge::graphStatus ScatterAddTiling::getRestAvailableSize(uint64_t sampleNum, uint64_t valueTypeBytes, uint64_t originalSize, uint64_t postAxisSize,
-    ge::DataType idType)
+    ge::DataType idType) const
 {
     uint64_t indicesDtypeSize = ge::GetSizeByDataType(idType);
     OP_CHECK_IF(indicesDtypeSize <= 0, OP_LOGE(opName, "get indicesType size fail."),
@@ -150,16 +153,14 @@ ge::graphStatus ScatterAddTiling::GetPlatformInfo()
     // UB Size Need reserve space for Dcache / CCEC Compile Stack.
     ubSize_ = ubSizePlatForm;
     if (isSimt_) {
-        if (isSort_) {
-            ubSize_ = ubSizePlatForm - DCACHE_SIZE1 - SIMD_RESERVED_SIZE;
+        if (isSort_ == 1) {
+            ubSize_ = ubSizePlatForm - DCACHE_SIZE1;
         } else {
             OP_CHECK_IF((ubSizePlatForm <= DCACHE_SIZE),
                             OP_LOGE(opName, "ub size less than Dcache Size. please check"),
                             return ge::GRAPH_FAILED);
             ubSize_ = ubSizePlatForm - DCACHE_SIZE;
         }
-    } else {
-        ubSize_ = ubSizePlatForm - SIMD_RESERVED_SIZE;
     }
 
     return ge::GRAPH_SUCCESS;
@@ -186,7 +187,7 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
     auto updateShape = updates->GetStorageShape();
     updatesSize_ = updateShape.GetShapeSize();
     uint64_t updateDims = updateShape.GetDimNum();
-    if (updateDims == 0) {
+    if ((updateDims == 1 && updatesSize_ == 1) || updateDims == 0) {
         isUpdateScalar_ = 1;
     } else {
         OP_CHECK_IF(CheckUpdatesShape(varShape, indiceShape, updateShape) != ge::GRAPH_SUCCESS,
@@ -195,6 +196,7 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS,
                     OP_LOGE(opName, "input dtype check failed."), return ge::GRAPH_FAILED);
 
+    isSimt_ = varShape_[1] * varTypeSize_ < VAR_TAIL_DIM_SIZE;
     bool supportAtomicAdd =
         isSimt_ ? SIMT_ATOMIC_ADD_NOT_SUPPORT_DTYPE.find(varDtype_) == SIMT_ATOMIC_ADD_NOT_SUPPORT_DTYPE.end()
                 : SIMD_ATOMIC_ADD_NOT_SUPPORT_DTYPE.find(varDtype_) == SIMD_ATOMIC_ADD_NOT_SUPPORT_DTYPE.end();
@@ -203,12 +205,16 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
         if (varShape_[1] >= VAR_LASTDIM_10W && indicesNum_ > MIN_SIZE_SORT_INDICES_128) {
             isSort_ = indicesNum_ > varShape_[0] * THREE ? 1 : 0;
         }
+        if (isSort_ == 1 && varDtype_ != ge::DataType::DT_INT8) {           // 排序场景尾轴小于512B走simt性能更好，simt AtomicAdd不支持int8
+            isSimt_ = varShape_[1] * varTypeSize_ < VAR_TAIL_DIM_SIZE_SORT;
+        }
     }
 
-    if (context_->GetDeterministic() && !isUpdateScalar_ &&
-        scatterAddDeterminsiticType.find(varDtype_) != scatterAddDeterminsiticType.end()) {
-        isDeterminTemplate_ = 1;
+    if (context_->GetDeterministic() == 1 && scatterAddDeterminsiticType.find(varDtype_) != scatterAddDeterminsiticType.end()) {
         isSort_ = 0;
+        if (isUpdateScalar_ == 0) {
+            isDeterminTemplate_ = 1;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -236,7 +242,6 @@ ge::graphStatus ScatterAddTiling::CheckInputDtype()
     varTypeSize_ = ge::GetSizeByDataType(varDtype_);
     OP_CHECK_IF(varTypeSize_ <= 0, OP_LOGE(opName, "get dataType size fail."),
                     return ge::GRAPH_FAILED);
-    isSimt_ = varShape_[1] * varTypeSize_ < VAR_TAIL_DIM_SIZE;
     auto updatePtr = context_->GetInputDesc(UPDATES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, updatePtr);
     auto updatesType = updatePtr->GetDataType();
@@ -254,7 +259,7 @@ ge::graphStatus ScatterAddTiling::CheckInputDtype()
 }
 
 ge::graphStatus ScatterAddTiling::CheckUpdatesShape(const gert::Shape& varShape, const gert::Shape& indicesShape,
-                                                    const gert::Shape& updatesShape)
+                                                    const gert::Shape& updatesShape) const
 {
     uint64_t varDimNum = static_cast<uint64_t>(varShape.GetDimNum());
     uint64_t indicesDimNum = static_cast<uint64_t>(indicesShape.GetDimNum());
@@ -282,7 +287,7 @@ ge::graphStatus ScatterAddTiling::CheckUpdatesShape(const gert::Shape& varShape,
     return ge::GRAPH_SUCCESS;
 }
 
-std::set<uint64_t> ScatterAddTiling::FindUniqueCut(uint64_t usedCoreNum)
+std::set<uint64_t> ScatterAddTiling::FindUniqueCut(uint64_t usedCoreNum) const
 {
     std::set<uint64_t> result;
     uint64_t upbound = std::ceil(std::sqrt(usedCoreNum) + 1);
@@ -390,7 +395,7 @@ void ScatterAddTiling::DoBlockTiling(uint64_t baseCol)
 /**
  * @brief Find best baseSize in range [baseXoStart, baseXoEnd], use dichotomy algorithm.
  */
-uint64_t ScatterAddTiling::CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd)
+uint64_t ScatterAddTiling::CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd) const
 {
     uint64_t indicesSortBufCnt = 2;
     uint64_t baseXoMid;
@@ -439,7 +444,6 @@ ge::graphStatus ScatterAddTiling::TilingSimdSupportAtomicAddSortCompute()
         baseCol = normBlockCol_;
     }
     ubFactorCol_ = baseCol;
-    ubSize_ -= SIMD_RESERVED_SIZE;
     uint64_t coreMaxRow = std::max(normBlockRow_, tailBlockRow_);
 
     // ub split for non sort case
@@ -486,7 +490,6 @@ ge::graphStatus ScatterAddTiling::TilingSimdSupportAtomicAddCompute()
 {
     // block split, ensure that ub prioritizes a, block split s * (a/maxBaseCol)
     uint64_t minBaseIndices = 1;
-    ubSize_ -= SIMD_RESERVED_SIZE;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
 
     uint64_t maxBaseCol =       // 计算UB最多能容纳多少个updates, (假设只搬1行且尾轴非常大)  
@@ -722,21 +725,16 @@ ge::graphStatus ScatterAddTiling::TilingSimtSort()
     }
 
     indicesFactor_ = static_cast<uint64_t>(start);
-    uint64_t totalLoop = Ops::Base::CeilDiv(static_cast<uint64_t>(indicesNum_), indicesFactor_);
-    // 按照UB总循环次数分核
-    normBlockLoop_ = Ops::Base::CeilDiv(totalLoop, totalCoreNum_);
-    usedCoreNum_ = Ops::Base::CeilDiv(totalLoop, normBlockLoop_);
-    tailBlockLoop_ = totalLoop - normBlockLoop_ * (usedCoreNum_ - 1);
-    tailBlockTail_ = indicesNum_ - indicesFactor_ * normBlockLoop_ * (usedCoreNum_ - 1) - indicesFactor_ * (tailBlockLoop_ - 1);
-    while(usedCoreNum_ <= totalCoreNum_ / DOUBLE && indicesFactor_ > 1) {
-        indicesFactor_ = indicesFactor_ / DOUBLE;
-        totalLoop = Ops::Base::CeilDiv(static_cast<uint64_t>(indicesNum_), indicesFactor_);
-        normBlockLoop_ = Ops::Base::CeilDiv(totalLoop, totalCoreNum_);
-        usedCoreNum_ = Ops::Base::CeilDiv(totalLoop, normBlockLoop_);
-        tailBlockLoop_ = totalLoop - normBlockLoop_ * (usedCoreNum_ - 1);
-        tailBlockTail_ = indicesNum_ - indicesFactor_ * normBlockLoop_ * (usedCoreNum_ - 1) - indicesFactor_ * (tailBlockLoop_ - 1);
-    }
-    normBlockIndices_ = indicesFactor_ * normBlockLoop_;
+    uint64_t minBlockIndices_ = std::max(MIN_SIMT_BLOCK_SIZE / varShape_[1], SORT_MIN_INDICES);
+    normBlockIndices_ = std::max(minBlockIndices_, Ops::Base::CeilDiv(indicesNum_, totalCoreNum_));
+    indicesFactor_ = std::min(normBlockIndices_, indicesFactor_);
+    usedCoreNum_ = Ops::Base::CeilDiv(indicesNum_, normBlockIndices_);
+    uint64_t tailBlockIndices = indicesNum_ - (usedCoreNum_ - 1) * normBlockIndices_;
+    normBlockLoop_ = Ops::Base::CeilDiv(normBlockIndices_, indicesFactor_);
+    tailBlockLoop_ = Ops::Base::CeilDiv(tailBlockIndices, indicesFactor_);
+    normBlockTail_ = normBlockIndices_ - (normBlockLoop_ - 1) * indicesFactor_;
+    tailBlockTail_ = tailBlockIndices - (tailBlockLoop_ - 1) * indicesFactor_;
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -778,6 +776,7 @@ void ScatterAddTiling::SetTilingData()
     tilingData_.set_indicesFactor(indicesFactor_);
     tilingData_.set_normBlockLoop(normBlockLoop_);
     tilingData_.set_tailBlockLoop(tailBlockLoop_);
+    tilingData_.set_normBlockTail(normBlockTail_);
     tilingData_.set_tailBlockTail(tailBlockTail_);
     tilingData_.set_sortCoreNum(usedCoreNum_);
     tilingData_.set_rowTileNum(rowTileNum_);
@@ -830,7 +829,7 @@ ge::graphStatus ScatterAddTiling::DoOpTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    if (isDeterminTemplate_) {
+    if (isDeterminTemplate_ == 1) {
         OP_CHECK_IF(ScatterAddDeterministicTiling() != ge::GRAPH_SUCCESS,
                     OP_LOGE(opName, "ScatterAddDeterministicTiling fail."), return ge::GRAPH_FAILED);
         SetTilingData();
@@ -853,7 +852,7 @@ ge::graphStatus ScatterAddTiling::DoOpTiling()
                             OP_LOGE(opName, "TilingSimdNotSupportAtomicAddCompute fail."),
                             return ge::GRAPH_FAILED);
         } else {
-            if (isSort_) {
+            if (isSort_ == 1) {
                 OP_CHECK_IF(TilingSimdSupportAtomicAddSortCompute() != ge::GRAPH_SUCCESS,
                                 OP_LOGE(opName, "TilingSimdSupportAtomicAddSortCompute fail."),
                                 return ge::GRAPH_FAILED);
@@ -864,7 +863,7 @@ ge::graphStatus ScatterAddTiling::DoOpTiling()
             }
         }
     } else {
-        if (isSort_) {
+        if (isSort_ == 1) {
             OP_CHECK_IF(TilingSimtSort() != ge::GRAPH_SUCCESS,
                             OP_LOGE(opName, "TilingSimtSort fail."),
                             return ge::GRAPH_FAILED);
@@ -902,13 +901,13 @@ uint64_t ScatterAddTiling::GetTilingKey() const
 ge::graphStatus ScatterAddTiling::GetWorkspaceSize()
 {
     workspaceSize_ = ASCENDC_TOOLS_WORKSPACE;
-    if(!isSort_) {
+    if(isSort_ == 0) {
         if ((isSimt_ && varDtype_ == ge::DT_INT8) || varDtype_ == ge::DT_UINT8) {
             workspaceSize_ += castTypeSize_ * varSize_;
         }
     }
 
-    if (isDeterminTemplate_ && isDeterministic_) {
+    if (isDeterminTemplate_ == 1 && isDeterministic_ == 1) {
         uint64_t postVarAlignSize = Ops::Base::CeilAlign(varShape_[1] * sizeof(float), static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_))) / sizeof(float);
         workspaceSize_ += logicCoreNum_ * perCoreHandleIndices_ * indicesDtypeSize_ + logicCoreNum_ * perCoreHandleIndices_ * postVarAlignSize * FLOAT_BYTES + 
             varSize_ * DOUBLE * UINT32_BYTES + varShape_[0] * UINT32_BYTES;
@@ -925,10 +924,10 @@ ge::graphStatus ScatterAddTiling::PostTiling()
     context_->SetTilingKey(tilingKey_);
 
     if (varShape_[0] * varShape_[1] * indicesNum_ != 0) {
-        if (!isSort_) {
+        if (isSort_ == 0) {
             usedCoreNum_ = totalCoreNum_;
         }
-        if (!isSimt_ && !isDeterminTemplate_) {
+        if (isSimt_ == 0 && isDeterminTemplate_ == 0) {
             usedCoreNum_ = copyCoreNum_ > atomicAddCoreNum_ ? copyCoreNum_ : atomicAddCoreNum_;
         }
     }
@@ -983,6 +982,7 @@ void ScatterAddTiling::DumpTilingInfo()
     info << "indicesFactor:" << tilingData_.get_indicesFactor() << std::endl;
     info << "normBlockLoop:" << tilingData_.get_normBlockLoop() << std::endl;
     info << "tailBlockLoop:" << tilingData_.get_tailBlockLoop() << std::endl;
+    info << "normBlockTail:" << tilingData_.get_normBlockTail() << std::endl;
     info << "tailBlockTail:" << tilingData_.get_tailBlockTail() << std::endl;
     info << "sortCoreNum:" << tilingData_.get_sortCoreNum() << std::endl;
     info << "rowTileNum:" << tilingData_.get_rowTileNum() << std::endl;

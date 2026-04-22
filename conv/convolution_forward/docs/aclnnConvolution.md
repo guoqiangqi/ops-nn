@@ -1,5 +1,7 @@
 # aclnnConvolution
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_forward)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -83,14 +85,14 @@ aclnnStatus aclnnConvolution(
   <th style="width:220px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
-  <th style="width:400px">使用说明</th>
+  <th style="width:350px">使用说明</th>
   <th style="width:212px">数据类型</th>
   <th style="width:180px">数据格式</th>
   <th style="width:120px">维度（shape）</th>
   <th style="width:145px">非连续 Tensor</th>
   </tr>
   <tr>
-  <td>input（const aclTensor*）</td>
+  <td>input（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 input，表示卷积输入。</td>
   <td><ul><li>支持空 Tensor。</li><li>数据类型需要与 weight 满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li></ul></td>
@@ -100,7 +102,7 @@ aclnnStatus aclnnConvolution(
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>weight（const aclTensor*）</td>
+  <td>weight（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 weight，表示卷积权重。</td>
   <td><ul><li>支持空 Tensor。</li><li>数据类型需要与 input 满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li></ul></td>
@@ -110,7 +112,7 @@ aclnnStatus aclnnConvolution(
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>bias（const aclTensor*）</td>
+  <td>bias（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 bias，表示卷积偏置。</td>
   <td><ul><li>无 bias 场景，可传入 nullptr。</li><li>当 transposed=false 时为一维且数值与 weight 第一维相等；当 transposed=true 时为一维且数值与 weight.shape[1] * groups 相等，format仅支持ND格式。</li></ul></td>
@@ -120,7 +122,7 @@ aclnnStatus aclnnConvolution(
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>stride（const aclIntArray*）</td>
+  <td>stride（aclIntArray*）</td>
   <td>输入</td>
   <td>卷积扫描步长。</td>
   <td>数组长度需等于 input 的维度减 2，值应该大于 0。</td>
@@ -130,7 +132,7 @@ aclnnStatus aclnnConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>padding（const aclIntArray*）</td>
+  <td>padding（aclIntArray*）</td>
   <td>输入</td>
   <td>对 input 的填充。</td>
   <td>数组长度：conv1d 非转置为 1 或 2；conv1d转置为1；conv2d 为 2 或 4；conv3d 为 3。值应该大于等于 0。</td>
@@ -140,7 +142,7 @@ aclnnStatus aclnnConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>dilation（const aclIntArray*）</td>
+  <td>dilation（aclIntArray*）</td>
   <td>输入</td>
   <td>卷积核中元素的间隔。</td>
   <td>数组长度需等于 input 的维度减 2，值应该大于 0。</td>
@@ -160,7 +162,7 @@ aclnnStatus aclnnConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>outputPadding（const aclIntArray*）</td>
+  <td>outputPadding（aclIntArray*）</td>
   <td>输入</td>
   <td>转置卷积情况下，对输出所有边的填充。</td>
   <td>非转置卷积情况下忽略该配置。数组长度需等于input的维度减2。值应大于等于0，且小于 stride 或 dilation 对应维度的值。</td>
@@ -170,7 +172,7 @@ aclnnStatus aclnnConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>groups（const int64_t）</td>
+  <td>groups（int64_t）</td>
   <td>输入</td>
   <td>表示从输入通道到输出通道的块链接个数。</td>
   <td>数值需要在[1,65535]的范围内，且满足 groups*weight 的 C 维度=input 的 C 维度。</td>
@@ -193,7 +195,12 @@ aclnnStatus aclnnConvolution(
   <td>cubeMathType（int8_t）</td>
   <td>输入</td>
   <td>用于判断 Cube 单元应该使用哪种计算逻辑进行运算。</td>
-  <td><ul><li>如果输入的数据类型存在<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li><li>支持的枚举值如下：</li><ul><li> 0（KEEP_DTYPE）：保持输入数据类型进行计算。</li></ul><ul><li> 1（ALLOW_FP32_DOWN_PRECISION）：允许 FLOAT 降低精度计算，提升性能。</li></ul><ul><li> 2（USE_FP16）：使用 FLOAT16 精度进行计算。</li></ul><ul><li> 3（USE_HF32）：使用 HFLOAT32（混合精度）进行计算。</li></ul></td>
+  <td><ul><li>如果输入的数据类型存在<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li>
+    <li>支持的枚举值如下：</li>
+    <ul><li> 0（KEEP_DTYPE）：保持输入数据类型进行计算。</li></ul>
+    <ul><li> 1（ALLOW_FP32_DOWN_PRECISION）：允许 FLOAT 降低精度计算，提升性能。</li></ul>
+    <ul><li> 2（USE_FP16）：使用 FLOAT16 精度进行计算。</li></ul>
+    <ul><li> 3（USE_HF32）：使用 HFLOAT32（混合精度）进行计算。</li></ul></ul></td>
   <td>INT8</td>
   <td>-</td>
   <td>-</td>
@@ -238,7 +245,7 @@ aclnnStatus aclnnConvolution(
   <td>返回值</td>
   <td>错误码</td>
   <td>描述</td>
-  </tr>
+  </tr>  </thead>
   <tr>
   <td align="left">ACLNN_ERR_PARAM_NULLPTR</td>
   <td align="left">161001</td>
@@ -362,7 +369,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          <li>bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 self、weight 一致。</li>
+          <li>bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 input、weight 一致。</li>
           <li>conv1d、conv2d、conv3d 正向场景下 bias 会转成 FLOAT 参与计算。</li>
         </ul>
      </td>
@@ -412,7 +419,7 @@ aclnnStatus aclnnConvolution(
           <li>为 1（ALLOW_FP32_DOWN_PRECISION）时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
           <li>为 2（USE_FP16）时，当输入是 BFLOAT16 不支持该选项。</li>
           <li>为 3（USE_HF32）时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
-        <ul>
+        </ul>
      </td>
      <td>
         <ul>
@@ -428,7 +435,7 @@ aclnnStatus aclnnConvolution(
           <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。</li>
           <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
           <li>为 3(USE_HF32) 时暂不支持。</li>
-        <ul>
+        </ul>
      </td>
      <td>
         <ul>

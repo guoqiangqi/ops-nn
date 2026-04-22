@@ -69,7 +69,7 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>输入/输出</td>
         <td>被更新的目标张量。</td>
         <td>数据类型需要与updates一致。</td>
-        <td>FLOAT16、BFLOAT16、FLOAT32、INT64、BOOL、INT8</td>
+        <td>FLOAT16、BFLOAT16、FLOAT32、INT64、BOOL、INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
         <td>ND</td>
         <td>1-8</td>
         <td>√</td>
@@ -89,7 +89,7 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>输入</td>
         <td>更新的数据张量。</td>
         <td>数据类型需要与varRef一致。</td>
-        <td>FLOAT16、BFLOAT16、FLOAT32、INT64、BOOL、INT8</td>
+        <td>FLOAT16、BFLOAT16、FLOAT32、INT64、BOOL、INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
         <td>ND</td>
         <td>-</td>
         <td>√</td>
@@ -115,13 +115,12 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>-</td>
       </tr>
     </tbody></table>
-
+  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8数据类型在该型号中不支持。
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-
   <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
     <col style="width: 134px">
@@ -197,7 +196,8 @@ aclnnStatus aclnnScatterNdUpdate(
   - aclnnScatterNdUpdate默认确定性实现。
 
 - 输入shape限制：
-  - indices至少是2维，其最后1维的大小不能超过varRef的维度大小。
+  - varRef 支持8维，varRef.rank为[1,8]。
+  - indices至少是2维，indices最后1维rank表示索引的维度数，rank取值范围为[1, 7], 且必须满足rank <= varRef.rank, 即索引维度数不能超过varRef的维度数。
   - 假设indices最后1维的大小是a，则updates的shape等于indices除最后1维外的shape加上varRef除前a维外的shape。举例：varRef的shape是(4, 5, 6)，indices的shape是(3, 2)，则updates的shape必须是(3, 6)。
 
 ## 调用示例

@@ -12,8 +12,7 @@
  * \file matmul_v3_asw_tiling.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_V3_ASW_TILING_H__
-#define __OP_HOST_MATMUL_V3_ASW_TILING_H__
+#pragma once
 
 #include "matmul_v3_base_tiling_advanced.h"
 
@@ -58,7 +57,7 @@ private:
     void CalcSingleX(uint64_t& higherSingleX, uint64_t& lowerSingleX);
     // 单边大场景处理
     uint64_t UpdateBaseBlock(uint64_t baseBlock, bool isMLarger);
-    void CalcLargeSingleSide(uint64_t maxMN, uint64_t& targetBase, bool isMLarger);
+    void CalcLargeSingleSide(uint64_t minMN, uint64_t maxMN, uint64_t& targetBase, bool isMLarger);
     void HandleLargeSingleSide(uint64_t minMN, uint64_t maxMN, bool isMLarger);
     // 两边都比较大场景处理
     bool UpdateBothBaseBlock(
@@ -68,4 +67,4 @@ private:
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling
-#endif // __OP_HOST_MATMUL_V3_ASW_TILING_H__
+

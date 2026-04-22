@@ -16,7 +16,7 @@
 #ifndef CONV_FRAMEWORK_UTIL_H
 #define CONV_FRAMEWORK_UTIL_H
 
-#include "kernel_utils.h"
+#include "kernel_common.h"
 
 using namespace AscendC;
 
@@ -61,6 +61,9 @@ using namespace AscendC;
 // Check whether the fun T::call<ARGS> exists.
 #define CONV_CHECK_FUN_TEMPLATE(T, NAMESPACE, ARG, ...)                                                               \
     (!IsSameType<decltype(T::template call<ARG>(__VA_ARGS__)), NAMESPACE::TypeFalse>::value)
+
+#define CONV_CHECK_FUN_THREE_TEMPLATE(T, NAMESPACE, ARG0, ARG1, ARG2, ...)                                            \
+ 	(!IsSameType<decltype(T::template call<ARG0, ARG1, ARG2>(__VA_ARGS__)), NAMESPACE::TypeFalse>::value)
 
 // Define struct _has_member_MEMBER for check whether MEMBER exists.
 #define CONV_DECLARE_CHECK_MEMBER(MEMBER) namespace __ConvFramework {                                                 \

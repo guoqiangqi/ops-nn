@@ -15,12 +15,13 @@
 
 current_dir=$(pwd)
 variables_cmake="cmake/variables.cmake"
-pr_file=$(realpath "${1:-pr_filelist.txt}")
 # 提取 OP_CATEGORY_LIST 的值
 op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' $current_dir/$variables_cmake | sed 's/"//g')
 IFS=' ' read -r -a op_categories <<< "$op_category_list"
 
 THREAD_NUM="-j16"
+force=""
+pr_file="pr_filelist.txt"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -j)
@@ -36,7 +37,16 @@ while [[ $# -gt 0 ]]; do
             THREAD_NUM="$1"
             shift
             ;;
+        --no_force)
+            force="--no_force"
+            shift
+            ;;
+        -*)
+            echo "Unknown option: $1"
+            shift
+            ;;
         *)
+            pr_file=$(realpath "${1:-pr_filelist.txt}")
             shift
             ;;
     esac
@@ -123,7 +133,7 @@ do
         activation_ops_910b=("ge_glu_v2" "ge_glu_grad_v2")
         loss_ops_910b=("logit" "logit_grad")
         optim_ops_910b=("apply_adam_w_v2" "apply_fused_ema_adam")
-        norm_ops_910b=("rms_norm" "add_layer_norm_grad")
+        norm_ops_910b=("rms_norm" "add_layer_norm" "add_layer_norm_grad")
         quant_ops_910b=("flat_quant" "dynamic_quant")
         matmul_ops_910b=("addmv" "batch_mat_mul_v3" "fused_linear_cross_entropy_loss_grad" "fused_linear_online_max_sum" "fused_quant_mat_mul" "gemm" "mat_mul_v3" "mv" "quant_batch_matmul_v3" "weight_quant_batch_matmul_v2")
         conv_ops_910b=("conv2d_v2" "conv3d_v2")
@@ -167,8 +177,8 @@ for name in "${ops_name[@]}"
 do
     rm -rf build
     rm -rf build_out
-    echo "[EXECUTE_COMMAND] bash build.sh --pkg --vendor_name=$name --ops=$name ${THREAD_NUM}"
-    bash build.sh --pkg --vendor_name=$name --ops=$name --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} ${THREAD_NUM}
+    echo "[EXECUTE_COMMAND] bash build.sh --pkg --vendor_name=$name --ops=$name ${THREAD_NUM} ${force}"
+    bash build.sh --pkg --vendor_name=$name --ops=$name --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} ${THREAD_NUM} ${force}
     status=$?
     if [ $status -ne 0 ]; then
         echo "${name} check pkg fail"
@@ -179,7 +189,7 @@ do
         if [[ "$dir" == "$name" ]]; then
             echo "--------------------------------"
             mkdir -p ${WORKSPACE}/single
-            cp build_out/cann-ops-nn-${name}-linux.*.run ${WORKSPACE}/single/
+            cp build_out/cann-ops-nn-${name}_linux*.run ${WORKSPACE}/single/
             break
         fi
     done
@@ -209,7 +219,7 @@ ls
 #             if [[ "$dir" == "$name" ]]; then
 #                 echo "--------------------------------"
 #                 mkdir -p ${WORKSPACE}/single
-#                 cp build_out/cann-ops-nn-${name}-linux.*.run ${WORKSPACE}/single/
+#                 cp build_out/cann-ops-nn-${name}_linux*.run ${WORKSPACE}/single/
 #                 break
 #             fi
 #         done

@@ -70,6 +70,7 @@ TILING_DATA_FIELD_DEF(uint64_t, normBlockIndices);
 TILING_DATA_FIELD_DEF(uint64_t, indicesFactor);
 TILING_DATA_FIELD_DEF(uint64_t, normBlockLoop);
 TILING_DATA_FIELD_DEF(uint64_t, tailBlockLoop);
+TILING_DATA_FIELD_DEF(uint64_t, normBlockTail);
 TILING_DATA_FIELD_DEF(uint64_t, tailBlockTail);
 TILING_DATA_FIELD_DEF(uint64_t, sortCoreNum);
 
@@ -113,22 +114,22 @@ protected:
     ge::graphStatus TilingCopyCompute();
     ge::graphStatus TilingSimtSort();
     ge::graphStatus TilingSimdCompute();
-    std::set<uint64_t> FindUniqueCut(uint64_t usedCoreNum);
+    std::set<uint64_t> FindUniqueCut(uint64_t usedCoreNum) const;
     std::tuple<uint64_t, uint64_t> SimdTiling(uint64_t usedCoreNum, uint64_t colNumAlign, uint64_t colLimitSize, bool colTileNumMin=false);
     void DoBlockTiling(uint64_t baseCol);
-    uint64_t CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd);
+    uint64_t CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd) const;
     ge::graphStatus TilingSimdSupportAtomicAddSortCompute();
     ge::graphStatus TilingSimdSupportAtomicAddCompute();
     ge::graphStatus TilingSimdNotSupportAtomicAddCompute(bool supportAtomicAdd);
     ge::graphStatus ScatterAddDeterministicTiling();
     ge::graphStatus getRestAvailableSize(uint64_t sampleNum, uint64_t valueTypeBytes, uint64_t originalSize,
-        uint64_t postAxisSize, ge::DataType idType);
-    uint64_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend);
+        uint64_t postAxisSize, ge::DataType idType) const;
+    uint64_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend) const;
     void DumpTilingInfo() override;
     void SetTilingData();
     ge::graphStatus CheckInputDtype();
     ge::graphStatus CheckUpdatesShape(const gert::Shape& varShape, const gert::Shape& indicesShape,
-                                    const gert::Shape& updatesShape);
+                                    const gert::Shape& updatesShape) const;
     ge::graphStatus GetCastType();
 
 private:
@@ -189,6 +190,7 @@ private:
     uint64_t indicesFactor_ = 0;
     uint64_t normBlockLoop_ = 0;
     uint64_t tailBlockLoop_ = 0;
+    uint64_t normBlockTail_ = 0;
     uint64_t tailBlockTail_ = 0;
 
     uint64_t rowTileNum_ = 0;

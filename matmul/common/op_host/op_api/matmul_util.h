@@ -7,8 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OP_API_SRC_LEVEL2_MATMUL_UTIL_H_
-#define OP_API_SRC_LEVEL2_MATMUL_UTIL_H_
+#pragma once
 
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
@@ -108,8 +107,17 @@ bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoD
 
 bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo);
 
+bool CheckGemmV3WithAlphaBeta(const aclTensor* bias, const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType);
+
 const aclTensor* ExecGemmV3Op(const aclTensor* self, const aclTensor* mat2, const aclTensor* c, MmOpInfo& mmOpInfo,
                               aclOpExecutor* executor);
+
+const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
+                                           const aclTensor* self,
+                                           const aclTensor* mat2,
+                                           const aclScalar* alpha,
+                                           const aclScalar* beta,
+                                           aclOpExecutor* executor);
 
 const aclTensor* ExecMmOp(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType, aclOpExecutor* executor);
 
@@ -378,25 +386,10 @@ private:
     op::DataType PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype) const;
 };
 
-// 单例
-class NpuArchMatMulRule {
-public:
-    static std::shared_ptr<NpuArchMatMulRuleBase> getInstance() {
-        if(instance == nullptr) {
-            instance = BuildRule();
-        }
-        return std::move(instance);
-    }
-
-private:
-    static std::shared_ptr<NpuArchMatMulRuleBase> instance;
-
-    static std::shared_ptr<NpuArchMatMulRuleBase> BuildRule() ;
-};
+std::shared_ptr<NpuArchMatMulRuleBase> BuildRule();
 
 // =====================================================================================================
 
 } // namespace NN
 } // namespace Ops
 
-#endif  // OP_API_SRC_LEVEL2_MATMUL_UTIL_H_

@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef CMCT_INCLUDE_MATMUL_KERNEL_KERNEL_MATMUL_MIX_FIXPIPE_OPTI_H
-#define CMCT_INCLUDE_MATMUL_KERNEL_KERNEL_MATMUL_MIX_FIXPIPE_OPTI_H
+#pragma once
 
 #define ASCENDC_CUBE_ONLY
 #if ASC_DEVKIT_MAJOR >= 9
@@ -239,7 +238,11 @@ public:
                     }
                     if ASCEND_IS_AIV {
                         // Synchronize with aic
-                        CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIC_SYNC_AIV_FLAG + (pingPongIdx));
+                        if constexpr (BlockMmadOp::DispatchPolicy::enableRelu) {
+                            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(AIC_SYNC_AIV_FLAG + (pingPongIdx));
+                        } else {
+                            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIC_SYNC_AIV_FLAG + (pingPongIdx));
+                        }
                         // Calulate epilogue
                         epilogueOp(blockShape, offsetC, enable2UB);
                         // Notify aic
@@ -321,4 +324,4 @@ public:
 }  // namespace Kernel
 }  // namespace Gemm
 }  // namespace Cmct
-#endif
+

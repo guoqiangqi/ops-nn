@@ -72,11 +72,18 @@ protected:
     bool ShrinkBaseMN(L1TilingParams& l1Params, L0TilingParams& l0Params) override;
 
     bool CheckKernelSplitEnable();
+    bool CheckDtypeCompatibility();
+    bool CheckBasicConstraints();
+    bool CheckShapeValue() const;
+    bool CheckKernelSizeStrideMatch(
+        int32_t kernelSplitStrideVal, uint32_t splitKernelSize1, uint32_t splitKernelSize2, uint32_t splitKernelSize3,
+        uint32_t splitKernelSize4);
+    bool TryKernelSplitHW(uint32_t bestBaseMN);
+    bool TryKernelSplitH(uint32_t bestBaseMN);
     void UpdateWorkSpaceSize(L0TilingParams& l0Params);
 
     // for kernel split param
     bool enableSplitKernel_ = false;
-    uint8_t kernelSplitMode_ = 0;
     uint32_t kSCoutFullLoad_ = 0;
     uint32_t kSUseWorkSpace_ = 0;
     uint64_t usrSpaceSizeForKernelSplit_ = 0;
@@ -84,10 +91,11 @@ protected:
 
 private:
     void SetParamForKernelSplit(bool isKernelSplitOnlyH = true);
+    bool CheckKernelSplitHW11Enable();
     int32_t CalFmapHForKernelSplit(const int32_t& mL1Size, bool isKernelSplitOnlyH = false) const;
     bool IsBaseShapeFitKernelSplitHW(const uint32_t bestBaseMN);
     bool CheckKernelSplitHWEnable(
-        bool isEnableKernelSplitFlag1, const int32_t kernelSplitStrideVal, const uint32_t bestBaseMN);
+        bool isEnableKernelSplitFlag2, const int32_t kernelSplitStrideVal, const uint32_t bestBaseMN);
     bool IsBaseShapeFitKernelSplitH(const uint32_t bestBaseMN);
     bool CheckKernelSplitHEnable(const uint32_t bestBaseMN);
 
@@ -96,6 +104,9 @@ private:
     void UpdateBaseKParams(L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
     void ShrinkBaseKForKernelSplit(
         L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
+
+    bool CheckBestBlockEnable(uint64_t nValue, uint64_t bestBlockCnt);
+    bool CheckShapeConditions();
 };
 
 } // namespace Conv
