@@ -302,7 +302,9 @@ static __aicore__ inline void ComputeForBias(Intf *self, LocalTensor<typename In
         SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         CalcParamsMmad<Intf>(self, 0, isFirstDk);
+        self->ctx.mmad_.k = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
         MmadLocal<Intf>(self, l0a, l0b, l0c);
+        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
         SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
         l0PingPongFlag ^= self->ctx.enableL0PingPong_;
     }
