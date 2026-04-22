@@ -173,7 +173,7 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     constexpr int64_t MIN_TAIL_AXIS_ELEMENTS = 2048;
     constexpr int64_t MEMORY_LIMIT_BYTES = 64 * 1024 * 1024; // 64MB
     constexpr int64_t MIN_INDEX_NUM = 512;
-
+    OP_LOGD("@@@@@@@@2")
     auto selfShape = selfRef->GetViewShape();
     auto selfDimNum = selfShape.GetDimNum();
     auto indexCount = indices->Size();
@@ -228,7 +228,7 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
     constexpr int64_t MIN_INDEX_NUM = 512;
     int64_t headElementsCount = 1;
     int64_t indexAxisNums = 0;
-
+    OP_LOGD("@@@@@@@@3")
     auto indexCount = indices->Size();
     auto selfShape = selfRef->GetViewShape();
     int64_t indexNums = 0;
@@ -258,7 +258,7 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
     constexpr int64_t REPEAT_DEGREE = 300;
     constexpr int64_t MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
     constexpr int64_t MIN_INDEX_NUM = 512;
-
+    OP_LOGD("@@@@@@@@4")
     int64_t indexAxisNums = 0;
     auto indexCount = indices->Size();
     auto selfShape = selfRef->GetViewShape();
