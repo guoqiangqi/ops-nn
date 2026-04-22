@@ -40,7 +40,7 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    constexpr static int32_t bufferNum_ = 2;
+    constexpr static int32_t bufferNum_ = 1;
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
