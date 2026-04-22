@@ -31,8 +31,8 @@ constexpr int32_t GROUP_SIZE = 32;
 constexpr int32_t VEC_N_LEN = 64;
 constexpr int32_t DOUBLE_VEC_N_LEN = 128;
 constexpr int32_t MN_SIZE = 64 * 1024;
-constexpr int32_t OUT_SIZE = 16 * 1024;
-constexpr int32_t EMAX_SIZE = 1024;
+constexpr int32_t OUT_SIZE = 32 * 1024;
+constexpr int32_t EMAX_SIZE = 2 * 1024;
 constexpr int32_t MXFP_DIVISOR_SIZE = 64;
 constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;
 constexpr uint16_t MAX_EXP_FOR_FP8 = 0x00ff;
@@ -90,7 +90,7 @@ public:
 
         shape.Mceil = (shape.M + CEIL_SIZE - 1) / CEIL_SIZE * CEIL_SIZE;
         shape.Nceil = VEC_N_LEN;
-        AlignM = AscendC::CeilDiv((shape.M * shape.N), VEC_N_LEN);
+        AlignM = (shape.M * shape.N + VEC_N_LEN-1)/VEC_N_LEN;
 
         pipe.InitBuffer(bufQueue, AscendC::TOTAL_UB_SIZE);
         yTensor = xTensor[MN_SIZE].template ReinterpretCast<int8_t>();
@@ -108,7 +108,7 @@ public:
     __aicore__ inline void Quant(int64_t batchIdx, int64_t batch)
     {
         uint64_t yOffset = batchIdx * shape.M * shape.N;
-        uint64_t scaleOffset = batchIdx * AscendC::CeilDiv(shape.M * shape.N, MXFP_DIVISOR_SIZE) * 2;
+        uint64_t scaleOffset = batchIdx * ((shape.M * shape.N+MXFP_DIVISOR_SIZE-1 )/MXFP_DIVISOR_SIZE) * 2;
         int64_t totalDataInUB = shape.M * shape.N;
         computeMxQuant(
             xTensor, yTensor, emaxTensor, qscaleTensor, deqscaleTensor, totalDataInUB, batch * totalDataInUB);
@@ -132,7 +132,7 @@ public:
 
     __aicore__ inline void CopyScaleFromUb2Gm(uint64_t M, uint64_t offset, AscendC::LocalTensor<int8_t>& src)
     {
-        uint32_t blockCount = AscendC::CeilDiv(M * shape.Nceil, MXFP_DIVISOR_SIZE);
+        uint32_t blockCount = (M * shape.Nceil + MXFP_DIVISOR_SIZE -1)/MXFP_DIVISOR_SIZE;
         uint32_t blockLen = BLOCK_SCALE;
         copy_ubuf_to_gm_align_v2(
             scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, blockCount, blockLen, 0, BLOCK_SCALE,

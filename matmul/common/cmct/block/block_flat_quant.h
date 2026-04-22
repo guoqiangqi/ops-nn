@@ -55,6 +55,7 @@ public:
     uint64_t kAlign_{1};
     uint64_t l0PingPong_{1};
     uint64_t l0cPingPong_{1};
+    uint64_t subBlockId_{0};
     bool hasP2_{true};
     constexpr static uint64_t BUFFER_NUM = 2;
     constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / BUFFER_NUM / sizeof(A_T);
@@ -109,6 +110,7 @@ public:
         bl1OffsetP2_ = nl1Align * kl1Align;
         l0PingPong_ = 0;
         l0cPingPong_ = 0;
+        subBlockId_ = 0;
         hasP2_ = hasP2;
     }
 
@@ -218,7 +220,8 @@ public:
         fixpipeParams.quantPre = QuantMode_t::F322BF16;
         fixpipeParams.dualDstCtl = 0;
         fixpipeParams.unitFlag = 0;
-        fixpipeParams.subBlockId = l0cPingPong_ & 0x1;
+        //fixpipeParams.subBlockId = l0cPingPong_ & 0x1;
+        fixpipeParams.subBlockId = (subBlockId_++) & 0x1;
         fixpipeParams.params.ndNum = iterBatch_;
         fixpipeParams.params.srcNdStride = baseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;
         fixpipeParams.params.dstNdStride = baseM * Cmct::Gemm::Align(baseN, c0);
@@ -355,7 +358,10 @@ public:
         // 数据搬出到UB
         CopyOut(cTensor, c1Local, curML0, curNL0);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
-        l0cPingPong_++;
+        if (curML0 * curNL0 <= HALF_L0C_SIZE) {
+            l0cPingPong_++;
+        }
+        
     }
 
 private:
