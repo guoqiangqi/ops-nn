@@ -44,7 +44,8 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
     }
     constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
     if (ops::CeilAlign(static_cast<uint64_t>(args_.kValue), BASIC_BLOCK_SIZE_256) <
-        std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo_.aicNum * BASIC_BLOCK_K_256_BYTE) / args_.aDtypeSize) {
+        ops::FloorDiv(std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo_.aicNum * BASIC_BLOCK_K_256_BYTE),
+                      args_.aDtypeSize)) {
         OP_LOGD(args_.opName, "BatchMatMulV3 tiling unenable state is DoStreamK value[%lu]", args_.kValue);
         return false;
     }
@@ -96,7 +97,7 @@ ge::graphStatus BatchMatMulV3BasicStreamKTiling::DoOpTiling()
 
     mCnt_ = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
     nCnt_ = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
-    uint64_t blocksPerBatch = compileInfo_.aicNum / batchInfo_->batchC;
+    uint64_t blocksPerBatch = ops::FloorDiv(compileInfo_.aicNum, batchInfo_->batchC);
     if (mCnt_ > blocksPerBatch / NUM_THREE && mCnt_ < blocksPerBatch / NUM_TWO) {
         mCnt_ = blocksPerBatch / NUM_TWO;
     }
