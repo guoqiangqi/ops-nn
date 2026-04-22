@@ -33,6 +33,7 @@ using PoolBigKernelUtils::StoreOneElement; ////写单个标量值或索引值
 
 constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
 constexpr int32_t BK_BUFFER_NUM = 2;
+//根据分的UB大小动态阈值
 constexpr int32_t MAX_KERNEL_COUNT = 512;
 constexpr int32_t MERGE_BUF_ALIGN = 32;
 
@@ -142,7 +143,7 @@ private:
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
         Duplicate(argmaxLocal, T2(-1), Base::argmaxBufferSize_ / sizeof(T2));
 
-        const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
+        const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxActual_;
         //遍历当前每个tile的pool-output的输出点  目的是为了这个位置算出一个argmax
         for (int64_t highIdx = 0; highIdx < Base::highAxisActual_; ++highIdx) {
             for (int64_t hIdx = 0; hIdx < Base::hArgmaxActual_; ++hIdx) {
@@ -157,7 +158,7 @@ private:
                         continue;
                     }
 
-                    const int64_t bufferOffset = highIdx * tileHW + hIdx * Base::wArgmaxAligned_ + wIdx;
+                    const int64_t bufferOffset = highIdx * tileHW + hIdx * Base::wArgmaxActual_ + wIdx;
                     if (curkH * curkW <= maxCount_) {
                         NoSplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     } else {
@@ -189,6 +190,7 @@ private:
 
             Base::outputQue_.EnQue(yLocal);
         } else {
+            //一步Cast替换内存分配 --使用Queue替换这部分内存  
             LocalTensor<computeType> yCalcLocal = outputCalcBuf_.template Get<computeType>();
             Duplicate(yCalcLocal, computeType(0), calcCount);
 
@@ -253,7 +255,7 @@ private:
         extParams.blockLen = blockLen * sizeof(T1);
         extParams.srcStride = (Base::wOutput_ - blockLen) * sizeof(T1);
         extParams.dstStride = 0;
-
+        //和正向保持一致
         DataCopyPad<T1, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
         inputQue_.EnQue(xLocal);
     }
@@ -361,7 +363,7 @@ private:
         //窗口内的最大值
         LocalTensor<float> maxValLocal = maxValBuf_.template Get<float>();
         __local_mem__ float* maxValAddr = (__local_mem__ float*)maxValLocal.GetPhyAddr();
-
+        //这部分删掉
         union {
             float f;
             unsigned int i;
@@ -388,6 +390,7 @@ private:
             MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
             MicroAPI::Duplicate(resIndex, initIndex);
+            //改成现在有的代码
             MicroAPI::Duplicate(res, minValue.f);
             MicroAPI::Arange(index, 0);
 
@@ -436,7 +439,7 @@ private:
                 StoreOneElement<float, float>(maxValAddr, res, pregOne, 0);
             }
         }
-
+        //950无PIPE-v
         PipeBarrier<PIPE_V>();
         inputQue_.FreeTensor(xLocal);
     }
