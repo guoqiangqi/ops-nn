@@ -282,6 +282,8 @@ QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOffset(const Params &params)
 {
     Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_) += batchAOffset_ * params.problemShape.m * params.problemShape.k;
+    Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_) += batchAOffset_ * (params.problemShape.m *
+        Cmct::Gemm::CeilDiv(params.problemShape.k, Cmct::Gemm::MXFP_DIVISOR_SIZE) * Cmct::Gemm::MXFP_MULTI_BASE_SIZE);
     if constexpr (FormatB == CubeFormat::NZ) {
         int64_t c0Size =
                 AscendC::IsSameType<AType, fp4x2_e2m1_t>::value ? C0_SIZE_B4 : C0_SIZE_B8;
@@ -298,6 +300,8 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
         Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_) +=
             batchBOffset_ * params.problemShape.n * params.problemShape.k;
     }
+    Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_) += batchBOffset_ * (params.problemShape.n *
+        Cmct::Gemm::CeilDiv(params.problemShape.k, Cmct::Gemm::MXFP_DIVISOR_SIZE) * Cmct::Gemm::MXFP_MULTI_BASE_SIZE);
     Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_) += batchCOffset_ * params.problemShape.m * params.problemShape.n;
     if (isBiasThreeDim_) {
         Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_) += batchCOffset_ * params.problemShape.n;

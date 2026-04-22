@@ -569,17 +569,18 @@ bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageSha
 {
     auto &pertoken = pertokenShape->GetStorageShape();
     auto pertokenShapeLen = pertoken.GetDimNum();
-    OP_TILING_CHECK(pertokenShapeLen != SCALE_THREE_DIM,
+    OP_TILING_CHECK(pertokenShapeLen < SCALE_THREE_DIM,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "In mx quantification, pertokenScale's dimension must be 3, but it is %zu.",
+                                          "In mx quantification, pertokenScale's dimension must be at least 3, but it is %zu.",
                                           pertokenShapeLen),
                     return false);
-    auto mDimIdx = inputParams_.transA ? 1 : 0;
-    auto kDimIdx = inputParams_.transA ? 0 : 1;
+    size_t batchDimNum = pertokenShapeLen - SCALE_THREE_DIM;
+    auto mDimIdx = batchDimNum + (inputParams_.transA ? 1 : 0);
+    auto kDimIdx = batchDimNum + (inputParams_.transA ? 0 : 1);
     OP_TILING_CHECK(
         static_cast<uint64_t>(pertoken.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "In mx quantification, when x1's transposition is %s, pertokenScale's dimension %d shape \
+                              "In mx quantification, when x1's transposition is %s, pertokenScale's dimension %zu shape \
 should be equal to x1 k dimension size[%lu] ceil div 64, but actual is [%ld].",
                               inputParams_.transA ? "true" : "false", kDimIdx, inputParams_.kSize,
                               pertoken.GetDim(kDimIdx)),
@@ -587,7 +588,7 @@ should be equal to x1 k dimension size[%lu] ceil div 64, but actual is [%ld].",
     OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) != inputParams_.mSize,
                     CUBE_INNER_ERR_REPORT(
                         inputParams_.opName,
-                        "In mx quantification, when x1's transposition is %s, pertokenScale's dimension %d shape \
+                        "In mx quantification, when x1's transposition is %s, pertokenScale's dimension %zu shape \
 should be equal to x1 m dimension size[%lu], but actual is [%ld].",
                         inputParams_.transA ? "true" : "false", mDimIdx, inputParams_.mSize, pertoken.GetDim(mDimIdx)),
                     return false);
@@ -604,23 +605,24 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
 {
     auto scaleShapeLen = scaleShape.GetDimNum();
     OP_TILING_CHECK(
-        scaleShapeLen != SCALE_THREE_DIM,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "In mx quantification, scale's dimension must be 3, but it is %zu.",
+        scaleShapeLen < SCALE_THREE_DIM,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "In mx quantification, scale's dimension must be at least 3, but it is %zu.",
                               scaleShapeLen),
         return false);
-    auto kDimIdx = inputParams_.transB ? 1 : 0;
-    auto nDimIdx = inputParams_.transB ? 0 : 1;
+    size_t batchDimNum = scaleShapeLen - SCALE_THREE_DIM;
+    auto kDimIdx = batchDimNum + (inputParams_.transB ? 1 : 0);
+    auto nDimIdx = batchDimNum + (inputParams_.transB ? 0 : 1);
     OP_TILING_CHECK(
         static_cast<uint64_t>(scaleShape.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "In mx quantification, when x2's transposition is %s, scale's dimension %d shape should \
+                              "In mx quantification, when x2's transposition is %s, scale's dimension %zu shape should \
 be equal to x2 k dimension size[%lu] ceil div 64, but actual is [%ld].",
                               inputParams_.transB ? "true" : "false", kDimIdx, inputParams_.kSize,
                               scaleShape.GetDim(kDimIdx)),
         return false);
     OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(nDimIdx)) != inputParams_.nSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "In mx quantification, when x2's transposition is %s, scale's dimension %d \
+                                          "In mx quantification, when x2's transposition is %s, scale's dimension %zu \
 shape should be equal to x2 n dimension size[%lu], but actual is [%ld].",
                                           inputParams_.transB ? "true" : "false", nDimIdx, inputParams_.nSize,
                                           scaleShape.GetDim(nDimIdx)),
@@ -669,7 +671,52 @@ bool QuantBatchMatmulV3Checker::CheckMXFP4Constraints(const std::vector<int64_t>
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shape& weightShape,
+bool QuantBatchMatmulV3Checker::CheckBatchValidInMxPerGroupMode(const gert::Shape& scaleShape,
+                                                                const gert::Shape& pertoken,
+                                                                const gert::Shape& x1Shape,
+                                                                const gert::Shape& x2Shape) const
+{
+    auto scaleShapeLen = scaleShape.GetDimNum();
+    auto pertokenShapeLen = pertoken.GetDimNum();
+    auto x1ShapeLen = x1Shape.GetDimNum();
+    auto x2ShapeLen = x2Shape.GetDimNum();
+    size_t scaleBatchDimNum = scaleShapeLen - SCALE_THREE_DIM;
+    size_t pertokenBatchDimNum = pertokenShapeLen - SCALE_THREE_DIM;
+    size_t x2BatchDimNum = x2ShapeLen > DIM_NUM_TWO ? x2ShapeLen - DIM_NUM_TWO : 0;
+    size_t x1BatchDimNum = x1ShapeLen > DIM_NUM_TWO ? x1ShapeLen - DIM_NUM_TWO : 0;
+
+    OP_TILING_CHECK(scaleBatchDimNum != x2BatchDimNum,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "In mx quantification, scale batch dimension count[%zu] should be equal to \
+x2 batch dimension count[%zu].",
+                                          scaleBatchDimNum, x2BatchDimNum), return false);
+
+    OP_TILING_CHECK(pertokenBatchDimNum != x1BatchDimNum,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "In mx quantification, pertokenScale batch dimension count[%zu] should be equal to \
+x1 batch dimension count[%zu].",
+                                          pertokenBatchDimNum, x1BatchDimNum), return false);
+
+    for (size_t i = 0; i < scaleBatchDimNum; ++i) {
+        OP_TILING_CHECK(scaleShape.GetDim(i) != x2Shape.GetDim(i),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "In mx quantification, x2 batch and scale batch should be equal,"
+                                              "but at dimension %zu, x2 batch: %ld, scale batch: %ld.",
+                                              i, x2Shape.GetDim(i), scaleShape.GetDim(i)), return false);
+    }
+
+    for (size_t i = 0; i < pertokenBatchDimNum; ++i) {
+        OP_TILING_CHECK(pertoken.GetDim(i) != x1Shape.GetDim(i),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "In mx quantification, x1 batch and pertokenScale batch should be equal,"
+                                              "but at dimension %zu, x1 batch: %ld, pertokenScale batch: %ld.",
+                                              i, x1Shape.GetDim(i), pertoken.GetDim(i)), return false);
+    }
+    return true;
+}
+
+bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shape& x1Shape,
+                                                                const gert::Shape& x2Shape,
                                                                 const gert::Shape& scaleShape,
                                                                 const gert::StorageShape *pertokenShape,
                                                                 const std::vector<int64_t> &dimValueOfMKN) const
@@ -695,6 +742,10 @@ but pertoken is null.");
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The perTokenScale shape check failed."), return false);
     OP_TILING_CHECK(!MxScaleShapeCheck(scaleShape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
+    auto &pertoken = pertokenShape->GetStorageShape();
+    if (!CheckBatchValidInMxPerGroupMode(scaleShape, pertoken, x1Shape, x2Shape)) {
+        return false;
+    }
     bool isFp4Input = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
     if (isFp4Input) {
         OP_TILING_CHECK(!CheckMXFP4Constraints(dimValueOfMKN),
@@ -742,6 +793,18 @@ INT8, offset must be null"), return false);
                 inputParams_.opName,
                 "When not G-B, B-B quantification or mx quantification, dimNum of pertokenScale and \
 Scale must be 1, actual are [%zu] and [%zu]", pertokenDimNum, scaleShape.GetDimNum()), return false);
+        OP_TILING_CHECK(
+            inputParams_.isMxPerGroup && pertokenDimNum < SCALE_THREE_DIM,
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName,
+                "In mx quantification, pertokenScale's dimension must be at least 3, actual is [%zu]",
+                pertokenDimNum), return false);
+        OP_TILING_CHECK(
+            inputParams_.isMxPerGroup && scaleShape.GetDimNum() < SCALE_THREE_DIM,
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName,
+                "In mx quantification, scale's dimension must be at least 3, actual is [%zu]",
+                scaleShape.GetDimNum()), return false);
     }
     return true;
 }
@@ -919,7 +982,7 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &man
         return false;
     }
     if ((!CheckInputValidInPerblockMode(scaleShape, pertokenShape, x1Shape, x2Shape) ||
-         !CheckInputValidInMxPerGroupMode(x2Shape, scaleShape, pertokenShape, dimValueOfMKN))) {
+         !CheckInputValidInMxPerGroupMode(x1Shape, x2Shape, scaleShape, pertokenShape, dimValueOfMKN))) {
         return false;
     }
     if (!ExtraInputCheck()) {
