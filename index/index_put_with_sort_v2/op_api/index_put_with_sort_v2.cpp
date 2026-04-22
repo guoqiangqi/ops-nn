@@ -214,7 +214,7 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
         OP_LOGD("IndexPutWithSortV2 Opt skip: SelfDtype is INT8 And Too few indexes!");
         return false;
     }
-
+    OP_LOGD("IsSortV2PerformanceOptimal!");
     return true;
 }
 
@@ -244,23 +244,26 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
         }
       }
     }
-    OP_LOGD("headElementsCount %ld indexNums %ld", headElementsCount, indexNums);
+
     if (indexNums < MIN_INDEX_NUM || (indexNums / headElementsCount) < REPEAT_DEGREE) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: The number of indexes is too small Or Too few repetitions!");
         return false;
     }
-
+    OP_LOGD("IsSortV2SpecialScene!");
     return true;
 }
 
 bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
 {
+    constexpr int64_t REPEAT_DEGREE = 100;
+
     int64_t indexAxisNums = 0;
     auto indexCount = indices->Size();
     auto selfShape = selfRef->GetViewShape();
     auto selfDimNum = selfRef->GetViewShape().GetDimNum();
     int64_t selfShapeSize = static_cast<int64_t>(selfRef->GetViewShape().GetShapeSize());
     int64_t indexNums = 0;
+    auto selfDtype = selfRef->GetDataType();
     for (int64_t i = 0; i < indexCount; i++) {
       if ((*indices)[i]) {
         if ((*indices)[i]->GetViewShape().GetShapeSize() > 0) {
@@ -269,9 +272,10 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
         }
       }
     }
-    if (indexAxisNums != selfDimNum || (selfShapeSize / indexNums < 100)) {
+    if (indexAxisNums != selfDimNum || (selfShapeSize / indexNums < REPEAT_DEGREE)) {
         return false;
-    } 
+    }
+    OP_LOGD("IsSortV2Scene!");
     return true;
 }
 
