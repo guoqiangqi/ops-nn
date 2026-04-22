@@ -123,7 +123,11 @@ static bool IsPaddingValidFor3D(const aclTensor *weight, const ConvolutionBackwa
     
     int64_t padH = 0;
     int64_t padW = 0;
-    
+    int64_t dilationH = (*params.dilation)[0];
+    int64_t dilationW = (*params.dilation)[1];
+    int64_t kernelDilationH = 0;
+    int64_t kernelDilationW = 0;
+
     if (params.padding->Size() == 4) {
         padH = std::max((*params.padding)[kPadding4UpIdx], (*params.padding)[kPadding4DownIdx]);
         padW = std::max((*params.padding)[kPadding4LeftIdx], (*params.padding)[kPadding4RightIdx]);
@@ -131,10 +135,12 @@ static bool IsPaddingValidFor3D(const aclTensor *weight, const ConvolutionBackwa
         padH = (*params.padding)[kPADDINGUPIdx];
         padW = (*params.padding)[kPADDINGLEFTIdx];
     }
-    
-    if (padH >= kernelH || padW >= kernelW) {
-        OP_LOGD("Padding is too large for 3D branch: padH=%ld, padW=%ld, kernelH=%ld, kernelW=%ld",
-                padH, padW, kernelH, kernelW);
+    kernelDilationH = dilationH * (kernelH - 1) + 1;
+    kernelDilationW = dilationW * (kernelW - 1) + 1;
+
+    if (padH >= kernelDilationH || padW >= kernelDilationW) {
+        OP_LOGD("Padding is too large for 3D branch: padH=%ld, padW=%ld, kernelH=%ld, kernelW=%ld, dilationH=%ld, dilationW=%ld",
+                padH, padW, kernelH, kernelW, dilationH, dilationW);
         return false;
     }
     
