@@ -233,92 +233,60 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
         if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X2>>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, 0);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X2>>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, 0);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X2>>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, 0);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X2>>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, 0);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             }
         } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X2>>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X2>>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X2>>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X2>>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
             }
         }
 #else
         if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, 0);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, 0);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, 0);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, 0);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             }
         } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::DNExtLayoutPtn>,
-                    AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
             }
         }
 #endif
