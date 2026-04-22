@@ -15,6 +15,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "../../op_kernel/arch35/quant_max_tiling_data.h"
 #include "../../op_kernel/arch35/quant_max_struct.h"
+#include "atvoss/broadcast/broadcast_tiling.h"
 
 using namespace Ops::Base;
 using namespace QuantMaxOp;
@@ -286,7 +287,7 @@ int64_t QuantMaxRegbase::CalcMaxBaseLen(int64_t ubSize) const
     int64_t yDtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
     int64_t totalBytes = xDtypeSize + yDtypeSize;
     if (!isSingleCore_) {
-        int64_t totalBytes = totalBytes * BUFF_NUM;
+        totalBytes = totalBytes * BUFF_NUM;
     }
     return totalBytes == 0 ? DEFAULT_BASE_LEN : ubSize / totalBytes;
 }
