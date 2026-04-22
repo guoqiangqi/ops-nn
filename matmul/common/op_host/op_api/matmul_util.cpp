@@ -319,9 +319,15 @@ static aclnnStatus SetMatmulOpSupportInfo(
     // self=nd, mat2=nz不支持切K
     bool isNdNzIn =
         self->GetStorageFormat() == Format::FORMAT_ND && mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ;
+    // 支持weightnz16进32出
+    bool is16tocast = IsLowPrecisionInputFp32Output(
+        self->GetDataType(), mat2->GetDataType(), mmOpInfo.support_info.output_dtype) &&
+        (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510);
     mmOpInfo.support_info.mat2_format = isNdNzIn ? Format::FORMAT_FRACTAL_NZ : mmOpInfo.support_info.mat2_format;
     mmOpInfo.support_info.output_dtype =
         isNdNzIn ? mmOpInfo.support_info.mat2_dtype : mmOpInfo.support_info.output_dtype;
+    mmOpInfo.support_info.output_dtype =
+        is16tocast ? op::DataType::DT_FLOAT : mmOpInfo.support_info.output_dtype;
     return ACLNN_SUCCESS;
 }
 
@@ -450,18 +456,18 @@ static const bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
 }
 
 static const aclTensor* GetMatMulOp(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo, const bool transposeX1,
-    const bool transposeX2, const bool offsetX, const int64_t opImplModeEnum, aclOpExecutor* executor)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo,
+    const bool transposeX1, const bool transposeX2, const bool offsetX,
+    const int64_t opImplModeEnum, aclOpExecutor* executor)
 {
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    bool enableFp32Output = IsLowPrecisionInputFp32Output(
+        mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_dtype) &&
+        (bias == nullptr || npuArch == NpuArch::DAV_3510);
     if (CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
         (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo))) {
         OP_LOGI("Hit matmul_v3 scenario.");
-        if (mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
-            ((mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16 &&
-              mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16) ||
-             (mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16 &&
-              mmOpInfo.support_info.self_dtype == DataType::DT_BF16)) &&
-            bias == nullptr) {
+        if (enableFp32Output) {
             if (CheckSupportInfoFormatNzNzNd(mmOpInfo)) {
                 OP_LOGD("check SocVersion, call MatMulV3NzNzNdFp162Fp32.");
                 x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
@@ -760,6 +766,25 @@ static aclnnStatus SetMatmulOpSupportFormat(
 
 namespace Ops {
 namespace NN {
+bool IsSameLowPrecisionInput(op::DataType selfDtype, op::DataType mat2Dtype)
+{
+    return (selfDtype == DataType::DT_FLOAT16 && mat2Dtype == DataType::DT_FLOAT16) ||
+           (selfDtype == DataType::DT_BF16 && mat2Dtype == DataType::DT_BF16);
+}
+
+bool IsLowPrecisionInputFp32Output(op::DataType selfDtype, op::DataType mat2Dtype, op::DataType outputDtype)
+{
+    return outputDtype == DataType::DT_FLOAT && IsSameLowPrecisionInput(selfDtype, mat2Dtype);
+}
+
+bool NeedEnable3510Fp32Output(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
+{
+    if (out == nullptr || op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+        return false;
+    }
+    return IsSameLowPrecisionInput(self->GetDataType(), mat2->GetDataType()) &&
+           (out->GetDataType() == op::DataType::DT_FLOAT || cubeMathType == FP16FP32_KEEP_DTYPE);
+}
 
 // 非连续条件的shape范围限制
 bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo)
@@ -958,7 +983,9 @@ op::Shape SwapLastTwoDimValue(const op::Shape tensorShape, int64_t last, int64_t
 /*
     isSlice为true时self可能为2维或者3维
 */
-MmOpInfo GetMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType, bool isSelfSlice)
+MmOpInfo GetMatmulOpInfo(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
+    bool isSelfSlice)
 {
     // 获取m、k、n轴的大小
     op::Shape selfShape = self->GetViewShape();
@@ -980,7 +1007,7 @@ MmOpInfo GetMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, int8_t cu
     mmOpInfo.ori_info.mat2_dtype = mat2->GetDataType();
     mmOpInfo.ori_info.mat2_format = op::Format::FORMAT_ND;
     mmOpInfo.ori_info.output_dtype = self->GetDataType();
-    if (FP16FP32_KEEP_DTYPE == cubeMathType) {
+    if (FP16FP32_KEEP_DTYPE == cubeMathType || NeedEnable3510Fp32Output(self, mat2, out, cubeMathType)) {
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
     mmOpInfo.ori_info.output_format = op::Format::FORMAT_ND;
@@ -1130,9 +1157,10 @@ bool ContiguousAndCastBias(
     return true;
 }
 
-const aclTensor* ExecMmOp(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType, aclOpExecutor* executor)
+const aclTensor* ExecMmOp(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    return ExecMmOpWithBias(self, mat2, nullptr, cubeMathType, executor, false);
+    return ExecMmOpWithBias(self, mat2, nullptr, out, cubeMathType, executor, false);
 }
 
 /*
@@ -1193,8 +1221,8 @@ int64_t ProcessSpecialCases(
 
 */
 const aclTensor* ExecMmOpWithBias(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, int8_t cubeMathType, aclOpExecutor* executor,
-    bool transposeX2)
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
+    aclOpExecutor* executor, bool transposeX2)
 {
     CHECK_RET(self != nullptr, nullptr);
     CHECK_RET(mat2 != nullptr, nullptr);
@@ -1212,7 +1240,7 @@ const aclTensor* ExecMmOpWithBias(
         op::ToString(mat2->GetStorageShape()).GetString());
 
     // 解析当前规格matmulop支持的dtype、format能力
-    MmOpInfo mmOpInfo = GetMatmulOpInfo(self, mat2, cubeMathType, isSelfSlice);
+    MmOpInfo mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice);
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
     bool needFoldBatch = false;
@@ -1244,7 +1272,7 @@ const aclTensor* ExecMmOpWithBias(
             selfCastOut = l0op::Reshape(selfCastOut, shape, executor);
             CHECK_RET(selfCastOut != nullptr, nullptr);
             // 更新m n k
-            mmOpInfo = GetMatmulOpInfo(self, mat2, cubeMathType, isSelfSlice);
+            mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice);
         }
         // reformat为ND
         self = l0op::ReFormat(self, op::Format::FORMAT_ND);
@@ -1593,7 +1621,7 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& 
     }
 
     // 解析当前规格matmulop支持的dtype format能力
-    mmOpInfo = GetMatmulOpInfo(mat1, mat2, cubeMathType);
+    mmOpInfo = GetMatmulOpInfo(mat1, mat2, nullptr, nullptr, cubeMathType);
 
     // 当前支持shape范围
     return CheckShapeSupport(mmOpInfo);
@@ -1926,6 +1954,7 @@ aclnnStatus SetMmSupportDType(MmOpInfo &mmOpInfo, int8_t cubeMathType) {
                      mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT;
   bool tensorBfloat16 = mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 ||
                         mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16;
+  auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
 
   bool lowPrecisionInput =
       (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16) ||
@@ -1945,7 +1974,10 @@ aclnnStatus SetMmSupportDType(MmOpInfo &mmOpInfo, int8_t cubeMathType) {
     mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
   } else if (IsInputSupportFp32() && cubeMathType == USE_HIGH_PREC_MODE && lowPrecisionInput) {
     mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
-  }
+  } else if (npuArch == NpuArch::DAV_3510 && lowPrecisionInput &&
+    (mmOpInfo.ori_info.output_dtype == DataType::DT_FLOAT)) {
+    mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
+  } 
   return ACLNN_SUCCESS;
 }
 
@@ -2285,6 +2317,12 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
         mmOpInfo.support_info.self_dtype = upperDtype;
         mmOpInfo.support_info.mat2_dtype = upperDtype;
 
+        bool enable3510Fp32Output = NeedEnable3510Fp32Output(matA, matB, out, cubeMathType);
+        if(enable3510Fp32Output){
+            mmOpInfo.ori_info.output_dtype =  op::DataType::DT_FLOAT;
+            mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
+        }
+
         // FP16FP32_KEEP_DTYPE
         if(FP16FP32_KEEP_DTYPE == cubeMathType) {
             mmOpInfo.support_info.output_dtype =  op::DataType::DT_FLOAT;
@@ -2327,7 +2365,7 @@ NpuArchMatMulRuleBase::PromoteResult Dav2201MatMulRule::GetUpperDtypeByLookUpTab
         static constexpr const char*  WARN6 = "The inputs are BF16 and FP32 with cubeMathType USE_FP16, BF16 will be cast to FP16 for computation.";
 
         if (FP16FP32_KEEP_DTYPE == cubeMathType) {
-            if (npuArch_ != NpuArch::DAV_2201) {
+            if (npuArch_ != NpuArch::DAV_2201 && npuArch_ != NpuArch::DAV_3510) {
                 return {FP32, true, "Unsupported cubeMathType(FP16FP32_KEEP_DTYPE) for Cube"};
             } else {
                 // cubeMathType为KEEP_DTYPE时保持一致
