@@ -90,8 +90,6 @@ static const int X1_SCALE_INDEX = 3;
 static const int X2_SCALE_INDEX = 4;
 
 constexpr int kQuantBmmv4CaptureIdx = 0;
-// constexpr int kTransposeCaptureIdx = 1;
-// constexpr int kX2ScaleCaptureIdx = 2;
 constexpr int kX2TransCaptureIdx = 1;
 constexpr int kX2ScaleTransCaptureIdx = 2;
 
@@ -245,11 +243,9 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWi
     auto reshapeShapeTensor = graphBuilder.CreateConst(reshapeShape, {1}, DT_INT32, FORMAT_ND);
     auto reshapeX2Scale = es::Reshape(x2_scale, reshapeShapeTensor);
 
-    auto quantBmmv4 = es::QuantBatchMatmulV4(
-        x1, transposeX2, bias, x1_scale, reshapeX2Scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1,
-        false, false);
-    // auto quantBmmv4 = es::QuantBatchMatmulV4(x1, transposeX2, bias, x1_scale, transposeX2Scale, y_scale,
-    // x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+    // auto quantBmmv4 = es::QuantBatchMatmulV4(
+    //     x1, transposeX2, bias, x1_scale, reshapeX2Scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1,
+    //     false, false);
     auto quantBmmv4 = es::QuantBatchMatmulV4(
         x1, transposeX2, reshapeX2Scale, y_scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1,
         false, false);
@@ -277,43 +273,44 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4TransposeFusionPass::Patterns()
 
 bool QuantBatchMatmulV4TransposeFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
-    OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for QuantBatchMatmulV4TransposeFusionPass");
+    std::cout << "mqj in MeetRequirements" << std::endl;
+    // OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for QuantBatchMatmulV4TransposeFusionPass");
 
-    NodeIo quantBmmv4Node;
-    if (matchResult->GetCapturedTensor(kQuantBmmv4CaptureIdx, quantBmmv4Node) != SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "get quant batch matmul node failed");
-        return false;
-    }
-    if (!CheckNodeDtype(quantBmmv4Node)) {
-        OPS_LOG_D(kPassName.c_str(), "input or output dtype can not support fusion");
-        return false;
-    }
-    if (!CheckNodeShape(quantBmmv4Node)) {
-        OPS_LOG_D(kPassName.c_str(), "input or output shape can not support fusion");
-        return false;
-    }
+    // NodeIo quantBmmv4Node;
+    // if (matchResult->GetCapturedTensor(kQuantBmmv4CaptureIdx, quantBmmv4Node) != SUCCESS) {
+    //     OPS_LOG_D(kPassName.c_str(), "get quant batch matmul node failed");
+    //     return false;
+    // }
+    // if (!CheckNodeDtype(quantBmmv4Node)) {
+    //     OPS_LOG_D(kPassName.c_str(), "input or output dtype can not support fusion");
+    //     return false;
+    // }
+    // if (!CheckNodeShape(quantBmmv4Node)) {
+    //     OPS_LOG_D(kPassName.c_str(), "input or output shape can not support fusion");
+    //     return false;
+    // }
 
-    NodeIo transposeNode;
-    if (matchResult->GetCapturedTensor(kX2TransCaptureIdx, transposeNode) != SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "get transpose node failed");
-        return false;
-    }
+    // NodeIo transposeNode;
+    // if (matchResult->GetCapturedTensor(kX2TransCaptureIdx, transposeNode) != SUCCESS) {
+    //     OPS_LOG_D(kPassName.c_str(), "get transpose node failed");
+    //     return false;
+    // }
 
-    NodeIo x2ScaleNode;
-    if (matchResult->GetCapturedTensor(kX2ScaleTransCaptureIdx, x2ScaleNode) != SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "get x2_scale node failed");
-        return false;
-    }
+    // NodeIo x2ScaleNode;
+    // if (matchResult->GetCapturedTensor(kX2ScaleTransCaptureIdx, x2ScaleNode) != SUCCESS) {
+    //     OPS_LOG_D(kPassName.c_str(), "get x2_scale node failed");
+    //     return false;
+    // }
 
-    AscendString x2ScaleType;
-    x2ScaleNode.node.GetType(x2ScaleType);
+    // AscendString x2ScaleType;
+    // x2ScaleNode.node.GetType(x2ScaleType);
 
-    if (x2ScaleType == "Reshape") {
-        if (!CheckReshapeTranspose(x2ScaleNode)) {
-            OPS_LOG_D(kPassName.c_str(), "reshape can not support fusion");
-            return false;
-        }
-    }
+    // if (x2ScaleType == "Reshape") {
+    //     if (!CheckReshapeTranspose(x2ScaleNode)) {
+    //         OPS_LOG_D(kPassName.c_str(), "reshape can not support fusion");
+    //         return false;
+    //     }
+    // }
 
     return true;
 }
