@@ -125,6 +125,9 @@ protected:
             this->dinCoreTail_ = 1;
         }
 
+        uint64_t k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
+        this->coutGroupTail_ = k - (this->tiling_->group - 1) * this->singleShapeK_;
+
         // 记录基本块的位置
         this->totalCnt_ = kSCnt * static_cast<uint64_t>(this->tiling_->batch) * this->tiling_->group *
             this->dinCnt_ * this->mCnt_ * this->nCnt_;
