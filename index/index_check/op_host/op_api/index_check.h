@@ -22,12 +22,12 @@ namespace l0op {
 
 /**
  * \brief Check if indices are within valid bounds
- * \param self Input tensor
+ * \param bounds Boundary values tensor (converted from aclIntArray)
  * \param indices List of index tensors
  * \param executor Op executor
  */
 void IndexCheck(
-    const aclTensor* self, const aclTensorList* indices, aclOpExecutor* executor);
+    const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor);
 
 }
 
