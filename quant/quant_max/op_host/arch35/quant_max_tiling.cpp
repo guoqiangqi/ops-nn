@@ -290,8 +290,10 @@ int64_t QuantMaxRegbase::CalcMaxBaseLen(int64_t ubSize) const
     // set n == 1 to calc max base
     int64_t xDtypeSize = ge::GetSizeByDataType(xDtype_);
     int64_t yDtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
-
-    int64_t totalBytes = (xDtypeSize + yDtypeSize) * BUFF_NUM;
+    int64_t totalBytes = xDtypeSize + yDtypeSize;
+    if (!isSingleCore_) {
+        int64_t totalBytes = totalBytes * BUFF_NUM;
+    }
     return totalBytes == 0 ? DEFAULT_BASE_LEN : ubSize / totalBytes;
 }
 
@@ -325,9 +327,7 @@ void QuantMaxRegbase::CalcTiling()
     int64_t totalDataSize = shape * (dtypeSize + 1);
 
     isSingleCore_ = (totalDataSize < SMALL_DATA_THRESHOLD);
-    OP_LOGD(
-        context_->GetNodeName(), "shape:%ld, dtypeSize:%ld, totalDataSize:%ld, isSingleCore_:%ld", shape, dtypeSize,
-        totalDataSize, isSingleCore_);
+
     if (isSingleCore_) {
         // 单核模式
         actCoreNum_ = 1;
