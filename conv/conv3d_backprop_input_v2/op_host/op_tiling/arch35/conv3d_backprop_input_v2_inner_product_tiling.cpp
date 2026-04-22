@@ -1283,56 +1283,6 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfo(CoreTilingParams& coreParam
     SetSingleCoreInfoCore(coreParams, l0Params, hwI, kernelDHW, kSCnt);
 }
 
-void Conv3DDXV2InnerProductTiling::PrintTilingRunInfo()
-{
-    std::stringstream ss;
-    ss << "enableC04Flag: " << tilingRunInfo_.enableC04Flag << "enableFullLoadTiling: " << tilingRunInfo_.enableFullLoadTiling
-       << "enableVecTransFlag: " << tilingRunInfo_.enableVecTransFlag << "enableSplitKernelFlag: " << tilingRunInfo_.enableSplitKernelFlag
-       << "tilingHkWkMode: " << tilingRunInfo_.tilingHkWkMode;
-    OP_LOGD(opName_, "TilingRunInfo: %s", ss.str().c_str());
-}
-
-void Conv3DDXV2InnerProductTiling::PrintTilingData()
-{
-    conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling = tilingData_.conv3DDxTiling;
-    conv_bp_v2_kernel::Conv3DBackpropInputV2Params& params = tilingData_.params;
-    conv_bp_v2_kernel::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
-    std::stringstream ss;
-    // 删除shape stride dilation 相关打印 pads下移
-    ss << " coreNum: " << params.coreNum
-       << " al0Pbuffer: " << static_cast<uint32_t>(tiling.al0Pbuffer)
-       << " bl0Pbuffer: " << static_cast<uint32_t>(tiling.bl0Pbuffer)
-       << " cl0Pbuffer: " << static_cast<uint32_t>(tiling.cl0Pbuffer)
-       << " al1Pbuffer: " << static_cast<uint32_t>(tiling.al1Pbuffer)
-       << " bl1Pbuffer: " << static_cast<uint32_t>(tiling.bl1Pbuffer)
-       << " iterateOrder: " << static_cast<uint32_t>(tiling.iterateOrder)
-       << " c0: " << static_cast<uint32_t>(tiling.c0) << " c0BitsA: " << static_cast<uint32_t>(tiling.c0BitsA)
-       << " c0BitsB: " << static_cast<uint32_t>(tiling.c0BitsB)
-       << " enlarge: " << static_cast<uint32_t>(tiling.enlarge)
-       << " hf32Flag: " << static_cast<uint32_t>(tiling.hf32Flag)
-       << " initOutputFlag: " << static_cast<uint32_t>(tiling.initOutputFlag)
-       << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad)
-       << " cinG: " << tiling.cinG
-       << " coutG: " << tiling.coutG << " cout1: " << tiling.cout1 << " cin1: " << tiling.cin1
-       << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G  
-       << " group: " << tiling.group << " oriGroup: " << tiling.oriGroup
-       << " backpropPadTail: " << tiling.backpropPadTail << " backpropPadUp: " << tiling.backpropPadUp
-       << " backpropPadDown: " << tiling.backpropPadDown << " backpropPadLeft: " << tiling.backpropPadLeft
-       << " backpropPadRight: " << tiling.backpropPadRight
-       << " singleCoreGroup: " << tiling.singleCoreGroup << " singleCoreCout: " << tiling.singleCoreCout
-       << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreDin: " << tiling.singleCoreDin
-       << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK << " baseN: " << tiling.baseN
-       << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb << " singleIterateDk: " << tiling.singleIterateDk
-       << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreM: " << tiling.singleCoreM
-       << " enableVecTrans: " << static_cast<uint32_t>(tiling.enableVecTrans)
-       << " kSCoutFullLoad: " << ksTiling.kSCoutFullLoad << " kSUseWorkSpace: " << ksTiling.kSUseWorkSpace
-       << " enableFullLoad: " << static_cast<uint32_t>(tiling.enableFullLoad)
-       << " quantMode: " << static_cast<uint32_t>(tiling.quantMode) << " enRelu: " << tiling.enRelu;
-    OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
-    PrintTilingRunInfo();
-    PrintInputsAttrs(tiling);
-}
-
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2InnerProductTiling, 101);
 
 } // namespace Conv
