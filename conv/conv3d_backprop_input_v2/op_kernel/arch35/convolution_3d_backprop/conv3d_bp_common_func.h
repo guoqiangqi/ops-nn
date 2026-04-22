@@ -296,9 +296,8 @@ static __aicore__ inline void ComputeForBias(Intf *self, LocalTensor<typename In
             l0b = l0b[self->ctx.l0bPingPongAddr_];
         }
 
-        LocalTensor<typename Intf::SrcBT> useA1Buf = self->ctx.biasZeroL1A.template Get<typename Intf::SrcAT>();
-        LocalTensor<typename Intf::SrcBT> useB1Buf = self->ctx.biasZeroL1B.template Get<typename Intf::SrcBT>();
-        LoadL0Zero<Intf>(self, useA1Buf, useB1Buf, l0a, self->ctx.tiling_->baseM, l0b, self->ctx.tiling_->baseN);
+        self->ctx.cacheA1BiasZeroBuf_ = self->ctx.biasZeroL1A.template Get<typename Intf::SrcAT>();
+        LoadL0Zero<Intf>(self, self->ctx.cacheA1BiasZeroBuf_, l0a, self->ctx.tiling_->baseM, l0b, self->ctx.tiling_->baseN);
 
         SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);

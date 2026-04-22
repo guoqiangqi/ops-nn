@@ -428,7 +428,6 @@ __aicore__ inline void InitTque(Intf *self)
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
         self->ctx.pipe_.InitBuffer(self->ctx.biasZeroL1A, GetDataBlockSizeInBytes());
-        self->ctx.pipe_.InitBuffer(self->ctx.biasZeroL1B, GetDataBlockSizeInBytes());
 
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
 
