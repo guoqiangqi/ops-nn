@@ -28,6 +28,7 @@ static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t KERNEL_OFFSET = 1;
 static constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
+static constexpr int64_t BIG_MAX_KERNEL_COUNT = 512;
 
 void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 {
@@ -58,7 +59,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         int64_t forwardBufferSize = splitData.inputBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize + BIG_MERGE_BUF_ALIGN;
         int64_t backBufferSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize;
         
-        splitData.totalBufferSize = max(forwardBufferSize, backBufferSize);
+        splitData.totalBufferSize = std::max(forwardBufferSize, backBufferSize);
     } else {
         int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
         int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
@@ -86,7 +87,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 
         int64_t backBufferSize = splitData.gradBufferSize * DOUBLE + splitData.outputBufferSize * DOUBLE + splitData.argmaxBufferSize;
 
-        splitData.totalBufferSize = max(forwardBufferSize, backBufferSize);
+        splitData.totalBufferSize = std::max(forwardBufferSize, backBufferSize);
     } 
 }
 
