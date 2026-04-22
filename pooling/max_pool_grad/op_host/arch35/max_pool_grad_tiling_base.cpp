@@ -34,7 +34,14 @@ constexpr uint32_t GRAD_INDEX = 2;
 constexpr size_t KSIZE_ATTR_INDEX = 0U;
 constexpr size_t STRIDES_ATTR_INDEX = 1U;
 constexpr size_t PADDING_ATTR_INDEX = 2U;
-constexpr size_t DATA_FORMAT_ATTR_INDEX = 3U;
+constexpr size_t PADS_ATTR_INDEX = 3U;
+constexpr size_t DATA_FORMAT_ATTR_INDEX = 4U;
+constexpr size_t CEIL_MODE_ATTR_INDEX = 5U;
+
+constexpr int64_t TOP_PAD_INDEX = 0;
+constexpr int64_t BOTTOM_PAD_INDEX = 1;
+constexpr int64_t LEFT_PAD_INDEX = 2;
+constexpr int64_t RIGHT_PAD_INDEX = 3;
 
 constexpr uint32_t Y_INDEX = 0;
 constexpr uint64_t NUM_TWO = 2;
@@ -145,13 +152,13 @@ ge::graphStatus MaxPoolGradTilingBase::CheckAttrVal()
         OP_CHECK_IF(
             (kSizeVector[0] != 1 || kSizeVector[C_DIM_OFFSET] != 1),
             OP_LOGE(
-                context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[%u] is %ld-%ld, should equle to 1.",
+                context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[%zu] is %ld-%ld, should equle to 1.",
                 C_DIM_OFFSET, kSizeVector[0], kSizeVector[C_DIM_OFFSET]),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             (stridesVector[0] != 1 || stridesVector[C_DIM_OFFSET] != 1),
             OP_LOGE(
-                context_->GetNodeName(), "Attr value invalid, strides[0]-strides[%u] is %ld-%ld, should equle to 1.",
+                context_->GetNodeName(), "Attr value invalid, strides[0]-strides[%zu] is %ld-%ld, should equle to 1.",
                 C_DIM_OFFSET, stridesVector[0], stridesVector[C_DIM_OFFSET]),
             return ge::GRAPH_FAILED);
     } else {
@@ -193,9 +200,9 @@ ge::graphStatus MaxPoolGradTilingBase::CheckAttrShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     int32_t kSizeDimNum = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetSize();
     int32_t stridesDimNum = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetSize();
-    const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, padMode);
-    std::string padModeStr = padMode;
+    const char* padding = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, padding);
+    std::string padModeStr = padding;
     OP_TILING_CHECK(
         IsInvalidPaddingModeWithCalculated(padModeStr),
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "MaxPoolGradTilingBase: not support padmode %s", padModeStr.c_str()),
@@ -204,11 +211,11 @@ ge::graphStatus MaxPoolGradTilingBase::CheckAttrShape()
     // Check attr dim num
     OP_CHECK_IF(
         (kSizeDimNum != NCHW_DIM_NUM),
-        OP_LOGE(context_->GetNodeName(), "Attr kSize dim num invalid, dim num should equal 5."),
+        OP_LOGE(context_->GetNodeName(), "Attr kSize dim num invalid, dim num should equal 4."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (stridesDimNum != NCHW_DIM_NUM),
-        OP_LOGE(context_->GetNodeName(), "Attr strides dim num invalid, dim num should equal 5."),
+        OP_LOGE(context_->GetNodeName(), "Attr strides dim num invalid, dim num should equal 4."),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -282,19 +289,32 @@ ge::graphStatus MaxPoolGradTilingBase::SetAttrParams()
         }
     }
 
-    const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
-    std::string padModeStr = padMode;
-    if (padModeStr == "VALID") {
+    const char* padding = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, padding);
+    std::string padModeStr = padding;
+    if (padModeStr == "CALCULATED") {
+        auto pads = attrs->GetListInt(PADS_ATTR_INDEX);
+        if (pads != nullptr && pads->GetSize() >= 4) {
+            inputData.hPad = pads->GetData()[TOP_PAD_INDEX];
+            inputData.wPad = pads->GetData()[LEFT_PAD_INDEX];
+        } else {
+            inputData.hPad = 0;
+            inputData.wPad = 0;
+        }
+    } else if (padModeStr == "VALID") {
         inputData.hPad = 0;
         inputData.wPad = 0;
     } else if (padModeStr == "SAME") {
         int64_t hPadNeed =
             std::max(int64_t{0}, (inputData.hGrad - 1) * inputData.hStride + inputData.hKernel - inputData.hX);
-        inputData.hPad = hPadNeed / DIGIT_TWO;
+        inputData.hPad = hPadNeed / NUM_TWO;
         int64_t wPadNeed =
             std::max(int64_t{0}, (inputData.wGrad - 1) * inputData.wStride + inputData.wKernel - inputData.wX);
-        inputData.wPad = wPadNeed / DIGIT_TWO;
+        inputData.wPad = wPadNeed / NUM_TWO;
     }
+
+    const bool* ceilModePtr = attrs->GetAttrPointer<bool>(CEIL_MODE_ATTR_INDEX);
+    inputData.ceilMode = (ceilModePtr != nullptr) ? *ceilModePtr : false;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -303,8 +323,6 @@ ge::graphStatus MaxPoolGradTilingBase::CheckInputValid()
 {
     const uint64_t kh = inputData.hKernel;
     const uint64_t kw = inputData.wKernel;
-    const uint64_t sh = inputData.hStride;
-    const uint64_t sw = inputData.wStride;
     const uint64_t pHTop = inputData.hPad;
     const uint64_t pWTop = inputData.wPad;
     const uint64_t dilationH = inputData.hDilation;
@@ -325,8 +343,9 @@ ge::graphStatus MaxPoolGradTilingBase::CheckInputValid()
     // check 3
     // Check outerDim invaild
     auto attrs = context_->GetAttrs();
-    const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
-    std::string padModeStr = padMode;
+    const char* padding = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, padding);
+    std::string padModeStr = padding;
 
     OP_TILING_CHECK(
         !CheckGradShape(inputData, padModeStr),

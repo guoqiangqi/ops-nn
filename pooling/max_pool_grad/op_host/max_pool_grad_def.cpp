@@ -47,7 +47,9 @@ public:
         this->Attr("ksize").AttrType(REQUIRED).ListInt();
         this->Attr("strides").AttrType(REQUIRED).ListInt();
         this->Attr("padding").AttrType(REQUIRED).String();
+        this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0});
         this->Attr("data_format").AttrType(OPTIONAL).String("NHWC");
+        this->Attr("ceil_mode").AttrType(OPTIONAL).Bool(false);
 
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)

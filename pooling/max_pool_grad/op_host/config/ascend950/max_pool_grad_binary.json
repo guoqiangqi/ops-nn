@@ -68,9 +68,19 @@
                     "value": "SAME"
                 },
                 {
+                    "name": "pads",
+                    "dtype": "list_int",
+                    "value": [0, 0, 0, 0]
+                },
+                {
                     "name": "data_format",
                     "dtype": "string",
                     "value": "NCHW"
+                },
+                {
+                    "name": "ceil_mode",
+                    "dtype": "bool",
+                    "value": false
                 }
             ]
         },
@@ -141,9 +151,19 @@
                     "value": "SAME"
                 },
                 {
+                    "name": "pads",
+                    "dtype": "list_int",
+                    "value": [0, 0, 0, 0]
+                },
+                {
                     "name": "data_format",
                     "dtype": "string",
                     "value": "NCHW"
+                },
+                {
+                    "name": "ceil_mode",
+                    "dtype": "bool",
+                    "value": false
                 }
             ]
         },
@@ -214,9 +234,19 @@
                     "value": "SAME"
                 },
                 {
+                    "name": "pads",
+                    "dtype": "list_int",
+                    "value": [0, 0, 0, 0]
+                },
+                {
                     "name": "data_format",
                     "dtype": "string",
                     "value": "NCHW"
+                },
+                {
+                    "name": "ceil_mode",
+                    "dtype": "bool",
+                    "value": false
                 }
             ]
         }
