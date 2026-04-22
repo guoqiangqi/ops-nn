@@ -877,6 +877,22 @@ __aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self,
             DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
                                                                    self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
 #endif
+        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC) {
+            // 写入GM: 根据输出格式(NDHWC)计算偏移并设置stride
+            // NDHWC布局: cin为最内维, HW位置间距为cin
+            uint64_t dstOffset =
+                static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN +                         // cin offset
+                static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin +  // di offset
+                static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
+            DataCopyExtParams mte3Param;
+            mte3Param.blockCount = self->ctx.baseUseM_;
+            mte3Param.blockLen = self->ctx.baseUseN_ * sizeof(typename Intf::DstT);
+            mte3Param.srcStride = 0;
+            mte3Param.dstStride = self->ctx.tiling_->cin * sizeof(typename Intf::DstT) - mte3Param.blockLen;
+#if (__NPU_ARCH__ != 5102)
+            DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
+                                                                   self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+#endif
         }
     }
 }
