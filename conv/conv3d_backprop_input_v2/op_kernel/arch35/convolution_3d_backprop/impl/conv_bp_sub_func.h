@@ -373,8 +373,7 @@ template <class Intf>
 static __aicore__ inline void LoadL0Zero(
     //l1不会读取到,随便传个大小超过c0的tensor应该就行
     Intf *self,
-    const LocalTensor<typename Intf::SrcAT>& dummyC0L1A,
-    const LocalTensor<typename Intf::SrcBT>& dummyC0L1B,
+    const LocalTensor<typename Intf::SrcAT>& dummyC0L1,
     const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
     const LocalTensor<typename Intf::SrcBT>& l0b, uint32_t baseN)
 {
@@ -402,10 +401,10 @@ static __aicore__ inline void LoadL0Zero(
     SetLoadDataRepeat(repeat);
 
     load3d.mExtension = AlignUp(baseM, BLOCK_CUBE);
-    LoadData(l0a, dummyC0L1A, load3d);
+    LoadData(l0a, dummyC0L1, load3d);
 
     load3d.mExtension = AlignUp(baseN, BLOCK_CUBE);
-    LoadData(l0b, dummyC0L1B, load3d);
+    LoadData(l0b, dummyC0L1, load3d);
 }
 
 template <class Intf>
