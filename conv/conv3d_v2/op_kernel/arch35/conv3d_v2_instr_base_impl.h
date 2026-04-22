@@ -273,6 +273,4 @@ private:
     uint64_t currentBL1Cin1 = 0;
 };
 
-};
-
 #endif  // CONV3D_V2_INSTR_BASE_IMPL_H
