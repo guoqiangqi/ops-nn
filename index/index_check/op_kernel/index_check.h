@@ -27,9 +27,10 @@ class IndexCheckKernel
 public:
     __aicore__ inline IndexCheckKernel() = delete;
     __aicore__ inline IndexCheckKernel(
-        GM_ADDR self, GM_ADDR indexList, GM_ADDR workSpace, const IndexCheckTilingData& tiling, TPipe& pipe)
+        GM_ADDR bounds, GM_ADDR indexList, GM_ADDR workSpace, const IndexCheckTilingData& tiling, TPipe& pipe)
     {
         InitParams(tiling, indexList);
+        InitBounds(bounds);
         InitBuffers(pipe);
     }
 
@@ -50,11 +51,6 @@ private:
         blockIdx_ = GetBlockIdx();
         formerCoreNum_ = tiling.params.formerCoreNum;
         tensorId_ = tiling.params.tensorId;
-        selfDimNum_ = tiling.params.selfDimNum;
-        
-        for (int i = 0; i < selfDimNum_; i++) {
-            selfShape_[i] = tiling.params.selfShape[i];
-        }
         
         if (blockIdx_ < formerCoreNum_) {
             dataNum_ = tiling.params.formerCoreDataNum;
@@ -63,6 +59,14 @@ private:
             dataNum_ = tiling.params.tailCoreDataNum;
             idxAddrOffset_ = tiling.params.formerCoreDataNum * formerCoreNum_ +
                              tiling.params.tailCoreDataNum * (blockIdx_ - formerCoreNum_);
+        }
+    }
+
+    __aicore__ inline void InitBounds(GM_ADDR bounds)
+    {
+        boundsGm_.SetGlobalBuffer((__gm__ int64_t*)bounds);
+        for (int i = 0; i < tensorId_; i++) {
+            bounds_[i] = boundsGm_.GetValue(i);
         }
     }
 
@@ -83,13 +87,13 @@ private:
         T indexValue = indexLocal.GetValue(0);
         int64_t idx = static_cast<int64_t>(indexValue);
         
-        int64_t dimSize = selfShape_[tensorIdx];
+        int64_t dimSize = bounds_[tensorIdx];
         
         if (idx < 0) {
             idx += dimSize;
         }
         
-        assert((0 <= idx && idx < dimSize), 
+        ascendc_assert((0 <= idx && idx < dimSize), 
                "Index %ld out of range[%d, %ld) in dimension %d!\n", 
                idx, 0, dimSize, tensorIdx);
         
@@ -107,6 +111,7 @@ private:
 private:
     GM_ADDR indexList_;
     GlobalTensor<T> indexGm_;
+    GlobalTensor<int64_t> boundsGm_;
     
     TQue<TPosition::VECIN, BUFFER_NUM> indexInQue_;
     
@@ -115,8 +120,7 @@ private:
     uint64_t tensorId_;
     uint64_t dataNum_;
     uint64_t formerCoreNum_;
-    uint64_t selfDimNum_;
-    int64_t selfShape_[8];
+    int64_t bounds_[8];
 };
 
 #endif // INDEX_CHECK_H

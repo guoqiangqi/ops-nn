@@ -24,27 +24,18 @@ using namespace op;
 extern "C" {
 #endif
 
-static constexpr int64_t MAX_INDEX_CHECK_DIM_NUM = 8;
-
-static const std::initializer_list<DataType> SELF_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT,   DataType::DT_FLOAT16, DataType::DT_INT32,   DataType::DT_INT64,
-    DataType::DT_BOOL,    DataType::DT_UINT8,   DataType::DT_INT8,    DataType::DT_UINT16,
-    DataType::DT_INT16,   DataType::DT_UINT32,  DataType::DT_UINT64,  DataType::DT_DOUBLE,
-    DataType::DT_BF16,    DataType::DT_COMPLEX64, DataType::DT_COMPLEX128};
-
 static const std::initializer_list<DataType> INDICES_DTYPE_SUPPORT_LIST = {DataType::DT_INT32, DataType::DT_INT64};
+static constexpr size_t MAX_DIM_NUM = 8;
 
-static bool CheckNotNull(const aclTensor* self, const aclTensorList* indices)
+static bool CheckNotNull(const aclIntArray* bounds, const aclTensorList* indices)
 {
-    OP_CHECK_NULL(self, return false);
+    OP_CHECK_NULL(bounds, return false);
     OP_CHECK_NULL(indices, return false);
     return true;
 }
 
-static bool CheckDtypeValid(const aclTensor* self, const aclTensorList* indices)
+static bool CheckDtypeValid(const aclTensorList* indices)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, SELF_DTYPE_SUPPORT_LIST, return false);
-
     for (size_t i = 0; i < indices->Size(); i++) {
         const aclTensor* indexTensor = (*indices)[i];
         OP_CHECK_NULL(indexTensor, return false);
@@ -53,15 +44,19 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensorList* indices)
     return true;
 }
 
-static bool CheckShape(const aclTensor* self, const aclTensorList* indices)
+static bool CheckShape(const aclIntArray* bounds, const aclTensorList* indices)
 {
-    OP_CHECK_MAX_DIM(self, MAX_INDEX_CHECK_DIM_NUM, return false);
-
-    size_t selfDimNum = self->GetViewShape().GetDimNum();
-    if (indices->Size() != selfDimNum) {
+    if (bounds->Size() > MAX_DIM_NUM) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "indices size [%zu] must be equal to self dim num [%zu].",
-                indices->Size(), selfDimNum);
+                "bounds size [%zu] must not be greater than %zu.",
+                bounds->Size(), MAX_DIM_NUM);
+        return false;
+    }
+
+    if (bounds->Size() != indices->Size()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "bounds size [%zu] must be equal to indices size [%zu].",
+                bounds->Size(), indices->Size());
         return false;
     }
 
@@ -80,34 +75,28 @@ static bool CheckShape(const aclTensor* self, const aclTensorList* indices)
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indices)
+static aclnnStatus CheckParams(const aclIntArray* bounds, const aclTensorList* indices)
 {
-    CHECK_RET(CheckNotNull(self, indices), ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(CheckDtypeValid(self, indices), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckShape(self, indices), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckNotNull(bounds, indices), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckDtypeValid(indices), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(bounds, indices), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnIndexCheckGetWorkspaceSize(const aclTensor* self, const aclTensorList* indices,
+aclnnStatus aclnnIndexCheckGetWorkspaceSize(const aclIntArray* bounds, const aclTensorList* indices,
                                             uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnIndexCheck, DFX_IN(self, indices), DFX_OUT());
+    L2_DFX_PHASE_1(aclnnIndexCheck, DFX_IN(bounds, indices), DFX_OUT());
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParams(self, indices);
+    auto ret = CheckParams(bounds, indices);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (self->IsEmpty()) {
-        *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
+    auto boundsTensor = uniqueExecutor.get()->ConvertToTensor(bounds, DataType::DT_INT64);
+    CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    l0op::IndexCheck(selfContiguous, indices, uniqueExecutor.get());
+    l0op::IndexCheck(boundsTensor, indices, uniqueExecutor.get());
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);

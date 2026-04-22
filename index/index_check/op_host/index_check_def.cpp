@@ -15,20 +15,11 @@
 #include "register/op_def_registry.h"
 
 namespace {
-    static const std::vector<ge::DataType> valueType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64,
-                                                        ge::DT_BOOL, ge::DT_UINT8, ge::DT_INT8, ge::DT_BF16,
-                                                        ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64,
-                                                        ge::DT_BOOL, ge::DT_UINT8, ge::DT_INT8, ge::DT_BF16};
+    static const std::vector<ge::DataType> boundsType = {ge::DT_INT64, ge::DT_INT64};
 
-    static const std::vector<ge::Format> format = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                                   ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                                   ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                                   ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    static const std::vector<ge::Format> format = {ge::FORMAT_ND, ge::FORMAT_ND};
 
-    static const std::vector<ge::DataType> indicesType = {ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
-                                                        ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
-                                                        ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
-                                                        ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32};
+    static const std::vector<ge::DataType> indicesType = {ge::DT_INT64, ge::DT_INT32};
 }
 namespace ops {
 class IndexCheck : public OpDef
@@ -36,9 +27,9 @@ class IndexCheck : public OpDef
 public:
     explicit IndexCheck(const char* name) : OpDef(name)
     {
-        this->Input("self")
+        this->Input("bounds")
             .ParamType(REQUIRED)
-            .DataType(valueType)
+            .DataType(boundsType)
             .Format(format);
         this->Input("indices_list")
             .ParamType(DYNAMIC)
