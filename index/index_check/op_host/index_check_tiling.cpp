@@ -46,8 +46,6 @@ private:
     uint64_t formerCoreDataNum_ = 0;
     uint64_t tailCoreNum_ = 0;
     uint64_t tailCoreDataNum_ = 0;
-    int64_t selfShape_[MAX_DIM_NUM] = {0};
-    uint64_t selfDimNum_ = 0;
 };
 
 ge::graphStatus IndexCheckTiling::Init()
@@ -79,20 +77,7 @@ ge::graphStatus IndexCheckTiling::Init()
     tensorId_ = idxInstanceInfoPtr->GetInstanceNum();
     OP_CHECK_IF(
         tensorId_ == 0, OP_LOGE(tilingContext_, "indices can not be a empty tensor list"), return ge::GRAPH_FAILED);
-    
-    auto selfTensorShapePtr = tilingContext_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, selfTensorShapePtr);
-    auto selfTensorShape = selfTensorShapePtr->GetStorageShape();
-    selfDimNum_ = selfTensorShape.GetDimNum();
-    OP_CHECK_IF(
-        selfDimNum_ > MAX_DIM_NUM,
-        OP_LOGE(tilingContext_, "self tensor dim num %lu is greater than max dim num %lu", selfDimNum_, MAX_DIM_NUM),
-        return ge::GRAPH_FAILED);
-    
-    for (uint64_t i = 0; i < selfDimNum_; i++) {
-        selfShape_[i] = selfTensorShape.GetDim(i);
-    }
-    
+
     auto idxTensorDtypePtr = tilingContext_->GetDynamicInputDesc(1, 0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorDtypePtr);
     auto idxDtype = idxTensorDtypePtr->GetDataType();
@@ -133,8 +118,6 @@ ge::graphStatus IndexCheckTiling::RunKernelTiling()
     tilingData_.params.set_formerCoreDataNum(formerCoreDataNum_);
     tilingData_.params.set_tailCoreNum(tailCoreNum_);
     tilingData_.params.set_tailCoreDataNum(tailCoreDataNum_);
-    tilingData_.params.set_selfShape(selfShape_);
-    tilingData_.params.set_selfDimNum(selfDimNum_);
 
     tilingData_.SaveToBuffer(
         tilingContext_->GetRawTilingData()->GetData(), tilingContext_->GetRawTilingData()->GetCapacity());
@@ -157,10 +140,6 @@ void IndexCheckTiling::TilingDataPrint() const
     OP_LOGD(tilingContext_, "formerCoreDataNum:      %lu", formerCoreDataNum_);
     OP_LOGD(tilingContext_, "tailCoreNum:            %lu", tailCoreNum_);
     OP_LOGD(tilingContext_, "tailCoreDataNum:        %lu", tailCoreDataNum_);
-    OP_LOGD(tilingContext_, "selfDimNum:             %lu", selfDimNum_);
-    for (size_t i = 0; i < selfDimNum_; i++) {
-        OP_LOGD(tilingContext_, "selfShape_%lu:          %ld", i, selfShape_[i]);
-    }
 }
 
 ge::graphStatus TilingIndexCheck(gert::TilingContext* context)

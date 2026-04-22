@@ -5,13 +5,13 @@
       "bin_filename": "IndexCheck_int32",
       "inputs": [
         {
-          "name": "self",
+          "name": "bounds",
           "index": 0,
-          "dtype": "float32",
+          "dtype": "int64",
           "format": "ND",
           "paramType": "required",
           "shape": [
-            -2
+            -1
           ]
         },
         [
@@ -33,13 +33,13 @@
       "bin_filename": "IndexCheck_int64",
       "inputs": [
         {
-          "name": "self",
+          "name": "bounds",
           "index": 0,
-          "dtype": "float32",
+          "dtype": "int64",
           "format": "ND",
           "paramType": "required",
           "shape": [
-            -2
+            -1
           ]
         },
         [
