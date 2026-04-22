@@ -1111,6 +1111,7 @@ void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
         << " enableFullLoad: " << static_cast<uint32_t>(tiling.enableFullLoad) 
         << " quantMode: " << static_cast<uint32_t>(tiling.quantMode) << " enRelu: " << tiling.enRelu; 
      OP_LOGD(opName_, "api tiling: %s", ss.str().c_str()); 
+     PrintRunInfoData();
      PrintTilingRunInfo();
      PrintInputsAttrs(tiling); 
  }

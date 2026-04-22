@@ -119,8 +119,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_.conv3DDxTiling);
 
-    PrintRunInfoData();
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -217,7 +215,6 @@ bool Conv3DDXV2InnerProductTiling::IsCapable()
     }
 
     if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
-        PrintTilingData();
         isGetTilingFromRepo = true;
     }
 
@@ -634,6 +631,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     OP_LOGD(opName_, "Enable inneProduct tiling");
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
+        PrintTilingData();
         return ge::GRAPH_SUCCESS;
     }
 
