@@ -16,39 +16,6 @@
 /**
  * @file test_aclnn_apply_proximal_adagrad.cpp
  * @brief ApplyProximalAdagrad 算子 ACLNN 调用示例（两段式接口）
- *
- * 演示如何通过 aclnn 接口在 NPU 上调用 ApplyProximalAdagrad 算子。
- * 本示例对 shape=[16] 的 float32 输入演示 Proximal Adagrad 优化器的一步参数更新，
- * var 与 accum 均为 Ref Tensor，调用完成后原地被更新；与 CPU Golden 按
- * atol = rtol = 1e-4 比对。
- *
- * autogen ACLNN 签名 (8 个 Tensor + workspace + executor):
- *   aclnnApplyProximalAdagradGetWorkspaceSize(
- *       var, accum, lr, l1, l2, grad,
- *       varOutOut, accumOutOut,           // 占位输出，绑定到与 var/accum 相同 Device 存储
- *       workspaceSize, executor)
- *   aclnnApplyProximalAdagrad(workspace, ws_size, executor, stream)
- *
- * 目标芯片：Ascend 950PR / 950DT（arch35 / DAV_3510）。
- *
- * 编译方法：
- *   1) 先编译并安装自定义算子包（若尚未安装）：
- *      cd ops/apply_proximal_adagrad && bash build.sh --pkg --soc=ascend950
- *      cd build && ./custom_opp_ubuntu_x86_64.run
- *
- *   2) 加载 CANN 环境变量：
- *      source /path/to/ascend-toolkit/set_env.sh
- *
- *   3) 编译本示例（参考 examples/run.sh）：
- *      bash examples/run.sh --build
- *
- * 运行方法：
- *   bash examples/run.sh --run
- *
- * 预期输出：
- *   "Result (var):   16/16 passed"
- *   "Result (accum): 16/16 passed"
- *   "ALL PASS"
  */
 
 #include <iostream>
