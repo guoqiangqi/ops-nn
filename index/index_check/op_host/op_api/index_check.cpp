@@ -28,13 +28,13 @@ namespace l0op {
 OP_TYPE_REGISTER(IndexCheck);
 
 void IndexCheck(
-    const aclTensor* self, const aclTensorList* indices, aclOpExecutor* executor)
+    const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
 {
-    L0_DFX(IndexCheck, self, indices);
+    L0_DFX(IndexCheck, bounds, indices);
     
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         IndexCheck, 
-        OP_INPUT(self, indices)
+        OP_INPUT(bounds, indices)
     );
     
     OP_CHECK(
