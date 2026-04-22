@@ -72,28 +72,28 @@ __global__ __aicore__ void max_pool_grad(
         }
     }
     // SIMT NCHW branches
-    else if constexpr (IS_SIMT == 1 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 0) {
-        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 0", MaxPoolGradWithArgmaxSimtTilingCommonData);
+    else if constexpr (IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 0 && IS_CHANNEL_LAST == 0) {
+        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 0 && IS_CHANNEL_LAST == 0", MaxPoolGradWithArgmaxSimtTilingCommonData);
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
         MaxPoolGrad::MaxPoolGradSIMT<DTYPE_X1, int64_t, 0, int32_t> op(&pipe, &tilingData);
         op.Init(orig_x, orig_y, grads, y, workspace);
         op.Process();
-    } else if constexpr (IS_SIMT == 1 && INDEX_DTYPE == TPL_INT64 && IS_CHANNEL_LAST == 0) {
-        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1 && INDEX_DTYPE == TPL_INT64 && IS_CHANNEL_LAST == 0", MaxPoolGradWithArgmaxSimtTilingCommonData);
+    } else if constexpr (IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 1 && IS_CHANNEL_LAST == 0) {
+        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 1 && IS_CHANNEL_LAST == 0", MaxPoolGradWithArgmaxSimtTilingCommonData);
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
         MaxPoolGrad::MaxPoolGradSIMT<DTYPE_X1, int64_t, 0, int64_t> op(&pipe, &tilingData);
         op.Init(orig_x, orig_y, grads, y, workspace);
         op.Process();
     }
     // SIMT NHWC branches
-    else if constexpr (IS_SIMT == 1 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 1) {
-        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 1", MaxPoolGradWithArgmaxSimtTilingCommonData);
+    else if constexpr (IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 0  && IS_CHANNEL_LAST == 1) {
+        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 0 && IS_CHANNEL_LAST == 1", MaxPoolGradWithArgmaxSimtTilingCommonData);
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
         MaxPoolGrad::MaxPoolGradSIMT<DTYPE_X1, int64_t, 1, int32_t> op(&pipe, &tilingData);
         op.Init(orig_x, orig_y, grads, y, workspace);
         op.Process();
-    } else if constexpr (IS_SIMT == 1 && INDEX_DTYPE == TPL_INT64 && IS_CHANNEL_LAST == 1) {
-        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1 && INDEX_DTYPE == TPL_INT64 && IS_CHANNEL_LAST == 1", MaxPoolGradWithArgmaxSimtTilingCommonData);
+    } else if constexpr (IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 1 && IS_CHANNEL_LAST == 1) {
+        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 1 && IS_CHANNEL_LAST == 1", MaxPoolGradWithArgmaxSimtTilingCommonData);
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
         MaxPoolGrad::MaxPoolGradSIMT<DTYPE_X1, int64_t, 1, int64_t> op(&pipe, &tilingData);
         op.Init(orig_x, orig_y, grads, y, workspace);
