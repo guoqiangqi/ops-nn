@@ -28,6 +28,7 @@
 #include "arch35/qbmm_mix_pertile_cmct.h"
 #endif
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
+#include "include/tensor_api/tensor.h"
 #include "arch35/qbmm_mx_basic_api_cmct.h"
 #else
 #include "arch35/qbmm_cube_basic_api_cmct.h"
