@@ -47,9 +47,8 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    enableSplitKernel_ = CheckKernelSplitEnable();
-    tilingRunInfo_.enableSplitKernelFlag = enableSplitKernel_;
-    if (!enableSplitKernel_) {
+    tilingRunInfo_.enableSplitKernelFlag = CheckKernelSplitEnable();
+    if (!tilingRunInfo_.enableSplitKernelFlag) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -84,7 +83,7 @@ bool Conv3DDXV2KernelSplitTiling::IsCapable()
         isGetTilingFromRepo = true;
     }
 
-    if (!enableSplitKernel_ && kernelSplitMode_ == 0) {
+    if (!tilingRunInfo_.enableSplitKernelFlag) {
         return false;
     }
 
