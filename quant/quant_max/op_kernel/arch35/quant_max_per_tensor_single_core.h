@@ -95,7 +95,6 @@ __aicore__ inline void QuantMaxPerTensorSingleCore<T, U, RoundMode>::Process()
     if (lenLoopTail != 0) {
         CopyXAndCompute(lenLoopTail, lenLoopNum * tilingData_->baseLen);
     }
-    ComputeAmax();
 }
 
 

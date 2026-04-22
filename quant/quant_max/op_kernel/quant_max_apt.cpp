@@ -30,8 +30,8 @@ __global__ __aicore__ void quant_max_multi_core(
     QuantMaxPerTensorRegbase<DTYPE_X, DTYPE_Y, RoundMode> op(&tilingData);
     op.Init(x, scale, y, amax, workspace);
     op.Process();
-    op.MergeAmax();
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+    op.MergeAmax();
 }
 
 // single
@@ -47,6 +47,7 @@ __global__ __aicore__ void quant_max_single_core(
     op.Init(x, scale, y, amax);
     op.Process();
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+    ComputeAmax();
 }
 
 template <uint64_t RoundMode, uint32_t IsSingleCore>
