@@ -435,9 +435,9 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
     bool x2first = input_shapes[1].GetDims() > input_shapes[2].GetDims();
 
     auto r_x1 = replace_graph_builder.CreateInput(0, "x1", input_dtpyes[0], input_formats[0], input_shapes[0].GetDims());
-    auto r_x2_or_bias = replace_graph_builder.CreateInput(1, x2first ? kAddInputsName[0]:kAddInputsName[1],
+    auto r_x2_or_bias = replace_graph_builder.CreateInput(1, x2first ? kAddInputsName[0].c_str():kAddInputsName[1].c_str(),
         input_dtpyes[1], input_formats[1], input_shapes[1].GetDims());
-    auto r_bias_or_x2 = replace_graph_builder.CreateInput(2, x2first ? kAddInputsName[1]:kAddInputsName[0]
+    auto r_bias_or_x2 = replace_graph_builder.CreateInput(2, x2first ? kAddInputsName[1].c_str():kAddInputsName[0].c_str()
         , input_dtpyes[2], input_formats[2], input_shapes[2].GetDims());
     auto r_normalize_shape = replace_graph_builder.CreateInput(3, "normalize_shape", input_dtpyes[3], input_formats[3], input_shapes[3].GetDims());
     int64_t current_data_index = 3;

@@ -34,13 +34,13 @@ static void GetInputsInfo(
 
         AscendString node_name;
         match_node.node.GetName(node_name);
-        OPS_LOG_D(pass_name.c_str(), "GetInputsInfo node_name: %s", node_name.GetString());
+        OPS_LOG_D("AddLayerNorm(V4)FusionPass", "GetInputsInfo node_name: %s", node_name.GetString());
 
         match_node.node.GetType(node_type);
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
 
-        OPS_LOG_D(kPassName.c_str(),"input_dtypes and input_formats : %d and  %d", tensor_desc.GetDataType(), tensor_desc.GetFormat());
-        OPS_LOG_D(kPassName.c_str(),"input_shapes size of is : %d", tensor_desc.GetShape().GetDims().size());
+        OPS_LOG_D("AddLayerNorm(V4)FusionPass","input_dtypes and input_formats : %d and  %d", tensor_desc.GetDataType(), tensor_desc.GetFormat());
+        OPS_LOG_D("AddLayerNorm(V4)FusionPass","input_shapes size of is : %d", tensor_desc.GetShape().GetDims().size());
 
         input_shapes.emplace_back(tensor_desc.GetShape());
         input_dtypes.emplace_back(tensor_desc.GetDataType());
@@ -50,6 +50,8 @@ static void GetInputsInfo(
 
 static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs, const std::string& pass_name)
 {
+    // todo delete 当前宏没有使用pass_name，临时cout避免未使用变量
+    std::cout << pass_name.c_str() << std::endl;
     OPS_LOG_D(pass_name.c_str(), "Begin infershape for replacements.");
     std::vector<Shape> input_shapes;
     for (const auto& subgraph_input : subgraph_inputs) {
@@ -58,6 +60,15 @@ static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<Su
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
         input_shapes.emplace_back(tensor_desc.GetShape());
         // todo 临时打印shape信息
+        auto dim_num = tensor_desc.GetShape().GetDimNum();
+        AscendString tensor_name;
+        if (tensor_desc.GetName(tensor_name) != GRAPH_SUCCESS) {
+            OPS_LOG_E(pass_name.c_str(), "tensor_desc.GetName(tensor_name) != GRAPH_SUCCESS");
+        }
+        OPS_LOG_D(pass_name.c_str(), "tensor_name in infershape: %s", tensor_name.GetString());
+        for (int i = 0; i < dim_num; ++i) {
+            OPS_LOG_D(pass_name.c_str(), "dim of idx %d is %d", i, tensor_desc.GetShape().GetDim(i));
+        }
     }
     return GeUtils::InferShape(*replace_graph, input_shapes);
 }
@@ -66,6 +77,8 @@ static bool IsAdd2InputValid(
     const GNode& add1_node, const GNode& add2_node,
     const AscendString& add1_node_name, const AscendString& add2_node_name, const std::string& pass_name)
 {
+    // todo delete 当前宏没有使用pass_name，临时cout避免未使用变量
+    std::cout << pass_name.c_str() << std::endl;
     TensorDesc add1_input0_desc;
     TensorDesc add1_input1_desc;
     add1_node.GetInputDesc(0, add1_input0_desc);
