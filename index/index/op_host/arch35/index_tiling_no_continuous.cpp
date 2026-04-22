@@ -47,6 +47,7 @@ constexpr uint32_t IDX_TYPE_TILING_KEY_WEIGHT = 100;
 constexpr uint32_t IS_PERF_TILING_KEY = 1000;
 constexpr uint32_t INDEX_SUPPORT_INT64_TILING_KEY = 10000;
 constexpr uint32_t NON_CONTIG_OFFSET = 20000;          // 非连续Key固定偏移
+constexpr uint32_t LARGE_SHAPE_TILING_KEY_OFFSET = 1000; // 大shape场景Key偏移
 constexpr uint32_t MAX_SUPPORT_DIM_NUM = 4;
 
 static constexpr int64_t IN_X_IDX = 0;
@@ -484,6 +485,7 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
         outputLength_ = valueShapeVal.GetShapeSize();   
     }
     OP_LOGI("IndexNonContinuous", "outputLength_: %lu", outputLength_);
+    isLargeShape_ = (inputLength_ > UINT32_MAX) || (outputLength_ > UINT32_MAX);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -544,6 +546,9 @@ void IndexNonContinuousTiling::GenNonContinuousTilingKey() {
         tilingKey += IDX_TYPE_TILING_KEY_WEIGHT;
     }
     tilingKey_ = tilingKey + NON_CONTIG_OFFSET;
+    if (isLargeShape_) {
+        tilingKey_ += LARGE_SHAPE_TILING_KEY_OFFSET;
+    }
     OP_LOGI("IndexPutV2NonContinuous", "Non-Continuous tiling key: %lu", tilingKey_);
 }
 
