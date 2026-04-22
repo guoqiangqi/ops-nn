@@ -433,20 +433,20 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegGrad;
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegGradOne;
-        AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
-        AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
-        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegGrad;
-        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+        AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex; // w整batch
+        AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne; // w零散点
+        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegGrad; // 实际grad地址
+        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex; // 实际argmax地址
 
         AscendC::MicroAPI::MaskReg allMaskU32 =
             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
         GenInitial2DIndices(
             (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegGrad, wProBatchSize, hProBatchSize, wArgmaxAligned,
-            wFullBatchCount);
-        Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegGradOne, hProBatchSize, wArgmaxAligned);
+            wFullBatchCount); // grad的2d索引模板， w整batch
+        Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegGradOne, hProBatchSize, wArgmaxAligned); // 单行索引，w零散点，方向只有一个点
         GenInitial2DIndices(
             (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize, wArgmaxActual,
-            wFullBatchCount);
+            wFullBatchCount); 
         Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxActual);
 
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {

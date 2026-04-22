@@ -36,7 +36,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
     int64_t wInputAligned = Ops::Base::CeilAlign(
         splitData.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
-        baseData.maxDataNumInOneBlock);
+        baseData.maxDataNumInOneBlock); // w对齐，考虑pad的情况
 
     int64_t inputPlaneSizeHW = hInputInner * wInputInnerAligned;
     int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
@@ -44,7 +44,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
     splitData.inputBufferSize =
         splitData.highAxisInner *
         (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
-        wInputAligned * baseData.inputBytes;
+        wInputAligned * baseData.inputBytes; // 输入buffer的大小
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.indexBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
@@ -53,7 +53,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
     if (baseData.isPad == 1) {
-        splitData.totalBufferSize += splitData.inputBufferSize;
+        splitData.totalBufferSize += splitData.inputBufferSize; // padding模式需要一块额外的buffer
     }
 }
 

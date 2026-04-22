@@ -140,7 +140,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
     pipe_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
     pipe_.InitBuffer(Base::gradQue_, BUFFER_NUM, Base::gradBufferSize_);
-    pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);   //1024
+    pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);   
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -152,7 +152,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     if (IS_PAD) {
         LocalTensor<TYPE_ORIG_X> caclBuffLocal = inputCalcBuff_.template Get<TYPE_ORIG_X>();
         __local_mem__ TYPE_ORIG_X* inputBuffAddr = (__local_mem__ TYPE_ORIG_X*)caclBuffLocal.GetPhyAddr();
-        DupAndCopyToCalcBuffer(inputBuffAddr, inputQueAddr);
+        DupAndCopyToCalcBuffer(inputBuffAddr, inputQueAddr); // 干什么的
         computeAddr = inputBuffAddr;
     }
     LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuff_.template Get<TYPE_ARGMAX>();
@@ -214,7 +214,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     forwardhInputOffset_ = Base::hArgmaxActualStart_ * tilingData_.hStride * tilingData_.wOutput;
     forwardwInputOffset_ = Base::wArgmaxActualStart_ * tilingData_.wStride;
 
-    if (IS_PAD) {
+    if (IS_PAD) { // 判断上下左右是否有元素落在Pad区域内
         int64_t tRelBoundDistance =
             Base::hArgmaxActualStart_ * tilingData_.hStride -
             tilingData_.padH; // 计算除去pad第一个grad窗口的起点，若小于0则有tRelBoundDistance个落在上方
@@ -229,7 +229,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         leftOffsetToInputLeft_ = lRelBoundDistance >= 0 ? 0 : -lRelBoundDistance;
         rightOffsetToInputRight_ = rRelBoundDistance >= 0 ? rRelBoundDistance : 0;
         topOffsetToInputTop_ = tRelBoundDistance >= 0 ? 0 : -tRelBoundDistance;
-        downOffsetToInputDown_ = bRelBoundDistance >= 0 ? bRelBoundDistance : 0;
+        downOffsetToInputDown_ = bRelBoundDistance >= 0 ? bRelBoundDistance : 0; 
         hInputActualNoPad_ = hInputActualPad_ - topOffsetToInputTop_ - downOffsetToInputDown_;
         wInputActualNoPad_ = wInputActualPad_ - leftOffsetToInputLeft_ - rightOffsetToInputRight_;
         forwardhInputOffset_ = topOffsetToInputTop_ == 0 ?
@@ -252,7 +252,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         
         loopModeParams.loop1Size = Base::highAxisActual_;
         loopModeParams.loop1SrcStride = Base::hOutput_ * Base::wOutput_ * sizeof(TYPE_ORIG_X);
-        loopModeParams.loop1DstStride = hInputActualNoPad_ * wInputActualAlignedNoPad * sizeof(TYPE_ORIG_X);
+        loopModeParams.loop1DstStride = hInputActualNoPad_ * wInputActualAlignedNoPad * sizeof(TYPE_ORIG_X); // pad模式下实际搬运的数据会少
         
         loopModeParams.loop2Size = 1;
         loopModeParams.loop2SrcStride = 0;
@@ -271,13 +271,13 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     if (IS_PAD) {
         copyParams.blockCount = static_cast<uint16_t>(hInputActualNoPad_);
         copyParams.blockLen = static_cast<uint32_t>(wInputActualNoPad_ * sizeof(TYPE_ORIG_X));
-        copyParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualNoPad_) * sizeof(TYPE_ORIG_X));
+        copyParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualNoPad_) * sizeof(TYPE_ORIG_X)); //wInput->wOutput 
         copyParams.dstStride = 0;
         copyParams.rsv = 0;
     } else {
         copyParams.blockCount = static_cast<uint16_t>(hInputActualPad_);
         copyParams.blockLen = static_cast<uint32_t>(wInputActualPad_ * sizeof(TYPE_ORIG_X));
-        copyParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualPad_) * sizeof(TYPE_ORIG_X));
+        copyParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualPad_) * sizeof(TYPE_ORIG_X)); //wInput->wOutput
         copyParams.dstStride = 0;
         copyParams.rsv = 0;
     }
@@ -466,7 +466,7 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::MultiRowGather(
     __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
 {
-    uint32_t wOutputActual = static_cast<uint32_t>(Base::wArgmaxActual_);
+    uint32_t wOutputActual = static_cast<uint32_t>(Base::wArgmaxActual_); // wOutputActual
     uint16_t hKernel = Base::kernelH_;
     uint16_t wKernel = Base::kernelW_;
     uint32_t wStride = Base::strideW_;
