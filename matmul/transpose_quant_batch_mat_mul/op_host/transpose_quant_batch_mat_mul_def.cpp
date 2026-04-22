@@ -67,7 +67,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("softsync.flag", "true")
-            .ExtendCfgInfo("opFile.value", "transpose_quant_batch_mat_mul_apt");
+            .ExtendCfgInfo("opFile.value", "transpose_quant_batch_mat_mul");
         this->AICore().AddConfig("ascend950", aicore_config);
     }
 };

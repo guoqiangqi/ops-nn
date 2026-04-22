@@ -1079,7 +1079,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
-            .ExtendCfgInfo("opFile.value","quant_batch_matmul_v3_apt");
+            .ExtendCfgInfo("opFile.value","quant_batch_matmul_v3");
         this->AICore().AddConfig("ascend950", config950);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
