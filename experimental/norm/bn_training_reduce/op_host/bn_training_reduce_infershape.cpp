@@ -41,7 +41,7 @@ static ge::graphStatus InferShape4BnTrainingReduce(gert::InferShapeContext *cont
         return ge::GRAPH_FAILED;
     }
 
-    // 两个输出都是 [channel]
+    // 两个输出都是 [channel]，与 FORMAT_ND 输出格式一致
     gert::Shape *outSum = context->GetOutputShape(0);
     if (outSum == nullptr) {
         return ge::GRAPH_FAILED;
