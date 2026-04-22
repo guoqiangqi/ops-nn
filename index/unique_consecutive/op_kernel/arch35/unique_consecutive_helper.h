@@ -433,7 +433,7 @@ static __aicore__ inline void VFCountUniqueOnly(
     uint32_t sreg0 = totalNums;
 
     MicroAPI::Duplicate(onesReg, (int32_t)1);
-    MicroAPI::DataCopy<int32_t>(sumReg, countAddr, 1, pregOne);
+    MicroAPI::Duplicate(sumReg, (int32_t)0);
 
     for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
         pregLoop = MicroAPI::UpdateMask<T>(sreg0);
@@ -457,11 +457,11 @@ static __aicore__ inline void VFCountUniqueOnly(
  * @brief 只统计去重数量（不做数据收集）
  * 对于输入张量x，计算mask[i] = (x[i] != x[i+1])，返回mask中1的数量
  * 参考 swiglu_mx_quant 算子的 ReduceAllVf 实现：
- * 使用 ReduceSum + DataCopy(VL1) 将计数累加到临时位置
+ * 使用 Duplicate 初始化为0，ReduceSum 统计，DataCopy(VL1) 写入结果
  * @tparam VALUE_TYPE 值类型
  * @tparam INPUT_TYPE 输入类型
  * @tparam IS_TAIL 是否为尾部处理
- * @param srcValue 源数据张量（需预留前NUM_COUNT_SIZE字节用于计数累加）
+ * @param srcValue 源数据张量（数据存储位置，结果会写到前NUM_COUNT_SIZE字节）
  * @param nums 元素个数
  * @param cnt 输出：去重后的数量（不含尾部元素）
  */
@@ -475,8 +475,6 @@ __aicore__ inline void CountUniqueOnly(LocalTensor<VALUE_TYPE>& srcValue, uint32
     constexpr uint32_t repNums = GetVLEleNums<VALUE_TYPE>();
     uint32_t totalNums = nums - 1;
     uint32_t repTimes = CEIL_DIV(totalNums, repNums);
-
-    Duplicate(srcValue, (VALUE_TYPE)0, NUM_COUNT_SIZE);
 
     __ubuf__ VALUE_TYPE* adjustedSrcAddr = (__ubuf__ VALUE_TYPE*)(srcValueAddr + NUM_COUNT_SIZE);
     AscendC::VF_CALL<VFCountUniqueOnly<VALUE_TYPE, INPUT_TYPE, repNums>>(
