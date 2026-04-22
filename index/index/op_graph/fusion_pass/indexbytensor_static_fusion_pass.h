@@ -11,21 +11,21 @@
 #ifndef INDEX_INDEXBYTENSOR_STATIC_FUSION_PASS_H_
 #define INDEX_INDEXBYTENSOR_STATIC_FUSION_PASS_H_
 
-#include "ge/fusion/pass/decompose_pass.h"
+#include "ge/fusion/pass/pattern_fusion_pass.h"
 
 namespace ops {
 using namespace ge;
 using namespace fusion;
 
-class __attribute__((visibility("default"))) IndexByTensorStaticFusionPass : public DecomposePass {
-public:
-    IndexByTensorStaticFusionPass() : DecomposePass({AscendString("IndexByTensor")}) {}
-    IndexByTensorStaticFusionPass(const std::vector<AscendString>& opTypes) : DecomposePass(opTypes) {}
-
+class __attribute__((visibility("default"))) IndexByTensorStaticFusionPass : public PatternFusionPass {
 protected:
-    bool MeetRequirements(const GNode& matchedNode) override;
+    Status Run(GraphPtr& graph, CustomPassContext& passContext) override;
 
-    GraphUniqPtr Replacement(const GNode& matchedNode) override;
+    std::vector<PatternUniqPtr> Patterns() override;
+
+    bool MeetRequirements(const std::unique_ptr<MatchResult>& matchResult) override;
+
+    GraphUniqPtr Replacement(const std::unique_ptr<MatchResult>& matchResult) override;
 };
 
 } // namespace ops

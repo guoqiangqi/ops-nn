@@ -23,6 +23,8 @@
 #include "platform/platform_info.h"
 #include "ge/ge_utils.h"
 #include "ge/compliant_node_builder.h"
+#include "ge/fusion/subgraph_boundary.h"
+#include "ge/fusion/graph_rewriter.h"
 #include "common/inc/error_util.h"
 #include "indexbytensor_static_fusion_pass.h"
 
@@ -39,51 +41,45 @@ static bool IsDynamicShape(const std::vector<int64_t>& dims)
     return std::any_of(dims.begin(), dims.end(), [](int64_t d) { return d < 0; });
 }
 
-bool IndexByTensorStaticFusionPass::MeetRequirements(const GNode& matchedNode)
+static bool CheckRequirements(const GNode& node)
 {
-    OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for IndexByTensorStaticFusionPass");
-
     TensorDesc xDesc;
-    if (matchedNode.GetInputDesc(0, xDesc) != GRAPH_SUCCESS) {
+    if (node.GetInputDesc(0, xDesc) != GRAPH_SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Failed to get input x desc.");
         return false;
     }
-    auto xDims = xDesc.GetShape().GetDims();
-    if (IsDynamicShape(xDims)) {
+    if (IsDynamicShape(xDesc.GetShape().GetDims())) {
         OPS_LOG_D(kPassName.c_str(), "Skip because of dynamic input shape.");
         return false;
     }
 
     TensorDesc yDesc;
-    if (matchedNode.GetOutputDesc(0, yDesc) != GRAPH_SUCCESS) {
+    if (node.GetOutputDesc(0, yDesc) != GRAPH_SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Failed to get output y desc.");
         return false;
     }
-    auto yDims = yDesc.GetShape().GetDims();
-    if (IsDynamicShape(yDims)) {
+    if (IsDynamicShape(yDesc.GetShape().GetDims())) {
         OPS_LOG_D(kPassName.c_str(), "Skip because of dynamic output shape.");
         return false;
     }
 
     std::vector<int64_t> indicesMask;
-    if (matchedNode.GetAttr("indices_mask", indicesMask) != GRAPH_SUCCESS) {
+    if (node.GetAttr("indices_mask", indicesMask) != GRAPH_SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Failed to get indices_mask attribute.");
         return false;
     }
 
-    if (matchedNode.GetInputsSize() < 2) {
+    if (node.GetInputsSize() < 2) {
         OPS_LOG_D(kPassName.c_str(), "IndexByTensor should have at least 2 inputs, got %zu.",
-                  matchedNode.GetInputsSize());
+                  node.GetInputsSize());
         return false;
     }
 
     return true;
 }
 
-GraphUniqPtr IndexByTensorStaticFusionPass::Replacement(const GNode& matchedNode)
+static GraphUniqPtr BuildReplacement(const GNode& matchedNode)
 {
-    OPS_LOG_D(kPassName.c_str(), "Enter Replacement for IndexByTensorStaticFusionPass");
-
     TensorDesc xDesc;
     matchedNode.GetInputDesc(0, xDesc);
     Shape xShape = xDesc.GetShape();
@@ -107,7 +103,6 @@ GraphUniqPtr IndexByTensorStaticFusionPass::Replacement(const GNode& matchedNode
 
     TensorDesc yDesc;
     matchedNode.GetOutputDesc(0, yDesc);
-    auto yShapeDims = yDesc.GetShape().GetDims();
 
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
@@ -123,7 +118,7 @@ GraphUniqPtr IndexByTensorStaticFusionPass::Replacement(const GNode& matchedNode
     }
 
     auto rIndexedSizes = replaceGraphBuilder.CreateVector(indicesMask);
-    auto rIndexedStrides = replaceGraphBuilder.CreateVector(yShapeDims);
+    auto rIndexedStrides = replaceGraphBuilder.CreateVector(yDesc.GetShape().GetDims());
 
     auto indexOutput = es::Index(rX, rIndexedSizes, rIndexedStrides, rIndices);
 
@@ -169,6 +164,67 @@ GraphUniqPtr IndexByTensorStaticFusionPass::Replacement(const GNode& matchedNode
     return replaceGraph;
 }
 
-REG_DECOMPOSE_PASS(IndexByTensorStaticFusionPass, {AscendString("IndexByTensor")});
+// --- PatternFusionPass 接口实现 ---
+
+Status IndexByTensorStaticFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
+{
+    OPS_LOG_D(kPassName.c_str(), "Enter Run for IndexByTensorStaticFusionPass");
+
+    bool changed = false;
+    auto nodes = graph->GetAllNodes();
+    for (auto& node : nodes) {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        if (std::string(nodeType.GetString()) != "IndexByTensor") {
+            continue;
+        }
+
+        if (!CheckRequirements(node)) {
+            continue;
+        }
+
+        OPS_LOG_D(kPassName.c_str(), "Replacing IndexByTensor node.");
+        GraphUniqPtr replaceGraph = BuildReplacement(node);
+        if (replaceGraph == nullptr) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to build replacement.");
+            continue;
+        }
+
+        // 构建子图边界并替换
+        SubgraphBoundary boundary;
+        for (size_t i = 0; i < node.GetInputsSize(); i++) {
+            SubgraphInput subInput;
+            subInput.AddInput({node, static_cast<int64_t>(i)});
+            boundary.AddInput(static_cast<int64_t>(i), subInput);
+        }
+        SubgraphOutput subOutput({node, 0});
+        boundary.AddOutput(0, subOutput);
+
+        if (SubgraphRewriter::Replace(boundary, std::move(*replaceGraph)) != SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Replace subgraph failed.");
+            continue;
+        }
+        changed = true;
+    }
+
+    return changed ? SUCCESS : GRAPH_NOT_CHANGED;
+}
+
+std::vector<PatternUniqPtr> IndexByTensorStaticFusionPass::Patterns()
+{
+    return {};
+}
+
+bool IndexByTensorStaticFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+{
+    return false;
+}
+
+GraphUniqPtr IndexByTensorStaticFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
+{
+    return nullptr;
+}
+
+REG_FUSION_PASS(IndexByTensorStaticFusionPass).Stage(CustomPassStage::kAfterInferShape);
 
 } // namespace ops
