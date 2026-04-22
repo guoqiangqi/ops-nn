@@ -16,7 +16,7 @@ static const aclTensor* QuantMaxAiCore(
 {
     L0_DFX(QuantMaxAiCore, x, scale, dstType, roundMode, y, amax);
     auto ret =
-        ADD_TO_LAUNCHER_LIST_AICORE(QuantMax, OP_INPUT(x, scale), OP_OUTPUT(y, amax), OP_ATTR(dstType, roundMode));
+        ADD_TO_LAUNCHER_LIST_AICORE(QuantMax, OP_INPUT(x, scale), OP_OUTPUT(y, amax), OP_ATTR(roundMode, dstType));
     OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "QuantMaxAiCore failed."), return nullptr);
     return y;
 }

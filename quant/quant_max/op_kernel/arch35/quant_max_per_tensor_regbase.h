@@ -264,7 +264,7 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
         DataCopyPad(amaxGm_, dstLocal, amaxCopyParams);
     } else if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
         LocalTensor<T> amaxBf16Local = amaxBuf_.Get<T>();                                                                                                                                                                                                       
-        AscendC::Cast<T, float>(amaxBf16Local, dstLocal, RoundMode::CAST_RINT, 1);                                                                                                                                                                                   
+        Cast<T, float>(amaxBf16Local, dstLocal, RoundMode::CAST_RINT, 1);                                                                                                                                                                                   
         DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};                                                                                                                                                                              
         DataCopyPad(amaxGm_, amaxBf16Local, amaxCopyParams);
     }
