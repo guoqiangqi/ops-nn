@@ -31,15 +31,15 @@ static constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 
 void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 {
-    int64_t isBigKernel = inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD ? 1 : 0;
+    int64_t isBigKernel = inputData->hKernel * inputData->wKernel >= KSIZE_THRESHOLD ? 1 : 0;
 
     if (isBigKernel) {
         const int64_t hArgmaxInner =
-            std::min<int64_t>(inputData.hGrad,
-                            Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride));
+            std::min<int64_t>(inputData->hGrad,
+                            Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride));
         const int64_t wArgmaxInner =
-            std::min<int64_t>(inputData.wGrad,
-                            Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - 1, inputData.wStride));
+            std::min<int64_t>(inputData->wGrad,
+                            Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride));
 
         const int64_t wArgmaxInnerAligned = Ops::Base::CeilAlign(wArgmaxInner, baseData.maxDataNumInOneBlock);
         const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
@@ -47,7 +47,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
         const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
-        const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
+        const int64_t fullKernelCount = inputData->hKernel * inputData->wKernel;
         const int64_t maxCount = std::min<int64_t>(fullKernelCount, BIG_MAX_KERNEL_COUNT);
         splitData.inputBufferSize = maxCount * baseData.inputBytes;
 
@@ -56,7 +56,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
 
         int64_t forwardBufferSize = splitData.inputBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize + BIG_MERGE_BUF_ALIGN;
-        int64_t backdBufferSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize;
+        int64_t backBufferSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize;
         
         splitData.totalBufferSize = max(forwardBufferSize, backBufferSize);
     } else {
