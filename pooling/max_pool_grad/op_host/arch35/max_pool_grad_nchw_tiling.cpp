@@ -39,18 +39,18 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 
     int64_t inputPlaneSizeHW = hInputInner * wInputInnerAligned;
     int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
-
+    // TODO: max(正向，反向)
     splitData.inputBufferSize =
         splitData.highAxisInner *
         (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
         wInputAligned * baseData.inputBytes;
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
-    splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.indexBytes;
+    splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
 
     int64_t tmpTotalBufferSize =
-        splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
-    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
+        splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize;
+    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize;
     if (baseData.isPad == 1) {
         splitData.totalBufferSize += splitData.inputBufferSize;
     }
