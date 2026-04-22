@@ -371,12 +371,50 @@ const static std::map<NpuArch, CheckArchIfBatchMatMulToMulFunc> CheckArchIfBatch
     {NpuArch::DAV_2201, CheckArchIfBatchMatMulToMulDav2201},
 };
 
+struct Shape3D {
+    int64_t b;
+    int64_t m;
+    int64_t k;
+    int64_t n;
+};
+
+constexpr Shape3D kValid3D[] = {
+    {3, 4, 128, 512},
+    {3, 4, 512, 128},
+    // 往后加就行
+};
+
+bool IsShapeValid3D(const aclTensor *t1, const aclTensor *t2, const bool transposeX1,
+    const bool transposeX2)
+{
+    auto s1 = t1->GetViewShape();
+    auto s2 = t2->GetViewShape();
+    if (s1.GetDimNum() != 3 || s2.GetDimNum() != 3) return false;
+
+    auto b1 = s1.GetDim(0), m = s1.GetDim(1), k1 = s1.GetDim(2);
+    auto b2 = s2.GetDim(0), k2 = s2.GetDim(1), n = s2.GetDim(2);
+    if (transposeX1) {
+        m = s1.GetDim(2);
+        k1 = s1.GetDim(1);
+    }
+    if (transposeX2) {
+        k2 = s2.GetDim(2);
+        n = s2.GetDim(1);
+    }
+    if (b1 != b2 || k1 != k2) return false;
+
+    for (const auto &s : kValid3D) {
+        if (b1 == s.b && m == s.m && k1 == s.k && n == s.n) return true;
+    }
+    return false;
+}
+
 const aclTensor* GetBatchMatmulOp(
     const aclTensor* selfTransdata, const aclTensor* mat2Transdata, const aclTensor* bias, const MmOpInfo& matmulOpInfo,
     bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor, bool isBaddbmm)
 {
     auto bmmOpOut = selfTransdata;
-    if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2)) {
+    if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2) || IsShapeValid3D(selfTransdata, mat2Transdata, adjX1, adjX2)) {
         auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
         if ((npuArch == NpuArch::DAV_3510) && // 1.多维*2维(左非转置)2.多维*多维batch为1
             (GetBatchDimAll(mat2Transdata) <= 1 &&
