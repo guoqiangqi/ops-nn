@@ -1,0 +1,147 @@
+[
+    {
+        "case_name": "Test_BnTrainingReduce_NCHW_001",
+        "op": "BnTrainingReduce",
+        "calc_expect_func_file": "/mnt/workspace/gitCode/shishanna/ops-nn/experimental/norm/bn_training_reduce/tests/st/bn_training_reduce_expect.py:calc_expect_func",
+        "input_desc": [
+            {
+                "format": ["NCHW"],
+                "type": ["float32"],
+                "shape": [32,10,32,128],
+                "data_distribute": ["uniform"],
+                "value_range": [[-1.0,1.0]],
+                "name": "x"
+            }
+        ],
+        "output_desc": [
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [10],
+                "name": "sum"
+            },
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [10],
+                "name": "squareSum"
+            }
+        ]
+    },
+    {
+        "case_name": "Test_BnTrainingReduce_NCHW_002",
+        "op": "BnTrainingReduce",
+        "calc_expect_func_file": "/mnt/workspace/gitCode/shishanna/ops-nn/experimental/norm/bn_training_reduce/tests/st/bn_training_reduce_expect.py:calc_expect_func",
+        "input_desc": [
+            {
+                "format": ["NCHW"],
+                "type": ["float32"],
+                "shape": [20,1,32,125],
+                "data_distribute": ["uniform"],
+                "value_range": [[-1.0,1.0]],
+                "name": "x"
+            }
+        ],
+        "output_desc": [
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [1],
+                "name": "sum"
+            },
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [1],
+                "name": "squareSum"
+            }
+        ]
+    },
+    {
+        "case_name": "Test_BnTrainingReduce_NCHW_003",
+        "op": "BnTrainingReduce",
+        "calc_expect_func_file": "/mnt/workspace/gitCode/shishanna/ops-nn/experimental/norm/bn_training_reduce/tests/st/bn_training_reduce_expect.py:calc_expect_func",
+        "input_desc": [
+            {
+                "format": ["NCHW"],
+                "type": ["float32"],
+                "shape": [16,8,640,64],
+                "data_distribute": ["uniform"],
+                "value_range": [[-1.0,1.0]],
+                "name": "x"
+            }
+        ],
+        "output_desc": [
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [8],
+                "name": "sum"
+            },
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [8],
+                "name": "squareSum"
+            }
+        ]
+    },
+    {
+        "case_name": "Test_BnTrainingReduce_NCHW_004",
+        "op": "BnTrainingReduce",
+        "calc_expect_func_file": "/mnt/workspace/gitCode/shishanna/ops-nn/experimental/norm/bn_training_reduce/tests/st/bn_training_reduce_expect.py:calc_expect_func",
+        "input_desc": [
+            {
+                "format": ["NCHW"],
+                "type": ["float32"],
+                "shape": [32,32,32,128],
+                "data_distribute": ["uniform"],
+                "value_range": [[-1.0,1.0]],
+                "name": "x"
+            }
+        ],
+        "output_desc": [
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [32],
+                "name": "sum"
+            },
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [32],
+                "name": "squareSum"
+            }
+        ]
+    },
+    {
+        "case_name": "Test_BnTrainingReduce_NCHW_005",
+        "op": "BnTrainingReduce",
+        "calc_expect_func_file": "/mnt/workspace/gitCode/shishanna/ops-nn/experimental/norm/bn_training_reduce/tests/st/bn_training_reduce_expect.py:calc_expect_func",
+        "input_desc": [
+            {
+                "format": ["NCHW"],
+                "type": ["float32"],
+                "shape": [16,32,128,64],
+                "data_distribute": ["uniform"],
+                "value_range": [[-1.0,1.0]],
+                "name": "x"
+            }
+        ],
+        "output_desc": [
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [32],
+                "name": "sum"
+            },
+            {
+                "format": ["ND"],
+                "type": ["float32"],
+                "shape": [32],
+                "name": "squareSum"
+            }
+        ]
+    }
+]
