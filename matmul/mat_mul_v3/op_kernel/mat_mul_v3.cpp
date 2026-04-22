@@ -26,6 +26,7 @@
 #include "mat_mul_unaligned_sc_splitk_kernel_gm_to_l1.h"
 #include "mat_mul_optimized_fixpipe_algorithm.h"
 #include "mat_mul_l1_full_load.h"
+#include "mat_mul_sc_splitk_al1_fullload_kernel.h"
 #include "mat_mul_v3_tiling_key.h"
 
 
@@ -284,6 +285,12 @@ __global__ __aicore__ void mat_mul_v3(
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
         MMV3_IMPL_CLASS(
             MatmulBaseKernelAL1FullLoad, format_x1, MatmulBaseBlock, MM_CFG_MDL
+        );
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_AL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_SINGLE_CORE_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
+        MMV3_IMPL_CLASS(
+            MatMulSingleCoreSplitKAL1FullLoadKernel, format_x1, MatmulSingleCoreSplitKAL1FullLoadBlock, MM_CFG_NO_PRELOAD
         );
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&

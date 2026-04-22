@@ -104,7 +104,9 @@ protected:
     void DoSelectTiling();
     bool IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t yDim) const;
     bool IsSupportSingleCoreSplitK() const;
+    bool IsSupportSingleCoreSplitKAL1FullLoad() const;
     bool DoSingleCoreSplitKTiling();
+    bool DoSingleCoreSplitKAL1FullLoadTiling();
     bool DoAL1FullLoadTiling();
     bool ShouldUseDeterministicMultiCoreSplitKwithSmallMN() const;
     bool DoBL1FullLoadTiling();
