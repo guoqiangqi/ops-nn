@@ -862,20 +862,22 @@ __aicore__ inline void CastUbAccumFp32ToDstAndWriteGm(Intf *self,
         SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
 
-        // 写入GM: 根据输出格式(NCDHW)计算偏移并设置stride
-        uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
-                             static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ + // di offset
-                             static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
 
-        DataCopyExtParams mte3Param;
-        mte3Param.blockCount = self->ctx.baseUseN_;
-        mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
-        mte3Param.srcStride = 0;
-        mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
+        if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+            // 写入GM: 根据输出格式(NCDHW)计算偏移并设置stride
+            uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
+                                 static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ + // di offset
+                                 static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
+            DataCopyExtParams mte3Param;
+            mte3Param.blockCount = self->ctx.baseUseN_;
+            mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
+            mte3Param.srcStride = 0;
+            mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
 #if (__NPU_ARCH__ != 5102)
-        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
-                                                               self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+            DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
+                                                                   self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
 #endif
+        }
     }
 }
 
