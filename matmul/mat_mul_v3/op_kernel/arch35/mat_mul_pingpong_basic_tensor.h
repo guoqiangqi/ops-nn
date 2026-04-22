@@ -12,8 +12,8 @@
  * \file mat_mul_pingpong_basic_tensor.h
  * \brief
  */
-#ifndef MAT_MUL_PINGPONG_BASIC_DEMO_H
-#define MAT_MUL_PINGPONG_BASIC_DEMO_H
+#ifndef MAT_MUL_PINGPONG_BASIC_TENSOR_H
+#define MAT_MUL_PINGPONG_BASIC_TENSOR_H
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
@@ -27,7 +27,7 @@ using namespace Cmct::Gemm;
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
     uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
-__aicore__ inline void MatMulTensorApiActKernel(
+__aicore__ inline void MatMulBasicKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
     const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {

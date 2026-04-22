@@ -278,7 +278,7 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
     size_t selfDimNum = selfShape.GetDimNum();
     size_t mat2DimNum = mat2Shape.GetDimNum();
     // Slice非连续校验，根据storageshape 1d和左矩阵3d 右矩阵维度2d判断
-    runInfo_.isSlice =
+    bool isSlice =
         context_->InputIsView(0) && (selfStorageShape.GetDimNum() == 1) && (selfDimNum == 3) && mat2DimNum == 2;
 
     // FP32切K判断
@@ -286,14 +286,14 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
     bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
     uint64_t fp32SplitKThreshold =
         args_.kValue > FP32_K_SWITCH_THRESHOLD ? FP32_SPLIT_K_THRESHOLD2 : FP32_SPLIT_K_THRESHOLD1;
+    bool isSplitK = false;
     // 连续且非全载场景才支持切K
     if (!runInfo_.isSlice && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
-        runInfo_.isSplitK = true;
+        isSplitK = true;
     }
     // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ =
-        (!runInfo_.isSlice && !runInfo_.isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
+    apiLevel_ = (!isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
 }
 
 ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()

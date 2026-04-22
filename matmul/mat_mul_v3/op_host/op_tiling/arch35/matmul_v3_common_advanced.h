@@ -170,8 +170,6 @@ struct MatMulV3RunInfo {
     uint64_t mergeBatchBL1 = 1UL; 
     uint64_t mergeBatchL0 = 1UL;
     bool needNdDma = false;
-    bool isSplitK = false;
-    bool isSlice = false;
     MatMulV3TailInfo tailInfo;
     BatchMatMulV3RunInfo bmmRunInfo;
     MatMulV3MixInfo mixInfo;
