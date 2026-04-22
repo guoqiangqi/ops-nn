@@ -47,7 +47,7 @@ __global__ __aicore__ void quant_max_single_core(
     op.Init(x, scale, y, amax);
     op.Process();
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-    ComputeAmax();
+    op.ComputeAmax();
 }
 
 template <uint64_t RoundMode, uint32_t IsSingleCore>
