@@ -2343,6 +2343,12 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
         mmOpInfo.support_info.self_dtype = upperDtype;
         mmOpInfo.support_info.mat2_dtype = upperDtype;
 
+        bool enable3510Fp32Output = NeedEnable3510Fp32Output(matA, matB, out, cubeMathType);
+        if(enable3510Fp32Output){
+            mmOpInfo.ori_info.output_dtype =  op::DataType::DT_FLOAT;
+            mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
+        }
+
         // FP16FP32_KEEP_DTYPE
         if(FP16FP32_KEEP_DTYPE == cubeMathType) {
             mmOpInfo.support_info.output_dtype =  op::DataType::DT_FLOAT;
@@ -2352,16 +2358,9 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
             return ACLNN_SUCCESS;
         }
 
-        bool enable3510Fp32Output = NeedEnable3510Fp32Output(matA, matB, out, cubeMathType);
-
         // 更新 kernel support outputDtype
-        mmOpInfo.support_info.output_dtype = enable3510Fp32Output ?
-            op::DataType::DT_FLOAT :
-            UpdateOutputDtype(upperDtype, out->GetDataType(), cubeMathType);
+        mmOpInfo.support_info.output_dtype = UpdateOutputDtype(upperDtype, out->GetDataType(), cubeMathType);
 
-        if(enable3510Fp32Output){
-            mmOpInfo.ori_info.output_dtype =  op::DataType::DT_FLOAT;
-        }
         // 更新 biasDtype
         if (bias != nullptr){
             mmOpInfo.support_info.bias_dtype = UpdateBiasDtype(upperDtype, bias->GetDataType());
