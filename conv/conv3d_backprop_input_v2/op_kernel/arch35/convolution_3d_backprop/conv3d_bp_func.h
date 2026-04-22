@@ -702,6 +702,18 @@ static __aicore__ inline void UpdateSplitKTail(Intf *self, uint32_t kIdx)
 }
 
 template <class Intf>
+static __aicore__ inline void CalcInWorkspace(Intf *self)
+{
+    if (!self->ctx.useUbAccumForSplitK_) {
+        return;
+    }
+    if ASCEND_IS_AIV_SCALAR {
+        CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
+        CastUbAccumFp32ToDstAndWriteGm<Intf>(self, output);
+    }
+}
+
+template <class Intf>
 static __aicore__ inline void SetDequantScale(Intf *self)
 {
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
@@ -937,38 +949,19 @@ struct IterateAll {
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
-                // 非fp32: 写入fp32 workspace, 第一段覆盖,后续段atomic累加
-                if (self->ctx.useUbAccumForSplitK_) {
-                    for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
-                        self->ctx.curCoutStartIdx_ = kIdx;
-                        UpdateSplitKTail<Intf>(self, kIdx);
-                        uint8_t wsAtomic = (kIdx == 0) ? 0 : 1;
-                        while (self->template Iterate<sync>()) {
-                            self->template VecPreProcess<sync>(output, 0);
-                            self->template GetTensorC<sync>(output, wsAtomic);
-                            self->template VecPostProcess<sync>(output, 0);
-                        }
-                        self->ctx.isFirstIter_ = true;
+                for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
+                    self->ctx.curCoutStartIdx_ = kIdx;
+                    UpdateSplitKTail<Intf>(self, kIdx);
+                    // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
+                    enAtomic = (kIdx == 0) ? 0 : 1;
+                    while (self->template Iterate<sync>()) {
+                        self->template VecPreProcess<sync>(output, enAtomic);
+                        self->template GetTensorC<sync>(output, enAtomic);
+                        self->template VecPostProcess<sync>(output, enAtomic);
                     }
-                    if ASCEND_IS_AIV_SCALAR {
-                        CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
-                        CastUbAccumFp32ToDstAndWriteGm<Intf>(self, output);
-                    }
-                } else {
-                    // fp32直接在GM上累加
-                    for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
-                        self->ctx.curCoutStartIdx_ = kIdx;
-                        UpdateSplitKTail<Intf>(self, kIdx);
-                        // fp32: 使用atomic累加到GM
-                        enAtomic = (kIdx == 0) ? 0 : 1;
-                        while (self->template Iterate<sync>()) {
-                            self->template VecPreProcess<sync>(output, enAtomic);
-                            self->template GetTensorC<sync>(output, enAtomic);
-                            self->template VecPostProcess<sync>(output, enAtomic);
-                        }
-                        self->ctx.isFirstIter_ = true;
-                    }
+                    self->ctx.isFirstIter_ = true;
                 }
+                CalcInWorkspace<Intf>(self);
             } else {
                 while (self->template Iterate<sync>()) {
                     self->template VecPreProcess<sync>(output, enAtomic);
