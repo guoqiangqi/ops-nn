@@ -276,21 +276,25 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
         }
       }
     }
-
+    OP_LOGD("indexAxisNums %ld selfDimNum %ld selfSize %ld indexNums %ld", indexAxisNums, selfDimNum, selfSize, indexNums);
     if (indexAxisNums != selfDimNum) {
+        OP_LOGD("AAAAA1!");
         return false;
     }
 
     if (selfDtype != op::DataType::DT_FLOAT16 || selfDtype != op::DataType::DT_BF16 || 
             selfDtype != op::DataType::DT_INT8 || selfDtype != op::DataType::DT_UINT8) {
+        OP_LOGD("AAAAA2!");
         return false;
     }
 
     if (selfSize < FULL_LOAD_SIZE) {
+        OP_LOGD("AAAAA3!");
         return false;
     }
 
     if (selfShapeSize / indexNums < REPEAT_DEGREE) {
+        OP_LOGD("AAAAA4!");
         return false;
     }
 
