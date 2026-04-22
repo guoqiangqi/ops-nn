@@ -29,7 +29,6 @@ static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t KERNEL_OFFSET = 1;
 static constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 
-
 void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 {
     int64_t isBigKernel = inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD ? 1 : 0;
@@ -106,10 +105,10 @@ bool MaxPoolGradNCHWTiling::IsCapable()
     }
     commonTiling.InitializationVars(context_, &hwInfo);
 
-    if (tilingData_.hOutputTail * tilingData_.wOutputTail * DOUBLE <= vlT2_ || 
-        tilingData_.hOutputTail * tilingData_.wOutputInner * DOUBLE <= vlT2_ || 
-        tilingData_.hOutputInner * tilingData_.wOutputTail * DOUBLE <= vlT2_ ||
-        tilingData_.hOutputInner * tilingData_.wOutputInner * DOUBLE <= vlT2_) {
+    if (tilingData->hOutputTail * tilingData->wOutputTail * DOUBLE <= vlT2_ || 
+        tilingData->hOutputTail * tilingData->wOutputInner * DOUBLE <= vlT2_ || 
+        tilingData->hOutputInner * tilingData->wOutputTail * DOUBLE <= vlT2_ ||
+        tilingData->hOutputInner * tilingData->wOutputInner * DOUBLE <= vlT2_) {
         return false;
     }
 
