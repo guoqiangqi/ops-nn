@@ -385,13 +385,9 @@ const aclTensor* GetBatchMatmulOp(
 {
     auto bmmOpOut = selfTransdata;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool sameLowPrecisionInput =
-        (matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 &&
-         matmulOpInfo.support_info.mat2_dtype == op::DataType::DT_FLOAT16) ||
-        (matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16 &&
-         matmulOpInfo.support_info.mat2_dtype == op::DataType::DT_BF16);
-    bool enable3510Fp32Output = sameLowPrecisionInput &&
-        matmulOpInfo.support_info.output_dtype == op::DataType::DT_FLOAT &&
+    bool enable3510Fp32Output = IsLowPrecisionInputFp32Output(
+        matmulOpInfo.support_info.self_dtype, matmulOpInfo.support_info.mat2_dtype,
+        matmulOpInfo.support_info.output_dtype) &&
         npuArch == NpuArch::DAV_3510;
     if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2)) {
         if ((npuArch == NpuArch::DAV_3510) && // 1.多维*2维(左非转置)2.多维*多维batch为1

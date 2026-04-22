@@ -296,10 +296,7 @@ static inline int8_t GetAddmmMatmulCubeMathType(
 
 static const aclTensor* MatmulMulProcess(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    auto matmulOut = NeedEnable3510Fp32Output(
-        addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType) ?
-        ExecMmOpWithOut(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, executor) :
-        ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, executor);
+    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, executor);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     const aclTensor* mulOut = nullptr;
@@ -335,12 +332,7 @@ static const aclTensor* AddMatmulProcess(
     // matmul
     const aclTensor* matmulOut = nullptr;
     int8_t matmulCubeMathType = GetAddmmMatmulCubeMathType(addmmTensor.mat1, addmmTensor.mat2, cubeMathType);
-    if (NeedEnable3510Fp32Output(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, matmulCubeMathType)) {
-        matmulOut = ExecMmOpWithOut(
-            addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, matmulCubeMathType, uniqueExecutor);
-    } else {
-        matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, matmulCubeMathType, uniqueExecutor);
-    }
+    matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, matmulCubeMathType, uniqueExecutor);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     bool isInplace = false;
@@ -799,12 +791,8 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
         castOut = MatmulMulProcess(addmmTensor, cubeMathType, uniqueExecutor.get());
     } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
         OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
-        auto biasMmOut = NeedEnable3510Fp32Output(
-            addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType) ?
-            ExecMmOpWithBiasAndOut(
-                addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType,
-                uniqueExecutor.get(), false) :
-            ExecMmOpWithBias(mat1, mat2, self, cubeMathType, uniqueExecutor.get());
+        auto biasMmOut = ExecMmOpWithBias(
+            mat1, mat2, self, out, cubeMathType, uniqueExecutor.get(), false);
         CHECK_RET(biasMmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         castOut = l0op::Cast(biasMmOut, out->GetDataType(), uniqueExecutor.get());
     } else {

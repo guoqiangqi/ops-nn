@@ -101,6 +101,10 @@ bool IsTransposeLastTwoDims(const aclTensor* tensor);
 bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& mmOpInfo,
                                       int8_t cubeMathType);
 
+bool IsSameLowPrecisionInput(op::DataType selfDtype, op::DataType mat2Dtype);
+
+bool IsLowPrecisionInputFp32Output(op::DataType selfDtype, op::DataType mat2Dtype, op::DataType outputDtype);
+
 bool NeedEnable3510Fp32Output(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType);
 
 bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2);
@@ -121,17 +125,12 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
                                            const aclScalar* beta,
                                            aclOpExecutor* executor);
 
-const aclTensor* ExecMmOp(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType, aclOpExecutor* executor);
-
-const aclTensor* ExecMmOpWithOut(
+const aclTensor* ExecMmOp(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor);
 
 const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
-                                  int8_t cubeMathType, aclOpExecutor* executor, bool transposeX2 = false);
-
-const aclTensor* ExecMmOpWithBiasAndOut(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
-                                        const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor,
-                                        bool transposeX2 = false);
+                                  const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor,
+                                  bool transposeX2 = false);
 
 const aclTensor* ExecMmOpWithTrans(const aclTensor* self, const aclTensor* mat2, int64_t transSelf, int64_t transMat2,
                                    int8_t cubeMathType, aclOpExecutor* executor);
@@ -145,7 +144,9 @@ aclnnStatus CreateMatmulOpInfo(
     MmOpInfo& mmOpInfo, bool isSelfSlice);
 
 aclnnStatus GetMmInfo(MmOpInfo mmOpInfo);
-MmOpInfo GetMatmulOpInfo(const aclTensor *self, const aclTensor *mat2, int8_t cubeMathType, bool isSelfSlice = false);
+MmOpInfo GetMatmulOpInfo(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
+    bool isSelfSlice = false);
 bool ContiguousAndCast(const aclTensor *&contiguousInput, const aclTensor *&castOut, bool &transposeFlag,
                                      op::DataType dtype, aclOpExecutor *executor);
 
