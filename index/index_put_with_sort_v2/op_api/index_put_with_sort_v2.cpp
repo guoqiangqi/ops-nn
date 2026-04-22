@@ -195,7 +195,7 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     auto selfDataType = values->GetDataType();
     int64_t selfTypeSize = ge::GetSizeByDataType(selfDataType);
     int64_t dataNums = static_cast<int64_t>(selfShape.GetShapeSize() + valueShape.GetShapeSize());
-    if (dataNums < MEMORY_LIMIT_BYTES / selfDataType) {
+    if (dataNums < MEMORY_LIMIT_BYTES / selfTypeSize) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: total data size is less than %ld bytes!", MEMORY_LIMIT_BYTES);
         return false;
     }
