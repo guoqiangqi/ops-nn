@@ -22,18 +22,16 @@ extern "C" {
  * @brief aclnnIndexCheck的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  *
- * 算子功能：检查索引是否越界。当索引超出输入张量对应维度的有效范围时，算子会通过assert报错终止程序。
+ * 算子功能：检查索引是否越界。当索引超出边界值范围时，算子会通过assert报错终止程序。
  *
- * @param [in] self: npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、INT32、INT64、BOOL、
- *   UINT8、INT8、UINT16、INT16、UINT32、UINT64、DOUBLE、BFLOAT16、COMPLEX64、COMPLEX128，
- *   支持非连续Tensor，数据格式支持ND。
+ * @param [in] bounds: host侧的aclIntArray，存储各维度的边界值（即各维度的size）。
  * @param [in] indices: npu device侧的aclTensorList，列表中每个张量的数据类型支持INT32、INT64，
  *   支持非连续Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnIndexCheckGetWorkspaceSize(const aclTensor* self, const aclTensorList* indices,
+ACLNN_API aclnnStatus aclnnIndexCheckGetWorkspaceSize(const aclIntArray* bounds, const aclTensorList* indices,
                                                       uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**

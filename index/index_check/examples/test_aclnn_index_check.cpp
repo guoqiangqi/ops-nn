@@ -68,25 +68,21 @@ int main() {
 
   // ============================================================
   // Test 1: Valid indices with int64
-  // self shape [3, 4], indices: [0], [2]
+  // bounds [3, 4], indices: [0], [2]
   // ============================================================
   LOG_PRINT("\n=== Test 1: Valid indices (int64) ===\n");
   {
-    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> boundsData = {3, 4};
     std::vector<int64_t> indexShape = {1};
-    void* selfDeviceAddr = nullptr;
     void* indexOneDeviceAddr = nullptr;
     void* indexTwoDeviceAddr = nullptr;
-    aclTensor* self = nullptr;
     aclTensor* indexOne = nullptr;
     aclTensor* indexTwo = nullptr;
 
-    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
     std::vector<int64_t> indexOneHostData = {0};
     std::vector<int64_t> indexTwoHostData = {2};
 
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    aclIntArray* bounds = aclCreateIntArray(boundsData.data(), boundsData.size());
     ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
@@ -97,7 +93,7 @@ int main() {
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    ret = aclnnIndexCheckGetWorkspaceSize(bounds, indexTensorList, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -114,9 +110,10 @@ int main() {
 
     LOG_PRINT("Test 1 passed: Valid indices (int64) check succeeded\n");
 
-    aclDestroyTensor(self);
+    aclDestroyIntArray(bounds);
+    aclDestroyTensor(indexOne);
+    aclDestroyTensor(indexTwo);
     aclDestroyTensorList(indexTensorList);
-    aclrtFree(selfDeviceAddr);
     aclrtFree(indexOneDeviceAddr);
     aclrtFree(indexTwoDeviceAddr);
     if (workspaceSize > 0) {
@@ -126,25 +123,21 @@ int main() {
 
   // ============================================================
   // Test 2: Negative indices with int64 (should pass after conversion)
-  // self shape [3, 4], indices: [-1], [-2]
+  // bounds [3, 4], indices: [-1], [-2]
   // ============================================================
   LOG_PRINT("\n=== Test 2: Negative indices (int64) ===\n");
   {
-    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> boundsData = {3, 4};
     std::vector<int64_t> indexShape = {1};
-    void* selfDeviceAddr = nullptr;
     void* indexOneDeviceAddr = nullptr;
     void* indexTwoDeviceAddr = nullptr;
-    aclTensor* self = nullptr;
     aclTensor* indexOne = nullptr;
     aclTensor* indexTwo = nullptr;
 
-    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
     std::vector<int64_t> indexOneHostData = {-1};
     std::vector<int64_t> indexTwoHostData = {-2};
 
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    aclIntArray* bounds = aclCreateIntArray(boundsData.data(), boundsData.size());
     ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
@@ -155,7 +148,7 @@ int main() {
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    ret = aclnnIndexCheckGetWorkspaceSize(bounds, indexTensorList, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -172,9 +165,10 @@ int main() {
 
     LOG_PRINT("Test 2 passed: Negative indices (int64) check succeeded\n");
 
-    aclDestroyTensor(self);
+    aclDestroyIntArray(bounds);
+    aclDestroyTensor(indexOne);
+    aclDestroyTensor(indexTwo);
     aclDestroyTensorList(indexTensorList);
-    aclrtFree(selfDeviceAddr);
     aclrtFree(indexOneDeviceAddr);
     aclrtFree(indexTwoDeviceAddr);
     if (workspaceSize > 0) {
@@ -184,25 +178,21 @@ int main() {
 
   // ============================================================
   // Test 3: Valid indices with int32
-  // self shape [3, 4], indices: [1], [3]
+  // bounds [3, 4], indices: [1], [3]
   // ============================================================
   LOG_PRINT("\n=== Test 3: Valid indices (int32) ===\n");
   {
-    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> boundsData = {3, 4};
     std::vector<int64_t> indexShape = {1};
-    void* selfDeviceAddr = nullptr;
     void* indexOneDeviceAddr = nullptr;
     void* indexTwoDeviceAddr = nullptr;
-    aclTensor* self = nullptr;
     aclTensor* indexOne = nullptr;
     aclTensor* indexTwo = nullptr;
 
-    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
     std::vector<int32_t> indexOneHostData = {1};
     std::vector<int32_t> indexTwoHostData = {3};
 
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    aclIntArray* bounds = aclCreateIntArray(boundsData.data(), boundsData.size());
     ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT32, &indexOne);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT32, &indexTwo);
@@ -213,7 +203,7 @@ int main() {
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    ret = aclnnIndexCheckGetWorkspaceSize(bounds, indexTensorList, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -230,9 +220,10 @@ int main() {
 
     LOG_PRINT("Test 3 passed: Valid indices (int32) check succeeded\n");
 
-    aclDestroyTensor(self);
+    aclDestroyIntArray(bounds);
+    aclDestroyTensor(indexOne);
+    aclDestroyTensor(indexTwo);
     aclDestroyTensorList(indexTensorList);
-    aclrtFree(selfDeviceAddr);
     aclrtFree(indexOneDeviceAddr);
     aclrtFree(indexTwoDeviceAddr);
     if (workspaceSize > 0) {
@@ -242,25 +233,21 @@ int main() {
 
   // ============================================================
   // Test 4: Multi-element indices with int64
-  // self shape [3, 4], indices: [0, 1, 2], [1, 2, 3]
+  // bounds [3, 4], indices: [0, 1, 2], [1, 2, 3]
   // ============================================================
   LOG_PRINT("\n=== Test 4: Multi-element indices (int64) ===\n");
   {
-    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> boundsData = {3, 4};
     std::vector<int64_t> indexShape = {3};
-    void* selfDeviceAddr = nullptr;
     void* indexOneDeviceAddr = nullptr;
     void* indexTwoDeviceAddr = nullptr;
-    aclTensor* self = nullptr;
     aclTensor* indexOne = nullptr;
     aclTensor* indexTwo = nullptr;
 
-    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
     std::vector<int64_t> indexOneHostData = {0, 1, 2};
     std::vector<int64_t> indexTwoHostData = {1, 2, 3};
 
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    aclIntArray* bounds = aclCreateIntArray(boundsData.data(), boundsData.size());
     ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
@@ -271,7 +258,7 @@ int main() {
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    ret = aclnnIndexCheckGetWorkspaceSize(bounds, indexTensorList, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -288,9 +275,10 @@ int main() {
 
     LOG_PRINT("Test 4 passed: Multi-element indices (int64) check succeeded\n");
 
-    aclDestroyTensor(self);
+    aclDestroyIntArray(bounds);
+    aclDestroyTensor(indexOne);
+    aclDestroyTensor(indexTwo);
     aclDestroyTensorList(indexTensorList);
-    aclrtFree(selfDeviceAddr);
     aclrtFree(indexOneDeviceAddr);
     aclrtFree(indexTwoDeviceAddr);
     if (workspaceSize > 0) {
@@ -300,27 +288,23 @@ int main() {
 
   // ============================================================
   // Test 5: Out of bounds index (should trigger assert in kernel)
-  // self shape [3, 4], indices: [5], [0] -> index 5 is out of bounds for dim 0 (size 3)
+  // bounds [3, 4], indices: [5], [0] -> index 5 is out of bounds for dim 0 (size 3)
   // NOTE: This test will cause the program to abort with an assert error
   //       Uncomment to test the out-of-bounds detection
   // ============================================================
   LOG_PRINT("\n=== Test 5: Out of bounds index (expect assert error) ===\n");
   {
-    std::vector<int64_t> selfShape = {3, 4};
+    std::vector<int64_t> boundsData = {3, 4};
     std::vector<int64_t> indexShape = {1};
-    void* selfDeviceAddr = nullptr;
     void* indexOneDeviceAddr = nullptr;
     void* indexTwoDeviceAddr = nullptr;
-    aclTensor* self = nullptr;
     aclTensor* indexOne = nullptr;
     aclTensor* indexTwo = nullptr;
   
-    std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
     std::vector<int64_t> indexOneHostData = {5};  // out of bounds for dim 0 (size 3)
     std::vector<int64_t> indexTwoHostData = {0};
   
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    aclIntArray* bounds = aclCreateIntArray(boundsData.data(), boundsData.size());
     ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
@@ -331,7 +315,7 @@ int main() {
   
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+    ret = aclnnIndexCheckGetWorkspaceSize(bounds, indexTensorList, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   
     void* workspaceAddr = nullptr;
@@ -343,9 +327,10 @@ int main() {
     ret = aclnnIndexCheck(workspaceAddr, workspaceSize, executor, stream);
     // This should trigger an assert in the kernel and abort the program
   
-    aclDestroyTensor(self);
+    aclDestroyIntArray(bounds);
+    aclDestroyTensor(indexOne);
+    aclDestroyTensor(indexTwo);
     aclDestroyTensorList(indexTensorList);
-    aclrtFree(selfDeviceAddr);
     aclrtFree(indexOneDeviceAddr);
     aclrtFree(indexTwoDeviceAddr);
     if (workspaceSize > 0) {

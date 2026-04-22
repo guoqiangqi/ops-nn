@@ -11,12 +11,12 @@
 
 ## 功能说明
 
-- 接口功能：检查索引是否越界。当索引超出输入张量对应维度的有效范围时，算子会通过assert报错终止程序。
+- 接口功能：检查索引是否越界。当索引超出边界值范围时，算子会通过assert报错终止程序。
 - 计算公式：
 
   对于indices列表中第i个索引张量中的每个索引值idx：
-  - 若idx为负数，则转换为正数索引：idx = idx + self.shape[i]
-  - 检查索引是否满足：0 <= idx < self.shape[i]
+  - 若idx为负数，则转换为正数索引：idx = idx + bounds[i]
+  - 检查索引是否满足：0 <= idx < bounds[i]
   - 若不满足，则assert报错
 
 ## 函数原型
@@ -25,7 +25,7 @@
 
 ```Cpp
 aclnnStatus aclnnIndexCheckGetWorkspaceSize(
- const aclTensor*     self,
+ const aclIntArray*  bounds,
  const aclTensorList* indices,
  uint64_t*            workspaceSize,
  aclOpExecutor**      executor)
@@ -66,19 +66,19 @@ aclnnStatus aclnnIndexCheck(
       </tr></thead>
     <tbody>
       <tr>
-        <td>self</td>
+        <td>bounds</td>
         <td>输入</td>
-        <td>输入张量，用于获取shape信息以确定索引的合法范围。</td>
+        <td>各维度的边界值（即各维度的size），长度需与indices列表中tensor个数一致。</td>
+        <td>长度不能超过8。</td>
+        <td>INT64</td>
         <td>-</td>
-        <td>FLOAT、FLOAT16、INT32、INT64、BOOL、UINT8、INT8、UINT16、INT16、UINT32、UINT64、DOUBLE、BFLOAT16、COMPLEX64、COMPLEX128</td>
-        <td>ND</td>
-        <td>0-8</td>
-        <td>√</td>
+        <td>1-8</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>indices</td>
         <td>输入</td>
-        <td>索引张量列表，列表中每个张量按顺序对应self的一个维度。</td>
+        <td>索引张量列表，列表中每个张量按顺序对应bounds中的一个边界值。</td>
         <td>indices中每个tensor的索引值不能越界，否则会触发assert报错。支持负数索引。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
@@ -128,12 +128,12 @@ aclnnStatus aclnnIndexCheck(
       <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self或indices是空指针。</td>
+      <td>传入的bounds或indices是空指针。</td>
       </tr>
       <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>indices的数据类型不在支持的范围之内（仅支持INT32、INT64）。</td>
+      <td>bounds的长度超过8，或bounds的长度不等于indices列表中tensor的个数，或indices的数据类型不在支持的范围之内（仅支持INT32、INT64）。</td>
       </tr>
     </tbody>
     </table>
@@ -185,9 +185,10 @@ aclnnStatus aclnnIndexCheck(
 
 - 确定性计算：
   - aclnnIndexCheck默认确定性实现。
+- bounds的长度不能超过8。
+- bounds的长度需要等于indices列表中tensor的个数。
 - indices列表中每个tensor必须非空，且形状完全一致。
-- indices列表中tensor的个数需要等于self的维度数。
-- indices中的索引值支持负数，负数索引会被转换为正数索引（idx < 0时，idx = idx + self.shape[dim]）。
+- indices中的索引值支持负数，负数索引会被转换为正数索引（idx < 0时，idx = idx + bounds[dim]）。
 - 若索引越界，算子会通过assert报错终止程序，错误信息格式为：`Index <idx> out of range[0, <dimSize>) in dimension <dim>!`
 
 ## 调用示例
@@ -261,20 +262,17 @@ int main() {
   CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入，需要根据API的接口自定义构造
-  std::vector<int64_t> selfShape = {3, 4};
+  // 假设原始tensor的shape为[3, 4]，则bounds为[3, 4]
+  std::vector<int64_t> boundsData = {3, 4};
   std::vector<int64_t> indexShape = {1};
-  void* selfDeviceAddr = nullptr;
   void* indexOneDeviceAddr = nullptr;
   void* indexTwoDeviceAddr = nullptr;
-  aclTensor* self = nullptr;
   aclTensor* indexOne = nullptr;
   aclTensor* indexTwo = nullptr;
-  std::vector<float> selfHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
   std::vector<int64_t> indexOneHostData = {0};
   std::vector<int64_t> indexTwoHostData = {2};
-  // 创建self aclTensor
-  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建bounds aclIntArray
+  aclIntArray* bounds = aclCreateIntArray(boundsData.data(), boundsData.size());
   // 创建index aclTensor
   ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -287,7 +285,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnIndexCheck第一段接口
-  ret = aclnnIndexCheckGetWorkspaceSize(self, indexTensorList, &workspaceSize, &executor);
+  ret = aclnnIndexCheckGetWorkspaceSize(bounds, indexTensorList, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexCheckGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -303,12 +301,13 @@ int main() {
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 释放aclTensor
-  aclDestroyTensor(self);
+  // 5. 释放aclTensor和aclIntArray
+  aclDestroyTensor(indexOne);
+  aclDestroyTensor(indexTwo);
   aclDestroyTensorList(indexTensorList);
+  aclDestroyIntArray(bounds);
 
   // 6. 释放device资源
-  aclrtFree(selfDeviceAddr);
   aclrtFree(indexOneDeviceAddr);
   aclrtFree(indexTwoDeviceAddr);
   if (workspaceSize > 0) {
