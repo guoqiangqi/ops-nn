@@ -433,7 +433,7 @@ static __aicore__ inline void VFCountUniqueOnly(
     uint32_t sreg0 = totalNums;
 
     MicroAPI::Duplicate(onesReg, (int32_t)1);
-    MicroAPI::DataCopy(sumReg, countAddr, pregOne);
+    MicroAPI::DataCopy<int32_t>(sumReg, countAddr, 1, pregOne);
 
     for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
         pregLoop = MicroAPI::UpdateMask<T>(sreg0);
@@ -448,7 +448,7 @@ static __aicore__ inline void VFCountUniqueOnly(
 
         MicroAPI::ReduceSum(countReg, onesReg, cmpRet);
         MicroAPI::Add(addReg, sumReg, countReg, pregOne);
-        MicroAPI::DataCopy(sumReg, addReg, pregOne);
+        sumReg = addReg;
     }
     MicroAPI::DataCopy(countAddr, sumReg, pregOne);
 }
