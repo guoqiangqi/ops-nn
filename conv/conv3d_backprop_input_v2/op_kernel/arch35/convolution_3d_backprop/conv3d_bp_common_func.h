@@ -286,7 +286,6 @@ static __aicore__ inline void ComputeForBias(Intf *self, LocalTensor<typename In
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c,
     bool isFirstDk, uint8_t &l0PingPongFlag)
 {
-    printf("hxh ComputeForBias");
     ComputeBTBias<Intf>(self);
     if ASCEND_IS_AIC_SCALAR {
         WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
@@ -304,7 +303,6 @@ static __aicore__ inline void ComputeForBias(Intf *self, LocalTensor<typename In
         SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         CalcParamsMmad<Intf>(self, 0, isFirstDk);
-        printf("hxh start mmad kIdx=%u", 0);
         MmadLocal<Intf>(self, l0a, l0b, l0c);
         SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
         l0PingPongFlag ^= self->ctx.enableL0PingPong_;
