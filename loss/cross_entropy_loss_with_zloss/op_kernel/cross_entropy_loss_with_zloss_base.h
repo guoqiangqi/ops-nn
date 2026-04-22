@@ -225,7 +225,7 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::CopyIn(const LocalTensor<floa
     event_t eventVMTE2 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE2));
     SetFlag<HardEvent::V_MTE2>(eventVMTE2);
     WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 }
 
 template <>
@@ -307,25 +307,25 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::GetReduceSum(const LocalTenso
 {
     if (len == FP32_128_REPEAT) {
         AscendC::BlockReduceSum(workLocal, srcLocal, 128, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceSum(workLocal, workLocal, 16, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceSum(workLocal, workLocal, 2, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::WholeReduceSum(dstLocal, workLocal, 16, 1, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     } else if (len <= NUM_4096) {
         ReduceSumSmall(srcLocal, workLocal, dstLocal, len);
     } else {
         AscendC::BlockReduceSum(workLocal, srcLocal, 64, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         AscendC::BlockReduceSum(workLocal, workLocal, 8, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         AscendC::WholeReduceSum(dstLocal, workLocal, 64, 1, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         ReduceSumSmall(srcLocal[NUM_4096], workLocal, dstLocal[1], len - NUM_4096);
     }
 }
@@ -338,11 +338,11 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::ReduceSumSmall(const LocalTen
     uint32_t tailNum = len % 64;
     if (repeat > 0) {
         AscendC::WholeReduceSum(workLocal, srcLocal, 64, repeat, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
     if (tailNum != 0) {
         AscendC::WholeReduceSum(workLocal[repeat], srcLocal[len - tailNum], tailNum, 1, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         repeat += 1;
     }
     AscendC::WholeReduceSum(dstLocal, workLocal, repeat, 1, 1, 1, 8);
@@ -354,37 +354,37 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::GetReduceMax(const LocalTenso
 {
     if (len == FP32_128_REPEAT) {
         AscendC::BlockReduceMax(workLocal, srcLocal, 128, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceMax(workLocal, workLocal, 16, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceMax(workLocal, workLocal, 2, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::WholeReduceMax(resTmpBuf, workLocal, 16, 1, 1, 1, 8, ReduceOrder::ORDER_ONLY_VALUE);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     } else if (len <= NUM_4096) {
         ReduceMaxSmall(srcLocal, workLocal, resTmpBuf, len);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     } else {
         AscendC::BlockReduceMax(workLocal, srcLocal, 64, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         AscendC::BlockReduceMax(workLocal, workLocal, 8, 64, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         
         AscendC::WholeReduceMax(resTmpBuf, workLocal, 64, 1, 1, 1, 8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         
         AscendC::Max(dstLocal, dstLocal, resTmpBuf, 1, 1, {1,1,1,8,8,8});
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         
         ReduceMaxSmall(srcLocal[NUM_4096], workLocal, resTmpBuf, len - NUM_4096);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
     AscendC::Max(dstLocal, dstLocal, resTmpBuf, 1, 1, {1,1,1,8,8,8});
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 }
 
 template <typename OriT>
@@ -395,11 +395,11 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::ReduceMaxSmall(const LocalTen
     uint32_t tailNum = len % 64;
     if (repeat > 0) {
         AscendC::WholeReduceMax(workLocal, srcLocal, 64, repeat, 1, 1, 8, ReduceOrder::ORDER_ONLY_VALUE);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
     if (tailNum != 0) {
         AscendC::WholeReduceMax(workLocal[repeat], srcLocal[len - tailNum], tailNum, 1, 1, 1, 8, ReduceOrder::ORDER_ONLY_VALUE);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         repeat += 1;
     }
     AscendC::WholeReduceMax(dstLocal, workLocal, repeat, 1, 1, 1, 8, ReduceOrder::ORDER_ONLY_VALUE);
