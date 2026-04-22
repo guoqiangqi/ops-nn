@@ -20,7 +20,7 @@
 
 namespace l0op {
 const aclTensor *SmoothL1LossGradV2(const aclTensor *self, const aclTensor *target, const aclTensor *gradOut,
-                                    float beta, const std::string &reduction, const op::Shape outputShape,
+                                    const std::string &reduction, float beta, const op::Shape outputShape,
                                     aclOpExecutor *executor);
 }
 

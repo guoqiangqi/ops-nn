@@ -31,11 +31,11 @@ OP_TYPE_REGISTER(SmoothL1LossGradV2);
 
 // SmoothL1LossGradV2 暂无AICPU分支
 const aclTensor *SmoothL1LossGradV2(const aclTensor *self, const aclTensor *target, const aclTensor *gradOut,
-                                    float beta, const std::string &reduction, const op::Shape outputShape,
+                                    const std::string &reduction, float beta, const op::Shape outputShape,
                                     aclOpExecutor *executor)
 {
     auto gradInput = executor->AllocTensor(outputShape, self->GetDataType(), op::Format::FORMAT_ND);
-    L0_DFX(SmoothL1LossGradV2, self, target, gradOut, beta, reduction, gradInput);
+    L0_DFX(SmoothL1LossGradV2, self, target, gradOut, reduction, beta, gradInput);
 
     // 使用框架宏ADD_TO_LAUNCHER_LIST，将AiCore SmoothL1LossGradV2算子加入任务队列
     // SmoothL1LossGradV2是算子的OpType，self, target, gradOut是算子的输入，reduction 和 beta 是算子的属性，

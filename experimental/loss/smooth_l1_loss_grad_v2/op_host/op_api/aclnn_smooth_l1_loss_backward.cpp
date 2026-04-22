@@ -28,10 +28,6 @@ using namespace op;
 extern "C" {
 #endif
 
-static const std::string REDUCTION_NONE = "none";
-static const std::string REDUCTION_MEAN = "mean";
-static const std::string REDUCTION_SUM = "sum";
-
 enum class Reduction : int64_t {
     NONE = 0,
     MEAN,
@@ -48,7 +44,7 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
 static const std::initializer_list<DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
                                                                               DataType::DT_BF16};
 
-static bool CheckNotNull(const aclTensor *self, const aclTensor *target, const aclTensor *gradOut,
+static bool CheckNotNull(const aclTensor *gradOut, const aclTensor *self, const aclTensor *target,
                          const aclTensor *gradInput)
 {
     OP_CHECK_NULL(gradOut, return false);
@@ -59,7 +55,7 @@ static bool CheckNotNull(const aclTensor *self, const aclTensor *target, const a
     return true;
 }
 
-static bool CheckDtypeValid(const aclTensor *self, const aclTensor *target, const aclTensor *gradOut,
+static bool CheckDtypeValid(const aclTensor *gradOut, const aclTensor *self, const aclTensor *target,
                             const aclTensor *gradInput)
 {
     auto DTYPE_SUPPORT_LIST = GetDtypeSupportListV2(ASCEND910B_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_SUPPORT_LIST);
@@ -75,7 +71,7 @@ static bool CheckDtypeValid(const aclTensor *self, const aclTensor *target, cons
     return true;
 }
 
-static bool CheckPromoteType(const aclTensor *self, const aclTensor *target, const aclTensor *gradOut,
+static bool CheckPromoteType(const aclTensor *gradOut, const aclTensor *self, const aclTensor *target,
                              const aclTensor *gradInput, op::DataType &promoteType)
 {
     auto DTYPE_SUPPORT_LIST = GetDtypeSupportListV2(ASCEND910B_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_SUPPORT_LIST);
@@ -104,7 +100,7 @@ static bool CheckPromoteType(const aclTensor *self, const aclTensor *target, con
     return true;
 }
 
-static inline bool CheckShape(const aclTensor* self, const aclTensor* target, const aclTensor* gradOut)
+static inline bool CheckShape(const aclTensor* gradOut, const aclTensor* self, const aclTensor* target)
 {
     auto gradOutDimNum = gradOut->GetViewShape().GetDimNum();
     auto selfDimNum = self->GetViewShape().GetDimNum();
@@ -117,7 +113,7 @@ static inline bool CheckShape(const aclTensor* self, const aclTensor* target, co
     return true;
 }
 
-static bool CheckShapeBroadcast(const aclTensor* self, const aclTensor* target, const aclTensor* gradOut,
+static bool CheckShapeBroadcast(const aclTensor* gradOut, const aclTensor* self, const aclTensor* target,
                                 const aclTensor* gradInput, op::Shape &resultShape)
 {
     // gradOut、self、 target的shape必须能够进行broadcast
@@ -157,19 +153,19 @@ static inline bool CheckBeta(float beta)
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, const aclTensor* gradOut,
-                               float beta, int64_t reduction, const aclTensor *gradInput)
+static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* self, const aclTensor* target,
+                               int64_t reduction, float beta, const aclTensor *gradInput)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(self, target, gradOut, gradInput), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(gradOut, self, target, gradInput), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(self, target, gradOut, gradInput), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(gradOut, self, target, gradInput), ACLNN_ERR_PARAM_INVALID);
 
     // 3. ND算子不检查数据格式
 
     // 4. 检查shape是否符合约束
-    CHECK_RET(CheckShape(self, target, gradOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(gradOut, self, target), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查reduction参数
     CHECK_RET(CheckReduction(reduction), ACLNN_ERR_PARAM_INVALID);
@@ -178,16 +174,6 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, c
     CHECK_RET(CheckBeta(beta), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
-}
-
-static const std::string &GetReductionStr(int64_t reduction) {
-  if (reduction == 0) {
-    return REDUCTION_NONE;
-  } else if (reduction == 1) {
-    return REDUCTION_MEAN;
-  } else {
-    return REDUCTION_SUM;
-  }
 }
 
 static inline aclnnStatus CheckReformat(const aclTensor *input)
@@ -199,28 +185,28 @@ static inline aclnnStatus CheckReformat(const aclTensor *input)
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnSmoothL1LossBackwardGetWorkspaceSize(const aclTensor *self, const aclTensor *target, 
-                                                      const aclTensor *gradOut, float beta,
-                                                      int64_t reduction, aclTensor *gradInput,
+aclnnStatus aclnnSmoothL1LossBackwardGetWorkspaceSize(const aclTensor *gradOut, const aclTensor *self,
+                                                      const aclTensor *target, int64_t reduction,
+                                                      float beta, aclTensor *gradInput,
                                                       uint64_t *workspaceSize, aclOpExecutor **executor) {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     
-    L2_DFX_PHASE_1(aclnnSmoothL1LossBackward, DFX_IN(self, target, gradOut, beta, reduction), DFX_OUT(gradInput));
+    L2_DFX_PHASE_1(aclnnSmoothL1LossBackward, DFX_IN(gradOut, self, target, reduction, beta), DFX_OUT(gradInput));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
-    auto ret = CheckParams(self, target, gradOut, beta, reduction, gradInput);
+    auto ret = CheckParams(gradOut, self, target, reduction, beta, gradInput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 检查能否做dtype指定的数据类型推导以及推导的数据类型能否转换为输出数据类型
     op::DataType promoteType;
-    CHECK_RET(CheckPromoteType(self, target, gradOut, gradInput, promoteType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckPromoteType(gradOut, self, target, gradInput, promoteType), ACLNN_ERR_PARAM_INVALID);
 
     // 检查能否做shape的broadcast推导
     op::Shape resultShape;
-    CHECK_RET(CheckShapeBroadcast(self, target, gradOut, gradInput, resultShape), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeBroadcast(gradOut, self, target, gradInput, resultShape), ACLNN_ERR_PARAM_INVALID);
 
     // 空Tensor处理
     if (gradOut->IsEmpty() || self->IsEmpty() || target->IsEmpty()) {
@@ -262,8 +248,8 @@ aclnnStatus aclnnSmoothL1LossBackwardGetWorkspaceSize(const aclTensor *self, con
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 调用l0算子SmoothL1LossGradV2进行计算
-    auto smoothGrad = l0op::SmoothL1LossGradV2(selfCasted, targetCasted, gradOutputCasted, beta,
-                                               GetReductionStr(reduction), resultShape, uniqueExecutor.get());
+    auto smoothGrad = l0op::SmoothL1LossGradV2(selfCasted, targetCasted, gradOutputCasted, REDUCTION_STR[reduction],
+                                               beta, resultShape, uniqueExecutor.get());
     CHECK_RET(smoothGrad != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将计算结果 cast 到gradInput 数据类型

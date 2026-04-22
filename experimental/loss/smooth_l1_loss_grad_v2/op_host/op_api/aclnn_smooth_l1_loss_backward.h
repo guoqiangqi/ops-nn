@@ -25,19 +25,19 @@ extern "C" {
  * 算子功能： 对输入Tensor完成SmoothL1Loss backward操作
  * 对于smoothL1Loss的第一种情况, 即$|x-y|<1$,其导数为：$$\frac{\partial SmoothL1Loss(x,y)}{\partial x} = x - y $$
  * 对于smoothL1Loss的第一种情况, 即$|x-y|\geq 1$,其导数为：$$\frac{\partial SmoothL1Loss(x,y)}{\partial x} = sign(x-y)$$
+ * @param [in] gradOut: npu device侧的aclTensor, 数据类型支持FLOAT、FLOAT16, 数据格式支持ND, 支持非连续的Tensor。
  * @param [in] self: npu device侧的aclTensor, 数据类型支持FLOAT、FLOAT16, 数据格式支持ND, 支持非连续的Tensor。
  * @param [in] target: npu device侧的aclTensor, 数据类型支持FLOAT、FLOAT16, 数据格式支持ND, 支持非连续的Tensor。
- * @param [in] gradOut: npu device侧的aclTensor, 数据类型支持FLOAT、FLOAT16, 数据格式支持ND, 支持非连续的Tensor。
- * @param [in] beta:指定在L1和L2损失之间更改的阈值，数据类型为double，该值必须是非负的。
  * @param [in] reduction: host侧的参数，数据类型为int64_t，指定要应用到输出的缩减，支持0("none"),1("mean"),2"sum")。
+ * @param [in] beta:指定在L1和L2损失之间更改的阈值，数据类型为double，该值必须是非负的。
  * @param [in] gradInput:npu device侧的aclTensor, 数据类型支持FLOAT、FLOAT16, 数据格式支持ND, 支持非连续的Tensor。
  * 当reduction为"none"时，shape与self相同，否则shape为[1]
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码， 成功返回ACLNN_SUCCESS, 失败返回对应错误码。
  */
-ACLNN_API aclnnStatus aclnnSmoothL1LossBackwardGetWorkspaceSize(const aclTensor* self, const aclTensor* target, 
-                                                                const aclTensor* gradOut, float beta, int64_t reduction,
+ACLNN_API aclnnStatus aclnnSmoothL1LossBackwardGetWorkspaceSize(const aclTensor* gradOut, const aclTensor* self,
+                                                                const aclTensor* target, int64_t reduction, float beta,
                                                                 aclTensor* gradInput, uint64_t* workspaceSize,
                                                                 aclOpExecutor** executor);
 
