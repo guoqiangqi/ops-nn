@@ -9,6 +9,7 @@
  */
 #include "aclnn_threshold_backward.h"
 #include "../../../../../activation/relu_grad/op_host/op_api/relu_grad.h"
+#include "../../../../../activation/relu_grad/op_host/op_api/relu_grad.cpp"
 #include "threshold_grad.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
