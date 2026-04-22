@@ -58,16 +58,16 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputNum, ge::DataType& inputType,
                                   Reduction& reduction, bool& logTarget, int64_t& batchSize)
 {
-    // 获取输入x的shape信息
-    auto inputX = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    // 获取输入input的shape信息
+    auto inputInput = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputInput);
 
     // 如果输入shape是标量，转换为{1}，否则保持原shape不变
-    auto inputShapeX = Ops::NN::OpTiling::EnsureNotScalar(inputX->GetStorageShape());
+    auto inputShapeInput = Ops::NN::OpTiling::EnsureNotScalar(inputInput->GetStorageShape());
 
     // 获取shape的维度值与batch大小(用于后续batchmean计算)
-    inputNum = inputShapeX.GetShapeSize();
-    batchSize = inputShapeX.GetDim(0);
+    inputNum = inputShapeInput.GetShapeSize();
+    batchSize = inputShapeInput.GetDim(0);
 
     // 数据类型校验
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
