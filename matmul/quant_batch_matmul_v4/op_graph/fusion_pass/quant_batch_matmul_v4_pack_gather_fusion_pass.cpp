@@ -406,6 +406,6 @@ public:
     }
 };
 
-REG_FUSION_PASS(QuantBatchMatmulV4PackGatherFusionPass).Stage(CustomPassStage::kBeforeInferShape);
+REG_FUSION_PASS(QuantBatchMatmulV4PackGatherFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops

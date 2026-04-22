@@ -199,13 +199,13 @@ REG_OP(Pack)
 *@li Compatible with the TensorFlow operator Reshape.
 *@li Compatible with the Caffe operator Reshape.
 */
-REG_OP(Reshape)
-    .INPUT(x, TensorType::ALL())
-    .INPUT(shape, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(y, TensorType::ALL())
-    .ATTR(axis, Int, 0)
-    .ATTR(num_axes, Int, -1)
-    .OP_END_FACTORY_REG(Reshape)
+// REG_OP(Reshape)
+//     .INPUT(x, TensorType::ALL())
+//     .INPUT(shape, TensorType({DT_INT32, DT_INT64}))
+//     .OUTPUT(y, TensorType::ALL())
+//     .ATTR(axis, Int, 0)
+//     .ATTR(num_axes, Int, -1)
+//     .OP_END_FACTORY_REG(Reshape)
 
 /**
 * @brief Gather slices from "x" according to "indices" by corresponding axis, produces a output tensor
