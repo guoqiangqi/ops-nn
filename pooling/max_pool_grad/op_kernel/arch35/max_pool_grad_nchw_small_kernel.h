@@ -76,7 +76,7 @@ public:
     TPipe& pipe_;
     const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
-    TBuf<TPosition::VECCALC> inputCalcBuff_;
+    TBufPool<TPosition::VECCALC> inputCalcBuff_;
     TBuf<TPosition::VECCALC> argmaxBuff_;
 
     GlobalTensor<TYPE_ARGMAX> argmaxGm_;
