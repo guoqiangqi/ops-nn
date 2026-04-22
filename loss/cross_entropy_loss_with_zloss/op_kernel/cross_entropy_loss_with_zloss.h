@@ -201,9 +201,9 @@ __aicore__ inline void CrossEntropyLossWithZloss<OriT>::GetExpSum(const LocalTen
         this->CopyIn(inputBuf, offset, uint32_t(this->inputUbSize));
         offset += this->inputUbSize;
         AscendC::Adds(inputBuf, inputBuf, -rowMax, this->inputUbSize);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         AscendC::Exp(inputBuf, inputBuf, this->inputUbSize);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         uint32_t ubOffset = 0;
         for (size_t j=0; j<this->vecLoopNum; ++j) {
             this->GetReduceSum(inputBuf[ubOffset], workLocal, this->reduceCalc, FP32_128_REPEAT);
@@ -225,9 +225,9 @@ __aicore__ inline void CrossEntropyLossWithZloss<OriT>::GetExpSum(const LocalTen
         this->CopyIn(inputBuf, offset, uint32_t(this->ubTailNum));
         offset += this->ubTailNum;
         AscendC::Adds(inputBuf, inputBuf, -rowMax, this->ubTailNum);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         AscendC::Exp(inputBuf, inputBuf, this->ubTailNum);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         uint32_t tailOffset = 0;
         for (size_t j=0; j<this->tailVecLoopNum; ++j) {
             this->GetReduceSum(inputBuf[tailOffset], workLocal, this->reduceCalc, FP32_128_REPEAT);
@@ -257,7 +257,7 @@ __aicore__ inline void CrossEntropyLossWithZloss<OriT>::GetLogProbOut(const Loca
     {
         this->CopyIn(inputBuf, offset, uint32_t(this->inputUbSize));
         AscendC::Adds(inputBuf, inputBuf, -logBatchSum, this->inputUbSize);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         if (target >= offset && target < offset + this->inputUbSize) {
             batchLogProb = inputBuf(target - offset);
         }
