@@ -111,7 +111,7 @@ static GraphPtr BuildIndexByTensorGraph(const std::string& graphName,
     ibtNode.UpdateOutputDesc(0, yDesc);
 
     es::EsGraphBuilder::SetOutput(x, 0);
-    GraphUniqPtr graphUnique = graphBuilder.BuildAndReset();
+    std::unique_ptr<Graph> graphUnique = graphBuilder.BuildAndReset();
 
     std::vector<std::pair<GNode, int32_t>> graphOutputs;
     graphOutputs.push_back(std::make_pair(ibtNode, 0));
@@ -123,7 +123,7 @@ static GraphPtr BuildIndexByTensorGraph(const std::string& graphName,
 TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionTwoIndicesSuccess)
 {
     std::vector<int64_t> dimsX{2, 3, 4, 5};
-    std::vector<std::vector<int64_t>> indicesDims{{3, 2}, {2}};
+    std::vector<std::vector<int64_t>> indicesDims{{3, 2}, {3, 2}};
     std::vector<int64_t> indicesMask{0, 1, 1};
     std::vector<int64_t> dimsY{2, 3, 2, 5};
 
@@ -191,7 +191,7 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionDynamicShapeFail)
 TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionFloat16Success)
 {
     std::vector<int64_t> dimsX{2, 3, 4, 5};
-    std::vector<std::vector<int64_t>> indicesDims{{3, 2}, {2}};
+    std::vector<std::vector<int64_t>> indicesDims{{3, 2}, {3, 2}};
     std::vector<int64_t> indicesMask{0, 1, 1};
     std::vector<int64_t> dimsY{2, 3, 2, 5};
 
