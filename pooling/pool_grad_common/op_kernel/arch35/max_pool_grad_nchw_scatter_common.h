@@ -88,7 +88,7 @@ __aicore__ inline void DoSingleNCNchw(
     MicroAPI::RegTensor<uint32_t>& parallelRegIndex, MicroAPI::RegTensor<uint32_t>& parallelRegGrad,
     uint32_t argmaxMaskCount, MicroAPI::RegTensor<T3>& wOutputConstReg, int64_t curHIndex, int64_t curWIndex,
     int32_t wOutputAligned, int32_t highOutputOffset, MicroAPI::RegTensor<int32_t>& zeroConstReg,
-    MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg)
+    MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg) // 多了一个parallelRegGrad
 {
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
     AscendC::MicroAPI::RegTensor<T3> argmaxReg;

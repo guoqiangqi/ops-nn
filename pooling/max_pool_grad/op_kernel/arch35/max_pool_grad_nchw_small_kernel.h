@@ -78,6 +78,10 @@ public:
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> inputCalcBuff_;
     TBuf<TPosition::VECCALC> argmaxBuff_;
+    TBufPool<TPosition::VECCALC> shareBufPool_;
+    TBufPool<TPosition::VECCALC> forwardPool_;
+    TBufPool<TPosition::VECCALC> backwardPool_;
+
 
     GlobalTensor<TYPE_ARGMAX> argmaxGm_;
     GlobalTensor<TYPE_ORIG_X> xGm_;
@@ -133,14 +137,37 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         ((tilingData_.wArgmax - 1) * tilingData_.wStride + tilingData_.wKernel) > tilingData_.wOutput) {
         IS_PAD = true;
     }
-    pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
+
+    int64_t forwardBufferSize = tilingData_.inputBufferSize * BUFFER_NUM;
     if (IS_PAD) {
-        pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+        forwardBufferSize += tilingData_.inputBufferSize;
     }
+    int64_t backwardBufferSize =
+        Base::outputBufferSize_ * BUFFER_NUM + Base::gradBufferSize_ * BUFFER_NUM + HELP_BUFFER;
+
+    int64_t sharedPoolSize = (forwardBufferSize > backwardBufferSize) ? forwardBufferSize : backwardBufferSize;
+
     pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
-    pipe_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
-    pipe_.InitBuffer(Base::gradQue_, BUFFER_NUM, Base::gradBufferSize_);
-    pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);   
+
+    pipe_.InitBufPool(shareBufPool_, sharedPoolSize);
+    shareBufPool_.InitBufPool(forwardPool_, sharedPoolSize);
+    shareBufPool_.InitBufPool(backwardPool_, sharedPoolSize, forwardPool_);
+
+    forwardPool_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
+    if (IS_PAD) {
+        forwardPool_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+    }
+
+
+
+    // pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
+    // if (IS_PAD) {
+    //     pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+    // }
+    // pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
+    // pipe_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
+    // pipe_.InitBuffer(Base::gradQue_, BUFFER_NUM, Base::gradBufferSize_);
+    // pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);   
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -151,8 +178,10 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     __local_mem__ TYPE_ORIG_X* computeAddr = inputQueAddr;
     if (IS_PAD) {
         LocalTensor<TYPE_ORIG_X> caclBuffLocal = inputCalcBuff_.template Get<TYPE_ORIG_X>();
+        // LocalTensor<TYPE_ORIG_X> caclBuffLocal = CalcBuff_.AllocTensor<TYPE_ORIG_X>();
+        // LocalTensor<TYPE_ORIG_X> caclBuffLocal = CalcBuff_.template Get<TYPE_ORIG_X>();
         __local_mem__ TYPE_ORIG_X* inputBuffAddr = (__local_mem__ TYPE_ORIG_X*)caclBuffLocal.GetPhyAddr();
-        DupAndCopyToCalcBuffer(inputBuffAddr, inputQueAddr); // 干什么的
+        DupAndCopyToCalcBuffer(inputBuffAddr, inputQueAddr); 
         computeAddr = inputBuffAddr;
     }
     LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuff_.template Get<TYPE_ARGMAX>();
@@ -302,9 +331,15 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         ForwardScalarCompute(); //适配反向需要
         ForwardCopyIn();
         Forward();
+        forwardPool_.Reset();
+        backwardPool_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
+        backwardPool_.InitBuffer(Base::gradQue_, BUFFER_NUM, Base::gradBufferSize_);
+        backwardPool_.InitBuffer(Base::helpBuf_, HELP_BUFFER);
         Base::CopyInGrad();
         Backward();
         Base::CopyOut();
+        backwardPool_.Reset();
+        shareBufPool_.Reset();
     }
 }
 
@@ -509,10 +544,10 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
                 int32_t wOffset = ncInputOffset + hLoop * hBatchCount * hStride * wInputActualAlignedPad;
                 ProcessW(
                     computeAddr, wOffset, static_cast<uint16_t>(wInputActualAlignedPad), hInputActualPad, indexReg,
-                    hKernel, wKernel, repeatsElem, maxIndexReg, hDilation, wDilation);
+                    hKernel, wKernel, repeatsElem, maxIndexReg, hDilation, wDilation); // del hInputActualPad, maxValueAddr, wOutputOffset
                 ConvertIndexWithoutPadAlign(
                     maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase, hInput,
-                    maxIndexConvertReg, ncInputOffset);
+                    maxIndexConvertReg, ncInputOffset); // del hInput
                 MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
                 MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
             }
@@ -552,7 +587,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     uint16_t repeatsElem = ncBatchCount * eachBatchCount;
     uint16_t tailRepeatsElem = ncTail * eachBatchCount;
     TYPE_ARGMAX left = static_cast<TYPE_ARGMAX>(Base::wAxisIndex_ * Base::wOutputInner_ * wStride - Base::padW_);
-    TYPE_ARGMAX hInput = static_cast<TYPE_ARGMAX>(Base::hOutput_);
+    TYPE_ARGMAX hInput = static_cast<TYPE_ARGMAX>(Base::hOutput_); // new
     TYPE_ARGMAX hIndexBase =
         static_cast<TYPE_ARGMAX>(Base::hAxisIndex_ * Base::hOutputInner_ * Base::strideH_ - Base::padH_);
     TYPE_ARGMAX wInput = static_cast<TYPE_ARGMAX>(Base::wOutput_);
