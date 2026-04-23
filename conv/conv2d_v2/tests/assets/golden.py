@@ -97,9 +97,13 @@ def process_formats_a5(x, filter, input_formats):
     
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
     
+    # featuremap NHWC/HWNC
     if input_data_format == "NHWC":
         x_np = x_np.transpose(0, 3, 1, 2)
+    elif input_data_format == "HWNC":
+        x_np = x_np.transpose(2, 3, 0, 1)
     
+    # weight HWCN
     if input_filter_format == "HWCN":
         filter_np = filter_np.transpose(3, 2, 0, 1)
     

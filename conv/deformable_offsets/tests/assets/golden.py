@@ -2,11 +2,11 @@
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
+# Please refer to License for details. You may not use this file except in compliance with License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FIT FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -18,32 +18,12 @@ __golden__ = {
     }
 }
 
-
-BFLOAT16 = np.dtype('bfloat16')
-
-
-def is_ascend950(soc_version=None):
-    """Check if the platform is Ascend 950PR/950DT"""
-    if soc_version is None:
-        return False
-    return soc_version in ['Ascend950A', 'Ascend950B', 'Ascend950PR', 'Ascend950DT']
-
-
-def is_atlas_a2_a3(soc_version=None):
-    """Check if the platform is Atlas A2/A3"""
-    if soc_version is None:
-        return False
-    return soc_version in ['Atlas200I2A1', 'Atlas200I2D1', 'Atlas200I2A2', 'Atlas200I2D2',
-                          'Atlas300I1', 'Atlas300I2', 'Atlas300I3', 'Atlas300V1', 'Atlas300V2',
-                          'Atlas300V3', 'Atlas300V5', 'Atlas300V6', 'Atlas300V7', 'Atlas300V8',
-                          'Atlas300V9', 'Atlas300V10', 'Atlas300V11', 'Atlas300V12', 'Atlas300V13',
-                          'Atlas300V14', 'Atlas300V15', 'Atlas300V16', 'Atlas300V17', 'Atlas300V18',
-                          'Atlas300V19', 'Atlas300V20', 'Atlas300V21', 'Atlas300V22', 'Atlas300V23',
-                          'Atlas300V24', 'Atlas300V25', 'Atlas300V26', 'Atlas300V27', 'Atlas300V28',
-                          'Atlas300V29', 'Atlas300V30', 'Atlas300V31', 'Atlas300V32', 'Atlas300V33',
-                          'Atlas300V34', 'Atlas300V35', 'Atlas300V36', 'Atlas300V37', 'Atlas300V38',
-                          'Atlas300V39', 'Atlas300V40', 'Atlas300V41', 'Atlas300V42', 'AtlasA2',
-                          'AtlasA3', 'AtlasA2Train', 'AtlasA2Inference', 'AtlasA3Train', 'AtlasA3Inference']
+try:
+    from ml_dtypes import bfloat16
+    BFLOAT16 = np.dtype(bfloat16)
+except ImportError:
+    BFLOAT16 = np.float32
+    print("Warning: ml_dtypes not installed, bfloat16 will use float32 instead")
 
 
 def due_fp16_overflow(data):
@@ -80,16 +60,27 @@ def helper_gen(x_shape, offsets_shape, kernel_sizes, strides, pads, dilation):
 
 
 def deformable_offsets_golden(x, offsets,  # inputs
-                              strides=None, pads=None, ksize=None, dilations=None,  # attributes
-                              data_format="NHWC", deformable_groups=1, modulated=True,  # optional attributes
-                              **kwargs):
+                               *,  # keyword-only separator
+                               strides, pads, ksize,  # required attributes (no defaults)
+                               dilations=None, data_format="NHWC",  # optional attributes
+                               deformable_groups=1, modulated=True,  # optional attributes
+                               **kwargs):
     '''
     Kernel golden for deformable_offsets.
     All parameters follow @deformable_offsets_def.cpp without outputs.
     All input Tensors are numpy.ndarray.
-    kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
-        input_formats, output_formats, input_ori_formats, output_ori_formats,
-        input_dtypes, output_dtypes.
+    
+    Args:
+        x: Input feature map tensor (NHWC format)
+        offsets: Offset tensor for deformable convolution
+        strides: Stride values [n, h, w, c] - REQUIRED
+        pads: Padding values [top, bottom, left, right] - REQUIRED
+        ksize: Kernel size [kh, kw] - REQUIRED
+        dilations: Dilation values [n, h, w, c], default [1, 1, 1, 1]
+        data_format: Data format, default "NHWC"
+        deformable_groups: Number of deformable groups, default 1
+        modulated: Whether to use modulated deformable convolution, default True
+        **kwargs: Extended context including short_soc_version, input_dtypes, output_dtypes, etc.
     '''
     soc_version = kwargs.get('short_soc_version', None)
     
@@ -102,11 +93,12 @@ def deformable_offsets_golden(x, offsets,  # inputs
         x = x.astype(np.float32)
         offsets = offsets.astype(np.float32)
     
+    if dilations is None:
+        dilations = [1, 1, 1, 1]
+    
     N, H_OUT, W_OUT, _ = offsets.shape
     H_IN, W_IN, C = x.shape[1], x.shape[2], x.shape[-1]
     
-    if ksize is None:
-        raise ValueError("ksize is required")
     K_H, K_W = ksize
     GROUP = offsets.shape[-1] // K_H // K_W // 3
     GROUP_C = C // GROUP
@@ -166,21 +158,48 @@ def deformable_offsets_golden(x, offsets,  # inputs
     sub_floor_value = 1 - sub_floor_value
     
     l_t_weight = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    l_b_weight = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    r_t_weight = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    r_b_weight = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    scale_weight = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
     
-    output = offsets.reshape((N, H_OUT, W_OUT, 3, GROUP, K_H, K_W))
+    for k_h in range(K_H):
+        for w_out in range(W_OUT):
+            for k_w in range(K_W):
+                for g in range(GROUP):
+                    l_t_h = sub_floor_value[:, :, w_out, 1, g, k_h, k_w]
+                    l_t_w = sub_floor_value[:, :, w_out, 0, g, k_h, k_w]
+                    l_t_weight[:, :, k_h, w_out, k_w, g, :] = (l_t_h * l_t_w).reshape([N, H_OUT, 1])
+                    
+                    l_b_h = ceil_sub_value[:, :, w_out, 1, g, k_h, k_w]
+                    l_b_w = sub_floor_value[:, :, w_out, 0, g, k_h, k_w]
+                    l_b_weight[:, :, k_h, w_out, k_w, g, :] = (l_b_h * l_b_w).reshape([N, H_OUT, 1])
+                    
+                    r_t_h = sub_floor_value[:, :, w_out, 1, g, k_h, k_w]
+                    r_t_w = ceil_sub_value[:, :, w_out, 0, g, k_h, k_w]
+                    r_t_weight[:, :, k_h, w_out, k_w, g, :] = (r_t_h * r_t_w).reshape([N, H_OUT, 1])
+                    
+                    r_b_h = ceil_sub_value[:, :, w_out, 1, g, k_h, k_w]
+                    r_b_w = ceil_sub_value[:, :, w_out, 0, g, k_h, k_w]
+                    r_b_weight[:, :, k_h, w_out, k_w, g, :] = (r_b_h * r_b_w).reshape([N, H_OUT, 1])
+                    
+                    scale_weight[:, :, k_h, w_out, k_w, g, :] = offsets[:, :, w_out, 2, g, k_h, k_w].reshape([N, H_OUT, 1])
+    
+    out_tensor = l_t_tensor * l_t_weight + l_b_tensor * l_b_weight + r_t_tensor * r_t_weight + r_b_tensor * r_b_weight
+    out_tensor = out_tensor * scale_weight
+    
+    # Reshape to (N, H_OUT * K_H, W_OUT * K_W, C)
+    out_tensor = out_tensor.reshape((N, H_OUT * K_H, W_OUT * K_W, C))
     
     output_dtype = kwargs.get('output_dtypes', [None])[0]
     
     if output_dtype == 'float16':
-        output = due_fp16_overflow(output).astype(np.float16)
+        out_tensor = due_fp16_overflow(out_tensor).astype(np.float16)
     elif output_dtype == 'float32':
-        output = output.astype(np.float32)
+        out_tensor = out_tensor.astype(np.float32)
     elif output_dtype == 'bfloat16':
-        output = due_fp16_overflow(output).astype(BFLOAT16)
+        out_tensor = due_fp16_overflow(out_tensor).astype(BFLOAT16)
     else:
-        raise ValueError(
-                f"Unsupported output dtype: {output_dtype}. "
-                "Supported dtypes: float16, float32, bfloat16"
-                )
+        out_tensor = out_tensor.astype(np.float32)
     
-    return output
+    return out_tensor

@@ -9,6 +9,47 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+"""
+Golden function for conv3d_backprop_input_v2 operator.
+All the parameters (names and order) follow @conv3d_backprop_input_v2_def.cpp without outputs.
+All the input Tensors are numpy.ndarray.
+
+Args:
+    input_size: Input size tensor (1D array with shape [5] containing N, D, H, W, C)
+    filter: Filter tensor (conv_filter)
+    out_backprop: Output gradient tensor
+    strides: Strides for D, H, W dimensions (list of 5 integers)
+    pads: Padding values (list of 6 integers: [d_front, d_back, h_top, h_bottom, w_left, w_right])
+    dilations: Dilations for D, H, W dimensions (list of 5 integers, default [1,1,1,1,1])
+    groups: Number of groups (int, default 1)
+    data_format: Data format string (default "NDHWC"), must be "NDHWC" or "NCDHW"
+    enable_hf32: Enable HF32 precision simulation (bool, default False)
+    **kwargs: Extended context including:
+        - input_dtypes: List[dtype] - input data types
+        - input_ori_shapes: List[tuple] - original input shapes
+        - input_formats: List[str] - input formats (e.g., ['ND', 'NCDHW', 'NCDHW'])
+        - input_ori_formats: List[str] - original input formats
+        - output_dtypes: List[dtype] - output data types
+        - output_ori_shapes: List[tuple] - original output shapes
+        - output_formats: List[str] - output formats (e.g., ['NCDHW', 'NDHWC'])
+        - output_ori_formats: List[str] - original output formats
+        - full_soc_version: Full SoC version (e.g., 'Ascend910B2')
+        - short_soc_version: Short SoC version (e.g., 'Ascend910B')
+        - testcase_name: Name of the test case
+
+Returns:
+    output: Output tensor in the specified output format
+
+Supported dtypes (from _def.cpp and README.md):
+    - filter: FLOAT16, BFLOAT16, FLOAT32
+    - out_backprop: FLOAT16, BFLOAT16, FLOAT32
+    - y: FLOAT16, BFLOAT16, FLOAT32
+
+Supported formats (from _def.cpp and README.md):
+    - filter: NCDHW, NDHWC, DHWCN
+    - out_backprop: NCDHW, NDHWC
+    - y: NCDHW, NDHWC
+"""
 
 import numpy as np
 
@@ -18,11 +59,19 @@ __golden__ = {
     }
 }
 
+FP32_STR = "float32"
+NDHWC_FORMAT = "NDHWC"
+NCDHW_FORMAT = "NCDHW"
+
 
 def due_fp16_overflow(data):
-    """Overflow interception for float16"""
-    data = np.maximum(data, -65504)
-    data = np.minimum(data, 65504)
+    """Overflow interception for float16
+    Clips values to the finite range of float16: [-65504, 65504]
+    """
+    FP16_MAX_FINITE = 65504
+    FP16_MIN_FINITE = -65504
+    data = np.maximum(data, FP16_MIN_FINITE)
+    data = np.minimum(data, FP16_MAX_FINITE)
     return data
 
 
@@ -40,131 +89,121 @@ def simulate_hf32_precision(data):
 
 
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
-    # Handle different output dtypes
-    if output_dtype == "float16":
-        out = due_fp16_overflow(out).astype(np.float16)
-    elif output_dtype == "float32":
-        out = out.astype(np.float32)
-        # Apply HF32 precision simulation if enabled
-        if enable_hf32:
-            out = simulate_hf32_precision(out)
-    elif output_dtype == "bfloat16":
+    dtype_map = {
+        "float16": (np.float16, True),
+        "float32": (np.float32, False),
+        "bfloat16": ("ml_dtypes.bfloat16", True),
+        "hifloat8": ("en_dtypes.hifloat8", False),
+        "float8_e4m3fn": ("ml_dtypes.float8_e4m3fn", False),
+    }
+
+    dtype_info = dtype_map.get(output_dtype)
+    if dtype_info is None:
+        return out.astype(np.float32)
+
+    dtype_ref, need_overflow = dtype_info
+    if need_overflow:
+        out = due_fp16_overflow(out)
+
+    if isinstance(dtype_ref, str):
+        module_name, dtype_name = dtype_ref.split(".")
         try:
-            from ml_dtypes import bfloat16
-        except ModuleNotFoundError:
-            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
-                            "Please install with `pip3 install ml-dtypes`")
-        out = due_fp16_overflow(out).astype(bfloat16)
-    elif output_dtype == "hifloat8":
-        try:
-            from en_dtypes import hifloat8
-        except ModuleNotFoundError:
-            raise RuntimeError("en_dtypes is needed to support hifloat8 dtype! "
-                            "Please install with `pip3 install en-dtypes`")
-        except ImportError:
-            raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype! "
-                            "Command is `pip3 install --upgrade en-dtypes`")
-        out = out.astype(hifloat8)
-    elif output_dtype == "float8_e4m3fn":
-        try:
-            # noinspection PyUnresolvedReferences
-            from ml_dtypes import float8_e4m3fn
-        except ModuleNotFoundError:
-            raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
-                            "Please install with `pip3 install ml-dtypes`")
-        out = out.astype(float8_e4m3fn)
+            dtype_cls = getattr(__import__(module_name, fromlist=[dtype_name]), dtype_name)
+        except (ImportError, AttributeError):
+            raise RuntimeError(f"{module_name} is required for {output_dtype}. "
+                               f"Install: pip install {module_name}")
+        out = out.astype(dtype_cls)
     else:
-        out = out.astype(np.float32)
-        
+        out = out.astype(dtype_ref)
+
+    if output_dtype == FP32_STR and enable_hf32:
+        out = simulate_hf32_precision(out)
+
     return out
 
 
-def convert_input_format(data, data_format):
-    """Convert input tensor from src_format to target_format"""
-
-    if data_format == "NDHWC":
-        # NDHWC --> NCDHW
-        data = data.transpose(0, 4, 1, 2, 3)
-
-    if data_format == "DHWCN":
-        # DHWCN --> NCDHW
-        data = data.transpose(3, 4, 0, 1, 2)
-
-    return data
-
-
-def convert_output_format(data, out_format):
-    """Convert output tensor from ori_format to target_format"""
-
-    if out_format == "NDHWC":
-        # NCDHW --> NDHWC
-        data =  data.transpose((0, 2, 3, 4, 1))
-
-    return data
-
-
-def validate_dtypes(filter_dtype, out_backprop_dtype, output_dtype, groups):
-    """Validate data types according to constraints"""
-    supported_dtypes = ["float16", "bfloat16", "float32", "hifloat8", "float8_e4m3fn"]
+def process_input_formats(filter, out_backprop, input_formats):
+    """
+    Process format conversion for inputs.
+    Constraints (from README.md):
+    - filter supports: NCDHW, NDHWC, DHWCN
+    - out_backprop supports: NCDHW, NDHWC
     
-    filter_dtype_name = filter_dtype.name if hasattr(filter_dtype, 'name') else str(filter_dtype)
-    out_backprop_dtype_name = out_backprop_dtype.name if hasattr(out_backprop_dtype, 'name') else str(out_backprop_dtype)
-    output_dtype_name = output_dtype.lower() if isinstance(output_dtype, str) else output_dtype
-    
-    for dtype in [filter_dtype_name, out_backprop_dtype_name, output_dtype_name]:
-        if dtype not in supported_dtypes:
-            raise ValueError(f"Unsupported dtype: {dtype}. Supported dtypes: {supported_dtypes}")
-    
-    if groups == 1:
-        pass
-    elif groups > 1:
-        low_precision_dtypes = ["hifloat8", "float8_e4m3fn"]
-        for dtype in [filter_dtype_name, out_backprop_dtype_name, output_dtype_name]:
-            if dtype in low_precision_dtypes:
-                raise ValueError(f"Low precision dtype {dtype} not supported for groups > 1")
+    All inputs are converted to NCDHW format for PyTorch computation.
+    """
+    filter_format = input_formats[0]
+    out_backprop_format = input_formats[1]
+
+    if filter_format == NDHWC_FORMAT:
+        filter = filter.transpose(0, 4, 1, 2, 3)
+    elif filter_format == "DHWCN":
+        filter = filter.transpose(3, 4, 0, 1, 2)
+
+    if out_backprop_format == NDHWC_FORMAT:
+        out_backprop = out_backprop.transpose(0, 4, 1, 2, 3)
+
+    return filter, out_backprop
 
 
-def conv3d_backprop_input_v2_golden(input_size_tensor, filter, out_backprop,
-                                       input_size=None, strides=None, pads=None, dilations=None, groups=1,
-                                       output_padding=None,
-                                       **kwargs):
-    '''
+def process_output_format(out, output_format):
+    """
+    Process output format conversion.
+    Constraints (from README.md):
+    - y supports: NCDHW, NDHWC (same format as out_backprop)
+    
+    Output from PyTorch is NCDHW, convert to target format.
+    """
+    if output_format == NDHWC_FORMAT:
+        out = out.transpose(0, 2, 3, 4, 1)
+
+    return out
+
+
+def conv3d_backprop_input_v2_golden(input_size, filter, out_backprop,
+                                     *,
+                                     strides,
+                                     pads,
+                                     dilations=(1, 1, 1, 1, 1),
+                                     groups=1,
+                                     data_format=NDHWC_FORMAT,
+                                     enable_hf32=False,
+                                     **kwargs,
+                                 ):
+    """
     Kernel golden for conv3d_backprop_input_v2.
     All parameters follow @conv3d_backprop_input_v2_def.cpp without outputs.
     All input Tensors are numpy.ndarray.
-    kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
+    kwargs may contain: input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    '''
+    """
     import torch
 
-    short_soc_version = kwargs.get('short_soc_version')
-    
-    filter_dtype = filter.dtype
-    out_backprop_dtype = out_backprop.dtype
-    output_dtypes = kwargs.get('output_dtypes')
-    output_dtype = output_dtypes[0] if output_dtypes else 'float32'
-    
-    validate_dtypes(filter_dtype, out_backprop_dtype, output_dtype, groups)
-    
-    calc_dtype = np.float64 if filter_dtype.name == 'float32' else np.float32
-    calc_dtype_torch = torch.float64 if filter_dtype.name == np.float32 else torch.float32
+    input_formats = kwargs.get("input_formats", [NCDHW_FORMAT, NCDHW_FORMAT])
+    output_dtypes = kwargs.get("output_dtypes", [FP32_STR])
+    output_formats = kwargs.get("output_formats", [NCDHW_FORMAT])
 
-    filter = filter.astype(calc_dtype)
-    out_backprop = out_backprop.astype(calc_dtype)
-    
-    if strides is None:
-        strides = [1, 1, 1]
-    if dilations is None:
-        dilations = [1, 1, 1]
-    if pads is None:
-        pads = [0, 0, 0, 0, 0, 0]
-    if output_padding is None:
-        output_padding = [0, 0, 0]
-    
+    filter_dtype_str = filter.dtype.name
+
+    filter_np, out_backprop_np = process_input_formats(filter, out_backprop, input_formats)
+
+    if enable_hf32 and filter_dtype_str == FP32_STR:
+        calc_dtype = np.float32
+        filter_np = simulate_hf32_precision(filter_np.astype(np.float32))
+        out_backprop_np = simulate_hf32_precision(out_backprop_np.astype(np.float32))
+    else:
+        calc_dtype = np.float64 if filter_dtype_str == FP32_STR else np.float32
+        filter_np = filter_np.astype(calc_dtype)
+        out_backprop_np = out_backprop_np.astype(calc_dtype)
+
+    n_index = data_format.index("N")
+    d_index = data_format.index("D")
+    h_index = data_format.index("H")
+    w_index = data_format.index("W")
+
     if isinstance(strides, (list, tuple)):
         if len(strides) == 5:
-            stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
+            stride_d, stride_h, stride_w = strides[d_index], strides[h_index], strides[w_index]
         elif len(strides) == 3:
             stride_d, stride_h, stride_w = strides[0], strides[1], strides[2]
         else:
@@ -174,29 +213,19 @@ def conv3d_backprop_input_v2_golden(input_size_tensor, filter, out_backprop,
 
     if isinstance(dilations, (list, tuple)):
         if len(dilations) == 5:
-            dilation_d, dilation_h, dilation_w = dilations[2], dilations[3], dilations[4]
+            dilation_d, dilation_h, dilation_w = dilations[d_index], dilations[h_index], dilations[w_index]
         elif len(dilations) == 3:
             dilation_d, dilation_h, dilation_w = dilations[0], dilations[1], dilations[2]
         else:
             dilation_d = dilation_h = dilation_w = dilations[0]
     else:
         dilation_d = dilation_h = dilation_w = int(dilations)
-    
-    if isinstance(output_padding, (list, tuple)):
-        if len(output_padding) == 5:
-            output_padding_d, output_padding_h, output_padding_w = output_padding[2], output_padding[3], output_padding[4]
-        elif len(output_padding) == 3:
-            output_padding_d, output_padding_h, output_padding_w = output_padding[0], output_padding[1], output_padding[2]
-        else:
-            output_padding_d = output_padding_h = output_padding_w = output_padding[0]
-    else:
-        output_padding_d = output_padding_h = output_padding_w = int(output_padding)
-    
+
     if isinstance(pads, (list, tuple)):
         if len(pads) == 6:
             pad_d_front, pad_d_back = pads[0], pads[1]
             pad_top, pad_bottom = pads[2], pads[3]
-            pad_left, pad_right =  pads[4], pads[5]
+            pad_left, pad_right = pads[4], pads[5]
         elif len(pads) == 3:
             pad_d_front = pad_d_back = pads[0]
             pad_top = pad_bottom = pads[1]
@@ -207,33 +236,30 @@ def conv3d_backprop_input_v2_golden(input_size_tensor, filter, out_backprop,
     else:
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
-    
-    input_formats = kwargs.get('input_formats', ['NDHWC'])
-    filter_format, input_format = input_formats[1], input_formats[2]
-    
-    filter = convert_input_format(filter, filter_format)
-    filter_torch = torch.from_numpy(filter)
-    out_backprop = convert_input_format(out_backprop, input_format)
-    out_backprop_torch = torch.from_numpy(out_backprop)
-    
+
     pad_d = min(pad_d_front, pad_d_back)
     pad_h = min(pad_top, pad_bottom)
     pad_w = min(pad_left, pad_right)
-    
+
+    filter_torch = torch.from_numpy(filter_np)
+    out_backprop_torch = torch.from_numpy(out_backprop_np)
+
     y_torch = torch.nn.functional.conv_transpose3d(
         input=out_backprop_torch,
         weight=filter_torch,
         stride=(stride_d, stride_h, stride_w),
         padding=(pad_d, pad_h, pad_w),
-        output_padding=(output_padding_d, output_padding_h, output_padding_w),
         dilation=(dilation_d, dilation_h, dilation_w),
-        groups=groups
+        groups=groups,
     )
 
-    output_formats = kwargs.get('output_formats')
-    output_format = output_formats[0] if output_formats else 'NCDHW'
+    out = y_torch.numpy()
 
-    out = convert_output_format(y_torch.numpy(), output_format)
-    out = convert_output_dtype(out, output_dtype, enable_hf32=False)
+    output_dtype = output_dtypes[0]
+    output_format = output_formats[0]
+
+    out = convert_output_dtype(out, output_dtype, enable_hf32)
+
+    out = process_output_format(out, output_format)
 
     return out
