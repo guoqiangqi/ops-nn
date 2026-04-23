@@ -135,7 +135,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     }
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
     if (IS_PAD) {
-        pipe_.InitBuf(inputCalcBuff_, tilingData_.inputBufferSize);
+        pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
     }
     pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
     pipe_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
