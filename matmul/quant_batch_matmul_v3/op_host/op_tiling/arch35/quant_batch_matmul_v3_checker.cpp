@@ -306,15 +306,13 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
             CUBE_INNER_ERR_REPORT(
                 inputParams_.opName,
                 "When input is FLOAT8/FLOAT4 with pertokenScale, output must be FLOAT/FLOAT16/BFLOAT16, actual is %s.",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
-            return false);
+                ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()), return false);
         OP_TILING_CHECK(
             !(isFp8 || isFp4) && !(inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16),
             CUBE_INNER_ERR_REPORT(
                 inputParams_.opName,
                 "When input is INT4/INT8 with pertokenScale, output dtype should be FLOAT16/BFLOAT16 actual is %s.",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
-            return false);
+                ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()), return false);
         OP_TILING_CHECK(
             !(inputParams_.cDtype == ge::DT_FLOAT || inputParams_.cDtype == ge::DT_FLOAT16 ||
                 inputParams_.cDtype == ge::DT_BF16),
