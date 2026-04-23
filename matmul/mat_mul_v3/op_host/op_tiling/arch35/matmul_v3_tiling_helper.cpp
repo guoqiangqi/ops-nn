@@ -208,22 +208,31 @@ uint64_t GetStepSmallKDav3510(const MatMulV3Args& args, const MatMulV3RunInfo& r
 }
 
 uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
-                             const MatMulV3RunInfo &runInfo,
-                             uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix)
+                             const MatMulV3RunInfo &runInfo, uint64_t baseMNBufferLimit,
+                             uint64_t baseAlignUnit, bool isRightMatrix, bool isMemoryBound)
 {
     uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
-    uint64_t minKL0 = BASIC_BLOCK_SIZE_64; // baseK最小为64B，避免baseK太小，生成的baseMN太大
+    uint64_t kAlignValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
+    uint64_t kLimitValue = isMemoryBound ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_K_128_BYTE / args.aDtypeSize;
+    uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * args.aDtypeSize;
+    // L0 buffer
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseBlock = std::min(compileInfo.l0ASize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
+    // BiasTable
     if (isRightMatrix && args.hasBias) {
         maxBaseBlock = std::min(maxBaseBlock, compileInfo.btSize / DATA_SIZE_FP32);
     }
 
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
-    uint64_t maxBaseMNWithKInner = totalL1Size / NUM_TWO / DB_SIZE / BASIC_BLOCK_K_256_BYTE;
-    maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
-    maxBaseBlock = std::min(ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock,
-        baseAlignUnit));
+    // k内轴时，要求K至少256B对齐
+    uint64_t kAlignUnit = !args.isATrans || args.isBTrans ?
+        (isMemoryBound ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE) / args.aDtypeSize :
+        BASIC_BLOCK_SIZE_16;
+    uint64_t maxBaseMNWithKInner =
+        totalL1Size / (NUM_TWO * DB_SIZE * args.aDtypeSize * std::min(kAlignUnit, kAlignValue));
+    maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
+    maxBaseBlock =
+        std::min(ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
     return maxBaseBlock;
 }
 
@@ -244,14 +253,20 @@ void GetBasek(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, 
         return;
     }
     if (args.isATrans && !args.isBTrans) {
-        runInfo.baseK = maxBaseK;
+        runInfo.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_16);
         return;
     }
     if (maxBaseK * args.aDtypeSize >= BASIC_BLOCK_SIZE_256) {
         runInfo.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_256 / args.aDtypeSize);
         return;
     }
-    runInfo.baseK = maxBaseK;
+    std::vector<uint64_t> baseKCandidate = {128, 64, 32, 16};
+    for (uint64_t baseK : baseKCandidate) {
+        if (maxBaseK >= baseK) {
+            runInfo.baseK = baseK;
+            return;
+        }
+    }
 }
 
 using GetStepSmallKFunc = uint64_t (*)(const MatMulV3Args&, const MatMulV3RunInfo&, bool);
@@ -285,19 +300,29 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
         singleCoreComputePower = aicFreq;
     }
     double balanceRateEdge = 0.9;
-    uint64_t baseMNBufferLimit = compileInfo.l0CSize;
-
-    uint64_t fixpBoundEdge = (args.mValue * args.nValue * hbmBW) / ((args.mValue + args.nValue) * l2BW);
-    uint64_t baseMAlignUnit = args.isATrans ? BASIC_BLOCK_SIZE_64 / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
-    uint64_t baseNAlignUnit = (args.kValue < fixpBoundEdge) ? BASIC_BLOCK_SIZE_64 / args.bDtypeSize :
-        args.isBTrans ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_SIZE_128 / args.bDtypeSize;
-    uint64_t maxBaseM = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseMAlignUnit, false);
-    uint64_t maxBaseN = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true);
-
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = singleCoreComputePower * compileInfo.aicNum;
+    uint64_t baseMNBufferLimit = compileInfo.l0CSize;
     runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr - (1 + l2BW / hbmBW) / args.kValue;
-    // runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW)  * cmr;
+    uint64_t bestBaseM = std::min(ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_K_256_BYTE);
+    uint64_t bestBaseN = std::min(
+        ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16),
+        ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseBaseM, BASIC_BLOCK_SIZE_16));
+    uint64_t bestCubeBoundParam = (1 / static_cast<double>(bestBaseM)) + (1 / static_cast<double>(bestBaseN));
+    bool isMemoryBound = bestCubeBoundParam > runInfo.cubeBoundEdge;
+    uint64_t innerAlignUnit = isMemoryBound ? BASIC_BLOCK_K_128_BYTE : BASIC_BLOCK_SIZE_64;
+
+    uint64_t fixpBoundEdge = (args.mValue * args.nValue * hbmBW) / ((args.mValue + args.nValue) * l2BW);
+    uint64_t baseMAlignUnit = args.isATrans ? innerAlignUnit / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
+    uint64_t baseNAlignUnit = (args.kValue < fixpBoundEdge) ? BASIC_BLOCK_K_256_BYTE / args.bDtypeSize :
+        args.isBTrans ? BASIC_BLOCK_SIZE_16 : innerAlignUnit / args.bDtypeSize;
+    
+    uint64_t maxBaseM =
+        GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
+    uint64_t maxBaseN =
+        GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
+    
+    runInfo.cubeBoundEdge *= 0.9;
 
     runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
     runInfo.baseN = std::min(maxBaseN,
@@ -334,6 +359,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
     uint64_t mCore = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
     uint64_t nCore = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
     runInfo.usedCoreNum = std::min(mCore * nCore, runInfo.usedCoreNum);
+    runInfo.dbL0C = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 * DB_SIZE < compileInfo.l0CSize ? DB_SIZE : 1UL;
 }
 
 void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
