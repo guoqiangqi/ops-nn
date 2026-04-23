@@ -25,25 +25,6 @@ using namespace PoolGradNameSpace;
 
 void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
 {
-    std::cout << "[MaxPoolGradNCHWBigTilingCommon::InitializationVars] begin" << std::endl;
-    std::cout << "  inputData.inputFormat=" << static_cast<int64_t>(inputData.inputFormat)
-              << ", inputData.inputDtype=" << static_cast<int64_t>(inputData.inputDtype)
-              << ", inputData.isInt32Meet=" << inputData.isInt32Meet << std::endl;
-    std::cout << "  input shape: nX=" << inputData.nX
-              << ", cX=" << inputData.cX
-              << ", hX=" << inputData.hX
-              << ", wX=" << inputData.wX << std::endl;
-    std::cout << "  grad shape: hGrad=" << inputData.hGrad
-              << ", wGrad=" << inputData.wGrad << std::endl;
-    std::cout << "  kernel/stride/pad/dilation: hKernel=" << inputData.hKernel
-              << ", wKernel=" << inputData.wKernel
-              << ", hStride=" << inputData.hStride
-              << ", wStride=" << inputData.wStride
-              << ", hPad=" << inputData.hPad
-              << ", wPad=" << inputData.wPad
-              << ", hDilation=" << inputData.hDilation
-              << ", wDilation=" << inputData.wDilation << std::endl;
-    std::cout << "  ubSize_=" << ubSize_ << ", coreNum_=" << coreNum_ << std::endl;
     auto compileInfoPtr = context_->GetCompileInfo<MaxPoolGradWithArgmaxCompileInfo>();
     if (compileInfoPtr != nullptr) {
         ubSize_ = compileInfoPtr->ubSize;
@@ -79,90 +60,47 @@ void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
     if (baseData.hProBatchSize != 1 || baseData.wProBatchSize != 1) {
         baseData.isOverlap = 1;
     }
-
-    std::cout << "  baseData.vRegSize=" << baseData.vRegSize
-              << ", baseData.ubBlockSize=" << baseData.ubBlockSize
-              << ", baseData.inputBytes=" << baseData.inputBytes
-              << ", baseData.indexBytes=" << baseData.indexBytes
-              << ", baseData.availableUb=" << baseData.availableUb << std::endl;
-    std::cout << "  oneBlockNumT1=" << oneBlockNumT1
-              << ", oneBlockNumT2=" << oneBlockNumT2
-              << ", baseData.maxDataNumInOneBlock=" << baseData.maxDataNumInOneBlock
-              << ", baseData.proDataNumInOneBeatT2=" << baseData.proDataNumInOneBeatT2 << std::endl;
-    std::cout << "  baseData.inputNCSize=" << baseData.inputNCSize
-              << ", baseData.isPad=" << baseData.isPad
-              << ", baseData.hProBatchSize=" << baseData.hProBatchSize
-              << ", baseData.wProBatchSize=" << baseData.wProBatchSize
-              << ", baseData.isOverlap=" << baseData.isOverlap << std::endl;
-    std::cout << "[MaxPoolGradNCHWBigTilingCommon::InitializationVars] end" << std::endl;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
 {
-    std::cout << "[MaxPoolGradNCHWBigTilingCommon::IsCapable] begin" << std::endl;
     InitializationVars();
 
     if (inputData.inputFormat != ge::Format::FORMAT_NCHW) {
-        std::cout << "  IsCapable return false: input format is not NCHW, inputFormat="
-                  << static_cast<int64_t>(inputData.inputFormat) << std::endl;
         return false;
     }
 
     if (inputData.hDilation != 1 || inputData.wDilation != 1) {
-        std::cout << "  IsCapable return false: dilation is not 1, hDilation=" << inputData.hDilation
-                  << ", wDilation=" << inputData.wDilation << std::endl;
         return false;
     }
 
     const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
-    std::cout << "  fullKernelCount=" << fullKernelCount
-              << ", BIG_KERNEL_THRESHOLD=" << BIG_KERNEL_THRESHOLD << std::endl;
     if (fullKernelCount <= BIG_KERNEL_THRESHOLD) {
-        std::cout << "  IsCapable return false: fullKernelCount <= BIG_KERNEL_THRESHOLD" << std::endl;
         return false;
     }
 
     bool ret = CheckUBSize();
-    std::cout << "  CheckUBSize ret=" << ret << std::endl;
-    std::cout << "[MaxPoolGradNCHWBigTilingCommon::IsCapable] end" << std::endl;
     return ret;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
 {
-    std::cout << "[MaxPoolGradNCHWBigTilingCommon::CheckUBSize] begin" << std::endl;
     splitData.highAxisInner = 1;
-    std::cout << "  init splitData.highAxisInner=" << splitData.highAxisInner
-              << ", baseData.isOverlap=" << baseData.isOverlap << std::endl;
 
     if (baseData.isOverlap != 0) {
         splitData.hOutputInner = inputData.hX;
         splitData.wOutputInner = inputData.wX;
-        std::cout << "  overlap branch: hOutputInner=" << splitData.hOutputInner
-                  << ", wOutputInner=" << splitData.wOutputInner << std::endl;
         DoBufferCalculate();
 
         bool ret = splitData.totalBufferSize <= baseData.availableUb;
-        std::cout << "  overlap branch result: totalBufferSize=" << splitData.totalBufferSize
-                  << ", availableUb=" << baseData.availableUb
-                  << ", ret=" << ret << std::endl;
-        std::cout << "[MaxPoolGradNCHWBigTilingCommon::CheckUBSize] end" << std::endl;
         return ret;
     }
 
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min<int64_t>(inputData.wX, baseData.proDataNumInOneBeatT2);
-    std::cout << "  no-overlap branch: hOutputInner=" << splitData.hOutputInner
-              << ", wOutputInner=" << splitData.wOutputInner
-              << ", inputData.wX=" << inputData.wX
-              << ", baseData.proDataNumInOneBeatT2=" << baseData.proDataNumInOneBeatT2 << std::endl;
     DoBufferCalculate();
 
     bool ret = splitData.totalBufferSize <= baseData.availableUb;
-    std::cout << "  no-overlap branch result: totalBufferSize=" << splitData.totalBufferSize
-              << ", availableUb=" << baseData.availableUb
-              << ", ret=" << ret << std::endl;
-    std::cout << "[MaxPoolGradNCHWBigTilingCommon::CheckUBSize] end" << std::endl;
     return ret;
 }
 
@@ -220,11 +158,6 @@ bool MaxPoolGradNCHWBigTilingCommon::IsMeetTargetCoreNum() const
 
 void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
 {
-    std::cout << "[MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate] begin" << std::endl;
-    std::cout << "  splitData.highAxisInner=" << splitData.highAxisInner
-              << ", splitData.hOutputInner=" << splitData.hOutputInner
-              << ", splitData.wOutputInner=" << splitData.wOutputInner << std::endl;
-
     const int64_t hArgmaxInner =
         std::min<int64_t>(inputData.hGrad,
                           Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride));
@@ -261,26 +194,6 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
 
     splitData.totalBufferSize =
         splitData.argmaxBufferSize + std::max<int64_t>(forwardStageBufferSize, backwardStageBufferSize);
-
-    std::cout << "  hArgmaxInner=" << hArgmaxInner
-              << ", wArgmaxInner=" << wArgmaxInner
-              << ", wArgmaxInnerAligned=" << wArgmaxInnerAligned
-              << ", wOutputInnerAligned=" << wOutputInnerAligned << std::endl;
-    std::cout << "  argmaxPlaneSizeHW=" << argmaxPlaneSizeHW
-              << ", outputPlaneSizeHW=" << outputPlaneSizeHW << std::endl;
-    std::cout << "  gradBufferSize=" << splitData.gradBufferSize
-              << ", argmaxBufferSize=" << splitData.argmaxBufferSize
-              << ", outputBufferSize=" << splitData.outputBufferSize << std::endl;
-    std::cout << "  fullKernelCount=" << fullKernelCount
-              << ", fullKernelBytes=" << fullKernelBytes
-              << ", forwardInputAvailableBytes=" << forwardInputAvailableBytes
-              << ", maxLoadCount=" << maxLoadCount << std::endl;
-    std::cout << "  inputBufferSize=" << splitData.inputBufferSize
-              << ", forwardStageBufferSize=" << forwardStageBufferSize
-              << ", backwardStageBufferSize=" << backwardStageBufferSize
-              << ", totalBufferSize=" << splitData.totalBufferSize
-              << ", availableUb=" << baseData.availableUb << std::endl;
-    std::cout << "[MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate] end" << std::endl;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsMeetUBSize()
