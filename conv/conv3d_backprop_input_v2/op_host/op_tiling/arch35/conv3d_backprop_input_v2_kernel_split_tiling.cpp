@@ -322,8 +322,8 @@ bool Conv3DDXV2KernelSplitTiling::CheckBasicConstraints()
         return false; // kernelsplit only support fmap_format and output_format NCDHW
     }
 
-    bool isPadAlign = (runInfo_.pad_u == runInfo_.pad_d && runInfo_.pad_l == runInfo_.pad_r);
-    return isPadAlign;
+    //bool isPadAlign = (runInfo_.pad_u == runInfo_.pad_d && runInfo_.pad_l == runInfo_.pad_r);
+    return true;
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckShapeValue() const
@@ -335,12 +335,13 @@ bool Conv3DDXV2KernelSplitTiling::CheckShapeValue() const
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSizeStrideMatch(
     int32_t kernelSplitStrideVal, uint32_t splitKernelSize1, uint32_t splitKernelSize2, uint32_t splitKernelSize3,
-    uint32_t splitKernelSize4)
+    uint32_t splitKernelSize4, uint32_t splitKernelSize5)
 {
     return (runInfo_.kernel_w == splitKernelSize1 && runInfo_.kernel_h == splitKernelSize1) ||
            (runInfo_.kernel_w == splitKernelSize2 && runInfo_.kernel_h == splitKernelSize2) ||
            (runInfo_.kernel_w == splitKernelSize3 && runInfo_.kernel_h == splitKernelSize3) ||
-           (runInfo_.kernel_w == splitKernelSize4 && runInfo_.kernel_h == splitKernelSize4);
+           (runInfo_.kernel_w == splitKernelSize4 && runInfo_.kernel_h == splitKernelSize4) ||
+           (runInfo_.kernel_w == splitKernelSize5 && runInfo_.kernel_h == splitKernelSize5);
 }
 
 bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
@@ -350,6 +351,7 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
     constexpr uint32_t splitKernelSize2 = 2;    // 2:当前支持kernel等于2, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize3 = 3;    // 3:当前支持kernel等于3, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize4 = 4;    // 4:当前支持kernel等于4, stride等于2的kernel拆分
+    constexpr uint32_t splitKernelSize5 = 5;    // 5:当前支持kernel等于5, stride等于2的kernel拆分
 
     bool strideMatch = (runInfo_.stride_w == kernelSplitStrideVal && runInfo_.stride_h == kernelSplitStrideVal);
     if (!strideMatch) {
@@ -357,7 +359,7 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
     }
 
     bool kernelSizeMatch = CheckKernelSizeStrideMatch(
-        kernelSplitStrideVal, splitKernelSize1, splitKernelSize2, splitKernelSize3, splitKernelSize4);
+        kernelSplitStrideVal, splitKernelSize1, splitKernelSize2, splitKernelSize3, splitKernelSize4, splitKernelSize5);
     if (!kernelSizeMatch) {
         return false;
     }

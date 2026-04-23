@@ -257,7 +257,9 @@ protected:
     void SetTilingValue(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams);
     ge::graphStatus SetCoreMemSizeInfo();
     void PrintRunInfoData();
+    void PrintTilingRunInfo() {}
 
+    TilingRunInfo tilingRunInfo_;
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;
     bool c0DbFlag_ = false;

@@ -77,7 +77,7 @@ protected:
     bool CheckShapeValue() const;
     bool CheckKernelSizeStrideMatch(
         int32_t kernelSplitStrideVal, uint32_t splitKernelSize1, uint32_t splitKernelSize2, uint32_t splitKernelSize3,
-        uint32_t splitKernelSize4);
+        uint32_t splitKernelSize4, uint32_t splitKernelSize5);
     bool TryKernelSplitHW(uint32_t bestBaseMN);
     bool TryKernelSplitH(uint32_t bestBaseMN);
     void UpdateWorkSpaceSize(L0TilingParams& l0Params);
