@@ -140,11 +140,6 @@ ge::graphStatus MaxPoolGradNCHWTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradNCHWTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
-
 REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWTiling, 0);
 
 } // namespace optiling

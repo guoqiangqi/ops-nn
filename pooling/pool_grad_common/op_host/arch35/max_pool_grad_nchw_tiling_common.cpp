@@ -404,6 +404,7 @@ void MaxPoolGradNCHWTilingCommon::SetTilingData(gert::TilingContext* context_, u
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
     tilingData->tilingKey = key;
+    tilingData->isPad = baseData.isPad;
 }
 
 MaxPoolGradNCHWSplitInfo MaxPoolGradNCHWTilingCommon::GetSplitData() const

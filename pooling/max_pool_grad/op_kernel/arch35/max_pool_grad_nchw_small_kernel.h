@@ -124,11 +124,11 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     Base::gradGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)grads);
     Base::yGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)y);
     // tiling加个ispad
-    IS_PAD = tilingData_.padH != 0 || tilingData_.padW != 0;
-    if (((tilingData_.hArgmax - 1) * tilingData_.hStride + tilingData_.hKernel) != tilingData_.hOutput ||
-        ((tilingData_.wArgmax - 1) * tilingData_.wStride + tilingData_.wKernel) != tilingData_.wOutput) {
-        IS_PAD = true;
-    }
+    IS_PAD = tilingData_.isPad != 0;
+    // if (((tilingData_.hArgmax - 1) * tilingData_.hStride + tilingData_.hKernel) != tilingData_.hOutput ||
+    //     ((tilingData_.wArgmax - 1) * tilingData_.wStride + tilingData_.wKernel) != tilingData_.wOutput) {
+    //     IS_PAD = true;
+    // }
 
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
     if (IS_PAD) {
