@@ -27,23 +27,14 @@ using namespace Common::OpKernel;
 constexpr uint8_t ADDCDIV_SCALAR_LIST_BYTE_PER_BLOCK = 32;
 
 template <typename T>
-__aicore__ void AddcDivListFloatAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local,
-    const LocalTensor<T>& tensor3Local, const T& scalarVal, const int32_t& uValue)
+__aicore__ void AddcDivScalarAdapterForFloat(
+    const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local, const LocalTensor<T>& tensor3Local,
+    const LocalTensor<T>& float32Tensor, const T scalarVal, const uint32_t maxCastDataCount, const int64_t dataCount)
 {
     static constexpr AscendC::DivConfig config = {AscendC::DivAlgo::DIFF_COMPENSATION};
-    AscendC::Div<T, config>(tensor2Local, tensor2Local, tensor3Local, uValue);
+    AscendC::Div<T, config>(tensor2Local, tensor2Local, tensor3Local, dataCount);
     PipeBarrier<PIPE_V>();
-    Axpy<T, T>(tensor1Local, tensor2Local, scalarVal, uValue);
-    if (dstLocal.GetPhyAddr() != tensor1Local.GetPhyAddr()) {
-        PipeBarrier<PIPE_V>();
-        if (uValue * sizeof(T) % ADDCDIV_SCALAR_LIST_BYTE_PER_BLOCK == 0) {
-            DataCopy(dstLocal, tensor1Local, uValue);
-        } else {
-            int32_t dataCountInBlock = ADDCDIV_SCALAR_LIST_BYTE_PER_BLOCK / sizeof(T);
-            DataCopy(dstLocal, tensor1Local, (uValue + dataCountInBlock - 1) / dataCountInBlock * dataCountInBlock);
-        }
-    }
+    Axpy<T, T>(tensor1Local, tensor2Local, scalarVal, dataCount);
 }
 
 template <typename T>
@@ -105,7 +96,7 @@ extern "C" __global__ __aicore__ void foreach_addcdiv_scalar_list(
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
-        ForeachOneScalarListQuaternaryImplictOutput<float, AddcDivListFloatAdapter<float>, 2, 3> op;
+        ForeachOneScalarListQuaternaryImplictOutput<float, AddcDivScalarAdapterForFloat<float>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
