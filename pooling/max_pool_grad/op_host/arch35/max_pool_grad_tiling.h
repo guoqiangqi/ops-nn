@@ -169,6 +169,7 @@ protected:
     bool IsMeetTargetCoreNum() const;
     void DoBufferCalculate();
     bool IsMeetUBSize();
+    void AdjustMaxWindowSize();
 
     bool TrySplitNC();
     bool TrySplitAlignH();

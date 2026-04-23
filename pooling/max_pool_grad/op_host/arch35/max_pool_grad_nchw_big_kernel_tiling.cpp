@@ -56,11 +56,8 @@ void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
         baseData.isOverlap = 1;
     }
 
-    const int64_t minBufferSize = BIG_MERGE_BUF_ALIGN + baseData.inputBytes * 16;
-    const int64_t availableForInput = (baseData.availableUb - minBufferSize) / BIG_DOUBLE_BUFFER;
-    baseData.maxWindowSize = availableForInput / baseData.inputBytes;
     const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
-    baseData.maxWindowSize = std::min<int64_t>(baseData.maxWindowSize, fullKernelCount);
+    baseData.maxWindowSize = fullKernelCount;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
@@ -187,6 +184,24 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
                                 splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
                                 splitData.outputBufferSize * BIG_DOUBLE_BUFFER + splitData.argmaxBufferSize +
                                 BIG_MERGE_BUF_ALIGN + splitData.outputBufferSize;
+}
+
+void MaxPoolGradNCHWBigTilingCommon::AdjustMaxWindowSize()
+{
+    const int64_t otherBuffersSize = splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
+                                     splitData.outputBufferSize * BIG_DOUBLE_BUFFER + splitData.argmaxBufferSize +
+                                     BIG_MERGE_BUF_ALIGN + splitData.outputBufferSize;
+
+    if (otherBuffersSize >= baseData.availableUb) {
+        return;
+    }
+
+    const int64_t availableForInput = baseData.availableUb - otherBuffersSize;
+    const int64_t maxInputBufferSize = availableForInput / BIG_DOUBLE_BUFFER;
+    const int64_t calculatedMaxWindowSize = maxInputBufferSize / baseData.inputBytes;
+
+    baseData.maxWindowSize = std::min<int64_t>(calculatedMaxWindowSize, baseData.maxWindowSize);
+    baseData.maxWindowSize = std::max<int64_t>(baseData.maxWindowSize, 1);
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsMeetUBSize()
@@ -391,6 +406,8 @@ void MaxPoolGradNCHWBigTilingCommon::SearchBestTiling()
 void MaxPoolGradNCHWBigTilingCommon::DoUBTiling()
 {
     SearchBestTiling();
+    DoBufferCalculate();
+    AdjustMaxWindowSize();
     DoBufferCalculate();
 
     splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner);
