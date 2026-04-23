@@ -17,7 +17,11 @@
 
 #include "tiling/tiling_api.h"
 #include "foreach_reduce_tiling_def.h"
+<<<<<<< HEAD
+#include "op_host/tiling_util.h"
+=======
 #include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 namespace optiling {
 class ForeachReduceRegbaseTiling : public ForeachBaseClass
@@ -48,15 +52,15 @@ protected:
 
     ge::DataType dataType_ = ge::DT_UNDEFINED;
     ge::DataType scalarDtype_ = ge::DT_UNDEFINED;
-    int64_t blockDim_ = 0;
-    uint64_t tensorDataCountList_[MAX_TENSOR_CONT_910D] = {0};
-    uint16_t tensorStartList_[MAX_CORE_CONT_910D] = {0};
-    uint16_t tensorEndList_[MAX_CORE_CONT_910D] = {0};
-    uint64_t tensorStartOffsetList_[MAX_CORE_CONT_910D] = {0};
-    uint64_t tensorEndOffsetList_[MAX_CORE_CONT_910D] = {0};
-    uint16_t tensorMiddleCountList_[MAX_TENSOR_CONT_910D] = {0};
-    uint16_t tensorMiddleStartList_[MAX_TENSOR_CONT_910D] = {0};
-    uint16_t coreMiddleOffsetList_[MAX_CORE_CONT_910D] = {0};
+    int64_t numBlocks_ = 0;
+    uint64_t tensorDataCountList_[MAX_TENSOR_CONT_950] = {0};
+    uint16_t tensorStartList_[MAX_CORE_CONT_950] = {0};
+    uint16_t tensorEndList_[MAX_CORE_CONT_950] = {0};
+    uint64_t tensorStartOffsetList_[MAX_CORE_CONT_950] = {0};
+    uint64_t tensorEndOffsetList_[MAX_CORE_CONT_950] = {0};
+    uint16_t tensorMiddleCountList_[MAX_TENSOR_CONT_950] = {0};
+    uint16_t tensorMiddleStartList_[MAX_TENSOR_CONT_950] = {0};
+    uint16_t coreMiddleOffsetList_[MAX_CORE_CONT_950] = {0};
     int64_t totalDataCount_ = 0;
     uint16_t totalTensorCount_ = 0;
     uint16_t maxTensorNumPerCore_ = 0;

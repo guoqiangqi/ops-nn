@@ -18,7 +18,7 @@
 
 #include "log/log.h"
 
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "../../../../common/op_host/op_tiling/tiling_type.h"
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -79,8 +79,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
         {"UINT64", ge::DT_UINT64},
         {"FP8-E8M0", ge::DT_FLOAT8_E8M0},
         {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
-        {"FP4-E2M1", ge::DT_FLOAT4_E2M1},
-        {"FP4-E1M2", ge::DT_FLOAT4_E1M2}};
+        {"FP4-E2M1", ge::DT_FLOAT4_E2M1}};
 
     map<string, ge::Format> formatMap = {{"ND", ge::FORMAT_ND}, {"NZ", ge::FORMAT_FRACTAL_NZ}};
 
@@ -218,7 +217,14 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
                                 "L0A_SIZE" : 65536,
                                 "L0B_SIZE" : 65536,
                                 "L0C_SIZE" : 262144,
+<<<<<<< HEAD
+                                "CORE_NUM" : aicNum,
+                                "cube_core_cnt": aicNum,
+                                "vector_core_cnt": aivNum,
+                                "core_type_list": "CubeCore,VectorCore",
+=======
                                 "CORE_NUM" : 32,
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
                                 "socVersion" : "Ascend950",
                                 "NpuArch" : "3510"
                             }})";
@@ -226,6 +232,12 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
     map<string, string> socVersion;
+    // 6为替换原aicNum字符串的长度，配置CORE_NUM
+    compileInfoStr = compileInfoStr.replace(compileInfoStr.find("aicNum"), 6, to_string(aicNum));
+    // 6为替换原aicNum字符串的长度，配置cube_core_cnt
+    compileInfoStr = compileInfoStr.replace(compileInfoStr.find("aicNum"), 6, to_string(aicNum));
+    // 6为替换原aivNum字符串的长度，配置vector_core_cnt
+    compileInfoStr = compileInfoStr.replace(compileInfoStr.find("aivNum"), 6, to_string(aivNum));
     GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
     aicoreSpec["cube_freq"] = "1650";
 
@@ -332,6 +344,15 @@ static QuantBatchMatmulV4TilingTestParam casesParams[] = {
     {"UT-A8W4-PerGroup-ND-Testcase-0_Ascend950_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
      "BF16_32_64",
      32, ge::GRAPH_SUCCESS, 533UL},
+    {"UT-A8W4-PerGroup-ND-Testcase-1_Ascend950_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
+     "BF16_32_50",
+     32, ge::GRAPH_FAILED, 533UL},
+    {"UT-A8W4-PerGroup-ND-Testcase-2_Ascend950_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
+     "BF16_32_0",
+     32, ge::GRAPH_FAILED, 533UL},
+    {"UT-A8W4-PerGroup-ND-Testcase-2_Ascend950_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
+     "BF16_0_50",
+     32, ge::GRAPH_FAILED, 533UL},
 
 };
 INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PerTileTiling, testing::ValuesIn(casesParams));

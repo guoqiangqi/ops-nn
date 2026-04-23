@@ -18,7 +18,11 @@
 
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
+<<<<<<< HEAD
+#include "op_host/tiling_base.h"
+=======
 #include "tiling_base/tiling_base.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "../matmul_v3_compile_info.h"

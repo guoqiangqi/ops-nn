@@ -21,7 +21,7 @@
 #include "register/tilingdata_base.h"
 #include "../op_kernel/arch35/relu_v2_dag.h"
 #include "../op_kernel/arch35/relu_v2_tiling_struct.h"
-#include "common/inc/tiling_base/tiling_util.h"
+#include "op_host/tiling_util.h"
 
 #include <iostream>
 
@@ -37,13 +37,14 @@ constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_FP32 = 103;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT8 = 104;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT32 = 105;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_UINT8 = 106;
+constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT64 = 107;
 const gert::Shape g_vec_1_shape = {1};
 
 class ReluV2Tiling {
 public:
     explicit ReluV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
-    ReluV2TilingData* tiling;
+    ReluV2TilingData* tiling = nullptr;
 
 protected:
     ge::graphStatus CalcOutputDtype();
@@ -53,8 +54,8 @@ protected:
 
 private:
     gert::TilingContext* tilingContext;
-    ge::DataType inputDtype;
-    ge::DataType outputDtype;
+    ge::DataType inputDtype = ge::DT_UNDEFINED;
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
 };
 
 ge::graphStatus ReluV2Tiling::SetTilingData()
@@ -168,6 +169,9 @@ ge::graphStatus ReluV2Tiling::RunTiling()
     } else if (this->outputDtype == ge::DT_UINT8) {
         res = elewiseBaseTiling.DoTiling<ReluV2DAG<uint8_t, half>::OpDag>(tiling->baseTiling);
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_UINT8);
+    } else if (this->outputDtype == ge::DT_INT64) {
+        res = elewiseBaseTiling.DoTiling<ReluV2MaxDAG<int64_t>::OpDag>(tiling->baseTiling);
+        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT64);
     } else {
         OP_LOGE(tilingContext, "Data type check failed. Ge type：%d", this->outputDtype);
         return ge::GRAPH_FAILED;

@@ -31,7 +31,7 @@ namespace SimtProc {
     constexpr static uint32_t THREAD_DIM = 1024;
 
     template<typename FORMAT_TYPE, typename DIV_T>
-    __aicore__ __attribute__((always_inline)) inline static FORMAT_TYPE PStart(FORMAT_TYPE size, FORMAT_TYPE pad, FORMAT_TYPE kernel, FORMAT_TYPE dilation, DIV_T magicStride, DIV_T shiftStride) {
+    __simt_callee__ __aicore__ __attribute__((always_inline)) inline static FORMAT_TYPE PStart(FORMAT_TYPE size, FORMAT_TYPE pad, FORMAT_TYPE kernel, FORMAT_TYPE dilation, DIV_T magicStride, DIV_T shiftStride) {
         if (size + pad < ((kernel -1) * dilation + 1)) {
             return 0;
         } else {
@@ -43,7 +43,7 @@ namespace SimtProc {
     }
 
     template<typename FORMAT_TYPE, typename DIV_T>
-     __aicore__ __attribute__((always_inline)) inline static FORMAT_TYPE PEnd(FORMAT_TYPE size, FORMAT_TYPE pad, FORMAT_TYPE poolSize, DIV_T magicStride, DIV_T shiftStride) {
+     __simt_callee__ __aicore__ __attribute__((always_inline)) inline static FORMAT_TYPE PEnd(FORMAT_TYPE size, FORMAT_TYPE pad, FORMAT_TYPE poolSize, DIV_T magicStride, DIV_T shiftStride) {
         FORMAT_TYPE pEnd = size + pad;
         pEnd = Simt::UintDiv<DIV_T>(pEnd, magicStride, shiftStride);
         pEnd += 1;
@@ -61,7 +61,7 @@ template <typename VALUE_T, typename INDICES_T, int Format_T, typename FORMAT_TY
 class MaxPoolGradWithArgmaxV3Simt
 {
 public:
-    __aicore__ inline MaxPoolGradWithArgmaxV3Simt(TPipe *pipe, const MaxPoolGradWithArgmaxV3SimtTilingData* __restrict tilingData)
+    __aicore__ inline MaxPoolGradWithArgmaxV3Simt(TPipe *pipe, const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* __restrict tilingData)
         : pipe_(pipe), tilingData_(tilingData)
     {
     }
@@ -75,7 +75,7 @@ private:
     AscendC::GlobalTensor<VALUE_T> grad_;
     AscendC::GlobalTensor<INDICES_T> argmax_;
     AscendC::GlobalTensor<VALUE_T> y_;
-    const MaxPoolGradWithArgmaxV3SimtTilingData* tilingData_;
+    const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_;
     TBuf<TPosition::VECCALC> paramBuf_;
 };
 
@@ -116,7 +116,8 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3Simt<VALUE_T, INDICES_T, Format_T,
     SimtParam.SetValue(5, static_cast<DIV_T>(shiftStrideH));
     SimtParam.SetValue(6, static_cast<DIV_T>(magicStrideW));
     SimtParam.SetValue(7, static_cast<DIV_T>(shiftStrideW));
-
+    
+    DataSyncBarrier<MemDsbT::UB>();
     auto gradData = (__gm__ VALUE_T*)grad_.GetPhyAddr();
     auto outputData = (__gm__ VALUE_T*)y_.GetPhyAddr();
     auto indicesData = (__gm__ INDICES_T*)argmax_.GetPhyAddr();

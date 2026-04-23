@@ -15,14 +15,12 @@
 #ifndef DUAL_LEVEL_QUANT_BATCH_MATMUL_TILING_BASE_H
 #define DUAL_LEVEL_QUANT_BATCH_MATMUL_TILING_BASE_H
 
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "dual_level_quant_batch_matmul_tiling_tool.h"
 #include "../../op_kernel/dual_level_quant_batch_matmul_tiling_data.h"
 #include "dual_level_quant_batch_matmul_checker.h"
-
-using Ops::NN::Optiling::TilingBaseClass;
 
 namespace optiling {
 struct DualLevelQuantBatchMatmulCompileInfo {
@@ -37,7 +35,7 @@ struct DualLevelQuantBatchMatmulCompileInfo {
     NpuArch npuArch;
 };
 
-class DualLevelQuantBatchMatmulBaseTiling : public TilingBaseClass {
+class DualLevelQuantBatchMatmulBaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
     using TilingBaseClass::Reset;
 

@@ -18,7 +18,11 @@
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "platform/platform_infos_def.h"
+<<<<<<< HEAD
+#include "op_host/tiling_base.h"
+=======
 #include "tiling_base/tiling_base.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 #include "error_util.h"
 namespace optiling {
 const std::initializer_list<NpuArch> AdvancedNpuArch = {

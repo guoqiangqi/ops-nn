@@ -18,14 +18,16 @@
 #include "atvoss/elewise/elewise_tiling.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "register/tilingdata_base.h"
+#include "activation/hardtanh_grad/op_kernel/arch35/hardtanh_grad_tilingdata.h"
 #include "activation/hardtanh_grad/op_kernel/arch35/hardtanh_grad_dag.h"
 #include "activation/hardtanh_grad/op_kernel/arch35/hardtanh_grad_struct.h"
 
 #include <iostream>
 
+namespace optiling {
 using namespace HardtanhGradOp;
-namespace optiling
-{
+using namespace Ops::Base;
+
 const uint64_t ASCEND_WORKSPACE = 16777216;
 const std::int32_t ATTR_HARDTANH_GRAD_MINVAL_POS = 0;
 const std::int32_t ATTR_HARDTANH_GRAD_MAXVAL_POS = 1;
@@ -50,9 +52,9 @@ private:
     uint64_t dType = 0;
     uint64_t schMode = 0;
     gert::TilingContext* tilingContext;
-    ge::DataType outputDtype;
-    ge::DataType inputDtype;
-    ge::DataType inputDtype1;
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    ge::DataType inputDtype = ge::DT_UNDEFINED;
+    ge::DataType inputDtype1 = ge::DT_UNDEFINED;
 };
 
 ge::graphStatus HardtanhGradTiling::SetTilingData()
@@ -77,17 +79,21 @@ ge::graphStatus HardtanhGradTiling::CalcInputDtype()
     this->inputDtype = inputDesc->GetDataType();
     OP_CHECK_IF(
         this->inputDtype != ge::DT_FLOAT16 && this->inputDtype != ge::DT_BF16 && this->inputDtype != ge::DT_FLOAT,
-        OP_LOGE("HardtanhGrad", "input result dtype not support"),
+        OP_LOGE("HardtanhGrad", "input result dtype[%s] not support",
+        ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
         return ge::GRAPH_FAILED);
     auto inputDesc1 = tilingContext->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc1);
     this->inputDtype1 = inputDesc1->GetDataType();
     OP_CHECK_IF(
         this->inputDtype1 != ge::DT_FLOAT16 && this->inputDtype1 != ge::DT_BF16 && this->inputDtype1 != ge::DT_FLOAT,
-        OP_LOGE("HardtanhGrad", "input grad dtype not support"),
+        OP_LOGE("HardtanhGrad", "input grad dtype[%s] not support",
+        ge::TypeUtils::DataTypeToSerialString(this->inputDtype1).c_str()),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(this->inputDtype1 != this->inputDtype,
-               OP_LOGE("HardtanhGrad", "input grad dtype not same as input result"),
+               OP_LOGE("HardtanhGrad", "input grad dtype[%s] not same as input result dtype[%s]",
+               ge::TypeUtils::DataTypeToSerialString(this->inputDtype1).c_str(),
+               ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -121,9 +127,13 @@ ge::graphStatus HardtanhGradTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
     OP_CHECK_IF(
         this->outputDtype != ge::DT_FLOAT16 && this->outputDtype != ge::DT_BF16 && this->outputDtype != ge::DT_FLOAT,
-        OP_LOGE(tilingContext, "output dtype not support"), return ge::GRAPH_FAILED);
+        OP_LOGE(tilingContext, "output y dtype[%s] not support",
+        ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str()),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(this->outputDtype != this->inputDtype,
-               OP_LOGE("HardtanhGrad", "output y dtype not same as input result"),
+               OP_LOGE("HardtanhGrad", "output y dtype[%s] not same as input result dtype[%s]",
+               ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
+               ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -139,14 +149,12 @@ ge::graphStatus HardtanhGradTiling::RunTiling()
     OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"),
                return ge::GRAPH_FAILED);
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
+    dType = static_cast<uint64_t>(HardtanhGrad_TPL);
     if (this->outputDtype == ge::DT_FLOAT16) {
-        dType = static_cast<uint64_t>(HardtanhGrad_TPL_FP16);
         baseTilingResult = elewiseBaseTiling.DoTiling<HardtanhGradOp::HardtanhGradDag<half>::OpDag>(tiling->baseTiling);
     } else if (this->outputDtype == ge::DT_BF16) {
-        dType = static_cast<uint64_t>(HardtanhGrad_TPL_BF16);
         baseTilingResult = elewiseBaseTiling.DoTiling<HardtanhGradOp::HardtanhGradDag<bfloat16_t>::OpDag>(tiling->baseTiling);
     } else if (this->outputDtype == ge::DT_FLOAT) {
-        dType = static_cast<uint64_t>(HardtanhGrad_TPL_FP32);
         baseTilingResult = elewiseBaseTiling.DoTiling<HardtanhGradOp::HardtanhGradDag<float>::OpDag>(tiling->baseTiling);
     } else {
         OP_LOGE("HardtanhGrad", "output dtype not support");

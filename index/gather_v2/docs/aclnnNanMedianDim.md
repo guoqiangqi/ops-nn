@@ -6,13 +6,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    √   |
 
 ## 功能说明
 
@@ -20,12 +19,15 @@
 
   - 示例：
     - 示例1：
+
       ```
       当keepDim为True时，则将对应维度的size置为1，若为False，则删除对应维度。
       假设self的shape为[2, 3, 4]，dim = 1，keepDim为true，则输出shape为[2, 1, 4]。
       假设self的shape为[2, 3, 4]，dim = 1，keepDim为false，则输出shape为[2, 4]。
       ```
+
     - 示例2：
+
       ```
       关于输出shape的示例
       若输入
@@ -36,7 +38,9 @@
       valuesOut = tensor([[-1., float('nan'),  3.,  2.]]) shape为[1, 4]
       indicesOut = tensor([[1, 0, 0, 0]]) shape为[1, 4]
       ```
+
     - 示例3：
+
       ```
       若输入
       self = tensor([[1, float('nan'), 3, 2],[-1, float('nan'), 3, 2]]) shape为[2, 4]
@@ -46,7 +50,9 @@
       valuesOut = tensor([-1., float('nan'),  3.,  2.]) shape为[4]
       indicesOut = tensor([1, 0, 0, 0]) shape为[4]
       ```
+
     - 示例4：
+    
       ```
       若输入
       self = tensor([[1, float('nan'), 3, 2],[-1, float('nan'), 3, 2]]) shape为[2, 4]
