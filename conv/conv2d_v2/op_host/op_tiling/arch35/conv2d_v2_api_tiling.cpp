@@ -17,10 +17,10 @@
 #include <algorithm>
 #include <set>
 #include <utility>
+#include "conv2d_v2_api_tiling.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_HWmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_BBmode.h"
-#include "conv2d_v2_api_tiling.h"
 
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;
@@ -493,9 +493,9 @@ void Conv2dTiling::SetOrgWeightShape(int64_t orgCo, int64_t orgkH, int64_t orgkW
     shapeInfo.orgkW = orgkW;
     shapeInfo.orgCo = orgCo;
     attrInfo.unionDataXt.bf.kernelW = static_cast<uint64_t>(orgkW);
-    attrInfo.unionDataXt.bf.kernelW_highest_bit = (static_cast<uint64_t>(orgkW) & 0x100) >> KW_OFFSET_8;
+    attrInfo.unionDataXt.bf.kernelW_highest_bit = (static_cast<uint64_t>(orgkW) & 0x100) >> 8; // 8 kernelH lower 8 bit
     attrInfo.unionDataXt.bf.kernelH = static_cast<uint64_t>(orgkH);
-    attrInfo.unionDataXt.bf.kernelH_highest_bit = (static_cast<uint64_t>(orgkH) & 0x100) >> KW_OFFSET_8;
+    attrInfo.unionDataXt.bf.kernelH_highest_bit = (static_cast<uint64_t>(orgkH) & 0x100) >> 8; // 8 kernelH lower 8 bit
 }
 
 void Conv2dTiling::SetSingleWeightShape(int64_t singleCi, int64_t singlekH, int64_t singlekW)
