@@ -2,7 +2,7 @@
 
 ## 概述
 
-`BaseBlockArgs` 结构体定义在 [mat_mul_base_block.h](https://gitcode.com/cann/ops-nn/blob/master/https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h) 中，用于存储 mat_mul_v3 算子核函数执行时的分块参数。该结构体在 `MatmulBaseKernel` 模板类中被使用，用于管理多核并行计算时的任务分配和数据偏移计算，是 mat_mul_v3 算子执行tiling和调用算子时的关键结构体参数。
+`BaseBlockArgs` 结构体定义在 [mat_mul_base_block.h](https://gitcode.com/cann/ops-nn/blob/master/https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_block.h) 中，用于存储 mat_mul_v3 算子核函数执行时的分块参数。该结构体在 `MatmulBaseKernel` 模板类中被使用，用于管理多核并行计算时的任务分配和数据偏移计算，是 mat_mul_v3 算子执行tiling和调用算子时的关键结构体参数。本文介绍**Atlas A2 训练系列产品/Atlas A2 推理系列产品**的BaseBlockArgs结构体参数。
 
 ## 分块层级体系
 

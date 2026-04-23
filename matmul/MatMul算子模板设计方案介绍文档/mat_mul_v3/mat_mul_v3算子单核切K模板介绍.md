@@ -1,11 +1,13 @@
 # mat_mul_v3算子单核切K模板介绍
 
+本文介绍**Atlas A2 训练系列产品/Atlas A2 推理系列产品**的mat_mul_v3算子的单核切K模板设计实现。
+
 ## 涉及模板头文件
 
-- MatMulSingleCoreSplitKKernel
-- MatMulSingleCoreSplitKKernelGmToL1
-- MatMulUnAlignedSingleCoreSplitKKernel
-- MatMulUnAlignedSingleCoreSplitKKernelGmToL1
+- [MatMulSingleCoreSplitKKernel](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_sc_splitk_kernel.h)
+- [MatMulSingleCoreSplitKKernelGmToL1](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_sc_splitk_kernel_gm_to_l1.h)
+- [MatMulUnAlignedSingleCoreSplitKKernel](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_unaligned_sc_splitk_kernel.h)
+- [MatMulUnAlignedSingleCoreSplitKKernelGmToL1](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_unaligned_sc_splitk_kernel_gm_to_l1.h)
 
 ## 计算流程图
 
@@ -143,7 +145,7 @@ classDiagram
 
 ## 片上内存资源设计
 
-### 标准路径（Preload 模式）内存分配
+### 标准路径内存分配
 
 标准路径使用 `MatmulImpl` 内部管理 L0A/L0B/L0C 缓冲区，核函数无需手动分配 L1 缓冲区。内存使用如下：
 
@@ -156,7 +158,7 @@ classDiagram
 | L0A/L0B/L0C | 片上    | MatmulImpl 内部管理 | mm_.Init 自动分配                          |
 | ubBuf_      | VECCALC | V 核 Cast 工作空间  | pipe\_->InitBuffer(ubBuf\_, TOTAL_UB_SIZE) |
 
-### GmToL1 路径（MDL 模式）内存分配
+### GmToL1 路径内存分配
 
 GmToL1 路径手动管理 L1 缓冲区，采用 Ping/Pong/Peng 三缓冲策略实现计算与搬运重叠：
 
