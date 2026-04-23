@@ -933,15 +933,21 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &man
     auto offsetShape = context_->GetOptionalInputShape(GetOffsetIdx());
     size_t outDimNum = std::max(x1Shape.GetDimNum(), x2Shape.GetDimNum());
 
+    auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
     OP_TILING_CHECK(
         inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4
+        && inputParams_.perTokenScaleDtype == ge::DT_FLOAT && x1ShapeLen != 2, 
+        // 当x1和x2都是INT4时，且perTokenScaleDtype为fp32时，x1仅支持2维
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When input dtype is INT4 and x1Scale is FLOAT"
+                            "x1 only support 2 dim, actual dim is %zu.",
+                            x1ShapeLen), return false);
+
+    OP_TILING_CHECK(
+        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4
         && x2ShapeLen != 2, // 当x1和x2都是INT4时，x2仅支持2维
-        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When input dtype is INT4 "
-                              "x2 only support 2 dim, actual dim is [%zu].",
-                              x2ShapeLen),
-        return false);
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When input dtype is INT4, x2 only support 2 dim, actual dim is %zu.",
+                              x2ShapeLen), return false);
 
     if (!CheckShapeInRangeForOptionalInputs(scaleShape, biasShape, pertokenShape, offsetShape, outDimNum) ||
         !CheckDimValue(scaleShape, biasShape, pertokenShape, offsetShape, dimValueOfMKN) ||
