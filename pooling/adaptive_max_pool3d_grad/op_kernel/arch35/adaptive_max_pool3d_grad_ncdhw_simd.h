@@ -34,7 +34,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_max_pool3d_grad_struct.h"
 
-namespace AdaptiveMaxPool3dGradOp {
+namespace AdaptiveMaxPool3DGrad {
 using namespace AscendC;
 
 constexpr uint32_t SIMD_BUFFER_NUM = 2;

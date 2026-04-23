@@ -24,7 +24,7 @@
 
 using namespace AscendC;
 
-namespace AdaptiveMaxPool3dGradOp {
+namespace AdaptiveMaxPool3DGrad {
 constexpr static uint32_t THREAD_DIM = 512;
 
 template <typename VALUE_T, typename OFFSET_T, const uint32_t IS_CHECK_RANGE>
