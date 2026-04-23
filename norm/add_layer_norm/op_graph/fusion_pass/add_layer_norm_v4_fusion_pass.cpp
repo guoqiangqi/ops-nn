@@ -340,7 +340,11 @@ bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_resul
         "Data type of normalize_shape must be int32 or int64");
     uint8_t *const_data_buffer = nullptr;
     size_t const_data_len = 0;
-    normalize_shape_tensor_desc.GetConstData(&const_data_buffer, const_data_len);
+    if (!normalize_shape_tensor_desc.GetConstData(&const_data_buffer, const_data_len)) {
+        OPS_LOG_E(kPassName, "normalize_shape_tensor_desc GetConstData failed");
+    }
+    OPS_LOG_D(kPassName, "const_data_len = %d", const_data_len);
+
     int64_t normalize_shape = -1;
     if (data_type == DT_INT32) {
         normalize_shape = GetNormalizeShape<int32_t>(const_data_buffer, const_data_len);
