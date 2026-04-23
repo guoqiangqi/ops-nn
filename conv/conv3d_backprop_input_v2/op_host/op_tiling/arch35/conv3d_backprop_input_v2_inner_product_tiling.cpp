@@ -126,7 +126,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
     // 拦截c04和超大kernel
-    if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || tilingRunInfo_.enableC04Flag) {
+    if (tilingRunInfo_.enableC04Flag) {
         splitKMode_ = 0;
         tilingRunInfo_.enableSplitK = splitKMode_;
         return ge::GRAPH_FAILED;
@@ -134,7 +134,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
 
     // 超出累加阈值准入
     uint64_t kValue = static_cast<uint64_t>(runInfo_.dedy_cout1_g) * tilingRunInfo_.lenHkWkC0;
-    if (kValue < MAX_K_VALUE_SPLIT_K) {
+    uint32_t kValueThreshold = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK) ? MAX_K_VALUE_SPLIT_K : MAX_K_VALUE_TILING_KERNEL;
+    if (kValue < kValueThreshold) {
         return ge::GRAPH_FAILED;
     }
 
@@ -145,14 +146,21 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
         tilingRunInfo_.useUbAccumForSplitK = true;
     }
 
-    uint32_t hkWk = static_cast<uint32_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    uint32_t hkWk;
+    if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
+        hkWk = static_cast<uint32_t>(runInfo_.kernel_w);
+    } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
+        hkWk = 1;
+    } else {
+        hkWk = static_cast<uint32_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    }
 
     // CoutThreshold: 每个K段能容纳的Cout数量
     // CoutThreshold = FloorAlign(65536 / HkWk, k0)
     uint32_t coutThreshold =
-        (hkWk >= MAX_K_VALUE_SPLIT_K) ?
+        (hkWk >= kValueThreshold) ?
             runInfo_.dedy_cout_g :
-            std::max(Ops::Base::FloorDiv(MAX_K_VALUE_SPLIT_K, hkWk), ONE_U32);
+            std::max(Ops::Base::FloorDiv(kValueThreshold, hkWk), ONE_U32);
     coutThreshold = std::max(Ops::Base::FloorAlign(coutThreshold, tilingRunInfo_.k0), ONE_U32);
 
     // CoutSegmentCount: Cout方向的分段数量
