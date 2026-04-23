@@ -24,6 +24,64 @@ __golden__ = {
     }
 }
 
+FP32_STR = "float32"
+
+
+def due_fp16_overflow(data):
+    """Overflow interception for float16
+    Clips values to the finite range of float16: [-65504, 65504]
+    """
+    FP16_MAX_FINITE = 65504
+    FP16_MIN_FINITE = -65504
+    data = np.maximum(data, FP16_MIN_FINITE)
+    data = np.minimum(data, FP16_MAX_FINITE)
+    return data
+
+
+def simulate_hf32_precision(data):
+    """
+    Simulate HF32 (Half Float 32) precision.
+    HF32 truncates lower 12 bits of float32 mantissa (keeping 11 bits with rounding).
+    """
+    if data.dtype == np.float32:
+        input_hf32 = data.view(np.int32)
+        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+        input_hf32 = np.left_shift(input_hf32, 12)
+        return input_hf32.view(np.float32)
+    return data
+
+
+def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    dtype_map = {
+        "float16": (np.float16, True),
+        "float32": (np.float32, False),
+        "bfloat16": ("ml_dtypes.bfloat16", True),
+    }
+
+    dtype_info = dtype_map.get(output_dtype)
+    if dtype_info is None:
+        return out.astype(np.float32)
+
+    dtype_ref, need_overflow = dtype_info
+    if need_overflow:
+        out = due_fp16_overflow(out)
+
+    if isinstance(dtype_ref, str):
+        module_name, dtype_name = dtype_ref.split(".")
+        try:
+            dtype_cls = getattr(__import__(module_name, fromlist=[dtype_name]), dtype_name)
+        except (ImportError, AttributeError):
+            raise RuntimeError(f"{module_name} is required for {output_dtype}. "
+                               f"Install: pip install {module_name}")
+        out = out.astype(dtype_cls)
+    else:
+        out = out.astype(dtype_ref)
+
+    if output_dtype == FP32_STR and enable_hf32:
+        out = simulate_hf32_precision(out)
+
+    return out
+
 
 def bilinear_interpolate(input_tensor, h, w, c, batch_offset, in_h, in_w):
     """
@@ -130,25 +188,41 @@ def deformable_conv2d_golden(x, weight, offset, bias,
             out: (N, outC, outH, outW) Tensor
             deformOut: (N, inC, outH*kH, outW*kW) Tensor
     """
-    # Handle both Tensor and ndarray inputs
+    input_dtypes = kwargs.get("input_dtypes", None)
+    output_dtypes = kwargs.get("output_dtypes", [FP32_STR, FP32_STR])
+    enable_hf32 = kwargs.get("enable_hf32", False)
+    
     if isinstance(x, torch.Tensor):
-        x_torch = x
-        weight_torch = weight
-        offset_torch = offset
-        bias_torch = bias if bias is not None else None
+        x_np = x.numpy()
+        weight_np = weight.numpy()
+        offset_np = offset.numpy()
+        bias_np = bias.numpy() if bias is not None else None
     else:
-        x_torch = torch.from_numpy(x)
-        weight_torch = torch.from_numpy(weight)
-        offset_torch = torch.from_numpy(offset)
-        bias_torch = torch.from_numpy(bias) if bias is not None else None
+        x_np = np.asarray(x)
+        weight_np = np.asarray(weight)
+        offset_np = np.asarray(offset)
+        bias_np = np.asarray(bias) if bias is not None else None
     
-    dtype = x_torch.dtype
+    x_dtype_str = x_np.dtype.name
+    calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
     
-    if dtype in [torch.float16, torch.bfloat16]:
-        x_torch = x_torch.to(torch.float32)
-        weight_torch = weight_torch.to(torch.float32)
-        offset_torch = offset_torch.to(torch.float32)
-        bias_torch = bias_torch.to(torch.float32) if bias_torch is not None else None
+    if enable_hf32 and x_dtype_str == FP32_STR:
+        x_np = simulate_hf32_precision(x_np.astype(np.float32))
+        weight_np = simulate_hf32_precision(weight_np.astype(np.float32))
+        offset_np = simulate_hf32_precision(offset_np.astype(np.float32))
+        if bias_np is not None:
+            bias_np = simulate_hf32_precision(bias_np.astype(np.float32))
+    else:
+        x_np = x_np.astype(calc_dtype)
+        weight_np = weight_np.astype(calc_dtype)
+        offset_np = offset_np.astype(calc_dtype)
+        if bias_np is not None:
+            bias_np = bias_np.astype(calc_dtype)
+    
+    x_torch = torch.from_numpy(x_np)
+    weight_torch = torch.from_numpy(weight_np)
+    offset_torch = torch.from_numpy(offset_np)
+    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
     
     # Convert parameters to lists
     if stride is None:
@@ -199,32 +273,30 @@ def deformable_conv2d_golden(x, weight, offset, bias,
     # executor: mask = offset_tensors[2]
     mask = offset_tensors[2]
     
-    # Compute deformOut first (bilinear interpolation for entire input)
     deformOut_np = compute_deform_out(
-        x_torch.numpy() if dtype not in [torch.float16, torch.bfloat16] else x_torch.to(torch.float32).numpy(),
-        offset_torch.numpy() if dtype not in [torch.float16, torch.bfloat16] else offset_torch.to(torch.float32).numpy(),
+        x_torch.numpy(),
+        offset_torch.numpy(),
         kernelSize, stride, padding, dilation,
         deformableGroups, modulated
     )
-    deformOut_torch = torch.from_numpy(deformOut_np).to(x_torch.dtype if dtype not in [torch.float16, torch.bfloat16] else torch.float32)
+    deformOut_torch = torch.from_numpy(deformOut_np)
     
-    # Then perform grouped conv2d on deformOut
-    # deformOut shape: (N, inC, outH*kH, outW*kW)
-    # Use stride=kernelSize, padding=0, dilation=1 for the conv2d on deformOut
     out = torch.nn.functional.conv2d(
         deformOut_torch, weight_torch, bias_torch,
-        stride=kernelSize,  # stride = kernel size
+        stride=kernelSize,
         padding=0,
         dilation=1,
         groups=groups
     )
     
-    # Convert to original dtype
-    if dtype in [torch.float16, torch.bfloat16]:
-        out = out.to(dtype)
-        deformOut_torch = deformOut_torch.to(dtype)
+    out_np = out.numpy()
+    out_dtype = output_dtypes[0] if output_dtypes else FP32_STR
+    deform_out_dtype = output_dtypes[1] if len(output_dtypes) > 1 else FP32_STR
     
-    # Convert deformOut to numpy for the return (will be converted back by caller if needed)
-    deformOut = deformOut_torch
+    out_result = convert_output_dtype(out_np, out_dtype, enable_hf32)
+    deformOut_result = convert_output_dtype(deformOut_np, deform_out_dtype, enable_hf32)
     
-    return out, deformOut
+    out_torch = torch.from_numpy(out_result)
+    deformOut_torch = torch.from_numpy(deformOut_result)
+    
+    return out_torch, deformOut_torch
