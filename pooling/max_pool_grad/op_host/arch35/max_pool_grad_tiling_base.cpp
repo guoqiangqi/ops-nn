@@ -134,7 +134,7 @@ ge::graphStatus MaxPoolGradTilingBase::CheckAttrVal()
     
     if (data_formatStr == "NHWC") {
         OP_CHECK_IF((kSizeVector[0] != 1 || kSizeVector[C_DIM_OFFSET] != 1),
-                OP_LOGE(context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[%lu] is %ld-%ld, should equle to 1.",
+                OP_LOGE(context_->GetNodeName(), "Attr value invalid, kSize[0]-kSize[%lu] is %ld-%ld, should equal to 1.",
                        C_DIM_OFFSET, kSizeVector[0], kSizeVector[C_DIM_OFFSET]),
                 return ge::GRAPH_FAILED);
         OP_CHECK_IF((stridesVector[0] != 1 || stridesVector[C_DIM_OFFSET] != 1),
@@ -182,10 +182,10 @@ ge::graphStatus MaxPoolGradTilingBase::CheckAttrShape()
 
     // Check attr dim num
     OP_CHECK_IF((kSizeDimNum != NCHW_DIM_NUM),
-                OP_LOGE(context_->GetNodeName(), "Attr kSize dim num invalid, dim num should equal 5."),
+                OP_LOGE(context_->GetNodeName(), "Attr kSize dim num invalid, dim num should equal 4."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((stridesDimNum != NCHW_DIM_NUM),
-                OP_LOGE(context_->GetNodeName(), "Attr strides dim num invalid, dim num should equal 5."),
+                OP_LOGE(context_->GetNodeName(), "Attr strides dim num invalid, dim num should equal 4."),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
