@@ -60,7 +60,7 @@ TEST_F(foreach_div_scalar_apt_test, test_case_float_1) {
     tilingDatafromBin->tensorStartList[0] = 0;
     tilingDatafromBin->tensorEndList[0] = 2;
     tilingDatafromBin->tensorStartOffsetList[0] = 0;
-    tilingDatafromBin->tensorEndOffsetList[0] = 20;
+    tilingDatafromBin->tensorEndOffsetList[0] = 0;
 
     uint8_t* x1 = CreateListTensorForeachDivScalar<float>(shapeInfos, "float32");
     uint8_t* x2 = CreateListTensorForeachDivScalar<float>(shapeInfos, "float32");
@@ -78,5 +78,52 @@ TEST_F(foreach_div_scalar_apt_test, test_case_float_1) {
     AscendC::GmFree((void*)tiling);
 
     int ret = system("cd ./div_scalar_data && python compare_data.py 3 'float32'");
+    std::cout << "exit = " << ret << std::endl;
+}
+
+TEST_F(foreach_div_scalar_apt_test, test_case_float16_2) {
+    std::vector<std::vector<uint64_t>> shapeInfos = {{1, 3, 3, 4, 2, 1, 4, 4}, {1, 3, 3, 4, 2, 1, 4, 4}};
+    system(
+        "cp -rf "
+        "../../../../foreach/foreach_div_scalar/tests/ut/op_kernel/div_scalar_data ./");
+    system("chmod -R 755 ./div_scalar_data/");
+    system("cd ./div_scalar_data/ && python3 gen_data.py '{{1, 3, 3, 4, 2, 1, 4, 4}, {1, 3, 3, 4, 2, 1, 4, 4}}' 3 'float16'");
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    uint32_t blockDim = 2;
+    size_t sysWorkspaceSize = 16 * 1024 * 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
+    size_t tilingSize = sizeof(ForeachCommonTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    ForeachSoloTilingDataRegbase* tilingDatafromBin = reinterpret_cast<ForeachSoloTilingDataRegbase*>(tiling);
+
+    tilingDatafromBin->inputsTensorUbSize = 21152;
+    tilingDatafromBin->tensorDataCountList[0] = 1152;
+    tilingDatafromBin->tensorDataCountList[1] = 1152;
+    tilingDatafromBin->tensorStartList[0] = 0;
+    tilingDatafromBin->tensorStartList[1] = 1;
+    tilingDatafromBin->tensorEndList[0] = 1;
+    tilingDatafromBin->tensorEndList[1] = 1;
+    tilingDatafromBin->tensorStartOffsetList[0] = 0;
+    tilingDatafromBin->tensorStartOffsetList[1] = 896;
+    tilingDatafromBin->tensorEndOffsetList[0] = 895;
+    tilingDatafromBin->tensorEndOffsetList[1] = 1151;
+
+    uint8_t* x1 = CreateListTensorForeachDivScalar<float>(shapeInfos, "float16");
+    uint8_t* x2 = CreateListTensorForeachDivScalar<float>(shapeInfos, "float16");
+    uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(sizeof(float));
+
+    *((float*)x3) = 3;
+
+    ICPU_SET_TILING_KEY(10001);
+    ICPU_RUN_KF(foreach_div_scalar, blockDim, x1, x3, x2, workspace, (uint8_t*)(tilingDatafromBin));
+
+    FreeTensorListForeachDivScalar<half>(x2, shapeInfos, "float16");
+    AscendC::GmFree((void*)x1);
+    AscendC::GmFree((void*)x3);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+
+    int ret = system("cd ./div_scalar_data && python compare_data.py 'float16'");
     std::cout << "exit = " << ret << std::endl;
 }
