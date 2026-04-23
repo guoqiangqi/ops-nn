@@ -39,7 +39,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
     ADDR_T updatesBlockNum = indicesBlockNum * totalCol;
     ADDR_T updatesBlockEnd = updatesBlockOffset + updatesBlockNum;
 
-    for (ADDR_T i = updatesBlockOffset + Simt::GetThreadIdx(); i < updatesBlockEnd; i += Simt::GetThreadNum()) {
+    for (ADDR_T i = updatesBlockOffset + threadIdx.x; i < updatesBlockEnd; i += blockDim.x) {
         uint32_t flag1 = 0;
         uint32_t flag2 = 0;
         ADDR_T indiceRow = Simt::UintDiv(i, magic, shift);
@@ -100,7 +100,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
                 indexWorkspace1 = -1;
                 indexWorkspace2 = varRow;
             } else {
-                Simt::AtomicAdd(var + varGmOffset, sumRes);
+                asc_atomic_add(var + varGmOffset, sumRes);
                 indexWorkspace1 = -1;
                 indexWorkspace2 = -1;
             }
@@ -113,7 +113,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
                 sumWorkspace[totalCol * TWO * blockIdx + colIdx] = sumRes;
                 indexWorkspace1 = varRow;
             } else {
-                Simt::AtomicAdd(var + varGmOffset, sumRes);
+                asc_atomic_add(var + varGmOffset, sumRes);
                 indexWorkspace1 = -1;
             }
             if (colIdx == 0) {
@@ -124,14 +124,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
                 sumWorkspace[totalCol * (TWO * blockIdx + 1) + colIdx] = sumRes;
                 indexWorkspace2 = varRow;
             } else {
-                Simt::AtomicAdd(var + varGmOffset, sumRes);
+                asc_atomic_add(var + varGmOffset, sumRes);
                 indexWorkspace2 = -1;
             }
             if (colIdx == 0) {
                 indexWorkspace[TWO * blockIdx + 1] = indexWorkspace2;
             }
         } else {
-            Simt::AtomicAdd(var + varGmOffset, sumRes);
+            asc_atomic_add(var + varGmOffset, sumRes);
         }
     }
 }
@@ -153,14 +153,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
     U varRow = indexWorkspace[indicesStartOffset];
 
     uint32_t dataWorkspaceStart = totalCol * indicesStartOffset;
-    for (uint32_t i = dataWorkspaceStart + Simt::GetThreadIdx(); i < sumWorkspaceEnd; i += Simt::GetThreadNum()) {
+    for (uint32_t i = dataWorkspaceStart + threadIdx.x; i < sumWorkspaceEnd; i += blockDim.x) {
         uint32_t indiceRow = Simt::UintDiv(i, magic, shift);
         uint32_t colIdx = i - indiceRow * totalCol;
         ADDR_T varGmOffset = varRow * totalCol + colIdx;
         if (indexWorkspace[indiceRow] == varRow) {
             workspaceSumRes += sumWorkspace[i];
         } else {
-            Simt::AtomicAdd(var + varGmOffset, workspaceSumRes);
+            asc_atomic_add(var + varGmOffset, workspaceSumRes);
             break;
         }
     }
@@ -236,22 +236,22 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T, withPos>::Pr
     GetUintDivMagicAndShift(magic, shift, totalCol);
 
     if (isStartRowCore_ && isEndRowCore_) {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, true, true, withPos>>(Simt::Dim3(THREAD_NUM_DETERM),
+        asc_vf_call<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, true, true, withPos>>(dim3(THREAD_NUM_DETERM),
                 totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, blockIdx,
                 (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
                 (__gm__ T*)(updatesGm_.GetPhyAddr()), (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
     } else if (isStartRowCore_ && !isEndRowCore_) {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, true, false, withPos>>(Simt::Dim3(THREAD_NUM_DETERM),
+        asc_vf_call<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, true, false, withPos>>(dim3(THREAD_NUM_DETERM),
                 totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, blockIdx,
                 (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
                 (__gm__ T*)(updatesGm_.GetPhyAddr()), (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
     } else if (!isStartRowCore_ && isEndRowCore_) {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, false, true, withPos>>(Simt::Dim3(THREAD_NUM_DETERM),
+        asc_vf_call<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, false, true, withPos>>(dim3(THREAD_NUM_DETERM),
                 totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, blockIdx,
                 (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
                 (__gm__ T*)(updatesGm_.GetPhyAddr()), (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
     } else {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, false, false, withPos>>(Simt::Dim3(THREAD_NUM_DETERM),
+        asc_vf_call<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, false, false, withPos>>(dim3(THREAD_NUM_DETERM),
                 totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, blockIdx,
                 (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
                 (__gm__ T*)(updatesGm_.GetPhyAddr()), (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
@@ -268,7 +268,7 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T, withPos>::Pr
     uint32_t shift = 0;
     GetUintDivMagicAndShift(magic, shift, totalCol);
 
-    Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep2<T, U, ADDR_T>>(Simt::Dim3(totalCol),
+    asc_vf_call<ScatterAddWithSortedSimtDetermStep2<T, U, ADDR_T>>(dim3(totalCol),
             totalCol, blockIdx, sumWorkspaceEnd, magic, shift, (__gm__ T*)(varGm_.GetPhyAddr()),
             (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
 }

@@ -18,7 +18,7 @@
 
 namespace optiling {
 
-static constexpr int64_t SIMT_INNER_THRES = 128;
+static constexpr int64_t SIMT_INNER_THRES = 512;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t TEN = 10;
 static constexpr int64_t HUNDRED = 100;
