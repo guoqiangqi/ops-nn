@@ -37,8 +37,8 @@ constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t OUTPUT_AMAX_INDEX = 1;
 
 // Attribute indices
-constexpr size_t ATTR_DST_TYPE_INDEX = 0;
-constexpr size_t ATTR_ROUND_MODE_INDEX = 1;
+constexpr size_t ATTR_ROUND_MODE_INDEX = 0;
+constexpr size_t ATTR_DST_TYPE_INDEX = 1;
 
 // dst_type enum values
 constexpr int64_t DST_TYPE_HIFLOAT8 = 34;
@@ -80,7 +80,13 @@ static ge::graphStatus InferShape4QuantMax(gert::InferShapeContext* context)
     if (inputXShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-
+    
+    // Get input x shape
+    const gert::Shape* scaleShape = context->GetInputShape(INPUT_SCALE_INDEX);
+    if (scaleShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    
     // Output y shape = input x shape
     gert::Shape* outputYShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     if (outputYShape == nullptr) {
