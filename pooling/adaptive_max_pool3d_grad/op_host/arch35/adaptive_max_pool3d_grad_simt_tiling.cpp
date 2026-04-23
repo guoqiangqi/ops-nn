@@ -29,7 +29,7 @@ bool AdaptiveMaxPool3dGradTilingSimt::IsCapable()
 
 ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::DoOpTiling()
 {
-    OP_LOGD(context_->GetNodeName(), "Enter AdaptiveMaxPool3dGradTilingSimt DoOpTiling.");
+ OP_LOGD(context_->GetNodeName(), "Enter AdaptiveMaxPool3dGradTilingSimt DoOpTiling.");
     tilingData_->nDim = inputData.nX;
     tilingData_->cDim = inputData.cX;
     tilingData_->dInDim = inputData.dGrad;
@@ -64,5 +64,5 @@ uint64_t AdaptiveMaxPool3dGradTilingSimt::GetTilingKey() const
     return GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, idxDtype, isCheckRange);
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3DGrad, AdaptiveMaxPool3dGradTilingSimt, 50);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3DGrad, AdaptiveMaxPool3dGradTilingSimt, 1);
 }  // namespace optiling

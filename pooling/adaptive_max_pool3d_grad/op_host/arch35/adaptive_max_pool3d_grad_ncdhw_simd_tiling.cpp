@@ -341,5 +341,5 @@ ge::graphStatus AdaptiveMaxPool3DGradSimdTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3DGrad, AdaptiveMaxPool3DGradSimdTiling, 10);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3DGrad, AdaptiveMaxPool3DGradSimdTiling, 0);
 } // namespace optiling
