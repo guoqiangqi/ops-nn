@@ -29,7 +29,8 @@ __aicore__ void AddcDivListFloatAdapter(
     const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local,
     const LocalTensor<T>& tensor3Local, const T& scalarVal, const int32_t& uValue)
 {
-    Div(tensor2Local, tensor2Local, tensor3Local, uValue);
+    static constexpr AscendC::DivConfig config = {AscendC::DivAlgo::DIFF_COMPENSATION};
+    AscendC::Div<T, config>(tensor2Local, tensor2Local, tensor3Local, uValue);
     PipeBarrier<PIPE_V>();
     Axpy<T, T>(tensor1Local, tensor2Local, scalarVal, uValue);
     if (dstLocal.GetPhyAddr() != tensor1Local.GetPhyAddr()) {
