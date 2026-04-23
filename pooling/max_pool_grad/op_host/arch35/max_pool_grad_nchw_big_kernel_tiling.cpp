@@ -44,7 +44,7 @@ void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
               << ", hDilation=" << inputData.hDilation
               << ", wDilation=" << inputData.wDilation << std::endl;
     std::cout << "  ubSize_=" << ubSize_ << ", coreNum_=" << coreNum_ << std::endl;
-    auto compileInfoPtr = context_->GetCompiledInfo<MaxPoolGradWithArgmaxCompileInfo>();
+    auto compileInfoPtr = context_->GetCompileInfo<MaxPoolGradWithArgmaxCompileInfo>();
     if (compileInfoPtr != nullptr) {
         ubSize_ = compileInfoPtr->ubSize;
         coreNum_ = compileInfoPtr->coreNum;
