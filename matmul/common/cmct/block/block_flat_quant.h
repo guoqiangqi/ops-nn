@@ -301,14 +301,13 @@ public:
 
             FixpipeToL1(l1Local_[al1Offset], c1Local, curML0, curNL0);
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
-            // second matmul :(m,m) * (k,m,n)
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
         }
         mL1_ = Get<MNK_M>(tileShape);
         curKL1 = mL1_ / iterBatch_;
         curML1 /= iterBatch_;
         curML0 /= iterBatch_;
-
+        // second matmul :(m,m) * (k,m,n)
         if (isFirstRound) {
             CopyInA1(p1Global, l1Local_[aL1OneBuffer_ * NUM_TWO + bl1OffsetP2_], curML1, curKL1, m_);
         }
