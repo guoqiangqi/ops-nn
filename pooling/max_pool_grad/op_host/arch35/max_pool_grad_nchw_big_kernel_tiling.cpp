@@ -475,6 +475,6 @@ ge::graphStatus MaxPoolGradNCHWBigTilingCommon::SetTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWBigTilingCommon, 0);
+REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWBigTilingCommon, 1);
 
 } // namespace optiling
