@@ -56,16 +56,15 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     // 不支持搬运量无减少
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    uint64_t baseMte2Size = args_.mValue * nCnt + args_.nValue * mCnt;
-    uint64_t fullLoadMte2Size = args_.mValue * compileInfo_.aicNum + args_.nValue;
-    if (baseMte2Size <= fullLoadMte2Size) {
+    if (nCnt <= compileInfo_.aicNum) {
         return false;
     }
     // 不支持Fixp Bound场景
+    uint64_t fullLoadMte2Size = args_.mValue * compileInfo_.aicNum + args_.nValue * mCnt;
     uint64_t fixpBoundEdge = static_cast<uint64_t>(
         (args_.mValue * args_.nValue * MatMulV3TilingHelper::GetHbmBW(compileInfo_, args_)) /
         (fullLoadMte2Size * MatMulV3TilingHelper::GetL2BW(compileInfo_, args_)));
-    if (args_.kValue <= fixpBoundEdge) {
+    if (args_.kValue <= fixpBoundEdge && mCnt != 1) {
         return false;
     }
     // 不超L1 Buffer
@@ -90,16 +89,15 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     // 不支持搬运量无减少
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    uint64_t baseMte2Size = args_.mValue * nCnt + args_.nValue * mCnt;
-    uint64_t fullLoadMte2Size = args_.mValue + args_.nValue * compileInfo_.aicNum;
-    if (baseMte2Size <= fullLoadMte2Size) {
+    if (mCnt <= compileInfo_.aicNum) {
         return false;
     }
     // 不支持Fixp Bound场景
+    uint64_t fullLoadMte2Size = args_.mValue * nCnt + args_.nValue * compileInfo_.aicNum;
     uint64_t fixpBoundEdge = static_cast<uint64_t>(
         (args_.mValue * args_.nValue * MatMulV3TilingHelper::GetHbmBW(compileInfo_, args_)) /
         (fullLoadMte2Size * MatMulV3TilingHelper::GetL2BW(compileInfo_, args_)));
-    if (args_.kValue < fixpBoundEdge) {
+    if (args_.kValue < fixpBoundEdge && nCnt != 1) {
         return false;
     }
     // 不超L1 Buffer
@@ -155,8 +153,9 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     uint64_t aL1Size = mAlignedValue * kAlignedValue * args_.aDtypeSize;
     uint64_t biasSize = args_.hasBias ? runInfo_.baseN * DB_SIZE * GetSizeByDataType(args_.biasType) : 0;
     uint64_t remainL1Size = compileInfo_.l1Size - (aL1Size + biasSize);
-    uint64_t maxBaseN =
-        ops::FloorAlign(remainL1Size / (runInfo_.baseK * args_.bDtypeSize * DB_SIZE), BASIC_BLOCK_SIZE_16);
+    uint64_t maxBaseNWithL1 = remainL1Size / (runInfo_.baseK * args_.bDtypeSize * DB_SIZE);
+    uint64_t maxBaseNWithL0cDb = compileInfo_.l0CSize / (runInfo_.baseM * DATA_SIZE_FP32 * DB_SIZE);
+    uint64_t maxBaseN = ops::FloorAlign(std::min(maxBaseNWithL1, maxBaseNWithL0cDb), BASIC_BLOCK_SIZE_16);
     uint64_t balanceBaseN =
         ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
     // 在已有baseN，最大baseN，负载均衡baseN中选择最小值
@@ -211,8 +210,9 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     uint64_t bL1Size = nAlignedValue * kAlignedValue * args_.bDtypeSize;
     uint64_t biasSize = args_.hasBias ? nAlignedValue * GetSizeByDataType(args_.biasType) : 0;
     uint64_t remainL1Size = compileInfo_.l1Size - (bL1Size + biasSize);
-    uint64_t maxBaseM =
-        ops::FloorAlign(remainL1Size / (runInfo_.baseK * args_.aDtypeSize * DB_SIZE), BASIC_BLOCK_SIZE_16);
+    uint64_t maxBaseMWithL1 = remainL1Size / (runInfo_.baseK * args_.aDtypeSize * DB_SIZE);
+    uint64_t maxBaseMWithL0cDb = compileInfo_.l0CSize / (runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE);
+    uint64_t maxBaseM = ops::FloorAlign(std::min(maxBaseMWithL1, maxBaseMWithL0cDb), BASIC_BLOCK_SIZE_16);
     uint64_t balanceBaseM =
         ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, compileInfo_.aicNum), BASIC_BLOCK_SIZE_16);
     runInfo_.baseM = std::min(runInfo_.baseM, std::min(maxBaseM, balanceBaseM));

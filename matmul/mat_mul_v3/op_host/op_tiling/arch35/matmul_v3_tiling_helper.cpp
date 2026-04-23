@@ -26,33 +26,30 @@ void CalL1TilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Ar
 {
     bool isKInner = !args.isATrans || args.isBTrans;
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DB_SIZE * DATA_SIZE_FP32 : 0UL);
-    // L1 buffer约束
-    uint64_t maxStepKWithBufferLimit =
-        totalL1Size / NUM_TWO / DB_SIZE / args.aDtypeSize / std::max(runInfo.baseM, runInfo.baseN) / runInfo.baseK;
     // Shape约束 && issue queue约束
-    uint64_t maxStepK =
-        std::min(std::min(MathUtil::CeilDivision(args.kValue, runInfo.baseK), maxStepKWithBufferLimit), 8UL);
-    uint64_t kAlignUnit = isKInner ?
-                              (args.kValue % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) == 0 ? BASIC_BLOCK_K_256_BYTE :
-                                                                                               BASIC_BLOCK_K_512_BYTE) /
-                                  args.aDtypeSize :
-                              BASIC_BLOCK_SIZE_16;
-    uint64_t stepK = 1;
-    for (; stepK < maxStepK; stepK++) {
+    uint64_t maxStepK = std::min(MathUtil::CeilDivision(args.kValue, runInfo.baseK), 8UL);
+    uint64_t kAlignUnit = isKInner ? BASIC_BLOCK_K_512_BYTE / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
+    uint64_t resKL1 = 0;
+    uint64_t singleMovSize = 0;
+    for (uint64_t stepK = 1; stepK <= maxStepK; stepK++) {
         uint64_t curKL1 = runInfo.baseK * stepK;
-        uint64_t usedL1Size = std::max(runInfo.baseM, runInfo.baseN) * curKL1 * args.aDtypeSize;
-        // L1单次搬运量约束
-        if (usedL1Size < L1_SINGLE_SIZE_LIMIT) {
-            continue;
+        uint64_t aL1Size = runInfo.baseM * curKL1 * args.aDtypeSize;
+        uint64_t bL1Size = runInfo.baseN * curKL1 * args.bDtypeSize;
+        if ((aL1Size + bL1Size) * DB_SIZE > totalL1Size || std::max(aL1Size, bL1Size) * DB_SIZE * 2 > totalL1Size) {
+            break;
         }
-        // 内轴约束；K为内轴非256B对齐时，kL1需要512B才能打满带宽，否则256B即可
-        if (curKL1 % kAlignUnit != 0) {
-            continue;
+        bool condNoRes = resKL1 == 0;
+        bool condKAlign256B = curKL1 % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) == 0;
+        bool condKAlign =
+            resKL1 % kAlignUnit != 0 && (condKAlign256B || (!condKAlign256B && singleMovSize < L1_SINGLE_SIZE_LIMIT));
+        bool condMovSize = resKL1 % kAlignUnit == 0 && curKL1 % kAlignUnit == 0 && singleMovSize < L1_SINGLE_SIZE_LIMIT;
+        if (condNoRes || condKAlign || condMovSize) {
+            resKL1 = curKL1;
+            singleMovSize = std::max(aL1Size, bL1Size);
         }
-        break;
     }
-    runInfo.stepKa = stepK;
-    runInfo.stepKb = stepK;
+    runInfo.stepKa = resKL1 / runInfo.baseK;
+    runInfo.stepKb = resKL1 / runInfo.baseK;
     runInfo.depthA1 = runInfo.stepKa * DB_SIZE;
     runInfo.depthB1 = runInfo.stepKb * DB_SIZE;
     runInfo.singleCoreM = runInfo.baseM;
@@ -149,7 +146,7 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo &compileInfo, const 
     uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args.nValue, runInfo.singleCoreN);
     // make sure the fixpipe stream is large enough to be bound
-    bool isMultiRound = mCnt * nCnt >= NUM_TWO * compileInfo.aicNum;
+    bool isMultiRound = mCnt * nCnt > compileInfo.aicNum;
     uint64_t cDtypeSize = ge::GetSizeByDataType(args.cType);
     // 128: SMALL_SHAPE_LOWER_THRES
     bool isUnalignedN = args.nValue * cDtypeSize % 128UL != 0 && args.nValue * cDtypeSize > BASIC_BLOCK_SIZE_256;
@@ -172,12 +169,12 @@ const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
 // ----------------------- GetRebalanceBlock relate func ---------------------------------//
 uint64_t GetMaxBaseWithLimit(
     const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, const MatMulV3RunInfo& runInfo,
-    uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix)
+    uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix, bool isMemoryBound)
 {
     uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
     // baseK限制，cube bound场景需要掩盖fixp，约束baseK至少128B，其他场景不做约束
     uint64_t kAlignValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
-    uint64_t kLimitValue = runInfo.cubeBoundEdge < 0 ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_K_128_BYTE / args.aDtypeSize;
+    uint64_t kLimitValue = isMemoryBound ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_K_128_BYTE / args.aDtypeSize;
     uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * args.aDtypeSize;
     // L0 buffer限制
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16;
@@ -187,21 +184,16 @@ uint64_t GetMaxBaseWithLimit(
         maxBaseBlock = std::min(maxBaseBlock, compileInfo.btSize / DB_SIZE / DATA_SIZE_FP32);
     }
     // K内轴时，要求kL1至少256B对齐
+    uint64_t kAlignUnit = !args.isATrans || args.isBTrans ?
+                              (isMemoryBound ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE) / args.aDtypeSize :
+                              BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseMNWithKInner =
-        compileInfo.l1Size / NUM_TWO / DB_SIZE / std::min(BASIC_BLOCK_K_256_BYTE, kAlignValue);
-    maxBaseBlock = !args.isATrans || args.isBTrans ? std::min(maxBaseBlock, maxBaseMNWithKInner) : maxBaseBlock;
+        compileInfo.l1Size / (NUM_TWO * DB_SIZE * args.aDtypeSize * std::min(kAlignUnit, kAlignValue));
+    maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
     // 输入shape约束
     maxBaseBlock =
         std::min(ops::CeilAlign(shapeValue, BASIC_BLOCK_SIZE_16), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
     return maxBaseBlock;
-}
-
-double GetBalanceRate(const MatMulV3Args& args, uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN)
-{
-    // 传统负载均衡率，平均计算量/单核计算量
-    uint64_t singleCoreMaxRound = MathUtil::CeilDivision(
-        MathUtil::CeilDivision(args.mValue, baseM) * MathUtil::CeilDivision(args.nValue, baseN), usedCoreNum);
-    return (static_cast<double>(args.mValue) * args.nValue / usedCoreNum) / (singleCoreMaxRound * baseM * baseN);
 }
 
 double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN)
@@ -209,7 +201,16 @@ double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCoreNum, ui
     // 考虑尾轮优化负载均衡率，仅针对cubebound场景生效
     uint64_t totalRound = MathUtil::CeilDivision(args.mValue, baseM) * MathUtil::CeilDivision(args.nValue, baseN);
     uint64_t mainRound = MathUtil::CeilDivision(totalRound, usedCoreNum) - 1;
-    double tailRound = 1.0 / (usedCoreNum / (totalRound - usedCoreNum * mainRound));
+    uint64_t totalTailSplit = usedCoreNum / (totalRound - usedCoreNum * mainRound);
+    if (mainRound == 0 || baseM * baseN / totalTailSplit < 8192) {
+        return (static_cast<double>(args.mValue) * args.nValue / usedCoreNum) / ((mainRound + 1) * baseM * baseN);
+    }
+    uint64_t offset = 1;
+    uint64_t tailSplitSqrt = static_cast<uint64_t>(std::sqrt(totalTailSplit));
+    while ((tailSplitSqrt + offset) * tailSplitSqrt <= tailSplitSqrt) {
+        offset += 1;
+    }
+    double tailRound = 1.0 / (tailSplitSqrt * (tailSplitSqrt + offset - 1));
     return (static_cast<double>(args.mValue) * args.nValue / usedCoreNum) / ((mainRound + tailRound) * baseM * baseN);
 }
 
@@ -293,37 +294,50 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = singleCoreComputePower * compileInfo.aicNum;
 
-    runInfo.cubeBoundEdge = (l2BW / computePower) + (1 - l2BW / hbmBW) * cmr - (1.0 / args.kValue) * (1 + l2BW / hbmBW);
-
     // 切K场景，要求输出size同时小于L0C和UB
     uint64_t baseMNBufferLimit = runInfo.usedCoreNum == compileInfo.aicNum ?
                                      compileInfo.l0CSize :
                                      std::min(compileInfo.l0CSize, compileInfo.ubSize);
+    
+    uint64_t batchNum = args.batchInfo == nullptr ? 1 : args.batchInfo->batchA;
+    uint64_t l2CacheUsage = MathUtil::CeilDivision(
+        batchNum * (args.mValue + args.nValue) * args.kValue * args.aDtypeSize, compileInfo.l2Size);
+    runInfo.cubeBoundEdge =
+        ((l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr - (1 + l2BW / hbmBW) / args.kValue) * 0.85;
+
+    uint64_t baseMBest = std::min(ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_SIZE_256);
+    uint64_t baseNBest = std::min(
+        ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16),
+        ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseMBest, BASIC_BLOCK_SIZE_16));
+    double cubeBoundParamBest = (1 / static_cast<double>(baseMBest)) + (1 / static_cast<double>(baseNBest));
+    bool isMemoryBound = cubeBoundParamBest > runInfo.cubeBoundEdge;
+    uint64_t innerAlignUnit = isMemoryBound ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_64;
+
     // fixpipe bound场景下，要求baseN是256B对齐，发挥搬出带宽
     uint64_t fixpBoundEdge = (args.mValue * args.nValue * hbmBW) / ((args.mValue + args.nValue) * l2BW);
-    uint64_t baseMAlignUnit = args.isATrans ? BASIC_BLOCK_SIZE_128 / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
+    uint64_t baseMAlignUnit = args.isATrans ? innerAlignUnit / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
     uint64_t baseNAlignUnit = (args.kValue < fixpBoundEdge) ?
                                   (BASIC_BLOCK_K_256_BYTE / args.bDtypeSize) :
-                                  (args.isBTrans ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_SIZE_128 / args.bDtypeSize);
+                                  (args.isBTrans ? BASIC_BLOCK_SIZE_16 : innerAlignUnit / args.bDtypeSize);
+
     // 计算候选解集的上界
-    uint64_t maxBaseM = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseMAlignUnit, false);
-    uint64_t maxBaseN = GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true);
+    uint64_t maxBaseM =
+        GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
+    uint64_t maxBaseN =
+        GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
 
     runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
     runInfo.baseN =
         std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit));
     runInfo.cubeBoundParam = (1 / static_cast<double>(runInfo.baseM)) + (1 / static_cast<double>(runInfo.baseN));
-    double balanceRate = GetBalanceRate(args, runInfo.usedCoreNum, runInfo.baseM, runInfo.baseN);
+    double balanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, runInfo.baseM, runInfo.baseN);
 
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
         uint64_t curMaxBaseN =
             std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
             double curCubeBoundParam = (1 / static_cast<double>(curBaseM)) + (1 / static_cast<double>(curBaseN));
-            double curBalanceRate = GetBalanceRate(args, runInfo.usedCoreNum, curBaseM, curBaseN);
-            if (curCubeBoundParam <= runInfo.cubeBoundEdge) {
-                curBalanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, curBaseM, curBaseN);
-            }
+            double curBalanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, curBaseM, curBaseN);
             // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             if (balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
                 curCubeBoundParam > runInfo.cubeBoundEdge) {
