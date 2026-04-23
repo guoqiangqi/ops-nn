@@ -411,7 +411,8 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(
     GNode quantBatchMatmulV4Node = *newQuantBmmv4.GetProducer();
     quantBatchMatmulV4Node.UpdateOutputDesc(0, outputDesc);
 
-    std::vector<es::EsTensorHolder> replaceOutputs = {newQuantBmmv4};
+    std::vector<es::EsTensorHolder> replaceOutputs;
+    replaceOutputs.emplace_back(newQuantBmmv4);
     auto graph = replaceBuilder.BuildAndReset(replaceOutputs);
 
     if (InferShape(graph, subgraphInputs) != SUCCESS) {
