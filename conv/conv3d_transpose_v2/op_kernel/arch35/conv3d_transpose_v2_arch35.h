@@ -73,12 +73,6 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
         }
     }
 
-    if ASCEND_IS_AIC{
-        if (GetBlockIdx != 0) {
-            return;
-        }
-    }
-
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         CONV3D_DX_TRANSPOSE_RUN_OP(Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X,
                                                    DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
