@@ -242,7 +242,8 @@ public:
         mL1_ = Get<MKN_M>(tileShape);
         nL1_ = Get<MKN_N>(tileShape);
         kL1_ = Get<MKN_K>(tileShape);
-        aL1OneBuffer_ = Cmct::Gemm::Align(iterBatch_ * m_, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(kL1_, AscendC::BLOCK_CUBE);
+        aL1OneBuffer_ =
+            Cmct::Gemm::Align(iterBatch_ * m_, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(kL1_, AscendC::BLOCK_CUBE);
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
         uint64_t curKL1 = Get<MNK_K>(tileShape);
@@ -320,9 +321,9 @@ public:
         uint64_t kL0Iter = Cmct::Gemm::CeilDiv(curKL1, baseK_);
         uint64_t l1BatchOffset = 0;
         uint64_t l0cBatchOffset = 0;
-        for(uint64_t batchIdx = 0;batchIdx < iterBatch_;batchIdx++){
+        for (uint64_t batchIdx = 0; batchIdx < iterBatch_; batchIdx++) {
             l0cBatchOffset = batchIdx * curML0 * curNL0;
-            l1BatchOffset =  batchIdx * curKL1 * AscendC::BLOCK_CUBE;
+            l1BatchOffset = batchIdx * curKL1 * AscendC::BLOCK_CUBE;
             for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
                 uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
                 // 搬运到L0,开启double buffer
@@ -330,12 +331,12 @@ public:
                 uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 CopyInA2(
-                    l0aLocal_[l0Offset], l1Local_[aL1OneBuffer_ * NUM_TWO + bl1OffsetP2_ + iter1 * baseK_ * curML1], curML1,
-                    curML0, curK0);
+                    l0aLocal_[l0Offset], l1Local_[aL1OneBuffer_ * NUM_TWO + bl1OffsetP2_ + iter1 * baseK_ * curML1],
+                    curML1, curML0, curK0);
                 CopyInB2(
-                    l0bLocal_[l0Offset], l1Local_[al1Offset + l1BatchOffset + iter1 * baseK_ * AscendC::BLOCK_CUBE], curKL1,
-                    curNL0, curK0, iterBatch_);
-    
+                    l0bLocal_[l0Offset], l1Local_[al1Offset + l1BatchOffset + iter1 * baseK_ * AscendC::BLOCK_CUBE],
+                    curKL1, curNL0, curK0, iterBatch_);
+
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
                 AscendC::MmadParams mmadParams;
@@ -350,7 +351,7 @@ public:
                 l0PingPong_++;
             }
         }
-        
+
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l0cPingPong_ & 0x1);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
@@ -360,7 +361,6 @@ public:
         if (curML0 * curNL0 <= HALF_L0C_SIZE) {
             l0cPingPong_++;
         }
-        
     }
 
 private:

@@ -137,4 +137,3 @@ __host_aicore__ static Status DoCheckArgs(
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-
