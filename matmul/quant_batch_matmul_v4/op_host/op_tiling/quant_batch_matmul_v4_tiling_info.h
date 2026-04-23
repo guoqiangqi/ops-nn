@@ -37,13 +37,17 @@ constexpr size_t TRANSPOSE_X1_IDX = 2UL;
 constexpr size_t TRANSPOSE_X2_IDX = 3UL;
 constexpr size_t GROUP_SIZE_IDX = 4UL;
 
+constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
+
 // antiquant type
 enum class QuantBatchMatmulV4QuantType : std::uint8_t {
     NONE = 0,
     PER_TENSOR = 1,
     PER_CHANNEL = 2,
     PER_GROUP = 3,
-    MX = 4
+    MX = 4,
+    K_C = 5, //pertoken + perchannel
+    K_G = 6  //pertoken + pergroup
 };
 
 // kernel template type

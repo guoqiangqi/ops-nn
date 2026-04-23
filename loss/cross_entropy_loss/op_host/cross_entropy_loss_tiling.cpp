@@ -13,7 +13,11 @@
  */
 
 #include "cross_entropy_loss_tiling.h"
+<<<<<<< HEAD
+#include "op_host/tiling_util.h"
+=======
 #include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 namespace optiling {
 constexpr uint32_t INPUT_DATA_IDX = 0;

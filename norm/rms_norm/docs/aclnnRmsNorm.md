@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     √    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。
@@ -48,7 +47,7 @@ aclnnStatus aclnnRmsNorm(
 
 ## aclnnRmsNormGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -73,7 +72,7 @@ aclnnStatus aclnnRmsNorm(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行归一化计算的输入，对应公式中的`x`。</td>
       <td>支持空Tensor。</td>
@@ -83,7 +82,7 @@ aclnnStatus aclnnRmsNorm(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma</td>
+      <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
@@ -93,17 +92,17 @@ aclnnStatus aclnnRmsNorm(
       <td>√</td>
     </tr>
     <tr>
-      <td>epsilon</td>
+      <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`epsilon`。</td>
       <td>缺省值为1e-6。</td>
-      <td>DOUBLE</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>yOut</td>
+      <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示进行归一化后的最终输出，对应公式中的`RmsNorm(x)`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与入参`x`的shape保持一致。</li></ul></td>
@@ -113,7 +112,7 @@ aclnnStatus aclnnRmsNorm(
       <td>√</td>
     </tr>
     <tr>
-      <td>rstdOut</td>
+      <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差倒数，用于归一化操作，对应公式中的`Rms(x)`的倒数。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与入参`x`的shape前几维保持一致，前几维指`x`的维度减去`gamma`的维度，表示不需要norm的维度。</li></ul></td>
@@ -121,9 +120,9 @@ aclnnStatus aclnnRmsNorm(
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
-    </tr>            
+    </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回用户需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -133,7 +132,7 @@ aclnnStatus aclnnRmsNorm(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -147,8 +146,7 @@ aclnnStatus aclnnRmsNorm(
 
   - <term>Atlas 推理系列产品</term>：参数`x`、`gamma`、`yOut`的数据类型不支持BFLOAT16。
 
-
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -186,7 +184,7 @@ aclnnStatus aclnnRmsNorm(
 
 ## aclnnRmsNorm
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -223,8 +221,7 @@ aclnnStatus aclnnRmsNorm(
   </tbody>
   </table>
 
-
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -236,6 +233,7 @@ aclnnStatus aclnnRmsNorm(
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
 - 各平台支持数据类型说明：
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+    
     | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
     | -------- | -------- | -------- | -------- |
     | FLOAT16 | FLOAT32  | FLOAT16 | FLOAT32 |
@@ -243,7 +241,9 @@ aclnnStatus aclnnRmsNorm(
     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 |
     | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 |
     | FLOAT32 | FLOAT32  | FLOAT32 | FLOAT32  |
+
   - <term>Atlas 推理系列产品</term>：
+    
     | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
     | -------- | -------- | -------- | -------- |
     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 |
@@ -351,7 +351,7 @@ int main()
     std::vector<float> yHostData = {0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7,
                                     0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7};
     std::vector<float> rstdHostData = {1, 2};
-    float epsilon = 1e-6;
+    double epsilon = 1e-6;
 
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);

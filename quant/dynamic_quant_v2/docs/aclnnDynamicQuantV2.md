@@ -103,7 +103,7 @@ aclnnStatus aclnnDynamicQuantV2(
   aclrtStream    stream)
 ```
 
-## aclnnDynamicQuantGetWorkspaceSize
+## aclnnDynamicQuantV2GetWorkspaceSize
 
 - **参数说明：**
 
@@ -130,7 +130,7 @@ aclnnStatus aclnnDynamicQuantV2(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>算子输入的Tensor。对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li></ul></td>
@@ -140,7 +140,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>smoothScalesOptional</td>
+      <td>smoothScalesOptional（aclTensor*）</td>
       <td>输入</td>
       <td>算子输入的smoothScales。对应公式描述中的`smoothScalesOptional`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>当没有groupIndexOptional时，shape维度与x的最后一维相同。当有groupIndexOptional时，shape是两维，第一维大小是专家数，不超过1024，第二维大小是x的最后一维。</li></ul></td>
@@ -150,7 +150,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>groupIndexOptional</td>
+      <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>算子输入的groupIndex。</td>
       <td><ul><li>支持空Tensor。</li><li>shape只有一维。</li></ul></td>
@@ -160,27 +160,27 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>dstType</td>
+      <td>dstType（int64_t）</td>
       <td>输入</td>
       <td>输出y的类型对应的枚举值。</td>
       <td><ul><li>如果输出y类型为INT8，则为2；y类型为INT4时，则为29；y类型为INT32时，则为3。</li></ul></td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>yOut</td>
+      <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>量化后的输出Tensor。对应公式中的`yOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>类型为INT32时，shape的最后一维是x最后一维的1/8，其余维度和x一致。其他类型时，shape与x一致。</li></ul></td>
-      <td>INT4、INT8、INT32</td>
+      <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>大于1维</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>scaleOut</td>
+      <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>量化使用的scale。对应公式中的`scaleOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>offsetOut</td>
+      <td>offsetOut（aclTensor*）</td>
       <td>输出</td>
       <td>量化使用的offset。对应公式中的`offset`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
@@ -200,7 +200,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -210,7 +210,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -222,13 +222,16 @@ aclnnStatus aclnnDynamicQuantV2(
   </tbody>
   </table>
 
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  
+    出参`yOut`的数据类型仅支持INT4、INT8、INT32。
   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
     - 入参`x`仅支持FLOAT16。
     - 入参`smoothScalesOptional`、`groupIndexOptional`为预留参数，当前版本不参与计算。
     - 入参`dstType`只支持配置为2。
     - 出参`yOut`只支持INT8。
   
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -309,15 +312,16 @@ aclnnStatus aclnnDynamicQuantV2(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-- `yOut`的数据类型为INT4时，需满足`x`和`yOut`的最后一维能被2整除。
-- `yOut`的数据类型为INT32时，需满足`x`的最后一维能被8整除。
-- <term>Atlas 推理系列产品</term>：尾轴只支持32位对齐的数据，暂时只支持对称量化，不支持BFLOAT16数据类型。
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+  - `yOut`的数据类型为INT4时，需满足`x`和`yOut`的最后一维能被2整除。
+  - `yOut`的数据类型为INT32时，需满足`x`的最后一维能被8整除。
+- <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：输入x的最后一维需满足被32整除，暂时只支持对称量化，不支持BFLOAT16数据类型。
 - 确定性计算：
   - aclnnDynamicQuantV2默认确定性实现。
 
@@ -376,7 +380,7 @@ int Init(int32_t deviceId, aclrtStream* stream) {
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                     aclDataType dataType, aclTensor** tensor) {
-    auto size = GetShapeSize(shape) * sizeof(T);
+    auto size = GetShapeSize(shape) * sizeof(float);
     // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
@@ -471,7 +475,7 @@ int main() {
     ret = CreateAclTensor(offsetHostData, offsetShape, &offsetDeviceAddr, aclDataType::ACL_FLOAT, &offset);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 

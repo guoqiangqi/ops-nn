@@ -2,29 +2,14 @@
 
 ## 产品支持情况
 
-<table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-    <col style="width: 600px">
-    <col style="width: 120px">
-    </colgroup>
-    <thread>
-      <tr>
-        <th>产品</th>
-        <th>是否支持</th>
-      </tr></thread>
-    <tbody>
-      <tr>
-        <td><term>Ascend 950PR/Ascend 950DT</term></td>
-        <td>√</td>
-      </tr>
-      <tr>
-        <td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
-        <td>×</td>
-      </tr>
-      <tr>
-        <td><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term></td>
-        <td>×</td>
-      </tr>
-  </tbody></table>
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
@@ -83,6 +68,7 @@ aclnnStatus aclnnFusedMatmulGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
+
 ```cpp
 aclnnStatus aclnnFusedMatmul(
   void            *workspace,
@@ -120,7 +106,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>x1</td>
         <td>输入</td>
         <td>表示矩阵乘的第一个矩阵，对应公式中的x1。</td>
-        <td><ul><li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></td>
+        <td><li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>2</td>
@@ -130,7 +116,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>x2</td>
         <td>输入</td>
         <td>表示矩阵乘的第二个矩阵，对应公式中的x2。</td>
-        <td><ul><li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></td>
+        <td><li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></td>
         <td>数据类型与x1保持一致</td>
         <td>ND</td>
         <td>2</td>
@@ -140,7 +126,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>bias</td>
         <td>输入</td>
         <td>表示偏置项，对应公式中的bias。</td>
-        <td><ul><li>仅当fusedOpType为""、"relu"、"add"、"mul"时生效，其他情况传入空指针即可。</li></td>
+        <td><li>仅当fusedOpType为""、"relu"、"add"、"mul"时生效，其他情况传入空指针即可。</li></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>1-2</td>
@@ -150,7 +136,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>x3</td>
         <td>输入</td>
         <td>表示融合操作的第二个矩阵，对应公式中的x3。</td>
-        <td><ul>-</td>
+        <td>-</td>
         <td>数据类型与x1保持一致</td>
         <td>ND</td>
         <td>2</td>
@@ -160,7 +146,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>y</td>
         <td>输出</td>
         <td>表示计算的输出矩阵，对应公式中的y。</td>
-        <td><ul><li>数据类型需要与x1和x2推导后的数据类型一致（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></td>
+        <td><li>数据类型需要与x1和x2推导后的数据类型一致（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>2</td>
@@ -175,7 +161,7 @@ aclnnStatus aclnnFusedMatmul(
         <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
         <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
-        <li>4：FORCE_GRP_ACC_FOR_FP32，支持使用分组累加方式进行计算。</li></ul>
+        <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul>
       </td>
       <td>INT8</td>
       <td>-</td>
@@ -186,7 +172,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType</td>
         <td>输入</td>
         <td>表示指定Matmul算子支持的融合模式，对应公式中的OP。</td>
-        <td><ul><li>融合模式取值必须是""（表示不做融合）、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li></td>
+        <td><li>融合模式取值必须是""（表示不做融合）、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li></td>
         <td>STRING</td>
         <td>-</td>
         <td>-</td>
@@ -196,7 +182,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>workspaceSize</td>
         <td>输出</td>
         <td>返回用户需要在Device侧申请的workspace大小。</td>
-        <td><ul>-</td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -206,7 +192,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>executor</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
-        <td><ul>-</td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -263,7 +249,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType为add、mul时，x3的shape不跟输出shape保持一致。</td>
       </tr>
       <tr>
-        <td>传入的fusedOpType不属于""、"add"、"mul"、"gelu_tanh"、"gelu_erf"以及"relu"中的一种。</td>
+        <td>传入的fusedOpType不属于""、"16cast32"、"add"、"mul"、"gelu_tanh"、"gelu_erf"以及"relu"中的一种。</td>
       </tr>
       <tr>
         <td>x1和x2无法做数据类型推导。</td>
@@ -272,7 +258,6 @@ aclnnStatus aclnnFusedMatmul(
         <td>当传入的fusedOpType属于""、"add"、"mul"、"relu"中的一种, 且输入的数据类型为float32时, cubeMathType只支持3。</td>
       </tr>
   </tbody></table>
-
 
 ## aclnnFusedMatmul
 
@@ -316,10 +301,12 @@ aclnnStatus aclnnFusedMatmul(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnFusedMatmul默认确定性实现。
 
 - 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为FLOAT32(cubeMathType只支持3)、BFLOAT16、FLOAT16。
+- 当fusedOpType取值为"16cast32"时，输出y的数据类型必须为FLOAT32。
 
 ## 调用示例
 

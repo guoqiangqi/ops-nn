@@ -66,6 +66,9 @@ public:
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
+private:
+    void Reset();
+
 protected:
     ge::graphStatus CalcUbTiling() override;
     virtual uint64_t GetBatchCoreCnt() const;
@@ -95,6 +98,7 @@ protected:
     uint64_t GetScaleFactorBAfullLoad(uint64_t leftSize);
     void CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
     void CalStepKs();
+    bool isA8W8GB() const;
     bool IsMxKOdd() const;
     bool IsMxBackwardTrans() const;
     virtual void IsAFullLoad();
@@ -108,7 +112,6 @@ protected:
     virtual void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size);
 
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
-    virtual void Reset();
 
     void LoadBalanceDataReset();
     bool OptimizeEdgeBasicBlock();
@@ -116,6 +119,7 @@ protected:
                                   uint64_t& newTailMain);
     bool GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     bool GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
+    virtual bool CheckCoreNum() const;
 
     DequantBmm::QuantBatchMatmulV3TilingDataParams tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData_;
@@ -127,6 +131,7 @@ protected:
     bool isBf16Mix_ = false;
     uint64_t singleCoreASizeWithFullLoad_ = 0;
     uint64_t singleCoreBSizeWithFullLoad_ = 0;
+    bool isSupportS4S4_ = false;
 
     bool CheckL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb) const;
     void AdjustStepK(uint64_t leftL1Size, uint64_t &tempStepKa, uint64_t &tempStepKb, bool isStepKa) const;

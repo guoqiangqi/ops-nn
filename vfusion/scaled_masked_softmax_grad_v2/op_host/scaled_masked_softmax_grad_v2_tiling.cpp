@@ -19,7 +19,11 @@
 #include "register/op_def_registry.h"
 #include "util/math_util.h"
 #include "error_util.h"
+<<<<<<< HEAD
+#include "op_host/tiling_util.h"
+=======
 #include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 namespace {
 constexpr uint64_t INPUT_Y_GRAD_IDX = 0;

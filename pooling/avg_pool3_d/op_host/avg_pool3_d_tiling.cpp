@@ -17,7 +17,11 @@
 #include <vector>
 #include <cstdint>
 #include <type_traits>
+<<<<<<< HEAD
+#include "op_host/tiling_util.h"
+=======
 #include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
@@ -29,6 +33,7 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "pool_tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 
 using optiling::PoolTilingRegistry;
 
@@ -169,6 +174,7 @@ static inline uint64_t FindDivisorWindowNum(uint64_t len, uint64_t initWindowNum
 
 namespace optiling {
 namespace avgPool3DTiling {
+using namespace Ops::NN::OpTiling;
 using namespace avgPool3DTilingCompileInfo;
 
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
@@ -283,7 +289,7 @@ static void Tilling4NCDHWNormal(TilingParams& params)
 static bool CheckBigKernel(TilingParams& params)
 {
     uint64_t sumK = params.kD * params.kH * params.kW;
-    bool bigKernel = (params.kD > BIG_KERNEL_SINGLE_LIMIT || params.kH > BIG_KERNEL_SINGLE_LIMIT || 
+    bool bigKernel = (params.kD > BIG_KERNEL_SINGLE_LIMIT || params.kH > BIG_KERNEL_SINGLE_LIMIT ||
                         params.kW > BIG_KERNEL_SINGLE_LIMIT) && sumK > BIG_KERNEL_SUM_LIMIT;
 
     uint64_t windowsCalc = params.outD * params.outH * params.outW * sumK;

@@ -15,7 +15,7 @@
  */
 
 #include "index_tiling_no_continuous.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "log/log.h"
@@ -23,6 +23,7 @@
 #include "op_common/op_host/util/const_util.h"
 #include "util/math_util.h"
 #include "index_tiling.h"
+#include <string_view>
 
 using namespace AscendC;
 
@@ -43,6 +44,7 @@ constexpr size_t INDICES_IDX = 3;
 constexpr uint32_t DCACHE_SIZE = 32 * 1024;
 constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr uint32_t IDX_TYPE_TILING_KEY_WEIGHT = 100;
+constexpr uint32_t IS_PERF_TILING_KEY = 1000;
 constexpr uint32_t INDEX_SUPPORT_INT64_TILING_KEY = 10000;
 constexpr uint32_t NON_CONTIG_OFFSET = 20000;          // 非连续Key固定偏移
 constexpr uint32_t MAX_SUPPORT_DIM_NUM = 4;
@@ -389,6 +391,10 @@ void IndexNonContinuousTiling::PrintTilingData()
 }
 
 ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
+    const char *op_type = context_->GetNodeType();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, op_type);
+    OP_LOGD("IndexNonContinuousTiling", "tiling for %s", op_type);
+    isIndexPut_ = std::string_view(op_type) == "IndexPutV2";
     paramIndexedSizesIdx_ = isIndexPut_ ? INDEXPUT_INDEXSIZE_IDX : IN_INDEXSIZE_IDX;
     paramIndicesIdx_ = isIndexPut_ ? INDEXPUT_INDEX_IDX : IN_INDEX_IDX;
     auto xDesc = context_->GetRequiredInputDesc(IN_X_IDX);
@@ -510,6 +516,10 @@ void IndexNonContinuousTiling::GenIndexTilingKey() {
         contigKey += INDEX_SUPPORT_INT64_TILING_KEY; // +10000
     }
 
+    if (inputDimNum_ == tensorNum_ && inputDimNum_ != 1) {
+        contigKey += IS_PERF_TILING_KEY; // +1000
+    }
+
     tilingKey_ = contigKey + NON_CONTIG_OFFSET; // 生成非连续Key（原生Key + 20000偏移）
     OP_LOGI("IndexNonContinuous", "Non-Continuous tiling key: %lu", tilingKey_);   
 }
@@ -555,6 +565,6 @@ ge::graphStatus IndexNonContinuousTiling::PostTiling() {
   context_->SetLocalMemorySize(DCACHE_SIZE);
   return ge::GRAPH_SUCCESS;
 }
-REGISTER_TILING_TEMPLATE("Index", IndexNonContinuousTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(Index, IndexNonContinuousTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(IndexPutV2, IndexNonContinuousTiling, 0);
 } // namespace optiling
-

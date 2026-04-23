@@ -1,7 +1,8 @@
 # aclnnAdaptiveMaxPool3d
-## 产品支持情况
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_max_pool3d)
 
+## 产品支持情况
+
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_max_pool3d)
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
@@ -17,41 +18,43 @@
 - 接口功能：根据输入的outputSize计算每次kernel的大小，对输入self进行3维最大池化操作，输出池化后的值outputOut和索引indicesOut。aclnnAdaptiveMaxPool3d与aclnnMaxPool3d的区别在于，只需指定outputSize大小，并按outputSize的大小来划分pooling区域。
 
 - 计算公式：
-  outputOut tensor中对于DHW轴上每个位置为$(l,m,n)$的元素来说，其计算公式为：
+  N（Batch）表示批量大小、C（Channels）表示特征图通道、D（Depth）表示特征图深度、H（Height）表示特征图高度、W（Width）表示特征图宽度。
+  对于输入self维度$[N,C,D,H,W]$，outputSize值为$[D_o,H_o,W_o]$的场景，其输出output维度为$[N,C,D_o,H_o,W_o]$，索引indices维度为$[N,C,D_o,H_o,W_o]$，相应tensor中每个元素$(l,m,n)$的计算公式如下：
 
   $$
-  D^{l}_{left} = floor((l*D)/D_o)
-  $$
-
-  $$
-  D^{l}_{right} = ceil(((l+1)*D)/D_o)
+  D^{l}_{left} = \lfloor(l*D)/D_o\rfloor
   $$
 
   $$
-  H^{m}_{left} = floor((m*H)/H_o)
+  D^{l}_{right} = \lceil((l+1)*D)/D_o\rceil
   $$
 
   $$
-  H^{m}_{right} = ceil(((m+1)*H)/H_o)
+  H^{m}_{left} = \lfloor(m*H)/H_o\rfloor
   $$
 
   $$
-  W^{n}_{left} = floor((n*W)/W_o)
+  H^{m}_{right} = \lceil((m+1)*H)/H_o\rceil
   $$
 
   $$
-  W^{n}_{right} = ceil(((n+1)*W)/W_o)
+  W^{n}_{left} = \lfloor(n*W)/W_o\rfloor
   $$
 
   $$
-  outputOut(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}],j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{max} input(N,C,i,j,k)
+  W^{n}_{right} = \lceil((n+1)*W)/W_o\rceil
   $$
 
   $$
-  indicesOut(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}],j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{argmax} input(N,C,i,j,k)
+  output(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}],j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{max} input(N,C,i,j,k)
+  $$
+
+  $$
+  indices(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}],j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{argmax} input(N,C,i,j,k)
   $$
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAdaptiveMaxPool3dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveMaxPool3d”接口执行计算。
 
 ```Cpp
@@ -63,6 +66,7 @@ aclnnStatus aclnnAdaptiveMaxPool3dGetWorkspaceSize(
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnAdaptiveMaxPool3d(
   void          *workspace,
@@ -111,9 +115,9 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>outputSize</td>
         <td>输入</td>
         <td>输出窗口大小。</td>
-        <td>表示输出结果在D_o，H_o，W_o维度上的空间大小。</td>
+        <td>表示输出结果在Dout，Hout，Wout维度上的空间大小。</td>
         <td>-</td>
-        <td>-</td>
+        <td>INT32</td>
         <td>-</td>
         <td>-</td>
       </tr>
@@ -250,20 +254,22 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性计算：
   - aclnnAdaptiveMaxPool3d默认确定性实现。
 
 - Shape描述：
   - self.shape = (N, C, Din, Hin, Win)
-  - outputSize = [Din, Hout, Wout]
-  - outputOut.shape = (N, C, Din, Hout, Wout)
-  - indicesOut.shape = (N, C, Din, Hout, Wout)
+  - outputSize = [Dout, Hout, Wout]
+  - outputOut.shape = (N, C, Dout, Hout, Wout)
+  - indicesOut.shape = (N, C, Dout, Hout, Wout)
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
+#include <cstdio>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -343,7 +349,7 @@ int main() {
   std::vector<float> selfHostData = {0, 1, 2, 3, 4.1, 5, 6, 7,
                                      8, 9, 10, 11, 12, 13, 14, 15};
   std::vector<float> outHostData = {0, 0, 0, 0.0};
-  std::vector<int64_t> indicesHostData = {0, 0, 0, 0};
+  std::vector<int32_t> indicesHostData = {0, 0, 0, 0};
 
   //创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
@@ -416,4 +422,3 @@ int main() {
   return 0;
 }
 ```
-

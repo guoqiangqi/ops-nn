@@ -166,7 +166,11 @@ inline static aclnnStatus CheckMmInputParams(
     CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验。
+<<<<<<< HEAD
+    auto archRule = BuildRule();
+=======
     auto archRule = NpuArchMatMulRule::getInstance();
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(archRule -> CheckInput(self, mat2, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 

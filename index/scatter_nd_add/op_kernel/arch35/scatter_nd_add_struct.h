@@ -31,6 +31,7 @@ public:
     uint64_t sliceSize;
     uint64_t outPutShape[MAX_SHAPE_RANK_NUM];
     uint64_t strideList[MAX_RANK_COUNT_NUM];
+    uint64_t indiceCastMode;
     /* for determinstic */
     int64_t varInAxis;
     int64_t indexRankSize;
@@ -63,5 +64,9 @@ public:
     int64_t isSimdNonDeterminstic;
     int64_t isSort;
     int64_t isOpti;
+<<<<<<< HEAD
+    int64_t singleCol;
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 };} // namespace ScatterNdAdd
 #endif

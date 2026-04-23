@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：完成量化计算参数scale数据类型的转换，将FLOAT32的数据类型转换为硬件需要的UINT64，INT64类型。相较于aclnnTransQuantParamV2版本，增加了roundMode输入，用于选择数据类型转换过程中，数据值转换采取的转化模式。
+- 接口功能：完成量化计算参数scale数据类型的转换，将FLOAT32的数据类型转换为硬件需要的UINT64，INT64类型。相较于aclnnTransQuantParamV2版本，增加了roundMode输入，用于选择数据类型转换过程中，数据值转换采取的转换模式。
 - 计算公式：
 
   1. `out`为64位格式，初始为0。
@@ -73,7 +73,6 @@ aclnnStatus aclnnTransQuantParamV3(
 
 - **参数说明：**
 
-
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
   <col style="width: 120px">
@@ -97,7 +96,7 @@ aclnnStatus aclnnTransQuantParamV3(
     </tr></thead>
   <tbody>
     <tr>
-      <td>scale</td>
+      <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>量化中的scale值。对应公式中的`scale`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape是1维（t,），t = 1或n，以及2维（1, n）其中n与matmul计算中的右矩阵的shape n一致。</li><li>用户需要保证scale数据中不存在NaN和Inf。</li></ul></td>
@@ -107,7 +106,7 @@ aclnnStatus aclnnTransQuantParamV3(
       <td>×</td>
     </tr>
     <tr>
-      <td>offset</td>
+      <td>offset（aclTensor*）</td>
       <td>输入</td>
       <td>可选参数，量化中的offset值。对应公式中的`offset`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape是1维（t,），以及2维（1, n），t = 1或n，其中n与matmul计算中的右矩阵的shape n一致。</li><li>用户需要保证offset数据中不存在NaN和Inf。</li></ul></td>
@@ -117,17 +116,17 @@ aclnnStatus aclnnTransQuantParamV3(
       <td>×</td>
     </tr>
     <tr>
-      <td>roundMode</td>
+      <td>roundMode（int64_t）</td>
       <td>输入</td>
       <td>量化计算中FP32填充到FP19的round模式。对应公式描述中的`roundMode`。</td>
       <td>仅支持以下取值：0（兼容V2），1（提升计算精度）。</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>量化的计算输出。对应公式中的`out`。</td>
       <td><ul><li>不支持空Tensor。</li><li>当输入scale的shape为1维时，out的shape也为1维，该维度的shape大小为scale与offset(若不为nullptr)单维shape大小的最大值，当输入scale的shape为2维时，out的shape与输入scale的shape维度和大小完全一致。</li></ul></td>
@@ -137,7 +136,7 @@ aclnnStatus aclnnTransQuantParamV3(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -147,7 +146,7 @@ aclnnStatus aclnnTransQuantParamV3(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -159,7 +158,7 @@ aclnnStatus aclnnTransQuantParamV3(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -192,7 +191,8 @@ aclnnStatus aclnnTransQuantParamV3(
       <td>scale、offset的shape不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>roundMode的值不在支持的范围内。</tr>
+      <td>roundMode的值不在支持的范围内。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnTransQuantParamV3
@@ -234,7 +234,7 @@ aclnnStatus aclnnTransQuantParamV3(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -373,7 +373,7 @@ int aclnnTransQuantParamV3Test(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnTransQuantParamV3第一段接口
