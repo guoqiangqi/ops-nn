@@ -39,22 +39,22 @@ __aicore__ inline void MatMulBasicKernel(
     using OutType = C_TYPE;
 
     // ND layout
-    using MakeLayoutA = AscendC::Std::conditional_t<
+    using LayoutA = AscendC::Std::conditional_t<
         A_TRANS, AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>,
         AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>;
     // ND| NZ layout
-    using MakeLayoutB = AscendC::Std::conditional_t<
+    using LayoutB = AscendC::Std::conditional_t<
         B_TRANS,
         AscendC::Std::conditional_t<
-            formatB == CubeFormat::NZ,
-            AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+            NDForamt,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>,
             AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>>,
         AscendC::Std::conditional_t<
-            formatB == CubeFormat::NZ,
-            AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+            NDForamt,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>,
             AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>>;
-    using MakeLayoutC = AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>(0L, 0L);
-    using MakeLayoutBias = AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>(0L, 0L);
+    using LayoutC = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
+    using LayoutBias = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = AscendC::Shape;
@@ -64,9 +64,9 @@ __aicore__ inline void MatMulBasicKernel(
 
     // 定义MMAD类型
     using DispatchPolicy = Cmct::Tensor::Gemm::MatmulMultiBlockWithTensorApi<FULL_LOAD_MODE, FUSED_OP_TYPE>;
-    using BlockMmad = Block::BlockMmadTensor<
-        DispatchPolicy, A_TRANS, B_TRANS, NDForamt, AType, MakeLayoutA, BType, MakeLayoutB, OutType, MakeLayoutC, 
-        BiasType,MakeLayoutBias>;
+    using BlockMmad = Cmct::Tensor::Gemm::Block::BlockMmadTensor<
+        DispatchPolicy, A_TRANS, B_TRANS, NDForamt, AType, LayoutA, BType, LayoutB, OutType, LayoutC, 
+        BiasType, LayoutBias>;
 
     // 定义Fusion类型
     using FusionOp = Cmct::Tensor::Gemm::Block::DefaultFusion<OutType, OutType>;
