@@ -1,0 +1,31 @@
+[
+    {
+        "case_name": "Test_BnTrainingReduce_NHWC",
+        "op": "BnTrainingReduce",
+        "calc_expect_func_file": "/mnt/workspace/gitCode/shishanna/ops-nn/experimental/norm/bn_training_reduce/tests/st/bn_training_reduce_expect.py:calc_expect_func_nhwc",
+        "input_desc": [
+            {
+                "format": ["NHWC", "NHWC", "NHWC"],
+                "type": ["float16", "float32", "bfloat16"],
+                "shape": [32, 32, 128, 10],
+                "data_distribute": ["uniform", "uniform", "uniform"],
+                "value_range": [[-1.0, 1.0], [-1.0, 1.0], [-1.0, 1.0]],
+                "name": "x"
+            }
+        ],
+        "output_desc": [
+            {
+                "format": ["NHWC", "NHWC", "NHWC"],
+                "type": ["float32", "float32", "float32"],
+                "shape": [1, 1, 1, 10],
+                "name": "sum"
+            },
+            {
+                "format": ["NHWC", "NHWC", "NHWC"],
+                "type": ["float32", "float32", "float32"],
+                "shape": [1, 1, 1, 10],
+                "name": "squareSum"
+            }
+        ]
+    }
+]

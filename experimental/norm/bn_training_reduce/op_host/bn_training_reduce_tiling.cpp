@@ -160,7 +160,16 @@ static ge::graphStatus TilingFunc(gert::TilingContext *context)
         channelAlign = 8U;
     }
 
-    const uint32_t channelBlockNum = std::max<uint32_t>(1U, CeilDiv(channelsVal, channelAlign, context));
+    // packed 格式按完整 C0 分块，避免把一个 C0 tile 拆成两半
+    uint32_t channelBlock = channelAlign;
+
+    if (format == ge::FORMAT_NC1HWC0 || format == ge::FORMAT_NDC1HWC0) {
+        channelBlock = std::max<uint32_t>(1U, c0);
+    } else if (format == ge::FORMAT_NHWC) {
+        channelBlock = channelsVal;
+    }
+
+    const uint32_t channelBlockNum = std::max<uint32_t>(1U, CeilDiv(channelsVal, channelBlock, context));
     uint32_t coreUsed = std::min<uint32_t>(coreNum, channelBlockNum);
     coreUsed = std::max<uint32_t>(1U, coreUsed);
 
@@ -219,7 +228,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext *context)
     tiling->core_tail=coreTail;
     tiling->tail_chan=tailChan;
 
-    tiling->channel_block=channelAlign;
+    tiling->channel_block=channelBlock;
     tiling->dtype_id=dtypeId;
     tiling->format_id=formatId;
     tiling->n_dim=n;

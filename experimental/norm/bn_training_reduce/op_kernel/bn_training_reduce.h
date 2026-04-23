@@ -27,6 +27,11 @@ constexpr uint32_t FORMAT_ID_NDC1HWC0 = 5;
 constexpr uint32_t REDUCE_CHUNK = 256;
 constexpr uint32_t WRITE_BLOCK = 8;
 
+__aicore__ inline uint32_t AlignUp32(uint32_t x)
+{
+    return (x + 31U) & (~31U);
+}
+
 template <typename T>
 class KernelBnTrainingReduce {
 public:
@@ -83,6 +88,12 @@ public:
         }
 
         switch (format_id_) {
+            case FORMAT_ID_NCHW:
+                ProcessNCx(h_ * w_);
+                break;
+            case FORMAT_ID_NCDHW:
+                ProcessNCx(d_ * h_ * w_);
+                break;
             case FORMAT_ID_NHWC:
                 ProcessNHWC();
                 break;
@@ -93,8 +104,6 @@ public:
                 ProcessNDC1HWC0();
                 break;
             case FORMAT_ID_ND:
-            case FORMAT_ID_NCHW:
-            case FORMAT_ID_NCDHW:
             default:
                 ProcessContiguous();
                 break;
@@ -104,7 +113,7 @@ public:
 private:
     __aicore__ inline void InitUB()
     {
-        uint32_t fp32Bytes = REDUCE_CHUNK * sizeof(float);
+        uint32_t fp32Bytes = AlignUp32(REDUCE_CHUNK * sizeof(float));
         pipe_.InitBuffer(ub_fp32_, fp32Bytes);
         pipe_.InitBuffer(ub_sq_, fp32Bytes);
         pipe_.InitBuffer(ub_acc_sum_, fp32Bytes);
@@ -113,11 +122,11 @@ private:
         pipe_.InitBuffer(ub_reduce_b_, fp32Bytes);
 
         if constexpr (!std::is_same_v<T, float>) {
-            pipe_.InitBuffer(ub_raw_, REDUCE_CHUNK * sizeof(T));
+            pipe_.InitBuffer(ub_raw_, AlignUp32(REDUCE_CHUNK * sizeof(T)));
         }
 
-        pipe_.InitBuffer(out_sum_, channel_block_ * sizeof(float));
-        pipe_.InitBuffer(out_sqsum_, channel_block_ * sizeof(float));
+        pipe_.InitBuffer(out_sum_, AlignUp32(channel_block_ * sizeof(float)));
+        pipe_.InitBuffer(out_sqsum_, AlignUp32(channel_block_ * sizeof(float)));
     }
 
     __aicore__ inline float PairwiseReduce(LocalTensor<float> &src, uint32_t len)
@@ -159,13 +168,19 @@ private:
         return useA ? a.GetValue(0) : b.GetValue(0);
     }
 
-    __aicore__ inline void CopyInToFP32(LocalTensor<float> &dst,
-                                        GlobalTensor<T> &gmSrc,
-                                        uint64_t offset,
-                                        uint32_t len)
+__aicore__ inline void CopyInToFP32(LocalTensor<float> &dst,
+                                    GlobalTensor<T> &gmSrc,
+                                    uint64_t offset,
+                                    uint32_t len)
     {
         if constexpr (std::is_same_v<T, float>) {
             DataCopy(dst, gmSrc[offset], len);
+        } else if constexpr (std::is_same_v<T, half>) {
+            LocalTensor<T> raw = ub_raw_.Get<T>();
+            DataCopy(raw, gmSrc[offset], len);
+            for (uint32_t i = 0; i < len; ++i) {
+                dst.SetValue(i, static_cast<float>(raw.GetValue(i)));
+            }
         } else {
             LocalTensor<T> raw = ub_raw_.Get<T>();
             DataCopy(raw, gmSrc[offset], len);
@@ -174,16 +189,10 @@ private:
     }
 
     __aicore__ inline void WriteOut(uint32_t blkBegin,
-                                    uint32_t validCh,
-                                    LocalTensor<float> &sumBuf,
-                                    LocalTensor<float> &sqsumBuf)
+                                uint32_t validCh,
+                                LocalTensor<float> &sumBuf,
+                                LocalTensor<float> &sqsumBuf)
     {
-        if (validCh == WRITE_BLOCK) {
-            DataCopy(sum_gm_[blkBegin], sumBuf, WRITE_BLOCK);
-            DataCopy(sqsum_gm_[blkBegin], sqsumBuf, WRITE_BLOCK);
-            return;
-        }
-
         for (uint32_t i = 0; i < validCh; ++i) {
             sum_gm_.SetValue(blkBegin + i, sumBuf.GetValue(i));
             sqsum_gm_.SetValue(blkBegin + i, sqsumBuf.GetValue(i));
@@ -193,7 +202,6 @@ private:
     __aicore__ inline void ProcessContiguous()
     {
         LocalTensor<float> fp32 = ub_fp32_.Get<float>();
-        LocalTensor<float> sq = ub_sq_.Get<float>();
 
         uint32_t tile = reduce_tile_;
         if (tile == 0 || tile > REDUCE_CHUNK) {
@@ -222,10 +230,12 @@ private:
                     uint32_t cur = (remaining > tile) ? tile : remaining;
 
                     CopyInToFP32(fp32, x_gm_, base + offset, cur);
-                    Mul(sq, fp32, fp32, cur);
 
-                    sumVal += PairwiseReduce(fp32, cur);
-                    sqsumVal += PairwiseReduce(sq, cur);
+                    for (uint32_t k = 0; k < cur; ++k) {
+                        float v = fp32.GetValue(k);
+                        sumVal += v;
+                        sqsumVal += v * v;
+                    }
 
                     offset += cur;
                     remaining -= cur;
@@ -239,13 +249,66 @@ private:
         }
     }
 
+    __aicore__ inline void ProcessNCx(uint32_t spatial)
+    {
+        LocalTensor<float> fp32 = ub_fp32_.Get<float>();
+
+        uint32_t tile = reduce_tile_;
+        if (tile == 0 || tile > REDUCE_CHUNK) {
+            tile = REDUCE_CHUNK;
+        }
+        if (tile > spatial) {
+            tile = spatial;
+        }
+
+        for (uint32_t blk = chan_begin_; blk < chan_end_; blk += channel_block_) {
+            uint32_t validCh = chan_end_ - blk;
+            if (validCh > channel_block_) {
+                validCh = channel_block_;
+            }
+
+            LocalTensor<float> oSum = out_sum_.Get<float>();
+            LocalTensor<float> oSqsum = out_sqsum_.Get<float>();
+
+            for (uint32_t i = 0; i < validCh; ++i) {
+                uint32_t cidx = blk + i;
+                float sumVal = 0.0f;
+                float sqsumVal = 0.0f;
+
+                for (uint32_t nIdx = 0; nIdx < n_; ++nIdx) {
+                    uint64_t channelBase =
+                        (static_cast<uint64_t>(nIdx) * c_ + cidx) * spatial;
+
+                    uint32_t remaining = spatial;
+                    uint64_t offset = 0;
+                    while (remaining > 0) {
+                        uint32_t cur = (remaining > tile) ? tile : remaining;
+                        CopyInToFP32(fp32, x_gm_, channelBase + offset, cur);
+
+                        for (uint32_t k = 0; k < cur; ++k) {
+                            float v = fp32.GetValue(k);
+                            sumVal += v;
+                            sqsumVal += v * v;
+                        }
+
+                        offset += cur;
+                        remaining -= cur;
+                    }
+                }
+
+                oSum.SetValue(i, sumVal);
+                oSqsum.SetValue(i, sqsumVal);
+            }
+
+            WriteOut(blk, validCh, oSum, oSqsum);
+        }
+    }
+    
     __aicore__ inline void ProcessNHWC()
     {
         uint32_t spatial = n_ * h_ * w_;
         uint32_t strideC = channels_;
 
-        LocalTensor<float> fp32 = ub_fp32_.Get<float>();
-        LocalTensor<float> sq = ub_sq_.Get<float>();
         LocalTensor<float> accS = ub_acc_sum_.Get<float>();
         LocalTensor<float> accSq = ub_acc_sq_.Get<float>();
 
@@ -263,11 +326,23 @@ private:
 
             for (uint32_t s = 0; s < spatial; ++s) {
                 uint64_t base = static_cast<uint64_t>(s) * strideC + blk;
-                CopyInToFP32(fp32, x_gm_, base, validCh);
+                for (uint32_t i = 0; i < validCh; ++i) {
+                    float v = 0.0f;
+                    if constexpr (std::is_same_v<T, float>) {
+                        v = x_gm_.GetValue(base + i);
+                    } else if constexpr (std::is_same_v<T, half>) {
+                        v = static_cast<float>(x_gm_.GetValue(base + i));
+                    } else {
+                        LocalTensor<T> raw = ub_raw_.Get<T>();
+                        LocalTensor<float> tmp = ub_fp32_.Get<float>();
+                        DataCopy(raw, x_gm_[base + i], 1);
+                        Cast(tmp, raw, RoundMode::CAST_RINT, 1);
+                        v = tmp.GetValue(0);
+                    }
 
-                Mul(sq, fp32, fp32, validCh);
-                Add(accS, accS, fp32, validCh);
-                Add(accSq, accSq, sq, validCh);
+                    accS.SetValue(i, accS.GetValue(i) + v);
+                    accSq.SetValue(i, accSq.GetValue(i) + v * v);
+                }
             }
 
             for (uint32_t i = 0; i < validCh; ++i) {
@@ -281,14 +356,7 @@ private:
 
     __aicore__ inline void ProcessNC1HWC0()
     {
-        uint32_t spatialNHW = n_ * h_ * w_;
-        uint32_t strideN = c_ * h_ * w_ * c0_;
-        uint32_t strideC1 = h_ * w_ * c0_;
-        uint32_t strideH = w_ * c0_;
-
         LocalTensor<float> fp32 = ub_fp32_.Get<float>();
-        LocalTensor<float> accS = ub_acc_sum_.Get<float>();
-        LocalTensor<float> accSq = ub_acc_sq_.Get<float>();
 
         for (uint32_t blk = chan_begin_; blk < chan_end_; blk += channel_block_) {
             uint32_t validCh = chan_end_ - blk;
@@ -299,63 +367,33 @@ private:
             LocalTensor<float> oSum = out_sum_.Get<float>();
             LocalTensor<float> oSqsum = out_sqsum_.Get<float>();
 
-            Duplicate(accS, 0.0f, validCh);
-            Duplicate(accSq, 0.0f, validCh);
+            for (uint32_t i = 0; i < validCh; ++i) {
+                uint32_t cidx = blk + i;
+                uint32_t c1Idx = cidx / c0_;
+                uint32_t c0Idx = cidx % c0_;
 
-            for (uint32_t s = 0; s < spatialNHW; ++s) {
-                uint32_t nPos = s / (h_ * w_);
-                uint32_t hw = s % (h_ * w_);
-                uint32_t hPos = hw / w_;
-                uint32_t wPos = hw % w_;
+                float sumVal = 0.0f;
+                float sqsumVal = 0.0f;
 
-                uint32_t c1First = blk / c0_;
-                uint32_t c1Last = (blk + validCh - 1) / c0_;
+                for (uint32_t nIdx = 0; nIdx < n_; ++nIdx) {
+                    for (uint32_t hIdx = 0; hIdx < h_; ++hIdx) {
+                        for (uint32_t wIdx = 0; wIdx < w_; ++wIdx) {
+                            uint64_t base =
+                                static_cast<uint64_t>(nIdx) * c_ * h_ * w_ * c0_ +
+                                static_cast<uint64_t>(c1Idx) * h_ * w_ * c0_ +
+                                static_cast<uint64_t>(hIdx) * w_ * c0_ +
+                                static_cast<uint64_t>(wIdx) * c0_;
 
-                if (c1First == c1Last) {
-                    uint64_t base = static_cast<uint64_t>(nPos) * strideN
-                                  + static_cast<uint64_t>(c1First) * strideC1
-                                  + static_cast<uint64_t>(hPos) * strideH
-                                  + static_cast<uint64_t>(wPos) * c0_;
-                    CopyInToFP32(fp32, x_gm_, base, c0_);
-
-                    uint32_t cInnerStart = blk % c0_;
-                    for (uint32_t i = 0; i < validCh; ++i) {
-                        float v = fp32.GetValue(cInnerStart + i);
-                        accS.SetValue(i, accS.GetValue(i) + v);
-                        accSq.SetValue(i, accSq.GetValue(i) + v * v);
-                    }
-                } else {
-                    uint32_t cInnerFirst = blk % c0_;
-                    uint32_t firstLen = c0_ - cInnerFirst;
-                    uint32_t secondLen = validCh - firstLen;
-
-                    uint64_t base1 = static_cast<uint64_t>(nPos) * strideN
-                                   + static_cast<uint64_t>(c1First) * strideC1
-                                   + static_cast<uint64_t>(hPos) * strideH
-                                   + static_cast<uint64_t>(wPos) * c0_;
-                    CopyInToFP32(fp32, x_gm_, base1, c0_);
-                    for (uint32_t i = 0; i < firstLen; ++i) {
-                        float v = fp32.GetValue(cInnerFirst + i);
-                        accS.SetValue(i, accS.GetValue(i) + v);
-                        accSq.SetValue(i, accSq.GetValue(i) + v * v);
-                    }
-
-                    uint64_t base2 = static_cast<uint64_t>(nPos) * strideN
-                                   + static_cast<uint64_t>(c1Last) * strideC1
-                                   + static_cast<uint64_t>(hPos) * strideH
-                                   + static_cast<uint64_t>(wPos) * c0_;
-                    CopyInToFP32(fp32, x_gm_, base2, c0_);
-                    for (uint32_t i = 0; i < secondLen; ++i) {
-                        float v = fp32.GetValue(i);
-                        accS.SetValue(firstLen + i, accS.GetValue(firstLen + i) + v);
-                        accSq.SetValue(firstLen + i, accSq.GetValue(firstLen + i) + v * v);
+                            CopyInToFP32(fp32, x_gm_, base, c0_);
+                            float v = fp32.GetValue(c0Idx);
+                            sumVal += v;
+                            sqsumVal += v * v;
+                        }
                     }
                 }
-            }
 
-            for (uint32_t i = 0; i < validCh; ++i) {
-                oSum.SetValue(i, accS.GetValue(i));
-                oSqsum.SetValue(i, accSq.GetValue(i));
+                oSum.SetValue(i, sumVal);
+                oSqsum.SetValue(i, sqsumVal);
             }
 
             WriteOut(blk, validCh, oSum, oSqsum);
@@ -364,15 +402,7 @@ private:
 
     __aicore__ inline void ProcessNDC1HWC0()
     {
-        uint32_t spatialNDHW = n_ * d_ * h_ * w_;
-        uint32_t strideN = d_ * c_ * h_ * w_ * c0_;
-        uint32_t strideD = c_ * h_ * w_ * c0_;
-        uint32_t strideC1 = h_ * w_ * c0_;
-        uint32_t strideH = w_ * c0_;
-
         LocalTensor<float> fp32 = ub_fp32_.Get<float>();
-        LocalTensor<float> accS = ub_acc_sum_.Get<float>();
-        LocalTensor<float> accSq = ub_acc_sq_.Get<float>();
 
         for (uint32_t blk = chan_begin_; blk < chan_end_; blk += channel_block_) {
             uint32_t validCh = chan_end_ - blk;
@@ -383,69 +413,36 @@ private:
             LocalTensor<float> oSum = out_sum_.Get<float>();
             LocalTensor<float> oSqsum = out_sqsum_.Get<float>();
 
-            Duplicate(accS, 0.0f, validCh);
-            Duplicate(accSq, 0.0f, validCh);
+            for (uint32_t i = 0; i < validCh; ++i) {
+                uint32_t cidx = blk + i;
+                uint32_t c1Idx = cidx / c0_;
+                uint32_t c0Idx = cidx % c0_;
 
-            for (uint32_t s = 0; s < spatialNDHW; ++s) {
-                uint32_t tmp = s;
-                uint32_t nPos = tmp / (d_ * h_ * w_);
-                tmp %= (d_ * h_ * w_);
-                uint32_t dPos = tmp / (h_ * w_);
-                tmp %= (h_ * w_);
-                uint32_t hPos = tmp / w_;
-                uint32_t wPos = tmp % w_;
+                float sumVal = 0.0f;
+                float sqsumVal = 0.0f;
 
-                uint32_t c1First = blk / c0_;
-                uint32_t c1Last = (blk + validCh - 1) / c0_;
+                for (uint32_t nIdx = 0; nIdx < n_; ++nIdx) {
+                    for (uint32_t dIdx = 0; dIdx < d_; ++dIdx) {
+                        for (uint32_t hIdx = 0; hIdx < h_; ++hIdx) {
+                            for (uint32_t wIdx = 0; wIdx < w_; ++wIdx) {
+                                uint64_t base =
+                                    static_cast<uint64_t>(nIdx) * d_ * c_ * h_ * w_ * c0_ +
+                                    static_cast<uint64_t>(dIdx) * c_ * h_ * w_ * c0_ +
+                                    static_cast<uint64_t>(c1Idx) * h_ * w_ * c0_ +
+                                    static_cast<uint64_t>(hIdx) * w_ * c0_ +
+                                    static_cast<uint64_t>(wIdx) * c0_;
 
-                if (c1First == c1Last) {
-                    uint64_t base = static_cast<uint64_t>(nPos) * strideN
-                                  + static_cast<uint64_t>(dPos) * strideD
-                                  + static_cast<uint64_t>(c1First) * strideC1
-                                  + static_cast<uint64_t>(hPos) * strideH
-                                  + static_cast<uint64_t>(wPos) * c0_;
-                    CopyInToFP32(fp32, x_gm_, base, c0_);
-
-                    uint32_t cInnerStart = blk % c0_;
-                    for (uint32_t i = 0; i < validCh; ++i) {
-                        float v = fp32.GetValue(cInnerStart + i);
-                        accS.SetValue(i, accS.GetValue(i) + v);
-                        accSq.SetValue(i, accSq.GetValue(i) + v * v);
-                    }
-                } else {
-                    uint32_t cInnerFirst = blk % c0_;
-                    uint32_t firstLen = c0_ - cInnerFirst;
-                    uint32_t secondLen = validCh - firstLen;
-
-                    uint64_t base1 = static_cast<uint64_t>(nPos) * strideN
-                                   + static_cast<uint64_t>(dPos) * strideD
-                                   + static_cast<uint64_t>(c1First) * strideC1
-                                   + static_cast<uint64_t>(hPos) * strideH
-                                   + static_cast<uint64_t>(wPos) * c0_;
-                    CopyInToFP32(fp32, x_gm_, base1, c0_);
-                    for (uint32_t i = 0; i < firstLen; ++i) {
-                        float v = fp32.GetValue(cInnerFirst + i);
-                        accS.SetValue(i, accS.GetValue(i) + v);
-                        accSq.SetValue(i, accSq.GetValue(i) + v * v);
-                    }
-
-                    uint64_t base2 = static_cast<uint64_t>(nPos) * strideN
-                                   + static_cast<uint64_t>(dPos) * strideD
-                                   + static_cast<uint64_t>(c1Last) * strideC1
-                                   + static_cast<uint64_t>(hPos) * strideH
-                                   + static_cast<uint64_t>(wPos) * c0_;
-                    CopyInToFP32(fp32, x_gm_, base2, c0_);
-                    for (uint32_t i = 0; i < secondLen; ++i) {
-                        float v = fp32.GetValue(i);
-                        accS.SetValue(firstLen + i, accS.GetValue(firstLen + i) + v);
-                        accSq.SetValue(firstLen + i, accSq.GetValue(firstLen + i) + v * v);
+                                CopyInToFP32(fp32, x_gm_, base, c0_);
+                                float v = fp32.GetValue(c0Idx);
+                                sumVal += v;
+                                sqsumVal += v * v;
+                            }
+                        }
                     }
                 }
-            }
 
-            for (uint32_t i = 0; i < validCh; ++i) {
-                oSum.SetValue(i, accS.GetValue(i));
-                oSqsum.SetValue(i, accSq.GetValue(i));
+                oSum.SetValue(i, sumVal);
+                oSqsum.SetValue(i, sqsumVal);
             }
 
             WriteOut(blk, validCh, oSum, oSqsum);
