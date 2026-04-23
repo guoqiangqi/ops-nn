@@ -766,11 +766,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
     const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisAligned_);
 
     Cast(srcLocal, srcLocalT, RoundMode::CAST_NONE, srcElemCount);
-    __VEC_SCOPE__ {
-        MicroAPI::LocalMemBar<
-            MicroAPI::MemType::VEC_STORE,
-            MicroAPI::MemType::VEC_LOAD>();
-    }
+    // __VEC_SCOPE__ {
+    //     MicroAPI::LocalMemBar<
+    //         MicroAPI::MemType::VEC_STORE,
+    //         MicroAPI::MemType::VEC_LOAD>();
+    // }
 
     Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
     __VEC_SCOPE__ {
