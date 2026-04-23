@@ -34,6 +34,12 @@ TILING_DATA_FIELD_DEF_STRUCT(IndexCheckTilingParam, params)
 END_TILING_DATA_DEF
 
 REGISTER_TILING_DATA_CLASS(IndexCheck, IndexCheckTilingData)
+
+struct IndexCheckCompileInfo {
+    uint64_t totalCoreNum = 0;
+    uint64_t workspaceSize = 0;
+    uint64_t ubSizePlatform = 0;
+};
 } // namespace optiling
 
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_INDEX_CHECK_H
