@@ -155,7 +155,7 @@
             ]
         },
         {
-            "bin_filename": "AdaptiveMaxPool3DGrad_fp32",
+            "bin_filename": "AdaptiveMaxPool3DGrad_fp32_int64",
             "inputs": [
                 {
                     "name": "x",
@@ -206,7 +206,7 @@
             ]
         },
         {
-            "bin_filename": "AdaptiveMaxPool3DGrad_fp16",
+            "bin_filename": "AdaptiveMaxPool3DGrad_fp16_int64",
             "inputs": [
                 {
                     "name": "x",
@@ -257,7 +257,7 @@
             ]
         },
         {
-            "bin_filename": "AdaptiveMaxPool3DGrad_bf16",
+            "bin_filename": "AdaptiveMaxPool3DGrad_bf16_int64",
             "inputs": [
                 {
                     "name": "x",
