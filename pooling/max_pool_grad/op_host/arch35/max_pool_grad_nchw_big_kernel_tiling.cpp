@@ -196,6 +196,7 @@ void MaxPoolGradNCHWBigTilingCommon::AdjustMaxWindowSize()
                                      BIG_MERGE_BUF_ALIGN + splitData.outputBufferSize;
 
     if (otherBuffersSize >= baseData.availableUb) {
+        baseData.maxWindowSize = 1;
         return;
     }
 
