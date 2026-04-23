@@ -18,7 +18,6 @@
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "../../../op_graph/fusion_pass/quant_batch_matmul_v4_transpose_fusion_pass.h"
-#include "../../../op_graph/fusion_pass/quant_batch_matmul_v4_pack_gather_fusion_pass.cpp"
 #include "register/register_custom_pass.h"
 
 using namespace ut_util;
@@ -315,7 +314,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_dynamic_p
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_quant_bmm_v4_with_x2_dynamic_pack_reshape");
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4PackGatherFusionPass pass;
+    ops::QuantBatchMatmulV4TransposeFusionPass pass;
     Status status = pass.Run(graph, passContext);
 
     // 注意：动态reshape场景可能需要额外的Pattern支持
@@ -404,7 +403,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_pack_const_i
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_pack_const");
 
     CustomPassContext passContext;
-    ops::QuantBatchMatmulV4PackGatherFusionPass pass;
+    ops::QuantBatchMatmulV4TransposeFusionPass pass;
     Status status = pass.Run(graph, passContext);
 
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_after_fusion_pack_const");
