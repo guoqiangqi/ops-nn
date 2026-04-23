@@ -119,13 +119,15 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingBaseV35::GetShapeAttrsInfo()
     if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return ge::GRAPH_PARAM_INVALID;
     }
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    auto nodeName = context_->GetNodeName();
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin 950, arch:%d.", npuArch);
 
     if (npuArch != NpuArch::DAV_3510) {
         return ge::GRAPH_PARAM_INVALID;
     }
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin.");
-    
+
     OP_LOGD(context_->GetNodeName(), "Enter AdaptiveMaxPool3dGradTilingBaseV35 GetShapeAttrsInfo.");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(),
                 OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
