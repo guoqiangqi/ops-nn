@@ -11,17 +11,17 @@ namespace ops {
 
 class BnTrainingReduce : public OpDef {
 public:
-    explicit BnTrainingReduce(const char *name) : OpDef(name) {
-        // 3 种 dtype (fp16/fp32/bf16) × 3 种 format (ND/NCHW/NHWC) = 9 种组合
-         this->Input("x")
+    explicit BnTrainingReduce(const char *name) : OpDef(name)
+    {
+        this->Input("x")
             .ParamType(REQUIRED)
             .DataType({
-                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,   // ND
-                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,   // NCHW
-                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,   // NHWC
-                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,   // NCDHW
-                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,   // NC1HWC0
-                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16    // NDC1HWC0
+                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
+                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
+                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
+                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
+                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
+                ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16
             })
             .Format({
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
@@ -40,7 +40,7 @@ public:
                 ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0
             });
 
-        // 👇 关键修复：sum 必须强行补齐 9 个，和 Input x 的长度完全对齐！
+        // 输出 rank / format 与输入保持一致，只是 dtype 固定为 fp32
         this->Output("sum")
             .ParamType(REQUIRED)
             .DataType({
@@ -53,22 +53,21 @@ public:
             })
             .Format({
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
+                ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+                ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+                ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
+                ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0,
+                ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0
             })
             .UnknownShapeFormat({
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
+                ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+                ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+                ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
+                ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0,
+                ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0
             });
 
-        // 👇 关键修复：squareSum 必须强行补齐 9 个，和 Input x 的长度完全对齐！
         this->Output("squareSum")
             .ParamType(REQUIRED)
             .DataType({
@@ -81,24 +80,24 @@ public:
             })
             .Format({
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
+                ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+                ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+                ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
+                ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0,
+                ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0
             })
             .UnknownShapeFormat({
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
+                ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+                ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+                ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
+                ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0, ge::FORMAT_NC1HWC0,
+                ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0
             });
 
         OpAICoreConfig aicoreConfig910B;
         aicoreConfig910B.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false) // 保持 false，符合你们团队现有风格
+            .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)

@@ -11,39 +11,32 @@
 #ifndef BN_TRAINING_REDUCE_TILING_DATA_H_
 #define BN_TRAINING_REDUCE_TILING_DATA_H_
 
-#include "register/tilingdata_base.h"
+#include <cstdint>
 
-namespace optiling
-{
+struct BnTrainingReduceTilingData {
+    uint32_t core_num;
+    uint32_t channels;
+    uint32_t reduce_dim;
 
-BEGIN_TILING_DATA_DEF(BnTrainingReduceTilingData)
-    TILING_DATA_FIELD_DEF(uint32_t, core_num);
-    TILING_DATA_FIELD_DEF(uint32_t, channels);
-    TILING_DATA_FIELD_DEF(uint32_t, reduce_dim);
+    uint32_t reduce_tile;
+    uint32_t reduce_tile_num;
+    uint32_t reduce_tail;
+    uint32_t use_double_buffer;
 
-    TILING_DATA_FIELD_DEF(uint32_t, reduce_tile);
-    TILING_DATA_FIELD_DEF(uint32_t, reduce_tile_num);
-    TILING_DATA_FIELD_DEF(uint32_t, reduce_tail);
-    TILING_DATA_FIELD_DEF(uint32_t, use_double_buffer);
+    uint32_t core_data;
+    uint32_t core_tail;
+    uint32_t tail_chan;
 
-    TILING_DATA_FIELD_DEF(uint32_t, core_data);
-    TILING_DATA_FIELD_DEF(uint32_t, core_tail);
-    TILING_DATA_FIELD_DEF(uint32_t, tail_chan);
+    uint32_t channel_block;
+    uint32_t dtype_id;
+    uint32_t format_id;
 
-    TILING_DATA_FIELD_DEF(uint32_t, channel_block);
-    TILING_DATA_FIELD_DEF(uint32_t, dtype_id);
-    TILING_DATA_FIELD_DEF(uint32_t, format_id);
+    uint32_t n_dim;
+    uint32_t c_dim;
+    uint32_t d_dim;
+    uint32_t h_dim;
+    uint32_t w_dim;
+    uint32_t c0_dim;
+};
 
-    TILING_DATA_FIELD_DEF(uint32_t, n_dim);
-    TILING_DATA_FIELD_DEF(uint32_t, c_dim);
-    TILING_DATA_FIELD_DEF(uint32_t, d_dim);
-    TILING_DATA_FIELD_DEF(uint32_t, h_dim);
-    TILING_DATA_FIELD_DEF(uint32_t, w_dim);
-    TILING_DATA_FIELD_DEF(uint32_t, c0_dim);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(BnTrainingReduce, BnTrainingReduceTilingData)
-
-} // namespace optiling
-
-#endif // BN_TRAINING_REDUCE_TILING_DATA_H_
+#endif  // BN_TRAINING_REDUCE_TILING_DATA_H_

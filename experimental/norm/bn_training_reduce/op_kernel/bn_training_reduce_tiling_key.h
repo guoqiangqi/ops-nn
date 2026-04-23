@@ -8,10 +8,6 @@
 #ifndef BN_TRAINING_REDUCE_TILING_KEY_H_
 #define BN_TRAINING_REDUCE_TILING_KEY_H_
 
-// =======================
-// tiling key 设计（去dtype）
-// =======================
-
 enum BnTrainingReduceTilingKey
 {
     BNTR_KEY_GROUP0_SMALL = 0,
@@ -20,13 +16,8 @@ enum BnTrainingReduceTilingKey
     BNTR_KEY_GROUP1_LARGE = 3
 };
 
-// 👉 推荐用宏生成，避免魔法数字
 #define GET_TPL_TILING_KEY(group, size_class) \
     ((group) * 2 + (size_class))
-
-// =======================
-// dtype id（保留，用于kernel分支）
-// =======================
 
 enum BnTrainingReduceDtypeId
 {
@@ -35,4 +26,4 @@ enum BnTrainingReduceDtypeId
     BNTR_DTYPE_BF16 = 2
 };
 
-#endif // BN_TRAINING_REDUCE_TILING_KEY_H_
+#endif  // BN_TRAINING_REDUCE_TILING_KEY_H_
