@@ -226,7 +226,7 @@ uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo &compileInfo, const MatMu
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DATA_SIZE_FP32 : 0UL);
     // k内轴时，要求K至少256B对齐
     uint64_t kAlignUnit = !args.isATrans || args.isBTrans ?
-        (isMemoryBound ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE) / args.aDtypeSize :
+        (isMemoryBound ? BASIC_BLOCK_K_256_BYTE : 512UL) / args.aDtypeSize :
         BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseMNWithKInner =
         totalL1Size / (NUM_TWO * DB_SIZE * args.aDtypeSize * std::min(kAlignUnit, kAlignValue));
@@ -307,7 +307,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo &compileI
     uint64_t bestBaseM = std::min(ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_K_256_BYTE);
     uint64_t bestBaseN = std::min(
         ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16),
-        ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseBaseM, BASIC_BLOCK_SIZE_16));
+        ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / bestBaseM, BASIC_BLOCK_SIZE_16));
     uint64_t bestCubeBoundParam = (1 / static_cast<double>(bestBaseM)) + (1 / static_cast<double>(bestBaseN));
     bool isMemoryBound = bestCubeBoundParam > runInfo.cubeBoundEdge;
     uint64_t innerAlignUnit = isMemoryBound ? BASIC_BLOCK_K_128_BYTE : BASIC_BLOCK_SIZE_64;
