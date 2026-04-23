@@ -847,8 +847,15 @@ __aicore__ inline void MovFromUbToGm(Intf *self,
         mte3Param.srcStride = 0;
         mte3Param.dstStride = self->ctx.tiling_->cin * sizeof(typename Intf::DstT) - mte3Param.blockLen;
     }
-    DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
-               self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+#if (__NPU_ARCH__ != 5102)
+    if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
+        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
+                                                               self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), mte3Param);
+    } else {
+        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
+                                                               self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+    }
+#endif
 }
 
 template <class Intf>
