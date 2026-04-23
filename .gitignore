@@ -71,3 +71,7 @@ tbetoolkits-*.log
 single/
 scripts/ci/tmp/
 pr_filelist.txt
+# OpenCode 配置
+.opencode/
+.claude/skills.zip
+.claude/skills.zip

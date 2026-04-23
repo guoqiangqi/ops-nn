@@ -103,6 +103,7 @@ bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
 
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min<int64_t>(inputData.wX, baseData.proDataNumInOneBeatT2);
+    std::cout<<"agent修改"<<std::endl;
     DoBufferCalculate();
 
     bool ret = splitData.totalBufferSize <= baseData.availableUb;
