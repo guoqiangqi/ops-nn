@@ -750,8 +750,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
 - **公共约束：**
   <a id="公共约束2"></a>
-  
-  - int4输入只支持transposeX1为false。
+  - 当矩阵为int4输入时，只支持transposeX1为false，且要求内轴为偶数。
   - transposeX1为false时x1的shape：(batch, m, k)。transposeX1为true时x1的shape：(batch, k, m)。其中batch代表前0~4维，0维表示batch不存在。
   - transposeX2为false时x2的shape：(batch, k, n)。transposeX2为true时x2的shape：(batch, n, k)。其中batch代表前0~4维，0维表示batch不存在。k与x1的shape中的k一致。
   - 当x2Scale的原始输入类型不满足量化场景约束中组合时，需提前调用aclnnTransQuantParamV2接口来将scale转成INT64、UINT64数据类型。
@@ -805,19 +804,6 @@ aclnnStatus aclnnQuantMatmulV5(
       | HIFLOAT8                  | HIFLOAT8                  | FLOAT32     | FLOAT32           | null     | null     | null/FLOAT32 | FLOAT16/BFLOAT16/FLOAT32               |
       | INT4/INT32                  | INT4/INT32                  | null     | UINT64/INT64           | null     | null     | null/INT32 | FLOAT16               |
 
-  - x1的约束：
-    - 当数据类型为INT4时，transposeX1为false。维度为：（m，k），要求k为偶数。
-    - 当数据类型为INT32时，transposeX1为false。每个INT32数据存放8个INT4数据，对应维度表示：（m，ceil(k / 8)），要求k为8的倍数。
-    - 当数据类型为INT8时，且x2的数据类型为INT32时，transposeX1为false。维度为：（m，k），要求k为偶数。
-  - x2的约束：
-    - 数据类型为INT4时：
-      - 当前仅支持2维ND格式。
-      - transposeX2为true时维度为：（n，k），要求k为偶数。
-      - transposeX2为false时维度为：（k，n），要求n为偶数。
-    - 数据类型为INT32时，每个INT32数据存放8个INT4数据，
-       - 当前仅支持2维ND格式。
-       - transposeX2为true时维度为：（n，ceil(k / 8)），要求k为8的倍数。
-       - transposeX2为false时维度为：（k，ceil(n / 8)），要求n为8的倍数。
   - T-T量化场景下，x1Scale的shape为(1,)或nullptr，x2Scale的shape为(1,)。
   - T-C量化场景下，x1Scale的shape为(1,)或nullptr，x2Scale的shape为(n,)，其中n与x2的n一致。
   - x1/x2的数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8时，区分静态量化和动态量化。静态量化时x2Scale数据类型为UINT64/INT64，动态量化时x2Scale数据类型为FLOAT32；x1/x2数据类型为INT8或INT4时，不支持动态T-C或动态T-T量化。
@@ -844,6 +830,7 @@ aclnnStatus aclnnQuantMatmulV5(
       | HIFLOAT8                  | HIFLOAT8                  | FLOAT32     | FLOAT32           | null     |  null     | null/FLOAT32 | FLOAT16/BFLOAT16/FLOAT32               |
 
     - K-C量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(n,)，其中m与x1的m一致，n与x2的n一致;
+    - K-C量化场景下，当x1/x2为INT4或INT32时，x1和x2仅支持2维。
     - K-T量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(1,)，其中m与x1的m一致。
 
   </details>
