@@ -826,7 +826,6 @@ __aicore__ inline void MovFromUbToGm(Intf *self,
 {
     uint64_t dstOffset = 0;
     DataCopyExtParams mte3Param;
-    DataCopyPadExtParams<float> padParams {false, 0, 0, 0};
     if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         // UB->GM: NCDHW
         dstOffset =
@@ -848,10 +847,8 @@ __aicore__ inline void MovFromUbToGm(Intf *self,
         mte3Param.srcStride = 0;
         mte3Param.dstStride = self->ctx.tiling_->cin * sizeof(typename Intf::DstT) - mte3Param.blockLen;
     }
-#if (__NPU_ARCH__ != 5102)
     DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
-               self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param, padParams);
-#endif
+               self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
 }
 
 template <class Intf>
