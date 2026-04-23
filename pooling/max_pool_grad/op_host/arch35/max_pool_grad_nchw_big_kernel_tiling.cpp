@@ -30,6 +30,7 @@ void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
     baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? BIG_FLOAT32_SIZE : BIG_FLOAT16_SIZE;
     baseData.indexBytes = inputData.isInt32Meet ? BIG_INT32_SIZE : BIG_INT64_SIZE;
     baseData.availableUb = ubSize_ - BIG_UB_RESERVED_SIZE;
+    std::cout<<"baseData.availableUb="<<baseData.availableUb<<std::endl;
     baseData.totalCoreNum = coreNum_;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
