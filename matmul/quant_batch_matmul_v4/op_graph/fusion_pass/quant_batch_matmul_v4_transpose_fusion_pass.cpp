@@ -228,8 +228,8 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern1_BasicTransp
 PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWithReshape()
 {
     auto graphBuilder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern2");
-    auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] =
-        graphBuilder.CreateInputs<10>();
+    auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, reshape_input_2] =
+        graphBuilder.CreateInputs<11>();
 
     std::vector<int64_t> permShape{2};
     auto permX2Tensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
@@ -242,6 +242,24 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWi
     std::vector<int64_t> reshapeShape{-1};
     auto reshapeShapeTensor = graphBuilder.CreateConst(reshapeShape, {1}, DT_INT32, FORMAT_ND);
     auto reshapeX2Scale = es::Reshape(x2_scale, reshapeShapeTensor);
+    // // 直接传input
+    // auto reshapeX2Scale = es::Reshape(x2_scale, reshape_input_2);
+
+
+    // // 以下因为pack有动态输入，所以在PatternFusionPass里不行
+    // // 创建Reshape链处理x2_scale (动态shape场景)
+    // // x2_scale -> Shape -> Gather -> Pack -> Reshape
+    // // 注意：这个场景在新框架中可能需要Pattern5的支持
+    // auto shapeX2Scale = es::Shape(x2_scale);
+    // // Gather节点 - 从shape中提取维度信息
+    // std::vector<int64_t> indicesShape{1};
+    // auto indicesTensor = graphBuilder.CreateConst(std::vector<int32_t>({1}), indicesShape, DT_INT32, FORMAT_ND);
+    // auto gatherX2Scale = es::Gather(shapeX2Scale, indicesTensor, 0);
+    // // Pack节点 - 打包维度信息
+    // auto packX2Scale = es::Pack(std::vector<es::EsTensorHolder>({gatherX2Scale}));
+    // // Reshape节点 - 使用Pack输出作为shape参数
+    // auto reshapeX2Scale = es::Reshape(x2_scale, packX2Scale);
+
 
     // auto quantBmmv4 = es::QuantBatchMatmulV4(
     //     x1, transposeX2, bias, x1_scale, reshapeX2Scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1,
