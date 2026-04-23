@@ -220,7 +220,6 @@ public:
         fixpipeParams.quantPre = QuantMode_t::F322BF16;
         fixpipeParams.dualDstCtl = 0;
         fixpipeParams.unitFlag = 0;
-        //fixpipeParams.subBlockId = l0cPingPong_ & 0x1;
         fixpipeParams.subBlockId = (subBlockId_++) & 0x1;
         fixpipeParams.params.ndNum = iterBatch_;
         fixpipeParams.params.srcNdStride = baseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;

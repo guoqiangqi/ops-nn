@@ -160,6 +160,9 @@ static bool CheckDim(
         OP_CHECK(
             quantScaleShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScaleShape dim should be 1."),
             return false);
+        OP_CHECK(
+            p2Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 tensor should be 2D."),
+            return false);
     }
     OP_CHECK(
         p1Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 tensor should be 2D."),
@@ -198,15 +201,11 @@ static bool CheckDim(
     OP_CHECK(
         p1Shape.GetDim(0) == M && p1Shape.GetDim(1) == M,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 dim0 and dim1 should be same with x dim1."), return false);
-    // if (kroneckerP2 != nullptr) {
-    //     auto p2Shape = kroneckerP2->GetViewShape();
-    //     OP_CHECK(
-    //         p2Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 tensor should be 2D."),
-    //         return false);
-    //     OP_CHECK(
-    //         p2Shape.GetDim(0) == N && p2Shape.GetDim(1) == N,
-    //         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 dim0 and dim1 should be same with x dim2."), return false);
-    // }
+    if (out->GetDataType() != DataType::DT_FLOAT4_E2M1) {
+        OP_CHECK(
+            p2Shape.GetDim(0) == N && p1Shape.GetDim(2) == N,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 dim0 and dim1 should be same with x dim2."), return false);
+    }
     OP_CHECK(
         quantScaleShape.GetDim(0) == K, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale dim0 should be same with x dim0."),
         return false);
@@ -253,6 +252,9 @@ static bool CheckNotNull(const aclTensor *x, const aclTensor *kroneckerP1,const 
     OP_CHECK_NULL(kroneckerP1, return false);
     OP_CHECK_NULL(out, return false);
     OP_CHECK_NULL(quantScale, return false);
+    if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
+        OP_CHECK_NULL(kroneckerP2, return false);
+    }
     return true;
 }
 
