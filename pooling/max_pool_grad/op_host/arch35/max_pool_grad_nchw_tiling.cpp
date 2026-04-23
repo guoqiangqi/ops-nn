@@ -72,14 +72,12 @@ bool MaxPoolGradNCHWTiling::IsCapable()
 
 uint64_t MaxPoolGradNCHWTiling::GetTilingKey() const
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
-    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    uint32_t isChannelLast = 0;
-    uint32_t isSimt = 0;
+    uint32_t indicesDtype = (inputData.hX * inputData.wX <= static_cast<int64_t>(MAX_INT32)) ? TPL_INT32 : TPL_INT64;
+    uint32_t format = TPL_NCHW_FORMAT;
     uint32_t isCheckRange = commonTiling.GetSplitData().isCheckRange;
-    uint32_t useINT64Index = inputData.isInt32Meet;
-    uint32_t isBigKernel = inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD ? 1 : 0;
-    return GET_TPL_TILING_KEY(isSimt, isChannelLast, isCheckRange, isBigKernel, useINT64Index);
+    uint32_t kernelMode =
+        (inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD) ? TPL_NCHW_BIG_KERNEL : TPL_NCHW_SMALL_KERNEL;
+    return GET_TPL_TILING_KEY(kernelMode, format, indicesDtype, isCheckRange);
 }
 
 ge::graphStatus MaxPoolGradNCHWTiling::DoOpTiling()
