@@ -821,8 +821,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
         OP_CHECK(
             biasFirstDim == x2NDim_,
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "The size of bias's 1st dimension should be equal to the size of x2's n dimension %ld, but it is %ld.",
+                ACLNN_ERR_PARAM_INVALID, "The size of bias's 1st dimension should be equal to the size of x2's n dimension %ld, but it is %ld.",
                 x2NDim_, biasFirstDim),
             return false);
         return true;
@@ -834,8 +833,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     if (batchRecord.size() != 1) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "When bias's dimension is 3, infered out batch dimension should be 1, but infered out batch dimension is "
-            "%zu.",
+            "When bias's dimension is 3, infered out batch dimension should be 1, but infered out batch dimension is %zu.",
             batchRecord.size());
         return false;
     }
@@ -849,8 +847,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
         biasThirdDim == x2NDim_,
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "The size of bias's last dimension should be equal to the size of x2's n dimension %ld, but actually is "
-            "%ld.",
+            "The size of bias's last dimension should be equal to the size of x2's n dimension %ld, but actually is %ld.",
             x2NDim_, biasThirdDim),
         return false);
     OP_CHECK(
