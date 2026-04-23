@@ -18,6 +18,7 @@
 #include "max_pool_grad_nchw_big_kernel_backward_base.h"
 #include "../pool_3d_common/arch35/pool_big_kernel_utils.h"
 #include "../../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
+#include <algorithm>
 #include <type_traits>
 
 namespace MaxPoolGradNCHWBigKernelNameSpace {
@@ -33,8 +34,6 @@ using PoolBigKernelUtils::StoreOneElement; ////写单个标量值或索引值
 
 constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
 constexpr int32_t BK_BUFFER_NUM = 2;
-//根据分的UB大小动态阈值
-constexpr int32_t MAX_KERNEL_COUNT = 512;
 constexpr int32_t MERGE_BUF_ALIGN = 32;
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -65,24 +64,21 @@ public:
         Base::yGm_.SetGlobalBuffer((__gm__ T1*)y);
 
         inHW_ = Base::hOutput_ * Base::wOutput_;
-        int64_t fullKernelCount = Base::kernelH_ * Base::kernelW_;
-        maxCount_ = (fullKernelCount > MAX_KERNEL_COUNT) ? MAX_KERNEL_COUNT : fullKernelCount;
-        //正向求 argmax 时，从 GM 读进来的窗口数据先放这里 （最多512个元素）
-        pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, maxCount_ * sizeof(T1));
-        //当一个窗口被拆成多块时，用它存“当前已经合并出的最大值”
-        pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
-        //正向计算出来的argmax --按照反向期待的布局写到这里
+        maxCount_ = std::max<int64_t>(1, Base::inputBufferSize_ / static_cast<int64_t>(sizeof(T1)));
+
+        const int64_t forwardStageBufferSize = Base::inputBufferSize_ + MERGE_BUF_ALIGN;
+        const int64_t backwardStageBufferSize =
+            Base::gradBufferSize_ * BK_BUFFER_NUM + Base::outputBufferSize_ * BK_BUFFER_NUM;
+        totalStageBufferSize_ = std::max<int64_t>(forwardStageBufferSize, backwardStageBufferSize);
+
         pipeIn.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
-        //这块queue的空间按float32大小预留，非float场景先按computeType计算，再原地转成T1后copyout
-        pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
-        //反向需要搬运grad进UB
-        pipeIn.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, Base::gradBufferSize_);
         pipeIn.InitBuffer(Base::helpBuf_, MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER);
+        pipeIn.InitBufPool(forwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_));
+        pipeIn.InitBufPool(backwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_), forwardBufPool_);
     }
 
     __aicore__ inline void Process()
     {
-        //先搬运反向的grad的数据进UB
         if (Base::blockIdx_ >= Base::usedCoreNum_) {
             return;
         }
@@ -91,27 +87,48 @@ public:
             Base::ScalarCompute(loopNum);
 
             if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
+                InitBackwardStageBuffers();
                 Base::ProcessNoArgmaxBlock();
+                backwardBufPool_.Reset();
                 continue;
             }
 
+            InitForwardStageBuffers();
             ForwardComputeTile();
+            forwardBufPool_.Reset();
+
+            InitBackwardStageBuffers();
             Base::CopyInGrad();
             BackwardScatter();
             Base::CopyOut();
+            backwardBufPool_.Reset();
         }
     }
 
 private:
-    TQue<QuePosition::VECIN, BK_BUFFER_NUM> inputQue_;
+    TBufPool<TPosition::VECCALC> forwardBufPool_;
+    TBufPool<TPosition::VECCALC> backwardBufPool_;
+    TQue<QuePosition::VECIN, 1> inputQue_;
     TBuf<TPosition::VECCALC> maxValBuf_;
     TBuf<TPosition::VECCALC> dbgBuf_;
     GlobalTensor<T1> xGm_;
     GlobalTensor<T1> origYGm_;
     int64_t inHW_ = 1;
     int64_t maxCount_ = 1;
+    int64_t totalStageBufferSize_ = 0;
 
 private:
+    __aicore__ inline void InitForwardStageBuffers()
+    {
+        forwardBufPool_.InitBuffer(inputQue_, BK_BUFFER_NUM, static_cast<uint32_t>(Base::inputBufferSize_));
+        forwardBufPool_.InitBuffer(maxValBuf_, static_cast<uint32_t>(MERGE_BUF_ALIGN));
+    }
+
+    __aicore__ inline void InitBackwardStageBuffers()
+    {
+        backwardBufPool_.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, static_cast<uint32_t>(Base::outputBufferSize_));
+        backwardBufPool_.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, static_cast<uint32_t>(Base::gradBufferSize_));
+    }
 
     __aicore__ inline void ForwardComputeTile()
     {
@@ -139,12 +156,11 @@ private:
                     } else {
                         SplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     }
-                    PipeBarrier<PIPE_V>();
+                    PipeBarrier<PIPE_ALL>();
                 }
             }
         }
     }
-
     __aicore__ inline void BackwardScatter()
     {
         const uint32_t calcCount = Base::outputBufferSize_ / sizeof(computeType);
@@ -395,7 +411,7 @@ private:
             }
         }
         //950无PIPE-v
-        PipeBarrier<PIPE_V>();
+        PipeBarrier<PIPE_ALL>();
         inputQue_.FreeTensor(xLocal);
     }
 };

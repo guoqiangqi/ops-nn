@@ -84,15 +84,6 @@ bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
     splitData.highAxisInner = 1;
 
     if (baseData.isOverlap != 0) {
-        const int64_t wGradAligned =
-            Ops::Base::CeilAlign(inputData.wGrad, baseData.maxDataNumInOneBlock);
-        const int64_t gradIndexPlaneBytes =
-            inputData.hGrad * wGradAligned * (baseData.inputBytes + baseData.indexBytes);
-
-        if (gradIndexPlaneBytes > (baseData.availableUb / 2)) {
-            return false;
-        }
-
         splitData.hOutputInner = inputData.hX;
         splitData.wOutputInner = inputData.wX;
         DoBufferCalculate();
@@ -176,19 +167,29 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
     const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
     const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
-    const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
-    const int64_t maxCount = std::min<int64_t>(fullKernelCount, BIG_MAX_KERNEL_COUNT);
-    splitData.inputBufferSize = maxCount * baseData.inputBytes;
-
     splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * BIG_FLOAT32_SIZE;
-    splitData.totalBufferSize =
-        splitData.inputBufferSize * BIG_DOUBLE_BUFFER +
+
+    const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
+    const int64_t fullKernelBytes = fullKernelCount * baseData.inputBytes;
+    const int64_t forwardInputAvailableBytes =
+        std::max<int64_t>(0, baseData.availableUb - splitData.argmaxBufferSize - BIG_MERGE_BUF_ALIGN);
+    const int64_t maxLoadCount = std::max<int64_t>(1, forwardInputAvailableBytes / baseData.inputBytes);
+
+    if (fullKernelBytes <= forwardInputAvailableBytes) {
+        splitData.inputBufferSize = fullKernelBytes;
+    } else {
+        splitData.inputBufferSize = maxLoadCount * baseData.inputBytes;
+    }
+
+    const int64_t forwardStageBufferSize = splitData.inputBufferSize * BIG_DOUBLE_BUFFER + BIG_MERGE_BUF_ALIGN;
+    const int64_t backwardStageBufferSize =
         splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
-        splitData.outputBufferSize * BIG_DOUBLE_BUFFER +
-        splitData.argmaxBufferSize +
-        BIG_MERGE_BUF_ALIGN;
+        splitData.outputBufferSize * BIG_DOUBLE_BUFFER;
+
+    splitData.totalBufferSize =
+        splitData.argmaxBufferSize + std::max<int64_t>(forwardStageBufferSize, backwardStageBufferSize);
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsMeetUBSize()
