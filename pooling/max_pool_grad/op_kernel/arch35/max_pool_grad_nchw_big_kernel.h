@@ -70,14 +70,10 @@ public:
         //正向求 argmax 时，从 GM 读进来的窗口数据先放这里 （最多512个元素）
         pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, maxCount_ * sizeof(T1));
         //当一个窗口被拆成多块时，用它存“当前已经合并出的最大值”
-        pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);\
-        //数据类型非float，反向 scatter 先算到 float 的中间 buffer 里，再转成目标类型
-        if constexpr (!std::is_same<T1, float>::value) {
-            pipeIn.InitBuffer(outputCalcBuf_, Base::outputBufferSize_);
-        }
+        pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
         //正向计算出来的argmax --按照反向期待的布局写到这里
         pipeIn.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
-        //Scatter后的grad 由copyout写回GM
+        //这块queue的空间按float32大小预留，非float场景先按computeType计算，再原地转成T1后copyout
         pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
         //反向需要搬运grad进UB
         pipeIn.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, Base::gradBufferSize_);
@@ -110,33 +106,12 @@ private:
     TQue<QuePosition::VECIN, BK_BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> maxValBuf_;
     TBuf<TPosition::VECCALC> dbgBuf_;
-    TBuf<QuePosition::VECCALC> outputCalcBuf_;
     GlobalTensor<T1> xGm_;
     GlobalTensor<T1> origYGm_;
     int64_t inHW_ = 1;
     int64_t maxCount_ = 1;
 
 private:
-    //float转T1
-    __aicore__ inline T1 ConvertFloatToDst(float value) const
-    {
-        if constexpr (std::is_same<T1, float>::value) {
-            return value;
-        } else if constexpr (std::is_same<T1, bfloat16_t>::value) {
-            return ToBfloat16(value);
-        } else {
-            return static_cast<T1>(value);
-        }
-    }
-    //逐元素类型转换
-    __aicore__ inline void ConvertOutputFromFloat(LocalTensor<T1>& dstLocal, LocalTensor<computeType>& srcLocal, uint32_t count)
-    {
-        __local_mem__ T1* dstAddr = (__local_mem__ T1*)dstLocal.GetPhyAddr();
-        __local_mem__ computeType* srcAddr = (__local_mem__ computeType*)srcLocal.GetPhyAddr();
-        for (uint32_t i = 0; i < count; ++i) {
-            dstAddr[i] = ConvertFloatToDst((float)srcAddr[i]);
-        }
-    }
 
     __aicore__ inline void ForwardComputeTile()
     {
@@ -174,41 +149,22 @@ private:
     {
         const uint32_t calcCount = Base::outputBufferSize_ / sizeof(computeType);
 
-        LocalTensor<T1> gradLocal = Base::gradQue_.template DeQue<T1>();
+        LocalTensor<computeType> yLocal = Base::outputQue_.template AllocTensor<computeType>();
+        Duplicate(yLocal, computeType(0), calcCount);
 
+        LocalTensor<T1> gradLocal = Base::gradQue_.template DeQue<T1>();
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
+        __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
         __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
         __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
-        if constexpr (std::is_same<T1, float>::value) {
-            LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
-            const uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
-            Duplicate(yLocal, T1(0), outCount);
+        Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
-            __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
-            Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
-
-            Base::outputQue_.EnQue(yLocal);
-        } else {
-            //一步Cast替换内存分配 --使用Queue替换这部分内存  
-            LocalTensor<computeType> yCalcLocal = outputCalcBuf_.template Get<computeType>();
-            Duplicate(yCalcLocal, computeType(0), calcCount);
-
-            __local_mem__ computeType* yCalcAddr = (__local_mem__ computeType*)yCalcLocal.GetPhyAddr();
-            Base::BackwardCompute(yCalcAddr, gradAddr, argmaxAddr);
-
-            LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
-            const uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
-            Duplicate(yLocal, T1(0), outCount);
-            int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventIDVToS);
-            WaitFlag<HardEvent::V_S>(eventIDVToS);
-
-            ConvertOutputFromFloat(yLocal, yCalcLocal, calcCount);
-
-            Base::outputQue_.EnQue(yLocal);
+        if constexpr (!std::is_same<T1, float>::value) {
+            Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calcCount);
         }
 
+        Base::outputQue_.EnQue(yLocal);
         Base::gradQue_.FreeTensor(gradLocal);
     }
     //算出当前kernel的左上角
@@ -363,7 +319,6 @@ private:
         //窗口内的最大值
         LocalTensor<float> maxValLocal = maxValBuf_.template Get<float>();
         __local_mem__ float* maxValAddr = (__local_mem__ float*)maxValLocal.GetPhyAddr();
-        //这部分删掉
         union {
             float f;
             unsigned int i;
