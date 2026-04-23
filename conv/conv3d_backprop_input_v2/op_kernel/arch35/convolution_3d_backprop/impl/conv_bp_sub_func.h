@@ -388,8 +388,8 @@ static __aicore__ inline void LoadL0Zero(
     load3d.padList[3] = 0;
 
     load3d.l1H = 1;
-    load3d.l1W = 10240;
-    
+    load3d.l1W = 32;
+
     load3d.channelSize = k0;
     load3d.kStartPt = 0;
     load3d.mStartPt = 0;
