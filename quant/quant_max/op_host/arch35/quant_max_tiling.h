@@ -13,12 +13,10 @@
 
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
-#include "../../op_kernel/arch35/quant_max_struct.h"
 
 namespace optiling {
 
 using namespace Ops::NN::Optiling;
-using namespace QuantMaxOp;
 
 struct QuantMaxCompileInfo {
     uint64_t ubSize = 0;
@@ -75,7 +73,6 @@ private:
     int64_t blockFactor_{-1};
     int64_t blockTailFactor_{-1};
     int64_t baseLen_{1};
-    bool isSingleCore_{false};
     uint64_t tilingKey_{0};
     std::string errorMsg_ = "";
 };
