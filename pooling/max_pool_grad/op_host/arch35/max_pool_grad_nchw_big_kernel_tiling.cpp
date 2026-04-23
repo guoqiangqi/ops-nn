@@ -183,17 +183,16 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
     splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * BIG_FLOAT32_SIZE;
-    splitData.totalBufferSize = splitData.inputBufferSize * BIG_DOUBLE_BUFFER +
-                                splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
-                                splitData.outputBufferSize * BIG_DOUBLE_BUFFER + splitData.argmaxBufferSize +
-                                BIG_MERGE_BUF_ALIGN + splitData.outputBufferSize;
+    splitData.totalBufferSize =
+        splitData.inputBufferSize * BIG_DOUBLE_BUFFER + splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
+        splitData.outputBufferSize * BIG_DOUBLE_BUFFER + splitData.argmaxBufferSize + BIG_MERGE_BUF_ALIGN;
 }
 
 void MaxPoolGradNCHWBigTilingCommon::AdjustMaxWindowSize()
 {
     const int64_t otherBuffersSize = splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
                                      splitData.outputBufferSize * BIG_DOUBLE_BUFFER + splitData.argmaxBufferSize +
-                                     BIG_MERGE_BUF_ALIGN + splitData.outputBufferSize;
+                                     BIG_MERGE_BUF_ALIGN;
 
     if (otherBuffersSize >= baseData.availableUb) {
         baseData.maxWindowSize = 1;

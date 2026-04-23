@@ -65,9 +65,6 @@ public:
         inHW_ = Base::hOutput_ * Base::wOutput_;
         pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, Base::maxWindowSize_ * sizeof(T1));
         pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
-        if constexpr (!std::is_same<T1, float>::value) {
-            pipeIn.InitBuffer(outputCalcBuf_, Base::outputBufferSize_);
-        }
         pipeIn.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
         pipeIn.InitBuffer(Base::outputQue_, BK_BUFFER_NUM, Base::outputBufferSize_);
         pipeIn.InitBuffer(Base::gradQue_, BK_BUFFER_NUM, Base::gradBufferSize_);
@@ -99,8 +96,6 @@ public:
 private:
     TQue<QuePosition::VECIN, BK_BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> maxValBuf_;
-    TBuf<TPosition::VECCALC> dbgBuf_;
-    TBuf<QuePosition::VECCALC> outputCalcBuf_;
     GlobalTensor<T1> xGm_;
     GlobalTensor<T1> origYGm_;
     int64_t inHW_ = 1;
@@ -170,35 +165,29 @@ private:
         __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
         __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
-        if constexpr (std::is_same<T1, float>::value) {
-            LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
-            const uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
-            Duplicate(yLocal, T1(0), outCount);
+        LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
+        const uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
+        Duplicate(yLocal, T1(0), outCount);
 
+        if constexpr (std::is_same<T1, float>::value) {
             __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
             Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
-
-            Base::outputQue_.EnQue(yLocal);
         } else {
-            // 一步Cast替换内存分配 --使用Queue替换这部分内存
-            LocalTensor<computeType> yCalcLocal = outputCalcBuf_.template Get<computeType>();
+            LocalTensor<computeType> yCalcLocal = yLocal.template ReinterpretCast<computeType>();
+            const uint32_t calcCount = Base::outputBufferSize_ / sizeof(computeType);
             Duplicate(yCalcLocal, computeType(0), calcCount);
 
             __local_mem__ computeType* yCalcAddr = (__local_mem__ computeType*)yCalcLocal.GetPhyAddr();
             Base::BackwardCompute(yCalcAddr, gradAddr, argmaxAddr);
 
-            LocalTensor<T1> yLocal = Base::outputQue_.template AllocTensor<T1>();
-            const uint32_t outCount = Base::outputBufferSize_ / sizeof(T1);
-            Duplicate(yLocal, T1(0), outCount);
             int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventIDVToS);
             WaitFlag<HardEvent::V_S>(eventIDVToS);
 
             ConvertOutputFromFloat(yLocal, yCalcLocal, calcCount);
-
-            Base::outputQue_.EnQue(yLocal);
         }
 
+        Base::outputQue_.EnQue(yLocal);
         Base::gradQue_.FreeTensor(gradLocal);
     }
     // 算出当前kernel的左上角
