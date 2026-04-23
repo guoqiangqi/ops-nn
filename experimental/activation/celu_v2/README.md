@@ -1,9 +1,11 @@
 # Celu
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------- |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √        |
+
 ## 功能说明
 
 - 算子功能：激活函数Celu（Continuously Differentiable Exponential Linear Units）。
@@ -29,4 +31,4 @@
 
 | 调用方式  | 样例代码                                                     | 说明                                                         |
 | :-------- | :----------------------------------------------------------- | :----------------------------------------------------------- |
-| aclnn接口 | [test_celu](ops-nn/activation/celu_v2/examples/test_aclnn_celu_v2.cpp) | 通过[aclnnCelu]接口方式调用Celu算子。 |
+| aclnn接口 | [test_celu](./examples/test_aclnn_celu_v2.cpp) | 通过[aclnnCelu]接口方式调用Celu算子。 |

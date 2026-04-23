@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：对输入C轴以外的轴（N，H，W）进行求和、求平方和。
@@ -26,7 +25,6 @@
   $$
   squareSum_i = \sum_{n=0}^{N-1} \sum_{h=0}^{H-1} \sum_{w=0}^{W-1} x_{(n,i,h,w)}^2
   $$
-
 
 ## 函数原型
 
@@ -51,7 +49,7 @@ aclnnStatus aclnnBatchNormReduce(
 
 ## aclnnBatchNormReduceGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
     <col style="width: 120px">
@@ -75,7 +73,7 @@ aclnnStatus aclnnBatchNormReduce(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示需要求和的源数据张量。对应公式中的`x`。</td>
       <td>支持空Tensor。</td>
@@ -85,7 +83,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>√</td>
     </tr>
     <tr>
-      <td>sum</td>
+      <td>sum（aclTensor*）</td>
       <td>输出</td>
       <td>表示求和的输出Tensor，对应公式中的`sum`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x`的第二维的值一致。</li></ul></td>
@@ -95,7 +93,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>√</td>
     </tr>
     <tr>
-      <td>squareSum</td>
+      <td>squareSum（aclTensor*）</td>
       <td>输出</td>
       <td>表示求平方和的输出Tensort，对应公式中的`squareSum`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x`的第二维的值一致。</li></ul></td>
@@ -105,7 +103,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -115,7 +113,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -127,8 +125,7 @@ aclnnStatus aclnnBatchNormReduce(
   </tbody>
   </table>
   
-
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -167,7 +164,7 @@ aclnnStatus aclnnBatchNormReduce(
 
 ## aclnnBatchNormReduce
 
-- **参数说明**：
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -204,7 +201,7 @@ aclnnStatus aclnnBatchNormReduce(
   </tbody>
   </table>
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 

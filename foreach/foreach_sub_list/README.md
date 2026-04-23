@@ -13,7 +13,6 @@
 |  <term>Kirin X90 处理器系列产品</term> | √ |
 |  <term>Kirin 9030 处理器系列产品</term> | √ |
 
-
 ## 功能说明
 
 - 算子功能：对输入的两个张量列表执行逐元素相减运算，并可以通过alpha参数调整相减系数。
@@ -66,7 +65,7 @@
       <td>alpha</td>
       <td>输入</td>
       <td>表示进行相减运算的第二个输入的系数，对应公式中的`alpha`。元素个数为1。</td>
-      <td>FLOAT32、FLOAT16、INT32、BFLOAT16、DOUBLE、INT64</td><!--V2新增了DOUBLE、INT64；aclnn都没有BF16-->
+      <td>FLOAT32、FLOAT16、INT32、BFLOAT16、DOUBLE、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -77,6 +76,8 @@
       <td>ND</td>
     </tr>
   </tbody></table>
+
+- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 
 ## 约束说明
 

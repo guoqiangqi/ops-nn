@@ -17,7 +17,11 @@
 #define MATMUL_KERNEL_KERNEL_MATMUL_MERGE_BATCH_H
 
 #define ASCENDC_CUBE_ONLY
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "lib/matmul_intf.h"
 
 #include "../utils/common_utils.h"
@@ -30,6 +34,7 @@
 #include "../block/block_mmad_builder.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
+#include "../epilogue/block_epilogue_empty.h"
 namespace Cmct {
 namespace Gemm {
 namespace Kernel {

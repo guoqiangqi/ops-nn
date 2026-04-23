@@ -4,111 +4,110 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>昇腾950 AI处理器</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
 - 接口功能：aclnnCrossEntropyLoss的反向传播。
 - 计算公式：
 
-$$
-ignoreMask_{target(t)}=\begin{cases}
-1, &target(t) ≠ ignoreIndex \\
-0, &target(t) = ignoreIndex
-\end{cases}
-$$
+  $$
+  ignoreMask_{target(t)}=\begin{cases}
+  1, &target(t) ≠ ignoreIndex \\
+  0, &target(t) = ignoreIndex
+  \end{cases}
+  $$
 
-$$
-smoothLossGrad=\begin{cases}
-grad / sum(weight_{target}* ignoreMask) * labelSmoothing / C, &reduction = mean \\
-grad * labelSmoothing / C, &reduction = sum \\
-grad * labelSmoothing / C, &reduction = none
-\end{cases}
-$$
+  $$
+  smoothLossGrad=\begin{cases}
+  grad / sum(weight_{target}* ignoreMask) * labelSmoothing / C, &reduction = mean \\
+  grad * labelSmoothing / C, &reduction = sum \\
+  grad * labelSmoothing / C, &reduction = none
+  \end{cases}
+  $$
 
-$$
-lossOutGrad=\begin{cases}
-grad * (1-labelSmoothing) / sum(weight_{target}* ignoreMask) * ignoreMask, &reduction = mean \\
-grad * (1-labelSmoothing) * ignoreMask, &reduction = sum \\
-grad * (1-labelSmoothing) * ignoreMask, &reduction = none
-\end{cases}
-$$
+  $$
+  lossOutGrad=\begin{cases}
+  grad * (1-labelSmoothing) / sum(weight_{target}* ignoreMask) * ignoreMask, &reduction = mean \\
+  grad * (1-labelSmoothing) * ignoreMask, &reduction = sum \\
+  grad * (1-labelSmoothing) * ignoreMask, &reduction = none
+  \end{cases}
+  $$
 
-$$
-nllLossGrad = lossOutGrad * weight_{target}
-$$
+  $$
+  nllLossGrad = lossOutGrad * weight_{target}
+  $$
 
-$$
-logSoftmaxGradLossOutSubPart = exp(logProb) * nllLossGrad
-$$
+  $$
+  logSoftmaxGradLossOutSubPart = exp(logProb) * nllLossGrad
+  $$
 
-$$
-predictionsGradLossOut_{ij}=\begin{cases}
-nllLossGrad_i, & j=target(i)  \\
-0, & j ≠ target(i) 
-\end{cases}
-$$
+  $$
+  predictionsGradLossOut_{ij}=\begin{cases}
+  nllLossGrad_i, & j=target(i)  \\
+  0, & j ≠ target(i) 
+  \end{cases}
+  $$
 
-$$
-predictionsGradLossOut = logSoftmaxGradLossOutSubPart - predictionsGradLossOut
-$$
+  $$
+  predictionsGradLossOut = logSoftmaxGradLossOutSubPart - predictionsGradLossOut
+  $$
 
-$$
-smoothLossGrad = smoothLossGrad * ignoreMask
-$$
+  $$
+  smoothLossGrad = smoothLossGrad * ignoreMask
+  $$
 
-$$
-logSoftmaxGradSmoothLoss = smoothLossGrad * weight
-$$
+  $$
+  logSoftmaxGradSmoothLoss = smoothLossGrad * weight
+  $$
 
-$$
-predictionsGradSmoothLoss = exp(logProb) * sum(logSoftmaxGradSmoothLoss) - logSoftmaxGradSmoothLoss
-$$
+  $$
+  predictionsGradSmoothLoss = exp(logProb) * sum(logSoftmaxGradSmoothLoss) - logSoftmaxGradSmoothLoss
+  $$
 
-不涉及zloss场景输出：
+  不涉及zloss场景输出：
 
-$$
-xGrad_{out} = predictionsGradLossOut + predictionsGradSmoothLoss
-$$
+  $$
+  xGrad_{out} = predictionsGradLossOut + predictionsGradSmoothLoss
+  $$
 
-zloss场景：
+  zloss场景：
 
-$$
-gradZ=\begin{cases}
-grad + gradZloss, & 传入gradZloss  \\
-grad, & 不传gradZloss
-\end{cases}
-$$
+  $$
+  gradZ=\begin{cases}
+  grad + gradZloss, & 传入gradZloss  \\
+  grad, & 不传gradZloss
+  \end{cases}
+  $$
 
-$$
-zlossGrad=\begin{cases}
-gradZ / sum(ignoreMask), & &reduction = mean  \\
-gradZ, & &reduction = sum \\
-gradZ, & &reduction = none
-\end{cases}
-$$
+  $$
+  zlossGrad=\begin{cases}
+  gradZ / sum(ignoreMask), & &reduction = mean  \\
+  gradZ, & &reduction = sum \\
+  gradZ, & &reduction = none
+  \end{cases}
+  $$
 
-$$
-lseGrad = 2 * lseSquareScaleForZloss * lseForZloss * ignoreMask * zlossGrad
-$$
+  $$
+  lseGrad = 2 * lseSquareScaleForZloss * lseForZloss * ignoreMask * zlossGrad
+  $$
 
-$$
-zlossOutputGrad = exp(logProb) * lseGrad
-$$
+  $$
+  zlossOutputGrad = exp(logProb) * lseGrad
+  $$
 
-zloss场景输出：
+  zloss场景输出：
 
-$$
-xGrad_{out} = xGrad_{out} + zlossOutputGrad
-$$
+  $$
+  xGrad_{out} = xGrad_{out} + zlossOutputGrad
+  $$
 
 ## 函数原型
 
@@ -116,27 +115,27 @@ $$
 
 ```Cpp
 aclnnStatus aclnnCrossEntropyLossGradGetWorkspaceSize(
- const aclTensor *gradLoss,
- const aclTensor *logProb,
- const aclTensor *target,
- const aclTensor *weightOptional,
- const aclTensor *gradZlossOptional,
- const aclTensor *lseForZlossOptional,
- char            *reductionOptional,
- int64_t          ignoreIndex,
- double           labelSmoothing,
- double           lseSquareScaleForZloss,
- const aclTensor *out,
- uint64_t        *workspaceSize,
- aclOpExecutor  **executor)
+    const aclTensor *gradLoss,
+    const aclTensor *logProb,
+    const aclTensor *target,
+    const aclTensor *weightOptional,
+    const aclTensor *gradZlossOptional,
+    const aclTensor *lseForZlossOptional,
+    char            *reductionOptional,
+    int64_t          ignoreIndex,
+    double           labelSmoothing,
+    double           lseSquareScaleForZloss,
+    const aclTensor *out,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnCrossEntropyLossGrad(
- void          *workspace,
- uint64_t       workspaceSize,
- aclOpExecutor *executor,
- aclrtStream    stream)
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream)
 ```
 
 ## aclnnCrossEntropyLossGradGetWorkspaceSize
@@ -166,17 +165,17 @@ aclnnStatus aclnnCrossEntropyLossGrad(
       </tr></thead>
     <tbody>
       <tr>
-        <td>gradLoss</td>
+        <td>gradLoss（aclTensor*）</td>
         <td>输入</td>
         <td>正向输出loss的梯度。参数与公式中grad对应。</td>
-        <td><ul><li>当reductionOptional为none时，要求为一个维度为1D的Tensor。</li><li>当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。</td>
+        <td><ul><li>当reductionOptional为none时，要求为一个维度为1D的Tensor。</li><li>当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。</li></ul></td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N,)<br>N为批处理大小</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>logProb</td>
+        <td>logProb（aclTensor*）</td>
         <td>输入</td>
         <td>正向输入的logSoftmax计算结果，要求为一个维度为2D的Tensor。</td>
         <td>-</td>
@@ -186,19 +185,19 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>-</td>
       </tr>
       <tr>
-        <td>target</td>
+        <td>target（aclTensor*）</td>
         <td>输入</td>
         <td>类索引，要求为一个维度为1D的Tensor。</td>
-        <td>取值范围为[0, C)。</td>
+        <td>N与input第零维相等。数值范围为[0, C)，当指定了ignoreIndex时，target的值也可以等于ignoreIndex。</td>
         <td>INT64</td>
         <td>ND</td>
         <td>(N,)</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>weightOptional</td>
-        <td>输入</td>
-        <td>可选输入，要求shape为一个1D的Tensor。</td>
+        <td>weightOptional（aclTensor*）</td>
+        <td>可选输入</td>
+        <td>要求shape为一个1D的Tensor。</td>
         <td>-</td>
         <td>FLOAT</td>
         <td>-</td>
@@ -206,9 +205,9 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>-</td>
       </tr>
       <tr>
-        <td>gradZlossOptional</td>
-        <td>输入</td>
-        <td>可选输入。参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。</td>
+        <td>gradZlossOptional（aclTensor*）</td>
+        <td>可选输入</td>
+        <td>参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。</td>
         <td><ul><li>当reductionOptional为none时，要求为一个维度为1D的Tensor。</li><li>当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。</li><li>当前暂不支持。</li></ul></td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
@@ -216,17 +215,17 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>-</td>
       </tr>
       <tr>
-        <td>lseForZlossOptional</td>
-        <td>输入</td>
-        <td>可选输入。zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse。</td>
-        <td><ul><li>要求为一个维度为1D的Tensor。</li><li>当前暂不支持。</td>
+        <td>lseForZlossOptional（aclTensor*）</td>
+        <td>可选输入</td>
+        <td>zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse。</td>
+        <td><ul><li>要求为一个维度为1D的Tensor。</li><li>当前暂不支持。</li></ul></td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N,)</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>reductionOptional</td>
+        <td>reductionOptional（char*）</td>
         <td>输入</td>
         <td>指定要应用于输出的缩减。</td>
         <td><ul><li>none：不应用缩减。</li><li>mean：取输出的加权平均值。</li><li>sum：求和输出。</li></ul></td>
@@ -236,37 +235,37 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>-</td>
       </tr>
       <tr>
-        <td>ignoreIndex</td>
+        <td>ignoreIndex（int64_t）</td>
         <td>输入</td>
-        <td>指定忽略不影响输入梯度的目标值。</td>
-        <td>数值必须小于C，当小于零时视为无忽略标签。</td>
+        <td>指定被忽略的标签值。</td>
         <td>-</td>
+        <td>INT64</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>labelSmoothing</td>
+        <td>labelSmoothing（double）</td>
         <td>输入</td>
         <td>表示计算损失时的平滑量。取值范围在[0.0, 1.0]的浮点数，其中0.0表示不平滑。</td>
         <td>当前仅支持输入0.0。</td>
-        <td>-</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>lseSquareScaleForZloss</td>
+        <td>lseSquareScaleForZloss（double）</td>
         <td>输入</td>
         <td>zloss相关属性，0.0走pytorch原生分支，非0.0走zloss新分支。</td>
         <td>当前暂不支持。</td>
-        <td>-</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>out</td>
+        <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>梯度计算结果，要求是一个2D的Tensor。</td>
         <td>-</td>
@@ -276,7 +275,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>-</td>
       </tr>
       <tr>
-        <td>workspaceSize</td>
+        <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -286,7 +285,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>-</td>
       </tr>
       <tr>
-        <td>executor</td>
+        <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -324,6 +323,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
       <td>gradLoss、logProb、target、weightOptional、gradZlossOptional、lseForZlossOptional的数据类型不在支持的范围内。</td>
+      </tr>
       <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
@@ -482,14 +482,14 @@ int main() {
   std::vector<float> weightHostData = {1.0, 1.0, 1.0};
   std::vector<float> xGradOutHostData = {-0.0091, 0.0409, 0.0409, -0.0091, 0.0409, 0.0409};
   int64_t ignoreIndex = -100;
-  float labelSmoothing = 0.0;
-  float lseSquareScaleForZloss = 0.0;
+  double labelSmoothing = 0.0;
+  double lseSquareScaleForZloss = 0.0;
 
   // 创建gradLoss aclTensor
-  ret = CreateAclTensor(gradLossHostData, gradLossShape, &gradLossDeviceAddr, aclDataType::ACL_BF16, &gradLoss);
+  ret = CreateAclTensor(gradLossHostData, gradLossShape, &gradLossDeviceAddr, aclDataType::ACL_FLOAT, &gradLoss);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建logProb aclTensor
-  ret = CreateAclTensor(logProbHostData, logProbShape, &logProbDeviceAddr, aclDataType::ACL_BF16, &logProb);
+  ret = CreateAclTensor(logProbHostData, logProbShape, &logProbDeviceAddr, aclDataType::ACL_FLOAT, &logProb);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建target aclTensor
   ret = CreateAclTensor(targetHostData, targetShape, &targetDeviceAddr, aclDataType::ACL_INT64, &target);
@@ -498,7 +498,7 @@ int main() {
   ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建xGradOut aclTensor
-  ret = CreateAclTensor(xGradOutHostData, xGradShape, &xGradOutDeviceAddr, aclDataType::ACL_BF16, &xGradOut);
+  ret = CreateAclTensor(xGradOutHostData, xGradShape, &xGradOutDeviceAddr, aclDataType::ACL_FLOAT, &xGradOut);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   uint64_t workspaceSize = 0;

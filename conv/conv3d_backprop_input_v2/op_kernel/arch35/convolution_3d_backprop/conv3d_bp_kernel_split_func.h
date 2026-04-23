@@ -315,6 +315,10 @@ struct FreeB1Tensor {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self)
     {
+        // 整轮计算都未加载B1Tensor就不需要重复释放
+        if (self->ctx.isLoadB1_ && !self->ctx.isFreeB1_) {
+            return;
+        }
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1) {
                 self->ctx.isLoadB1_ = true;
@@ -339,7 +343,11 @@ __aicore__ inline void CrossCoreCSeitVForKS(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
-        CrossCoreSetFlag<SYNC_MODE, PIPE_FIX>(FLAG_MTE2_VEC_ID);
+        if (self->ctx.kSUseWorkSpace_) {
+            CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
+        } else {
+            CvCrossCoreSet<Intf, PIPE_FIX, PIPE_V>(self, FLAG_MTE2_VEC_ID);
+        }
     }
 #endif
 }
@@ -349,7 +357,7 @@ __aicore__ inline void CrossCoreCWaitVForKS(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
-        CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
+        CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
     }
 #endif
 }
@@ -359,7 +367,7 @@ __aicore__ inline void CrossCoreVSeitCForKS(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
-        CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
+        CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
     }
 #endif
 }
@@ -370,10 +378,10 @@ __aicore__ inline void CrossCoreVWaitCForKS(Intf *self)
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
         if (self->ctx.kSUseWorkSpace_) {
-        // workspace方案会存在从gm往ub写的过程，因此vec首指令为MTE2
-            CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE2>(FLAG_MTE2_VEC_ID);
+            // workspace方案会存在从gm往ub写的过程，因此vec首指令为MTE2
+            CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
         } else {
-            CrossCoreWaitFlag<SYNC_MODE, PIPE_V>(FLAG_MTE2_VEC_ID);
+            CvCrossCoreWait<Intf, PIPE_FIX, PIPE_V>(self, FLAG_MTE2_VEC_ID);
         }
     }
 #endif
@@ -386,16 +394,22 @@ struct IterateAllForKernelSplit {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
         while (self->template Iterate<sync>()) {
-            if ASCEND_IS_AIC {
+            if (unlikely(self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 && self->ctx.rearrangeHIndex_ != 0)) {
+                continue;
+            }
+            if ASCEND_IS_AIC_SCALAR {    
                 if (self->ctx.rearrangeWIndex_ == 0) {
                     CrossCoreCWaitVForKS<Intf>(self);
                 }
-                self->template GetTensorC<sync>(output, enAtomic);
+                if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1 || self->ctx.rearrangeWIndex_ == 0) {
+                // kernel = 1*1 跳过判断，只处理第一个子kernel的计算
+                    self->template GetTensorC<sync>(output, enAtomic);
+                }
                 if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) {
                     CrossCoreCSeitVForKS<Intf>(self);
                 }
             }
-            if ASCEND_IS_AIV {
+            if ASCEND_IS_AIV_SCALAR {
                 if (GetSubBlockIdx() != 0) {
                     continue;
                 }

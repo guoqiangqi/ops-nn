@@ -11,7 +11,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 算子功能：AdaLayerNormV2算子将LayerNorm和下游的Add、Mul融合起来，通过自适应参数scale和shift来调整归一化过程。相比AdaLayerNorm算子，输出新增2个参数（输入的均值和输入的标准差的倒数）；weight和bias支持的数据类型增加对应约束。
@@ -129,7 +128,3 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_ada_layer_norm_v2](examples/test_aclnn_ada_layer_norm_v2.cpp) | 通过[aclnnAdaLayerNormV2](docs/aclnnAdaLayerNormV2.md)接口方式调用AdaLayerNormV2算子。 |
-<!--
-| 图模式 | -  | 通过[算子IR](op_graph/ada_layer_norm_proto.h)构图方式调用AdaLayerNormV2算子。         |-->
-
-<!--[test_geir_ada_layer_norm](examples/test_geir_ada_layer_norm.cpp)-->

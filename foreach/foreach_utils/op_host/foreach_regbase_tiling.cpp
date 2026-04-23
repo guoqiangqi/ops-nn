@@ -54,10 +54,10 @@ ge::graphStatus ForeachRegbaseTiling::GetShapeAttrsInfo()
         anchorInstanceInfo == nullptr, OP_LOGE(context_, "GetInputInstanceInfo failed."), return ge::GRAPH_FAILED);
     totalTensorCount_ = anchorInstanceInfo->GetInstanceNum();
     OP_CHECK_IF(
-        totalTensorCount_ > MAX_TENSOR_CONT_910D || totalTensorCount_ <= 0,
+        totalTensorCount_ > MAX_TENSOR_CONT_950 || totalTensorCount_ <= 0,
         OP_LOGE(
             context_, "The number of input tensors must not be greater than %hu or smaller than 1, but get [%hu].",
-            MAX_TENSOR_CONT_910D, totalTensorCount_),
+            MAX_TENSOR_CONT_950, totalTensorCount_),
         return ge::GRAPH_FAILED);
     totalDataCount_ = 0;
     dataType_ = ge::DT_UNDEFINED;
@@ -182,19 +182,19 @@ ge::graphStatus ForeachRegbaseTiling::DoOpTiling()
         sizePerElem <= 0, OP_LOGE(context_, "The datatype size is neg: %ld.", sizePerElem), return ge::GRAPH_FAILED);
     int64_t elementsPerBlock = SINGLE_CORE_PROCESS_DATA / sizePerElem;
 
-    blockDim_ = std::min<uint64_t>(aicoreParams_.blockDim, MAX_CORE_CONT_910D);
+    numBlocks_ = std::min<uint64_t>(aicoreParams_.numBlocks, MAX_CORE_CONT_950);
     uint32_t tempCoreNum = Ops::Base::CeilDiv(totalDataCount_, elementsPerBlock);
-    if (tempCoreNum < blockDim_) {
-        blockDim_ = tempCoreNum;
+    if (tempCoreNum < numBlocks_) {
+        numBlocks_ = tempCoreNum;
     }
     if (totalDataCount_ == 0) {
-        blockDim_ = 1;
+        numBlocks_ = 1;
         tensorStartList_[0] = 0;
         tensorEndList_[0] = 0;
         tensorStartOffsetList_[0] = 0;
         tensorEndOffsetList_[0] = -1;
     } else {
-        AssignDataToEachCore(blockDim_, elementsPerBlock);
+        AssignDataToEachCore(numBlocks_, elementsPerBlock);
     }
 
     foreachSoloTilingData_.set_tensorDataCountList(tensorDataCountList_);
@@ -261,7 +261,7 @@ void ForeachRegbaseTiling::AssignDataToEachCore(int64_t needCoreNum, int64_t ele
 
 ge::graphStatus ForeachRegbaseTiling::PostTiling()
 {
-    context_->SetBlockDim(blockDim_);
+    context_->SetBlockDim(numBlocks_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = WORK_SPACE_SIZE;
@@ -329,7 +329,8 @@ ge::graphStatus ForeachRegbaseTiling::CheckOutput()
             return ge::GRAPH_FAILED);
 
         OP_CHECK_IF(
-            srcShape->GetStorageShape().GetShapeSize() != dstShape->GetStorageShape().GetShapeSize(),
+            srcShape->GetStorageShape() != dstShape->GetStorageShape() &&
+                srcShape->GetStorageShape().GetShapeSize() > dstShape->GetStorageShape().GetShapeSize(),
             OP_LOGE(
                 context_,
                 "The output tensors[%u] shapeSize should be same with input, but input tensors[%u] is %ld, output "

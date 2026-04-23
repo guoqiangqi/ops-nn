@@ -33,6 +33,9 @@ namespace Conv3dTilingEngineApi {
 constexpr uint8_t ATTRS_D_DIM_IDX_NCDHW = 0;
 constexpr uint8_t ATTRS_H_DIM_IDX_NCDHW = 1;
 constexpr uint8_t ATTRS_W_DIM_IDX_NCDHW = 2;
+// Threshold for doDim to determine whether to use filtered block dimensions
+// When doDim > 6, filtered result helps avoid idle cores; otherwise use original result
+constexpr uint32_t DO_DIM_FILTER_THRESHOLD = 6;
 
 using ::Conv3dCommon::MAX_64_BIT_NUM;
 constexpr uint8_t CONV_ATTRS_DIM = 3;
@@ -84,10 +87,11 @@ public:
 
     bool isPointWise = false;
 
-    optiling::Conv3dOpsTiling::BlockDimRange blockDimRanges_;
-    optiling::Conv3dOpsTiling::BlockDimConstParas blockDimConst_;
-    std::vector<uint32_t> blockDimInit_;
-    optiling::Conv3dOpsTiling::BlockDimRes blockDimRes_;
+    optiling::Conv3dOpsTiling::NumBlocksRange numBlocksRanges_;
+    optiling::Conv3dOpsTiling::NumBlocksConstParas numBlocksConst_;
+    std::vector<uint32_t> numBlocksInit_;
+    optiling::Conv3dOpsTiling::NumBlocksRes numBlocksRes_;
+    optiling::Conv3dOpsTiling::NumBlocksRes numBlocksResOpt_;
 
     Conv3dApiTiling::Conv3dTiling conv3dApiTiling_;
 
@@ -114,8 +118,8 @@ public:
     void SetHF32(bool enable);
 
     bool GetConv3DV2TilingData(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData);
-    uint32_t GetBlockDim() const;
-    void GetBlockDimDetail(uint32_t &batchDim, uint32_t &mDim, uint32_t &nDim,
+    uint32_t GetNumBlocks() const;
+    void GetNumBlocksDetail(uint32_t &batchDim, uint32_t &mDim, uint32_t &nDim,
                            uint32_t &doDim, uint32_t &groupDim) const;
 
     void PrintOpTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const;
@@ -124,32 +128,40 @@ public:
     void PrintApiTilingDataScalarInfo(const Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingData) const;
 
     // Decision pipeline pieces
-    void GetBlockDimRange();
-    void GetBlockDimInit();
-    void BlockDimDecision();
-    void CoreBlockDimDecision();
-    void BlockDimDecisionBackTrack(const std::vector<std::vector<uint32_t>> &inputRanges,
+    void GetNumBlocksRange();
+    void GetNumBlocksInit();
+    void NumBlocksDecision();
+    void CoreNumBlocksDecision();
+    void InitNumBlocksRes(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes);
+    void NumBlocksDecisionBackTrack(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksResTmp,
+                                   const std::vector<std::vector<uint32_t>> &inputRanges,
                                    uint32_t rangeIdx,
                                    std::vector<uint32_t> &record);
     uint64_t CalcTotalCost(uint32_t batchDim, uint32_t mDim, uint32_t nDim,
                            uint32_t doDim, uint32_t groupDim);
-    void BlockDimFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
+    void NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
                            const std::vector<uint32_t> &mixRange);
-    void GetBlockDimRangeforGroupRange(std::vector<uint32_t> &groupRange);
+    void NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t> &inputRange) const;
+    void GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange) const;
     void GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
 
     // Checks and computations (return bool for success/failure)
     bool GetGroupConvOpt();
-    bool ComputeBlockDim();
+    bool ComputeNumBlocks();
     bool ComputeApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
     bool GetConv3dApiTiling(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
     void SetSingleOutputShapeByMode();
+    void SetSingleOutputShapeByModeOpt();
     void GetConv3dApiTilingPartSetAttrAndShape();
     void GetConv3dApiTilingSetGroupsInfo();
     bool InitOutputOrder();
     uint64_t CalcMinL1LoadSize(uint8_t outputOrder);
     bool CheckInputLimitsHwMode();
-    bool CheckDims(const std::vector<int64_t>& shape);
+    bool CheckDims(const std::vector<int64_t>& shape) const;
+    bool CheckValidFormatCombo(Conv3dApiTiling::ConvFormat expectFmap,
+                               Conv3dApiTiling::ConvFormat expectWeight,
+                               Conv3dApiTiling::ConvFormat expectOut,
+                               const char *errMsg);
 
 private:
     std::string logTag_ {"Conv3DV2"};

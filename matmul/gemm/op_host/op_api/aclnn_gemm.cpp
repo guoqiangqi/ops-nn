@@ -52,6 +52,19 @@ static inline bool CheckSocVersionIsSupportBf16(void)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+<<<<<<< HEAD
+}
+
+static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
+{
+    if (A->GetStorageFormat() != Format::FORMAT_ND || B->GetStorageFormat() != Format::FORMAT_ND ||
+        C->GetStorageFormat() != Format::FORMAT_ND || out->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND");
+        return false;
+    }
+    return true;
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 }
 
 static inline bool CheckDtypeValid(const aclTensor* C, const aclTensor* A, const aclTensor* B, const aclTensor* out)
@@ -152,6 +165,10 @@ static aclnnStatus CheckParams(
 
     // 6. 检查cubeMathType
     CHECK_RET(CheckMathType(A, B, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    
+    // 7. 检查数据格式是否在API支持的范围之内
+    CHECK_RET(CheckFormat(A, B, C, out), ACLNN_ERR_PARAM_INVALID);
+    
     return ACLNN_SUCCESS;
 }
 
