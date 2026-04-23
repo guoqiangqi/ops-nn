@@ -30,23 +30,6 @@ template <
     typename DataTypeIn_, typename DataTypeOut_, typename DataTypeScale_,
     typename FusionOp_ = DefaultFusion<DataTypeOut_, DataTypeIn_>>
 class BlockEpilogueFlatQuant {
-private:
-    constexpr int32_t CEIL_SIZE = 16;
-    constexpr int32_t GROUP_SIZE = 32;
-    constexpr int32_t VEC_N_LEN = 64;
-    constexpr int32_t MN_SIZE = 64 * 1024;
-    constexpr int32_t OUT_SIZE = 32 * 1024;
-    constexpr int32_t EMAX_SIZE = 2 * 1024;
-    constexpr int32_t MXFP_DIVISOR_SIZE = 64;
-    constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;
-    constexpr uint16_t MAX_EXP_FOR_FP8 = 0x00ff;
-    constexpr uint16_t BF16_EXP_BIAS = 0x7f00;
-    constexpr int16_t SHR_NUM_FOR_BF16 = 7;
-    constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
-    constexpr uint16_t SPECIAL_EXP_THRESHOLD = 0x0040;
-    constexpr uint16_t FP4_E2M1_MAX_EXP = 0x0100;
-    constexpr uint16_t BLOCK_SCALE = 2;
-
 public:
     __aicore__ inline BlockEpilogueFlatQuant()
     {}
@@ -326,7 +309,7 @@ public:
     __aicore__ inline void operator()(uint64_t startBatchIdx, uint64_t iterBatch)
     {
         for (uint64_t iter = 0; iter < iterBatch; ++iter) {
-            Quant(startBatchIdx + iter , iter);
+            Quant(startBatchIdx + iter, iter);
         }
     }
     template <typename T1, typename T2>
@@ -365,6 +348,21 @@ private:
     event_t eventIdMte3ToV;
 
     int64_t alignM_ = 0;
+    constexpr int32_t CEIL_SIZE = 16;
+    constexpr int32_t GROUP_SIZE = 32;
+    constexpr int32_t VEC_N_LEN = 64;
+    constexpr int32_t MN_SIZE = 64 * 1024;
+    constexpr int32_t OUT_SIZE = 32 * 1024;
+    constexpr int32_t EMAX_SIZE = 2 * 1024;
+    constexpr int32_t MXFP_DIVISOR_SIZE = 64;
+    constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;
+    constexpr uint16_t MAX_EXP_FOR_FP8 = 0x00ff;
+    constexpr uint16_t BF16_EXP_BIAS = 0x7f00;
+    constexpr int16_t SHR_NUM_FOR_BF16 = 7;
+    constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
+    constexpr uint16_t SPECIAL_EXP_THRESHOLD = 0x0040;
+    constexpr uint16_t FP4_E2M1_MAX_EXP = 0x0100;
+    constexpr uint16_t BLOCK_SCALE = 2;
 };
 } // namespace Block
 } // namespace Gemm
