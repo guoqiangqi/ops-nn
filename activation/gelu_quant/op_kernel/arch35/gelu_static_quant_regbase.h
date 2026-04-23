@@ -220,7 +220,7 @@ __aicore__ inline void GeluQuant<T1, T2>::ComputeGelu(LocalTensor<float>& geluRe
             LocalTensor<float> castInputFp32 = castInputFp32Queue_.Get<float>();
             Cast(castInputFp32, xLocal, RoundMode::CAST_NONE, calCount);
             Muls(erfFp32, castInputFp32, ONE_OVER_SQRT_TWO, calCount);
-            Vec::Erf(geluRes, erfFp32, calCount);
+            ErfFast(geluRes, erfFp32, calCount);
             GeluV2ErfPost(geluRes, castInputFp32, geluRes, calCount);
         }
     } else {

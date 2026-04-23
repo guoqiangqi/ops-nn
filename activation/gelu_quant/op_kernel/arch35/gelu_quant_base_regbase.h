@@ -70,6 +70,7 @@ public:
     __aicore__ inline GeluQuantBase(){};
 
     __aicore__ inline void ParseTilingData(const GeluQuantTilingData& tilingData);
+    __aicore__ inline void ErfFast(LocalTensor<float>& dst, LocalTensor<float>& src, uint32_t count);
     __aicore__ inline void GeluV2ErfPost(
         LocalTensor<float>& dst, LocalTensor<float>& src1, LocalTensor<float>& src2, uint32_t count);
     template <typename T>
@@ -144,6 +145,12 @@ __aicore__ inline void GeluQuantBase::ParseTilingData(const GeluQuantTilingData&
     inputOffsetType_ = tilingData.inputOffsetType;
     dstType_ = tilingData.dstType;
     roundMode_ = static_cast<AscendC::RoundMode>(tilingData.roundMode);
+}
+
+__aicore__ inline void GeluQuantBase::ErfFast(LocalTensor<float>& dst, LocalTensor<float>& src, uint32_t count) {
+#ifdef __CCE_AICORE__
+    AscendC::Erf(dst, src, count);
+#endif
 }
 
 __aicore__ inline void GeluQuantBase::GeluV2ErfPost(

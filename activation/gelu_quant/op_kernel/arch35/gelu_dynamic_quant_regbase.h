@@ -260,7 +260,7 @@ __aicore__ inline void GeluDynamicQuant<T1, T2>::ComputeGelu(LocalTensor<float>&
             LocalTensor<float> castInputFp32 = castInputFp32Queue_.Get<float>();
             Cast(castInputFp32, xLocal, RoundMode::CAST_NONE, endAxisActualAlignLen_ * rowCount);
             Muls(erfFp32, castInputFp32, ONE_OVER_SQRT_TWO, endAxisActualAlignLen_ * rowCount);
-            Vec::Erf(geluRes, erfFp32, endAxisActualAlignLen_ * rowCount);
+            ErfFast(geluRes, erfFp32, endAxisActualAlignLen_ * rowCount);
             GeluV2ErfPost(geluRes, castInputFp32, geluRes, endAxisActualAlignLen_ * rowCount);
         }
     } else {

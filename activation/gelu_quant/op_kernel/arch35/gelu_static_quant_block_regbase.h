@@ -249,7 +249,11 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeGelu(LocalTensor<float>&
     int32_t calCount = rowActual_ * colActualAlignTo32_;
     if (approximate_ == APPROXIMATE_NONE) {
         Muls(erfFp32, castFp32, ONE_OVER_SQRT_TWO, calCount);
-        Vec::Erf(geluRes, erfFp32, calCount);
+        if constexpr (IsSameType<T1, float>::value) {
+            Vec::Erf(geluRes, erfFp32, calCount);
+        } else {
+            ErfFast(geluRes, erfFp32, calCount);
+        }
         GeluV2ErfPost(geluRes, castFp32, geluRes, calCount);
     } else {
         ComputeGeluTanh(castFp32, geluRes, calCount);
