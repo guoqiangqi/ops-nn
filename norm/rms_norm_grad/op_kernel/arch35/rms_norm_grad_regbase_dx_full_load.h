@@ -155,7 +155,7 @@ public:
 
         MultiReduceSum(tmpSumLocal, reduceLocal, calcRowNumSub);
 
-        LocalTensor<float> dxLocal = outQueueDx_.AllocTensor<float>();
+        LocalTensor<T_X> dxLocal = outQueueDx_.AllocTensor<T_X>();
         __local_mem__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
         __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
         __VEC_SCOPE__
