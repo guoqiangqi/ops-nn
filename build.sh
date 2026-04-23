@@ -1037,6 +1037,7 @@ clean_build() {
 }
 
 clean_build_out() {
+  mkdir -p ${BUILD_OUT_PATH}
   if [ -d "${BUILD_OUT_PATH}" ]; then
     rm -rf ${BUILD_OUT_PATH}/*
   fi
