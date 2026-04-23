@@ -284,9 +284,10 @@ bool IsAllInputShapeDtypeRight(const std::unique_ptr<MatchResult>& match_result)
 }
 
 bool NeedCheckNormalizeShape(const AscendString& pattern_graph_name) {
+    OPS_LOG_D(kPassName, "Is check normalize shape needed: %s", pattern_graph_name.GetString());
     std::string pattern_name_str = pattern_graph_name.GetString();
-    if (pattern_name_str.find("Gamma") != std::string::npos ||
-        pattern_name_str.find("Beta") != std::string::npos) {
+    if (pattern_name_str.find("Gamma") == std::string::npos &&
+        pattern_name_str.find("Beta") == std::string::npos) {
         return true;
         }
     return false;
@@ -346,6 +347,8 @@ bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_resul
     }else {
         normalize_shape = GetNormalizeShape<int64_t>(const_data_buffer, const_data_len);
     }
+    OPS_LOG_D(kPassName, "GetX1LastDim(match_result) is : %d", GetX1LastDim(match_result));
+    OPS_LOG_D(kPassName, "normalize_shape is : %d", normalize_shape);
     if (normalize_shape == -1) return false;
     return GetX1LastDim(match_result) == normalize_shape;
 }

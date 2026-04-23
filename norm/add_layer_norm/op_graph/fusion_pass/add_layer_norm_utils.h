@@ -60,11 +60,11 @@ static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<Su
         auto dim_num = tensor_desc.GetShape().GetDimNum();
         AscendString tensor_name;
         if (tensor_desc.GetName(tensor_name) != GRAPH_SUCCESS) {
-            OPS_LOG_E(pass_name.c_str(), "tensor_desc.GetName(tensor_name) != GRAPH_SUCCESS");
+            OPS_LOG_E("AddLayerNorm(V4)FusionPass", "tensor_desc.GetName(tensor_name) != GRAPH_SUCCESS");
         }
-        OPS_LOG_D(pass_name.c_str(), "tensor_name in infershape: %s", tensor_name.GetString());
+        OPS_LOG_D("AddLayerNorm(V4)FusionPass", "tensor_name in infershape: %s", tensor_name.GetString());
         for (int i = 0; i < dim_num; ++i) {
-            OPS_LOG_D(pass_name.c_str(), "dim of idx %d is %d", i, tensor_desc.GetShape().GetDim(i));
+            OPS_LOG_D("AddLayerNorm(V4)FusionPass", "dim of idx %d is %d", i, tensor_desc.GetShape().GetDim(i));
         }
     }
     return GeUtils::InferShape(*replace_graph, input_shapes);
