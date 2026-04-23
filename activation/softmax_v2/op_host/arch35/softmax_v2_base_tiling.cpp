@@ -140,12 +140,12 @@ ge::graphStatus SoftmaxV2TilingBase::GetDimsAndCheckShapeValid()
         std::string dimsMsg = std::to_string(xShapeSize_) + " and " + std::to_string(yShapeSize);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             context_->GetNodeName(), "x and y", dimsMsg.c_str(),
-            "The dimNums of input x and output y should be the same");
+            "The dimension numbers of input x and output y should be the same");
         return ge::GRAPH_FAILED;
     }
 
     if (xShapeSize_ > MAX_DIMS) {
-        std::string reasonMsg = "The dimNum of input x can not be greater than " + std::to_string(MAX_DIMS);
+        std::string reasonMsg = "The dimension number of input x can not be greater than " + std::to_string(MAX_DIMS);
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
             std::to_string(xShapeSize_).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;

@@ -105,13 +105,13 @@ ge::graphStatus SoftmaxGradTilingBase::GetDimsAndCheckShapeValid()
         std::string dimNumMsg = std::to_string(xShapeSize_) + ", " + std::to_string(xShapeSize1) + " and " + std::to_string(yShapeSize);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             context_->GetNodeName(), "softmax, grad_softmax and grad_x", dimNumMsg.c_str(),
-            "The dimNums of input softmax, input grad_softmax and output grad_x should be the same");
+            "The dimension numbers of input softmax, input grad_softmax and output grad_x should be the same");
         return ge::GRAPH_FAILED;
     }
 
     if (xShapeSize_ > MAX_DIMS) {
-        std::string reasonMsg = "The dimNum of input softmax can not be greater than " + std::to_string(MAX_DIMS);
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "softmax",
+        std::string reasonMsg = "The dimension number of input softmax can not be greater than " + std::to_string(MAX_DIMS);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "softmax",
             std::to_string(xShapeSize_).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
@@ -119,7 +119,7 @@ ge::graphStatus SoftmaxGradTilingBase::GetDimsAndCheckShapeValid()
     OP_CHECK_IF(
         xShapeSize_ == CONST_ZERO,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "softmax", "0",
-            "The dimNum of input softmax is zero, empty tensor is not supported"),
+            "The dimension number of input softmax is zero, while empty tensor is not supported"),
         return ge::GRAPH_FAILED);
 
     xShape_.resize(xShapeSize_);
