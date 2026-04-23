@@ -408,6 +408,8 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(
     auto newQuantBmmv4 = es::QuantBatchMatmulV4(
         rX1, rX2, rBias, rX1Scale, rX2Scale, rYScale, rX1Offset, rX2Offset, rYOffset, rX2Table, dtype, computeType,
         oldTransposeX1, newTransposeX2, groupSize);
+    GNode quantBatchMatmulV4Node = *newQuantBmmv4.GetProducer();
+    quantBatchMatmulV4Node.UpdateOutputDesc(0, outputDesc);
 
     std::vector<es::EsTensorHolder> replaceOutputs = {newQuantBmmv4};
     auto graph = replaceBuilder.BuildAndReset(replaceOutputs);
