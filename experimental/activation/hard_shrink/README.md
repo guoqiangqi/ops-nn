@@ -2,10 +2,9 @@
 
 ## 产品支持情况
 
-| 芯片 | 状态 |
-|-----|------|
-| Ascend 950PR | 支持 |
-| Ascend 950DT | 支持 |
+| 产品 | 是否支持 |
+| :----------------------------------------- | :------:|
+| <term>Ascend 950PR/Ascend 950DT</term> | √ |
 
 ## 功能说明
 
@@ -36,7 +35,11 @@ hard_shrink/
 ├── docs/                           # 接口文档
 │   └── aclnnHardShrink.md          # aclnnHardShrink 接口文档
 ├── examples/                       # 调用示例
-│   └── test_aclnn_hard_shrink.cpp  # aclnn 两段式调用示例
+│   └── arch35/                     # Ascend 950 架构示例
+│       ├── test_aclnn_hard_shrink.cpp       # aclnn 两段式调用示例
+│       ├── test_aclnn_hard_shrink_fp16.cpp  # FP16 数据类型验证
+│       ├── test_aclnn_hard_shrink_bf16.cpp  # BF16 数据类型验证
+│       └── test_aclnn_hard_shrink_large.cpp # 大 Tensor 多核切分验证
 ├── tests/                          # 测试代码
 ├── CMakeLists.txt                  # 构建配置
 └── README.md                       # 说明文档
@@ -103,7 +106,7 @@ hard_shrink/
 <tbody>
   <tr>
     <td>aclnn 调用</td>
-    <td><a href="./examples/test_aclnn_hard_shrink.cpp">test_aclnn_hard_shrink</a></td>
+    <td><a href="./examples/arch35/test_aclnn_hard_shrink.cpp">test_aclnn_hard_shrink</a></td>
     <td>通过 aclnn 两段式接口调用，详见 <a href="./docs/aclnnHardShrink.md">aclnnHardShrink 接口文档</a>。</td>
   </tr>
 </tbody>
