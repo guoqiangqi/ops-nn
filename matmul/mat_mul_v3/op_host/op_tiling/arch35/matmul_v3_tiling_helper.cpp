@@ -35,7 +35,8 @@ void CalL1TilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Ar
         uint64_t curKL1 = runInfo.baseK * stepK;
         uint64_t aL1Size = runInfo.baseM * curKL1 * args.aDtypeSize;
         uint64_t bL1Size = runInfo.baseN * curKL1 * args.bDtypeSize;
-        if ((aL1Size + bL1Size) * DB_SIZE > totalL1Size || std::max(aL1Size, bL1Size) * DB_SIZE * 2 > totalL1Size) {
+        if ((aL1Size + bL1Size) * DB_SIZE > totalL1Size ||
+            std::max(aL1Size, bL1Size) * DB_SIZE * 2 > compileInfo.l1Size) {
             break;
         }
         bool condNoRes = resKL1 == 0;
@@ -207,7 +208,7 @@ double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCoreNum, ui
     }
     uint64_t offset = 1;
     uint64_t tailSplitSqrt = static_cast<uint64_t>(std::sqrt(totalTailSplit));
-    while ((tailSplitSqrt + offset) * tailSplitSqrt <= tailSplitSqrt) {
+    while ((tailSplitSqrt + offset) * tailSplitSqrt <= totalTailSplit) {
         offset += 1;
     }
     double tailRound = 1.0 / (tailSplitSqrt * (tailSplitSqrt + offset - 1));
@@ -300,10 +301,12 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
                                      std::min(compileInfo.l0CSize, compileInfo.ubSize);
     
     uint64_t batchNum = args.batchInfo == nullptr ? 1 : args.batchInfo->batchA;
-    uint64_t l2CacheUsage = MathUtil::CeilDivision(
-        batchNum * (args.mValue + args.nValue) * args.kValue * args.aDtypeSize, compileInfo.l2Size);
+    double l2CacheUsage = std::max(
+        static_cast<double>(batchNum * (args.mValue + args.nValue) * args.kValue * args.aDtypeSize) /
+            compileInfo.l2Size,
+        1.0);
     runInfo.cubeBoundEdge =
-        ((l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr - (1 + l2BW / hbmBW) / args.kValue) * 0.85;
+        (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr - (1 + l2BW / hbmBW) / args.kValue;
 
     uint64_t baseMBest = std::min(ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_SIZE_256);
     uint64_t baseNBest = std::min(
@@ -330,6 +333,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
     runInfo.baseN =
         std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit));
     runInfo.cubeBoundParam = (1 / static_cast<double>(runInfo.baseM)) + (1 / static_cast<double>(runInfo.baseN));
+    runInfo.cubeBoundEdge = runInfo.cubeBoundEdge * 0.85;
     double balanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, runInfo.baseM, runInfo.baseN);
 
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {

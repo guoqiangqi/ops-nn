@@ -59,12 +59,8 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     if (nCnt <= compileInfo_.aicNum) {
         return false;
     }
-    // 不支持Fixp Bound场景
-    uint64_t fullLoadMte2Size = args_.mValue * compileInfo_.aicNum + args_.nValue * mCnt;
-    uint64_t fixpBoundEdge = static_cast<uint64_t>(
-        (args_.mValue * args_.nValue * MatMulV3TilingHelper::GetHbmBW(compileInfo_, args_)) /
-        (fullLoadMte2Size * MatMulV3TilingHelper::GetL2BW(compileInfo_, args_)));
-    if (args_.kValue <= fixpBoundEdge && mCnt != 1) {
+    // 不支持Fixp Bound多轮场景
+    if (args_.kValue <= BASIC_BLOCK_SIZE_128 && mCnt != 1) {
         return false;
     }
     // 不超L1 Buffer
@@ -93,11 +89,7 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
         return false;
     }
     // 不支持Fixp Bound场景
-    uint64_t fullLoadMte2Size = args_.mValue * nCnt + args_.nValue * compileInfo_.aicNum;
-    uint64_t fixpBoundEdge = static_cast<uint64_t>(
-        (args_.mValue * args_.nValue * MatMulV3TilingHelper::GetHbmBW(compileInfo_, args_)) /
-        (fullLoadMte2Size * MatMulV3TilingHelper::GetL2BW(compileInfo_, args_)));
-    if (args_.kValue < fixpBoundEdge && nCnt != 1) {
+    if (args_.kValue < BASIC_BLOCK_SIZE_128 && nCnt != 1) {
         return false;
     }
     // 不超L1 Buffer
