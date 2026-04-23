@@ -78,7 +78,7 @@ bool Conv3DDXV2KernelSplitTiling::IsCapable()
         return false;
     }
 
-    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
+    if (Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()) {
         isGetTilingFromRepo = true;
     }
 

@@ -35,7 +35,7 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
         return false;
     }
 
-    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
+    if (Conv3DDXV2KernelSplitFullLoadTiling::GetTilingFromRepo()) {
         isGetTilingFromRepo = true;
     }
 
