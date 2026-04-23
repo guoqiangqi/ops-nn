@@ -1,9 +1,11 @@
 # mat_mul_v3算子多核切K模板介绍
 
+本文介绍**Atlas A2 训练系列产品/Atlas A2 推理系列产品**的mat_mul_v3算子的多核切K模板设计实现。
+
 ## 涉及模板头文件
 
-- MatMulMultiCoreSplitK
-- MatMulKernelDeterministicSplitK
+- [MatMulMultiCoreSplitK](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_multi_core_splitk_kernel.h)
+- [MatMulKernelDeterministicSplitK](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_deterministic_splitk_kernel.h)
 
 | 入口函数                        | 特征                                                         |
 | ------------------------------- | ------------------------------------------------------------ |
