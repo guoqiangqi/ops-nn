@@ -108,6 +108,33 @@ ge::graphStatus MaxPoolGradNCHWTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus MaxPoolGradNCHWTiling::GetPlatformInfo() 
+ { 
+     auto platformPtr = context_->GetPlatformInfo(); 
+     if (platformPtr == nullptr) { 
+         auto compileInfoPtr = static_cast<const MaxPoolGradWithArgmaxCompileInfo*>(context_->GetCompileInfo()); 
+         OP_CHECK_IF( 
+             compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"), 
+             return ge::GRAPH_FAILED); 
+         hwInfo.coreNum = compileInfoPtr->coreNum; 
+         hwInfo.ubSize = compileInfoPtr->ubSize; 
+     } else { 
+         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr); 
+         hwInfo.coreNum = ascendcPlatform.GetCoreNumAiv(); 
+ 
+ 
+         uint64_t ubSizePlatform; 
+         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform); 
+         hwInfo.ubSize = static_cast<int64_t>(ubSizePlatform); 
+     } 
+ 
+ 
+     OP_CHECK_IF(hwInfo.coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED); 
+     coreNum_ = hwInfo.coreNum; 
+     ubSize_ = hwInfo.ubSize; 
+     return ge::GRAPH_SUCCESS; 
+ }
+
 REGISTER_TILING_TEMPLATE("MaxPoolGrad", MaxPoolGradNCHWTiling, 0);
 
 } // namespace optiling

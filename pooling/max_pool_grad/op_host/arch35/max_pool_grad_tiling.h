@@ -143,6 +143,7 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetPlatformInfo() override;
 };
 //
 class MaxPoolGradNCHWBigTilingCommon : public MaxPoolGradTilingBase {
