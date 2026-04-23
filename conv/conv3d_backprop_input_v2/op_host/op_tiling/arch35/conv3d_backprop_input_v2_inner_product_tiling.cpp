@@ -36,6 +36,10 @@ constexpr uint8_t ENABLE_C04 = 1;
 constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
+
+
+constexpr uint32_t TOTAL_CNT_LOWER_RATIO = 10;
+constexpr uint32_t TOTAL_CNT_UPPER_RATIO = 40;
 }
 
 namespace Ops {
@@ -449,6 +453,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     }
     SetTilingCondition(coreParams, l1Params, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
+    
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -577,6 +582,22 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
     l0Params.baseM = bestBaseM;
     l0Params.baseN = bestBaseN;
     l0Params.baseK = bestBaseK;
+
+    uint64_t hwi = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+    uint64_t mCnt = Ops::Base::CeilDiv(hwi, static_cast<uint64_t>(l0Params.baseM));
+    uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
+    uint64_t totalCnt = static_cast<uint64_t>(runInfo_.real_g) * batchDepth * mCnt * nCnt;
+    uint64_t alignedWiAl1 = std::max(static_cast<uint64_t>(l0Params.baseM) / runInfo_.dedx_w, ONE_U64) * runInfo_.dedx_w;
+    if (runInfo_.kernel_h == KERNEL_HW_3 && runInfo_.kernel_w == KERNEL_HW_3 &&
+        l0Params.baseM == BASIC_BLOCK_SIZE_512 && l0Params.baseK <= BASIC_BLOCK_SIZE_16 && totalCnt >= coreNum_ * TOTAL_CNT_LOWER_RATIO && totalCnt <= coreNum_ * TOTAL_CNT_UPPER_RATIO) {
+        OP_LOGD(opName_, "Special adjust: totalCnt=%lu, baseM=%u, alignedWiAl1=%u", 
+            totalCnt, l0Params.baseM, alignedWiAl1);
+        if (opType_ != optiling::OpTypeV2::kConv3DTransposeV2 && hwi>= BASIC_BLOCK_SIZE_512
+            && (alignedWiAl1 * mCnt < tilingRunInfo_.mValue || alignedWiAl1 >= BASIC_BLOCK_SIZE_512)) {
+            l0Params.baseM = BASIC_BLOCK_SIZE_256;
+        }
+    }
 
     AdjustBaseMNK(l0Params, tilingRunInfo_);
 }

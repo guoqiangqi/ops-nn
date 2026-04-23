@@ -37,6 +37,8 @@ constexpr uint32_t BASIC_BLOCK_SIZE_256 = 256;
 constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64;
 constexpr uint32_t BASIC_BLOCK_SIZE_32 = 32;
+constexpr uint32_t BASIC_BLOCK_SIZE_16 = 16;
+constexpr uint64_t KERNEL_HW_3 = 3;
 
 constexpr uint32_t B2_TRANSPOSE_AND_REVERSE = 1;
 constexpr uint32_t B2_TRANSPOSE_ONLY = 3;
