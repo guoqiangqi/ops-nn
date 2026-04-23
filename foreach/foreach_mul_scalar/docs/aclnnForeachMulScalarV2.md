@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：对输入张量列表的每个张量与张量scalar执行相乘运算。本接口相较于[aclnnForeachMulScalar](aclnnForeachMulScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
@@ -50,10 +49,9 @@ aclnnStatus aclnnForeachMulScalarV2(
   aclrtStream    stream)
 ```
 
-
 ## aclnnForeachMulScalarV2GetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -78,7 +76,7 @@ aclnnStatus aclnnForeachMulScalarV2(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>对应公式中的`x`，表示乘法运算的输入张量列表。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
@@ -88,7 +86,7 @@ aclnnStatus aclnnForeachMulScalarV2(
       <td>×</td>
     </tr>
     <tr>
-      <td>scalar</td>
+      <td>scalar（aclScalar*）</td>
       <td>输入</td>
       <td>对应公式中的`scalar`，表示乘法运算的输入标量。</td>
       <td>-</td>
@@ -98,7 +96,7 @@ aclnnStatus aclnnForeachMulScalarV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>对应公式中的`y`，表示x乘以scalar的输出张量列表。</td>
       <td><ul><li>支持空Tensor。</li><li>支持包含的最大Tensor个数为50。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
@@ -108,7 +106,7 @@ aclnnStatus aclnnForeachMulScalarV2(
       <td>×</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回用户需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -118,7 +116,7 @@ aclnnStatus aclnnForeachMulScalarV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -143,7 +141,7 @@ aclnnStatus aclnnForeachMulScalarV2(
       - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16、FLOAT32、DOUBLE。
       - 当`x`的数据类型为INT32时，`scalar`的数据类型支持INT32、INT64。
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -188,7 +186,7 @@ aclnnStatus aclnnForeachMulScalarV2(
 
 ## aclnnForeachMulScalarV2
 
-- **参数说明**：
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -225,7 +223,7 @@ aclnnStatus aclnnForeachMulScalarV2(
   </tbody>
   </table>
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 

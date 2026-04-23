@@ -15,7 +15,7 @@
 
 #include "batch_norm_grad_tiling.h"
 #include "register/op_impl_registry.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace AscendC;
 
@@ -91,10 +91,6 @@ bool BatchNormGradRARSplitCoreR0::IsCapable()
     }
 
     if (r1Dim != 1) {
-        return false;
-    }
-
-    if (dyDtype == ge::DT_FLOAT) {
         return false;
     }
 

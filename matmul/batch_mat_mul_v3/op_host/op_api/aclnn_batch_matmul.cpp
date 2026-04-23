@@ -14,7 +14,6 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
-#include "op_api/op_api_def.h"
 #include "matmul/common/op_host/op_api/batch_matmul.h"
 #include "matmul/common/op_host/op_api/matmul.h"
 #include "level0/fill.h"
@@ -96,6 +95,10 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     const op::Shape self = selfTensor->GetViewShape();
     const op::Shape other = otherTensor->GetViewShape();
     const op::Shape out = outTensor->GetViewShape();
+    if ((other[SECOND_DIM] == 1 || other[THIRD_DIM] == 1) && otherTensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
+        return false;
+    }
     // selfDimNum - 1 means self's last dim, and otherDimNum - 2 means mat2's penultimate dim
     if (selfDimNum < 2 || otherDimNum < 2 || outDimNum < 2) {
         OP_LOGE(
@@ -133,6 +136,23 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     return true;
 }
 
+static bool CheckFormat(
+    const aclTensor* selfTensor, [[maybe_unused]] const aclTensor* otherTensor, const aclTensor* outTensor)
+{
+    auto selfFormat = selfTensor->GetStorageFormat();
+    auto outTensorFormat = outTensor->GetStorageFormat();
+    bool noSupportFormat =
+        ((selfFormat == Format::FORMAT_FRACTAL_NZ) || (outTensorFormat == Format::FORMAT_FRACTAL_NZ));
+    if (noSupportFormat) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            " The 'self' or 'out' tensor currently not supports NZ format"
+            "format");
+        return false;
+    }
+    return true;
+}
+
 static inline bool CheckBmmResIsEmpty(const aclTensor* self, const aclTensor* mat2)
 {
     return self->GetViewShape().GetDim(FIRST_DIM) == 0 || self->GetViewShape().GetDim(SECOND_DIM) == 0 ||
@@ -145,7 +165,11 @@ static aclnnStatus CheckParamsV2(const aclTensor* self, const aclTensor* mat2, c
     CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+<<<<<<< HEAD
+    auto archRule = BuildRule();
+=======
     auto archRule = NpuArchMatMulRule::getInstance();
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(
         archRule -> CheckInput(self, mat2, nullptr, out, cubeMathType),
@@ -153,6 +177,9 @@ static aclnnStatus CheckParamsV2(const aclTensor* self, const aclTensor* mat2, c
 
     // 3. 检查self和mat2的shape是否符合要求
     CHECK_RET(CheckShape(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
+    
+    // 4. 检查self和out的format是否符合要求
+    CHECK_RET(CheckFormat(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -178,7 +205,11 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+<<<<<<< HEAD
+    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+=======
     if (npuArch != NpuArch::DAV_2201) {
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "batchmatmulweightnz is unsupported in this npu arch");

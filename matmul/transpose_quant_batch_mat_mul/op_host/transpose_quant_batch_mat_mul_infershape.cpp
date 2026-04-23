@@ -57,31 +57,6 @@ static bool TransposeShape(const Shape& src, const TypedContinuousVector<int64_t
     return true;
 }
 
-static ge::graphStatus CheckScaleForTransposeQuantBatchMatMul(
-    const InferShapeContext* context, const Shape* x1Scale, const Shape* x2Scale, Shape& shapeX1Transposed,
-    Shape& shapeX2Transposed)
-{
-    if (x1Scale != nullptr && x1Scale->GetDimNum() == 1) {
-        CHECK(
-            x1Scale->GetDim(0) != shapeX1Transposed.GetDim(1), // scale[0] = x1[1] = m
-            OP_LOGE(
-                context->GetNodeName(), "The m dimension of x1 [%ld] and x1Scale [%ld] tensors must be the same",
-                shapeX1Transposed.GetDim(1), x1Scale->GetDim(0)),
-            return ge::GRAPH_FAILED);
-    }
-
-    if (x2Scale != nullptr && x2Scale->GetDimNum() == 1) {
-        CHECK(
-            x2Scale->GetDim(0) != shapeX2Transposed.GetDim(2), // scale[0] = x2[2] = n
-            OP_LOGE(
-                context->GetNodeName(), "The n dimension of x2 [%ld] and x2Scale [%ld] tensors must be the same",
-                shapeX2Transposed.GetDim(2), x2Scale->GetDim(0)),
-            return ge::GRAPH_FAILED);
-    }
-
-    return ge::GRAPH_SUCCESS;
-}
-
 static ge::graphStatus SetShapeY(
     Shape& shapeY, const Shape& shapeX1Transposed, const Shape& shapeX2Transposed,
     const TypedContinuousVector<int64_t>& permY, const int32_t batchSplitFactor)
@@ -113,6 +88,8 @@ static ge::graphStatus SetShapeY(
     return ge::GRAPH_SUCCESS;
 }
 
+<<<<<<< HEAD
+=======
 static ge::graphStatus CheckPermForTransposeQuantBatchMatMul(
     const TypedContinuousVector<int64_t>& permX1, const TypedContinuousVector<int64_t>& permX2,
     const TypedContinuousVector<int64_t>& permY)
@@ -144,6 +121,7 @@ static ge::graphStatus CheckPermForTransposeQuantBatchMatMul(
     return ge::GRAPH_SUCCESS;
 }
 
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext* context)
 {
     CHECK(
@@ -159,7 +137,7 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
         shapeX1 == nullptr || shapeX2 == nullptr || shapeY == nullptr || attrs == nullptr,
         CUBE_INNER_ERR_REPORT(nameOp, "[Infershape]shape or attrs is null."), return ge::GRAPH_FAILED);
 
-    const auto dtype = attrs->GetAttrPointer<int32_t>(0); // dtype index is 0
+    const auto dtype = attrs->GetAttrPointer<int64_t>(0); // dtype index is 0
     CHECK(dtype == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "[Infershape] attr dtype is null."), return ge::GRAPH_FAILED);
 
     const auto permX1 = attrs->GetListInt(2);                        // permX1 index is 2
@@ -169,9 +147,6 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     CHECK(
         permX1 == nullptr || permX2 == nullptr || permY == nullptr,
         CUBE_INNER_ERR_REPORT(nameOp, "[Infershape] attr is nullptr."), return ge::GRAPH_FAILED);
-    CHECK(
-        CheckPermForTransposeQuantBatchMatMul(*permX1, *permX2, *permY) != ge::GRAPH_SUCCESS,
-        CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] Failed to check perm value."), return ge::GRAPH_FAILED);
 
     Shape shapeX1Transposed;
     Shape shapeX2Transposed;
@@ -200,13 +175,6 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
             nameOp, "The batch-axis must be equal, transposed shape of x1 and x2 is %s, %s.",
             Ops::Base::ToString(shapeX1Transposed).c_str(), Ops::Base::ToString(shapeX2Transposed).c_str()),
         return ge::GRAPH_FAILED);
-    // Check shape k n
-    CHECK(
-        shapeX2Transposed.GetDim(DIM_1) != VALID_K || shapeX2Transposed.GetDim(DIM_2) != VALID_N,
-        CUBE_INNER_ERR_REPORT(
-            nameOp, "The shape of the x2 is not supported, now transposed shape of is %s.",
-            Ops::Base::ToString(shapeX2Transposed).c_str()),
-        return ge::GRAPH_FAILED);
 
     auto* x1Scale = context->GetOptionalInputShape(kX1ScaleIdx);
     auto* x2Scale = context->GetOptionalInputShape(kX2ScaleIdx);
@@ -225,12 +193,6 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     CHECK(
         ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] set shapeY failed."),
         return ge::GRAPH_FAILED);
-
-    CHECK(
-        CheckScaleForTransposeQuantBatchMatMul(context, x1Scale, x2Scale, shapeX1Transposed, shapeX2Transposed) !=
-            ge::GRAPH_SUCCESS,
-        CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] scale shape check failed."), return ge::GRAPH_FAILED);
-
     // no need to SetDataType in runtime
     return ge::GRAPH_SUCCESS;
 }

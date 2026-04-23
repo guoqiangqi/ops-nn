@@ -27,7 +27,11 @@ struct DAV3510 {};
 constexpr static int64_t L0A_SIZE = 64 * 1024;
 constexpr static int64_t L0B_SIZE = 64 * 1024;
 
+<<<<<<< HEAD
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) // for DAV3510
+=======
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3101) // for DAV3510
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 constexpr static int64_t L0C_SIZE = 256 * 1024;
 #else
 constexpr static int64_t L0C_SIZE = 128 * 1024;
