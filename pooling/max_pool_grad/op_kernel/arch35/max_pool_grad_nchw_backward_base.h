@@ -160,7 +160,6 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     argmaxBufferSize_ = tilingData.argmaxBufferSize;
     hProBatchSize_ = tilingData.hProBatchSize;
     wProBatchSize_ = tilingData.wProBatchSize;
-    maxWindowSize_ = tilingData.maxWindowSize;
     argmaxPlaneSize_ = hArgmax_ * wArgmax_;
 }
 
