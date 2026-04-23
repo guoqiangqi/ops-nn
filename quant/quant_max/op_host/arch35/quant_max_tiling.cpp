@@ -36,9 +36,6 @@ constexpr size_t FIRST_DIM = 0;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
 
-constexpr int64_t SMALL_DATA_THRESHOLD = 4096;
-
-
 ge::graphStatus QuantMaxRegbase::DoQuantMaxTiling()
 {
     OP_CHECK_IF(
@@ -285,10 +282,8 @@ int64_t QuantMaxRegbase::CalcMaxBaseLen(int64_t ubSize) const
     // set n == 1 to calc max base
     int64_t xDtypeSize = ge::GetSizeByDataType(xDtype_);
     int64_t yDtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
-    int64_t totalBytes = xDtypeSize + yDtypeSize;
-    if (!isSingleCore_) {
-        totalBytes = totalBytes * BUFF_NUM;
-    }
+
+    int64_t totalBytes = (xDtypeSize + yDtypeSize) * BUFF_NUM;
     return totalBytes == 0 ? DEFAULT_BASE_LEN : ubSize / totalBytes;
 }
 
@@ -317,25 +312,6 @@ void QuantMaxRegbase::CalcTiling()
 {
     int64_t shape = xInputShape_.GetDim(FIRST_DIM);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-
-    // 计算实际数据搬运总量：输入 x + 输出 y (FP8=1字节)
-    int64_t totalDataSize = shape * (dtypeSize + 1);
-
-    isSingleCore_ = (totalDataSize < SMALL_DATA_THRESHOLD);
-
-    if (isSingleCore_) {
-        // 单核模式
-        actCoreNum_ = 1;
-        blockFactor_ = shape;
-        blockTailFactor_ = shape;
-
-        int64_t availableUb = static_cast<int64_t>(ubSize_) - 512;
-        int64_t maxBase = CalcMaxBaseLen(availableUb);
-        baseLen_ = std::min(shape, maxBase);
-        return;
-    }
-
-    // 多核模式
     int64_t cacheLineNum = CeilDiv(shape, cacheLine_ / dtypeSize);
     int64_t actCoreNum = GetCoreNum(cacheLineNum, coreNum_);
 
@@ -348,9 +324,7 @@ void QuantMaxRegbase::CalcTiling()
 void QuantMaxRegbase::CalcTilingKey()
 {
     uint32_t roundModeKey = static_cast<uint32_t>(roundMode_);
-    uint32_t isSingleCoreKey = isSingleCore_ ? TPL_SINGLE_CORE_MODE : TPL_MULTI_CORE_MODE;
-    OP_LOGD(context_->GetNodeName(), "isSingleCoreKey:%ld", isSingleCoreKey);
-    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey, isSingleCoreKey);
+    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey);
 }
 
 ge::graphStatus QuantMaxRegbase::WriteTilingData()

@@ -9,7 +9,6 @@
  */
 
 #include "arch35/quant_max_per_tensor_regbase.h"
-#include "arch35/quant_max_per_tensor_single_core.h"
 #include "arch35/quant_max_tiling_data.h"
 #include "arch35/quant_max_struct.h"
 
@@ -18,10 +17,9 @@
 using namespace AscendC;
 using namespace QuantMax;
 
-// multi
 template <uint64_t RoundMode>
-__global__ __aicore__ void quant_max_multi_core(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void quant_max(
+        GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax, GM_ADDR workspace, GM_ADDR tiling)
 {
     int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     REGISTER_TILING_DEFAULT(QuantMaxTilingData);
@@ -32,31 +30,5 @@ __global__ __aicore__ void quant_max_multi_core(
     op.Process();
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
     op.MergeAmax();
-}
-
-// single
-template <uint64_t RoundMode>
-__global__ __aicore__ void quant_max_single_core(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax, GM_ADDR workspace, GM_ADDR tiling)
-{
-    int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-    REGISTER_TILING_DEFAULT(QuantMaxTilingData);
-    GET_TILING_DATA_WITH_STRUCT(QuantMaxTilingData, tilingData, tiling);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
-    QuantMaxPerTensorSingleCore<DTYPE_X, DTYPE_Y, RoundMode> op(&tilingData);
-    op.Init(x, scale, y, amax);
-    op.Process();
-    SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-    op.ComputeAmax();
-}
-
-template <uint64_t RoundMode, uint32_t IsSingleCore>
-__global__ __aicore__ void quant_max(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax, GM_ADDR workspace, GM_ADDR tiling)
-{
-    if constexpr (IsSingleCore == TPL_SINGLE_CORE_MODE) {
-        quant_max_single_core<RoundMode>(x, scale, y, amax, workspace, tiling);
-    } else {
-        quant_max_multi_core<RoundMode>(x, scale, y, amax, workspace, tiling);
-    }
+    
 }
