@@ -26,11 +26,15 @@ namespace {
     const int V4_IR_OPTIONAL_INPUT_NUMBER = 8;
     const int v4IRRequiredInputNumber = 2; 
     const int V4_IR_INPUT_NUMBER = 10;
+    const int V3_IR_INPUT_NUMBER = 6;
     const int V4_X1_INDEX = 0;
     const int V4_X2_INDEX = 1;
     const int V4_X1SCALE_INDEX = 3;
     const int V4_X2SCALE_INDEX = 4;
-    const int64_t QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX = 0l;
+    const int QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX = 0;
+    const std::map<int, int> V4_V3_INDEX_MAP {
+        {0, 0}, {1, 1}, {2, 4}, {3, 5}, {4, 2}, {7, 3}
+    };
 }
 
 std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
@@ -129,35 +133,12 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
     int index = 0;
-    TensorDesc x1Desc;
-    es::EsTensorHolder x1;
-    if(quantBatchMatmulV4GNode.GetInputDesc(0, x1Desc) == ge::GRAPH_SUCCESS){
-        x1 = replaceGraphBuilder.CreateInput(index++);
-    }
-    TensorDesc x2Desc;
-    es::EsTensorHolder x2;
-    if(quantBatchMatmulV4GNode.GetInputDesc(1, x2Desc) == ge::GRAPH_SUCCESS){
-        x2 = replaceGraphBuilder.CreateInput(index++);
-    }
-    TensorDesc biasDesc;
-    es::EsTensorHolder bias;
-    if(quantBatchMatmulV4GNode.GetInputDesc(2, biasDesc) == ge::GRAPH_SUCCESS){
-        bias = replaceGraphBuilder.CreateInput(index++);
-    }
-    TensorDesc x1ScaleDesc;
-    es::EsTensorHolder x1Scale;
-    if(quantBatchMatmulV4GNode.GetInputDesc(3, x1ScaleDesc) == ge::GRAPH_SUCCESS){
-        x1Scale = replaceGraphBuilder.CreateInput(index++);
-    }
-    TensorDesc x2ScaleDesc;
-    es::EsTensorHolder x2Scale;
-    if(quantBatchMatmulV4GNode.GetInputDesc(4, x2ScaleDesc) == ge::GRAPH_SUCCESS){
-        x2Scale = replaceGraphBuilder.CreateInput(index++);
-    }
-    TensorDesc offsetDesc;
-    es::EsTensorHolder offset;
-    if(quantBatchMatmulV4GNode.GetInputDesc(7, offsetDesc) == ge::GRAPH_SUCCESS){
-        offset = replaceGraphBuilder.CreateInput(index++);
+    TensorDesc v3InputDesc[V3_IR_INPUT_NUMBER];
+    es::EsTensorHolder v3Input[V3_IR_INPUT_NUMBER];
+    for(auto [v4idx, v3idx] : V4_V3_INDEX_MAP){
+        if(quantBatchMatmulV4GNode.GetInputDesc(v4idx, v3InputDesc[v3idx]) == ge::GRAPH_SUCCESS){
+            v3Input[v3idx] = replaceGraphBuilder.CreateInput(index++);
+        }
     }
     TensorDesc outputDesc;
     quantBatchMatmulV4GNode.GetOutputDesc(0, outputDesc);
@@ -173,26 +154,13 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     quantBatchMatmulV4GNode.GetAttr("transpose_x2", transpose_x2);
     quantBatchMatmulV4GNode.GetAttr("group_size", group_size);
     OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "set QuantBatchMatmulV4 attr end.");
-    auto y = es::QuantBatchMatmulV3(x1, x2, x2Scale, offset, bias, x1Scale, dtype, transpose_x1, transpose_x2, group_size);
+    auto y = es::QuantBatchMatmulV3(v3Input[0], v3Input[1], v3Input[2], v3Input[3], v3Input[4], v3Input[5], dtype, transpose_x1, transpose_x2, group_size);
     GNode quantBatchMatmulV3Node = *y.GetProducer();
 
-    if(quantBatchMatmulV4GNode.GetInputDesc(0, x1Desc) == ge::GRAPH_SUCCESS){
-        quantBatchMatmulV3Node.UpdateInputDesc(0, x1Desc);
-    }
-    if(quantBatchMatmulV4GNode.GetInputDesc(1, x2Desc) == ge::GRAPH_SUCCESS){
-        quantBatchMatmulV3Node.UpdateInputDesc(1, x2Desc);
-    }
-    if(quantBatchMatmulV4GNode.GetInputDesc(4, x2ScaleDesc) == ge::GRAPH_SUCCESS){
-        quantBatchMatmulV3Node.UpdateInputDesc(2, x2ScaleDesc);
-    }
-    if(quantBatchMatmulV4GNode.GetInputDesc(7, offsetDesc) == ge::GRAPH_SUCCESS){
-        quantBatchMatmulV3Node.UpdateInputDesc(3, offsetDesc);
-    }
-    if(quantBatchMatmulV4GNode.GetInputDesc(2, biasDesc) == ge::GRAPH_SUCCESS){
-        quantBatchMatmulV3Node.UpdateInputDesc(4, biasDesc);
-    }
-    if(quantBatchMatmulV4GNode.GetInputDesc(3, x1ScaleDesc) == ge::GRAPH_SUCCESS){
-        quantBatchMatmulV3Node.UpdateInputDesc(5, x1ScaleDesc);
+    for(auto [v4idx, v3idx] : V4_V3_INDEX_MAP){
+        if(quantBatchMatmulV4GNode.GetInputDesc(v4idx, v3InputDesc[v3idx]) == ge::GRAPH_SUCCESS){
+            quantBatchMatmulV3Node.UpdateInputDesc(v3idx, v3InputDesc[v3idx]);
+        }
     }
     quantBatchMatmulV3Node.UpdateOutputDesc(0, outputDesc);
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({y});
