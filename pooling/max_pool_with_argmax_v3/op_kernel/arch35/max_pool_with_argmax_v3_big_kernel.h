@@ -113,7 +113,7 @@ __aicore__ inline void CalcRealIndex(
     int64_t offset)
 {
     MicroAPI::MaskReg pregOneIndex = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::VL1>();
-
+    //目标索引类型转换
     MicroAPI::RegTensor<T> indexCast;
     if constexpr (IsSameType<T, int64_t>::value) {
         MicroAPI::Cast<int64_t, int32_t, castTraitB322B64>(indexCast, index, pregOneIndex);
@@ -121,8 +121,10 @@ __aicore__ inline void CalcRealIndex(
         MicroAPI::Copy(indexCast, index, pregOneIndex);
     }
     if constexpr (SPLITKW) {
+        //全局起始点+局部index
         MicroAPI::Adds(resIndex, indexCast, (T)offset, pregOneIndex);
     } else {
+        //解出二维索引坐标，换成一维局部索引，再转换为全局索引
         MicroAPI::RegTensor<T> wLen;
         MicroAPI::RegTensor<T> v0;
         MicroAPI::RegTensor<T> v1;
@@ -157,23 +159,23 @@ __aicore__ inline void ReduceMaxWithIndex(
     MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg notNanMaskReg;
     MicroAPI::MaskReg nanMaskReg;
-    MicroAPI::RegTensor<T> vd1;
-    MicroAPI::RegTensor<T> vd2;
-    MicroAPI::RegTensor<int32_t> nanIndex;
-    MicroAPI::Duplicate(nanIndex, indexPadValue);
-    MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);                            // nan mask
-    MicroAPI::MaskNot(notNanMaskReg, nanMaskReg, maskAll);                                       // not nan mask
-    MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                                  // nan index
-    MicroAPI::ReduceMax(nanIndex, nanIndex, maskAll);                                            // max nan index
-    MicroAPI::ReduceMax(vd1, src, notNanMaskReg);                                                // max value
-    MicroAPI::Duplicate(vd2, vd1, maskAll);                                                      // max value
-    MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll);                         // nan mask
-    MicroAPI::ReduceMin(dstIndex, srcIndex, notNanMaskReg);                                      // not nan max index
+    MicroAPI::RegTensor<T> vd1; //暂存最大值
+    MicroAPI::RegTensor<T> vd2; //广播后比较
+    MicroAPI::RegTensor<int32_t> nanIndex; //实现last NAN的逻辑
+    MicroAPI::Duplicate(nanIndex, indexPadValue); //初始化成-1
+    MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);                            // nan mask 检测nan值
+    MicroAPI::MaskNot(notNanMaskReg, nanMaskReg, maskAll);                                       // not nan mask 非nan掩码
+    MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                                  // nan index 是nan值将srcIndex写进nanIndex
+    MicroAPI::ReduceMax(nanIndex, nanIndex, maskAll);                                            // max nan index 取最后一个nan的索引
+    MicroAPI::ReduceMax(vd1, src, notNanMaskReg);                                                // max value 正常值取最大值
+    MicroAPI::Duplicate(vd2, vd1, maskAll);                                                      // max value 最大值广播到所有的lane
+    MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll);                         // nan mask 获取最大值mask
+    MicroAPI::ReduceMin(dstIndex, srcIndex, notNanMaskReg);                                      // not nan max index 所有的最大值获取第一个索引（最小值）
     MicroAPI::CompareScalar<int32_t, CMPMODE::NE>(nanMaskReg, nanIndex, indexPadValue, maskAll); // nan
-    MicroAPI::Select(dstIndex, nanIndex, dstIndex, nanMaskReg);
-    MicroAPI::Duplicate(dstIndex, dstIndex, maskAll);
-    MicroAPI::Compare<int32_t, CMPMODE::EQ>(notNanMaskReg, dstIndex, srcIndex, maskAll);
-    MicroAPI::ReduceMax(dst, src, notNanMaskReg); // max value
+    MicroAPI::Select(dstIndex, nanIndex, dstIndex, nanMaskReg); //存在nan就用nanIndex覆盖dstIndex
+    MicroAPI::Duplicate(dstIndex, dstIndex, maskAll); //广播所有lane
+    MicroAPI::Compare<int32_t, CMPMODE::EQ>(notNanMaskReg, dstIndex, srcIndex, maskAll); //获取第一个出现的最大值mask
+    MicroAPI::ReduceMax(dst, src, notNanMaskReg); // max value  获取最大值
     // all value in the kernel is -inf
     MicroAPI::CompareScalar<int32_t, CMPMODE::EQ>(notNanMaskReg, dstIndex, indexPadValue, maskAll);
     MicroAPI::Duplicate(nanIndex, static_cast<int32_t>(0));

@@ -183,16 +183,15 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
     splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * BIG_FLOAT32_SIZE;
-
+    //正向算正向所需的buffer 反向算反向所需的buffer 比最大值 
     splitData.totalBufferSize =
         splitData.inputBufferSize * BIG_DOUBLE_BUFFER +
         splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
         splitData.outputBufferSize * BIG_DOUBLE_BUFFER +
         splitData.argmaxBufferSize +
-        BIG_MERGE_BUF_ALIGN + 
+        BIG_MERGE_BUF_ALIGN +
+        //这块内存删掉
         splitData.outputBufferSize;
-
-
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsMeetUBSize()
