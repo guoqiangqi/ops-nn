@@ -315,7 +315,6 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_dynamic_p
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_quant_bmm_v4_with_x2_dynamic_pack_reshape");
 
     CustomPassContext passContext;
-    // ops::QuantBatchMatmulV4TransposeFusionPass pass;
     ops::QuantBatchMatmulV4PackGatherFusionPass pass;
     Status status = pass.Run(graph, passContext);
 

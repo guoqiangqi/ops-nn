@@ -34,14 +34,9 @@ private:
 
     bool CheckPackGather(const NodeIo& pack_node) const;
 
-    PatternUniqPtr CreatePattern1_BasicTranspose();
-
-    PatternUniqPtr CreatePattern2_TransposeWithReshape();
-
-    PatternUniqPtr CreatePattern3_BasicTransposeNoOptional();
-
-    PatternUniqPtr CreatePattern4_TransposeWithReshapeNoOptional();
+    PatternUniqPtr CreatePattern(
+        bool hasBias, bool hasx1Scale, bool isX2ScaleTransposeNode, size_t otherOptionalInputNum) const;
 };
-}  // namespace ops
+} // namespace ops
 
-#endif  // NN_QUANT_BATCH_MATMUL_V4_TRANSPOSE_FUSION_PASS_H
+#endif // NN_QUANT_BATCH_MATMUL_V4_TRANSPOSE_FUSION_PASS_H

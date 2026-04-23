@@ -196,95 +196,63 @@ static Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<Sub
     return GeUtils::InferShape(*replaceGraph, inputShapes);
 }
 
-PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern1_BasicTranspose()
+PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern(
+    bool hasBias, bool hasX1Scale, bool isX2ScaleTransposeNode, size_t otherOptionalInputNum) const
 {
     auto graphBuilder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern1");
-    auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] =
-        graphBuilder.CreateInputs<10>();
+    size_t inputNum = 5 + otherOptionalInputNum;
+    auto inputs = graphBuilder.CreateInputs(inputNum);
+    auto x1 = inputs[0];
+    auto x2 = inputs[1];
+    auto bias = inputs[2];
+    auto x1Scale = inputs[3];
+    auto x2Scale = inputs[4];
+    for (size_t i = otherOptionalInputNum + 5; i < inputs.size(); ++i) {
+        inputs[i] = es::EsTensorHolder();
+    }
 
     std::vector<int64_t> permShape{2};
     auto permX2Tensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
     auto transposeX2 = es::Transpose(x2, permX2Tensor);
     auto permX2ScaleTensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
-    auto transposeX2Scale = es::Transpose(x2_scale, permX2ScaleTensor);
+    if (!hasBias) {
+        bias = es::EsTensorHolder();
+    }
+    if (!hasX1Scale) {
+        x1Scale = es::EsTensorHolder();
+    }
+    ge::es::EsTensorHolder transposeX2Scale;
+    if (isX2ScaleTransposeNode) {
+        transposeX2Scale = es::Transpose(x2Scale, permX2ScaleTensor);
+    } else {
+        transposeX2Scale = es::Reshape(x2Scale, permX2ScaleTensor);
+    }
 
-    // auto quantBmmv4 = es::QuantBatchMatmulV4(x1, transposeX2, bias, x1_scale, transposeX2Scale, y_scale,
-    // x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
     auto quantBmmv4 = es::QuantBatchMatmulV4(
-        x1, transposeX2, transposeX2Scale, y_scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1,
-        false, false);
+        x1, transposeX2, bias, x1Scale, transposeX2Scale, (inputs.size() > 5) ? inputs[5] : es::EsTensorHolder(),
+        (inputs.size() > 6) ? inputs[6] : es::EsTensorHolder(), (inputs.size() > 7) ? inputs[7] : es::EsTensorHolder(),
+        (inputs.size() > 8) ? inputs[8] : es::EsTensorHolder(), (inputs.size() > 9) ? inputs[9] : es::EsTensorHolder(),
+        DT_BF16, -1, false, false);
 
     std::vector<es::EsTensorHolder> outputs = {quantBmmv4};
     auto graph = graphBuilder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
 
-    pattern->CaptureTensor({*quantBmmv4.GetProducer(), 0})
-        .CaptureTensor({*transposeX2.GetProducer(), 0})
-        .CaptureTensor({*transposeX2Scale.GetProducer(), 0});
+    pattern->CaptureTensor(NodeIo{*quantBmmv4.GetProducer(), 0})
+        .CaptureTensor(NodeIo{*transposeX2.GetProducer(), 0})
+        .CaptureTensor(NodeIo{*transposeX2Scale.GetProducer(), 0});
 
     return pattern;
 }
-
-PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWithReshape()
-{
-    auto graphBuilder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern2");
-    auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, reshape_input_2] =
-        graphBuilder.CreateInputs<11>();
-
-    std::vector<int64_t> permShape{2};
-    auto permX2Tensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
-    auto transposeX2 = es::Transpose(x2, permX2Tensor);
-
-    // 当x2_scale（2维）其中1维是1的时候，即(1, n)或(n, 1)，转置就会变成reshape
-    // transpose(1, n) -> (n, 1) 等价于 reshape(1, n) -> (n,)
-    // transpose(n, 1) -> (1, n) 等价于 reshape(n, 1) -> (n,)
-    // 因此这里需要用-1来表示推导维度，reshape为1维
-    std::vector<int64_t> reshapeShape{-1};
-    auto reshapeShapeTensor = graphBuilder.CreateConst(reshapeShape, {1}, DT_INT32, FORMAT_ND);
-    auto reshapeX2Scale = es::Reshape(x2_scale, reshapeShapeTensor);
-    // // 直接传input
-    // auto reshapeX2Scale = es::Reshape(x2_scale, reshape_input_2);
-
-
-    // // 以下因为pack有动态输入，所以在PatternFusionPass里不行
-    // // 创建Reshape链处理x2_scale (动态shape场景)
-    // // x2_scale -> Shape -> Gather -> Pack -> Reshape
-    // // 注意：这个场景在新框架中可能需要Pattern5的支持
-    // auto shapeX2Scale = es::Shape(x2_scale);
-    // // Gather节点 - 从shape中提取维度信息
-    // std::vector<int64_t> indicesShape{1};
-    // auto indicesTensor = graphBuilder.CreateConst(std::vector<int32_t>({1}), indicesShape, DT_INT32, FORMAT_ND);
-    // auto gatherX2Scale = es::Gather(shapeX2Scale, indicesTensor, 0);
-    // // Pack节点 - 打包维度信息
-    // auto packX2Scale = es::Pack(std::vector<es::EsTensorHolder>({gatherX2Scale}));
-    // // Reshape节点 - 使用Pack输出作为shape参数
-    // auto reshapeX2Scale = es::Reshape(x2_scale, packX2Scale);
-
-
-    // auto quantBmmv4 = es::QuantBatchMatmulV4(
-    //     x1, transposeX2, bias, x1_scale, reshapeX2Scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1,
-    //     false, false);
-    auto quantBmmv4 = es::QuantBatchMatmulV4(
-        x1, transposeX2, reshapeX2Scale, y_scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1,
-        false, false);
-
-    std::vector<es::EsTensorHolder> outputs = {quantBmmv4};
-    auto graph = graphBuilder.BuildAndReset(outputs);
-    auto pattern = std::make_unique<Pattern>(std::move(*graph));
-
-    pattern->CaptureTensor({*quantBmmv4.GetProducer(), 0})
-        .CaptureTensor({*transposeX2.GetProducer(), 0})
-        .CaptureTensor({*reshapeX2Scale.GetProducer(), 0});
-
-    return pattern;
-}
-
 std::vector<PatternUniqPtr> QuantBatchMatmulV4TransposeFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patternGraphs;
-
-    patternGraphs.push_back(CreatePattern1_BasicTranspose());
-    patternGraphs.push_back(CreatePattern2_TransposeWithReshape());
+    // 传入所有情况的bool值
+    for (int i = 0; i < 8; ++i) {
+        for (int otherOptionalInputNum = 0; otherOptionalInputNum < 5; ++otherOptionalInputNum) {
+            patternGraphs.emplace_back(CreatePattern((i & 1) != 0, (i & 2) != 0, (i & 4) != 0, otherOptionalInputNum));
+        }
+    }
 
     return patternGraphs;
 }
@@ -361,11 +329,9 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(
 
     size_t graphInputI = 0;
     for (size_t i = 0; i < 10; ++i) {
-        // 防止子图的输入读取越界
         if (graphInputI >= subgraphInputs.size()) {
             break;
         }
-        // 查询算子对应input是否存在
         TensorDesc nodeTensorDesc;
         ge::graphStatus result;
         if (i == 1) { // x2
