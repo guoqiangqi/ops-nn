@@ -3,8 +3,8 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 
 /*!
@@ -56,6 +56,11 @@ void MaxPoolGradNCHWBigTilingCommon::InitializationVars()
         baseData.isOverlap = 1;
     }
 
+    const int64_t minBufferSize = BIG_MERGE_BUF_ALIGN + baseData.inputBytes * 16;
+    const int64_t availableForInput = (baseData.availableUb - minBufferSize) / BIG_DOUBLE_BUFFER;
+    baseData.maxWindowSize = availableForInput / baseData.inputBytes;
+    const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
+    baseData.maxWindowSize = std::min<int64_t>(baseData.maxWindowSize, fullKernelCount);
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
@@ -84,8 +89,7 @@ bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
     splitData.highAxisInner = 1;
 
     if (baseData.isOverlap != 0) {
-        const int64_t wGradAligned =
-            Ops::Base::CeilAlign(inputData.wGrad, baseData.maxDataNumInOneBlock);
+        const int64_t wGradAligned = Ops::Base::CeilAlign(inputData.wGrad, baseData.maxDataNumInOneBlock);
         const int64_t gradIndexPlaneBytes =
             inputData.hGrad * wGradAligned * (baseData.inputBytes + baseData.indexBytes);
 
@@ -103,7 +107,6 @@ bool MaxPoolGradNCHWBigTilingCommon::CheckUBSize()
 
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min<int64_t>(inputData.wX, baseData.proDataNumInOneBeatT2);
-    std::cout<<"agent修改"<<std::endl;
     DoBufferCalculate();
 
     bool ret = splitData.totalBufferSize <= baseData.availableUb;
@@ -164,12 +167,10 @@ bool MaxPoolGradNCHWBigTilingCommon::IsMeetTargetCoreNum() const
 
 void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
 {
-    const int64_t hArgmaxInner =
-        std::min<int64_t>(inputData.hGrad,
-                          Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride));
-    const int64_t wArgmaxInner =
-        std::min<int64_t>(inputData.wGrad,
-                          Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - 1, inputData.wStride));
+    const int64_t hArgmaxInner = std::min<int64_t>(
+        inputData.hGrad, Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride));
+    const int64_t wArgmaxInner = std::min<int64_t>(
+        inputData.wGrad, Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - 1, inputData.wStride));
 
     const int64_t wArgmaxInnerAligned = Ops::Base::CeilAlign(wArgmaxInner, baseData.maxDataNumInOneBlock);
     const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
@@ -177,22 +178,15 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
     const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
     const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
-    const int64_t fullKernelCount = inputData.hKernel * inputData.wKernel;
-    const int64_t maxCount = std::min<int64_t>(fullKernelCount, BIG_MAX_KERNEL_COUNT);
-    splitData.inputBufferSize = maxCount * baseData.inputBytes;
+    splitData.inputBufferSize = baseData.maxWindowSize * baseData.inputBytes;
 
     splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * BIG_FLOAT32_SIZE;
-    //正向算正向所需的buffer 反向算反向所需的buffer 比最大值 
-    splitData.totalBufferSize =
-        splitData.inputBufferSize * BIG_DOUBLE_BUFFER +
-        splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
-        splitData.outputBufferSize * BIG_DOUBLE_BUFFER +
-        splitData.argmaxBufferSize +
-        BIG_MERGE_BUF_ALIGN +
-        //这块内存删掉
-        splitData.outputBufferSize;
+    splitData.totalBufferSize = splitData.inputBufferSize * BIG_DOUBLE_BUFFER +
+                                splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
+                                splitData.outputBufferSize * BIG_DOUBLE_BUFFER + splitData.argmaxBufferSize +
+                                BIG_MERGE_BUF_ALIGN + splitData.outputBufferSize;
 }
 
 bool MaxPoolGradNCHWBigTilingCommon::IsMeetUBSize()
@@ -469,6 +463,7 @@ ge::graphStatus MaxPoolGradNCHWBigTilingCommon::SetTilingData()
 
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
+    tilingData->maxWindowSize = baseData.maxWindowSize;
 
     uint64_t tilingKey = GetTilingKey();
     tilingData->tilingKey = static_cast<int64_t>(tilingKey);

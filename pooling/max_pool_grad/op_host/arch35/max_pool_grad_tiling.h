@@ -41,7 +41,6 @@ constexpr int64_t BIG_UB_RESERVED_SIZE = 1024;
 constexpr int64_t BIG_DOUBLE_BUFFER = 2;
 
 constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
-constexpr int64_t BIG_MAX_KERNEL_COUNT = 512;
 constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 
 struct MaxPoolGradNCHWBigBaseInfo {
@@ -59,6 +58,7 @@ struct MaxPoolGradNCHWBigBaseInfo {
     int64_t isOverlap{0};
     int64_t hProBatchSize{0};
     int64_t wProBatchSize{0};
+    int64_t maxWindowSize{0};
 };
 
 struct MaxPoolGradNCHWBigSplitInfo {
@@ -150,8 +150,7 @@ private:
 //
 class MaxPoolGradNCHWBigTilingCommon : public MaxPoolGradTilingBase {
 public:
-    explicit MaxPoolGradNCHWBigTilingCommon(gert::TilingContext* context)
-        : MaxPoolGradTilingBase(context)
+    explicit MaxPoolGradNCHWBigTilingCommon(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
     {}
 
     ~MaxPoolGradNCHWBigTilingCommon() override = default;
@@ -192,8 +191,7 @@ protected:
 
 class MaxPoolGradNCHWBigTilingHelper : public MaxPoolGradNCHWBigTilingCommon {
 public:
-    explicit MaxPoolGradNCHWBigTilingHelper(gert::TilingContext* context)
-        : MaxPoolGradNCHWBigTilingCommon(context)
+    explicit MaxPoolGradNCHWBigTilingHelper(gert::TilingContext* context) : MaxPoolGradNCHWBigTilingCommon(context)
     {}
 
     ~MaxPoolGradNCHWBigTilingHelper() override = default;
