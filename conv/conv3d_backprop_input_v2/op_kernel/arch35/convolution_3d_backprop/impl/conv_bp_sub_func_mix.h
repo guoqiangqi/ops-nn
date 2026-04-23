@@ -862,12 +862,16 @@ template <class Intf>
 __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self)
 {
     // 计算workspace中当前(din, n, m)位置的fp32数据起始偏移
-    // workspace格式: D singleCoreCinAlignBaseN singleCoreMAlignBaseM
+    // workspace格式: D singleCoreCin/baseN singleCoreM/baseM baseN baseM
     uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
     uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
     uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
                                        self->ctx.tiling_->di;
-    uint64_t srcOffset = GetAicBlockIdx() * singleCoreWorkspaceSize;
+    uint64_t srcOffset =
+        (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN * singleCoreMAlignBaseM +
+        self->ctx.curNIdx_ * self->ctx.tiling_->baseN * singleCoreMAlignBaseM +
+        self->ctx.curMIdx_ * self->ctx.tiling_->baseN * self->ctx.tiling_->baseM +
+        GetAicBlockIdx() * singleCoreWorkspaceSize;
 
     // 获取UB cast缓冲区
     self->ctx.castVecTensor_ = self->ctx.vecBuf_.template Get<float>();

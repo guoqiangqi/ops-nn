@@ -711,7 +711,22 @@ static __aicore__ inline void CalcInWorkspace(Intf *self,
     }
     if ASCEND_IS_AIV_SCALAR {
         CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
-        AccumulateSegmentOnWorkspace<Intf>(self, output);
+        // 遍历所有(Din, N, M)位置, 对workspace中每个tile做cast+write到output GM
+        for (uint32_t dinIdx = self->ctx.curDinStartIdx_;
+             dinIdx < self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_; dinIdx++) {
+            self->ctx.curDinIdx_ = dinIdx;
+            for (uint32_t nIdx = 0; nIdx < self->ctx.nIter_; nIdx++) {
+                self->ctx.curNIdx_ = nIdx;
+                self->ctx.baseUseN_ =
+                    (nIdx + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
+                for (uint64_t mIdx = 0; mIdx < self->ctx.mIter_; mIdx++) {
+                    self->ctx.curMIdx_ = mIdx;
+                    self->ctx.baseUseM_ =
+                        (mIdx + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+                    AccumulateSegmentOnWorkspace<Intf>(self, output);
+                }
+            }
+        }
     }
 }
 
