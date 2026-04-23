@@ -244,7 +244,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHWEnable(
     }
 
     // 经验值，耦合架构下，K轴小场景kernel拆分没有明显收益，会引入更多scaler
-    if (!kernelSplitPara_.isA16W8GroupNoEnlarge && IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2 && runInfo_.groups == 1) {
+    if (!kernelSplitPara_.isA16W8GroupNoEnlarge && IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2) {
         return false;
     }
 
@@ -309,8 +309,14 @@ bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
 
     ge::DataType filterDtype = context_->GetInputDesc(filterIndex)->GetDataType();
     ge::DataType outputBackpropDtype = context_->GetInputDesc(outputBackpropIndex)->GetDataType();
-    kernelSplitPara_.isA16W8GroupNoEnlarge = outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_INT8 && runInfo_.groups > 1 && runInfo_.enlarge == 1;
-    return !kernelSplitPara_.isA16W8GroupNoEnlarge;
+    if (outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_INT8) {
+        if (runInfo_.groups > 1 && runInfo_.enlarge == 1) {
+            kernelSplitPara_.isA16W8GroupNoEnlarge = true;
+            return true;
+        }
+        kernelSplitPara_.isA16W8GroupNoEnlarge = false;
+        return false;
+    }
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckBasicConstraints()
@@ -385,7 +391,6 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 {
-    bool isA16W8GroupNoEnlarge = false;
     if (!CheckDtypeCompatibility() || !CheckBasicConstraints() || !CheckShapeValue()) {
         return false;
     }
