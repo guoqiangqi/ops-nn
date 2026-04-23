@@ -821,7 +821,7 @@ void ScatterNdUpdateTiling::CalcDeterministicIndicesSplit(int64_t ubBlock)
             Ops::Base::CeilAlign((mid + 1) * static_cast<int64_t>(sizeof(uint32_t)), ubBlockSize) + // uniqeIdCount
             Ops::Base::CeilAlign(RANK_MAX_VALUE * indicesTypeSize_, ubBlockSize) +                  // strideBuf
             MIN_HANDLE_SIZE * FP32_BYTES;                                                           // maxScore
-        sortTmpSize = GetSortTmpSize(outOfSetDtype_, mid, false);
+        sortTmpSize = GetSortTmpSize(indiceDtype_, mid, false);
         sortTmpSize = Ops::Base::CeilAlign(sortTmpSize, ubBlockSize);
         int64_t tmpToTalSize = totalIndexSize + sortTmpSize + static_cast<int64_t>(MIN_TILING_SIZE);
         if (tmpToTalSize <= static_cast<int64_t>(ubSize_)) {
