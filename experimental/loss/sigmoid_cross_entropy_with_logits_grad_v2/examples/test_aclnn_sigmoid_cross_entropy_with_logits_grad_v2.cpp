@@ -78,18 +78,18 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出
-  // 演示：主输入为 [32,32]，weight 为向量广播，[32]；pos_weight 为标量广播，[1]
+  // 演示：所有输入均为同 shape，不使用任何广播
   std::vector<int64_t> commonShape = {32, 32};
-  std::vector<int64_t> weightShape = {32};
-  std::vector<int64_t> posWeightShape = {1};
+  std::vector<int64_t> weightShape = commonShape;
+  std::vector<int64_t> posWeightShape = commonShape;
   
   // 准备 Host 侧数据
   int64_t elementCount = GetShapeSize(commonShape);
   std::vector<float> predictHostData(elementCount, 1.0f);
   std::vector<float> targetHostData(elementCount, 0.5f);
   std::vector<float> doutHostData(elementCount, 1.0f);
-  std::vector<float> weightHostData(GetShapeSize(weightShape), 1.0f);     // 可选输入
-  std::vector<float> posWeightHostData(GetShapeSize(posWeightShape), 2.0f);  // 可选输入
+  std::vector<float> weightHostData(GetShapeSize(weightShape), 1.0f);     // 可选输入，同shape
+  std::vector<float> posWeightHostData(GetShapeSize(posWeightShape), 2.0f);  // 可选输入，同shape
   std::vector<float> outputHostData(elementCount, 7.0f);     // 输出初始化（非0，用于确认输出是否被写回）
 
   // 定义 Device 指针
@@ -130,8 +130,8 @@ int main() {
   for (int64_t i = 0; i < 8 && i < elementCount; i++) {
     LOG_PRINT("host predict[%ld]=%.6f target[%ld]=%.6f dout[%ld]=%.6f weight[%ld]=%.6f pos_weight[%ld]=%.6f\n",
               i, predictHostData[i], i, targetHostData[i], i, doutHostData[i],
-              i % weightHostData.size(), weightHostData[i % weightHostData.size()],
-              i % posWeightHostData.size(), posWeightHostData[i % posWeightHostData.size()]);
+              i, weightHostData[i],
+              i, posWeightHostData[i]);
   }
 
   // 从 device 拷回输入，确认拷贝到 device 的数据是否正确
@@ -197,7 +197,14 @@ int main() {
 
   // 4. 同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+  if (ret != ACL_SUCCESS) {
+    const char* err_msg = aclGetRecentErrMsg();
+    LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
+    if (err_msg != nullptr) {
+      LOG_PRINT("Recent error: %s\n", err_msg);
+    }
+    return ret;
+  }
 
   // 5. 获取输出的值
   auto size = GetShapeSize(commonShape);

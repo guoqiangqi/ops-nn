@@ -290,7 +290,7 @@ static aclnnStatus BinaryCrossEntropyWithLogitsBackwardStub(
 
   // 调用l0算子SigmoidCrossEntropyWithLogitsGradV2进行计算
   static const std::string reductionStrs[] = {"none", "mean", "sum"};
-  auto bceWithLogitsGrad = l0op::SigmoidCrossEntropyWithLogitsGradV2(
+    auto bceWithLogitsGrad = l0op::SigmoidCrossEntropyWithLogitsGradV2(
       gradOutputCasted, selfCasted, targetCasted, weightCasted, posWeightCasted, reductionStrs[reduction], executor);
   CHECK_RET(bceWithLogitsGrad != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
