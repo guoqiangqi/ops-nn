@@ -57,6 +57,40 @@ void QuantBatchMatmulInplaceAddTiling::Reset()
     }
 }
 
+ge::graphStatus QuantBatchMatmulInplaceAddTiling::CheckContext()
+{
+    auto x1Shape = context_->GetInputShape(X1_INDEX);
+    auto x1Desc = context_->GetInputDesc(X1_INDEX);
+    auto x2Shape = context_->GetInputShape(X2_INDEX);
+    auto x2Desc = context_->GetInputDesc(X2_INDEX);
+    auto x2ScaleShape = context_->GetInputShape(X2_SCALE_INDEX);
+    auto x2ScaleDesc = context_->GetInputDesc(X2_SCALE_INDEX);
+    auto yShape = context_->GetOutputShape(Y_OUTPUT_INDEX);
+    auto yDesc = context_->GetOutputDesc(Y_OUTPUT_INDEX);
+    auto attrs = context_->GetAttrs();
+
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2ScaleShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2ScaleDesc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, yShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X1));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X2));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int64_t>(ATTR_INDEX_GROUP_SIZE));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
+    OP_TILING_CHECK(
+        context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
+                              context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 bool QuantBatchMatmulInplaceAddTiling::AnalyzeAttrs()
 {
     auto attrs = context_->GetAttrs();
