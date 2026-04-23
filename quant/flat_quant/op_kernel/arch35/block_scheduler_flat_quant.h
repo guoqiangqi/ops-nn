@@ -57,7 +57,7 @@ public:
         n_ = shape.n;
         k_ = shape.b;
         baseM_ = m_;
-        baseK_ = 64;
+        baseK_ = 64UL;
         baseN_ = n_;
         hasP2_ = params.tilingData->hasP2 == 1;
         mL1_ = m_;
@@ -71,7 +71,6 @@ public:
         int64_t remainderBatch = k_ - mainBatchLoop_ * blockNum_ * iterBatch_;
         mainTailBatch_ = CeilDiv(remainderBatch, blockNum_);
         mainTailBlock_ = remainderBatch % blockNum_;
-        // AscendC::printf("zhangyushan_debug============,%lld,%lld,%lld",k_,iterBatch_,tileNum_);
     }
 
     __aicore__ inline int64_t GetTileNum()

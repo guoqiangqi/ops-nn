@@ -162,7 +162,6 @@ public:
         blockMmadOp.Init(problemShape_, tileL1, tileL0, hasP2);
         uint64_t curML1 = Get<MNK_M>(tileL1);
         uint64_t curKL1 = Get<MNK_K>(tileL1);
-        // uint64_t iterBatch = Get<MNK_B>(tileL1);
 
         epilogueOp.Init(params.epilogueParams, problemShape_);
         auto ubLocal = epilogueOp.GetTensor();
@@ -192,7 +191,6 @@ public:
             }
             if ASCEND_IS_AIV {
                 if ((roundIdx & 1) == AscendC::GetSubBlockIdx()) {
-                    // epilogueOp.ClearTensor();
                     // sync with aic
                     CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
                     // epilogue calc
