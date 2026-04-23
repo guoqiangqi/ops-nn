@@ -89,6 +89,11 @@ protected:
     uint32_t CalUsedCoreNum();
     virtual bool CalcBasicBlock();
     virtual void CalcTailBasicBlock();
+    void CalcTailBasicBlockSplit(uint64_t preSplitMax, uint64_t secSplitMax, uint64_t preSplitSize,
+                                 uint64_t secSplitSize, uint64_t preSplitAlignNum, uint64_t secSplitAlignNum,
+                                 bool needPreWeightNzCheck, bool needSecWeightNzCheck, uint64_t& preSplitValid,
+                                 uint64_t& secSplitValid, uint64_t& preSplitAlignValid,
+                                 uint64_t& secSplitAlignValid);
     virtual void CalcTailBasicBlockAfullLoad();
     void CalcTailBasicBlockBfullLoad();
     void CalcTailBasicBlock4MmadS8S4();
