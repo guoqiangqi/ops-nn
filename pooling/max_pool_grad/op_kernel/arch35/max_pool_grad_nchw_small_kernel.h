@@ -77,7 +77,6 @@ public:
     const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TBufPool<TPosition::VECCALC> inputCalcBuff_;
-    TBufPool<TPosition::VECCALC> CalcBuff_;
     TBuf<TPosition::VECCALC> argmaxBuff_;
 
     GlobalTensor<TYPE_ARGMAX> argmaxGm_;
@@ -137,7 +136,6 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
     if (IS_PAD) {
         pipe_.InitBufPool(inputCalcBuff_, tilingData_.inputBufferSize);
-        inputCalcBuff_.InitBufPool(CalcBuff_, tilingData_.inputBufferSize);
     }
     pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
     pipe_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
@@ -152,9 +150,9 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     __local_mem__ TYPE_ORIG_X* inputQueAddr = (__local_mem__ TYPE_ORIG_X*)inputLocal.GetPhyAddr();
     __local_mem__ TYPE_ORIG_X* computeAddr = inputQueAddr;
     if (IS_PAD) {
-        // LocalTensor<TYPE_ORIG_X> caclBuffLocal = inputCalcBuff_.template Get<TYPE_ORIG_X>();
+        LocalTensor<TYPE_ORIG_X> caclBuffLocal = inputCalcBuff_.template Get<TYPE_ORIG_X>();
         // LocalTensor<TYPE_ORIG_X> caclBuffLocal = CalcBuff_.AllocTensor<TYPE_ORIG_X>();
-        LocalTensor<TYPE_ORIG_X> caclBuffLocal = CalcBuff_.template Get<TYPE_ORIG_X>();
+        // LocalTensor<TYPE_ORIG_X> caclBuffLocal = CalcBuff_.template Get<TYPE_ORIG_X>();
         __local_mem__ TYPE_ORIG_X* inputBuffAddr = (__local_mem__ TYPE_ORIG_X*)caclBuffLocal.GetPhyAddr();
         DupAndCopyToCalcBuffer(inputBuffAddr, inputQueAddr); 
         computeAddr = inputBuffAddr;
@@ -307,10 +305,6 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         ForwardCopyIn();
         Forward();
         inputQue_.FreeAllEvent();
-        if (IS_PAD) {
-            CalcBuff_.Reset();
-            inputCalcBuff_.Reset();
-        }
         Base::CopyInGrad();
         Backward();
         Base::CopyOut();

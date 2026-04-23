@@ -81,11 +81,11 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
 
         int64_t forwardBufferSize = splitData.inputBufferSize * DOUBLE + splitData.argmaxBufferSize;
+        int64_t backBufferSize = splitData.gradBufferSize * DOUBLE + splitData.outputBufferSize * DOUBLE + splitData.argmaxBufferSize;
         if (baseData.isPad == 1) {
             forwardBufferSize  = forwardBufferSize + splitData.inputBufferSize;
+            backBufferSize  = backBufferSize + splitData.inputBufferSize;
         }
-
-        int64_t backBufferSize = splitData.gradBufferSize * DOUBLE + splitData.outputBufferSize * DOUBLE + splitData.argmaxBufferSize;
 
         splitData.totalBufferSize = std::max(forwardBufferSize, backBufferSize);
     } 
