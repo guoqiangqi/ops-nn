@@ -22,9 +22,11 @@
  *   - 触发 UB 分片多次循环（ubFactor < totalNum/coreNum）
  *   - 触发双缓冲路径（BUFFER_MODE=1，totalLength > 1024）
  * 校验方式：与 CPU 参考值比对，统计 PASS/FAIL
+ * 资源管理：使用 std::unique_ptr + 自定义 deleter（RAII），任意路径 return 都安全释放
  */
 
 #include <iostream>
+#include <memory>
 #include <vector>
 #include <cstring>
 #include <cmath>
@@ -43,6 +45,33 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
+struct AclTensorDeleter {
+    void operator()(aclTensor* p) const { if (p != nullptr) { aclDestroyTensor(p); } }
+};
+struct DeviceMemDeleter {
+    void operator()(void* p) const { if (p != nullptr) { aclrtFree(p); } }
+};
+struct StreamDeleter {
+    void operator()(aclrtStream s) const { if (s != nullptr) { aclrtDestroyStream(s); } }
+};
+using AclTensorPtr = std::unique_ptr<aclTensor, AclTensorDeleter>;
+using DeviceMemPtr = std::unique_ptr<void, DeviceMemDeleter>;
+using StreamPtr    = std::unique_ptr<std::remove_pointer_t<aclrtStream>, StreamDeleter>;
+
+struct AclDeviceGuard {
+    int32_t deviceId{-1};
+    bool aclInitOk{false};
+    ~AclDeviceGuard()
+    {
+        if (deviceId >= 0) {
+            aclrtResetDevice(deviceId);
+        }
+        if (aclInitOk) {
+            aclFinalize();
+        }
+    }
+};
+
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
     int64_t shapeSize = 1;
@@ -54,13 +83,16 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 
 template <typename T>
 int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-    aclDataType dataType, aclTensor** tensor)
+    const std::vector<T>& hostData, const std::vector<int64_t>& shape, DeviceMemPtr& deviceAddr,
+    aclDataType dataType, AclTensorPtr& tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
-    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    void* rawAddr = nullptr;
+    auto ret = aclrtMalloc(&rawAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    deviceAddr.reset(rawAddr);
+
+    ret = aclrtMemcpy(rawAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
     std::vector<int64_t> strides(shape.size(), 1);
@@ -68,17 +100,17 @@ int CreateAclTensor(
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(
+    aclTensor* rawTensor = aclCreateTensor(
         shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-        shape.data(), shape.size(), *deviceAddr);
+        shape.data(), shape.size(), rawAddr);
+    CHECK_RET(rawTensor != nullptr, LOG_PRINT("aclCreateTensor returned nullptr\n"); return -1);
+    tensor.reset(rawTensor);
     return 0;
 }
 
 int Init(int32_t deviceId, aclrtStream* stream)
 {
-    auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSetDevice(deviceId);
+    auto ret = aclrtSetDevice(deviceId);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
     ret = aclrtCreateStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
@@ -87,10 +119,17 @@ int Init(int32_t deviceId, aclrtStream* stream)
 
 int main()
 {
+    AclDeviceGuard aclGuard;
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    aclGuard.aclInitOk = true;
+
     int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
+    aclrtStream rawStream = nullptr;
+    ret = Init(deviceId, &rawStream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    aclGuard.deviceId = deviceId;
+    StreamPtr stream(rawStream);
 
     // shape=[1024, 1024]，共 1M 元素
     std::vector<int64_t> selfShape = {1024, 1024};
@@ -104,38 +143,40 @@ int main()
         selfHostData[i] = static_cast<float>((i % 1000) - 500) / 500.0f;
     }
 
-    aclTensor* self = nullptr;
-    void* selfDeviceAddr = nullptr;
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    AclTensorPtr self;
+    DeviceMemPtr selfDeviceAddr;
+    ret = CreateAclTensor(selfHostData, selfShape, selfDeviceAddr, aclDataType::ACL_FLOAT, self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    aclTensor* out = nullptr;
-    void* outDeviceAddr = nullptr;
+    AclTensorPtr out;
+    DeviceMemPtr outDeviceAddr;
     std::vector<float> outHostData(totalNum, 0.0f);
-    ret = CreateAclTensor(outHostData, selfShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+    ret = CreateAclTensor(outHostData, selfShape, outDeviceAddr, aclDataType::ACL_FLOAT, out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnHardShrinkGetWorkspaceSize(self, lambd, out, &workspaceSize, &executor);
+    ret = aclnnHardShrinkGetWorkspaceSize(self.get(), lambd, out.get(), &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnHardShrinkGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
-    void* workspaceAddr = nullptr;
+    DeviceMemPtr workspaceAddr;
     if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        void* rawWs = nullptr;
+        ret = aclrtMalloc(&rawWs, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        workspaceAddr.reset(rawWs);
     }
 
-    ret = aclnnHardShrink(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnHardShrink(workspaceAddr.get(), workspaceSize, executor, stream.get());
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnHardShrink failed. ERROR: %d\n", ret); return ret);
 
-    ret = aclrtSynchronizeStream(stream);
+    ret = aclrtSynchronizeStream(stream.get());
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     std::vector<float> resultData(totalNum, 0.0f);
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(float),
-                      outDeviceAddr, totalNum * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+                      outDeviceAddr.get(), totalNum * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result failed. ERROR: %d\n", ret); return ret);
 
     LOG_PRINT("HardShrink Large Tensor (shape=[%ld,%ld], total=%ld, lambd=%.2f):\n",
@@ -165,17 +206,6 @@ int main()
                   (std::fabs(selfHostData[firstFailIdx]) > static_cast<float>(lambd))
                       ? selfHostData[firstFailIdx] : 0.0f);
     }
-
-    aclDestroyTensor(self);
-    aclDestroyTensor(out);
-    aclrtFree(selfDeviceAddr);
-    aclrtFree(outDeviceAddr);
-    if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
-    }
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
 
     return (failCount == 0) ? 0 : 1;
 }
