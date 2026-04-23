@@ -64,12 +64,12 @@ public:
         Base::yGm_.SetGlobalBuffer((__gm__ T1*)y);
 
         inHW_ = Base::hOutput_ * Base::wOutput_;
-        maxCount_ = std::max<int64_t>(1, Base::inputBufferSize_ / static_cast<int64_t>(sizeof(T1)));
+        maxCount_ = 1 > Base::inputBufferSize_ / static_cast<int64_t>(sizeof(T1)) ? 1 : Base::inputBufferSize_ / static_cast<int64_t>(sizeof(T1));
 
         const int64_t forwardStageBufferSize = Base::inputBufferSize_ + MERGE_BUF_ALIGN;
         const int64_t backwardStageBufferSize =
             Base::gradBufferSize_ * BK_BUFFER_NUM + Base::outputBufferSize_ * BK_BUFFER_NUM;
-        totalStageBufferSize_ = std::max<int64_t>(forwardStageBufferSize, backwardStageBufferSize);
+        totalStageBufferSize_ = forwardStageBufferSize > backwardStageBufferSize ? forwardStageBufferSize : forwardStageBufferSize;
 
         pipeIn.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
         pipeIn.InitBuffer(Base::helpBuf_, MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER);
