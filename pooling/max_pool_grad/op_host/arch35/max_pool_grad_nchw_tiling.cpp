@@ -103,10 +103,11 @@ bool MaxPoolGradNCHWTiling::IsCapable()
     }
     commonTiling.InitializationVars(context_, &hwInfo);
 
-    if (tilingData->hOutputTail * tilingData->wOutputTail * DOUBLE <= vlT2_ || 
+    if ( (tilingData->wOutputTail * DOUBLE <= vlT2_ || tilingData->wOutputInner * DOUBLE <= vlT2_) && 
+        (tilingData->hOutputTail * tilingData->wOutputTail * DOUBLE <= vlT2_ || 
         tilingData->hOutputTail * tilingData->wOutputInner * DOUBLE <= vlT2_ || 
         tilingData->hOutputInner * tilingData->wOutputTail * DOUBLE <= vlT2_ ||
-        tilingData->hOutputInner * tilingData->wOutputInner * DOUBLE <= vlT2_) {
+        tilingData->hOutputInner * tilingData->wOutputInner * DOUBLE <= vlT2_)) {
         return false;
     }
 
