@@ -189,6 +189,24 @@ void MaxPoolGradNCHWBigTilingCommon::DoBufferCalculate()
                                 BIG_MERGE_BUF_ALIGN + splitData.outputBufferSize;
 }
 
+void MaxPoolGradNCHWBigTilingCommon::AdjustMaxWindowSize()
+{
+    const int64_t otherBuffersSize = splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
+                                     splitData.outputBufferSize * BIG_DOUBLE_BUFFER + splitData.argmaxBufferSize +
+                                     BIG_MERGE_BUF_ALIGN + splitData.outputBufferSize;
+
+    if (otherBuffersSize >= baseData.availableUb) {
+        return;
+    }
+
+    const int64_t availableForInput = baseData.availableUb - otherBuffersSize;
+    const int64_t maxInputBufferSize = availableForInput / BIG_DOUBLE_BUFFER;
+    const int64_t calculatedMaxWindowSize = maxInputBufferSize / baseData.inputBytes;
+
+    baseData.maxWindowSize = std::min<int64_t>(calculatedMaxWindowSize, baseData.maxWindowSize);
+    baseData.maxWindowSize = std::max<int64_t>(baseData.maxWindowSize, 1);
+}
+
 bool MaxPoolGradNCHWBigTilingCommon::IsMeetUBSize()
 {
     DoBufferCalculate();
@@ -391,6 +409,8 @@ void MaxPoolGradNCHWBigTilingCommon::SearchBestTiling()
 void MaxPoolGradNCHWBigTilingCommon::DoUBTiling()
 {
     SearchBestTiling();
+    DoBufferCalculate();
+    AdjustMaxWindowSize();
     DoBufferCalculate();
 
     splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner);

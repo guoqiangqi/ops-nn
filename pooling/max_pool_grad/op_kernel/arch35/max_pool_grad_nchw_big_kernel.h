@@ -62,8 +62,7 @@ public:
         Base::yGm_.SetGlobalBuffer((__gm__ T1*)y);
 
         inHW_ = Base::hOutput_ * Base::wOutput_;
-        maxWindowSize_ = tilingData.maxWindowSize;
-        pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, maxWindowSize_ * sizeof(T1));
+        pipeIn.InitBuffer(inputQue_, BK_BUFFER_NUM, Base::maxWindowSize_ * sizeof(T1));
         pipeIn.InitBuffer(maxValBuf_, MERGE_BUF_ALIGN);
         if constexpr (!std::is_same<T1, float>::value) {
             pipeIn.InitBuffer(outputCalcBuf_, Base::outputBufferSize_);
@@ -104,7 +103,6 @@ private:
     GlobalTensor<T1> xGm_;
     GlobalTensor<T1> origYGm_;
     int64_t inHW_ = 1;
-    int64_t maxWindowSize_ = 1;
 
 private:
     // float转T1
@@ -150,7 +148,7 @@ private:
                     }
 
                     const int64_t bufferOffset = highIdx * tileHW + hIdx * Base::wArgmaxActual_ + wIdx;
-                    if (curkH * curkW <= maxWindowSize_) {
+                    if (curkH * curkW <= Base::maxWindowSize_) {
                         NoSplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     } else {
                         SplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
@@ -276,8 +274,8 @@ private:
     {
         InitMergeBuffer(bufferOffset);
 
-        if (curkW <= maxWindowSize_) {
-            const int64_t hFactor = maxWindowSize_ / curkW;
+        if (curkW <= Base::maxWindowSize_) {
+            const int64_t hFactor = Base::maxWindowSize_ / curkW;
             const int64_t hLoops = (curkH + hFactor - 1) / hFactor;
             const int64_t hTail = curkH - (hLoops - 1) * hFactor;
 
@@ -292,7 +290,7 @@ private:
             }
         } else {
             const int64_t hLoops = curkH;
-            const int64_t wFactor = maxWindowSize_;
+            const int64_t wFactor = Base::maxWindowSize_;
             const int64_t wLoops = (curkW + wFactor - 1) / wFactor;
             const int64_t wTail = curkW - (wLoops - 1) * wFactor;
 
