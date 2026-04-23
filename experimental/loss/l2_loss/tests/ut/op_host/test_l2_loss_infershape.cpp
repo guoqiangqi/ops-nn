@@ -8,52 +8,65 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <gtest/gtest.h>
 #include <iostream>
-#include "infershape_context_faker.h"
-#include "infershape_case_executor.h"
+#include <gtest/gtest.h>
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "infer_shape_context_faker.h"
+#include "op_impl_registry.h"
+
+using namespace std;
+using namespace ge;
 
 class L2LossInfershape : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "L2LossInfershape SetUp" << std::endl;
-    }
-
-    static void TearDownTestCase()
-    {
-        std::cout << "L2LossInfershape TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { cout << "L2LossInfershape SetUp" << endl; }
+    static void TearDownTestCase() { cout << "L2LossInfershape TearDown" << endl; }
 };
 
-TEST_F(L2LossInfershape, l2_loss_infershape_test1)
+static ge::graphStatus RunL2LossInfershape(const gert::StorageShape& xShape, ge::DataType dtype,
+                                           int64_t& outDim0)
 {
-    gert::InfershapeContextPara infershapeContextPara(
-        "L2Loss",
-        {
-            {{{3, 4}, {3, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        });
-    std::vector<std::vector<int64_t>> expectOutputShape = {
-        {1},
-    };
-    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+    auto infershape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("L2Loss")->infer_shape;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("L2Loss")
+                      .NodeIoNum(1, 1)
+                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputShapes({const_cast<gert::StorageShape*>(&xShape)})
+                      .Build();
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    if (context == nullptr) { return ge::GRAPH_FAILED; }
+    ge::graphStatus ret = infershape_func(context);
+    if (ret == ge::GRAPH_SUCCESS) {
+        const gert::Shape* outShape = context->GetOutputShape(0);
+        if (outShape != nullptr && outShape->GetDimNum() >= 1) {
+            outDim0 = outShape->GetDim(0);
+        }
+    }
+    return ret;
 }
 
-TEST_F(L2LossInfershape, l2_loss_infershape_test2)
+TEST_F(L2LossInfershape, l2_loss_infershape_fp32_success)
 {
-    gert::InfershapeContextPara infershapeContextPara(
-        "L2Loss",
-        {
-            {{{5, -1}, {5, -1}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        });
-    std::vector<std::vector<int64_t>> expectOutputShape = {
-        {1},
-    };
-    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+    gert::StorageShape x_shape({3, 4}, {3, 4});
+    int64_t outDim0 = -1;
+    EXPECT_EQ(RunL2LossInfershape(x_shape, ge::DT_FLOAT, outDim0), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDim0, 1);
+}
+
+TEST_F(L2LossInfershape, l2_loss_infershape_fp16_success)
+{
+    gert::StorageShape x_shape({5, 10}, {5, 10});
+    int64_t outDim0 = -1;
+    EXPECT_EQ(RunL2LossInfershape(x_shape, ge::DT_FLOAT16, outDim0), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDim0, 1);
+}
+
+TEST_F(L2LossInfershape, l2_loss_infershape_dynamic_shape)
+{
+    gert::StorageShape x_shape({5, -1}, {5, -1});
+    int64_t outDim0 = -1;
+    EXPECT_EQ(RunL2LossInfershape(x_shape, ge::DT_FLOAT, outDim0), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDim0, 1);
 }

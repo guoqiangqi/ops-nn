@@ -19,5 +19,5 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     # param2：soc版本，多个以分号分隔，例如："ascend910_95;ascend910b"
     # param3：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串
     # param4：该算子依赖的所有tiling源码文件
-    AddOpTestCase(l2_loss "ascend910b" "-DDTYPE_X=float" "${l2_loss_tiling_files}")
+    AddOpTestCase(l2_loss "ascend910B1" "-DDTYPE_X=float" "${l2_loss_tiling_files}")
 endif()
