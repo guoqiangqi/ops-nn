@@ -25,7 +25,6 @@ extern "C" {
 #endif
 
 static const std::initializer_list<DataType> INDICES_DTYPE_SUPPORT_LIST = {DataType::DT_INT32, DataType::DT_INT64};
-static constexpr size_t MAX_DIM_NUM = 8;
 
 static bool CheckNotNull(const aclIntArray* bounds, const aclTensorList* indices)
 {
@@ -46,13 +45,6 @@ static bool CheckDtypeValid(const aclTensorList* indices)
 
 static bool CheckShape(const aclIntArray* bounds, const aclTensorList* indices)
 {
-    if (bounds->Size() > MAX_DIM_NUM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "bounds size [%zu] must not be greater than %zu.",
-                bounds->Size(), MAX_DIM_NUM);
-        return false;
-    }
-
     if (bounds->Size() != indices->Size()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "bounds size [%zu] must be equal to indices size [%zu].",
