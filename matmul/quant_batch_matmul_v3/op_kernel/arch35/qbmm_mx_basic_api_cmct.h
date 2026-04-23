@@ -13,13 +13,13 @@
  * \brief
  */
 #pragma once
-#include "cmct/block/block_scheduler_policy.h"
-#include "cmct/block/block_scheduler_utils.h"
-#include "cmct/epilogue/block_epilogue_empty.h"
+#include "cmct_tensor/block/block_scheduler_policy.h"
+#include "cmct_tensor/block/block_scheduler_utils.h"
+#include "cmct_tensor/epilogue/block_epilogue_empty.h"
 #include "cmct_tensor/block/block_mmad_mx.h"
 #include "cmct_tensor/kernel/kernel_qbmm_mx.h"
 using namespace Cmct;
-using namespace Cmct::Gemm;
+using namespace Cmct::Tensor::Gemm;
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmMxBasicApiKernel(
@@ -42,7 +42,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     using ProblemShape = MatmulShape;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = Cmct::Gemm::QuantBatchMatmulV3Scheduler<FULL_LOAD_MODE>;
+    using BlockScheduler = Cmct::Tensor::Gemm::QuantBatchMatmulV3Scheduler<FULL_LOAD_MODE>;
 
     // 定义MMAD类型
     using DispatchPolicy = MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE>;
@@ -52,7 +52,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(
 
     // 定义Kernel类型
     using MatmulKernel =
-        Cmct::Gemm::Kernel::QuantMmBatchMX<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler, false>;
+        Cmct::Tensor::Gemm::Kernel::QuantMmBatchMX<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler, false>;
     using Params = typename MatmulKernel::Params;
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
     quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
