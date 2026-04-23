@@ -19,8 +19,11 @@
 #include <string>
 #include <cstdint>
 #include "gtest/gtest.h"
+
+#ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
 #include "data_utils.h"
+#endif
 
 #include "../../../op_kernel/l2_loss.cpp"
 
@@ -48,7 +51,7 @@ private:
 };
 
 const std::string L2LossTest::rootPath = "../../../../";
-const std::string L2LossTest::dataPath = rootPath + "math/l2_loss/tests/ut/op_kernel/l2_loss_data";
+const std::string L2LossTest::dataPath = rootPath + "experimental/loss/l2_loss/tests/ut/op_kernel/l2_loss_data";
 
 template <typename T1, typename T2>
 inline T1 CeilAlign(T1 a, T2 b)
@@ -142,4 +145,48 @@ TEST_F(L2LossTest, test_case_float32_1)
     AscendC::GmFree((void*)tiling);
 
     system("cd ./l2_loss_data/ && python3 compare_data.py 'float32'");
+}
+
+TEST_F(L2LossTest, test_case_bfloat16_1)
+{
+    uint32_t blockDim = 1;
+    uint32_t dataCount = 128 * 64;
+    system("cd ./l2_loss_data/ && python3 gen_data.py '(128, 64)' 'bfloat16'");
+
+    size_t inputByteSize = dataCount * sizeof(uint16_t); // bfloat16 is 2 bytes
+    size_t outputByteSize = 1 * sizeof(uint16_t);
+    std::string inputFileName = "./l2_loss_data/bfloat16_input_t_l2_loss.bin";
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 32));
+    ReadFile(inputFileName, inputByteSize, x, inputByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(CeilAlign(outputByteSize, 32));
+
+    size_t workspaceSize = 32 * 1024 * 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(L2LossTilingData));
+
+    L2LossTilingData* tilingData = reinterpret_cast<L2LossTilingData*>(tiling);
+    tilingData->smallCoreDataNum = dataCount;
+    tilingData->bigCoreDataNum = dataCount;
+    tilingData->finalBigTileNum = 1;
+    tilingData->finalSmallTileNum = 1;
+    tilingData->tileDataNum = dataCount;
+    tilingData->smallTailDataNum = dataCount;
+    tilingData->bigTailDataNum = dataCount;
+    tilingData->tailBlockNum = 0;
+    tilingData->inputNum = dataCount;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto func = l2_loss<ELEMENTWISE_TPL_SCH_MODE_0>;
+    ICPU_RUN_KF(func, blockDim, x, y, workspace, (uint8_t*)(tilingData));
+
+    std::string outputFileName = "./l2_loss_data/bfloat16_output_t_l2_loss.bin";
+    WriteFile(outputFileName, y, outputByteSize);
+
+    AscendC::GmFree((void*)(x));
+    AscendC::GmFree((void*)(y));
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+
+    system("cd ./l2_loss_data/ && python3 compare_data.py 'bfloat16'");
 }

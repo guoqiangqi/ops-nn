@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-if (UT_TEST_ALL OR OP_KERNEL_UT)
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     # 算子自己的tiling文件路径
     set(l2_loss_tiling_files
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/l2_loss_tiling.cpp
