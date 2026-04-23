@@ -26,6 +26,7 @@
 #include "arch35/mat_mul_streamk_basic_cmct.h"
 #include "arch35/mat_mul_streamk_tensor_cmct.h"
 #include "arch35/mat_mul_fixpipe_opti_basic_cmct.h"
+#include "include/tensor_api/tensor.h"
 #endif
 
 #include "arch35/mat_mul_pingpong_basic_cmct.h"
@@ -90,7 +91,7 @@ __global__ __aicore__ void mat_mul_v3(
     using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
     using bLayout = std::conditional_t<
         (format_x2 == CubeFormat::NZ), std::conditional_t<bTran, layout::Zn, layout::Nz>,
-        std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor> >;
+        std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>>;
 
     REGISTER_TILING_DEFAULT(MatMulV3TilingDataCopy);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
@@ -116,20 +117,34 @@ __global__ __aicore__ void mat_mul_v3(
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, A_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKTensorKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
-        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKTensorKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL) {
+        using layoutA = AscendC::Std::conditional_t<
+            aTran, AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>;
+        using layoutB = AscendC::Std::conditional_t<
+            bTran,
+            AscendC::Std::conditional_t<
+                (format_x2 == CubeFormat::NZ),
+                AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X1>>,
+                AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>>,
+            AscendC::Std::conditional_t<
+                (format_x2 == CubeFormat::NZ),
+                AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<DTYPE_X2>>,
+                AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>>;
+        if constexpr (
+            FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+            MatMulStreamKTensorKernel<
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
+                Cmct::Tensor::Gemm::MatMulL0C2Out::ON_THE_FLY>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+        } else if constexpr (
+            FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
+            L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+            MatMulStreamKTensorKernel<
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
+                Cmct::Tensor::Gemm::MatMulL0C2Out::ND_FIXPIPE_1_2>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+        }
     } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {

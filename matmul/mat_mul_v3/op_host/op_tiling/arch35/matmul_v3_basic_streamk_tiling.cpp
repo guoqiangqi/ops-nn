@@ -230,8 +230,8 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     // fusedMatMul and fp32 splitK do not checkout to tensor api
-    bool tensorApi =
-        std::string_view(context_->GetNodeType()) != "FusedMatMul" && runInfo_.singleCoreK <= SK_SPLITK_THRESHOLD;
+    bool tensorApi = std::string_view(context_->GetNodeType()) != "FusedMatMul" &&
+                     (runInfo_.singleCoreK <= SK_SPLITK_THRESHOLD && args_.aDtypeSize != DATA_SIZE_FP32);
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::STREAM_K)
         .SetL0C2Out(l0C2Out_)

@@ -14,25 +14,20 @@
  */
 #pragma once
 
-#include "cmct/block/block_scheduler_policy.h"
-#include "cmct/block/block_scheduler_utils.h"
+#include "cmct_tensor/block/block_scheduler_policy.h"
+#include "cmct_tensor/block/block_scheduler_utils.h"
 #include "cmct_tensor/kernel/kernel_matmul_streamk.h"
 #include "cmct_tensor/block/block_mmad_streamk.h"
 #include "cmct_tensor/block/block_scheduler_streamk.h"
+#include "cmct_tensor/policy/dispatch_policy.h"
 
-using namespace Cmct;
-using namespace Cmct::Gemm;
 template <
-    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-    MatMulL0C2Out MATMUL_L0C2OUT, uint64_t FUSED_OP_TYPE = 0>
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT,
+    Cmct::Tensor::Gemm::MatMulL0C2Out MATMUL_L0C2OUT, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void MatMulStreamKTensorKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
     const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
-    // 定义L1和L0的TileShape
-    using L1TileShape = AscendC::Shape<_0, _0, _0>;
-    using L0TileShape = AscendC::Shape<_0, _0, _0>;
-
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
     using BType = B_TYPE;
@@ -41,38 +36,39 @@ __aicore__ inline void MatMulStreamKTensorKernel(
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
-    using LayoutC = C_LAYOUT;
+    using LayoutC = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
 
     if (batch > 1) {
         return;
     }
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = BuiltInStreamKTensorScheduler;
+    using BlockScheduler = Cmct::Tensor::Gemm::BuiltInStreamKScheduler;
 
     // 定义MMAD类型
-    using BlockMmad = Block::BlockMmadSk<
-        MatmulMultiBlockWithStreamKTensor<MATMUL_L0C2OUT, FUSED_OP_TYPE>, L1TileShape, L0TileShape, AType, LayoutA, BType,
-        LayoutB, OutType, LayoutC, BiasType, LayoutC, void>;
+    using BlockMmad = Cmct::Tensor::Gemm::Block::BlockMmadSk<
+        Cmct::Tensor::Gemm::MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>, AType, LayoutA, BType, LayoutB,
+        OutType, LayoutC, BiasType, LayoutC>;
     // 定义Fusion类型
-    using FusionOp = Block::DefaultFusion<OutType, OutType>;
+    using FusionOp = Cmct::Tensor::Gemm::Block::DefaultFusion<OutType, OutType>;
 
     // 定义BlockEpilogue类型
-    using BlockEpilogue =
-        Block::BlockEpilogueStreamK<float, OutType, MatmulMultiBlockWithStreamKTensor<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
+    using BlockEpilogue = Cmct::Tensor::Gemm::Block::BlockEpilogueStreamK<
+        float, OutType, Cmct::Tensor::Gemm::MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = MatmulShape;
+    using ProblemShape = Cmct::Tensor::Gemm::MatmulShape;
 
     // 定义Kernel类型
-    using MatmulKernel = Kernel::KernelMatmulStreamKTensor<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel =
+        Cmct::Tensor::Gemm::Kernel::KernelMatmulStreamK<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, cGM, biasGM, nullptr, workspaceGM},     // gm addr
         {cGM, workspaceGM},                                // epilogue args
         {tilingData.usedCoreNum, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.skSingleCoreK,
-         tilingData.kL1, tilingData.isHf32}};              // schedule params
+         tilingData.kL1, tilingData.isHf32}}; // schedule params
     MatmulKernel mm;
     mm(params);
 }
