@@ -143,7 +143,7 @@ classDiagram
 
 ## 片上内存资源设计
 
-### 标准路径（Preload 模式）内存分配
+### 标准路径内存分配
 
 标准路径使用 `MatmulImpl` 内部管理 L0A/L0B/L0C 缓冲区，核函数无需手动分配 L1 缓冲区。内存使用如下：
 
@@ -156,7 +156,7 @@ classDiagram
 | L0A/L0B/L0C | 片上    | MatmulImpl 内部管理 | mm_.Init 自动分配                          |
 | ubBuf_      | VECCALC | V 核 Cast 工作空间  | pipe\_->InitBuffer(ubBuf\_, TOTAL_UB_SIZE) |
 
-### GmToL1 路径（MDL 模式）内存分配
+### GmToL1 路径内存分配
 
 GmToL1 路径手动管理 L1 缓冲区，采用 Ping/Pong/Peng 三缓冲策略实现计算与搬运重叠：
 
