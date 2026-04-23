@@ -72,10 +72,12 @@ $$
      
 
 SmoothL1LossGradV2算子TBE版本的整体流程图如下图所示：
-![](https://s3.bmp.ovh/imgs/2026/01/13/9c0b018a55795d5a.png)
-
+![](https://gitcode.com/yano0702/figures/blob/main/mermaid_20260306_8892e9.png)
+![](https://s3.bmp.ovh/2026/03/06/4FV5uysE.png)
 SmoothL1LossGradV2 Compute接口具体实现如下图所示：
+![](https://gitcode.com/yano0702/figures/blob/main/e4ac6630c2f42540.png)
 ![](https://s3.bmp.ovh/imgs/2026/01/13/e4ac6630c2f42540.png)
+
 
 # 2需求分析
 
@@ -93,10 +95,10 @@ SmoothL1LossGradV2 Compute接口具体实现如下图所示：
 
 | 名称        | 类别   | dtype                    | format   | shape            | 介绍                                |
 |:---------:|:----:|:------------------------:|:--------:|:----------------:|:---------------------------------:|
-| predict   | 必选输入 | float16/float32/bfloat16 | ND       | 任意形状（支持动态形状/动态秩） | 预测值张量                             |
-| label     | 必选输入 | float16/float32/bfloat16 | ND       | 任意形状（支持动态形状/动态秩） | 标签值张量                             |
-| dout      | 必选输入 | float16/float32/bfloat16 | ND       | 任意形状（支持动态形状/动态秩） | 上游梯度张量                            |
-| gradient  | 必选输出 | float16/float32/bfloat16 | 同predict | 同predict         | 梯度输出张量                            |
+| predict   | 必选输入 | float16/float32/bfloat16 | NCHW,NC1HWC0,NHWC,ND       | 任意形状（支持动态形状/动态秩） | 预测值张量                             |
+| label     | 必选输入 | float16/float32/bfloat16 | NCHW,NC1HWC0,NHWC,ND       | 任意形状（支持动态形状/动态秩） | 标签值张量                             |
+| dout      | 必选输入 | float16/float32/bfloat16 | NCHW,NC1HWC0,NHWC,ND       | 任意形状（支持动态形状/动态秩） | 上游梯度张量                            |
+| gradient  | 必选输出 | float16/float32/bfloat16 | NCHW,NC1HWC0,NHWC,ND | 同predict         | 梯度输出张量                            |
 | sigma     | 可选属性 | float                    | ---      | ---              | 控制平滑区域的参数，默认1.0                   |
 | reduction | 可选属性 | string                   | ---      | ---              | 归约方式："none"、"mean"、"sum"，默认"mean" |
 
@@ -312,7 +314,7 @@ Kernel侧核心分为`Init`初始化阶段和`Process`计算阶段，其中`Proc
 
 #### 3.2.2.2 AscendC实现流程图
 
-![](https://s3.bmp.ovh/imgs/2026/01/13/86c98c54e51f7e93.png)
+![](https://gitcode.com/yano0702/figures/blob/master/deepseek_mermaid_20260313_d0d189.png)
 
 ## 3.3支持硬件
 
@@ -355,4 +357,4 @@ Kernel侧核心分为`Init`初始化阶段和`Process`计算阶段，其中`Proc
 
 ## 5.2兼容性分析
 
-新算子，不涉及兼容性分析。
+新算子，不涉及兼容性分析
