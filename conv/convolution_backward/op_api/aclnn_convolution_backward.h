@@ -57,7 +57,7 @@ ACLNN_API aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     const aclTensor* gradOutput, const aclTensor* input, const aclTensor* weight, const aclIntArray* biasSizes,
     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, bool transposed,
     const aclIntArray* outputPadding, int groups, const aclBoolArray* outputMask, int8_t cubeMathType,
-    aclTensor* gradInput, aclTensor* gradWeight, aclTensor* gradBias, uint64_t* workspaceSize,
+    aclTensor* gradInput, aclTensor* gradWeight, aclTensor* gradBias, aclTensor* gradDx, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
 /**

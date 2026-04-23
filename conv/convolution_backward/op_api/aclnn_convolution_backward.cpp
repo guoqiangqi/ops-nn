@@ -3002,6 +3002,11 @@ static aclnnStatus ResultViewProcess(
         resultoffset != nullptr,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradOffset with ViewCopy return nullptr."),
         return ACLNN_ERR_INNER_NULLPTR);
+    auto resultgradDx = l0op::ViewCopy(ResultTensor.gradDx, outputTensor.gradDx, executor);
+    OP_CHECK(
+        resultgradDx != nullptr,
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradDx with ViewCopy return nullptr."),
+        return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -3117,7 +3122,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     ConvolutionBackwardParams bp_params = {bp_biasSizes, bp_stride, bp_padding, bp_dilation, bp_transposed,
                  bp_outputPadding, bp_groups, bp_outputMask, bp_cubeMathType};
     ConvolutionBackwardInputTensor bp_inputTensor = {inputTensor.gradOutput, inputTensor.offsetOut, inputTensor.weight};
-    ConvolutionBackwardResult bp_resultTensor = {bp_gradInput, outputTensor.gradWeight, outputTensor.gradBias};
+    ConvolutionBackwardResult bp_resultTensor = {outputTensor.gradDx, outputTensor.gradWeight, outputTensor.gradBias};
     auto ret = CalculateConv2DBp(bp_inputTensor, bp_resultTensor, bp_params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -3128,12 +3133,15 @@ static aclnnStatus CalculateDeformableConv2dBackward(
 
     const aclTensor* gradWeight = bp_resultTensor.gradWeight;
     const aclTensor* gradBias = bp_resultTensor.gradBias;
+    const aclTensor* gradDx = bp_resultTensor.gradInput;
     CHECK_RET(TransProcess(gradOffset, "gradOffset", executor, false) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(TransProcess(gradInput, "gradInput", executor, false) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TransProcess(gradDx, "gradDx", executor, false) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradOffset, gradOffset, "gradOffset", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradInput, gradInput, "gradInput", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradWeight, gradWeight, "gradWeight", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradBias, gradBias, "gradBias", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(OutputPostProcess(resultTensor.gradDx, gradDx, "gradDx", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     return ResultViewProcess(resultTensor, outputTensor, executor);
 }
 
@@ -3141,7 +3149,7 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
     const aclTensor* input, const aclTensor* gradOutput, const aclTensor* offsetOut, const aclTensor* weight,
     const aclTensor* offset, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding,
     const aclIntArray* dilation, int64_t groups, int64_t deformableGroups, bool modulated, aclTensor* gradInput,
-    aclTensor* gradWeight, aclTensor* gradOffset, aclTensor* gradBias, uint64_t* workspaceSize,
+    aclTensor* gradWeight, aclTensor* gradOffset, aclTensor* gradBias, aclTensor* gradDx, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
@@ -3156,7 +3164,7 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
 
     Ops::NN::Conv::DeformableConv2dBackwardInputTensor inputTensor = {
         gradOutput, input, weight, offset, offsetOut};
-    Ops::NN::Conv::ConvolutionBackwardOutput outputTensor = {gradInput, gradWeight, gradBias, gradOffset};
+    Ops::NN::Conv::ConvolutionBackwardOutput outputTensor = {gradInput, gradWeight, gradBias, gradOffset, gradDx};
 
     Ops::NN::Conv::DeformableConv2dBackwardParams params = {kernelSize, stride, padding,         dilation,
                                                             modulated,  groups, deformableGroups};
