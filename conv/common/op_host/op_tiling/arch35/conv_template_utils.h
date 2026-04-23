@@ -239,6 +239,9 @@ constexpr size_t IDX_LIST_W_IDX = 4;
 constexpr size_t IDX_LIST_END_IDX = 5;
 constexpr size_t MAX_STR_LEN = 1024;
 
+// kernelH lower 8 bit
+constexpr uint64_t KW_OFFSET_8 = 8;
+
 static std::map<ge::DataType, ConvDtype> dtypeMap = {
     {ge::DT_FLOAT16, ConvDtype::FLOAT16}, {ge::DT_FLOAT, ConvDtype::FLOAT32},
     {ge::DT_BF16, ConvDtype::BFLOAT16}, {ge::DT_INT8, ConvDtype::INT8},
