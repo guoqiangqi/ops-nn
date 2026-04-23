@@ -202,7 +202,6 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
         return false;
     }
 
-    auto selfDtype = selfRef->GetDataType();
     int64_t indexNums = 0;
     for (int64_t i = 0; i < indexCount; i++) {
       if ((*indices)[i]) {
