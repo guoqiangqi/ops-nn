@@ -69,6 +69,7 @@ public:
             .ExtendCfgInfo("softsync.flag", "true")
             .ExtendCfgInfo("opFile.value", "transpose_quant_batch_mat_mul_apt");
         this->AICore().AddConfig("ascend950", aicore_config);
+        this->AICore().AddConfig("ascend350", aicore_config);
     }
 };
 

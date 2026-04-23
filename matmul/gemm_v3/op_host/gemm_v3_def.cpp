@@ -86,6 +86,7 @@ public:
             .ExtendCfgInfo("softsync.flag", "true")
             .ExtendCfgInfo("opFile.value", "gemm_v3_apt");
         this->AICore().AddConfig("ascend950", aicConfig_95);
+        this->AICore().AddConfig("ascend350", aicConfig_95);
     }
 };
 
