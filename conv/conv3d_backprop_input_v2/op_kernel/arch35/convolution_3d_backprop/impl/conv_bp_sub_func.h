@@ -371,25 +371,25 @@ static __aicore__ inline void LoadToA2(Intf *self, const LocalTensor<typename In
 
 template <class Intf>
 static __aicore__ inline void LoadL0Zero(
-    //l1不会读取到,随便传个大小超过c0的tensor应该就行
     Intf *self,
-    const LocalTensor<typename Intf::SrcAT>& dummyC0L1,
     const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
     const LocalTensor<typename Intf::SrcBT>& l0b, uint32_t baseN)
 {
+    LocalTensor<typename Intf::SrcAT> dummyL1(TPosition::A1, 0, 0);
     constexpr uint8_t k0 = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
     LoadData3DParamsV2<typename Intf::SrcBT> load3d;
     load3d.filterW = 1;
     load3d.filterH = 1;
 
-    //baseM/baseN不会超过256,当前padding配置足够覆盖
-    load3d.padList[0] = 255;
+    //清零10240*255区域
+    load3d.padList[0] = 0;
     load3d.padList[1] = 0;
-    load3d.padList[2] = 1;
+    load3d.padList[2] = 255;
     load3d.padList[3] = 0;
 
     load3d.l1H = 1;
-    load3d.l1W = 1;
+    load3d.l1W = 10240;
+    
     load3d.channelSize = k0;
     load3d.kStartPt = 0;
     load3d.mStartPt = 0;
@@ -401,10 +401,10 @@ static __aicore__ inline void LoadL0Zero(
     SetLoadDataRepeat(repeat);
 
     load3d.mExtension = AlignUp(baseM, BLOCK_CUBE);
-    LoadData(l0a, dummyC0L1, load3d);
+    LoadData(l0a, dummyL1, load3d);
 
     load3d.mExtension = AlignUp(baseN, BLOCK_CUBE);
-    LoadData(l0b, dummyC0L1, load3d);
+    LoadData(l0b, dummyL1, load3d);
 }
 
 template <class Intf>
