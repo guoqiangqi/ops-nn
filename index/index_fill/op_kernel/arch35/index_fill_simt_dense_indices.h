@@ -77,38 +77,7 @@ private:
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::InitMask(uint64_t length)
 {
-    __gm__ int8_t* basePtr = (__gm__ int8_t*)maskGm_.GetPhyAddr();
-
-    int8_t zero = 0;
-    if (length <= MASK_THRESHPLD) {
-        AscendC::Fill(maskGm_, length, zero);
-        return;
-    }
-
-    uint64_t usedCoreNum = blockNum_;
-    uint64_t numelPerCore = length / usedCoreNum;
-    uint64_t tailBlockNum = length - numelPerCore * usedCoreNum;
-    if (numelPerCore <= 0) {
-        usedCoreNum = tailBlockNum;
-    }
-
-    if (blockIdx_ >= usedCoreNum) {
-        return;
-    }
-
-    uint64_t offset = 0;
-    uint64_t len = 0;
-    GlobalTensor<int8_t> subMask;
-    if (blockIdx_ < tailBlockNum) {
-        len = numelPerCore + 1;
-        offset = blockIdx_ * (numelPerCore + 1);
-    } else {
-        len = numelPerCore;
-        offset = tailBlockNum * (numelPerCore + 1) + (blockIdx_ - tailBlockNum) * numelPerCore;
-    }
-
-    subMask.SetGlobalBuffer(basePtr + offset, len);
-    AscendC::Fill(subMask, len, zero);
+    InitOutput<int8_t>(maskGm_, length, int8_t(0));
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
