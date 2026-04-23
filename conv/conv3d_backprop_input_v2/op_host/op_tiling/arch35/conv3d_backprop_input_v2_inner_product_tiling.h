@@ -90,7 +90,8 @@ protected:
     bool GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize);
     bool TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
     void TranslateRunInfoData();
-    void TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
+    void TranslateTilingData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
+    void TranslateTilingRunInfo(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
     bool isGetTilingFromRepo = false;
     
 private:
