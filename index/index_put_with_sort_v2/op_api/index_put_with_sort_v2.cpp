@@ -171,7 +171,6 @@ static bool CheckIndicesDtypeAndShape(const aclTensorList* indices) {
 static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef, 
     const aclTensorList* indices, const aclTensor* values) {
     constexpr int64_t MIN_TAIL_AXIS_ELEMENTS = 2048;
-    constexpr int64_t AVG_BYTES_PER_ELEMENT = 2;
     constexpr int64_t MEMORY_LIMIT_BYTES = 64 * 1024 * 1024; // 64MB
     constexpr int64_t MIN_INDEX_NUM = 512;
     OP_LOGD("@@@@@@@@2");
@@ -193,8 +192,11 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     }
     // self和values总大小>=64M
     auto valueShape = values->GetViewShape();
+    auto selfDataType = values->GetDataType();
+    int64_t selfTypeSize = ge::GetSizeByDataType(selfDataType);
     int64_t dataNums = static_cast<int64_t>(selfShape.GetShapeSize() + valueShape.GetShapeSize());
-    if (dataNums < MEMORY_LIMIT_BYTES / AVG_BYTES_PER_ELEMENT) {
+    int64_t memLimit = (selfTypeSize / 2) > 0 ? MEMORY_LIMIT_BYTES : MEMORY_LIMIT_BYTES * selfTypeSize / 2;
+    if (dataNums < memLimit) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: total data size is less than %ld bytes!", MEMORY_LIMIT_BYTES);
         return false;
     }
