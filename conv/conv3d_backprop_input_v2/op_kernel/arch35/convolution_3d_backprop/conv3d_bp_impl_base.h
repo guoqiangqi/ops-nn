@@ -160,7 +160,6 @@ public:
         using srcLocalTensorB = LocalTensor<typename Intf::SrcBT>;
         DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
-        DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1BiasZeroBuf_);
         using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;
         using GlobalTnesorB = GlobalTensor<typename Intf::SrcBT>;
         DEFINE_STUCT_FIELD(GlobalTnesorA, outBackPropGlobal_);
@@ -176,7 +175,6 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPing_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPong_, TPosition::B1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, biasZeroL1A, TPosition::A1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, vecBuf_, TPosition::VECIN);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, ndVecBuf_, TPosition::VECIN);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, nzVecBuf_, TPosition::VECOUT);
