@@ -83,10 +83,8 @@ protected:
     void UpdateWorkSpaceSize(L0TilingParams& l0Params);
 
     // for kernel split param
-    bool enableSplitKernel_ = false;
     uint32_t kSCoutFullLoad_ = 0;
     uint32_t kSUseWorkSpace_ = 0;
-    uint64_t usrSpaceSizeForKernelSplit_ = 0;
     KernelSplitPara kernelSplitPara_ = {};
 
 private:
