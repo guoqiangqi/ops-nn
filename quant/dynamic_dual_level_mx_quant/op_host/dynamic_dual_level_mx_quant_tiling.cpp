@@ -201,7 +201,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredShape() const
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
 
-   OP_CHECK_IF(
+    OP_CHECK_IF(
         xShape.GetDim(xShape.GetDimNum() - 1) % DIGIT_TWO != 0,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeName(), "x",
@@ -213,7 +213,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredShape() const
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
 
-   OP_CHECK_IF(
+    OP_CHECK_IF(
         xShape != yShape,
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context_->GetNodeName(), "x and y",
@@ -264,7 +264,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckSmoothScaleDtypeShape()
     auto smoothScale = context_->GetOptionalInputTensor(1);
     if (smoothScale != nullptr) {
         auto smoothScaleDtype = smoothScale->GetDataType();
-       OP_CHECK_IF(
+        OP_CHECK_IF(
             smoothScaleDtype != xDtype,
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 context_->GetNodeName(), "smooth_scale and x",
