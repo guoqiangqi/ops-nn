@@ -194,7 +194,10 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     // self和values总大小>=64M
     auto valueShape = values->GetViewShape();
     int64_t dataNums = static_cast<int64_t>(selfShape.GetShapeSize() + valueShape.GetShapeSize());
-    if (dataNums < MEMORY_LIMIT_BYTES / AVG_BYTES_PER_ELEMENT) {
+    auto selfDtype = selfRef->GetDataType();
+    int64_t selfTypeSize = ge::GetSizeByDataType(selfDtype);
+    int64_t memLimit = (selfTypeSize / 2) > 1 ? MEMORY_LIMIT_BYTES * selfTypeSize / 2 : MEMORY_LIMIT_BYTES;
+    if (dataNums < (memLimit / selfTypeSize)) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: total data size is less than %ld bytes!", MEMORY_LIMIT_BYTES);
         return false;
     }
@@ -254,8 +257,8 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
 
 bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
 {
-    constexpr int64_t REPEAT_DEGREE = 300;
-    constexpr int64_t MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
+    constexpr int64_t REPEAT_DEGREE = 100;
+    constexpr int64_t MEMORY_LIMIT_BYTES = 12 * 1024 * 1024;
     constexpr int64_t MIN_INDEX_NUM = 512;
     OP_LOGD("@@@@@@@@4");
     int64_t indexAxisNums = 0;
