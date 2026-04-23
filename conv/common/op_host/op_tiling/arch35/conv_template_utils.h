@@ -245,9 +245,6 @@ constexpr size_t NDHWC_H_IDX = 2;
 constexpr size_t NDHWC_W_IDX = 3;
 constexpr size_t NDHWC_C_IDX = 4;
 
-// kernelH lower 8 bit
-constexpr uint64_t KW_OFFSET_8 = 8;
-
 static std::map<ge::DataType, ConvDtype> dtypeMap = {
     {ge::DT_FLOAT16, ConvDtype::FLOAT16}, {ge::DT_FLOAT, ConvDtype::FLOAT32},
     {ge::DT_BF16, ConvDtype::BFLOAT16}, {ge::DT_INT8, ConvDtype::INT8},
