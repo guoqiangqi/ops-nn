@@ -1,0 +1,22 @@
+{
+  "test_case": "fp16_FP8_E5M2",
+  "input_dtype": "fp16",
+  "dst_type": 35,
+  "dst_type_name": "FP8_E5M2",
+  "x_shape": [
+    1,
+    2,
+    64
+  ],
+  "quant_cols": 128,
+  "y": {
+    "cos_sim": 0.9999618664114928,
+    "max_abs_err": 2048.0,
+    "max_rel_err": 0.25,
+    "pass": true
+  },
+  "y_scale": {
+    "pass": true
+  },
+  "overall": "PASS"
+}

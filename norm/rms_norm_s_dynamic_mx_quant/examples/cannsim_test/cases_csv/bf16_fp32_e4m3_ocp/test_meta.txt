@@ -1,0 +1,10 @@
+rows=1
+cols=64
+head_num=2
+head_dim=32
+dst_type=36
+input_dtype=bf16
+gamma_dtype=fp32
+quant_alg=0
+use_smooth_scale=0
+round_mode=rint

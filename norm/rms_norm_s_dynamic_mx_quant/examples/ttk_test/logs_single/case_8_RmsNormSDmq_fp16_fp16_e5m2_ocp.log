@@ -1,0 +1,520 @@
+2026-04-11 09:04:34,455 [INFO] [138587 MainProcess MainThread] [io.py:153]: -s optional is disabled. 
+2026-04-11 09:04:34,455 [INFO] [138587 MainProcess MainThread] [run_ttk.py:46]: 
+............................................................................................
+===WARNING===: TTK is an internal R&D tool that involves confidential information.
+               It is NOT for commercial use. Please DO NOT share it with Huawei external customers.
+               Any distributors SHALL BE responsible for information security caused by sharing.
+
+Welcome to use TTK v2.7.3
+
+FAQ: 
+............................................................................................ 
+2026-04-11 09:04:34,456 [INFO] [138587 MP MT] [run_ttk.py:52]: Command: bash run.sh /mnt/workspace/w00947675/ops-nn_410/norm/rms_norm_s_dynamic_mx_quant/examples/ttk_test/rms_norm_s_dynamic_mx_quant.csv -c=false -d=false -b=release -s=false --warmup=false --1982model --ti=8 
+2026-04-11 09:04:34,457 [INFO] [138587 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-04-11 09:04:34,457 [INFO] [138587 MP MT] [instance_base.py:101]: Mode: ASCEND_ESLMODEL 
+2026-04-11 09:04:34,461 [INFO] [138587 MP MT] [instance_refactor.py:233]: Simulator lib path: /mnt/workspace/w00947675/Ascend/cann-9.0.0/aarch64-linux/simulator/Ascend950PR_9599/camodel 
+2026-04-11 09:04:34,461 [INFO] [138587 MP MT] [instance_base.py:106]: Device Count: 1 
+2026-04-11 09:04:36,988 [INFO] [138587 MP MT] [instance_base.py:108]: Device Platform: Ascend910D1 
+2026-04-11 09:04:36,988 [INFO] [138587 MP MT] [instance_base.py:237]: Preparing testcases ... 
+2026-04-11 09:04:36,988 [INFO] [138587 MP MT] [instance_base.py:239]: Reading testcase file /mnt/workspace/w00947675/ops-nn_410/norm/rms_norm_s_dynamic_mx_quant/examples/ttk_test/rms_norm_s_dynamic_mx_quant.csv ... 
+2026-04-11 09:04:36,988 [INFO] [138587 MP MT] [instance_base.py:255]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-04-11 09:04:36,989 [INFO] [138587 MP MT] [instance_base.py:418]: Reading normal csv testcases... 
+2026-04-11 09:04:37,021 [INFO] [138587 MP MT] [instance_base.py:243]: Checking testcase name... 
+2026-04-11 09:04:37,021 [INFO] [138587 MP MT] [instance_base.py:246]: Case number: 1 
+2026-04-11 09:04:37,022 [INFO] [138587 MP MT] [common_download.py:36]: Downloading libregistry_accessor_aarch64.so ... 
+2026-04-11 09:04:44,990 [WARNING] [138587 MP MT] [object.py:135]: Download libregistry_accessor.so from TTK server failed. 
+2026-04-11 09:04:44,990 [INFO] [138587 MP MT] [object.py:192]: Launching knowledge base Server process 
+2026-04-11 09:04:45,062 [INFO] [138587 MP MT] [object.py:197]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-04-11 09:04:46,062 [INFO] [138587 MP MT] [object.py:197]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-04-11 09:04:47,063 [INFO] [138587 MP MT] [object.py:197]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-04-11 09:04:48,064 [INFO] [138587 MP MT] [object.py:203]: Knowledge base Server Pid: 138768 
+2026-04-11 09:04:48,064 [INFO] [138587 MP MT] [instance_base.py:272]: Initialize output csv file... 
+2026-04-11 09:04:48,064 [INFO] [138587 MP MT] [instance_base.py:280]: Output csv file is not specified. It will be set as /mnt/workspace/w00947675/ops-nn_410/norm/rms_norm_s_dynamic_mx_quant/examples/ttk_test/rms_norm_s_dynamic_mx_quant_result.csv 
+2026-04-11 09:04:48,415 [INFO] [138587 MP MT] [instance_base.py:146]: Process per device: 1 
+2026-04-11 09:04:48,415 [INFO] [138587 MP MT] [instance_base.py:152]: Preparing Task Executors... 
+2026-04-11 09:04:48,492 [INFO] [138768 KnowledgeBaseServer MainThread] [knowledge_base.py:31]: KnowledgeBaseInterface init success. 
+2026-04-11 09:04:48,749 [INFO] [138587 MP MT] [process_group.py:65]: Sending COMPILE task Bin of testcase RmsNormSDmq_fp16_fp16_e5m2_ocp to process pid 138833 
+2026-04-11 09:04:48,753 [INFO] [138587 MP MT] [instance_base.py:217]: 
++----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 14s Rev: 74854d5                   |
++----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 D0P0             UNKNOWN              IDLE     0s  |
++----------------------------------------------------------------------------------------------------+ 
+2026-04-11 09:04:51,285 [INFO] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnBinCompilation] [binary_kernel_match.py:478]: simplified_key is RmsNormSDynamicMxQuant/d=0,p=0/1,2/1,2/35,2/37,2 Explain:RmsNormSDynamicMxQuant/determination=0,impl_mode=/float16,ND/float16,ND/float8_e5m2,ND/float8_e8m0,ND 
+[INFO] RUNTIME(138833,python3):2026-04-11-09:04:51.343.091 [task_fail_callback_data_manager.cc:88] 138833 TaskFailCallBackManager: Constructor.
+2026-04-11 09:04:52,400 [INFO] [138587 MP MT] [process_group.py:65]: Sending PROFILE task  of testcase RmsNormSDmq_fp16_fp16_e5m2_ocp to process pid 138833 
+2026-04-11 09:04:52,417 [WARNING] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnGenInput] [registry.py:69]: golden function of attention_update has already been registered! 
+2026-04-11 09:04:52,419 [WARNING] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnGenInput] [registry.py:69]: golden function of conv2d has already been registered! 
+[INFO] TDT(138833,python3):2026-04-11-09:04:56.703.776 [package_worker_factory.cpp:39][RegisterPackageWorkerCreator][tid:138833] Register[4] package worker was created successfully
+[INFO] TDT(138833,python3):2026-04-11-09:04:56.703.803 [package_worker_factory.cpp:39][RegisterPackageWorkerCreator][tid:138833] Register[6] package worker was created successfully
+[INFO] TDT(138833,python3):2026-04-11-09:04:56.703.810 [package_worker_factory.cpp:39][RegisterPackageWorkerCreator][tid:138833] Register[5] package worker was created successfully
+[INFO] TDT(138833,python3):2026-04-11-09:04:56.703.817 [package_worker_factory.cpp:39][RegisterPackageWorkerCreator][tid:138833] Register[0] package worker was created successfully
+[INFO] TDT(138833,python3):2026-04-11-09:04:56.703.821 [package_worker_factory.cpp:39][RegisterPackageWorkerCreator][tid:138833] Register[1] package worker was created successfully
+[INFO] TDT(138833,python3):2026-04-11-09:04:56.703.824 [package_worker_factory.cpp:39][RegisterPackageWorkerCreator][tid:138833] Register[8] package worker was created successfully
+[INFO] TDT(138833,python3):2026-04-11-09:04:56.703.830 [package_worker_factory.cpp:39][RegisterPackageWorkerCreator][tid:138833] Register[2] package worker was created successfully
+[INFO] TDT(138833,python3):2026-04-11-09:04:56.703.833 [package_worker_factory.cpp:39][RegisterPackageWorkerCreator][tid:138833] Register[3] package worker was created successfully
+[INFO] TDT(138833,python3):2026-04-11-09:04:56.703.842 [package_worker_factory.cpp:39][RegisterPackageWorkerCreator][tid:138833] Register[9] package worker was created successfully
+[INFO] HCCL(138833,python3):2026-04-11-09:04:56.787.962 [adapter_rts.cc:2486] [138833][adapter_rts.cc][CallBackInitRts] g_deviceType [7] g_deviceLogicId [-1] g_devicePhyId [-1]
+2026-04-11 09:04:58,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 24s Rev: 74854d5                   |
++----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnGenInput           RUNNING  6s  |
++----------------------------------------------------------------------------------------------------+ 
+2026-04-11 09:05:00,322 [WARNING] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnGenInput] [registry.py:69]: golden function of atan has already been registered! 
+2026-04-11 09:05:00,338 [WARNING] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnGenInput] [registry.py:69]: golden function of mod has already been registered! 
+2026-04-11 09:05:00,338 [WARNING] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnGenInput] [registry.py:69]: golden function of floor_mod has already been registered! 
+2026-04-11 09:05:00,351 [INFO] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnGenInput] [builtin_plugin_loader.py:27]: BuiltinPluginLoader initialized 
+2026-04-11 09:05:00,370 [INFO] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-04-11 09:05:00,371 [WARNING] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnGenInput] [builtin_plugin_loader.py:77]: [DEBUG] Looking for 'rms_norm_s_dynamic_mx_quant' in input/kernel, registry has 116 entries, similar: [] 
+2026-04-11 09:05:00,376 [INFO] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnGenGolden] [builtin_plugin_loader.py:49]: Loaded builtin golden registry for type: kernel 
+---> ['x', 'gamma', 'smooth_scale'] ()
+2026-04-11 09:05:00,654 [INFO] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnProfilingPrint] [profiling.py:352]: 
+====================================================================
+=======================================================
+==================================
+Op Name: rms_norm_s_dynamic_mx_quant
+Static Op Name: rms_norm_s_dynamic_mx_quant
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1), (-1,), None)
+Input Dtype: ('float16', 'float16', None)
+Input Actual Shape: ((1, 2, 32), (32,), None)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple: None
+Tiling Data RAW: None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Static Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((1, 2, 32), (32,), None)
+Input Dtype: ('float16', 'float16', None)
+Input Actual Shape: ((1, 2, 32), (32,), None)
+Kernel Name: STC_OFF
+Compilation Result: STC_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: RmsNormSDynamicMxQuant_fp16_fp16_e5m2_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 2, 0, 32, 0, 32, 0, 64, 0, 2, 0, 1, 1, 897988541, 1023410176, 0, 0, 4, 0, 2, 0, 16, 0, 8, 0)
+Tiling Data Parsed Tuple: (1, 0, 2, 0, 32, 0, 32, 0, 64, 0, 2, 0, 1, 1, 897988541, 1023410176, 0, 0, 4, 0, 2, 0, 16, 0, 8, 0)
+Tiling Data RAW: b'\x01\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00\x00@\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\xbd7\x865\x00\x00\x00=\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00'
+Tiling Key: 100 (0x0000000000000064)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 2, 32), (1, 2))
+Golden Dtype: ('float8_e5m2', 'float8_e8m0')
+Output Shape: ((1, 2, 32), (1, 2))
+Output Dtype: ('float8_e5m2', 'float8_e8m0')
+Input Data Range: ((-1, 1), (0.5, 1.5), (None, None))
+Precision Tolerance: ((0.01, 0.01), (0.01, 0.01))
+Mode: ASCEND_ESLMODEL
+PID: 138833
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+[INFO] RUNTIME(138833,python3):2026-04-11-09:05:00.662.781 [runtime.cc:5182] 138833 GetVisibleDevices: ASCEND_RT_VISIBLE_DEVICES param was not set
+chip type: 0 
+core count: 32
+thread count: 8
+rankId: 0 chipNum: 1
+rankId: 1 chipNum: 1
+rankId: 0 chipId Base: 0
+rankId: 1 chipId Base: 1
+rankId: 0 threadNum: 10
+rankId: 1 threadNum: 10
+WARNING: no l3 cache
+WARNING: no media unit
+WARNING: no dvpp unit
+WARNING: no gpu unit
+DDR load checkpoint start, please specify the "DDR_offset_addr", "DDR_CheckPoint_Raw" and "DDR_CheckPoint_Guide"  in confgiuration file: 0xaaab84c46db0
+Reading DDR checkpoints! please check: Raw_file:./soft/dynamicmemory-data
+ Guide file:./soft/dynamicmemory-root
+Warning! Fail reading DDR checkpoints!
+ DIE0 HA TOP: 0xaaab185c0800
+== Loading public model file './parameter/public.ini' ==
+== Loading system model file './parameter/bailusystem.ini' ==
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+== Loading device model file './parameter/lpddr5_6400M_bailu.ini' ==
+== Unable to load ./parameter/ss_0gb_lpddr5_6400M.ini, DRAM power model not enable ==
+== lpddr5 1900 Mbps, 1 Channels, 1 Ranks, Gbuf false, IECC false ==
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+[CORE_WRAPPER] [INFO] [0000000000] init_new_core_cfg (268):: CoreWrapper [DvcCore0] init, mode=CA, core ver=5, config file=./etc/1982_cloud_config.toml
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore0] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore1] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore2] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore3] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore4] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore5] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore6] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore7] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore8] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore9] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore10] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore11] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore12] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore13] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore14] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore15] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+Module STARS_ChiWrapper_0_0_SCHE_Chn0 allocate thread Id : 0
+CONFIG STARS SIM_CFG: 1981_sim_ffts_plus.toml
+CONFIG STARS LOG_PATH: ./log_ca
+[INFO] [0000000000] sim_cfg: 1981_sim_ffts_plus.toml
+[INFO] [0000000000] model_cfg: 1981_model.toml
+[INFO] [0000000000] stars_cfg: 1981_stars_ffts_plus.toml
+[INFO] [0000000000] ffts_cfg: 1981_ffts.toml
+Warning: open top case toml file fail
+[TmSim]: Run in parallel esl_sim mode, concurrency num is: 32
+[TmSim]: Top module clk0 is assigned to thread 0
+[TmSim]: Top module core0 is assigned to thread 0
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore0] build, esl_idx=0, log_path=./log_ca
+[TmSim]: Top module clk1 is assigned to thread 1
+[TmSim]: Top module core1 is assigned to thread 1
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore1] build, esl_idx=1, log_path=./log_ca
+[TmSim]: Top module clk2 is assigned to thread 2
+[TmSim]: Top module core2 is assigned to thread 2
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore2] build, esl_idx=2, log_path=./log_ca
+[TmSim]: Top module clk3 is assigned to thread 3
+[TmSim]: Top module core3 is assigned to thread 3
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore3] build, esl_idx=3, log_path=./log_ca
+[TmSim]: Top module clk4 is assigned to thread 4
+[TmSim]: Top module core4 is assigned to thread 4
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore4] build, esl_idx=4, log_path=./log_ca
+[TmSim]: Top module clk5 is assigned to thread 5
+[TmSim]: Top module core5 is assigned to thread 5
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore5] build, esl_idx=5, log_path=./log_ca
+[TmSim]: Top module clk6 is assigned to thread 6
+[TmSim]: Top module core6 is assigned to thread 6
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore6] build, esl_idx=6, log_path=./log_ca
+[TmSim]: Top module clk7 is assigned to thread 7
+[TmSim]: Top module core7 is assigned to thread 7
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore7] build, esl_idx=7, log_path=./log_ca
+[TmSim]: Top module clk8 is assigned to thread 8
+[TmSim]: Top module core8 is assigned to thread 8
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore8] build, esl_idx=8, log_path=./log_ca
+[TmSim]: Top module clk9 is assigned to thread 9
+[TmSim]: Top module core9 is assigned to thread 9
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore9] build, esl_idx=9, log_path=./log_ca
+[TmSim]: Top module clk10 is assigned to thread 10
+[TmSim]: Top module core10 is assigned to thread 10
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore10] build, esl_idx=10, log_path=./log_ca
+[TmSim]: Top module clk11 is assigned to thread 11
+[TmSim]: Top module core11 is assigned to thread 11
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore11] build, esl_idx=11, log_path=./log_ca
+[TmSim]: Top module clk12 is assigned to thread 12
+[TmSim]: Top module core12 is assigned to thread 12
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore12] build, esl_idx=12, log_path=./log_ca
+[TmSim]: Top module clk13 is assigned to thread 13
+[TmSim]: Top module core13 is assigned to thread 13
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore13] build, esl_idx=13, log_path=./log_ca
+[TmSim]: Top module clk14 is assigned to thread 14
+[TmSim]: Top module core14 is assigned to thread 14
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore14] build, esl_idx=14, log_path=./log_ca
+[TmSim]: Top module clk15 is assigned to thread 15
+[TmSim]: Top module core15 is assigned to thread 15
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore15] build, esl_idx=15, log_path=./log_ca
+Start to build SMMU Page !
+SMMU Page build finished!
+Can not find the configure file : ./parameter/Tg_Model.conf; 
+2026-04-11 09:05:08,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 34s Rev: 74854d5                   |
++----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnBinProfiling       RUNNING  8s  |
++----------------------------------------------------------------------------------------------------+ 
+Start simulation with m_socCycle: 0
+SoC unit rank0_chip0_die0 Created
+DDR load checkpoint start, please specify the "DDR_offset_addr", "DDR_CheckPoint_Raw" and "DDR_CheckPoint_Guide"  in confgiuration file: 0xaaac34fb8920
+Reading DDR checkpoints! please check: Raw_file:./soft/dynamicmemory-data
+ Guide file:./soft/dynamicmemory-root
+Warning! Fail reading DDR checkpoints!
+ DIE1 HA TOP: 0xaaabc89310b0
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+WARNING: UNKNOWN KEY 'TIMEOUT_SID_ENBALE' IN INI FILE
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore16] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore17] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore18] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore19] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore20] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore21] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore22] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore23] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore24] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore25] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore26] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore27] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore28] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore29] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore30] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+[CORE_WRAPPER] [INFO] [0000000000]         init (113):: CoreWrapper [DvcCore31] init, cube_subcore=1, vec_subccore=2, eff_cube_subcore=0, ref_period=0.40, self_period=0.61, debug_flags=1
+Module STARS_ChiWrapper_0_1_SCHE_Chn0 allocate thread Id : 1
+CONFIG STARS SIM_CFG: 1981_sim_ffts_plus.toml
+CONFIG STARS LOG_PATH: ./log_ca
+Warning: open top case toml file fail
+[TmSim]: Top module clk16 is assigned to thread 16
+[TmSim]: Top module core16 is assigned to thread 16
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore16] build, esl_idx=17, log_path=./log_ca
+[TmSim]: Top module clk17 is assigned to thread 17
+[TmSim]: Top module core17 is assigned to thread 17
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore17] build, esl_idx=18, log_path=./log_ca
+[TmSim]: Top module clk18 is assigned to thread 18
+[TmSim]: Top module core18 is assigned to thread 18
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore18] build, esl_idx=19, log_path=./log_ca
+[TmSim]: Top module clk19 is assigned to thread 19
+[TmSim]: Top module core19 is assigned to thread 19
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore19] build, esl_idx=20, log_path=./log_ca
+[TmSim]: Top module clk20 is assigned to thread 20
+[TmSim]: Top module core20 is assigned to thread 20
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore20] build, esl_idx=21, log_path=./log_ca
+[TmSim]: Top module clk21 is assigned to thread 21
+[TmSim]: Top module core21 is assigned to thread 21
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore21] build, esl_idx=22, log_path=./log_ca
+[TmSim]: Top module clk22 is assigned to thread 22
+[TmSim]: Top module core22 is assigned to thread 22
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore22] build, esl_idx=23, log_path=./log_ca
+[TmSim]: Top module clk23 is assigned to thread 23
+[TmSim]: Top module core23 is assigned to thread 23
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore23] build, esl_idx=24, log_path=./log_ca
+[TmSim]: Top module clk24 is assigned to thread 24
+[TmSim]: Top module core24 is assigned to thread 24
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore24] build, esl_idx=25, log_path=./log_ca
+[TmSim]: Top module clk25 is assigned to thread 25
+[TmSim]: Top module core25 is assigned to thread 25
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore25] build, esl_idx=26, log_path=./log_ca
+[TmSim]: Top module clk26 is assigned to thread 26
+[TmSim]: Top module core26 is assigned to thread 26
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore26] build, esl_idx=27, log_path=./log_ca
+[TmSim]: Top module clk27 is assigned to thread 27
+[TmSim]: Top module core27 is assigned to thread 27
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore27] build, esl_idx=28, log_path=./log_ca
+[TmSim]: Top module clk28 is assigned to thread 28
+[TmSim]: Top module core28 is assigned to thread 28
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore28] build, esl_idx=29, log_path=./log_ca
+[TmSim]: Top module clk29 is assigned to thread 29
+[TmSim]: Top module core29 is assigned to thread 29
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore29] build, esl_idx=30, log_path=./log_ca
+[TmSim]: Top module clk30 is assigned to thread 30
+[TmSim]: Top module core30 is assigned to thread 30
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore30] build, esl_idx=31, log_path=./log_ca
+[TmSim]: Top module clk31 is assigned to thread 31
+[TmSim]: Top module core31 is assigned to thread 31
+[CORE_WRAPPER] [INFO] [0000000000]        build (159):: CoreWrapper [DvcCore31] build, esl_idx=32, log_path=./log_ca
+Start to build SMMU Page !
+SMMU Page build finished!
+Can not find the configure file : ./parameter/Tg_Model.conf; 
+Start simulation with m_socCycle: 0
+SoC unit rank0_chip0_die1 Created
+can not find accessable port: 9 in chip: 0, die: 2
+2026-04-11 09:05:18,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++-----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 44s Rev: 74854d5                    |
++-----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnBinProfiling       RUNNING  18s  |
++-----------------------------------------------------------------------------------------------------+ 
+Start simulation with m_socCycle: 0
+SoC unit rank0_chip0_die2 Created
+can not find accessable port: 9 in chip: 0, die: 3
+Start simulation with m_socCycle: 0
+SoC unit rank0_chip0_die3 Created
+Multi SoC in one chip Created
+SLLC CONNECT : 600 +++++  10609
+SLLC CONNECT : 601 +++++  10608
+SLLC CONNECT : 602 +++++  10607
+SLLC CONNECT : 604 +++++  10605
+SLLC CONNECT : 605 +++++  10604
+SLLC CONNECT : 607 +++++  10602
+SLLC CONNECT : 608 +++++  10601
+SLLC CONNECT : 609 +++++  10600
+SLLC CONNECT : 60a +++++  2060c
+SLLC CONNECT : 60b +++++  2060b
+SLLC CONNECT : 60c +++++  2060a
+SLLC CONNECT : 1060a +++++  3060c
+SLLC CONNECT : 1060b +++++  3060b
+SLLC CONNECT : 1060c +++++  3060a
+rank0_chip0 created!
+All Chip In Rank0 created!
+[Esl Top] Number of concurrent threads: 8
+[INFO] RUNTIME(138833,python3):2026-04-11-09:05:20.459.159 [raw_device.cc:536] 138833 Init: isAddrFlat:0x40
+[INFO] RUNTIME(138833,python3):2026-04-11-09:05:20.461.806 [engine.cc:77] 138833 Engine: Constructor.
+[INFO] RUNTIME(138833,python3):2026-04-11-09:05:20.461.823 [stars_engine.cc:45] 138833 StarsEngine: Constructor.
+[DRVSTUB_LOG] driver_api.c:602 sendSwapBuf:swapbuf_base_addr:9000000000
+[DRVSTUB_LOG] driver_api.c:603 sendSwapBuf:sq:0 swapbuf_addr:9000000000
+[DRVSTUB_LOG] driver_api.c:602 sendSwapBuf:swapbuf_base_addr:9000000000
+[DRVSTUB_LOG] driver_api.c:603 sendSwapBuf:sq:1 swapbuf_addr:9000000080
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[0]: 0x10001
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[1]: 0x0
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[2]: 0x10001
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[3]: 0x5fd0000
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[4]: 0x37ad200
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[5]: 0x90
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[6]: 0x18000000
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[7]: 0x1120000
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[8]: 0x0
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[9]: 0x4b2f000
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[10]: 0x900000
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[11]: 0x40000
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[12]: 0x0
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[13]: 0x0
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[14]: 0x22c000
+[DRVSTUB_LOG] driver_queue.c:118 sendStarsSQE:RTSQ_1 sqe_payload[15]: 0x90
+[DRVSTUB_LOG] driver_queue.c:120 sendStarsSQE:sq_addr: 9003b0d800
+SoC sub 0 3 all tasks are finished!
+[Hardware] parallel simulation finish. sim time: 2.960347s, cycle: 420, speed: 0.141875KHz
+SoC sub 0 2 all tasks are finished!
+[Hardware] parallel simulation finish. sim time: 3.418498s, cycle: 420, speed: 0.122861KHz
+2026-04-11 09:05:28,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++-----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 54s Rev: 74854d5                    |
++-----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnBinProfiling       RUNNING  28s  |
++-----------------------------------------------------------------------------------------------------+ 
+2026-04-11 09:05:38,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++-----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 64s Rev: 74854d5                    |
++-----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnBinProfiling       RUNNING  38s  |
++-----------------------------------------------------------------------------------------------------+ 
+2026-04-11 09:05:48,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++-----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 74s Rev: 74854d5                    |
++-----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnBinProfiling       RUNNING  48s  |
++-----------------------------------------------------------------------------------------------------+ 
+2026-04-11 09:05:58,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++-----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 84s Rev: 74854d5                    |
++-----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnBinProfiling       RUNNING  58s  |
++-----------------------------------------------------------------------------------------------------+ 
+2026-04-11 09:06:08,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++-----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 94s Rev: 74854d5                    |
++-----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnBinProfiling       RUNNING  68s  |
++-----------------------------------------------------------------------------------------------------+ 
+2026-04-11 09:06:18,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++-----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 104s Rev: 74854d5                   |
++-----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnBinProfiling       RUNNING  78s  |
++-----------------------------------------------------------------------------------------------------+ 
+[INFO] RUNTIME(138833,python3):2026-04-11-09:06:20.608.788 [stars_engine.cc:52] 138833 ~StarsEngine: Destructor.
+[INFO] RUNTIME(138833,python3):2026-04-11-09:06:20.608.827 [engine.cc:83] 138833 ~Engine: Destructor.
+Parallel Simulation: All threads are joined.
+ESL_TOP: parallel threads joined
+2026-04-11 09:06:28,749 [INFO] [138587 MP MT] [instance_base.py:217]: 
++-----------------------------------------------------------------------------------------------------+
+| Version: 2.7.3 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 114s Rev: 74854d5                   |
++-----------------------------------------------------------------------------------------------------+
+| 0   Ascend910D1   MODEL ???C ERR       | 138833 16_fp16_e5m2_ocp OnBinProfiling       RUNNING  88s  |
++-----------------------------------------------------------------------------------------------------+ 
+ESL_TOP: system destructed
+ICache parsing costs 0.0005862712860107422
+Reading /mnt/workspace/w00947675/opstest/ttk/model_results/RmsNormSDmq_fp16_fp16_e5m2_ocp/binary/log_ca/core0.cubecore0.instr_log.dump
+Reading /mnt/workspace/w00947675/opstest/ttk/model_results/RmsNormSDmq_fp16_fp16_e5m2_ocp/binary/log_ca/core0.cubecore0.instr_popped_log.dump
+No instruction log is found, skipping.
+Instruction parsing costs 0.001537322998046875
+ICache parsing costs 0.0005555152893066406
+Reading /mnt/workspace/w00947675/opstest/ttk/model_results/RmsNormSDmq_fp16_fp16_e5m2_ocp/binary/log_ca/core0.veccore0.instr_log.dump
+Reading /mnt/workspace/w00947675/opstest/ttk/model_results/RmsNormSDmq_fp16_fp16_e5m2_ocp/binary/log_ca/core0.veccore0.instr_popped_log.dump
+Instruction parsing costs 0.09425520896911621
+2026-04-11 09:06:31,584 [INFO] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp InvokeProcedurePlugin] [registry.py:53]: Going to invoke [npu_op_post_profiling] plugin [toml] ... 
+2026-04-11 09:06:31,584 [INFO] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnReturning] [profiling.py:212]: 
+########################
+Performance result:                Comparison result:                 Relative result:                  Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_REL: DYN_OFF                  DYN_MEM: UNKNOWN                 
+STC_PERF: STC_OFF                  STC_GOLD: STC_OFF                                                    STC_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_REL: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: (0, 0)                   BIN_GOLD: 100.0%,100%              BIN_REL: DYN_OFF                  BIN_MEM: OK,OK,OK                
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+ 
+2026-04-11 09:06:31,585 [INFO] [138833 RmsNormSDmq_fp16_fp16_e5m2_ocp OnReturning] [profiling.py:250]: 
++--------------------------------------------------------------------------------------------------+
+| AIC_PMU  | TOTAL    | VECTOR   | CUBE     | SCALAR   | MTE1     | MTE2     | MTE3     | FIXPIPE  |
++--------------------------------------------------------------------------------------------------+
+| dynamic  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  |
++--------------------------------------------------------------------------------------------------+
+| static   | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  |
++--------------------------------------------------------------------------------------------------+
+| const    | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  |
++--------------------------------------------------------------------------------------------------+
+| binary   | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  | UNKNOWN  |
++--------------------------------------------------------------------------------------------------+ 
+2026-04-11 09:06:31,586 [INFO] [138587 MP MT] [instance_base.py:127]: ttk MODE.ASCEND_ESLMODEL Profiling complete 
