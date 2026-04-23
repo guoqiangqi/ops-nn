@@ -15,10 +15,10 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class Glu : public OpDef
+class GLU : public OpDef
 {
 public:
-    explicit Glu(const char* name) : OpDef(name)
+    explicit GLU(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -35,5 +35,5 @@ public:
     }
 };
 
-OP_ADD(Glu);
+OP_ADD(GLU);
 } // namespace ops
