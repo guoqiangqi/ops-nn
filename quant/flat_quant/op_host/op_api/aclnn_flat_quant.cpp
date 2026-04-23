@@ -33,9 +33,12 @@ static constexpr int64_t INT4_NUMS_IN_INT32_SPACE = 8;
 static constexpr int32_t DIM_NUM = 3;
 static constexpr int32_t P_DIM_NUM = 2;
 static constexpr int32_t SCALE_DIM_NUM = 1;
-static constexpr int32_t K_INDEX = 0;
-static constexpr int32_t M_INDEX = 1;
-static constexpr int32_t N_INDEX = 2;
+static constexpr int32_t INDEX_0 = 0;
+static constexpr int32_t INDEX_1 = 1;
+static constexpr int32_t INDEX_2 = 2;
+static constexpr int32_t K_INDEX = INDEX_0;
+static constexpr int32_t M_INDEX = INDEX_1;
+static constexpr int32_t N_INDEX = INDEX_2;
 static constexpr int32_t CEIL_SIZE = 16;
 static constexpr int32_t MAX_K_SIZE = 262144;
 static constexpr int32_t MAX_MN_SIZE = 256;
@@ -156,7 +159,7 @@ static bool CheckDim(
     auto quantScaleShape = quantScale->GetViewShape();
     if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
         OP_CHECK(
-            quantScaleShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScaleShape dim should be 1."),
+            quantScaleShape.GetDimNum() == SCALE_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScaleShape dim should be 1."),
             return false);
         OP_CHECK(
             p2Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 tensor should be 2D."),
@@ -168,9 +171,9 @@ static bool CheckDim(
     OP_CHECK(xShape.GetDimNum() == DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor should be 3D."), return false);
     if (out->GetDataType() == DataType::DT_FLOAT4_E2M1) {
         // mxfp4的out是2维，scale是3维
-        OP_CHECK(outShape.GetDimNum() == 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out tensor should be 2D."), return false);
+        OP_CHECK(outShape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out tensor should be 2D."), return false);
         OP_CHECK(
-            quantScaleShape.GetDimNum() == 3, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale tensor should be 3D."),
+            quantScaleShape.GetDimNum() == DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale tensor should be 3D."),
             return false);
     } else {
         OP_CHECK(
@@ -186,26 +189,26 @@ static bool CheckDim(
     OP_CHECK(K > 0 && M > 0 && N > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x sizes should greater than 0."), return false);
     OP_CHECK(
         K <= MAX_K_SIZE && M <= MAX_MN_SIZE && N <= MAX_MN_SIZE,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x dim0 should not exceed 262144, x dim1 and dim2 should not exceed 256."),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x dim0 should not exceed %ld, x dim1 and dim2 should not exceed %ld.", MAX_K_SIZE, MAX_MN_SIZE),
         return false);
     if (out->GetDataType() == op::DataType::DT_INT32) {
         OP_CHECK(
             N % INT4_NUMS_IN_INT32_SPACE == 0,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "if outType is int32, x last dim must be divisible by 8."), return false);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "if outType is int32, x last dim must be divisible by %ld.", INT4_NUMS_IN_INT32_SPACE), return false);
     } else {
         OP_CHECK(
-            N % P_DIM_NUM == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x last dim must be divisible by 2."), return false);
+            N % P_DIM_NUM == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x last dim must be divisible by %ld.", P_DIM_NUM), return false);
     }
     OP_CHECK(
-        p1Shape.GetDim(0) == M && p1Shape.GetDim(1) == M,
+        p1Shape.GetDim(INDEX_0) == M && p1Shape.GetDim(INDEX_1) == M,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 dim0 and dim1 should be same with x dim1."), return false);
     if (out->GetDataType() != DataType::DT_FLOAT4_E2M1) {
         OP_CHECK(
-            p2Shape.GetDim(0) == N && p1Shape.GetDim(2) == N,
+            p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 dim0 and dim1 should be same with x dim2."), return false);
     }
     OP_CHECK(
-        quantScaleShape.GetDim(0) == K, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale dim0 should be same with x dim0."),
+        quantScaleShape.GetDim(INDEX_0) == K, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale dim0 should be same with x dim0."),
         return false);
 
     return true;
@@ -250,11 +253,9 @@ static bool CheckNotNull(
 {
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(kroneckerP1, return false);
+    OP_CHECK_NULL(kroneckerP2, return false);
     OP_CHECK_NULL(out, return false);
     OP_CHECK_NULL(quantScale, return false);
-    if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
-        OP_CHECK_NULL(kroneckerP2, return false);
-    }
     return true;
 }
 

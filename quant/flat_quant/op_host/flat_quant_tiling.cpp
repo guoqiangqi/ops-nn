@@ -29,8 +29,10 @@ constexpr uint8_t INPUT_TENSOR_NUM = 3;
 constexpr uint8_t INDEX_TWO = 2;
 constexpr uint8_t INDEX_ONE = 1;
 constexpr uint8_t INDEX_ZERO = 0;
+constexpr uint8_t INDEX_THREE = 3;
 constexpr uint8_t DIM_THREE = 3;
 constexpr uint8_t DIM_TWO = 2;
+constexpr uint8_t WORKSPACE_NUM = 1;
 
 constexpr uint8_t BYTE_LEN_2 = 2;
 constexpr uint8_t BYTE_LEN_4 = 4;
@@ -118,7 +120,13 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     p1Shape = tilingContext->GetInputShape(INDEX_ONE)->GetOriginShape();
     p2Shape = tilingContext->GetInputShape(INDEX_TWO)->GetOriginShape();
     hasP2_ = (p2Shape.GetDim(INDEX_ZERO) > 0 && p2Shape.GetDim(INDEX_ONE) > 0);
-    clipRatio = attrs->GetAttrPointer<float>(0);
+    clipRatio = attrs->GetAttrPointer<float>(INDEX_ZERO);
+
+    int64_t M = xShape.GetDim(INDEX_ONE);
+    int64_t N = xShape.GetDim(INDEX_TWO);
+    nAlign_ = CeilA2B(N, CEIL_SIZE) * CEIL_SIZE;
+    mAlign_ = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
+
     if (!CheckShapes() || !CheckClipRatio()) {
         return ge::GRAPH_FAILED;
     }
@@ -162,7 +170,7 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
     int64_t M = xShape.GetDim(INDEX_ONE);
     int64_t K = xShape.GetDim(INDEX_ZERO);
 
-    auto outDtype = tilingContext->GetOutputDesc(0)->GetDataType();
+    auto outDtype = tilingContext->GetOutputDesc(INDEX_ZERO)->GetDataType();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     // 使用soc和out_dtype区分 mxfp4和int的tiling
     if (outDtype == ge::DT_FLOAT4_E2M1) {
@@ -171,7 +179,7 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
             if ((N % CEIL_SIZE == 0) && (M % CEIL_SIZE == 0)) {
                 mmMode = MM_HIGH_MODE_ALIGN;
             }
-            size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
+            size_t* workspaces = tilingContext->GetWorkspaceSizes(WORKSPACE_NUM);
             int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
             workspaces[0] =
                 useAivNum * (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * N * BYTE_LEN_4) +
@@ -192,7 +200,7 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
             mmMode = MM_BASE_MODE;
         }
 
-        size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
+        size_t* workspaces = tilingContext->GetWorkspaceSizes(WORKSPACE_NUM);
         if (mmMode == MM_HIGH_MODE) {
             int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
             workspaces[0] =
@@ -247,8 +255,6 @@ bool FlatQuantTiling::CheckShapes()
     int64_t K = xShape.GetDim(INDEX_ZERO);
     int64_t M = xShape.GetDim(INDEX_ONE);
     int64_t N = xShape.GetDim(INDEX_TWO);
-    nAlign_ = CeilA2B(N, CEIL_SIZE) * CEIL_SIZE;
-    mAlign_ = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
     if (K > MAX_K_SIZE || M > MAX_MN_SIZE || N > MAX_MN_SIZE) {
         return false;
     }
