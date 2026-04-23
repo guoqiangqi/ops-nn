@@ -100,6 +100,7 @@ protected:
     int64_t tailCoreProcessNum_ = 1;
     int64_t curCoreProcessNum_ = 1;
     int64_t usedCoreNum_ = 1;
+    int64_t inputBufferSize_ = 1;
     int64_t outputBufferSize_ = 1;
     int64_t gradBufferSize_ = 1;
     int64_t argmaxBufferSize_ = 1;
@@ -154,6 +155,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     normalCoreProcessNum_ = tilingData.normalCoreProcessNum;
     tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
     usedCoreNum_ = tilingData.usedCoreNum;
+    inputBufferSize_ = tilingData.inputBufferSize;
     outputBufferSize_ = tilingData.outputBufferSize;
     gradBufferSize_ = tilingData.gradBufferSize;
     argmaxBufferSize_ = tilingData.argmaxBufferSize;
@@ -213,10 +215,8 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
 
     DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(hArgmaxActual_),
-        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
-        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)),
-        static_cast<uint32_t>(0),
+        static_cast<uint16_t>(hArgmaxActual_), static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
+        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)), static_cast<uint32_t>(0),
         static_cast<uint32_t>(0)};
 
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
@@ -247,10 +247,8 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::UB_TO_OUT);
 
     DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(hOutputActual_),
-        static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)),
+        static_cast<uint16_t>(hOutputActual_), static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
+        static_cast<uint32_t>(0), static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)),
         static_cast<uint32_t>(0)};
 
     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
