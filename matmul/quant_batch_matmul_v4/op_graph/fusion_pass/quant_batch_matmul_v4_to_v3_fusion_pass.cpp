@@ -21,9 +21,16 @@ using namespace fusion;
 
 namespace ops {
 
-const std::string quantBatchMatmulV4ToV3FusionPassName = "QuantBatchMatmulV4ToV3FusionPass";
-const int64_t quantBatchMatmulV4ToV3CaptureTensorIdx = 0l;
 namespace {
+    const std::string quantBatchMatmulV4ToV3FusionPassName = "QuantBatchMatmulV4ToV3FusionPass";
+    const int v4IROptionalInputNumber = 8;
+    const int v4IRRequiredInputNumber = 2; 
+    const int v4IRInputNumber = 10;
+    const int v4X1Index = 0;
+    const int v4X2Index = 1;
+    const int v4X1ScaleIndex = 3;
+    const int v4X2ScaleIndex = 4;
+    const int64_t quantBatchMatmulV4ToV3CaptureTensorIdx = 0l;
 }
 
 std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
@@ -31,18 +38,20 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Enter Patterns for QuantBatchMatmulV4ToV3FusionPass");
     std::vector<PatternUniqPtr> patternGraphs;
 
-
     int dtype = -1;
-    for(int i = 0; i < 8; i++){
+    // 构造可选输入数目为0-8的9种pattern
+    for(int optionalInputNumber = 0; optionalInputNumber <= v4IROptionalInputNumber; optionalInputNumber++){
         auto graphBuilder = es::EsGraphBuilder(quantBatchMatmulV4ToV3FusionPassName.c_str());
-        auto edge = graphBuilder.CreateInputs<10>();
-        for(int j = 0; j < i; j++){
-            edge[j+2] = nullptr;
+        auto quantBatchMatmulV4Inputs = graphBuilder.CreateInputs<v4IRInputNumber>();
+        for(int i = v4IRRequiredInputNumber; i < optionalInputNumber + v4IRRequiredInputNumber; i++){
+            quantBatchMatmulV4Inputs[i] = nullptr;
         }
-        auto y = es::QuantBatchMatmulV4(edge[0], edge[1], edge[2], edge[3], edge[4], edge[5], edge[6], edge[7], edge[8], edge[9], dtype);
+        auto y = es::QuantBatchMatmulV4(quantBatchMatmulV4Inputs[0], quantBatchMatmulV4Inputs[1], quantBatchMatmulV4Inputs[2],
+            quantBatchMatmulV4Inputs[3], quantBatchMatmulV4Inputs[4], quantBatchMatmulV4Inputs[5], quantBatchMatmulV4Inputs[6],
+            quantBatchMatmulV4Inputs[7], quantBatchMatmulV4Inputs[8], quantBatchMatmulV4Inputs[9], dtype);
         auto graph = graphBuilder.BuildAndReset({y});
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
-        pattern->CaptureTensor({*y.GetProducer(), 0});
+        pattern->CaptureTensor({*y.GetProducer(), quantBatchMatmulV4ToV3CaptureTensorIdx});
         patternGraphs.emplace_back(std::move(pattern));
     }
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "end Patterns for QuantBatchMatmulV4ToV3FusionPass");
@@ -58,18 +67,16 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
         match_result->GetCapturedTensor(quantBatchMatmulV4ToV3CaptureTensorIdx, y) != SUCCESS, false, quantBatchMatmulV4ToV3FusionPassName,
         "Failed to GetCaptrue tensor");
 
-    auto quantBatchMatmulV4GNode = y.node;
-    AscendString nodeName;
-    quantBatchMatmulV4GNode.GetName(nodeName);
+    GNode quantBatchMatmulV4GNode = y.node;
 
     TensorDesc x1Desc;
-    quantBatchMatmulV4GNode.GetInputDesc(0, x1Desc);
+    quantBatchMatmulV4GNode.GetInputDesc(v4X1Index, x1Desc);
     TensorDesc x2Desc;
-    quantBatchMatmulV4GNode.GetInputDesc(1, x2Desc);
+    quantBatchMatmulV4GNode.GetInputDesc(v4X2Index, x2Desc);
     TensorDesc x1ScaleDesc;
-    auto x1ScaleResult = quantBatchMatmulV4GNode.GetInputDesc(3, x1ScaleDesc);
+    auto x1ScaleResult = quantBatchMatmulV4GNode.GetInputDesc(v4X1ScaleIndex, x1ScaleDesc);
     TensorDesc x2ScaleDesc;
-    auto x2ScaleResult = quantBatchMatmulV4GNode.GetInputDesc(4, x2ScaleDesc);
+    auto x2ScaleResult = quantBatchMatmulV4GNode.GetInputDesc(v4X2ScaleIndex, x2ScaleDesc);
     TensorDesc yDesc;
     quantBatchMatmulV4GNode.GetOutputDesc(0, yDesc);
 
@@ -113,12 +120,12 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
 {
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Enter Replacement for QuantBatchMatmulV4ToV3FusionPass");
 
-    NodeIo quantBatchMatmulV4Node;
-    if (match_result->GetCapturedTensor(quantBatchMatmulV4ToV3CaptureTensorIdx, quantBatchMatmulV4Node) != SUCCESS) {
+    NodeIo output;
+    if (match_result->GetCapturedTensor(quantBatchMatmulV4ToV3CaptureTensorIdx, output) != SUCCESS) {
         OPS_LOG_E(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Failed to GetCaptrue tensor.");
     }
 
-    auto quantBatchMatmulV4GNode = quantBatchMatmulV4Node.node;
+    GNode quantBatchMatmulV4GNode = output.node;
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
     int index = 0;
@@ -188,11 +195,6 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
         quantBatchMatmulV3Node.UpdateInputDesc(5, x1ScaleDesc);
     }
     quantBatchMatmulV3Node.UpdateOutputDesc(0, outputDesc);
-    quantBatchMatmulV3Node.SetAttr("dtype", dtype);
-    quantBatchMatmulV3Node.SetAttr("transpose_x1", transpose_x1);
-    quantBatchMatmulV3Node.SetAttr("transpose_x2", transpose_x2);
-    quantBatchMatmulV3Node.SetAttr("group_size", group_size);
-
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({y});
     OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "end Replacement for QuantBatchMatmulV4ToV3FusionPass");
     return std::move(replaceGraph);
