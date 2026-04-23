@@ -106,7 +106,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
         return;
     }
     if (this->blockIdx == this->tiling_.usedCoreNumBefore - 1) {
-        this->currBlockHandleIdx = this->tiling_.tailCoreIndexCount; 
+        this->currBlockHandleIdx = this->tiling_.tailCoreIndexCount;
     } else {
         this->currBlockHandleIdx = this->tiling_.eachCoreIndexCount;
     }
@@ -114,12 +114,15 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
    
     this->idxLoopSize = Ops::Base::CeilDiv(this->currBlockHandleIdx, static_cast<TYPE_T>(this->tiling_.indicesFactor));
     this->indiceBlockOffSet = this->blockIdx * this->tiling_.eachCoreIndexCount;
+    uint64_t tailLoopIndices = this->currBlockHandleIdx - this->tiling_.indicesFactor * (this->idxLoopSize - 1);
     for (TYPE_T i = 0; i < this->idxLoopSize; i++) {
         this->indiceOffSet = this->indiceBlockOffSet + i * this->tiling_.indicesFactor;
+        uint64_t currLoopIndicesCount = i == this->idxLoopSize - 1 ? tailLoopIndices : this->tiling_.indicesFactor;
+        uint64_t currLoopUpdatesCount = currLoopIndicesCount * this->tiling_.afterAxis;
         for (TYPE_T j = 0; j < this->tiling_.updateLoopSize; j++) {
             this->updateOffSet = this->indiceOffSet * this->tiling_.sliceSize + j * this->tiling_.afterAxisFactor;
             if (j == this->tiling_.updateLoopSize - 1) {
-                this->updateCount = this->tiling_.updateTailNum;
+                this->updateCount = currLoopUpdatesCount - j * this->tiling_.afterAxisFactor;
             } else {
                 this->updateCount = this->tiling_.afterAxisFactor;
             }
