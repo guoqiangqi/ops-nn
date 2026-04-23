@@ -22,27 +22,27 @@ using namespace fusion;
 namespace ops {
 
 namespace {
-    const std::string quantBatchMatmulV4ToV3FusionPassName = "QuantBatchMatmulV4ToV3FusionPass";
-    const int v4IROptionalInputNumber = 8;
+    const std::string QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME = "QuantBatchMatmulV4ToV3FusionPass";
+    const int V4_IR_OPTIONAL_INPUT_NUMBER = 8;
     const int v4IRRequiredInputNumber = 2; 
-    const int v4IRInputNumber = 10;
-    const int v4X1Index = 0;
-    const int v4X2Index = 1;
-    const int v4X1ScaleIndex = 3;
-    const int v4X2ScaleIndex = 4;
-    const int64_t quantBatchMatmulV4ToV3CaptureTensorIdx = 0l;
+    const int V4_IR_INPUT_NUMBER = 10;
+    const int V4_X1_INDEX = 0;
+    const int V4_X2_INDEX = 1;
+    const int V4_X1SCALE_INDEX = 3;
+    const int V4_X2SCALE_INDEX = 4;
+    const int64_t QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX = 0l;
 }
 
 std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
 {
-    OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Enter Patterns for QuantBatchMatmulV4ToV3FusionPass");
+    OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "Enter Patterns for QuantBatchMatmulV4ToV3FusionPass");
     std::vector<PatternUniqPtr> patternGraphs;
 
     int dtype = -1;
     // 构造可选输入数目为0-8的9种pattern
-    for(int optionalInputNumber = 0; optionalInputNumber <= v4IROptionalInputNumber; optionalInputNumber++){
-        auto graphBuilder = es::EsGraphBuilder(quantBatchMatmulV4ToV3FusionPassName.c_str());
-        auto quantBatchMatmulV4Inputs = graphBuilder.CreateInputs<v4IRInputNumber>();
+    for(int optionalInputNumber = 0; optionalInputNumber <= V4_IR_OPTIONAL_INPUT_NUMBER; optionalInputNumber++){
+        auto graphBuilder = es::EsGraphBuilder(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str());
+        auto quantBatchMatmulV4Inputs = graphBuilder.CreateInputs<V4_IR_INPUT_NUMBER>();
         for(int i = v4IRRequiredInputNumber; i < optionalInputNumber + v4IRRequiredInputNumber; i++){
             quantBatchMatmulV4Inputs[i] = nullptr;
         }
@@ -51,32 +51,32 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
             quantBatchMatmulV4Inputs[7], quantBatchMatmulV4Inputs[8], quantBatchMatmulV4Inputs[9], dtype);
         auto graph = graphBuilder.BuildAndReset({y});
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
-        pattern->CaptureTensor({*y.GetProducer(), quantBatchMatmulV4ToV3CaptureTensorIdx});
+        pattern->CaptureTensor({*y.GetProducer(), QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX});
         patternGraphs.emplace_back(std::move(pattern));
     }
-    OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "end Patterns for QuantBatchMatmulV4ToV3FusionPass");
+    OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "end Patterns for QuantBatchMatmulV4ToV3FusionPass");
     return patternGraphs;
 }
 
 bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
-    OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Enter MeetRequirements for QuantBatchMatmulV4ToV3FusionPass");
+    OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "Enter MeetRequirements for QuantBatchMatmulV4ToV3FusionPass");
 
     NodeIo y;
     OP_LOGE_IF(
-        match_result->GetCapturedTensor(quantBatchMatmulV4ToV3CaptureTensorIdx, y) != SUCCESS, false, quantBatchMatmulV4ToV3FusionPassName,
+        match_result->GetCapturedTensor(QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX, y) != SUCCESS, false, QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME,
         "Failed to GetCaptrue tensor");
 
     GNode quantBatchMatmulV4GNode = y.node;
 
     TensorDesc x1Desc;
-    quantBatchMatmulV4GNode.GetInputDesc(v4X1Index, x1Desc);
+    quantBatchMatmulV4GNode.GetInputDesc(V4_X1_INDEX, x1Desc);
     TensorDesc x2Desc;
-    quantBatchMatmulV4GNode.GetInputDesc(v4X2Index, x2Desc);
+    quantBatchMatmulV4GNode.GetInputDesc(V4_X2_INDEX, x2Desc);
     TensorDesc x1ScaleDesc;
-    auto x1ScaleResult = quantBatchMatmulV4GNode.GetInputDesc(v4X1ScaleIndex, x1ScaleDesc);
+    auto x1ScaleResult = quantBatchMatmulV4GNode.GetInputDesc(V4_X1SCALE_INDEX, x1ScaleDesc);
     TensorDesc x2ScaleDesc;
-    auto x2ScaleResult = quantBatchMatmulV4GNode.GetInputDesc(v4X2ScaleIndex, x2ScaleDesc);
+    auto x2ScaleResult = quantBatchMatmulV4GNode.GetInputDesc(V4_X2SCALE_INDEX, x2ScaleDesc);
     TensorDesc yDesc;
     quantBatchMatmulV4GNode.GetOutputDesc(0, yDesc);
 
@@ -84,7 +84,7 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
     DataType x2Dtype = x2Desc.GetDataType();
     DataType yDtype = yDesc.GetDataType();
 
-    OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "x1 dtype: %d, x2 dtype: %d, output dtype: %d",
+    OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "x1 dtype: %d, x2 dtype: %d, output dtype: %d",
              x1Dtype, x2Dtype, yDtype);
 
     bool isV4Supported = (x1Dtype == DT_FLOAT8_E4M3FN) &&
@@ -92,7 +92,7 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
                        (yDtype == DT_BF16 || yDtype == DT_FLOAT16);
 
     if (isV4Supported) {
-        OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(),
+        OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(),
                  "When x1's type is FLOAT8_E4M3FN, x2's type is FLOAT4_E2M1 or FLOAT, y's type is BF16 or FLOAT16, "
                  "there is no need for graph fusion");
         return false;
@@ -108,21 +108,21 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
         auto x2ScaleShape = x2ScaleDesc.GetOriginShape();
         bool isA8W8GBDim = x1Shape.GetDimNum() == x1ScaleShape.GetDimNum() && x2Shape.GetDimNum() == x2ScaleShape.GetDimNum();
         if (isA8W8GBDtype && isA8W8GBDim) {
-            OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "In G-B quantification, there is no need for graph fusion");
+            OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "In G-B quantification, there is no need for graph fusion");
             return false;
         }
     }
-    OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "end MeetRequirements for QuantBatchMatmulV4ToV3FusionPass");
+    OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "end MeetRequirements for QuantBatchMatmulV4ToV3FusionPass");
     return true;
 }
 
 GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
 {
-    OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Enter Replacement for QuantBatchMatmulV4ToV3FusionPass");
+    OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "Enter Replacement for QuantBatchMatmulV4ToV3FusionPass");
 
     NodeIo output;
-    if (match_result->GetCapturedTensor(quantBatchMatmulV4ToV3CaptureTensorIdx, output) != SUCCESS) {
-        OPS_LOG_E(quantBatchMatmulV4ToV3FusionPassName.c_str(), "Failed to GetCaptrue tensor.");
+    if (match_result->GetCapturedTensor(QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX, output) != SUCCESS) {
+        OPS_LOG_E(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "Failed to GetCaptrue tensor.");
     }
 
     GNode quantBatchMatmulV4GNode = output.node;
@@ -167,12 +167,12 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     auto transpose_x2 = false;
     int64_t group_size = 0;
 
-    OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "set QuantBatchMatmulV4 attr start.");
+    OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "set QuantBatchMatmulV4 attr start.");
     quantBatchMatmulV4GNode.GetAttr("dtype", dtype);
     quantBatchMatmulV4GNode.GetAttr("transpose_x1", transpose_x1);
     quantBatchMatmulV4GNode.GetAttr("transpose_x2", transpose_x2);
     quantBatchMatmulV4GNode.GetAttr("group_size", group_size);
-    OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "set QuantBatchMatmulV4 attr end.");
+    OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "set QuantBatchMatmulV4 attr end.");
     auto y = es::QuantBatchMatmulV3(x1, x2, x2Scale, offset, bias, x1Scale, dtype, transpose_x1, transpose_x2, group_size);
     GNode quantBatchMatmulV3Node = *y.GetProducer();
 
@@ -196,7 +196,7 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     }
     quantBatchMatmulV3Node.UpdateOutputDesc(0, outputDesc);
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({y});
-    OPS_LOG_D(quantBatchMatmulV4ToV3FusionPassName.c_str(), "end Replacement for QuantBatchMatmulV4ToV3FusionPass");
+    OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "end Replacement for QuantBatchMatmulV4ToV3FusionPass");
     return std::move(replaceGraph);
 }
 
