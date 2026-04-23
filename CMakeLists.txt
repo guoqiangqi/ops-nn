@@ -57,6 +57,7 @@ option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 option(ENABLE_GEN_ACLNN "Enable gen aclnn" OFF)
+option(ENABLE_ST "Enable st test" OFF)
 
 set(BISHENG_FLAGS "" CACHE STRING "bisheng compiler flags")
 set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/build/third_party CACHE STRING "cann third party lib path")
@@ -146,6 +147,10 @@ if(ENABLE_TEST)
     set(OP_KERNEL_MODULE_NAME ${PKG_NAME}_op_kernel_ut)
   endif()
   add_subdirectory(tests/ut/common)
+endif()
+
+if(ENABLE_ST)
+  include(cmake/third_party/ops_test_kit.cmake)
 endif()
 
 # ===================================================

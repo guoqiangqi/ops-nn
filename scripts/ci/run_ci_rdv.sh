@@ -25,6 +25,7 @@ print_msg() {
 
 run_ttk_test() {
     local case_path="$1"
+    local ops_test_path="$2"
     
     if [[ ! -d "${case_path}" ]]; then
         return 0
@@ -44,10 +45,9 @@ run_ttk_test() {
         echo "case_csv:${case_csv}"
         
         cd "${ttk_path}" || return 1
-        git checkout rdv_ci
         
         echo "cd ${ttk_path}; bash run.sh ${case_csv_path} ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 | tee ${testcase_name}_run.log"
-        bash run.sh "${case_csv_path}" "${testcase_name}_result.csv" -c=true -d=false --proc-no-reuse --overflow-mode=1 | tee "${testcase_name}_run.log"
+        python3 -m ttk kernel -i "${case_csv_path}" --plugin  "${ops_test_path}"  | tee "${testcase_name}_run.log"
         
         mkdir -p "${log_path}/${op_name}/${testcase_name}"
         cp "${ttk_path}"/*.csv "${log_path}/${op_name}/${testcase_name}/"
@@ -61,19 +61,19 @@ run_test() {
     local op_name="$2"
     
     print_msg "op_name:${op_name}"
-    
-    local st_path="${framework_path}/${op_type}/${op_name}/tests/st/"
+    local ops_test_path="${framework_path}/${op_type}/${op_name}/tests/"
+    local st_path="${ops_test_path}/st/"
     echo "st_path:${st_path}"
     
     if [[ -d "${st_path}" ]]; then
-        run_ttk_test "${st_path}"
+        run_ttk_test "${st_path}" "${ops_test_path}"
         
         local arch="${SOC_TO_ARCH[${soc_version}]:-}"
         if [[ -z "${arch}" ]]; then
             print_msg "No specific case with soc_version:${soc_version}"
         else
             local specific_st_path="${code_path}/tests/${arch}"
-            run_ttk_test "${specific_st_path}"
+            run_ttk_test "${specific_st_path}" "${ops_test_path}"
         fi
     else
         print_msg "No st test cases for op_name:${op_name}"
@@ -103,11 +103,11 @@ check_result() {
 
 framework_path="$(cd "$(dirname "$0")/../.." && pwd)"
 log_path="${framework_path}/scripts/ci/log"
+ttk_path="${framework_path}/build/third_party/ops-test-kit/"
 
 rm -rf "${log_path:?}"/*
 mkdir -p "${log_path}"
 
-ttk_path="${framework_path}/build/third_party/opstest/ttk"
 if [[ ! -d "${ttk_path}" ]]; then
     print_msg "ttk_path does not exist, please check if the path is correct."
     echo "check ttk_path failed" > "${log_path}/result.log"
