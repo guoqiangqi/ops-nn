@@ -20,7 +20,7 @@
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "adaptive_max_pool3d_grad_tiling_arch35.h"
-#include "../../op_kernel/arch35/adaptive_max_pool3d_grad_struct.h"
+#include "../op_kernel/arch35/adaptive_max_pool3d_grad_struct.h"
 
 namespace optiling {
 
