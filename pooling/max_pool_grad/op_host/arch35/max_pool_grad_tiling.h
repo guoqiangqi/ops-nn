@@ -54,6 +54,16 @@ public:
     ge::graphStatus SetAttrParams();
     void SetOtherInputParams();
 
+private:
+    bool CheckX2GradShape(const gert::StorageShape* x2Shape, const gert::StorageShape* gradShape, size_t dimNum);
+    bool CheckNCDim(
+        const gert::StorageShape* x1Shape, const gert::StorageShape* x2Shape, const std::string& format, size_t dimNum);
+    ge::graphStatus CheckKSizeStridesPositive(
+        int32_t kSizeDimNum, int32_t stridesDimNum, const int64_t* kSizeVector, const int64_t* stridesVector);
+    ge::graphStatus SetKernelStrideParams(
+        int32_t kSizeDimNum, int32_t stridesDimNum, const int64_t* kSizeVector, const int64_t* stridesVector,
+        const std::string& data_formatStr);
+
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
 };

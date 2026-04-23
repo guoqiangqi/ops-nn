@@ -49,21 +49,19 @@ inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InferShapeForMaxPoolGrad(gert::InferShapeContext* context)
+static ge::graphStatus CheckInputFormat(gert::InferShapeContext* context)
 {
-    if (context == nullptr) {
-        return GRAPH_FAILED;
-    }
-
-    OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolGrad infershape running");
-
     auto x1Desc = context->GetInputDesc(X1_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc);
     auto xOriFormat = x1Desc->GetOriginFormat();
     OP_CHECK_IF(
         xOriFormat != FORMAT_ND && xOriFormat != FORMAT_NCHW && xOriFormat != FORMAT_NHWC,
         OP_LOGE(context->GetNodeName(), "format only supports ND, NCHW, NHWC"), return GRAPH_FAILED);
+    return GRAPH_SUCCESS;
+}
 
+static ge::graphStatus CheckAttrsValue(gert::InferShapeContext* context)
+{
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
@@ -83,15 +81,30 @@ ge::graphStatus InferShapeForMaxPoolGrad(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, padding);
     std::string paddingStr = padding;
     OP_CHECK_IF(
-        paddingStr != "VALID" && paddingStr != "SAME",
-        OP_LOGE(context->GetNodeName(), "padding only supports VALID or SAME, got %s", padding), return GRAPH_FAILED);
+        paddingStr != "VALID" && paddingStr != "SAME" && paddingStr != "CALCULATED",
+        OP_LOGE(context->GetNodeName(), "padding only supports VALID, SAME or CALCULATED, got %s", padding),
+        return GRAPH_FAILED);
+    return GRAPH_SUCCESS;
+}
+
+ge::graphStatus InferShapeForMaxPoolGrad(gert::InferShapeContext* context)
+{
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
+    OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolGrad infershape running");
+
+    if (CheckInputFormat(context) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+    if (CheckAttrsValue(context) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
 
     const gert::Shape* x1Shape = context->GetInputShape(X1_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
-
     const gert::Shape* x2Shape = context->GetInputShape(X2_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, x2Shape);
-
     const gert::Shape* gradShape = context->GetInputShape(GRAD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
 
@@ -102,10 +115,8 @@ ge::graphStatus InferShapeForMaxPoolGrad(gert::InferShapeContext* context)
     if (Ops::Base::IsUnknownShape(*x1Shape) || Ops::Base::IsUnknownShape(*x2Shape) ||
         Ops::Base::IsUnknownShape(*gradShape)) {
         SetAllUnknownDim(x1DimNum, yShape);
-        OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolGrad infershape handle unknown rank or shape.");
         return ge::GRAPH_SUCCESS;
     }
-
     if (Ops::Base::IsUnknownRank(*x1Shape)) {
         Ops::Base::SetUnknownRank(*yShape);
         return GRAPH_SUCCESS;
@@ -113,8 +124,6 @@ ge::graphStatus InferShapeForMaxPoolGrad(gert::InferShapeContext* context)
 
     yShape->SetDimNum(x1DimNum);
     *yShape = *x1Shape;
-
-    OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolGrad infershape run success.");
     return GRAPH_SUCCESS;
 }
 
