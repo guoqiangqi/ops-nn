@@ -288,7 +288,6 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                         "When input dtype is INT4, output must not be INT32, actual is %s.",
                                         ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()), return false);
-    
     OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 &&
                     (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64) &&
                     inputParams_.cDtype != ge::DT_FLOAT16,
