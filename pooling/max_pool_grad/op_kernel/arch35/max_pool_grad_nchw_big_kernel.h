@@ -66,7 +66,7 @@ public:
         int64_t maxCountBySize = Base::inputBufferSize_ / static_cast<int64_t>(sizeof(T1));
         maxCount_ = (maxCountBySize < 1) ? 1 : maxCountBySize;
 
-        const int64_t forwardStageBufferSize = Base::inputBufferSize_ + MERGE_BUF_ALIGN;
+        const int64_t forwardStageBufferSize = Base::inputBufferSize_  * BK_BUFFER_NUM + MERGE_BUF_ALIGN;
         const int64_t backwardStageBufferSize =
             Base::gradBufferSize_ * BK_BUFFER_NUM + Base::outputBufferSize_ * BK_BUFFER_NUM;
         totalStageBufferSize_ =
