@@ -25,7 +25,7 @@ namespace IndexFill {
 using namespace AscendC;
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T indicesNum, COM_T n);
+ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T indicesNum, COM_T n, int64_t length);
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtDenseIndicesCompute(__gm__ T* y, __gm__ int8_t* mask, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
@@ -130,12 +130,16 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr,
-    __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n)
+    __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T processNum, COM_T n, int64_t length)
 {
     COM_T threadIdx = static_cast<COM_T>(Simt::GetThreadIdx());
     COM_T threadNum = static_cast<COM_T>(Simt::GetThreadNum());
     for (COM_T i = threadIdx; i < processNum; i += threadNum) {
-        INDEX_TYPE index = indicesLocalAddr[uniqueIndicesAddr[i]];
+        int32_t id = uniqueIndicesAddr[i];
+        if (id < 0 || id >= length) {
+            continue;
+        }
+        INDEX_TYPE index = indicesLocalAddr[id];
         index = index < 0 ? index + n : index;
         if (index < 0 || index >= n) {
             continue;
@@ -157,7 +161,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Fill
     COM_T n = static_cast<COM_T>(tilingData_->n);
     __local_mem__ INDEX_TYPE* actualSortOut = ((__local_mem__ INDEX_TYPE*)sortedOut.GetPhyAddr()) + shiftOffset;
     AscendC::Simt::VF_CALL<SetMaskSimt<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, actualSortOut,
-        (__local_mem__ int32_t*)uniqueIndicesOut.GetPhyAddr(), (__gm__ int8_t*)maskGm_.GetPhyAddr(), uniqueNum, n);
+        (__local_mem__ int32_t*)uniqueIndicesOut.GetPhyAddr(), (__gm__ int8_t*)maskGm_.GetPhyAddr(), uniqueNum, n, length);
 
     indicesQueue_.FreeTensor(indicesLocal);
 }
