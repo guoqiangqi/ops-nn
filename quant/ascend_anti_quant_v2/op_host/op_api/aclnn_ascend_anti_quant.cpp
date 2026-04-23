@@ -55,6 +55,7 @@ static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASC
 
 static const std::initializer_list<DataType>& GetXDtypeSupportList()
 {
+<<<<<<< HEAD
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return X_DTYPE_SUPPORT_LIST_ASCEND950;
     }
@@ -64,10 +65,24 @@ static const std::initializer_list<DataType>& GetXDtypeSupportList()
             return X_DTYPE_SUPPORT_LIST_ASCEND910B;
         }
         case NpuArch::DAV_2002:{
+=======
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (curArch) {
+        case NpuArch::DAV_2201:
+        case NpuArch::DAV_3510: {
+            return X_DTYPE_SUPPORT_LIST_ASCEND910B;
+        }
+        case NpuArch::DAV_2002:
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             return X_DTYPE_SUPPORT_LIST_ASCEND310P;
         }
         default: {
+<<<<<<< HEAD
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
+=======
+            SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             return EMPTY_LIST;
         }
     }
@@ -75,6 +90,7 @@ static const std::initializer_list<DataType>& GetXDtypeSupportList()
 
 static const std::initializer_list<DataType>& GetOutDtypeSupportList()
 {
+<<<<<<< HEAD
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return OUT_DTYPE_SUPPORT_LIST_ASCEND950;
     }
@@ -84,10 +100,24 @@ static const std::initializer_list<DataType>& GetOutDtypeSupportList()
             return OUT_DTYPE_SUPPORT_LIST_ASCEND910B;
         }
         case NpuArch::DAV_2002:{
+=======
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (curArch) {
+        case NpuArch::DAV_2201:
+        case NpuArch::DAV_3510: {
+            return OUT_DTYPE_SUPPORT_LIST_ASCEND910B;
+        }
+        case NpuArch::DAV_2002:
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             return OUT_DTYPE_SUPPORT_LIST_ASCEND310P;
         }
         default: {
+<<<<<<< HEAD
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
+=======
+            SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             return EMPTY_LIST;
         }
     }
@@ -95,6 +125,7 @@ static const std::initializer_list<DataType>& GetOutDtypeSupportList()
 
 static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
 {
+<<<<<<< HEAD
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND950;
     }
@@ -104,10 +135,24 @@ static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND910B;
         }
         case NpuArch::DAV_2002:{
+=======
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (curArch) {
+        case NpuArch::DAV_2201:
+        case NpuArch::DAV_3510: {
+            return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND910B;
+        }
+        case NpuArch::DAV_2002:
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND310P;
         }
         default: {
+<<<<<<< HEAD
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
+=======
+            SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             return EMPTY_LIST;
         }
     }

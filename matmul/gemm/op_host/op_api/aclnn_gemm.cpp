@@ -52,6 +52,7 @@ static inline bool CheckSocVersionIsSupportBf16(void)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+<<<<<<< HEAD
 }
 
 static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
@@ -62,6 +63,8 @@ static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const acl
         return false;
     }
     return true;
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 }
 
 static inline bool CheckDtypeValid(const aclTensor* C, const aclTensor* A, const aclTensor* B, const aclTensor* out)

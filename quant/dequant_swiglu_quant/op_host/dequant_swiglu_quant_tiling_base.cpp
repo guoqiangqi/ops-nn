@@ -17,7 +17,11 @@
 #include <cstdint>
 #include "tiling/tiling_api.h"
 #include "swi_glu_tiling.h"
+<<<<<<< HEAD
 #include "op_host/tiling_util.h"
+=======
+#include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 #include "dequant_swiglu_quant_tiling.h"
 
 #define CHECK_FAIL(cont, cond, ...)                      \

@@ -26,8 +26,11 @@
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+<<<<<<< HEAD
 #include "runtime/context.h"
 #include "acl/acl_rt.h"
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 using namespace op;
 #ifdef __cplusplus

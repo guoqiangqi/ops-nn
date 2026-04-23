@@ -605,8 +605,13 @@ static inline bool CheckKDimAndBasicShape(
     // CHECK x1KDim
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2201) {   // A8W4INT A2 A3
+<<<<<<< HEAD
         if (x1KDim <= 0 || x1KDim > MAX_SHAPE_SIZE_A8W4_INT) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE_A8W4_INT, x1KDim);
+=======
+        if (x1KDim <= 0 || x1KDim > MAX_SHAPE_SIZE__A8W4_INT) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE__A8W4_INT, x1KDim);
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             return false;
         }
     } else {    // A8W4FLOAT DAV3510
@@ -653,7 +658,10 @@ static inline bool CheckX1X2Shape(
     }
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     bool isX2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+<<<<<<< HEAD
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     if (npuArch == NpuArch::DAV_3510 && isX2Nz) {
         if (x2NDim % SUPPORTED_N_ALIGN_NUM != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 NZ the n dim must be align to %ld, which is %ld",

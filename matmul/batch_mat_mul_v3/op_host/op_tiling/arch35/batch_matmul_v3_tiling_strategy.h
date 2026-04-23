@@ -21,7 +21,11 @@
 #include <cstdint>
 
 #include "tiling/platform/platform_ascendc.h"
+<<<<<<< HEAD
 #include "op_host/tiling_base.h"
+=======
+#include "tiling_base/tiling_base.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -38,12 +42,19 @@ constexpr int32_t BASE = 999;
 
 const static std::map<NpuArch, std::vector<int32_t>> BatchMatMulV3PrioritiesMap = {
     {NpuArch::DAV_3510,
+<<<<<<< HEAD
      {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::MERGE_BATCH_BASICAPI,
       strategy::ITER_BATCH_BASICAPI, strategy::ITER_BATCH, strategy::AL1_FULL_LOAD_BASIC,
       strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC, strategy::BASE}},
     {NpuArch::DAV_RESV,
      {strategy::ITER_BATCH_BASICAPI, strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC,
       strategy::BASE}}, // supportMmadS8S4平台
+=======
+     {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::ITER_BATCH_BASICAPI,
+      strategy::ITER_BATCH, strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC,
+      strategy::BASE}},
+    {NpuArch::DAV_RESV, {strategy::ITER_BATCH, strategy::BASE}}, // supportMmadS8S4平台
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 };
 
 inline std::vector<int32_t> GetBatchMatMulV3Priorities(NpuArch NpuArch)

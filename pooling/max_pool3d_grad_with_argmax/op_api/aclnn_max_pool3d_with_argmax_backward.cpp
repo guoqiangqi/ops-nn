@@ -24,8 +24,12 @@
 #include "opdev/platform.h"
 #include "opdev/framework_op.h"
 #include "op_api/aclnn_util.h"
+<<<<<<< HEAD
 #include "pooling/pool_3d_common/op_api/pool_3d_util.h"
 using namespace Pool3DCommon;
+=======
+
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 using namespace op;
 #ifdef __cplusplus
 extern "C" {

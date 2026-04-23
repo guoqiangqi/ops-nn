@@ -23,9 +23,12 @@ namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswAL1FullLoadBasicTiling, DAV_3510, AL1_FULL_LOAD_BASIC);
+<<<<<<< HEAD
 
 //supportMmadS8S4平台
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswAL1FullLoadBasicTiling, DAV_RESV, AL1_FULL_LOAD_BASIC);
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
 {

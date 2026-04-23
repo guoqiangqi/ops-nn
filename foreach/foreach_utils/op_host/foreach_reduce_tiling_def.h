@@ -15,7 +15,11 @@
 
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_COMMON_REDUCE_DEF_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_COMMON_REDUCE_DEF_H_
+<<<<<<< HEAD
 #include "op_host/tiling_util.h"
+=======
+#include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_templates_registry.h"
 #include "foreach_tiling_common.h"

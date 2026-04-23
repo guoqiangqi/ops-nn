@@ -22,11 +22,14 @@
 
 using Ops::NN::TilingPrepareForOpCache;
 using Ops::NN::Optiling::TilingRegistry;
+<<<<<<< HEAD
 
 namespace {
 // aiv和aic核数比例
 constexpr uint32_t CORE_RATIO = 2U;
 }  // namespace
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 namespace optiling {
 using dual_level_quant_batch_matmul::DualLevelQuantBatchMatmulTilingASW;

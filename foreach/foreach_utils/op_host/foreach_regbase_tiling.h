@@ -18,8 +18,13 @@
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+<<<<<<< HEAD
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_util.h"
+=======
+#include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info_def.h"
 #include "op_common/op_host/util/platform_util.h"

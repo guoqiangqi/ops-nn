@@ -64,6 +64,9 @@ public:
     int64_t isSimdNonDeterminstic;
     int64_t isSort;
     int64_t isOpti;
+<<<<<<< HEAD
     int64_t singleCol;
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 };} // namespace ScatterNdAdd
 #endif

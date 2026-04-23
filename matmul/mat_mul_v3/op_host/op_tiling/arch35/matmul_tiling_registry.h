@@ -24,7 +24,11 @@
 #include "op_host/static_register_symbol.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "tiling/platform/platform_ascendc.h"
+<<<<<<< HEAD
 #include "op_host/tiling_base.h"
+=======
+#include "tiling_base/tiling_base.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 #include "error_util.h"
 
 #include "matmul_base_tiling.h"

@@ -20,7 +20,11 @@
 #include <cstdint>
 
 #include "tiling/platform/platform_ascendc.h"
+<<<<<<< HEAD
 #include "op_host/tiling_base.h"
+=======
+#include "tiling_base/tiling_base.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {

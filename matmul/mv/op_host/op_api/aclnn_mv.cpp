@@ -95,7 +95,11 @@ static aclnnStatus CheckInputParams(const aclTensor* self, const aclTensor* vec,
     CHECK_RET(CheckDtypeSame(self, vec, out), ACLNN_ERR_PARAM_INVALID);
 
     //  self dtype 按soc校验。
+<<<<<<< HEAD
     auto archRule = BuildRule();
+=======
+    auto archRule = NpuArchMatMulRule::getInstance();
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(archRule -> CheckInput(self, vec, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 

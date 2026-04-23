@@ -44,7 +44,11 @@ static const std::initializer_list<DataType> REGBASE_DTYPE_SUPPORT_LIST = {
 static inline bool IsAiCoreSupport(const aclTensor *self) {
   // ReverseV2只需要判断dtype
   if (Ops::NN::AclnnUtil::IsRegbase()) {
+<<<<<<< HEAD:index/reverse_v2/op_api/reverse_v2.cpp
     return CheckType(self->GetDataType(), REGBASE_DTYPE_SUPPORT_LIST);
+=======
+    return CheckType(self->GetDataType(), ASCEND950_DTYPE_SUPPORT_LIST);
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8:index/reverse_v2/op_host/op_api/reverse_v2.cpp
   }
   return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
 }

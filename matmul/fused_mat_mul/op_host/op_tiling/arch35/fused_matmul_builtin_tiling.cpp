@@ -44,6 +44,7 @@ static const std::vector<std::vector<ge::DataType>> DTYPE_SUPPORT_LIST_DAV_3510 
     {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16},
     {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}};
 
+<<<<<<< HEAD
 static const std::vector<std::vector<ge::DataType>> CAST32_DTYPE_SUPPORT_LIST = {
     // x1,              x2,             y,               bias            x3
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16},
@@ -51,6 +52,8 @@ static const std::vector<std::vector<ge::DataType>> CAST32_DTYPE_SUPPORT_LIST = 
     {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16},
     {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16}};
 
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
     args.aType = context.GetInputDesc(0)->GetDataType();
@@ -72,7 +75,11 @@ inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, Npu
     }
 }
 
+<<<<<<< HEAD
 ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3Args& args, NpuArch npuArch)
+=======
+ge::graphStatus IsValidDtype(const MatMulV3Args& args, NpuArch npuArch)
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 {
     std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
     if (args.hasBias) {
@@ -87,9 +94,12 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     // check dtype
     auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
+<<<<<<< HEAD
     if (opType == "16cast32") {
         supportList = CAST32_DTYPE_SUPPORT_LIST;
     }
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     for (auto& supported : supportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
@@ -159,7 +169,11 @@ ge::graphStatus OpSpecificCheck(
     }
 
     // dtype check
+<<<<<<< HEAD
     return IsValidDtype(context, args, npuArch);
+=======
+    return IsValidDtype(args, npuArch);
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 }
 } // namespace
 

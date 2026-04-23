@@ -89,8 +89,11 @@ public:
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 1> dataQueue_;
 
     TBuf<QuePosition::VECCALC> sortIndicesQue_;
+<<<<<<< HEAD
     TBuf<QuePosition::VECCALC> castIndicesQue_;
     TBuf<QuePosition::VECCALC> castTmpIndicesQue_;
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     TQue<QuePosition::VECIN, 1> updatesOriginIdexQue_;
     TQue<QuePosition::VECIN, 1> uniqueIdCountQue_;
     TQue<QuePosition::VECOUT, 1> updateSumIdxQue_;
@@ -118,12 +121,17 @@ public:
         yGm_.SetGlobalBuffer((__gm__ T*)(y));
 
         pipe.InitBuffer(strideBuf_, MAX_RANK_COUNT * sizeof(U));
+<<<<<<< HEAD
+=======
+        pipe.InitBuffer(dataQueue_, 1, indicesFactor_ * afterAxisFactor_ * sizeof(T));
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
         pipe.InitBuffer(outOfstBuf_, indicesFactor_ * sizeof(U));
         pipe.InitBuffer(indicesBuf_, indicesFactor_ * indexRankSize_ * sizeof(U));
         pipe.InitBuffer(maxScoreBuf_, HASH_SCORE_BUF_SIZE * sizeof(float));
 
         pipe.InitBuffer(updatesOriginIdexQue_, 1, indicesFactor_ * sizeof(uint32_t));
         pipe.InitBuffer(
+<<<<<<< HEAD
             uniqueIdCountQue_, 1, ops::CeilAlign((indicesFactor_ + 1) * sizeof(int32_t), UB_AGLIN_VALUE));
         pipe.InitBuffer(
             updateSumIdxQue_, 1, ops::CeilAlign((indicesFactor_ + 1) * sizeof(U), UB_AGLIN_VALUE));
@@ -141,6 +149,16 @@ public:
             pipe.InitBuffer(sortIndicesQue_, ops::CeilAlign(indicesFactor_ * sizeof(CAST_T) + SORT_PAD_NUM * UB_AGLIN_VALUE, UB_AGLIN_VALUE));
             pipe.InitBuffer(castIndicesQue_, ops::CeilAlign(indicesFactor_ * sizeof(CAST_T), UB_AGLIN_VALUE));
         }
+=======
+            sortIndicesQue_,
+            ops::CeilAlign(indicesFactor_ * sizeof(U) + SORT_PAD_NUM * UB_AGLIN_VALUE, UB_AGLIN_VALUE));
+        pipe.InitBuffer(updatesOriginIdexQue_, 1, indicesFactor_ * sizeof(uint32_t));
+        pipe.InitBuffer(
+            uniqueIdCountQue_, 1, ops::CeilAlign((indicesFactor_ + 1) * sizeof(int32_t), UB_AGLIN_VALUE));
+        pipe.InitBuffer(
+            updateSumIdxQue_, 1, ops::CeilAlign((indicesFactor_ + 1) * sizeof(U), UB_AGLIN_VALUE));
+        pipe.InitBuffer(updateSumQue_, 1, indicesFactor_ * afterAxisFactor_ * sizeof(float));
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     }
 
     template <typename PARAM_T>
@@ -511,6 +529,7 @@ public:
         }
     }
 
+<<<<<<< HEAD
     __aicore__ inline void  ComputeIdxCount(
         LocalTensor<U> outOfstLocal, int64_t rowLen, int64_t colLen)
     {
@@ -533,6 +552,18 @@ public:
         SetFlag<HardEvent::V_S>(eventIdV2S);
         WaitFlag<HardEvent::V_S>(eventIdV2S);
 
+=======
+    __aicore__ void ComputeIdxCount(
+        LocalTensor<U> outOfstLocal, int64_t rowLen, int64_t colLen)
+    {
+        LocalTensor<U> sortIndicesLocal = sortIndicesQue_.Get<U>();
+        LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.AllocTensor<int32_t>();
+        LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.AllocTensor<uint32_t>();
+        LocalTensor<U> shiftSortLocal = sortIndicesLocal[shiftOffset_];
+        AscendC::Sort<U, false, sortConfig>(
+            shiftSortLocal, updatesOriginIdexLocal, outOfstLocal, static_cast<uint32_t>(rowLen));
+        Duplicate(sortIndicesLocal, (U)-1, shiftOffset_);
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
         shiftSortLocal(rowLen) = -1;
         PipeBarrier<PIPE_V>();
 
@@ -541,7 +572,11 @@ public:
         updatesOriginIdexQue_.FreeTensor(updatesOriginIdexLocal);
     }
 
+<<<<<<< HEAD
     __aicore__ inline void  ComputeSumForUniqueIdx(
+=======
+    __aicore__ void ComputeSumForUniqueIdx(
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
         LocalTensor<U> outOfstLocal, LocalTensor<T> updatesLocal, int64_t rowLen, int64_t colLen)
     {
         LocalTensor<CAST_T> sortIndicesLocal = sortIndicesQue_.Get<CAST_T>();

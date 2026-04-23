@@ -88,6 +88,40 @@ static ge::graphStatus SetShapeY(
     return ge::GRAPH_SUCCESS;
 }
 
+<<<<<<< HEAD
+=======
+static ge::graphStatus CheckPermForTransposeQuantBatchMatMul(
+    const TypedContinuousVector<int64_t>& permX1, const TypedContinuousVector<int64_t>& permX2,
+    const TypedContinuousVector<int64_t>& permY)
+{
+    bool permSizeInvalid =
+        permX1.GetSize() != PERM_DIM_NUM || permX2.GetSize() != PERM_DIM_NUM || permY.GetSize() != PERM_DIM_NUM;
+    CHECK(
+        permSizeInvalid,
+        CUBE_INNER_ERR_REPORT(
+            "TQBMM",
+            "The dims of the permArray should be 3, now permX1 dims: %zu, permX2 dims: %zu, permY dims: %zu",
+            permX1.GetSize(), permX2.GetSize(), permY.GetSize()),
+        return ge::GRAPH_FAILED);
+    const auto permX1_attr = permX1.GetData();
+    auto check_permX1 = (*permX1_attr == 1 && *(permX1_attr + 1) == 0 && *(permX1_attr + 2) == 2);
+    CHECK(
+        !check_permX1, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] permX1 should be {1, 0, 2}"),
+        return ge::GRAPH_FAILED);
+
+    const auto permX2_attr = permX2.GetData();
+    auto check_permX2 = (*permX2_attr == 0 && *(permX2_attr + 1) == 1 && *(permX2_attr + 2) == 2);
+    CHECK(
+        !check_permX2, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] permX2 should be {0, 1, 2}"),
+        return ge::GRAPH_FAILED);
+
+    const auto permY_attr = permY.GetData();
+    auto check_permY = *permY_attr == 1 && *(permY_attr + 1) == 0 && *(permY_attr + 2) == 2;
+    CHECK(!check_permY, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] permY should {1, 0, 2}"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext* context)
 {
     CHECK(

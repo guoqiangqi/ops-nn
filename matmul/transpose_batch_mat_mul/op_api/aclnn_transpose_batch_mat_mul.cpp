@@ -142,6 +142,13 @@ static bool CheckDavidLimit(const aclIntArray* perm_x1, const aclIntArray* perm_
     }
     if (!x2_need_transpose) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for npu arch 3510 should be [0,1,2] or [0,2,1].");
+<<<<<<< HEAD
+=======
+        return false;
+    }
+    if (scale != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "npu arch 3510 not support scale.");
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
         return false;
     }
     return true;
@@ -174,7 +181,11 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     auto x1_need_transpose = ((*perm_x1)[0] == 1 && (*perm_x1)[1] == 0 && (*perm_x1)[2] == 2);
     auto x2_need_transpose = ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 1 && (*perm_x2)[2] == 2);
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+<<<<<<< HEAD
         if (!CheckDavidLimit(perm_x1, perm_x2)) {
+=======
+        if (!CheckDavidLimit(scale, perm_x1, perm_x2)) {
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "npu arch 3510 Limit.");
             return false;
         }

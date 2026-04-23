@@ -22,6 +22,7 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
+<<<<<<< HEAD
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_3510, ASW_BASIC);
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_RESV, ASW_BASIC); //supportMmadS8S4平台
@@ -37,6 +38,9 @@ bool BatchMatMulV3AswBasicTiling::IsContiguousStride(StrideIndexPairs& strideInd
     }
     return true;
 }
+=======
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_3510, ASW_BASIC);
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 bool BatchMatMulV3AswBasicTiling::IsCapable()
 {

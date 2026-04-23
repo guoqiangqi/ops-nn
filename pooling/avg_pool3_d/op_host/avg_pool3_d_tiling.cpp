@@ -17,7 +17,11 @@
 #include <vector>
 #include <cstdint>
 #include <type_traits>
+<<<<<<< HEAD
 #include "op_host/tiling_util.h"
+=======
+#include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"

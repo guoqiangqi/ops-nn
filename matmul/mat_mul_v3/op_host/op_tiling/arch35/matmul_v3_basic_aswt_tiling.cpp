@@ -23,9 +23,14 @@ namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
+<<<<<<< HEAD
 // 注册BASIC_ASWT作为基础API实现的模板策略
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, DAV_3510, BASIC_ASWT);
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, DAV_RESV, BASIC_ASWT); // supportMmadS8S4平台
+=======
+// 注册BASIC_FULL_LOAD作为基础API实现的全载模板策略
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, DAV_3510, BASIC_ASWT);
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 bool MatMulV3BasicAswtTiling::IsCapable()
 {
@@ -48,7 +53,11 @@ uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() const
 }
 
 // A全载切换基础API的条件
+<<<<<<< HEAD
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t mAlignedValue) const
+=======
+bool MatMulV3BasicAswtTiling::CheckAL1FullLoadDav3510(uint64_t kAlignedValue, uint64_t mAlignedValue)
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 {
     uint64_t al1Size = kAlignedValue * mAlignedValue * args_.aDtypeSize;
     // 单核上只有一轮，走basic api模板， 头开销较小，无需走全载模板
@@ -180,7 +189,11 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad(uint64_t bBatchDimAll, uint64_t bias
     return;
 }
 
+<<<<<<< HEAD
 bool MatMulV3BasicAswtTiling::CheckBL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t nAlignedValue) const
+=======
+bool MatMulV3BasicAswtTiling::CheckBL1FullLoadDav3510(uint64_t kAlignedValue, uint64_t nAlignedValue)
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 {
     uint64_t bl1Size = kAlignedValue * nAlignedValue * args_.bDtypeSize;
     // 单核上只有一轮，走basic api模板， 头开销较小，无需走全载模板

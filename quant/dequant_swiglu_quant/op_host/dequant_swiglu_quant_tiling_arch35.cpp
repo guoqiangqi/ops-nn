@@ -17,8 +17,13 @@
 #include "dequant_swiglu_quant_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 #include "dequant_swiglu_quant_tiling.h"
+<<<<<<< HEAD
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_util.h"
+=======
+#include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 using namespace AscendC;
 using namespace ge;

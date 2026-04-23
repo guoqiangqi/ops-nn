@@ -68,8 +68,12 @@ static const std::initializer_list<op::DataType> dtypeSupportList = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+<<<<<<< HEAD
 static const std::initializer_list<op::DataType> dtypeSupportListMat1AndMat2 = {
  	op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+=======
+
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
@@ -173,7 +177,11 @@ static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMa
     CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+<<<<<<< HEAD
     auto archRule = BuildRule();
+=======
+    auto archRule = NpuArchMatMulRule::getInstance();
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(
         archRule -> CheckInput(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),

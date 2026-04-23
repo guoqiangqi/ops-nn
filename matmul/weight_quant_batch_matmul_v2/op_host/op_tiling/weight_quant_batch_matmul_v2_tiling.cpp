@@ -635,8 +635,12 @@ bool CheckBiasShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storage
 bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch)
 {
     OP_TILING_CHECK(
+<<<<<<< HEAD
         (npuArch != NpuArch::DAV_3510 ||
          (inputParams->bDtype == ge::DT_INT8 && inputParams->bFormat == ge::FORMAT_FRACTAL_NZ)) &&
+=======
+        npuArch != NpuArch::DAV_3510 &&
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             (inputParams->kSize > MAX_SHAPE_DIM || inputParams->nSize > MAX_SHAPE_DIM),
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams->opName, "Dim of k or n should not more than 65535, but they are [%lu] and [%lu]",
@@ -749,9 +753,14 @@ bool CheckBiasDtype(
                     ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
                 return false);
         } else {
+<<<<<<< HEAD
             if (npuArch == NpuArch::DAV_3510 &&
                 (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT ||
                  inputParams->bDtype == ge::DT_FLOAT8_E4M3FN || inputParams->bDtype == ge::DT_HIFLOAT8)) {
+=======
+            if (npuArch == NpuArch::DAV_3510 && 
+                (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT)) {
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
                 OP_TILING_CHECK(
                     biasDtype != inputParams->aDtype,
                     VECTOR_INNER_ERR_REPORT_TILIING(
@@ -1010,6 +1019,7 @@ bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams, const gert::TilingC
     return true;
 }
 
+<<<<<<< HEAD
 bool CheckDav3510NzSupported(WeightQuantBatchMatmulInfo* inputParams)
 {
     // not support transA and c8 and per-tensor
@@ -1045,6 +1055,8 @@ bool CheckDav3510NzSupported(WeightQuantBatchMatmulInfo* inputParams)
     return false;
 }
 
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 bool CheckNzSupportedScenarios(WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch)
 {
     if (npuArch == NpuArch::DAV_3510) {

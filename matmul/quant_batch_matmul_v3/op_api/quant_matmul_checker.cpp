@@ -1098,11 +1098,15 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
 bool QuantMatmulChecker::CheckFormat() const
 {
     auto x2StorageFormat = ge::GetPrimaryFormat(x2_->GetStorageFormat());
+<<<<<<< HEAD
     if (x1Scale_ != nullptr && npuArch_ == NpuArch::DAV_2002) {
         OP_LOGD("QuantMatmul pertoken mode in Arch 2002: x1 should be FORMAT_FRACTAL_NZ");
     } else {
         CHECK_RET(x1_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
+=======
+    CHECK_RET(x1_->GetStorageFormat() == op::Format::FORMAT_ND, false);
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     if (npuArch_ == NpuArch::DAV_2002) {
         CHECK_RET(x2_->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ, false);
     } else {

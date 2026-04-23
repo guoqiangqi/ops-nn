@@ -20,7 +20,11 @@
 
 namespace optiling {
 namespace fused_matmul {
+<<<<<<< HEAD
 using matmul_v3_advanced::strategy::BASIC_ASWT;
+=======
+using matmul_v3_advanced::strategy::BASIC_ASWT;	
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_3510, BASIC_ASWT);
 
 bool FusedMatMulAswBasicApiTiling::IsCapable()

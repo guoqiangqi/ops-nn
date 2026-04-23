@@ -387,7 +387,25 @@ private:
     op::DataType PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype) const;
 };
 
+<<<<<<< HEAD
 std::shared_ptr<NpuArchMatMulRuleBase> BuildRule();
+=======
+// 单例
+class NpuArchMatMulRule {
+public:
+    static std::shared_ptr<NpuArchMatMulRuleBase> getInstance() {
+        if(instance == nullptr) {
+            instance = BuildRule();
+        }
+        return std::move(instance);
+    }
+
+private:
+    static std::shared_ptr<NpuArchMatMulRuleBase> instance;
+
+    static std::shared_ptr<NpuArchMatMulRuleBase> BuildRule() ;
+};
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 // =====================================================================================================
 

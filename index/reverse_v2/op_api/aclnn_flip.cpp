@@ -48,8 +48,13 @@ static const std::initializer_list<DataType>& GetDtypeSupportList() {
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   if (curArch == NpuArch::DAV_2201) {
     return ASCEND910B_DTYPE_SUPPORT_LIST;
+<<<<<<< HEAD:index/reverse_v2/op_api/aclnn_flip.cpp
   } else if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     return REGBASE_DTYPE_SUPPORT_LIST;
+=======
+  } else if (Ops::NN::AclnnUtil::IsRegbase()) {
+    return ASCEND950_DTYPE_SUPPORT_LIST;
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8:index/reverse_v2/op_host/op_api/aclnn_flip.cpp
   } else {
     return ASCEND910_DTYPE_SUPPORT_LIST;
   }

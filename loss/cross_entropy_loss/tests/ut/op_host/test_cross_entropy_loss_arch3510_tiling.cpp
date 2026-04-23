@@ -83,7 +83,11 @@ static void DoCrossEntropyLossTilingCase(
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+<<<<<<< HEAD:loss/cross_entropy_loss/tests/ut/op_host/test_cross_entropy_loss_arch3510_tiling.cpp
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, soc_version_infos);
+=======
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics);
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8:loss/cross_entropy_loss/tests/ut/op_host/test_cross_entropy_loss_tiling_regbase.cpp
 
     // compile info
     struct CrossEntropyLossCompileInfo {

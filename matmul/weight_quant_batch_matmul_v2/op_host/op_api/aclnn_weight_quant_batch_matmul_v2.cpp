@@ -1032,8 +1032,12 @@ static bool CheckDtypeValid(
 
     if (weight != nullptr && weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
         op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+<<<<<<< HEAD
         if (weight->GetDataType() != DataType::DT_INT4 && weight->GetDataType() != DataType::DT_FLOAT4_E2M1 &&
             weight->GetDataType() != DataType::DT_INT8) {
+=======
+        if (weight->GetDataType() != DataType::DT_INT4 && weight->GetDataType() != DataType::DT_FLOAT4_E2M1) {
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
                 "when weight's format is FRACTAL_NZ, weight's dtype only support DT_INT4、DT_FLOAT4_E2M1 and DT_INT8, "

@@ -18,7 +18,11 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
 #include "linear_index_v2_tiling.h"
+<<<<<<< HEAD
 #include "op_host/tiling_util.h"
+=======
+#include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
 constexpr int64_t SCALE_SPACE = 20480;
 constexpr int64_t UB_PART = 4;

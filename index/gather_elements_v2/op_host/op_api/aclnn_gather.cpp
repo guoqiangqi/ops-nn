@@ -89,6 +89,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const
 {
     bool is910bSocVersion =
         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+<<<<<<< HEAD
          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
     bool is950SocVersion = (Ops::NN::AclnnUtil::IsRegbase());
     std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST;
@@ -99,6 +100,12 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const
     } else {
         CURRENT_DTYPE_SUPPORT_LIST = DTYPE_SUPPORT_LIST;
     }
+=======
+         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+         Ops::NN::AclnnUtil::IsRegbase());
+    const std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST =
+        is910bSocVersion ? DTYPE_SUPPORT_910B_LIST : DTYPE_SUPPORT_LIST;
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     OP_CHECK_DTYPE_NOT_SUPPORT(self, CURRENT_DTYPE_SUPPORT_LIST, return false);
     if (!index->IsEmpty() && !CheckType(index->GetDataType(), INDEX_DTYPE_SUPPORT_LIST)) {
         OP_LOGE(

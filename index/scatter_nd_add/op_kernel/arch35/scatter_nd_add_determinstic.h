@@ -160,9 +160,12 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Init(G
                                     GetBlockIdx() * tilingData_.eachCoreIndexCount, tilingData_.eachCoreIndexCount);
     
     InitGlobalMemory(updateSumWsGm_, sumWsSize_, (float)(0));
+<<<<<<< HEAD
     auto vWaitMte3EventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
     SetFlag<HardEvent::MTE3_V>(vWaitMte3EventID);
     WaitFlag<HardEvent::MTE3_V>(vWaitMte3EventID);
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     InitGlobalMemory(updateSumIdxWsGm_, tilingData_.eachCoreIndexCount, (U)(-1));
     AscendC::SyncAll();
 }
@@ -432,8 +435,13 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyRV
     rValueQue_.EnQue(rValueLocal);
 }
 
+<<<<<<< HEAD
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyRValueAndIntWsAndIndexInOpti(
+=======
+template <typename T, typename U>
+__aicore__ inline void ScatterNdAddDeterministic<T, U>::CopyRValueAndIntWsAndIndexInOpti(
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen)
 {
     LocalTensor<U> sumIdxLocal = sumIdxQue_.AllocTensor<U>();
@@ -473,8 +481,13 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyRV
     sumQuanToIntQue_.EnQue(sumQuanToIntLocal);
 }
 
+<<<<<<< HEAD
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::InverseQuantize(int64_t rowLen, int64_t colLen)
+=======
+template <typename T, typename U>
+__aicore__ inline void ScatterNdAddDeterministic<T, U>::InverseQuantize(int64_t rowLen, int64_t colLen)
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 {
     LocalTensor<int32_t> sumQuanToIntLocal = sumQuanToIntQue_.DeQue<int32_t>();
     LocalTensor<float> rValueLocal = rValueQue_.DeQue<float>();
@@ -524,8 +537,13 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Invers
     rValueQue_.FreeTensor(rValueLocal);
 }
 
+<<<<<<< HEAD
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyInverseQuantizedValueOutOpti(int64_t colLen)
+=======
+template <typename T, typename U>
+__aicore__ void ScatterNdAddDeterministic<T, U>::CopyInverseQuantizedValueOutOpti(int64_t colLen)
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 {
     LocalTensor<T> inverseQuantData = invQuanDataQue_.DeQue<T>();
     LocalTensor<U> sumIdxLocal = sumIdxQue_.DeQue<U>();
@@ -544,8 +562,13 @@ __aicore__ void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyInverseQu
     sumIdxQue_.FreeTensor(sumIdxLocal); 
 }
 
+<<<<<<< HEAD
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyInverseQuantizedValueOut(
+=======
+template <typename T, typename U>
+__aicore__ void ScatterNdAddDeterministic<T, U>::CopyInverseQuantizedValueOut(
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen)
 {
     LocalTensor<T> inverseQuantData = invQuanDataQue_.DeQue<T>();

@@ -14,7 +14,11 @@
  */
 
 #include "error_util.h"
+<<<<<<< HEAD
 #include "op_host/tiling_util.h"
+=======
+#include "tiling_base/tiling_util.h"
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 #include "max_pool3d_grad_with_argmax_tiling_arch35.h"
 
 namespace optiling {

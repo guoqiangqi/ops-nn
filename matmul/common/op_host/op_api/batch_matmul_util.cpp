@@ -108,7 +108,11 @@ static aclnnStatus SetBatchMatMulOpSupportInfoV2(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, MmOpInfo& matmulOpInfo, int8_t cubeMathType)
 {
     // 判断传入L0接口，用于计算的Dtype
+<<<<<<< HEAD
     std::shared_ptr<NpuArchMatMulRuleBase> archRule = BuildRule();
+=======
+    std::shared_ptr<NpuArchMatMulRuleBase> archRule = NpuArchMatMulRule::getInstance();
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
 
     aclnnStatus status = archRule -> PromoteDtype(self, mat2, bias, out, cubeMathType, matmulOpInfo);
@@ -159,7 +163,11 @@ static aclnnStatus CreateBatchMatmulOpInfo(
     // 在A2/A3平台下，来自Baddbmm的接口调用，如果输入数据类型为fp16或bf16，且进行高精度计算，则使能输出数据类型为fp32
     matmulOpInfo.enableFp16Bf16InFp32Out = (inputFp16Flag || inputBf16Flag) &&
                                            (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) &&
+<<<<<<< HEAD
                                            (cubeMathType == KEEP_DTYPE) && isBaddbmm;
+=======
+                                           (cubeMathType == KEEP_DTYPE);
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d, enableFp16Bf16InFp32Out=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,
@@ -751,7 +759,11 @@ static aclnnStatus GetBatchMatmulOpInfo(
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+<<<<<<< HEAD
     if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+=======
+    if (npuArch != NpuArch::DAV_2201) {
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "batchmatmulweightnz is unsupported in this npu arch");

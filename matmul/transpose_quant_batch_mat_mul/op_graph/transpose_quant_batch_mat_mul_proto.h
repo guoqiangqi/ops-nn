@@ -29,10 +29,17 @@ namespace ge {
 * @li bias: An optional tensor. Bias for batchmatmul. Must be one of the following types:
 * float32, float16, bfloat16. 1D. Has format ND.
 * @li x1_scale: A matrix tensor, quantization parameter.
+<<<<<<< HEAD
              Must be one of the following types: float32、float8_e8m0. The format
              supports ND. The shape is 1D (t,), with t equal to m, where m is the same as that of x1.
 * @li x2_scale: A matrix tensor, quantization parameter.
              Must be one of the following types: float32、float8_e8m0. The format
+=======
+             Must be one of the following types: float32. The format
+             supports ND. The shape is 1D (t,), with t equal to m, where m is the same as that of x1.
+* @li x2_scale: A matrix tensor, quantization parameter.
+             Must be one of the following types: float32. The format
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
              supports ND. The shape is 1D (t,), with t equal to n, where n is the same as that of x2.
 
 * @par Attributes:

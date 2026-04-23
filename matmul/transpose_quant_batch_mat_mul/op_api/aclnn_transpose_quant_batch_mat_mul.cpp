@@ -145,6 +145,7 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     }
 
     // 当前支持转置场景
+<<<<<<< HEAD
     auto allowedPermX1 = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
     auto allowedPermX2 = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
     auto allowedPermY = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
@@ -163,6 +164,21 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
         return false;
     }
     if (!allowedPermY) {
+=======
+    auto x1Transpose = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
+    auto x2Transpose = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
+    auto yTranspose = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
+
+    if (!x1Transpose) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 for DAV_3510 should be [1, 0, 2].");
+        return false;
+    }
+    if (!x2Transpose) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for DAV_3510 should be [0, 1, 2].");
+        return false;
+    }
+    if (!yTranspose) {
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y for DAV_3510 should be [1, 0, 2].");
         return false;
     }

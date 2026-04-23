@@ -71,7 +71,10 @@ BEGIN_TILING_DATA_DEF(ScatterNdAddTilingData)
   TILING_DATA_FIELD_DEF(int64_t, isSimdNonDeterminstic);
   TILING_DATA_FIELD_DEF(int64_t, isSort);
   TILING_DATA_FIELD_DEF(int64_t, isOpti);
+<<<<<<< HEAD
   TILING_DATA_FIELD_DEF(int64_t, singleCol);
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterNdAdd, ScatterNdAddTilingData)
@@ -177,7 +180,10 @@ private:
     int64_t isSimdNonDeterminstic_ = 0;
     int64_t isSort_ = 0;
     int64_t isOpti_ = 0;
+<<<<<<< HEAD
     int64_t singleCol_ = 0;
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
     
     const char* opName = "ScatterNdAdd";
     ScatterNdAddTilingData tilingData;

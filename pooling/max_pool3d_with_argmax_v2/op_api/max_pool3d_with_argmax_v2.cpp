@@ -41,8 +41,14 @@ static const int32_t DTYPE_INT64 = 9;
 
 static const std::initializer_list<DataType> GetDtypeSupportListBySocVersion()
 {
+<<<<<<< HEAD
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+=======
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+        Ops::NN::AclnnUtil::IsRegbase()) {
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
         return SELF_DTYPE_SUPPORT_LIST;
     } else {
         return NULL_SUPPORT_LIST;

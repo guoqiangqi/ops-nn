@@ -85,6 +85,7 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
             (matmulInfoPtr_->transA || matmulInfoPtr_->transB),
         VECTOR_INNER_ERR_REPORT_TILIING(
             opName_, "DAV3510 does not support A16W4 transA or transB when weight's layout is FRACTAL_NZ."),
+<<<<<<< HEAD
         return false);
 
     OP_TILING_CHECK(
@@ -93,6 +94,8 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
             opName_,
             "the adaptive split template only support c0 is 16 when weight's layout is FRACTAL_NZ, but c0 is [%lu]",
             matmulInfoPtr_->c0Size),
+=======
+>>>>>>> 1e876b765a5db61235ea5a5d93532195b88b09b8
         return false);
 
     // PS 从RegBase模板迁移的场景: pergroup int4 Nz groupsize(32, 64, 128, 256)
