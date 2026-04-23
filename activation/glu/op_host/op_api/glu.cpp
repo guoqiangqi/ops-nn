@@ -42,7 +42,7 @@ const aclTensor* Glu(
     }
 
     ADD_TO_LAUNCHER_LIST_AICORE(
-        Glu, OP_INPUT(self), OP_OUTPUT(out), OP_ATTR(dim));
+        GLU, OP_INPUT(self), OP_OUTPUT(out), OP_ATTR(dim));
     return out;
 }
 
