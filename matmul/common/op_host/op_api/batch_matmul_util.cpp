@@ -364,8 +364,7 @@ const aclTensor* GetBatchMatmulOp(
         }
         OP_LOGI("Hit batch_mat_mul_v3 scenario.");
         if ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
-            matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) && 
-            isBaddbmm &&
+            matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) && isBaddbmm &&
             (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
             GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93)) { // 仅910B 910_93路由该场景
             OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario. - common");
