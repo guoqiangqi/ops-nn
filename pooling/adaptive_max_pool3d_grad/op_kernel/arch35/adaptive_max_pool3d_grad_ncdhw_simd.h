@@ -825,6 +825,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradNCDHWSimdKernel<T, INDEX, IS_CHECK_R
     int64_t wInput = wInput_;
     int64_t hInput = hInput_;
     int64_t wGradInputAligned = wGradInputAligned_;
+    int64_t wGradInputActual = wGradInputActual_;
     int64_t hGradInputActual = hGradInputActual_;
     int64_t dGradInputActual = dGradInputActual_;
     int64_t wOutputActual = wOutputActual_;
@@ -947,6 +948,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradNCDHWSimdKernel<T, INDEX, IS_CHECK_R
     int64_t wInput = wInput_;
     int64_t hInput = hInput_;
     int64_t wGradInputAligned = wGradInputAligned_;
+    int64_t wGradInputActual = wGradInputActual_;
     int64_t hGradInputActual = hGradInputActual_;
     int64_t dGradInputActual = dGradInputActual_;
     int64_t wOutputActual = wOutputActual_;
@@ -1145,6 +1147,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradNCDHWSimdKernel<T, INDEX, IS_CHECK_R
     int64_t wInput = wInput_;
     int64_t hInput = hInput_;
     int64_t wGradInputAligned = wGradInputAligned_;
+    int64_t wGradInputActual = wGradInputActual_;
     int64_t hGradInputActual = hGradInputActual_;
     int64_t dGradInputActual = dGradInputActual_;
     int64_t wOutputActual = wOutputActual_;
@@ -1549,6 +1552,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradNCDHWSimdKernel<T, INDEX, IS_CHECK_R
     int64_t wInput = wInput_;
     int64_t hInput = hInput_;
     int64_t wGradInputAligned = wGradInputAligned_;
+    int64_t wGradInputActual = wGradInputActual_;
     int64_t hGradInputActual = hGradInputActual_;
     int64_t dGradInputActual = dGradInputActual_;
     int64_t wOutputActual = wOutputActual_;
