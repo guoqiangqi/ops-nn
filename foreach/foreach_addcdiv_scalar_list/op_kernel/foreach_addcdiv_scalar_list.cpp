@@ -15,6 +15,8 @@
 
 #include "kernel_operator.h"
 
+#define DTYPE_SCALAR DTYPE_SCALARS
+
 // op kernel building at build_out directory, it's not fully aligned with source code structure
 // current op_kernel folder is absent in build_out directory, so the relative path to common has just one layer
 #include "../foreach_utils/foreach_one_scalar_list_quaternary_implict_output.h"
@@ -109,7 +111,7 @@ extern "C" __global__ __aicore__ void foreach_addcdiv_scalar_list(
     }
 #if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     else if (TILING_KEY_IS(4)) {
-        ForeachOneScalarListQuaternaryImplictOutput<bfloat16_t, float, AddcDivScalarListAdapter<bfloat16_t>, 2, 3> op;
+        ForeachOneScalarListQuaternaryImplictOutput<bfloat16_t, AddcDivScalarListAdapter<bfloat16_t>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
