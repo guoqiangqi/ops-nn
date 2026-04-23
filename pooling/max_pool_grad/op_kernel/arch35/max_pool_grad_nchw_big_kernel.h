@@ -48,6 +48,7 @@ public:
         const MaxPoolGradNCHWTilingCommonData& tilingData)
     {
         Base::ParseTilingData(tilingData);
+        Base::maxWindowSize_ = tilingData.maxWindowSize;
         Base::blockIdx_ = GetBlockIdx();
         if (Base::blockIdx_ >= Base::usedCoreNum_) {
             return;

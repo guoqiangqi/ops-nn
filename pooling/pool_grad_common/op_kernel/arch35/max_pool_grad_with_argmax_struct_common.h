@@ -171,7 +171,7 @@ public:
     int64_t argmaxBufferSize = 0;
     int64_t hProBatchSize = 0;
     int64_t wProBatchSize = 0;
-    int64_t maxWindowSize = 0;
+    int64_t maxWindowSize = 0; // only used by big kernel
     int64_t tilingKey = 0;
 };
 } // namespace MaxPoolGradWithArgmaxNHWCNameSpace
