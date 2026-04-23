@@ -15,61 +15,93 @@
 #ifndef MAT_MUL_PINGPONG_BASIC_TENSOR_H
 #define MAT_MUL_PINGPONG_BASIC_TENSOR_H
 
-#include "cmct/block/block_scheduler_policy.h"
-#include "cmct/block/block_scheduler_utils.h"
+#include "cmct_tensor/block/block_scheduler_policy.h"
+#include "cmct_tensor/block/block_scheduler_utils.h"
 #include "cmct_tensor/kernel/kernel_matmul_basic.h"
 #include "cmct_tensor/block/block_mmad_pingpong_basic.h"
-#include "block_scheduler_aswt.h"
+#include "cmct_tensor/block/block_scheduler_aswt.h"
 
 namespace MatmulV3Advanced {
-using namespace Cmct;
-using namespace Cmct::Gemm;
+
 template <
-    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, bool A_TRANS, bool B_TRANS, bool NDForamt,
     uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void MatMulBasicKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
     const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
     // 定义L1和L0的TileShape
-    using L1TileShape = AscendC::Shape<_0, _0, _0>;
-    using L0TileShape = AscendC::Shape<_0, _0, _0>;
-
+    constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<A_TYPE>();
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
 
-    using LayoutA = A_LAYOUT;
-    using LayoutB = B_LAYOUT;
-    using LayoutC = C_LAYOUT;
-
-    // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
-
-    // 定义MMAD类型
-    using DispatchPolicy = MatmulMultiBlockWithTensorApi<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
-    using BlockMmad = Block::BlockMmadTensor<
-        DispatchPolicy, L1TileShape, L0TileShape, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC>;
-
-    // 定义Fusion类型
-    using FusionOp = Block::DefaultFusion<OutType, OutType>;
-
-    // 定义BlockEpilogue类型
-    using BlockEpilogue = Block::BlockEpilogueEmpty;
+    // ND layout
+    using MakeLayoutA = AscendC::Std::conditional_t<
+        A_TRANS, AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>,
+        AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>;
+    // ND| NZ layout
+    using MakeLayoutB = AscendC::Std::conditional_t<
+        B_TRANS,
+        AscendC::Std::conditional_t<
+            formatB == CubeFormat::NZ,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>>,
+        AscendC::Std::conditional_t<
+            formatB == CubeFormat::NZ,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Std::Int<C0_SIZE>>,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>>;
+    using MakeLayoutC = AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>(0L, 0L);
+    using MakeLayoutBias = AscendC::Te::MakeFrameLayout<AscendC::Te::NDExtLayoutPtn>(0L, 0L);
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = MatmulShape;
+    using ProblemShape = AscendC::Shape;
+
+    // 定义scheduler类型
+    using BlockScheduler = Cmct::Tensor::Gemm::Block::BlockSchedulerAswtBuiltIn<ProblemShape, FULL_LOAD_MODE>;
+
+    // 定义MMAD类型
+    using DispatchPolicy = Cmct::Tensor::Gemm::MatmulMultiBlockWithTensorApi<FULL_LOAD_MODE, FUSED_OP_TYPE>;
+    using BlockMmad = Block::BlockMmadTensor<
+        DispatchPolicy, A_TRANS, B_TRANS, NDForamt, AType, MakeLayoutA, BType, MakeLayoutB, OutType, MakeLayoutC, 
+        BiasType,MakeLayoutBias>;
+
+    // 定义Fusion类型
+    using FusionOp = Cmct::Tensor::Gemm::Block::DefaultFusion<OutType, OutType>;
+
+    // 定义BlockEpilogue类型
+    using BlockEpilogue = Cmct::Tensor::Gemm::Block::BlockEpilogueEmpty;
 
     // 定义Kernel类型
-    using MatmulKernel = Kernel::KernelMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel =
+        Cmct::Tensor::Gemm::Kernel::KernelMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, cGM, biasGM},                           // gm addr
         {},                                                // epilogue args
-        {&tilingData}};
+        {params.tilingData->mL1,
+         params.tilingData->nL1,
+         params.tilingData->kL1,
+         params.tilingData->baseM,
+         params.tilingData->baseN,
+         params.tilingData->baseK,
+         params.tilingData->mTailCnt,
+         params.tilingData->nTailCnt,
+         params.tilingData->mBaseTailSplitCnt,
+         params.tilingData->nBaseTailSplitCnt,
+         params.tilingData->mTailMain,
+         params.tilingData->nTailMain,
+         params.tilingData->isHf32,
+         params.tilingData->l1BufferNum,
+         params.tilingData->l0cDB,
+         params.tilingData->ubDB,
+         params.tilingData->l2CacheDisable,
+         params.tilingData->sliceM,
+         params.tilingData->srcNdStride,
+         params.tilingData->innerBatch}};
     MatmulKernel mm;
     mm(params);
 }
