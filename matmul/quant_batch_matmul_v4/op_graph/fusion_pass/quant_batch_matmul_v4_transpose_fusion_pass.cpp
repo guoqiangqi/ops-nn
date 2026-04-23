@@ -38,6 +38,79 @@ constexpr int64_t kX1Index = 0;
 constexpr int64_t kX2Index = 1;
 constexpr int64_t kX2ScaleIndex = 4;
 constexpr int64_t kYScaleIndex = 5;
+constexpr int64_t kShapeLen = 2;
+
+// Supported data types (from original implementation)
+const std::vector<DataType> kLegalX1InputDtypes = {DT_FLOAT8_E4M3FN};
+const std::vector<DataType> kLegalX2InputDtypes = {DT_FLOAT4_E2M1, DT_FLOAT};
+const std::vector<DataType> kLegalOutDtypes = {DT_BF16, DT_FLOAT16};
+
+// Check if dtype is supported
+static bool CheckNodeDtype(const GNode& quantBmmv4Node)
+{
+    // Get x1 and x2 input descriptors from QuantBatchMatmulV4 node
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+    TensorDesc outputDesc;
+
+    if (quantBmmv4Node.GetInputDesc(kX1Index, x1Desc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    if (quantBmmv4Node.GetInputDesc(kX2Index, x2Desc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    if (quantBmmv4Node.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        return false;
+    }
+
+    DataType x1Dtype = x1Desc.GetDataType();
+    DataType x2Dtype = x2Desc.GetDataType();
+    DataType outputDtype = outputDesc.GetDataType();
+
+    bool x1DtypeValid =
+        std::find(kLegalX1InputDtypes.begin(), kLegalX1InputDtypes.end(), x1Dtype) != kLegalX1InputDtypes.end();
+    bool x2DtypeValid =
+        std::find(kLegalX2InputDtypes.begin(), kLegalX2InputDtypes.end(), x2Dtype) != kLegalX2InputDtypes.end();
+    bool outputDtypeValid =
+        std::find(kLegalOutDtypes.begin(), kLegalOutDtypes.end(), outputDtype) != kLegalOutDtypes.end();
+
+    return x1DtypeValid && x2DtypeValid && outputDtypeValid;
+}
+
+// Check if x1 and x2 are 2D shapes
+static bool CheckNodeShape(const GNode& quantBmmv4Node)
+{
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+
+    if (quantBmmv4Node.GetInputDesc(kX1Index, x1Desc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    if (quantBmmv4Node.GetInputDesc(kX2Index, x2Desc) != GRAPH_SUCCESS) {
+        return false;
+    }
+
+    Shape x1Shape = x1Desc.GetOriginShape();
+    Shape x2Shape = x2Desc.GetOriginShape();
+
+    // Both x1 and x2 must be 2D
+    if (x1Shape.GetDimNum() != kShapeLen || x2Shape.GetDimNum() != kShapeLen) {
+        return false;
+    }
+
+    return true;
+}
+
+// Check if shape is dynamic (contains -1)
+static bool IsDynamicShape(const Shape& shape)
+{
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) == -1) {
+            return true;
+        }
+    }
+    return false;
+}
 
 static bool IsReshapeFromPackGatherShape(const GNode& reshapeNode)
 {
@@ -148,6 +221,11 @@ static void GetInputsInfo(
     }
 }
 
+static bool IsTransposeOrTransposeD(const AscendString& nodeType)
+{
+    return (nodeType == "Transpose" || nodeType == "TransposeD");
+}
+
 static bool FindQuantBmmv4NodesMeetRequirements(const GraphPtr& graph, std::vector<GNode>& targetNodes)
 {
     for (auto& node : graph->GetDirectNode()) {
@@ -170,7 +248,7 @@ static bool FindQuantBmmv4NodesMeetRequirements(const GraphPtr& graph, std::vect
             continue;
         }
 
-        // Check x2 input - must come from Transpose
+        // Check x2 input - must come from Transpose or TransposeD
         auto x2Pair = node.GetInDataNodesAndPortIndexs(kX2Index);
         auto x2Node = x2Pair.first;
         if (x2Node == nullptr) {
@@ -182,11 +260,11 @@ static bool FindQuantBmmv4NodesMeetRequirements(const GraphPtr& graph, std::vect
             continue;
         }
 
-        if (x2Type != "Transpose") {
+        if (!IsTransposeOrTransposeD(x2Type)) {
             continue;
         }
 
-        // Check x2_scale input - must come from Transpose, simple Reshape, or Pack+Gather+Shape Reshape
+        // Check x2_scale input - must come from Transpose, TransposeD, simple Reshape, or Pack+Gather+Shape Reshape
         auto x2ScalePair = node.GetInDataNodesAndPortIndexs(kX2ScaleIndex);
         auto x2ScaleNode = x2ScalePair.first;
         if (x2ScaleNode == nullptr) {
@@ -201,7 +279,7 @@ static bool FindQuantBmmv4NodesMeetRequirements(const GraphPtr& graph, std::vect
         }
 
         bool x2ScaleValid = false;
-        if (x2ScaleType == "Transpose") {
+        if (IsTransposeOrTransposeD(x2ScaleType)) {
             x2ScaleValid = true;
         } else if (x2ScaleType == "Reshape") {
             if (IsSimpleReshape(*x2ScaleNode)) {
@@ -234,13 +312,13 @@ static std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode& 
         return nullptr;
     }
 
-    // Input 1: x2 (from Transpose's input, not Transpose's output)
+    // Input 1: x2 (from Transpose/TransposeD's input, not output)
     auto x2Pair = quantBmmv4Node.GetInDataNodesAndPortIndexs(kX2Index);
     auto transposeNode = x2Pair.first;
     if (transposeNode == nullptr) {
         return nullptr;
     }
-    // The boundary input is the Transpose node's input port 0
+    // The boundary input is the Transpose/TransposeD node's input port 0
     SubgraphInput input1;
     input1.AddInput(NodeIo{*transposeNode, 0});
     if (boundary->AddInput(inputIdx++, std::move(input1)) != SUCCESS) {
@@ -257,7 +335,7 @@ static std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode& 
         }
     }
 
-    // Input 3: x2_scale (from Transpose/Reshape's input)
+    // Input 3: x2_scale (from Transpose/TransposeD/Reshape's input)
     auto x2ScalePair = quantBmmv4Node.GetInDataNodesAndPortIndexs(kX2ScaleIndex);
     auto x2ScaleNode = x2ScalePair.first;
     if (x2ScaleNode == nullptr) {
@@ -270,8 +348,8 @@ static std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode& 
     }
 
     SubgraphInput input3;
-    if (x2ScaleType == "Transpose") {
-        // For Transpose case, get Transpose's input 0
+    if (IsTransposeOrTransposeD(x2ScaleType)) {
+        // For Transpose/TransposeD case, get node's input 0
         input3.AddInput(NodeIo{*x2ScaleNode, 0});
     } else if (x2ScaleType == "Reshape") {
         // For Reshape case (simple or Pack+Gather+Shape), get Reshape's input 0
