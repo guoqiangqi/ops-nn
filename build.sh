@@ -24,8 +24,8 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:s"
 
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
-  "help" "ops=" "soc=" "soc_version=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
-   "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force" "st"
+  "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
+   "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
   "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn"
 )
@@ -232,14 +232,14 @@ usage() {
       st)
         echo "ST Test Options:"
         echo $dotted_line
-        echo "    -s, --st               Run ST (System Test) tests"
+        echo "    -s               Run ST (System Test) tests"
         echo "    --ops=op1,op2,...      Specify operators to test (comma-separated)"
-        echo "    --soc_version=soc      Specify SoC version for ST test"
+        echo "    --soc=soc      Specify SoC version for ST test"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh -s"
-        echo "    bash build.sh --st --ops=mat_mul_v3"
-        echo "    bash build.sh -s --ops=mat_mul_v3,conv2d_v2 --soc_version=ascend910b"
+        echo "    bash build.sh -s --ops=mat_mul_v3"
+        echo "    bash build.sh -s --ops=mat_mul_v3,conv2d_v2 --soc=ascend910b"
         return
         ;;
       clean)
@@ -364,7 +364,7 @@ usage() {
   echo "    -v Cmake compile verbose"
   echo "    -O[n] Compile optimization options, support [O0 O1 O2 O3]"
   echo "    -u Compile all ut, default run ophost opgraph opapi test"
-  echo "    -s, --st Run ST tests, use --st --help for more detail"
+  echo "    -s Run ST tests, use -s --help for more detail"
   echo $dotted_line
   echo "    example, Build ophost test with O0 level compilation optimization and do not execute."
   echo "    ./build.sh -u --ophost --noexec -O0 -j8"
@@ -416,7 +416,7 @@ check_help_combinations() {
   for arg in "${args[@]}"; do
     case "$arg" in
       -u) has_u=true ;;
-      -s | --st) has_st=true ;;
+      -s) has_st=true ;;
       --ophost | --opapi | --onnxplugin | --tfplugin | --opgraph)
         has_test_command=true
         has_build_command=true
@@ -430,7 +430,7 @@ check_help_combinations() {
 
   # 检查help中的无效命令组合
   if [[ "$has_st" == "true" && ("$has_u" == "true" || "$has_pkg" == "true" || "$has_opkernel" == "true") ]]; then
-    print_error "-s/--st cannot be used with -u, --pkg, --opkernel"
+    print_error "-s cannot be used with -u, --pkg, --opkernel"
     return 1
   fi
   if [[ "$has_pkg" == "true" && ("$has_test_command" == "true" || "$has_u" == "true") ]]; then
@@ -736,7 +736,7 @@ checkopts() {
           --opkernel) SHOW_HELP="opkernel" ;;
           --opkernel_aicpu) SHOW_HELP="opkernel_aicpu" ;;
           -u) SHOW_HELP="test" ;;
-          -s | --st) SHOW_HELP="st" ;;
+          -s) SHOW_HELP="st" ;;
           --make_clean_all | --make_clean) SHOW_HELP="clean" ;;
           --ophost) SHOW_HELP="ophost" ;;
           --opgraph) SHOW_HELP="opgraph" ;;
@@ -885,9 +885,6 @@ checkopts() {
           ;;
         kernel_template_input=*)
           KERNEL_TEMPLATE_INPUT=${OPTARG#*=}
-          ;;
-        st)
-          ENABLE_ST=TRUE
           ;;
         *)
           ## 如果不在RELEASE_TARGETS，不做处理
