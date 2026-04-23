@@ -47,14 +47,25 @@ static bool IsReshapeFromPackGatherShape(const GNode& reshape_node)
         return false;
     }
 
-    auto gather_pair = pack_node->GetInDataNodesAndPortIndexs(0);
-    auto gather_node = gather_pair.first;
-    AscendString gather_type;
-    if (gather_node->GetType(gather_type) != GRAPH_SUCCESS) {
-        return false;
+    // 遍历Pack的所有输入，找到Gather节点（可能不在index 0）
+    GNodePtr gather_node = nullptr;
+    for (size_t i = 0; i < pack_node->GetInputsSize(); ++i) {
+        auto input_pair = pack_node->GetInDataNodesAndPortIndexs(i);
+        auto input_node = input_pair.first;
+        if (input_node == nullptr) {
+            continue;
+        }
+        AscendString input_type;
+        if (input_node->GetType(input_type) != GRAPH_SUCCESS) {
+            continue;
+        }
+        if (input_type == "Gather") {
+            gather_node = input_node;
+            break;
+        }
     }
 
-    if (gather_type != "Gather") {
+    if (gather_node == nullptr) {
         return false;
     }
 
@@ -209,8 +220,25 @@ static std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode& 
     if (pack_node2 == nullptr) {
         return nullptr;
     }
-    auto gather_pair2 = pack_node2->GetInDataNodesAndPortIndexs(0);
-    auto gather_node2 = gather_pair2.first;
+
+    // 遍历Pack的所有输入，找到Gather节点（可能不在index 0）
+    GNodePtr gather_node2 = nullptr;
+    for (size_t i = 0; i < pack_node2->GetInputsSize(); ++i) {
+        auto input_pair = pack_node2->GetInDataNodesAndPortIndexs(i);
+        auto input_node = input_pair.first;
+        if (input_node == nullptr) {
+            continue;
+        }
+        AscendString input_type;
+        if (input_node->GetType(input_type) != GRAPH_SUCCESS) {
+            continue;
+        }
+        if (input_type == "Gather") {
+            gather_node2 = input_node;
+            break;
+        }
+    }
+
     if (gather_node2 == nullptr) {
         return nullptr;
     }
