@@ -26,7 +26,7 @@ namespace optiling
 {
 using namespace IndexFill;
 
-constexpr uint64_t DCACHE_SIZE_SIMT = 32 * 1024;
+constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
 constexpr uint64_t SIMD_THRESHOLD = 128;
 constexpr uint64_t UB_AGLIN_VALUE = 32;
 constexpr uint64_t INDICES_DENSE_THRESHOLD = 8;
