@@ -403,8 +403,8 @@ static __aicore__ inline void LoadL0Zero(
     load3d.mExtension = AlignUp(baseM, BLOCK_CUBE);
     LoadData(l0a, dummyL1, load3d);
 
-    load3d.mExtension = AlignUp(baseN, BLOCK_CUBE);
-    LoadData(l0b, dummyL1, load3d);
+    // load3d.mExtension = AlignUp(baseN, BLOCK_CUBE);
+    // LoadData(l0b, dummyL1, load3d);
 }
 
 template <class Intf>
