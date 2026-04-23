@@ -120,6 +120,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         aicConfig.PrecisionReduceFlag(true).ExtendCfgInfo("opFile.value", "batch_mat_mul_v3_apt");
         this->AICore().AddConfig("ascend950", aicConfig);
+        this->AICore().AddConfig("ascend350", aicConfig);
         this->AICore().AddConfig("ascend910_55", aicConfig);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
