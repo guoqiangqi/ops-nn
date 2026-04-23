@@ -114,18 +114,18 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
    
     this->idxLoopSize = Ops::Base::CeilDiv(this->currBlockHandleIdx, static_cast<TYPE_T>(this->tiling_.indicesFactor));
     this->indiceBlockOffSet = this->blockIdx * this->tiling_.eachCoreIndexCount;
-    for (TYPE_T i = 0; i < this->idxLoopSize; i++) {
-        this->indiceOffSet = this->indiceBlockOffSet + i * this->tiling_.indicesFactor;
-        for (TYPE_T j = 0; j < this->tiling_.updateLoopSize; j++) {
-            this->updateOffSet = this->indiceOffSet * this->tiling_.sliceSize + j * this->tiling_.afterAxisFactor;
-            if (j == this->tiling_.updateLoopSize - 1) {
-                this->updateCount = this->tiling_.updateTailNum;
-            } else {
-                this->updateCount = this->tiling_.afterAxisFactor;
-            }
-            ComputeData();
-        }
-    }
+    // for (TYPE_T i = 0; i < this->idxLoopSize; i++) {
+    //     this->indiceOffSet = this->indiceBlockOffSet + i * this->tiling_.indicesFactor;
+    //     for (TYPE_T j = 0; j < this->tiling_.updateLoopSize; j++) {
+    //         this->updateOffSet = this->indiceOffSet * this->tiling_.sliceSize + j * this->tiling_.afterAxisFactor;
+    //         if (j == this->tiling_.updateLoopSize - 1) {
+    //             this->updateCount = this->tiling_.updateTailNum;
+    //         } else {
+    //             this->updateCount = this->tiling_.afterAxisFactor;
+    //         }
+    //         ComputeData();
+    //     }
+    // }
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
