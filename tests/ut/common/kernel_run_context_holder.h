@@ -57,6 +57,11 @@ public:
         context_ = context;
     }
 
+    void* GetContext()
+    {
+        return context_;
+    }
+
     template <typename T>
     T* GetContext()
     {
