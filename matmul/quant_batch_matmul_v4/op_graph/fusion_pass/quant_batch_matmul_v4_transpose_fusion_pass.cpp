@@ -45,57 +45,93 @@ const std::vector<DataType> kLegalX1InputDtypes = {DT_FLOAT8_E4M3FN};
 const std::vector<DataType> kLegalX2InputDtypes = {DT_FLOAT4_E2M1, DT_FLOAT};
 const std::vector<DataType> kLegalOutDtypes = {DT_BF16, DT_FLOAT16};
 
-// Check if dtype is supported
+// Check if dtype is supported (same logic as original implementation)
+// In new framework, dtype may not be set until InferShape runs, so we check if available
 static bool CheckNodeDtype(const GNode& quantBmmv4Node)
 {
-    // Get x1 and x2 input descriptors from QuantBatchMatmulV4 node
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    TensorDesc outputDesc;
-
-    if (quantBmmv4Node.GetInputDesc(kX1Index, x1Desc) != GRAPH_SUCCESS) {
+    // Get output dtype from the dtype attribute (always set by op)
+    int64_t dtypeAttr = DT_BF16;
+    if (quantBmmv4Node.GetAttr("dtype", dtypeAttr) != GRAPH_SUCCESS) {
         return false;
     }
-    if (quantBmmv4Node.GetInputDesc(kX2Index, x2Desc) != GRAPH_SUCCESS) {
-        return false;
-    }
-    if (quantBmmv4Node.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        return false;
-    }
-
-    DataType x1Dtype = x1Desc.GetDataType();
-    DataType x2Dtype = x2Desc.GetDataType();
-    DataType outputDtype = outputDesc.GetDataType();
-
-    bool x1DtypeValid =
-        std::find(kLegalX1InputDtypes.begin(), kLegalX1InputDtypes.end(), x1Dtype) != kLegalX1InputDtypes.end();
-    bool x2DtypeValid =
-        std::find(kLegalX2InputDtypes.begin(), kLegalX2InputDtypes.end(), x2Dtype) != kLegalX2InputDtypes.end();
+    DataType outputDtype = static_cast<DataType>(dtypeAttr);
     bool outputDtypeValid =
         std::find(kLegalOutDtypes.begin(), kLegalOutDtypes.end(), outputDtype) != kLegalOutDtypes.end();
+    if (!outputDtypeValid) {
+        return false;
+    }
 
-    return x1DtypeValid && x2DtypeValid && outputDtypeValid;
+    // Try to get x1 dtype from input node
+    auto x1Pair = quantBmmv4Node.GetInDataNodesAndPortIndexs(kX1Index);
+    if (x1Pair.first != nullptr) {
+        TensorDesc x1InputDesc;
+        if (x1Pair.first->GetOutputDesc(x1Pair.second, x1InputDesc) == GRAPH_SUCCESS) {
+            DataType x1Dtype = x1InputDesc.GetDataType();
+            // Only check if dtype is set (not UNDEFINED)
+            if (x1Dtype != DT_UNDEFINED) {
+                bool x1DtypeValid = std::find(kLegalX1InputDtypes.begin(), kLegalX1InputDtypes.end(), x1Dtype) !=
+                                    kLegalX1InputDtypes.end();
+                if (!x1DtypeValid) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    // Try to get x2 dtype from Transpose's input node (the original data node)
+    auto x2Pair = quantBmmv4Node.GetInDataNodesAndPortIndexs(kX2Index);
+    if (x2Pair.first != nullptr) {
+        auto x2TransposeInputPair = x2Pair.first->GetInDataNodesAndPortIndexs(0);
+        if (x2TransposeInputPair.first != nullptr) {
+            TensorDesc x2DataDesc;
+            if (x2TransposeInputPair.first->GetOutputDesc(x2TransposeInputPair.second, x2DataDesc) == GRAPH_SUCCESS) {
+                DataType x2Dtype = x2DataDesc.GetDataType();
+                // Only check if dtype is set (not UNDEFINED)
+                if (x2Dtype != DT_UNDEFINED) {
+                    bool x2DtypeValid = std::find(kLegalX2InputDtypes.begin(), kLegalX2InputDtypes.end(), x2Dtype) !=
+                                        kLegalX2InputDtypes.end();
+                    if (!x2DtypeValid) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
+    return true;
 }
 
-// Check if x1 and x2 are 2D shapes
+// Check if x1 and x2 are 2D shapes (same logic as original implementation)
+// In new framework, shape may not be set until InferShape runs, so we check if available
 static bool CheckNodeShape(const GNode& quantBmmv4Node)
 {
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-
-    if (quantBmmv4Node.GetInputDesc(kX1Index, x1Desc) != GRAPH_SUCCESS) {
-        return false;
+    // Try to get x1 shape from input node
+    auto x1Pair = quantBmmv4Node.GetInDataNodesAndPortIndexs(kX1Index);
+    if (x1Pair.first != nullptr) {
+        TensorDesc x1InputDesc;
+        if (x1Pair.first->GetOutputDesc(x1Pair.second, x1InputDesc) == GRAPH_SUCCESS) {
+            Shape x1Shape = x1InputDesc.GetOriginShape();
+            // Only check if shape has dimensions (dimNum > 0)
+            if (x1Shape.GetDimNum() > 0 && x1Shape.GetDimNum() != kShapeLen) {
+                return false;
+            }
+        }
     }
-    if (quantBmmv4Node.GetInputDesc(kX2Index, x2Desc) != GRAPH_SUCCESS) {
-        return false;
-    }
 
-    Shape x1Shape = x1Desc.GetOriginShape();
-    Shape x2Shape = x2Desc.GetOriginShape();
-
-    // Both x1 and x2 must be 2D
-    if (x1Shape.GetDimNum() != kShapeLen || x2Shape.GetDimNum() != kShapeLen) {
-        return false;
+    // Try to get x2 shape from Transpose's input node
+    auto x2Pair = quantBmmv4Node.GetInDataNodesAndPortIndexs(kX2Index);
+    if (x2Pair.first != nullptr) {
+        auto x2TransposeInputPair = x2Pair.first->GetInDataNodesAndPortIndexs(0);
+        if (x2TransposeInputPair.first != nullptr) {
+            TensorDesc x2DataDesc;
+            if (x2TransposeInputPair.first->GetOutputDesc(x2TransposeInputPair.second, x2DataDesc) == GRAPH_SUCCESS) {
+                Shape x2Shape = x2DataDesc.GetOriginShape();
+                // Only check if shape has dimensions (dimNum > 0)
+                if (x2Shape.GetDimNum() > 0 && x2Shape.GetDimNum() != kShapeLen) {
+                    return false;
+                }
+            }
+        }
     }
 
     return true;
@@ -235,6 +271,16 @@ static bool FindQuantBmmv4NodesMeetRequirements(const GraphPtr& graph, std::vect
         }
 
         if (nodeType != "QuantBatchMatmulV4") {
+            continue;
+        }
+
+        // Check dtype validity (same as original implementation)
+        if (!CheckNodeDtype(node)) {
+            continue;
+        }
+
+        // Check shape validity (x1 and x2 must be 2D, same as original implementation)
+        if (!CheckNodeShape(node)) {
             continue;
         }
 

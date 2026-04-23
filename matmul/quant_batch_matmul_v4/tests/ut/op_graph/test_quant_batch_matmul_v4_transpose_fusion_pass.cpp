@@ -15,6 +15,7 @@
 #include "ut_op_util.h"
 #include "platform/platform_info.h"
 #include "ge/es_graph_builder.h"
+#include "ge/ge_utils.h"
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "../../../op_graph/fusion_pass/quant_batch_matmul_v4_transpose_fusion_pass.h"
@@ -78,6 +79,10 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
 
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quant_bmmv4});
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_quant_bmmv4_test1");
+
+    // InferShape before running pass (same as original framework)
+    std::vector<Shape> inputShapes = {x1_shape, x2_shape, x2_scale_shape, shape_bias};
+    GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext pass_context;
     ops::QuantBatchMatmulV4TransposeFusionPass pass;
@@ -157,6 +162,10 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_transpose
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_quant_bmm_v4_with_x2_transpose");
 
+    // InferShape before running pass (same as original framework)
+    std::vector<Shape> inputShapes = {x1Shape, x2Shape, x2ScaleShape, yScaleShape};
+    GeUtils::InferShape(*graph, inputShapes);
+
     CustomPassContext passContext;
     ops::QuantBatchMatmulV4TransposeFusionPass pass;
     Status status = pass.Run(graph, passContext);
@@ -220,6 +229,10 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_transpose
 
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_quant_bmm_v4_with_x2_transpose");
+
+    // InferShape before running pass (same as original framework)
+    std::vector<Shape> inputShapes = {x1Shape, x2Shape, x2ScaleShape, yScaleShape};
+    GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
     ops::QuantBatchMatmulV4TransposeFusionPass pass;
@@ -313,6 +326,10 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_dynamic_p
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_quant_bmm_v4_with_x2_dynamic_pack_reshape");
 
+    // InferShape before running pass (same as original framework)
+    std::vector<Shape> inputShapes = {x1Shape, x2Shape, x2ScaleShape, yScaleShape};
+    GeUtils::InferShape(*graph, inputShapes);
+
     CustomPassContext passContext;
     ops::QuantBatchMatmulV4TransposeFusionPass pass;
     Status status = pass.Run(graph, passContext);
@@ -401,6 +418,10 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_pack_const_i
 
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_pack_const");
+
+    // InferShape before running pass (same as original framework)
+    std::vector<Shape> inputShapes = {x1Shape, x2Shape, x2ScaleShape, yScaleShape};
+    GeUtils::InferShape(*graph, inputShapes);
 
     CustomPassContext passContext;
     ops::QuantBatchMatmulV4TransposeFusionPass pass;
