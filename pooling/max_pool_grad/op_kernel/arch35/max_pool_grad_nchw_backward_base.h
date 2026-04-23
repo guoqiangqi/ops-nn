@@ -36,6 +36,8 @@ constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
 constexpr int32_t HELP_BUFFER = 1024;
 constexpr uint32_t DOUBLE = 2;
+constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
+constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = platform::GetUbBlockSize();
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 class MaxPoolGradNCHWBackwardBase {
@@ -119,11 +121,7 @@ protected:
     int64_t wProBatchSize_ = 1;
     int64_t curHProBatchSize_ = 1;
     int64_t curWProBatchSize_ = 1;
-
-    constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
-    constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
-    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T1);
-    constexpr static uint16_t vlT2_ = platform::GetVRegSize() / sizeof(T2);
+    int64_t maxWindowSize_ = 1;
 };
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -159,6 +157,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     argmaxBufferSize_ = tilingData.argmaxBufferSize;
     hProBatchSize_ = tilingData.hProBatchSize;
     wProBatchSize_ = tilingData.wProBatchSize;
+    maxWindowSize_ = tilingData.maxWindowSize;
     argmaxPlaneSize_ = hArgmax_ * wArgmax_;
 }
 
@@ -213,10 +212,8 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
 
     DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(hArgmaxActual_),
-        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
-        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)),
-        static_cast<uint32_t>(0),
+        static_cast<uint16_t>(hArgmaxActual_), static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
+        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)), static_cast<uint32_t>(0),
         static_cast<uint32_t>(0)};
 
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
@@ -247,10 +244,8 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::UB_TO_OUT);
 
     DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(hOutputActual_),
-        static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)),
+        static_cast<uint16_t>(hOutputActual_), static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
+        static_cast<uint32_t>(0), static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)),
         static_cast<uint32_t>(0)};
 
     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
