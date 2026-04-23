@@ -753,14 +753,43 @@ __aicore__ inline void Rearrange2Gm(Intf *self, const GlobalTensor<typename Intf
 template <class Intf>
 __aicore__ inline void DataCopyCastVecToOutput(Intf *self, const GlobalTensor<typename Intf::DstT> &output)
 {
-    uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ +
-                        static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ +
-                        static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM;
+    uint64_t dstOffset = 0;
     DataCopyExtParams mte3Param;
-    mte3Param.blockCount = self->ctx.baseUseN_;
-    mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
-    mte3Param.srcStride = 0;
-    mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
+    // for Split K
+    if (self->ctx.useUbAccumForSplitK_) {
+        if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+            // UB->GM: NCDHW
+            dstOffset =
+                static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
+                static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ + // di offset
+                static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
+            mte3Param.blockCount = self->ctx.baseUseN_;
+            mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
+            mte3Param.srcStride = 0;
+            mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
+        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC) {
+            // UB->GM: NDHWC
+            dstOffset =
+                static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN +                         // cin offset
+                static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin +  // di offset
+                static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
+            mte3Param.blockCount = self->ctx.baseUseM_;
+            mte3Param.blockLen = self->ctx.baseUseN_ * sizeof(typename Intf::DstT);
+            mte3Param.srcStride = 0;
+            mte3Param.dstStride = self->ctx.tiling_->cin * sizeof(typename Intf::DstT) - mte3Param.blockLen;
+        }
+    }
+    // deprecated: for Split Dk
+    if (self->ctx.enableSplitDk_) {
+        dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ +
+                    static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ +
+                    static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM;
+        mte3Param.blockCount = self->ctx.baseUseN_;
+        mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
+        mte3Param.srcStride = 0;
+        mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
+    }
+
 #if (__NPU_ARCH__ != 5102)
     if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
         DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
@@ -821,44 +850,6 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
 }
 
 template <class Intf>
-__aicore__ inline void MovFromUbToGm(Intf *self,
-                                     const GlobalTensor<typename Intf::DstT> &output)
-{
-    uint64_t dstOffset = 0;
-    DataCopyExtParams mte3Param;
-    if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-        // UB->GM: NCDHW
-        dstOffset =
-            static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
-            static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ + // di offset
-            static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
-        mte3Param.blockCount = self->ctx.baseUseN_;
-        mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
-        mte3Param.srcStride = 0;
-        mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
-    } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC) {
-        // UB->GM: NDHWC
-        dstOffset =
-            static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN +                         // cin offset
-            static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin +  // di offset
-            static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
-        mte3Param.blockCount = self->ctx.baseUseM_;
-        mte3Param.blockLen = self->ctx.baseUseN_ * sizeof(typename Intf::DstT);
-        mte3Param.srcStride = 0;
-        mte3Param.dstStride = self->ctx.tiling_->cin * sizeof(typename Intf::DstT) - mte3Param.blockLen;
-    }
-#if (__NPU_ARCH__ != 5102)
-    if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
-        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
-                                                               self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), mte3Param);
-    } else {
-        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
-                                                               self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
-    }
-#endif
-}
-
-template <class Intf>
 __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self)
 {
     // 计算workspace中当前(din, n, m)位置的fp32数据起始偏移
@@ -914,7 +905,7 @@ __aicore__ inline void AccumulateSegmentOnWorkspace(Intf *self,
     }
 
     MoveFromUsrSpaceToUbCast<Intf>(self);
-    MovFromUbToGm<Intf>(self, output);
+    DataCopyCastVecToOutput<Intf>(self, output);
 }
 
 template <class Intf>

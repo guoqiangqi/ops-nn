@@ -729,6 +729,30 @@ static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor
 }
 
 template <class Intf>
+static __aicore__ inline void SetEnAtomic(Intf *self, uint8_t enAtomic)
+{
+    if constexpr(std::is_same<typename Intf::DstT, float>::value) {
+        if (enAtomic == 1) {
+            SetAtomicAdd<typename Intf::DstT>();
+        }
+    } else if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value || std::is_same<typename Intf::DstT, half>::value) {
+        if (self->ctx.enableSplitDk_) {
+            // 满足此条件时当前Din不是第一次计算，开启累加
+            enAtomic = (self->ctx.curDkIdx_ > 0) &&
+                       (self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - self->ctx.tiling_->dout + 1 != self->ctx.curDkIdx_);
+            if (enAtomic == 1) {
+                SetAtomicAdd<float>();
+            }
+        }
+        if (self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) {
+            if (enAtomic == 1) {
+                SetAtomicAdd<float>();
+            }
+        }
+    }
+}
+
+template <class Intf>
 static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                          uint8_t enAtomic = 0, bool enSequentialWrite = false)
 {
@@ -745,26 +769,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
 
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
-
-    if constexpr(std::is_same<typename Intf::DstT, float>::value) {
-        if (enAtomic == 1) {
-            SetAtomicAdd<typename Intf::DstT>();
-        }
-    } else if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value || std::is_same<typename Intf::DstT, half>::value) {
-        if (self->ctx.enableSplitDk_) {
-            // 满足此条件时当前Din不是第一次计算，开启累加
-            enAtomic = (self->ctx.curDkIdx_ > 0) &&
-                (self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - self->ctx.tiling_->dout + 1 != self->ctx.curDkIdx_);
-            if (enAtomic == 1) {
-                SetAtomicAdd<float>();
-            }
-        }
-        if (self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) {
-            if (enAtomic == 1) {
-                SetAtomicAdd<float>();
-            }
-        }
-    }
+    SetEnAtomic<Intf>(self, enAtomic);
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         if (!enSequentialWrite) {
             LoadL0c2OutForNz2Dn<Intf>(self, output, useC1Buf);
