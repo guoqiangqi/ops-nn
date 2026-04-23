@@ -85,7 +85,6 @@ protected:
     // for kernel split param
     uint32_t kSCoutFullLoad_ = 0;
     uint32_t kSUseWorkSpace_ = 0;
-    uint64_t usrSpaceSizeForKernelSplit_ = 0;
     KernelSplitPara kernelSplitPara_ = {};
 
 private:

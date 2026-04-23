@@ -628,6 +628,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(std::shared_ptr<tuning
     tilingRunInfo_.enableVecTransFlag = tunerTiling->enableVecTransFlag;
     tilingRunInfo_.enableSplitKernelFlag = tunerTiling->enableSplitKernelFlag;
     tilingRunInfo_.tilingHkWkMode = tunerTiling->tilingHkWkMode;
+    usrSpaceSizeForKernelSplit_ = tunerTiling->usrSpaceSizeForKernelSplit;
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
