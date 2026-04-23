@@ -56,14 +56,11 @@ ge::graphStatus IndexCheckTiling::Init()
         return ge::GRAPH_FAILED;
     }
 
-    auto platformInfo = tilingContext_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    totalCoreNum_ = ascendcPlatform.GetCoreNumAiv();
-    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
-    uint64_t ubSizePlatForm;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-    ubSize_ = ubSizePlatForm - SCALE_SPACE;
+    auto compileInfo = tilingContext_->GetCompileInfo<IndexCheckCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
+    totalCoreNum_ = compileInfo->totalCoreNum;
+    workspaceSize_ = compileInfo->workspaceSize;
+    ubSize_ = compileInfo->ubSizePlatform - SCALE_SPACE;
     OP_CHECK_IF(
         (ubSize_ < MIN_UB_SIZE), OP_LOGE(tilingContext_, "ub size %lu is less than 1024", ubSize_),
         return ge::GRAPH_FAILED);
@@ -152,6 +149,30 @@ ge::graphStatus TilingIndexCheck(gert::TilingContext* context)
     return tilingObject.RunKernelTiling();
 }
 
+ge::graphStatus TilingPrepareForIndexCheck(gert::TilingParseContext* context)
+{
+    OP_LOGD(context, "TilingPrepareForIndexCheck start");
+    auto compileInfo = context->GetCompiledInfo<IndexCheckCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    compileInfo->workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    uint64_t ubSizePlatform;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+    compileInfo->ubSizePlatform = ubSizePlatform;
+    OP_CHECK_IF(
+        (compileInfo->ubSizePlatform <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
+    OP_LOGD(context, "ub_size_platform: %lu", compileInfo->ubSizePlatform);
+    uint64_t totalUbSize = 0;
+    platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);
+    OP_LOGD(context, "total_ub_size: %lu", totalUbSize);
+    OP_LOGD(context, "TilingPrepareForIndexCheck end");
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_OPTILING(IndexCheck)
-    .Tiling(TilingIndexCheck);
+    .Tiling(TilingIndexCheck)
+    .TilingParse<IndexCheckCompileInfo>(TilingPrepareForIndexCheck);
 } // namespace optiling
