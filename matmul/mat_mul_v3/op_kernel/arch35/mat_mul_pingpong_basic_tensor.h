@@ -20,6 +20,7 @@
 #include "cmct_tensor/kernel/kernel_matmul_basic.h"
 #include "cmct_tensor/block/block_mmad_pingpong_basic.h"
 #include "cmct_tensor/block/block_scheduler_aswt.h"
+#include "cmct_tensor/policy/dispatch_policy.h"
 
 namespace MatmulV3Advanced {
 
@@ -57,7 +58,7 @@ __aicore__ inline void MatMulBasicKernel(
     using LayoutBias = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = AscendC::Shape;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型
     using BlockScheduler = Cmct::Tensor::Gemm::Block::BlockSchedulerAswtBuiltIn<ProblemShape, FULL_LOAD_MODE>;
