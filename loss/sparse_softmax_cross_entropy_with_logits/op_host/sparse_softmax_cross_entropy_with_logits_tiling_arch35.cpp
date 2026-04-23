@@ -158,7 +158,7 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::CheckInputShape()
         std::string dimNumMsg = std::to_string(labelsStorageShape.GetDimNum()) + " and " +
             std::to_string(featuresStorageShape.GetDimNum());
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "labels and features", dimNumMsg.c_str(),
-            "The dimNum of input labels should be one less than the dimNum of input features");
+            "The dimension number of input labels should be one less than the dimension number of input features");
         return ge::GRAPH_FAILED;
     }
 
@@ -375,11 +375,13 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::DoTiling()
     auto outputShape = output->GetStorageShape();
     auto outputDimNum = outputShape.GetDimNum();
     baseTiling_.r = outputShape.GetDim(outputDimNum - 1);
-    OP_CHECK_IF(
-        (baseTiling_.r <= 0),
+    if (baseTiling_.r <= 0) {
+        std::string reasonMsg = "The reduce axis of output backprop should be positive, "
+            "where reduce axis refers to the last dim";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "backprop",
-            ToString(outputShape).c_str(), "The last dim of output backprop should be positive"),
-        return ge::GRAPH_FAILED);
+            ToString(outputShape).c_str(), reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
     baseTiling_.a = outputShape.GetShapeSize() / baseTiling_.r;
     OP_CHECK_IF(
         (CalTilingData() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "Calculate TilingData failed"),

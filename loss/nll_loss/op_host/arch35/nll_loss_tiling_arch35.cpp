@@ -223,8 +223,8 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
     if (xShape.GetDimNum() == INPUT_ONE_DIM || xShape.GetDimNum() == INPUT_TWO_DIM) {
         auto nsize = xShape.GetDimNum() == 1 ? 1 : xShape.GetDim(0);
         if (targetShape.GetDim(0) < nsize) {
-            std::string reasonMsg = "The 1st dim of input target should be equal to the batch of input x, "
-                "where batch is 1 when the dimNum of x is 1, otherwise it is the value of x's 1st dim";
+            std::string reasonMsg = "The 0th dim of input target should be equal to the batch of input x, "
+                "where batch is 1 when x's number of dimensions is 1, otherwise it is the value of x's 0th dim";
             std::string shapeMsg = ToString(targetShape) + " and " + ToString(xShape);
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "target and x",
                 shapeMsg.c_str(), reasonMsg.c_str());
@@ -240,32 +240,30 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
         auto hsize = xShape.GetDim(NUMBER_TWO);
         auto wsize = xShape.GetDim(NUMBER_THREE);
 
-        if (xShape.GetShapeSize() < 0) {
-            std::string reasonMsg = "The shapeSize of input x is negative, "
-                "which means x is an invalid tensor with a negative dim";
+        OP_CHECK_IF(
+            (xShape.GetShapeSize() < 0),
             OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "x", ToString(xShape).c_str(),
-                reasonMsg.c_str());
-            return ge::GRAPH_FAILED;
-        }
+                "greater than or equal to 0"),
+            return ge::GRAPH_FAILED);
         if (targetShape.GetDim(0) < nsize) {
-            std::string reasonMsg = "The 1st dim of input target should be equal to the dim N of input x, "
-                "where N refers to the 1st dim";
+            std::string reasonMsg = "The 0th dim of input target should be equal to the N axis of input x, "
+                "where N refers to the 0th dim";
             std::string shapeMsg = ToString(targetShape) + " and " + ToString(xShape);
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "target and x",
                 shapeMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
         if (targetShape.GetDim(1) < hsize) {
-            std::string reasonMsg = "The 2nd dim of input target should be equal to the dim H of input x, "
-                "where H refers to the 3rd dim";
+            std::string reasonMsg = "The 1st dim of input target should be equal to the H axis of input x, "
+                "where H refers to the 2nd dim";
             std::string shapeMsg = ToString(targetShape) + " and " + ToString(xShape);
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "target and x",
                 shapeMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
         if (targetShape.GetDim(NUMBER_TWO) < wsize) {
-            std::string reasonMsg = "The 3rd dim of input target should be equal to the dim W of input x, "
-                "where W refers to the 4th dim";
+            std::string reasonMsg = "The 2nd dim of input target should be equal to the W axis of input x, "
+                "where W refers to the 3rd dim";
             std::string shapeMsg = ToString(targetShape) + " and " + ToString(xShape);
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "target and x",
                 shapeMsg.c_str(), reasonMsg.c_str());
