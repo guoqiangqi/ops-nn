@@ -57,7 +57,7 @@ ACLNN_API aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     const aclTensor* gradOutput, const aclTensor* input, const aclTensor* weight, const aclIntArray* biasSizes,
     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, bool transposed,
     const aclIntArray* outputPadding, int groups, const aclBoolArray* outputMask, int8_t cubeMathType,
-    aclTensor* gradInput, aclTensor* gradWeight, aclTensor* gradBias, aclTensor* gradDx, uint64_t* workspaceSize,
+    aclTensor* gradInput, aclTensor* gradWeight, aclTensor* gradBias, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
 /**
@@ -132,7 +132,7 @@ ACLNN_API aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
     const aclTensor* input, const aclTensor* gradOutput, const aclTensor* offsetOut, const aclTensor* weight,
     const aclTensor* offset,  const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, 
     const aclIntArray* dilation, int64_t groups, int64_t deformableGroups, bool modulated, aclTensor* gradInput,
-    aclTensor* gradWeight, aclTensor* gradOffset, aclTensor* gradBias, uint64_t* workspaceSize,
+    aclTensor* gradWeight, aclTensor* gradOffset, aclTensor* gradBias, aclTensor* gradDx, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
 /**

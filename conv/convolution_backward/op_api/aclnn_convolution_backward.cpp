@@ -3097,7 +3097,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     Ops::NN::Conv::DeformableConv2dBackwardParams& params, aclOpExecutor* executor)
 {
     Ops::NN::Conv::ConvolutionBackwardResult resultTensor = {
-        outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradOffset, outputTensor.gradBias};
+        outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradOffset, outputTensor.gradBias, outputTensor.gradDx};
     OP_LOGD("Enter CalculateConvolutionBackward for CalculateDeformableConv2dBackward.");
     auto bp_gradInput = executor->AllocTensor(inputTensor.offsetOut->GetViewShape(), inputTensor.offsetOut->GetDataType());
     FVector<int64_t> newbiasSize = {0};
