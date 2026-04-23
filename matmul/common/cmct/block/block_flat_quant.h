@@ -232,13 +232,6 @@ public:
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> p1Global,
         AscendC::GlobalTensor<B_T> p2Global, TupleL1L0Shape tileShape, bool isFirstRound)
     {
-        return DoFlatQuant<T>(cTensor, aGlobal, p1Global, p2Global, tileShape, isFirstRound);
-    }
-    template <typename T>
-    __aicore__ inline void DoFlatQuant(
-        T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> p1Global,
-        AscendC::GlobalTensor<B_T> p2Global, TupleL1L0Shape tileShape, bool isFirstRound)
-    {
         mL1_ = Get<MKN_M>(tileShape);
         nL1_ = Get<MKN_N>(tileShape);
         kL1_ = Get<MKN_K>(tileShape);

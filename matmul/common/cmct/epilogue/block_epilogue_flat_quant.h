@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef CMCT_INCLUDE_EPILOGUE_BLOCK_EPILOGUE_FLAT_QUANT_H
-#define CMCT_INCLUDE_EPILOGUE_BLOCK_EPILOGUE_FLAT_QUANT_H
+#pragma once
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -52,7 +51,7 @@ public:
     // block shape
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    TPipe pipe;
+    TPipe pipe_;
 
     // input ub tensor and output global tensor
     AscendC::LocalTensor<DataTypeIn> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
@@ -76,16 +75,16 @@ public:
         shape_.Nceil = VEC_N_LEN;
         alignM_ = FlatQuantCeilDiv(shape_.M * shape_.N, VEC_N_LEN);
 
-        pipe.InitBuffer(bufQueue, AscendC::TOTAL_UB_SIZE);
-        xTensor_ = bufQueue.Get<bfloat16_t>();
+        pipe_.InitBuffer(bufQueue_, AscendC::TOTAL_UB_SIZE);
+        xTensor_ = bufQueue_.Get<bfloat16_t>();
         yTensor_ = xTensor_[MN_SIZE].template ReinterpretCast<int8_t>();
-        emaxTensor_ = yTensor_[OUT_SIZE].template ReinterpretCast<uint16_t>();
-        deqscaleTensor_ = emaxTensor_[EMAX_SIZE];
-        qscaleTensor_ = deqscaleTensor_[EMAX_SIZE].template ReinterpretCast<int8_t>();
-        qscaleBlockTensor_ = qscaleTensor_[EMAX_SIZE];
+        eMaxTensor_ = yTensor_[OUT_SIZE].template ReinterpretCast<uint16_t>();
+        deQuantScaleTensor_ = eMaxTensor_[EMAX_SIZE];
+        scaleTensor_ = deQuantScaleTensor_[EMAX_SIZE].template ReinterpretCast<int8_t>();
+        scaleBlockTensor_ = scaleTensor_[EMAX_SIZE];
 
-        eventIdVToMte3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
-        eventIdMte3ToV = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
+        eventIdVToMte3_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
+        eventIdMte3ToV_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_V));
     }
 
     __aicore__ inline void Quant(uint64_t batchIdx, uint64_t iterIdx)
@@ -96,37 +95,38 @@ public:
         uint32_t totalDataInUB = static_cast<uint32_t>(mnSize);
         uint64_t inputOffset = iterIdx * totalDataInUB;
 
-        ComputeMxQuant(xTensor_, yTensor_, emaxTensor_, qscaleTensor_, deqscaleTensor_, totalDataInUB, inputOffset);
+        ComputeMxQuant(xTensor_, yTensor_, eMaxTensor_, scaleTensor_, deQuantScaleTensor_, totalDataInUB, inputOffset);
         ComputeTransLayout(
-            qscaleTensor_, qscaleBlockTensor_, static_cast<uint16_t>(alignM_), static_cast<uint16_t>(shape_.Nceil));
-        AscendC::SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
-        AscendC::WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+            scaleTensor_, scaleBlockTensor_, static_cast<uint16_t>(alignM_), static_cast<uint16_t>(shape_.Nceil));
+        AscendC::SetFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
+        AscendC::WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3_);
 
-        CopyOutputFromUb2Gm(yOffset, yTensor_);
-        CopyScaleFromUb2Gm(scaleOffset, qscaleBlockTensor_);
-        AscendC::SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
-        AscendC::WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+        CopyOutputFromUbToGm(yOffset, yTensor_);
+        CopyScaleFromUbToGm(scaleOffset, scaleBlockTensor_);
+        AscendC::SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV_);
+        AscendC::WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV_);
     }
 
-    __aicore__ inline void CopyOutputFromUb2Gm(uint64_t offset, AscendC::LocalTensor<int8_t>& src)
+    __aicore__ inline void CopyOutputFromUbToGm(uint64_t offset, AscendC::LocalTensor<int8_t>& src)
     {
         uint64_t alignedOffset = offset >> 1;
         copy_ubuf_to_gm_align_v2(
             cGlobal_[alignedOffset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, 1,
-            static_cast<uint32_t>((shape_.M * shape_.N * sizeof(int8_t)) >> 1), 0, 0, 0);
+            static_cast<uint32_t>((shape_.M * shape_.N * sizeof(int8_t)) >> 1), 0, 0,
+            0); // (dstAddr,srcAddr,SID,blockCount,blockLen,l2Cache, dstGap,srcGap)
     }
 
-    __aicore__ inline void CopyScaleFromUb2Gm(uint64_t offset, AscendC::LocalTensor<int8_t>& src)
+    __aicore__ inline void CopyScaleFromUbToGm(uint64_t offset, AscendC::LocalTensor<int8_t>& src)
     {
         uint32_t blockCount = static_cast<uint32_t>(FlatQuantCeilDiv(alignM_ * shape_.Nceil, MXFP_DIVISOR_SIZE));
         copy_ubuf_to_gm_align_v2(
             scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, blockCount, BLOCK_SCALE, 0,
-            BLOCK_SCALE, 32);
+            BLOCK_SCALE, 32); // (dstAddr,srcAddr,SID,blockCount,blockLen,l2Cache, dstGap,srcGap)
     }
 
     __aicore__ inline void ComputeMxQuant(
-        LocalTensor<bfloat16_t>& xTensor_, LocalTensor<int8_t>& yTensor_, LocalTensor<uint16_t>& emaxTensor_,
-        LocalTensor<int8_t>& qscaleTensor_, LocalTensor<uint16_t>& deqscaleTensor_, uint32_t totalDataInUB,
+        LocalTensor<bfloat16_t>& xTensor, LocalTensor<int8_t>& yTensor, LocalTensor<uint16_t>& eMaxTensor,
+        LocalTensor<int8_t>& scaleTensor, LocalTensor<uint16_t>& deQuantScaleTensor, uint32_t totalDataInUB,
         uint64_t inputOffset)
     {
         uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(DataTypeIn);
@@ -134,25 +134,25 @@ public:
         uint16_t scaleNum = static_cast<uint16_t>(FlatQuantCeilDiv(totalDataInUB, GROUP_SIZE));
         uint16_t repeatScaleCount = static_cast<uint16_t>(FlatQuantCeilDiv(scaleNum, oneRepeatSize));
 
-        __ubuf__ bfloat16_t* xAddr = (__ubuf__ bfloat16_t*)xTensor_.GetPhyAddr() + inputOffset;
-        __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)emaxTensor_.GetPhyAddr();
+        __ubuf__ bfloat16_t* xAddr = (__ubuf__ bfloat16_t*)xTensor.GetPhyAddr() + inputOffset;
+        __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)eMaxTensor.GetPhyAddr();
         AscendC::VF_CALL<ExpMaxVf>(maxExpAddr, xAddr, totalDataInUB, repeatCount, oneRepeatSize);
 
-        __ubuf__ uint16_t* deScaleAddr = (__ubuf__ uint16_t*)deqscaleTensor_.GetPhyAddr();
-        __ubuf__ uint16_t* scaleAddr = (__ubuf__ uint16_t*)qscaleTensor_.GetPhyAddr();
+        __ubuf__ uint16_t* deScaleAddr = (__ubuf__ uint16_t*)deQuantScaleTensor.GetPhyAddr();
+        __ubuf__ uint16_t* scaleAddr = (__ubuf__ uint16_t*)scaleTensor.GetPhyAddr();
         AscendC::VF_CALL<ScaleVf>(scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleCount);
 
-        __ubuf__ int8_t* yAddr = (__ubuf__ int8_t*)yTensor_.GetPhyAddr();
+        __ubuf__ int8_t* yAddr = (__ubuf__ int8_t*)yTensor.GetPhyAddr();
         AscendC::VF_CALL<QuantVf>(yAddr, xAddr, deScaleAddr, totalDataInUB, repeatCount);
     }
 
     __aicore__ inline void ComputeTransLayout(
-        LocalTensor<int8_t>& qscaleTensor_, LocalTensor<int8_t>& qscaleBlockTensor_, uint16_t M, uint16_t N)
+        LocalTensor<int8_t>& scaleTensor, LocalTensor<int8_t>& scaleBlockTensor, uint16_t M, uint16_t N)
     {
         uint16_t scaleBlockN = FlatQuantCeilDiv(N, MXFP_DIVISOR_SIZE) * 2;
 
-        __ubuf__ int8_t* qscaleAddr = (__ubuf__ int8_t*)qscaleTensor_.GetPhyAddr();
-        __ubuf__ int8_t* qscaleBlkAddr = (__ubuf__ int8_t*)qscaleBlockTensor_.GetPhyAddr();
+        __ubuf__ int8_t* qscaleAddr = (__ubuf__ int8_t*)scaleTensor.GetPhyAddr();
+        __ubuf__ int8_t* qscaleBlkAddr = (__ubuf__ int8_t*)scaleBlockTensor.GetPhyAddr();
         AscendC::VF_CALL<TransLayoutVf>(qscaleAddr, qscaleBlkAddr, M, scaleBlockN);
     }
 
@@ -336,16 +336,16 @@ public:
 
 private:
     FlatQuantNS::FlatQuantShapeInfo shape_;
-    TBuf<QuePosition::VECCALC> bufQueue;
+    TBuf<QuePosition::VECCALC> bufQueue_;
     AscendC::LocalTensor<bfloat16_t> xTensor_;
     AscendC::LocalTensor<int8_t> yTensor_;
-    AscendC::LocalTensor<uint16_t> emaxTensor_;
-    AscendC::LocalTensor<int8_t> qscaleTensor_;
-    AscendC::LocalTensor<uint16_t> deqscaleTensor_;
-    AscendC::LocalTensor<int8_t> qscaleBlockTensor_;
+    AscendC::LocalTensor<uint16_t> eMaxTensor_;
+    AscendC::LocalTensor<int8_t> scaleTensor_;
+    AscendC::LocalTensor<uint16_t> deQuantScaleTensor_;
+    AscendC::LocalTensor<int8_t> scaleBlockTensor_;
 
-    event_t eventIdVToMte3;
-    event_t eventIdMte3ToV;
+    event_t eventIdVToMte3_;
+    event_t eventIdMte3ToV_;
 
     int64_t alignM_ = 0;
     constexpr int32_t CEIL_SIZE = 16;

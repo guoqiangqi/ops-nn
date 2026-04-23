@@ -51,10 +51,8 @@ __aicore__ inline uint64_t GetCurrentBlockIdx()
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
 class KernelFlatQuant {
 public:
-    __aicore__ inline KernelFlatQuant()
-    {}
-    __aicore__ inline ~KernelFlatQuant()
-    {}
+    __aicore__ inline KernelFlatQuant() {}
+    __aicore__ inline ~KernelFlatQuant() {}
 
     using BlockMmadBuilder = BlockMmadBuilder_;
     using ProblemShape = ProblemShape_;
