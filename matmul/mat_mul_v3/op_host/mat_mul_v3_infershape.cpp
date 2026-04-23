@@ -84,9 +84,9 @@ bool UpdateOutputShapeByBias(const std::string& op_name, gert::Shape* shape_out,
         if (shape_bias_new.GetDim(bias_dim - 1) != UNKNOWN_DIM && shape_out->GetDim(1) != UNKNOWN_DIM) {
             OP_CHECK_IF(
                 shape_bias_new.GetDim(bias_dim - 1) != shape_out->GetDim(1),
-                OP_LOGE(
-                    op_name, "The dimension of n [%ld] and bias [%ld] tensors must be the same", shape_out->GetDim(1),
-                    shape_bias_new.GetDim(bias_dim - 1)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(op_name, "n,bias",
+                    std::to_string(shape_out->GetDim(1)) + std::string(",") + std::to_string(shape_bias_new.GetDim(bias_dim - 1)),
+                    "The dimension of n and bias tensors must be the same"),
                 return false);
         }
         if (shape_bias_new.GetDim(bias_dim - 1) != UNKNOWN_DIM && shape_out->GetDim(1) == UNKNOWN_DIM) {
@@ -145,7 +145,9 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
             shape_x2_new.SetDim(1, shape_x1_new.GetDim(1));
             OP_CHECK_IF(
                 *input_size > std::numeric_limits<int64_t>::max() - BLOCK_SIZE + 1,
-                OP_LOGE(op_name, "input_size %ld is too large and will cause overflow of int64.", *input_size),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "input_size",
+                    std::to_string(*input_size).c_str(),
+                    "input_size is too large and will cause overflow of int64"),
                 return ge::GRAPH_FAILED);
             int64_t align_dim = (*input_size + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE +
                                 (*hidden_size + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;

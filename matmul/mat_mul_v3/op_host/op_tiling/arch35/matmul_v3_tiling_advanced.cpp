@@ -83,19 +83,14 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
     }
 
     if (args.hasBias) {
-        OP_LOGE(args.opName,
-            "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s], input dtype of x1 and x2 and output dtype "
-            "must be same, only support[DT_FLOAT16, DT_FLOAT, DT_BF16], and bias dtype must be same to input type "
-            "or equals DT_FLOAT when input dtype is DT_FLOAT16 | DT_BF16",
-            Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-            Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(args.opName, "x1",
+            Ops::Base::ToString(args.aType).c_str(),
+            "Unsupported data type combination with bias");
         return ge::GRAPH_FAILED;
     } else {
-        OP_LOGE(args.opName,
-            "Unsupported data type: x1[%s], x2[%s], y[%s], input dtype of x1 and x2 and output dtype must be same, "
-            "only support[DT_FLOAT16, DT_FLOAT, DT_BF16]",
-            Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-            Ops::Base::ToString(args.cType).c_str());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(args.opName, "x1",
+            Ops::Base::ToString(args.aType).c_str(),
+            "Unsupported data type (only support DT_FLOAT16, DT_FLOAT, DT_BF16)");
         return ge::GRAPH_FAILED;
     }
 }
@@ -196,18 +191,22 @@ bool MatMulV3Tiling::CheckIsNonContiguous(int64_t (&mkDims)[TWO_BATCH_DIM], int6
         }
     } else {
         if ((GetInputDims(selfStorageShape, selfShape, args_.aDtypeSize, args_.aFormat, mkDims) != ge::GRAPH_SUCCESS)) {
-            OP_LOGE(args_.opName, "invalid input dim num for self");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "self",
+                std::string("invalid"),
+                "invalid input dim num for self");
             return false;
         }
     }
 
-    if (isBTransposeNonContiguous) { // only 3d support  transpose
+    if (isBTransposeNonContiguous) {
         if (CheckInputTranspose(knDims, 1) != ge::GRAPH_SUCCESS) {
             return false;
         }
     } else {
         if ((GetInputDims(mat2StorageShape, mat2Shape, args_.bDtypeSize, args_.bFormat, knDims) != ge::GRAPH_SUCCESS)) {
-            OP_LOGE(args_.opName, "invalid input dim num for mat2");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "mat2",
+                std::string("invalid"),
+                "invalid input dim num for mat2");
             return false;
         }
     }
@@ -226,7 +225,9 @@ ge::graphStatus MatMulV3Tiling::GetShape()
 
     // NZ异常校验
     if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.outFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(args_.opName, "Parameter format error: The 'self', and 'out' tensors not support NZ formats.");
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(args_.opName, "self,out",
+            std::string("NZ"),
+            "The 'self' and 'out' tensors not support NZ formats");
         return ge::GRAPH_FAILED;
     }
 
@@ -239,7 +240,9 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     uint64_t kIdxB = args_.isBTrans ? 1ULL : 0ULL;
     int64_t k = mkDims[kIdxA];
     if (k != knDims[kIdxB]) {
-      OP_LOGE(args_.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", k, knDims[kIdxB]);
+      OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args_.opName, "x1,x2",
+          std::to_string(k) + std::string(",") + std::to_string(knDims[kIdxB]),
+          "unequal input kDim values");
       return ge::GRAPH_FAILED;
     }
     uint64_t mIdx = args_.isATrans ? 1ULL : 0ULL;
@@ -250,7 +253,9 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     args_.kValue = static_cast<uint64_t>(k);
     args_.nValue = static_cast<uint64_t>(n);
     if (args_.kValue == 0UL && args_.hasBias) {
-        OP_LOGE(args_.opName, "Can not support inputShape has bias when kValue equals zero.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "k",
+            std::string("0"),
+            "Can not support inputShape has bias when kValue equals zero");
         return ge::GRAPH_FAILED;
     }
     auto isValidDimValue = [](int64_t dim) -> bool {
@@ -260,14 +265,17 @@ ge::graphStatus MatMulV3Tiling::GetShape()
         return (dim >= 0) && (dim <= INT32_MAX);
     };
     if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
-        OP_LOGE(args_.opName, "illegal value: m[%lu], k[%lu], n[%lu]", args_.mValue, args_.kValue, args_.nValue);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "m,k,n",
+            std::to_string(args_.mValue) + std::string(",") + std::to_string(args_.kValue) + std::string(",") + std::to_string(args_.nValue),
+            "illegal m, k, n values");
         return ge::GRAPH_FAILED;
     }
-    // check output dim num
     const gert::Shape &cShape = context_->GetOutputShape(0)->GetOriginShape();
     const size_t cDimNum = cShape.GetDimNum();
     if (cDimNum < TWO_BATCH_DIM) {
-        OP_LOGE(args_.opName, "illegal value: output dim num (%zu)", cDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "output",
+            std::to_string(cDimNum).c_str(),
+            "illegal output dim num (must >= 2)");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -293,19 +301,25 @@ ge::graphStatus MatMulV3Tiling::BaseOpSpecificCheck()
         };
         if (!isMatrix(context_->GetInputShape(0)->GetOriginShape()) ||
             !isMatrix(context_->GetInputShape(1)->GetOriginShape())) {
-            OP_LOGE(args_.opName, "invalid input dim num");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "x1,x2",
+                std::string("invalid"),
+                "invalid input dim num (must be 2)");
             return ge::GRAPH_FAILED;
         }
     }
 
-    // check bias
     if (args_.hasBias) {
         const gert::Shape &biasShape = context_->GetInputShape(BIAS_IDX)->GetOriginShape();
         const gert::Shape &cShape = context_->GetOutputShape(0)->GetOriginShape();
         const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
         const int64_t nOriValue = cShape[cShape.GetDimNum() - 1];
         if (biasValue != nOriValue) {
-            OP_LOGE(args_.opName, "illegal value: bias[%ld], n[%ld]", biasValue, nOriValue);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "bias",
+                std::to_string(biasValue).c_str(),
+                "bias dimension must equal n value");
+            return ge::GRAPH_FAILED;
+        }
+    }
             return ge::GRAPH_FAILED;
         }
     }

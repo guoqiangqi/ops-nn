@@ -81,17 +81,16 @@ static bool CheckDtypeValid(
 
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (!bf16flag && (self->GetDataType() == op::DataType::DT_BF16 || mat2->GetDataType() == op::DataType::DT_BF16)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Bfloat16 is unsupported by the current SOC version [%s], now self is %s, mat2 is %s",
-            op::ToString(socVersion).GetString(), op::ToString(self->GetDataType()).GetString(),
-            op::ToString(mat2->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("Mm", "self",
+            op::ToString(self->GetDataType()).GetString(),
+            "Bfloat16 is unsupported by the current SOC version");
         return false;
     }
     if (out != nullptr && cubeMathType == KEEP_DTYPE && out->GetDataType() == op::DataType::DT_FLOAT16 &&
         self->GetDataType() == op::DataType::DT_FLOAT) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Input tensor's dtype[DT_FLOAT] should be same with output's dtype[DT_FLOAT16].");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("Mm", "self",
+            op::ToString(self->GetDataType()).GetString(),
+            "Input dtype[DT_FLOAT] should be same with output dtype[DT_FLOAT16]");
         return false;
     }
     // self和mat2的dtype不相等时，会做promote处理。
@@ -115,8 +114,11 @@ inline static bool CheckOutputDtypeValid(const aclTensor* self, const aclTensor*
              mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ &&
              out->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ);
         if (!ndNdNd && !nzNzNz) {
-            // fp16 in fp32 out that is split k template, not precision-advanced now
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Split k only support ndnd_nd or nznz_nz.");
+            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON("Mm", "self,mat2,out",
+                std::string(op::ToString(self->GetStorageFormat()).GetString()) + std::string(",") +
+                op::ToString(mat2->GetStorageFormat()).GetString() + std::string(",") +
+                op::ToString(out->GetStorageFormat()).GetString(),
+                "Split k only support ndnd_nd or nznz_nz");
             return false;
         }
     } else {
@@ -134,9 +136,9 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2, bool t
     int64_t mat2KDim = transposeX2 ? mat2Shape.GetDim(K_DIM_SELF_IDX) : mat2Shape.GetDim(M_DIM_SELF_IDX);
     int64_t selfKDim = selfShape.GetDim(K_DIM_SELF_IDX); // self固定不转置
     if (mat2KDim != selfKDim) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different, self Kdim[%ld], mat2 Kdim[%ld].",
-            selfKDim, mat2KDim);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("Mm", "self,mat2",
+            std::to_string(selfKDim) + std::string(",") + std::to_string(mat2KDim),
+            "The k-axis of the two inputs are different");
         return false;
     }
     return true;
@@ -149,11 +151,9 @@ static bool CheckOutputShapeValid(const aclTensor* self, const aclTensor* mat2, 
     op::Shape mat2Shape = mat2->GetViewShape();
     op::Shape outShape = out->GetViewShape();
     if (outShape[0] != selfShape[0] || outShape[1] != mat2Shape[1]) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "output's shape is not match input, "
-            "out_m[%ld] must be same with self_m[%ld], out_n[%ld] must be same with mat2_n[%ld].",
-            outShape[0], selfShape[0], outShape[1], mat2Shape[1]);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("Mm", "out",
+            op::ToString(outShape).GetString(),
+            "out_m must be same with self_m, out_n must be same with mat2_n");
         return false;
     }
     return true;
