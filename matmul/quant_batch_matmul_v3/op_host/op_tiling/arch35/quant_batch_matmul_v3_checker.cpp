@@ -298,7 +298,7 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
         (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64) &&
         inputParams_.cDtype != ge::DT_FLOAT16,
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When input dtype is INT4 and quant mode is PerChannel, "
+                              "When input dtype is INT4 and scale dtype is UINT64/INT64, "
                               "output dtype must be FLOAT16, actual is [%s].",
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
         return false);
@@ -924,7 +924,7 @@ but atcually last axis of x1 is [%ld], last axis of x2 is [%ld].",
     // 当x1为INT4, transA必须为false
     OP_TILING_CHECK(
         inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && inputParams_.transA,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When input dtype is INT4, trans_a should be false, actual [%s]",
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When input dtype is INT4, trans_a should be false, actually is %s.",
                               inputParams_.transA ? "true" : "false"),
         return false);
     
