@@ -18,14 +18,14 @@ $$
 $$
 accum_{t}=\begin{cases}
 accum_{t-1}+g_{t}^{2}
-& 	ext{ if } update\_slots = true\\
+& \text{ if } update\_slots = true\\
 accum_{t-1}
 & \text{ if } update\_slots = false
 \end{cases}
 $$
 
 $$
-	heta_{t}=	heta_{t-1}-\frac{\eta \cdot g_t}{\sqrt{accum_t}}
+\theta_{t}=\theta_{t-1}-\frac{\eta \cdot g_t}{\sqrt{accum_t}}
 $$
 
 ## 参数说明
@@ -49,49 +49,49 @@ $$
     <tr>
       <td>var</td>
       <td>输入</td>
-      <td>公式中的参数张量θ_{t-1}。</td>
+      <td>公式中的参数张量 θ<sub>t-1</sub>。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>accum</td>
       <td>输入</td>
-      <td>公式中的累积梯度平方张量accum_{t-1}。</td>
+      <td>公式中的累积梯度平方张量 accum<sub>t-1</sub>。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>lr</td>
       <td>输入</td>
-      <td>公式中的学习率η。</td>
+      <td>公式中的学习率 η。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad</td>
       <td>输入</td>
-      <td>公式中的梯度张量g_t。</td>
+      <td>公式中的梯度张量 g<sub>t</sub>。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
-        <tr>
+    <tr>
       <td>update_slots</td>
       <td>属性</td>
-      <td>是否更新accum，为true时更新accum_{t-1}+g_{t}^{2}，为false时保持accum_{t-1}不变。</td>
+      <td>是否更新accum，为true时更新 accum<sub>t-1</sub>+g<sub>t</sub><sup>2</sup>，为false时保持 accum<sub>t-1</sub> 不变。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>var_out</td>
       <td>输出</td>
-      <td>公式中的更新后参数张量θ_t。</td>
+      <td>公式中的更新后参数张量 θ<sub>t</sub>。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>accum_out</td>
       <td>输出</td>
-      <td>公式中的更新后累积梯度平方张量accum_t。</td>
+      <td>公式中的更新后累积梯度平方张量 accum<sub>t</sub>。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

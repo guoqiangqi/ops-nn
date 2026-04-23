@@ -11,5 +11,8 @@ message(STATUS "=== Debug: target_sources add test_apply_adagrad_d")
 
 if(UT_TEST_ALL OR OP_API_UT)
     add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(nn_op_api_ut_cases_obj PRIVATE
+        ${CMAKE_BINARY_DIR}/autogen
+    )
 endif()
 
