@@ -52,8 +52,8 @@ namespace ge {
 * @li y shape must be the same as x shape, y dtype must match dst_type.
 * @li dst_type must be one of {34, 35, 36}.
 * @li round_mode must match dst_type:
-*     - dst_type=35 or 36: round_mode must be "Rint"
-*     - dst_type=34: round_mode must be "Round" or "Hybrid" \n
+*     - dst_type=35 or 36: round_mode must be "rint"
+*     - dst_type=34: round_mode must be "round" or "hybrid" \n
 *
 * @par Third-party framework compatibility
 * It is a custom operator on Ascend NPU. It has no corresponding operator in Caffe.

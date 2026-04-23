@@ -133,20 +133,20 @@ ge::graphStatus QuantMaxRegbase::CheckDtype()
 RoundMode QuantMaxRegbase::GetRoundMode(std::string& roundMode)
 {
     if (dstType_ == ge::DT_FLOAT8_E5M2 || dstType_ == ge::DT_FLOAT8_E4M3FN) {
-        if (roundMode == "Rint") {
+        if (roundMode == "rint") {
             return RoundMode::MODE_RINT;
         }
-        errorMsg_ = "round_mode only supports 'Rint' for float8_e5m2/float8_e4m3fn.";
+        errorMsg_ = "round_mode only supports 'rint' for float8_e5m2/float8_e4m3fn.";
         return RoundMode::MODE_UNDEFINED;
     }
 
     if (dstType_ == ge::DT_HIFLOAT8) {
-        if (roundMode == "Round") {
+        if (roundMode == "round") {
             return RoundMode::MODE_ROUND;
-        } else if (roundMode == "Hybrid") {
+        } else if (roundMode == "hybrid") {
             return RoundMode::MODE_HYBRID;
         }
-        errorMsg_ = "round_mode only supports 'Round' and 'Hybrid' for hifloat8.";
+        errorMsg_ = "round_mode only supports 'tound' and 'hybrid' for hifloat8.";
         return RoundMode::MODE_UNDEFINED;
     }
     return RoundMode::MODE_UNDEFINED;

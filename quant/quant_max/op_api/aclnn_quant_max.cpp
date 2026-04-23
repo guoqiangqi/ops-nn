@@ -138,8 +138,8 @@ static aclnnStatus CheckParams(
     }
 
     // 11. roundMode 检查：需要与 dstType 匹配
-    // FLOAT8_E5M2/FLOAT8_E4M3FN 只支持 "Rint"
-    // HIFLOAT8 只支持 "Round" 或 "Hybrid"
+    // FLOAT8_E5M2/FLOAT8_E4M3FN 只支持 "rint"
+    // HIFLOAT8 只支持 "round" 或 "hybrid"
     if (roundMode == nullptr || strlen(roundMode) == 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode cannot be null or empty");
         return ACLNN_ERR_PARAM_INVALID;
@@ -147,16 +147,16 @@ static aclnnStatus CheckParams(
 
     std::string roundModeStr(roundMode);
     if (dstType == DST_TYPE_FLOAT8_E5M2 || dstType == DST_TYPE_FLOAT8_E4M3FN) {
-        if (roundModeStr != "Rint") {
+        if (roundModeStr != "rint") {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "roundMode must be 'Rint' for FLOAT8_E5M2/FLOAT8_E4M3FN, got '%s'",
+                    "roundMode must be 'rint' for FLOAT8_E5M2/FLOAT8_E4M3FN, got '%s'",
                     roundMode);
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else if (dstType == DST_TYPE_HIFLOAT8) {
-        if (roundModeStr != "Round" && roundModeStr != "Hybrid") {
+        if (roundModeStr != "round" && roundModeStr != "hybrid") {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "roundMode must be 'Round' or 'Hybrid' for HIFLOAT8, got '%s'",
+                    "roundMode must be 'round' or 'hybrid' for HIFLOAT8, got '%s'",
                     roundMode);
             return ACLNN_ERR_PARAM_INVALID;
         }
