@@ -310,11 +310,11 @@ bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
     ge::DataType filterDtype = context_->GetInputDesc(filterIndex)->GetDataType();
     ge::DataType outputBackpropDtype = context_->GetInputDesc(outputBackpropIndex)->GetDataType();
     if (outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_INT8) {
+        kernelSplitPara_.isA16W8 = true;
         if (runInfo_.groups > 1 && runInfo_.enlarge == 1) {
             kernelSplitPara_.isA16W8GroupNoEnlarge = true;
             return true;
         }
-        kernelSplitPara_.isA16W8GroupNoEnlarge = false;
         return false;
     }
 }
