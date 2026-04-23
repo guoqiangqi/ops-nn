@@ -320,6 +320,8 @@ bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
             return true;
         }
         return false;
+    } else {
+        return runInfo_.groups == 1;
     }
 }
 
