@@ -186,6 +186,11 @@ bool Conv3DDXV2KernelSplitTiling::CheckShapeConditions()
         return false;
     }
 
+    // 经验值，耦合架构下，K轴小场景kernel拆分没有明显收益，会引入更多scaler
+    if (IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2) {
+        return false;
+    }
+
     if (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) {
         if (!CheckKernelSplitHW11Enable()) {
             return false;
@@ -232,19 +237,18 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
         kSCoutFullLoad_ = true;
     }
 
+    if (kernelSplitPara_.isA16W8GroupNoEnlarge) {
+        return true;
+    }
+
     return CheckShapeConditions();
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHWEnable(
     bool isEnableKernelSplitFlag2, const int32_t kernelSplitStrideVal, const uint32_t bestBaseMN)
 {
-    // cout=cin=1,kernel_h/w=2的场景，假设使能kernel拆分会拆成1*1的子kernel同时cin/cout极小会造成算力浪费，无明显收益，故暂不支持kernel拆分
-    if (runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 && isEnableKernelSplitFlag2) {
-        return false;
-    }
-
-    // 经验值，耦合架构下，K轴小场景kernel拆分没有明显收益，会引入更多scaler
-    if (!kernelSplitPara_.isA16W8GroupNoEnlarge && IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2) {
+  // cout=cin=1,kernel_h/w=2的场景，假设使能kernel拆分会拆成1*1的子kernel同时cin/cout极小会造成算力浪费，无明显收益，故暂不支持kernel拆分
+    if (!kernelSplitPara_.isA16W8GroupNoEnlarge && runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 && isEnableKernelSplitFlag2) {
         return false;
     }
 
