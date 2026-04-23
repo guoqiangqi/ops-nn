@@ -7,7 +7,6 @@
 
 #include "bn_training_reduce.h"
 
-
 __global__ __aicore__ void bn_training_reduce(GM_ADDR x,
                                               GM_ADDR sum,
                                               GM_ADDR squareSum,
@@ -19,7 +18,7 @@ __global__ __aicore__ void bn_training_reduce(GM_ADDR x,
     REGISTER_TILING_DEFAULT(BnTrainingReduceTilingData);
     GET_TILING_DATA_WITH_STRUCT(BnTrainingReduceTilingData, tilingData, tiling);
 
-    uint32_t blockIdx = GetBlockIdx();
+    const uint32_t blockIdx = GetBlockIdx();
 
     if (tilingData.dtype_id == BNTR_DTYPE_FP16) {
         NsBnTrainingReduce::KernelBnTrainingReduce<half> op;

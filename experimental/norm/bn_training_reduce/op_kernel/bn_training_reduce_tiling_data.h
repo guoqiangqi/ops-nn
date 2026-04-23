@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * the CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -13,21 +13,34 @@
 
 #include <cstdint>
 
-struct BnTrainingReduceTilingData {
+struct BnTrainingReduceTilingData
+{
+    uint32_t tiling_key;
+
     uint32_t core_num;
+    uint32_t used_core_num;
+
     uint32_t channels;
     uint32_t reduce_dim;
 
     uint32_t reduce_tile;
     uint32_t reduce_tile_num;
     uint32_t reduce_tail;
+
+    uint32_t spatial_tile;
+    uint32_t spatial_tile_num;
+    uint32_t spatial_tail;
+
     uint32_t use_double_buffer;
+    uint32_t vector_block;
 
     uint32_t core_data;
     uint32_t core_tail;
     uint32_t tail_chan;
 
     uint32_t channel_block;
+    uint32_t channel_block_num;
+
     uint32_t dtype_id;
     uint32_t format_id;
 
