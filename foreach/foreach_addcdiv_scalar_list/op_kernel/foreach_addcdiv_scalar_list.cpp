@@ -29,7 +29,8 @@ __aicore__ void AddcDivListFloatAdapter(
     const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local,
     const LocalTensor<T>& tensor3Local, const T& scalarVal, const int32_t& uValue)
 {
-    Div(tensor2Local, tensor2Local, tensor3Local, uValue);
+    static constexpr AscendC::DivConfig config = {AscendC::DivAlgo::DIFF_COMPENSATION};
+    AscendC::Div<T, config>(tensor2Local, tensor2Local, tensor3Local, uValue);
     PipeBarrier<PIPE_V>();
     Axpy<T, T>(tensor1Local, tensor2Local, scalarVal, uValue);
     if (dstLocal.GetPhyAddr() != tensor1Local.GetPhyAddr()) {
@@ -43,6 +44,51 @@ __aicore__ void AddcDivListFloatAdapter(
     }
 }
 
+template <typename T>
+__aicore__ void ComputerPerCastForAddcDivScalarList(
+    const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local, const LocalTensor<T>& tensor3Local,
+    const LocalTensor<float>& float32Tensor, const float scalarValue, const uint32_t maxCastDataCount,
+    const uint32_t index, const int64_t dataCount)
+{
+    Cast(float32Tensor, tensor2Local[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+    PipeBarrier<PIPE_V>();
+    Cast(float32Tensor[maxCastDataCount], tensor3Local[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+    PipeBarrier<PIPE_V>();
+    Cast(float32Tensor[maxCastDataCount * 2], tensor1Local[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+    PipeBarrier<PIPE_V>();
+
+    static constexpr AscendC::DivConfig config = {AscendC::DivAlgo::DIFF_COMPENSATION};
+    AscendC::Div(float32Tensor, float32Tensor, float32Tensor[maxCastDataCount], dataCount);
+    PipeBarrier<PIPE_V>();
+    Axpy<float, float>(float32Tensor[maxCastDataCount * 2], float32Tensor, scalarValue, dataCount);
+    PipeBarrier<PIPE_V>();
+
+    Cast(tensor1Local[index * maxCastDataCount], float32Tensor[maxCastDataCount * 2], RoundMode::CAST_RINT, dataCount);
+}
+
+// === 新增：half/bfloat16 的 FP32 adapter（参照 AddcMulScalarListAdapter）===
+template <typename T>
+__aicore__ void AddcDivScalarListAdapter(
+    const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local, const LocalTensor<T>& tensor3Local,
+    const LocalTensor<float>& float32Tensor, const float scalarValue, const uint32_t maxCastDataCount,
+    const int64_t dataCount)
+{
+    uint32_t castTimes = dataCount / maxCastDataCount;
+    uint32_t castTimesRemainder = dataCount % maxCastDataCount;
+
+    for (uint32_t i = 0; i < castTimes; i++) {
+        ComputerPerCastForAddcDivScalarList<T>(
+            tensor1Local, tensor2Local, tensor3Local, float32Tensor, scalarValue, maxCastDataCount, i,
+            maxCastDataCount);
+    }
+
+    if (castTimesRemainder > 0) {
+        ComputerPerCastForAddcDivScalarList<T>(
+            tensor1Local, tensor2Local, tensor3Local, float32Tensor, scalarValue, maxCastDataCount, castTimes,
+            castTimesRemainder);
+    }
+}
+
 extern "C" __global__ __aicore__ void foreach_addcdiv_scalar_list(
     GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR tensor3, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace,
     GM_ADDR tiling)
@@ -53,17 +99,17 @@ extern "C" __global__ __aicore__ void foreach_addcdiv_scalar_list(
     GM_ADDR userWS = nullptr;
 
     if (TILING_KEY_IS(1)) {
-        ForeachOneScalarQuaternary<half, half, AddcDivListFloatAdapter, 2, 3> op;
+        ForeachOneScalarListQuaternaryImplictOutput<half, AddcDivScalarListAdapter<half>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
-        ForeachOneScalarQuaternary<float, float, AddcDivListFloatAdapter, 2, 3> op;
+        ForeachOneScalarListQuaternaryImplictOutput<float, AddcDivListFloatAdapter<float>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
 #if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     else if (TILING_KEY_IS(4)) {
-        ForeachOneScalarQuaternary<bfloat16_t, float, AddcDivListFloatAdapter, 2, 3> op;
+        ForeachOneScalarListQuaternaryImplictOutput<bfloat16_t, float, AddcDivScalarListAdapter<bfloat16_t>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
