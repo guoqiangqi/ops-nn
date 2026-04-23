@@ -59,7 +59,7 @@
 - 【工程能力】算子工程适配950 [!450](https://gitcode.com/cann/ops-nn/pull/450)
 - 【工程能力】新增支持按模板编译特定算子kernel能力[#1097](https://gitcode.com/cann/ops-nn/issues/1097)
 - 【新特性】950支持PyTorch view的算子融合优化 [#864](https://gitcode.com/cann/ops-nn/issues/864)
-- 【新特性】950支持SIMD/SIMT新同构编程([#660](https://gitcode.com/cann/ops-nn/issues/660)、[#710](https://gitcode.com/cann/ops-nn/issues/710)、[#668](https://gitcode.com/cann/ops-nn/issues/668)、[#656](https://gitcode.com/cann/ops-nn/issues/656)、算子 [#658](https://gitcode.com/cann/ops-nn/issues/658)
+- 【新特性】950支持SIMD/SIMT新同构编程([#660](https://gitcode.com/cann/ops-nn/issues/660)、[#710](https://gitcode.com/cann/ops-nn/issues/710)、[#668](https://gitcode.com/cann/ops-nn/issues/668)、[#656](https://gitcode.com/cann/ops-nn/issues/656)、[#658](https://gitcode.com/cann/ops-nn/issues/658))
 
 ### 🐛 问题修复
 
