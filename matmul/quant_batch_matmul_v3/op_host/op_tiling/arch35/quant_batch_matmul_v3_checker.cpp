@@ -299,7 +299,7 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
         inputParams_.cDtype != ge::DT_FLOAT16,
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                               "When input dtype is INT4 and scale dtype is UINT64/INT64, "
-                              "output dtype must be FLOAT16, actual is [%s].",
+                              "output dtype must be FLOAT16, actual is %s.",
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
         return false);
     bool isFp4 = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
