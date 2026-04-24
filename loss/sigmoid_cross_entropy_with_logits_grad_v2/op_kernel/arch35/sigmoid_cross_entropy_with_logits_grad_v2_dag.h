@@ -15,12 +15,12 @@
 
 #ifndef SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2_DAG_H
 #define SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2_DAG_H
-#include "atvoss/atp/dag.h"
-#include "atvoss/atp/vec.h"
-#include "atvoss/atp/placeholder.h"
+#include "atvoss/util/dag.h"
+#include "atvoss/util/vec.h"
+#include "atvoss/util/placeholder.h"
 
 namespace SigmoidCrossEntropyWithLogitsGradV2Op {
-using namespace Ops::base;
+using namespace Ops::Base;
 using namespace AscendC;
 constexpr uint32_t VEC_LENGTH_B32 = 64;
 
