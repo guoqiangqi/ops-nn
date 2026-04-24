@@ -156,7 +156,7 @@ static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context,
     size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
     currentWorkSpace[0] = sysWorkspaceSize;
 
-    optiling::pp_matmul::PpMatMulDefault tbmmEinsumTiling(context);
+    optiling::pp_matmul::matmulCompressDequant::PpMatMulDefault tbmmEinsumTiling(context);
     auto inputDType = context->GetInputDesc(0)->GetDataType();
 
     tbmmEinsumTiling.matMulInfo_.isInt8 = (inputDType == ge::DT_INT8);
