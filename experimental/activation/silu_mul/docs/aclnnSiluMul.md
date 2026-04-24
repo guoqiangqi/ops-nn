@@ -127,7 +127,6 @@ aclnnStatus aclnnSiluMul(
   </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn返回码.md)。
@@ -339,7 +338,7 @@ int main() {
   // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
   PrintOutResult(outShape, &outDeviceAddr);
 
-  // 6. 释放aclTensor和aclTensor，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(inputX);
   aclDestroyTensor(inputY);
   aclDestroyTensor(out);

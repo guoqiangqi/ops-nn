@@ -8,7 +8,7 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
@@ -23,7 +23,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchMatMulWeightNzGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchMatMulWeightNZ”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchMatMulWeightNzGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchMatMulWeightNz”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnBatchMatMulWeightNzGetWorkspaceSize(
@@ -34,8 +34,9 @@ aclnnStatus aclnnBatchMatMulWeightNzGetWorkspaceSize(
   uint64_t        *workspaceSize, 
   aclOpExecutor   **executor)
 ```
+
 ```cpp
-aclnnStatus aclnnBatchMatMulWeightNZ(
+aclnnStatus aclnnBatchMatMulWeightNz(
   void            *workspace, 
   uint64_t         workspaceSize, 
   aclOpExecutor   *executor, 
@@ -43,6 +44,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
 ```
 
 ## aclnnBatchMatMulWeightNzGetWorkspaceSize
+
 - **参数说明：**
   <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
   <col style="width: 151px">
@@ -87,7 +89,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
       <td><ul><li>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与self的Reduce维度大小相等。</li> 
       <li>当B矩阵不转置时， NZ格式各个维度表示：（b, n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1，mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</li>
       <li>当B矩阵转置时， NZ格式各个维度表示：（b, k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1，mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</li>
-      <li>mat2的第一个维度b需要与mat2第一个维度b满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li>
+      <li>mat2的第一个维度b需要与self第一个维度b满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li>
       </ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>NZ</td>
@@ -179,7 +181,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
   </tbody>
   </table>
 
-## aclnnBatchMatMulWeightNZ
+## aclnnBatchMatMulWeightNz
 
 - **参数说明：**
   <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
@@ -221,6 +223,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - aclnnBatchMatMulWeightNz默认确定性实现。
 
@@ -232,6 +235,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
   ```Cpp
   #include <iostream>
   #include <vector>
@@ -413,7 +417,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     }
     // 调用aclnnBatchMatMulWeightNz第二段接口
     ret = aclnnBatchMatMulWeightNz(workspaceAddrMm, workspaceSizeMm, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNZ failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNz failed. ERROR: %d\n", ret); return ret);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
@@ -453,8 +457,10 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     return 0;
   }
   ```
+
 - <term>Ascend 950PR/Ascend 950DT</term>：
   self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
   ```Cpp
   #include <iostream>
   #include <memory>
@@ -603,7 +609,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT16, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. weight tensor ND转NZ，调用npu_foramt_cast接口
+    // 3. weight tensor ND转NZ，调用npu_format_cast接口
     aclDataType additionalDtype = aclDataType::ACL_FLOAT16;
     aclDataType srcDtype = aclDataType::ACL_FLOAT16;
     int64_t* dstShape = nullptr;
@@ -657,7 +663,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     }
     // 调用aclnnBatchMatMulWeightNz第二段接口
     ret = aclnnBatchMatMulWeightNz(workspaceAddrMm, workspaceSizeMm, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNZ failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNz failed. ERROR: %d\n", ret); return ret);
 
     // 5. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);

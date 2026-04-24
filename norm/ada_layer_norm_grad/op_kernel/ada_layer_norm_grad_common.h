@@ -27,19 +27,21 @@ using namespace AscendC;
 template <typename T, typename U, bool isDeterministic>
 class AdaLayerNormGradCommon {
 public:
-    __aicore__ inline AdaLayerNormGradCommon() {}
+    __aicore__ inline AdaLayerNormGradCommon()
+    {}
 
     __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR scale, GM_ADDR gamma, GM_ADDR beta,
-        GM_ADDR pdX, GM_ADDR pdScale, GM_ADDR pdShift, GM_ADDR pdGamma, GM_ADDR pdBeta,
-        GM_ADDR workspace, const AdaLayerNormGradTilingDataCommon* tilingData, TPipe& pipeIn);
+        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR scale, GM_ADDR gamma, GM_ADDR beta, GM_ADDR pdX,
+        GM_ADDR pdScale, GM_ADDR pdShift, GM_ADDR pdGamma, GM_ADDR pdBeta, GM_ADDR workspace,
+        const AdaLayerNormGradTilingDataCommon* tilingData, TPipe& pipeIn);
 
     __aicore__ inline void Process(const AdaLayerNormGradTilingDataCommon* tilingData);
 
 private:
     __aicore__ inline void CopyInBeta(const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CopyInGamma(const AdaLayerNormGradTilingDataCommon* tilingData);
-    __aicore__ inline void CopyInPhase0(const AdaLayerNormGradTilingDataCommon* tilingData, const int64_t curRowsNum, const int64_t startRow);
+    __aicore__ inline void CopyInPhase0(
+        const AdaLayerNormGradTilingDataCommon* tilingData, const int64_t curRowsNum, const int64_t startRow);
     __aicore__ inline void ComputePhase0(const AdaLayerNormGradTilingDataCommon* tilingData);
 
     __aicore__ inline void CopyInPhase1(
@@ -66,13 +68,21 @@ private:
 
     __aicore__ inline void CopyOutPhase0(
         const int64_t outerIdx, const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tilingData);
-    __aicore__ inline void CopyOutPhase1(
-        const int64_t startRow, const AdaLayerNormGradTilingDataCommon* tilingData);
+    __aicore__ inline void CopyOutPhase1(const int64_t startRow, const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CopyOutPhase1Deterministic(const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CastWithCopyOutSWT(
-        const int64_t outIdx, const int64_t rowOffset, const int64_t rowOfCp, const AdaLayerNormGradTilingDataCommon* tilingData);
+        const int64_t outIdx, const int64_t rowOffset, const int64_t rowOfCp,
+        const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CopyOutPhase2(const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDataCommon* tilingData);
+
+    __aicore__ inline void CastToFloatLargeStride(
+        const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
+        const AdaLayerNormGradTilingDataCommon* tilingData, RoundMode castMode);
+
+    __aicore__ inline void CastTo16LargeStride(
+        const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
+        const AdaLayerNormGradTilingDataCommon* tilingData, RoundMode castMode);
 
     __aicore__ inline void CastToFloat(
         const LocalTensor<float>& buffer, const LocalTensor<float>& tmpBuffer, const int64_t curRowsNum,
@@ -85,6 +95,28 @@ private:
     template <typename dType>
     __aicore__ inline void BlockBroadcast(
         const LocalTensor<dType>& dst, const LocalTensor<dType>& src, const int64_t curRowsNum);
+
+    __aicore__ inline void NlastReduceSumLargeStride(
+        const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
+        const AdaLayerNormGradTilingDataCommon* tilingData);
+
+    __aicore__ inline void BinElemNLastBrcLargeStride(
+        const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,
+        const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tilingData,
+        void (*func)(
+            const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+            const BinaryRepeatParams&));
+
+    __aicore__ inline void LastBrcFP32LargeStride(
+        const LocalTensor<float>& output, const LocalTensor<float>& input0, const LocalTensor<float>& input1,
+        const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tiling,
+        void (*func)(
+            const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+            const BinaryRepeatParams&));
+
+    __aicore__ inline void LastReduceSumLargeStride(
+        const LocalTensor<float>& tmp, const LocalTensor<float>& src, const int64_t curRowsNum,
+        const AdaLayerNormGradTilingDataCommon* tilingData);
 
     __aicore__ inline void BinElemWithInlinedLastBrcFP32(
         const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,
@@ -101,8 +133,8 @@ private:
             const BinaryRepeatParams&));
 
     __aicore__ inline void NlastBatchReduceSum(
-        const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
-        const int64_t startRow, const AdaLayerNormGradTilingDataCommon* tilingData);
+        const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum, const int64_t startRow,
+        const AdaLayerNormGradTilingDataCommon* tilingData);
 
     __aicore__ inline void NlastBatchMul(
         const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,

@@ -41,6 +41,9 @@
 #include "runtime/context.h"
 #include "convolution_backward_checker.h"
 #include "convtbc_backward_checker.h"
+#include "acl/acl_rt.h"
+#include "deformable_conv2d_backward_checker.h"
+#include "../../deformable_offsets_grad/op_api/deformable_offsets_grad.h"
 
 using namespace op;
 using namespace l0op;
@@ -358,6 +361,7 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
            " return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
   return ACLNN_SUCCESS;
 }
+
 static aclnnStatus OutputPostProcessTransposed(const aclTensor *&outputTensor, const aclTensor *&l0ResultTensor,
                                                const string &tensorName, aclOpExecutor *executor) {
   OP_LOGD("%s's l0func result before cast: %s", tensorName.c_str(), l0ResultTensor->ToString().GetString());
@@ -634,17 +638,6 @@ static const aclTensor *PreDilation(ConvolutionBackwardInputTensor &inputTensor,
                                     aclOpExecutor *executor) {
   const aclTensor *preDilationGradOutputNC1HWC0 = nullptr;
   int64_t preDilationDilationsVector[] = {1, 1, (*params.stride)[kSTRIDEHIdx], (*params.stride)[kSTRIDEWIdx], 1};
-  /* 当输出的h/w为1时，把传给Dilation算子的dilation值修正为fmap_h/w，避免在dilation值超大时，Dilation算子超时 */
-  if (inputTensor.gradOutput->GetViewShape().GetDim(kHDimNCHWIdx) == 1 &&
-      (*params.stride)[kSTRIDEHIdx] > inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx)) {
-    preDilationDilationsVector[kHDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx);
-  }
-  if (inputTensor.gradOutput->GetViewShape().GetDim(kWDimNCHWIdx) == 1 &&
-      (*params.stride)[kSTRIDEWIdx] > inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx)) {
-    preDilationDilationsVector[kWDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx);
-  }
-  aclIntArray *preDilationDilations = executor->AllocIntArray(preDilationDilationsVector, 5);
-  CHECK_RET(preDilationDilations != nullptr, nullptr);
   int64_t preDilationPadUp = 0;
   int64_t preDilationPadLeft = 0;
   int64_t preDilationPadH = 0;
@@ -656,6 +649,19 @@ static const aclTensor *PreDilation(ConvolutionBackwardInputTensor &inputTensor,
     preDilationPadH = 2 * (*params.padding)[kPADDINGUPIdx];
     preDilationPadW = 2 * (*params.padding)[kPADDINGLEFTIdx];
   }
+
+  /* 当输出的h/w为1时，把传给Dilation算子的dilation值修正为fmap_h/w + pad，避免在dilation值超大时，Dilation算子超时 */
+  if (inputTensor.gradOutput->GetViewShape().GetDim(kHDimNCHWIdx) == 1 &&
+      (*params.stride)[kSTRIDEHIdx] > inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx) + preDilationPadH) {
+    preDilationDilationsVector[kHDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx) + preDilationPadH;
+  }
+  if (inputTensor.gradOutput->GetViewShape().GetDim(kWDimNCHWIdx) == 1 &&
+      (*params.stride)[kSTRIDEWIdx] > inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx) + preDilationPadW) {
+    preDilationDilationsVector[kWDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx) + preDilationPadW;
+  }
+  aclIntArray *preDilationDilations = executor->AllocIntArray(preDilationDilationsVector, 5);
+  CHECK_RET(preDilationDilations != nullptr, nullptr);
+
   int64_t preDilationPadDown =
       inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx) -
       (inputTensor.weight->GetViewShape().GetDim(kHDimNCHWIdx) - 1) * (*params.dilation)[kDILATIONHIdx] +
@@ -682,33 +688,39 @@ static const aclTensor *PostDilation(const aclTensor *dxGradInputNC1HWC0, Convol
                                      ConvolutionBackwardParams &params, aclOpExecutor *executor) {
   const aclTensor *postDilationGradInputNC1HWC0 = nullptr;
   int64_t postDilationDilationsVector[] = {1, 1, (*params.stride)[kSTRIDEHIdx], (*params.stride)[kSTRIDEWIdx], 1};
-  /* 当输出的h/w为1时，把传给Dilation算子的dilation值修正为fmap_h/w，避免在dilation值超大时，Dilation算子超时 */
-  if (inputTensor.gradOutput->GetViewShape().GetDim(kHDimNCHWIdx) == 1 &&
-      (*params.stride)[kSTRIDEHIdx] > inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx)) {
-    postDilationDilationsVector[kHDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx);
-  }
-  if (inputTensor.gradOutput->GetViewShape().GetDim(kWDimNCHWIdx) == 1 &&
-      (*params.stride)[kSTRIDEWIdx] > inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx)) {
-    postDilationDilationsVector[kWDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx);
-  }
-  aclIntArray *post_dilation_dilations = executor->AllocIntArray(postDilationDilationsVector, 5);
-  CHECK_RET(post_dilation_dilations != nullptr, nullptr);
-
   int64_t postDilationPadUp = 0;
   int64_t postDilationPadLeft = 0;
   int64_t padUp = 0;
   int64_t padLeft = 0;
+  int64_t padH = 0;
+  int64_t padW = 0;
   if (params.padding->Size() == 4) {
     postDilationPadUp = -(*params.padding)[kPadding4UpIdx];
     postDilationPadLeft = -(*params.padding)[kPadding4LeftIdx];
     padUp = (*params.padding)[kPadding4UpIdx];
     padLeft = (*params.padding)[kPadding4LeftIdx];
+    padH = (*params.padding)[kPadding4UpIdx] + (*params.padding)[kPadding4DownIdx];
+    padW = (*params.padding)[kPadding4LeftIdx] + (*params.padding)[kPadding4RightIdx];
   } else {
     postDilationPadUp = -(*params.padding)[kPADDINGUPIdx];
     postDilationPadLeft = -(*params.padding)[kPADDINGLEFTIdx];
     padUp = (*params.padding)[kPADDINGUPIdx];
     padLeft = (*params.padding)[kPADDINGLEFTIdx];
+    padH = 2 * (*params.padding)[kPADDINGUPIdx];
+    padW = 2 * (*params.padding)[kPADDINGLEFTIdx];
   }
+  /* 当输出的h/w为1时，把传给Dilation算子的dilation值修正为fmap_h/w + pad，避免在dilation值超大时，Dilation算子超时 */
+  if (inputTensor.gradOutput->GetViewShape().GetDim(kHDimNCHWIdx) == 1 &&
+      (*params.stride)[kSTRIDEHIdx] > inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx) + padH) {
+    postDilationDilationsVector[kHDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx) + padH;
+  }
+  if (inputTensor.gradOutput->GetViewShape().GetDim(kWDimNCHWIdx) == 1 &&
+      (*params.stride)[kSTRIDEWIdx] > inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx) + padW) {
+    postDilationDilationsVector[kWDimNC1HWC0Idx] = inputTensor.input->GetViewShape().GetDim(kWDimNCHWIdx) + padW;
+  }
+  aclIntArray *post_dilation_dilations = executor->AllocIntArray(postDilationDilationsVector, 5);
+  CHECK_RET(post_dilation_dilations != nullptr, nullptr);
+
   int64_t postDilationPadDown =
       inputTensor.input->GetViewShape().GetDim(kHDimNCHWIdx) + padUp -
       (inputTensor.gradOutput->GetViewShape().GetDim(kHDimNCHWIdx) - 1) * (*params.stride)[kSTRIDEHIdx] - 1;
@@ -833,6 +845,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
               op::ToString(outputTensor.gradBias->GetDataType()).GetString()),
             return ACLNN_ERR_INNER_NULLPTR);
     }
+
     auto gradContiguous = l0op::Contiguous(inputTensor.gradOutput, executor);
     op::Format gradOutputFormat = inputTensor.gradOutput->GetStorageFormat();
     int64_t reshapeListVal0 = inputTensor.gradOutput->GetViewShape().GetDim(1);
@@ -1512,7 +1525,11 @@ static bool IsConvBpSupportMatmulMode(const aclTensor *inputTensor, const Convol
 
 static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
   const ConvolutionBackwardParams &params)
-{
+{ 
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArch != NpuArch::DAV_2201) {
+    return false;
+  }
   // matmul暂时不支持8bit
   auto is8bit = [](const aclTensor *tensor) -> bool {
     auto dtype = tensor->GetDataType();
@@ -1531,18 +1548,32 @@ static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
   }
 
   bool isFmEqKernel = true;
+  bool isStrideEqKernel = true; 
   const vector<int64_t> dimIdxVec { kHDimNCHWIdx, kWDimNCHWIdx};
+  const vector<int64_t> strideIdxVec {0, 1}; 
   const int64_t resolutionDimSize = static_cast<int64_t>(dimIdxVec.size());
   for (int64_t idx = 0; idx < resolutionDimSize; ++idx) {
     int64_t dimIdx = dimIdxVec[idx];
+    int64_t strideIdx = strideIdxVec[idx];
     bool isDimFmEqKernel = (weightShape[dimIdx] == inputShape[dimIdx]) && (gradOutputShape[dimIdx] == 1);
+    bool shapeCondition = weightShape[dimIdx] != 0 && inputShape[dimIdx] % weightShape[dimIdx] == 0
+                          && inputShape[dimIdx] / weightShape[dimIdx] == gradOutputShape[dimIdx];
     if (!isDimFmEqKernel) {
       isFmEqKernel = false;
+    }
+    if (weightShape[dimIdx] != (*params.stride)[strideIdx] || !shapeCondition) {
+      isStrideEqKernel = false;
     }
   }
   if (isFmEqKernel) {
     return true;
   }
+  // stride等于kernel size时，2dcase只支持计算dx，不支持计算dw
+  bool notKernelSplit = (*params.stride)[0] > 1 || (*params.stride)[1] > 1;
+  if (isStrideEqKernel && notKernelSplit && (*params.outputMask)[0] && !(*params.outputMask)[1]) {
+    return true;
+  }
+
   return false;
 }
 
@@ -1590,6 +1621,9 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
   // kernel=1*1或2*2走拆分性能略好于matmul
   bool notKernelSplit = (*params.stride)[1] != (*params.stride)[2] || (*params.stride)[1] > 2;
   if (Ops::NN::AclnnUtil::IsRegbase() && isStrideEqKernel && notKernelSplit) {
+    return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
+  }
+  if (!Ops::NN::AclnnUtil::IsRegbase() && isStrideEqKernel && ((*params.stride)[0] > 1 || (*params.stride)[1] > 1 || (*params.stride)[2] > 1)) {
     return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
   }
   return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
@@ -2709,8 +2743,8 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     if ((*outputMask)[1] && (input->GetViewShape().GetDimNum() == CONV3DINPUTDIM ||
       (input->GetViewShape().GetDimNum() == CONV2DINPUTDIM && npuArch == NpuArch::DAV_3510))) {
       int64_t deterministicValue = 0;
-      rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
-      if (retRts != RT_ERROR_NONE) {
+      aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+      if (aclRet != ACL_SUCCESS) {
         deterministicValue = 0;
       }
       if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_2201) {
@@ -2940,6 +2974,209 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus ResultViewProcess(
+    Ops::NN::Conv::ConvolutionBackwardResult& ResultTensor, Ops::NN::Conv::ConvolutionBackwardOutput& outputTensor,
+    aclOpExecutor* executor)
+{
+    // APIViewCopy
+    // Index  0ViewCopy gradInput
+    auto resultinput = l0op::ViewCopy(ResultTensor.gradInput, outputTensor.gradInput, executor);
+    OP_CHECK(
+        resultinput != nullptr,
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradInput with ViewCopy return nullptr."),
+        return ACLNN_ERR_INNER_NULLPTR);
+    // Index  1ViewCopy gradWeight
+    auto resultweight = l0op::ViewCopy(ResultTensor.gradWeight, outputTensor.gradWeight, executor);
+    OP_CHECK(
+        resultweight != nullptr,
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradWeight with ViewCopy return nullptr."),
+        return ACLNN_ERR_INNER_NULLPTR);
+    // Index  2ViewCopy gradBias
+    auto resultbias = l0op::ViewCopy(ResultTensor.gradBias, outputTensor.gradBias, executor);
+    OP_CHECK(
+        resultbias != nullptr,
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradBias with ViewCopy return nullptr."),
+        return ACLNN_ERR_INNER_NULLPTR);
+    auto resultoffset = l0op::ViewCopy(ResultTensor.gradOffset, outputTensor.gradOffset, executor);
+    OP_CHECK(
+        resultoffset != nullptr,
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradOffset with ViewCopy return nullptr."),
+        return ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+static aclIntArray* ParamsTranspose(const aclIntArray* inputArray, aclOpExecutor* executor)
+{
+    int64_t data[DIM_FOUR];
+    data[INDEX_ZERO] = (*inputArray)[INDEX_ZERO];
+    data[INDEX_ONE] = (*inputArray)[INDEX_TWO];
+    data[INDEX_TWO] = (*inputArray)[INDEX_THREE];
+    data[INDEX_THREE] = (*inputArray)[INDEX_ONE];
+    aclIntArray* newArray = executor->AllocIntArray(data, DIM_FOUR);
+    return newArray;
+}
+
+static aclnnStatus TransProcess(const aclTensor*& inputTensor, const string& tensorName, aclOpExecutor* executor, bool isInput)
+{
+    // API l0 InputTensor -> l0op::Contiguous -> l0op::Transpose -> inputTensor
+    inputTensor = l0op::Contiguous(inputTensor, executor);
+    OP_CHECK(
+        inputTensor != nullptr,
+        OP_LOGE(
+            ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
+            tensorName.c_str()),
+        return ACLNN_ERR_INNER_NULLPTR);
+
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch != NpuArch::DAV_3510 || tensorName != "weight") {
+        std::vector<int64_t> valuePerm;
+        if (isInput) {
+            valuePerm = {0, 2, 3, 1};
+        } else {
+            valuePerm = {0, 3, 1, 2};
+        }
+        auto perm = executor->AllocIntArray(valuePerm.data(), 4);
+        CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        inputTensor = l0op::Transpose(inputTensor, perm, executor);
+        OP_CHECK(
+            inputTensor != nullptr,
+            OP_LOGE(
+                ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Transpose return nullptr.",
+                tensorName.c_str()),
+            return ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    if (curArch == NpuArch::DAV_3510 && tensorName != "weight") {
+        if (isInput) {
+            const_cast<aclTensor*>(inputTensor)->SetStorageFormat(Format::FORMAT_NHWC);
+            const_cast<aclTensor*>(inputTensor)->SetOriginalFormat(Format::FORMAT_NHWC);
+            const_cast<aclTensor*>(inputTensor)->SetViewFormat(Format::FORMAT_NHWC);
+        } else {
+            const_cast<aclTensor*>(inputTensor)->SetStorageFormat(Format::FORMAT_NCHW);
+            const_cast<aclTensor*>(inputTensor)->SetOriginalFormat(Format::FORMAT_NCHW);
+            const_cast<aclTensor*>(inputTensor)->SetViewFormat(Format::FORMAT_NCHW);
+        }
+    }
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CalculateDeformableOffsetsGrad(
+    Ops::NN::Conv::DeformableConv2dBackwardInputTensor& inputTensor,
+    ConvolutionBackwardResult& bp_resultTensor, const aclTensor* offset,
+    Ops::NN::Conv::DeformableConv2dBackwardParams& params,
+    const aclTensor** gradInput, const aclTensor** gradOffset, aclOpExecutor* executor)
+{
+    OP_LOGD("Enter CalculateDeformableOffsetdGrad for CalculateDeformableConv2dBackward.");
+    auto offsetOriContiguous = l0op::Contiguous(offset, executor);
+    CHECK_RET(TransProcess(inputTensor.input, "input", executor, true) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TransProcess(offsetOriContiguous, "offset", executor, true) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(
+        TransProcess(bp_resultTensor.gradInput, "gradInput", executor, true) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+
+    params.stride = ParamsTranspose(params.stride, executor);
+    params.dilation = ParamsTranspose(params.dilation, executor);
+    OP_CHECK_NULL(params.stride, return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK_NULL(params.dilation, return ACLNN_ERR_INNER_NULLPTR);
+
+    auto deformableResult = l0op::DeformableOffsetsGrad(
+        bp_resultTensor.gradInput, inputTensor.input, offsetOriContiguous, params.stride, params.padding,
+        params.kernelSize, params.dilation, params.modulated, params.deformableGroups, executor);
+    *gradInput = std::get<0>(deformableResult);
+    *gradOffset = std::get<1>(deformableResult);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CalculateDeformableConv2dBackward(
+    Ops::NN::Conv::DeformableConv2dBackwardInputTensor& inputTensor,
+    Ops::NN::Conv::ConvolutionBackwardOutput& outputTensor, const aclTensor* offset,
+    Ops::NN::Conv::DeformableConv2dBackwardParams& params, aclOpExecutor* executor)
+{
+    Ops::NN::Conv::ConvolutionBackwardResult resultTensor = {
+        outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradOffset, outputTensor.gradBias};
+    OP_LOGD("Enter CalculateConvolutionBackward for CalculateDeformableConv2dBackward.");
+    auto bp_gradInput = executor->AllocTensor(inputTensor.offsetOut->GetViewShape(), inputTensor.offsetOut->GetDataType());
+    FVector<int64_t> newbiasSize = {0};
+    auto* bp_biasSizes = executor->AllocIntArray(newbiasSize.data(), 1);
+    OP_CHECK_NULL(bp_biasSizes, return ACLNN_ERR_INNER_NULLPTR);
+    auto* bp_stride = params.kernelSize;
+    FVector<int64_t> newPadding = {0, 0};
+    auto* bp_padding = executor->AllocIntArray(newPadding.data(), 2);
+    OP_CHECK_NULL(bp_padding, return ACLNN_ERR_INNER_NULLPTR);
+    FVector<int64_t> newDilation = {1, 1};
+    auto* bp_dilation = executor->AllocIntArray(newDilation.data(), 2);
+    OP_CHECK_NULL(bp_dilation, return ACLNN_ERR_INNER_NULLPTR);
+    const bool bp_transposed = false;
+    FVector<int64_t> newOutputPadding = {0, 0};
+    auto* bp_outputPadding = executor->AllocIntArray(newOutputPadding.data(), 2);
+    OP_CHECK_NULL(bp_outputPadding, return ACLNN_ERR_INNER_NULLPTR);
+    const int64_t bp_groups = params.groups;
+    FVector<bool> newOutputMask = {1, 1, 1};
+    auto* bp_outputMask = executor->AllocBoolArray(newOutputMask.data(), 3);
+    OP_CHECK_NULL(bp_outputMask, return ACLNN_ERR_INNER_NULLPTR);
+    const int64_t bp_cubeMathType = 0;
+    ConvolutionBackwardParams bp_params = {bp_biasSizes, bp_stride, bp_padding, bp_dilation, bp_transposed,
+                 bp_outputPadding, bp_groups, bp_outputMask, bp_cubeMathType};
+    ConvolutionBackwardInputTensor bp_inputTensor = {inputTensor.gradOutput, inputTensor.offsetOut, inputTensor.weight};
+    ConvolutionBackwardResult bp_resultTensor = {bp_gradInput, outputTensor.gradWeight, outputTensor.gradBias};
+    auto ret = CalculateConv2DBp(bp_inputTensor, bp_resultTensor, bp_params, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    const aclTensor* gradInput = nullptr;
+    const aclTensor* gradOffset = nullptr;
+    CHECK_RET(CalculateDeformableOffsetsGrad(inputTensor, bp_resultTensor, offset, params,
+                                           &gradInput, &gradOffset, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclTensor* gradWeight = bp_resultTensor.gradWeight;
+    const aclTensor* gradBias = bp_resultTensor.gradBias;
+    CHECK_RET(TransProcess(gradOffset, "gradOffset", executor, false) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TransProcess(gradInput, "gradInput", executor, false) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(OutputPostProcess(resultTensor.gradOffset, gradOffset, "gradOffset", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(OutputPostProcess(resultTensor.gradInput, gradInput, "gradInput", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(OutputPostProcess(resultTensor.gradWeight, gradWeight, "gradWeight", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(OutputPostProcess(resultTensor.gradBias, gradBias, "gradBias", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    return ResultViewProcess(resultTensor, outputTensor, executor);
+}
+
+aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
+    const aclTensor* input, const aclTensor* gradOutput, const aclTensor* offsetOut, const aclTensor* weight,
+    const aclTensor* offset, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding,
+    const aclIntArray* dilation, int64_t groups, int64_t deformableGroups, bool modulated, aclTensor* gradInput,
+    aclTensor* gradWeight, aclTensor* gradOffset, aclTensor* gradBias, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(
+        aclnnDeformableConv2dBackward,
+        DFX_IN(
+            input, gradOutput, offsetOut, weight, offset, kernelSize, stride, padding, dilation, groups,
+            deformableGroups, modulated),
+        DFX_OUT(gradInput, gradWeight, gradOffset, gradBias));
+    // OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    Ops::NN::Conv::DeformableConv2dBackwardInputTensor inputTensor = {
+        gradOutput, input, weight, offset, offsetOut};
+    Ops::NN::Conv::ConvolutionBackwardOutput outputTensor = {gradInput, gradWeight, gradBias, gradOffset};
+
+    Ops::NN::Conv::DeformableConv2dBackwardParams params = {kernelSize, stride, padding,         dilation,
+                                                            modulated,  groups, deformableGroups};
+
+    // 固定写法，参数检查
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    Ops::NN::Conv::DeformableConv2dBackwardChecker deformableConv2dBackwardChecker(
+        inputTensor, outputTensor, params, npuArch);
+    auto retCheck = deformableConv2dBackwardChecker.CheckParams();
+    CHECK_RET(retCheck == ACLNN_SUCCESS, retCheck);
+    OP_LOGD("Entering CalculateDeformableConv2dBackward");
+    auto ret = CalculateDeformableConv2dBackward(inputTensor, outputTensor, offset, params, uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // workspace
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor); //  uniqueExecutorexecutorexecutor
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnConvolutionBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
                                      const aclrtStream stream)
 {
@@ -2955,6 +3192,13 @@ aclnnStatus aclnnConvTbcBackward(void *workspace, uint64_t workspaceSize, aclOpE
     OP_LOGD("Entering aclnnConvTbcBackward");
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
+
+ aclnnStatus aclnnDeformableConv2dBackward(
+ 	     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+ 	 {
+ 	     L2_DFX_PHASE_2(aclnnDeformableConv2dBackward);
+ 	     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+ 	 }
 
 #ifdef __cplusplus
 }

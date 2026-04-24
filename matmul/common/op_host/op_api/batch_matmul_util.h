@@ -8,8 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_SRC_LEVEL2_BATCH_MATMUL_UTIL_H_
-#define OP_API_SRC_LEVEL2_BATCH_MATMUL_UTIL_H_
+#pragma once
 
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
@@ -30,7 +29,7 @@ const aclTensor *ExecBmmOpWithBiasV2(const aclTensor *self, const aclTensor *mat
 const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, bool adjX1, bool adjX2,
     int8_t cubeMathType, aclOpExecutor* executor,
-    NonContiguousMode isTransposeMat2Contiguous = NonContiguousMode::CONTINUOUS, bool isBaddbmm = false);
+    NonContiguousMode nonContiguousMode = NonContiguousMode::CONTINUOUS, bool isBaddbmm = false);
 
 const aclTensor *ExecBmmOpV2(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, int8_t cubeMathType,
     aclOpExecutor *executor, bool isBaddbmm = false);
@@ -60,4 +59,3 @@ const aclTensor* ExecFusedmmOp(
 }  // namespace Ops
 }  // namespace NN
 
-#endif  // OP_API_SRC_LEVEL2_BATCH_MATMUL_UTIL_H_

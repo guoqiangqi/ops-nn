@@ -73,11 +73,11 @@
 
 ```cpp
 aclnnStatus aclnnApplyFusedEmaAdamGetWorkspaceSize(
-    const aclTensor       *grad,
+    const aclTensor *grad,
     aclTensor       *varRef,
     aclTensor       *mRef,
     aclTensor       *vRef,
-    const aclTensor *sRef,
+    aclTensor       *sRef,
     const aclTensor *step,
     double           lr,
     double           emaDecay,
@@ -102,7 +102,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
 ## aclnnApplyFusedEmaAdamGetWorkspaceSize
 
 - **参数说明：**
-  </style>
+
   <table class="tg" style="undefined;table-layout: fixed; width: 1500px"><colgroup>
   <col style="width: 200px">
   <col style="width: 120px">
@@ -133,7 +133,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">FLOAT16、BFLOAT16、FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">x</td>
+      <td class="tg-0pky">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">varRef（aclTensor*）</td>
@@ -143,7 +143,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">与grad保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">x</td>
+      <td class="tg-0pky">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">mRef（aclTensor*）</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">与grad保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">x</td>
+      <td class="tg-0pky">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">vRef（aclTensor*）</td>
@@ -163,7 +163,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">与grad保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">x</td>
+      <td class="tg-0pky">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">sRef（aclTensor*）</td>
@@ -173,7 +173,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">与grad保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">x</td>
+      <td class="tg-0pky">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">step（aclTensor*）</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">x</td>
+      <td class="tg-0pky">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">lr（double）</td>
@@ -292,7 +292,7 @@ aclnnStatus aclnnApplyFusedEmaAdam(
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  </style>
+
   <table class="tg" style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 270px">
   <col style="width: 130px">

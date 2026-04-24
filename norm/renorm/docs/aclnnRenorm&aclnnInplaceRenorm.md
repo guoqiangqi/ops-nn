@@ -13,7 +13,6 @@
 | <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    √     |
 
-
 ## 功能说明
 
 - 接口功能：返回一个张量，其中输入张量self沿维度dim的每个子张量都经过归一化，使得子张量的p范数低于maxNorm值。
@@ -24,7 +23,7 @@
   output_i=\left\{
   \begin{aligned}
   input_i,\quad ||input_i||_p <= maxNorm \\
-  \frac {input_i} {||input_i||_p} \cdot maxNorm,\quad ||input_i||_p>maxNorm
+  \frac {input_i} {max(||input_i||_p, eps)} \cdot maxNorm,\quad ||input_i||_p>maxNorm
   \end{aligned}
   \right.
   $$
@@ -33,12 +32,17 @@
   $i$为dim确定的某维度张量切片：
 
   $$
-  ||input_i||_p = (\sum_{i=0}^{n}{input_i^p}^\frac{1}{p})
+  ||input_i||_p =\left\{
+  \begin{aligned}
+  \sqrt[p]{reduce\_sum(|input_i|^p, dim)},\quad (p > 0) \& (p \ != inf) \\
+  max(|input_i|),\quad p==inf
+  \end{aligned}
+  \right.
   $$
 
 - 举例：
 
-  ```
+  ```tex
   x = tensor([[1.,1.,1.],
               [2.,2.,2.],
               [3.,3.,3.]])
@@ -102,7 +106,7 @@
 
 ## aclnnRenormGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -201,7 +205,7 @@
 
   - <term>Atlas 训练系列产品</term>：参数`self`、`out`的数据类型不支持BFLOAT16。
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -231,10 +235,10 @@
       <td>self或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>self或out的shape不一致。</td>
+      <td>self和out的shape不一致。</td>
     </tr>
     <tr>
-      <td>self或out的dtype不一致。</td>
+      <td>self和out的dtype不一致。</td>
     </tr>
     <tr>
       <td>p < 0。</td>
@@ -252,7 +256,7 @@
 
 ## aclnnRenorm
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -289,13 +293,13 @@
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## aclnnInplaceRenormGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -384,7 +388,7 @@
 
   - <term>Atlas 训练系列产品</term>：参数`selfRef`的数据类型不支持BFLOAT16。
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -429,7 +433,7 @@
 
 ## aclnnInplaceRenorm
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -466,7 +470,7 @@
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -583,7 +587,7 @@
       ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
   
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       // 调用aclnnRenorm第一段接口
@@ -720,7 +724,7 @@
       maxNorm = aclCreateScalar(&maxNormValue, aclDataType::ACL_FLOAT);
       CHECK_RET(maxNorm != nullptr, return ret);
   
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       // 调用aclnnInplaceRenorm第一段接口
@@ -767,4 +771,3 @@
       return 0;
   }
   ```
-

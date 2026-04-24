@@ -54,7 +54,16 @@ const size_t OFFSET_W_INDEX = 4;
 const size_t ENABLE_HF32_INDEX = 5;
 const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
-const size_t TRANSPOSE_ENABLE_HF32_INDEX = 5;
+const size_t TRANSPOSE_ENABLE_HF32_INDEX = 7;
+
+struct DtypeFlags {
+    bool hif8flag = false;
+    bool fp8e4m3flag = false;
+    bool bf16flag = false;
+    bool f16flag = false;
+    bool f32flag = false;
+    bool int8flag = false;
+};
 
 struct TilingValueDavid {
     uint64_t coreNum;
@@ -84,8 +93,6 @@ struct TilingValueDavid {
     uint32_t baseD;
     uint32_t baseBatch;
     uint32_t baseGroup;
-    uint32_t stepM;
-    uint32_t stepN;
     uint32_t stepKa;
     uint32_t stepKb;
     uint32_t stepBatch;
@@ -258,6 +265,7 @@ protected:
     void SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
     void SetTilingValue(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams);
     ge::graphStatus SetCoreMemSizeInfo();
+    void PrintRunInfoData();
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;
@@ -267,6 +275,7 @@ protected:
     bool hasScaleFlag_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
+    uint8_t kernelSplitMode_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     platform_ascendc::SocVersion shortSocVersion_;
 	NpuArch npuArch_;
@@ -290,6 +299,8 @@ private:
     TilingBestBaseBlock GetBestBaseBlock(uint32_t baseBlockId);
     bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
         const ge::DataType filterDtype, const ge::DataType yDtype) const;
+    DtypeFlags ComputeDtypeFlags(const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,
+        const ge::DataType yDtype) const;
     bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer = DB_ON);
     bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling);
 };

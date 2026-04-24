@@ -161,12 +161,12 @@ ge::graphStatus GroupNormGradRegBaseTiling::InputCheck(gert::Shape& dyShape)
     for (uint32_t dimIdx = 0; dimIdx < dyShape.GetDimNum(); dimIdx++) {
         auto currShape = dyShape.GetDim(dimIdx);
         OP_TILING_CHECK(
-            (currShape < 1), OP_LOGE(context_->GetNodeName(), "shape value must large than 1."),
+            (currShape < 1), OP_LOGE(context_->GetNodeName(), "shape value must be at least 1."),
             return ge::GRAPH_FAILED);
     }
     auto dimNum = dyShape.GetDimNum();
     OP_TILING_CHECK(
-        (dimNum < MIN_X_DIM), OP_LOGE(context_->GetNodeName(), "x, dy, dx shape dim must large than 2."),
+        (dimNum < MIN_X_DIM), OP_LOGE(context_->GetNodeName(), "x, dy, dx shape dim must be at least 2."),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -449,6 +449,9 @@ ge::graphStatus GroupNormGradRegBaseTiling::Stage2Mode2Tiling()
         int64_t nTotalLoop = Ops::Base::CeilDiv(reduceNCnt_, nTileNum);
         int64_t nTail = reduceNCnt_ - nLoop * nTileNum;
         int64_t basicBlockLoop = FindNearestPower2(nTotalLoop);
+        if (basicBlockLoop == 0) {
+            break;
+        }
         int64_t mainFoldCount = nLoop - basicBlockLoop;
         int64_t cacheBufferCount = CONST_ONE;
         int32_t resultCacheID = CONST_ZERO;
@@ -461,7 +464,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::Stage2Mode2Tiling()
         cTileNum = (ubSize_ - FLOAT16_DTYPE_BYTES * UB_COPIES_4) / (CONST_THREE * nTileNum + CONST_TWO + cacheBufferCount) / sizeof(float);
         cTileNum = cTileNum / cTileNumBase * cTileNumBase;
 
-        if ((cTileNum < cBlockFactor && nTileNum != nTileNumList[0]) || cTileNum <=0) {
+        if ((cTileNum < cBlockFactor && nTileNum != nTileNumList[0]) || cTileNum <= 0) {
             break;
         }
 
