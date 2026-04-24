@@ -318,7 +318,7 @@ static const aclTensor* AddMatmulProcess(
     }
 
     // matmul
-    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, uniqueExecutor);
+    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, uniqueExecutor, true);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     bool isInplace = false;
@@ -777,7 +777,7 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
     } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
         OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
         auto biasMmOut = ExecMmOpWithBias(
-            mat1, mat2, self, out, cubeMathType, uniqueExecutor.get(), false);
+            mat1, mat2, self, out, cubeMathType, uniqueExecutor.get(), false, false);
         CHECK_RET(biasMmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         castOut = l0op::Cast(biasMmOut, out->GetDataType(), uniqueExecutor.get());
     } else {

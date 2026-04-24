@@ -1166,9 +1166,10 @@ bool ContiguousAndCastBias(
 }
 
 const aclTensor* ExecMmOp(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor)
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor,
+    bool isFusion)
 {
-    return ExecMmOpWithBias(self, mat2, nullptr, out, cubeMathType, executor, false);
+    return ExecMmOpWithBias(self, mat2, nullptr, out, cubeMathType, executor, false, isFusion);
 }
 
 /*
@@ -1230,7 +1231,7 @@ int64_t ProcessSpecialCases(
 */
 const aclTensor* ExecMmOpWithBias(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
-    aclOpExecutor* executor, bool transposeX2)
+    aclOpExecutor* executor, bool transposeX2, bool isFusion)
 {
     CHECK_RET(self != nullptr, nullptr);
     CHECK_RET(mat2 != nullptr, nullptr);
@@ -1248,7 +1249,7 @@ const aclTensor* ExecMmOpWithBias(
         op::ToString(mat2->GetStorageShape()).GetString());
 
     // 解析当前规格matmulop支持的dtype、format能力
-    MmOpInfo mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice, false);
+    MmOpInfo mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice, isFusion);
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
     bool needFoldBatch = false;
@@ -1280,7 +1281,7 @@ const aclTensor* ExecMmOpWithBias(
             selfCastOut = l0op::Reshape(selfCastOut, shape, executor);
             CHECK_RET(selfCastOut != nullptr, nullptr);
             // 更新m n k
-            mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice, false);
+            mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice, isFusion);
         }
         // reformat为ND
         self = l0op::ReFormat(self, op::Format::FORMAT_ND);
