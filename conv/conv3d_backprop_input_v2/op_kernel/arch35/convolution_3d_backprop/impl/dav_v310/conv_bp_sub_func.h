@@ -365,24 +365,6 @@ static __aicore__ inline void LoadToB2(Intf *self, const LocalTensor<typename In
     }
 }
 
-template <class Intf>
-__aicore__ inline void InitA2ZeroValue(Intf *self, const LocalTensor<typename Intf::SrcT> &buf)
-{
-    uint32_t len = buf.GetSize() * sizeof(typename Intf::SrcT);
-    if constexpr(std::is_same<typename Intf::SrcT, hifloat8_t>::value ||
-        std::is_same<typename Intf::SrcT, fp8_e4m3fn_t>::value) {
-        InitConstValue(buf.template ReinterpretCast<uint16_t>(), {1, static_cast<uint16_t>(len >> 9), 0, 0});
-    } else {
-        AscendC::InitConstValueParams<typename Intf::SrcT> initConstValueParams;
-        initConstValueParams.repeatTimes = 1;
-        initConstValueParams.blockNum = len >> 9;  // 除以blockSize
-        initConstValueParams.dstGap = 0;
-        initConstValueParams.initValue = (typename Intf::SrcT)(0);
-        InitConstValue(buf, initConstValueParams);
-    }
-    PipeBarrier<PIPE_MTE1>();
-}
-
 // 数据从A1加载到A2
 template <class Intf>
 static __aicore__ inline void LoadToA2(Intf *self, const LocalTensor<typename Intf::SrcAT> &l1A1Matrix, LocalTensor<typename Intf::SrcAT> &l0a)
