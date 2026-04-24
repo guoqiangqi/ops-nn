@@ -385,10 +385,9 @@ const aclTensor* GetBatchMatmulOp(
 {
     auto bmmOpOut = selfTransdata;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool enable3510Fp32Output = IsLowPrecisionInputFp32Output(
+    bool enable3510Fp32Output = NeedEnable3510Fp32Output(
         matmulOpInfo.support_info.self_dtype, matmulOpInfo.support_info.mat2_dtype,
-        matmulOpInfo.support_info.output_dtype) &&
-        npuArch == NpuArch::DAV_3510;
+        matmulOpInfo.support_info.output_dtype, KEEP_DTYPE, bias);
     if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2)) {
         if ((npuArch == NpuArch::DAV_3510) && // 1.多维*2维(左非转置)2.多维*多维batch为1
             (GetBatchDimAll(mat2Transdata) <= 1 &&
@@ -774,7 +773,8 @@ bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const
             "batchmatmulweightnz is unsupported in this npu arch");
         return false;
     }
-    bool enable3510Fp32Output = NeedEnable3510Fp32Output(self, mat2, out, cubeMathType);
+    bool enable3510Fp32Output = NeedEnable3510Fp32Output(
+        self->GetDataType(), mat2->GetDataType(), out->GetDataType(), cubeMathType);
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(mat2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
     if (enable3510Fp32Output && out->GetDataType() == DataType::DT_FLOAT) {
