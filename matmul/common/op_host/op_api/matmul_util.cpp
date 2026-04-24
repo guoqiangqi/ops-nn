@@ -2323,7 +2323,7 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
         op::DataType outDtype = out == nullptr ? DataType::DT_UNDEFINED : out->GetDataType();
         bool enable3510Fp32Output = NeedEnable3510Fp32Output(
             matA->GetDataType(), matB->GetDataType(), outDtype, cubeMathType, bias, isFusion);
-        if(enable3510Fp32Output){
+        if (enable3510Fp32Output) {
             mmOpInfo.ori_info.output_dtype =  op::DataType::DT_FLOAT;
             mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
         }
