@@ -23,7 +23,6 @@
 namespace Conv2DV2Key {
 using namespace ConvKey;
 
-#if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
 #define CONV2D_SCALAR_OPT_SEL(...)                                                                                   \
 ,                                                                                                                    \
 ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST,                                                                  \
@@ -31,9 +30,6 @@ ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST,                             
 ASCENDC_TPL_UINT_SEL(NoPad, ASCENDC_TPL_UI_LIST,                                                                     \
     CONV_HAS_PAD, CONV_NO_PAD),                                                                                      \
 ASCENDC_TPL_UINT_SEL(SmallWeight, ASCENDC_TPL_UI_LIST, __VA_ARGS__)
-#else
-#define CONV2D_SCALAR_OPT_SEL(...)
-#endif
 
 // Weight Ub Trans Mode TilingKey SEL
 #if (!defined(ASCENDC_TPL_PRE) && !defined(ASCENDC_TPL_KERNEL)) ||                                                   \
