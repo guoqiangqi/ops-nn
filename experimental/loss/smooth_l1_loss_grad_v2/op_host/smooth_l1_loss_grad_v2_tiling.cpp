@@ -203,15 +203,15 @@ static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context
                                                                                        inputLengthAlgin32 / BLOCK_SIZE;
     }
 
-    uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum;
-    uint64_t finalSmallTileNum, finalBigTileNum, tailBlockNum;
+    uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum,
+        tailBlockNum;
     ret = CalculateCoreBlockNums(
         inputLengthAlgin32, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
         smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums error"), return ge::GRAPH_FAILED);
 
     // 获取 dout 元素个数（用于判断是否为标量）
-    uint64_t doutDataNum = context->GetInputShape(2)->GetStorageShape().GetShapeSize(); // dout 是第三个输入
+    uint64_t doutDataNum = context->GetInputShape(2)->GetStorageShape().GetShapeSize();
 
     tiling->smallCoreDataNum = smallCoreDataNum;
     tiling->bigCoreDataNum = bigCoreDataNum;
@@ -225,10 +225,6 @@ static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context
     tiling->doutDataNum = doutDataNum;
     tiling->sigma = sigma;
     tiling->reduction = reductionType;
-
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
 
     uint64_t tilingKey = GET_TPL_TILING_KEY(0);
     context->SetTilingKey(tilingKey);

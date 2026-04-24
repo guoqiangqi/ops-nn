@@ -227,22 +227,17 @@ private:
         LocalTensor<TYPE_LABEL> labelLocal = inQueueLabel.DeQue<TYPE_LABEL>();
         LocalTensor<TYPE_DOUT> doutLocal = inQueueDout.DeQue<TYPE_DOUT>();
         LocalTensor<TYPE_GRAD> gradLocal = outQueueGrad.AllocTensor<TYPE_GRAD>();
-
         const float eps = 1e-6f;
         float invSigma = 1.0f / (this->sigma + eps);
-
         LocalTensor<float> diff = tmpDiff.Get<float>();
         LocalTensor<float> absDiff = tmpAbsDiff.Get<float>();
         LocalTensor<float> temp = tmpTemp.Get<float>();
         LocalTensor<float> smooth1 = tmpSmooth1.Get<float>();
         LocalTensor<uint8_t> mask = tmpMask.Get<uint8_t>();
-
         LocalTensor<float> ones = tmpOnes.Get<float>();
         LocalTensor<float> negOnes = tmpNegOnes.Get<float>();
-
         uint64_t alignedNum = this->alignedTileDataNum;
         uint64_t processNum = this->processDataNum;
-
         // 清零缓冲区，确保填充部分为 0，消除未定义行为
         Duplicate(diff, 0.0f, alignedNum);
         Duplicate(absDiff, 0.0f, alignedNum);
@@ -259,33 +254,18 @@ private:
         } else {
             Cast(absDiff, labelLocal, RoundMode::CAST_NONE, processNum);
         }
-
-        // 1. diff = predict - label
         Sub(diff, diff, absDiff, alignedNum);
-
-        // 2. absDiff = |diff|
         Abs(absDiff, diff, alignedNum);
-
-        // 3. 初始化 smooth1 = 0
         Duplicate(smooth1, 0.0f, alignedNum);
-
         float sigmaVal = this->sigma;
         float negSigma = -sigmaVal;
-
-        // 分支1：diff <= -sigma  -> -1.0
         Compares(mask, diff, negSigma, CMPMODE::LE, alignedNum);
         Select(smooth1, mask, negOnes, smooth1, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
-
-        // 分支2：diff >= sigma  -> 1.0
         Compares(mask, diff, sigmaVal, CMPMODE::GE, alignedNum);
         Select(smooth1, mask, ones, smooth1, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
-
-        // 分支3：|diff| < sigma -> temp
         Muls(temp, diff, invSigma, processNum);
         Compares(mask, absDiff, sigmaVal, CMPMODE::LT, alignedNum);
         Select(smooth1, mask, temp, smooth1, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
-
-        // 8. 乘以 dout
         if (this->doutDataNum == 1) {
             float doutScalar;
             if constexpr (std::is_same_v<TYPE_DOUT, float>) {
@@ -306,13 +286,10 @@ private:
             Mul(smooth1, smooth1, doutFloat, processNum);
         }
 
-        // 9. reduction = mean 时缩放
         if (this->reduction == 1) {
             float invN = 1.0f / static_cast<float>(static_cast<int64_t>(this->totalDataNum));
             Muls(smooth1, smooth1, invN, processNum);
         }
-
-        // 10. 写回有效数据（仅前 processDataNum 个）
         if constexpr (std::is_same_v<TYPE_GRAD, float>) {
             CopyLocalToLocalAligned(gradLocal, smooth1, processNum);
         } else if constexpr (kIsBFloat16<TYPE_GRAD>) {
@@ -320,7 +297,6 @@ private:
         } else {
             Cast(gradLocal, smooth1, RoundMode::CAST_NONE, processNum);
         }
-
         outQueueGrad.EnQue<TYPE_GRAD>(gradLocal);
         inQueuePredict.FreeTensor(predictLocal);
         inQueueLabel.FreeTensor(labelLocal);
