@@ -134,7 +134,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingData_.set_K(xShape_.GetDim(INDEX_ZERO));
     tilingData_.set_M(xShape_.GetDim(INDEX_ONE));
     tilingData_.set_N(xShape_.GetDim(INDEX_TWO));
-    tilingData_.set_clipRatio_(*clipRatio_);
+    tilingData_.set_clipRatio(*clipRatio_);
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
 
     int64_t aicNum = compileInfo->coreNum;
