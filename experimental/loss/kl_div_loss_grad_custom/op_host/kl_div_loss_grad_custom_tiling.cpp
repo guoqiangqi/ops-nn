@@ -151,9 +151,9 @@ static ge::graphStatus KlDivLossGradCustomTilingFunc(gert::TilingContext* contex
 
     int64_t ubTileNum;
     if (reduction == NONE) {
-        ubTileNum = (inputType == ge::DT_BF16) ? 12 : 6;
+        ubTileNum = (inputTypeLength == 2) ? 12 : 6;
     } else {
-        ubTileNum = (inputType == ge::DT_BF16) ? 8 : 4;
+        ubTileNum = (inputTypeLength == 2) ? 8 : 4;
     }
     int64_t ubBlockNum = Ops::Base::FloorDiv(ubSize, static_cast<uint64_t>(BLOCK_SIZE));
     int64_t tileBlockNum = Ops::Base::FloorDiv(ubBlockNum, ubTileNum);

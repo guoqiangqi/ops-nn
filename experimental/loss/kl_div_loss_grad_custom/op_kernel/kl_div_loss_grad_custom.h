@@ -24,7 +24,7 @@ namespace NsKlDivLossGradCustom {
 template <class T, template <class> class Policy>
 class KernelKlDivLossGradCustom
 {
-    using PolicyType = Policy<std::conditional_t<std::is_same_v<T, bfloat16_t>, float, T>>;
+    using PolicyType = Policy<float>;
 
 public:
     __aicore__ inline KernelKlDivLossGradCustom() {}
@@ -57,16 +57,16 @@ public:
 
         if constexpr (!PolicyType::broadcast) {
             pipe->InitBuffer(inQueGrad, 2, tileDataNum * sizeof(T));
-            if constexpr (std::is_same_v<T, bfloat16_t>) {
+            if constexpr (!std::is_same_v<T, float>) {
                 pipe->InitBuffer(gradBuf, tileDataNum * sizeof(float));
             }
         }
         pipe->InitBuffer(inQueTarget, 2, tileDataNum * sizeof(T));
-        if constexpr (std::is_same_v<T, bfloat16_t>) {
+        if constexpr (!std::is_same_v<T, float>) {
             pipe->InitBuffer(targetBuf, tileDataNum * sizeof(float));
         }
         pipe->InitBuffer(outQueY, 2, tileDataNum * sizeof(T));
-        if constexpr (std::is_same_v<T, bfloat16_t>) {
+        if constexpr (!std::is_same_v<T, float>) {
             pipe->InitBuffer(yBuf, tileDataNum * sizeof(float));
         }
 
@@ -75,41 +75,41 @@ public:
             if constexpr (std::is_same_v<T, bfloat16_t>) {
                 policy.grad = AscendC::ToFloat(gradGm.GetValue(0));
             } else {
-                policy.grad = gradGm.GetValue(0);
+                policy.grad = static_cast<float>(gradGm.GetValue(0));
             }
-            if constexpr (std::is_same_v<T, half>) {
-                policy.negCoff = AscendC::ScalarCast<float, half, AscendC::RoundMode::CAST_ODD>(-coff);
-            } else {
-                policy.negCoff = -coff;
-            }
+            policy.negCoff = -coff;
         }
     }
     __aicore__ inline void Process() {
-        uint64_t coreDataNum = this->coreDataNum;
-        uint64_t tileDataNum = this->tileDataNum;
-        for (uint64_t offset = 0; offset < coreDataNum; offset += tileDataNum) {
-            uint32_t processDataNum = AscendC::Std::min(tileDataNum, coreDataNum - offset);
-            CopyIn(offset, processDataNum);
+        int64_t loopCount = (this->coreDataNum + this->tileDataNum - 1) / this->tileDataNum;
+        for (int64_t i = 0; i < loopCount; i++) {
+            uint32_t processDataNum = (i == (loopCount - 1)) ? (this->coreDataNum - this->tileDataNum * i) : this->tileDataNum;
+            CopyIn(i, processDataNum);
             Compute(processDataNum);
-            CopyOut(offset, processDataNum);
+            CopyOut(i, processDataNum);
         }
     }
 
 private:
-    __aicore__ inline void CopyIn(uint32_t offset, uint32_t processDataNum) {
+    __aicore__ inline void CopyIn(int64_t progress, uint32_t processDataNum) {
+        AscendC::DataCopyParams copyParams;
+        copyParams.blockCount = 1;
+        copyParams.blockLen = processDataNum * sizeof(T);
+        copyParams.srcStride = 0;
+        copyParams.dstStride = 0;
         if constexpr (!PolicyType::broadcast) {
             AscendC::LocalTensor<T> gradLocal = inQueGrad.AllocTensor<T>();
-            AscendC::DataCopy(gradLocal, gradGm[offset], processDataNum);
+            AscendC::DataCopyPad(gradLocal, gradGm[progress * this->tileDataNum], copyParams, {false, 0, 0, 0});
             inQueGrad.EnQue(gradLocal);
         }
         AscendC::LocalTensor<T> targetLocal = inQueTarget.AllocTensor<T>();
-        AscendC::DataCopy(targetLocal, targetGm[offset], processDataNum);
+        AscendC::DataCopyPad(targetLocal, targetGm[progress * this->tileDataNum], copyParams, {false, 0, 0, 0});
         inQueTarget.EnQue(targetLocal);
     }
     __aicore__ inline void Compute(uint32_t processDataNum) {
         AscendC::LocalTensor<T> yLocal = outQueY.AllocTensor<T>();
         AscendC::LocalTensor<T> targetLocal = inQueTarget.DeQue<T>();
-        if constexpr (std::is_same_v<T, bfloat16_t>) {
+        if constexpr (!std::is_same_v<T, float>) {
             AscendC::LocalTensor<float> targetFp32 = targetBuf.Get<float>();
             AscendC::LocalTensor<float> yFp32 = yBuf.Get<float>();
             AscendC::Cast(targetFp32, targetLocal, AscendC::RoundMode::CAST_NONE, processDataNum);
@@ -135,9 +135,14 @@ private:
         outQueY.EnQue(yLocal);
         inQueTarget.FreeTensor(targetLocal);
     }
-    __aicore__ inline void CopyOut(uint32_t offset, uint32_t processDataNum) {
+    __aicore__ inline void CopyOut(int64_t progress, uint32_t processDataNum) {
         AscendC::LocalTensor<T> yLocal = outQueY.DeQue<T>();
-        AscendC::DataCopy(yGm[offset], yLocal, processDataNum);
+        AscendC::DataCopyParams copyParams;
+        copyParams.blockCount = 1;
+        copyParams.blockLen = processDataNum * sizeof(T);
+        copyParams.srcStride = 0;
+        copyParams.dstStride = 0;
+        AscendC::DataCopyPad(yGm[progress * this->tileDataNum], yLocal, copyParams);
         outQueY.FreeTensor(yLocal);
     }
 
