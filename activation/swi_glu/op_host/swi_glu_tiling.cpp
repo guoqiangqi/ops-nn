@@ -174,8 +174,8 @@ inline bool GetLengthByType(int32_t dtype, uint32_t& dsize) {
         int64_t shapeAfter = 1;
         int64_t dimNum = inShape.GetDimNum();
         if (inDim < -dimNum || inDim >= dimNum) {
-            std::string reasonMsg = "The value of attr dim should be in range of [-" +
-                std::to_string(dimNum) + ", " + std::to_string(dimNum) + ") for the shape of input x";
+            std::string reasonMsg = "The value of attr dim should be in the range of [-" +
+                std::to_string(dimNum) + ", " + std::to_string(dimNum) + ")";
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_.c_str(), "dim",
                 std::to_string(inDim).c_str(), reasonMsg.c_str());
             return false;
