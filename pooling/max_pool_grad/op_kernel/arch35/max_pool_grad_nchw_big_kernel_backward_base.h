@@ -51,6 +51,9 @@ protected:
     __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void BackwardCompute(
         __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr);
+    __aicore__ inline bool NeedGoldenOrderBackward(uint32_t wConcurrentCount, uint32_t hConcurrentCount) const;
+    __aicore__ inline void BackwardComputeGoldenOrder(
+        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr);
     __aicore__ inline void singleLineProcessVF(
         __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
         __local_mem__ uint32_t* helpAddr);
@@ -100,6 +103,7 @@ protected:
     int64_t tailCoreProcessNum_ = 1;
     int64_t curCoreProcessNum_ = 1;
     int64_t usedCoreNum_ = 1;
+    int64_t inputBufferSize_ = 1;
     int64_t outputBufferSize_ = 1;
     int64_t gradBufferSize_ = 1;
     int64_t argmaxBufferSize_ = 1;
@@ -154,6 +158,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     normalCoreProcessNum_ = tilingData.normalCoreProcessNum;
     tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
     usedCoreNum_ = tilingData.usedCoreNum;
+    inputBufferSize_ = tilingData.inputBufferSize;
     outputBufferSize_ = tilingData.outputBufferSize;
     gradBufferSize_ = tilingData.gradBufferSize;
     argmaxBufferSize_ = tilingData.argmaxBufferSize;
@@ -213,10 +218,8 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
 
     DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(hArgmaxActual_),
-        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
-        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)),
-        static_cast<uint32_t>(0),
+        static_cast<uint16_t>(hArgmaxActual_), static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
+        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)), static_cast<uint32_t>(0),
         static_cast<uint32_t>(0)};
 
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
@@ -247,10 +250,8 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::UB_TO_OUT);
 
     DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(hOutputActual_),
-        static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)),
+        static_cast<uint16_t>(hOutputActual_), static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
+        static_cast<uint32_t>(0), static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)),
         static_cast<uint32_t>(0)};
 
     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
@@ -270,11 +271,85 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline bool MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::NeedGoldenOrderBackward(
+    uint32_t wConcurrentCount, uint32_t hConcurrentCount) const
+{
+    const bool isSingleLine = (wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE);
+    const bool isMultipleLineHw =
+        (!isSingleLine) && (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE);
+    const bool isMultipleLineVf2 = (!isSingleLine) && (!isMultipleLineHw);
+    return isMultipleLineVf2;
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::BackwardComputeGoldenOrder(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr)
+{
+    const int64_t wOutput = wOutput_;
+    const int64_t wOutputActual = wOutputActual_;
+    const int64_t wOutputAligned = wOutputAligned_;
+    const int64_t hOutputActual = hOutputActual_;
+    const int64_t curHIndex = hAxisIndex_ * hOutputInner_;
+    const int64_t curWIndex = wAxisIndex_ * wOutputInner_;
+    const int64_t wArgmaxAligned = wArgmaxAligned_;
+    const uint16_t highAxisActual = static_cast<uint16_t>(highAxisActual_);
+    const uint16_t hArgmaxActual = static_cast<uint16_t>(hArgmaxActual_);
+    const uint16_t wArgmaxActual = static_cast<uint16_t>(wArgmaxActual_);
+    const uint32_t one = 1;
+
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
+        AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
+        AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
+        if constexpr (IS_CHECK_RANGE == 1) {
+            AscendC::MicroAPI::Duplicate(zeroConstReg, T2(0));
+            AscendC::MicroAPI::Duplicate(wMaxReg, int32_t(wOutputActual));
+            AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
+        }
+
+        AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
+        AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
+
+        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+
+        for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
+            const uint32_t highArgmaxOffset =
+                static_cast<uint32_t>(highIdx) * static_cast<uint32_t>(hArgmaxActual) *
+                static_cast<uint32_t>(wArgmaxAligned);
+            const uint32_t highOutputOffset =
+                static_cast<uint32_t>(highIdx) * static_cast<uint32_t>(hOutputActual) *
+                static_cast<uint32_t>(wOutputAligned);
+
+            for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
+                for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
+                    const uint32_t offset =
+                        highArgmaxOffset + static_cast<uint32_t>(hIdx) * static_cast<uint32_t>(wArgmaxAligned) +
+                        static_cast<uint32_t>(wIdx);
+                    AscendC::MicroAPI::Duplicate(parallelRegIndex, offset);
+                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, one, wOutputConstReg,
+                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                    AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE,
+                        AscendC::MicroAPI::MemType::VEC_LOAD>();
+                }
+            }
+        }
+    }
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::BackwardCompute(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr)
 {
     uint32_t wConcurrentCount = wArgmaxActual_ / curWProBatchSize_;
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
+
+    if (NeedGoldenOrderBackward(wConcurrentCount, hConcurrentCount)) {
+        BackwardComputeGoldenOrder(yAddr, gradAddr, argmaxAddr);
+        return;
+    }
+
     LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
     __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
     if (wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
