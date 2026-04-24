@@ -22,6 +22,9 @@
 #include "runtime/infer_shape_range_context.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
+#include "ut_string_utils.h"
+
+using namespace ut_str;
 
 namespace ge {
 namespace {
@@ -54,55 +57,7 @@ struct Param {
     std::vector<int64_t> expectRangeMax;
 };
 
-static void SplitStr2Vec(const std::string &input, const std::string &delimiter, std::vector<std::string> &output)
-{
-    output.clear();
-    const auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-    if (currPos <= input.size()) {
-        output.emplace_back(input.substr(currPos));
-    }
-}
 
-static std::string Trim(const std::string &input)
-{
-    const auto beginPos = input.find_first_not_of(" \t\r\n");
-    if (beginPos == std::string::npos) {
-        return "";
-    }
-    const auto endPos = input.find_last_not_of(" \t\r\n");
-    return input.substr(beginPos, endPos - beginPos + 1);
-}
-
-static bool ParseBool(const std::string &value)
-{
-    const std::string trimmed = Trim(value);
-    return trimmed == "true" || trimmed == "1" || trimmed == "TRUE";
-}
-
-static std::vector<int64_t> ParseInt64Vec(const std::string &value)
-{
-    std::vector<int64_t> dims;
-    const std::string trimmed = Trim(value);
-    if (trimmed.empty()) {
-        return dims;
-    }
-    std::vector<std::string> items;
-    SplitStr2Vec(trimmed, " ", items);
-    for (const auto &item : items) {
-        const std::string token = Trim(item);
-        if (!token.empty()) {
-            dims.push_back(std::stoll(token));
-        }
-    }
-    return dims;
-}
 
 static ge::DataType ParseDataType(const std::string &dtypeStr)
 {
@@ -126,14 +81,6 @@ static ge::graphStatus ParseGraphStatus(const std::string &statusStr)
     return Trim(statusStr) == "GRAPH_SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
 }
 
-static int ParseIntOrDefault(const std::string &value, int defaultValue)
-{
-    const std::string trimmed = Trim(value);
-    if (trimmed.empty()) {
-        return defaultValue;
-    }
-    return std::stoi(trimmed);
-}
 
 static gert::Shape ToShape(const std::vector<int64_t> &dims)
 {

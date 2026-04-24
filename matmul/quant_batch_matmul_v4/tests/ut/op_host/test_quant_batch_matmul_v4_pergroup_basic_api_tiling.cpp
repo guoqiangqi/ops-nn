@@ -22,7 +22,9 @@
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v4_compile_info.h"
+#include "ut_string_utils.h"
 
+using namespace ut_str;
 using namespace ge;
 using namespace ut_util;
 
@@ -47,60 +49,14 @@ struct PergroupBasicApiCaseResult {
 class TestQuantBatchMatmulV4PergroupBasicApiTiling
     : public testing::TestWithParam<PergroupBasicApiShapeGuardCase> {};
 
-static void SplitStr2Vec(const std::string &input, const std::string &delimiter, std::vector<std::string> &output)
-{
-    output.clear();
-    const auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-    if (currPos <= input.size()) {
-        output.emplace_back(input.substr(currPos));
-    }
-}
 
-static std::string Trim(const std::string &input)
-{
-    const auto beginPos = input.find_first_not_of(" \t\r\n");
-    if (beginPos == std::string::npos) {
-        return "";
-    }
-    const auto endPos = input.find_last_not_of(" \t\r\n");
-    return input.substr(beginPos, endPos - beginPos + 1);
-}
 
-static std::vector<int64_t> ParseInt64Vec(const std::string &value)
-{
-    std::vector<int64_t> result;
-    const std::string trimmed = Trim(value);
-    if (trimmed.empty()) {
-        return result;
-    }
-    std::vector<std::string> items;
-    SplitStr2Vec(trimmed, " ", items);
-    for (const auto &item : items) {
-        const auto token = Trim(item);
-        if (!token.empty()) {
-            result.push_back(std::stoll(token));
-        }
-    }
-    return result;
-}
 
 static ge::graphStatus ParseGraphStatus(const std::string &status)
 {
     return Trim(status) == "GRAPH_SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
 }
 
-static bool ParseBool(const std::string &value)
-{
-    const auto v = Trim(value);
-    return v == "true" || v == "1" || v == "TRUE";
-}
 
 static std::vector<PergroupBasicApiShapeGuardCase> GetParams()
 {
