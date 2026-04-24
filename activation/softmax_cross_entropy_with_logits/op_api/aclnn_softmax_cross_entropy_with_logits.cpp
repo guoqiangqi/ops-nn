@@ -37,7 +37,8 @@ static const std::initializer_list<DataType> Ascend910B_dtype_support_list = {
 
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
   if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+      Ops::NN::AclnnUtil::IsRegbase()) {
     return Ascend910B_dtype_support_list;
   }
   return Ascend910_dtype_support_list;
