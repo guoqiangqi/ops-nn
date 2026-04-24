@@ -340,6 +340,26 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf *self, Nd2NzParams &n
     CalcSetFmatrixParams(self, curHoSize, woExpand);
 }
 
+template <class Intf>
+static __aicore__ inline void UpdateDnNum4KernelSplit(Intf *self, uint32_t curDoutIdx, 
+    uint64_t out2A1SrcAddrOffset, Dn2NzParams &dn2NzParams)
+{
+    bool isLastTail = (self->ctx.curBatchCoreIdx_ == self->ctx.tiling_->batch - 1) &&
+        (curDoutIdx == self->ctx.tiling_->dout - 1);
+    if (isLastTail && self->ctx.tiling_->backpropPadLeft == 0 && self->ctx.kSCoutFullLoad_) {
+        uint64_t offsetA = static_cast<uint64_t>(self->ctx.tiling_->batch) * self->ctx.tiling_->cout * self->ctx.doHoWo_;
+        uint64_t curStartOffsetA = static_cast<uint64_t>(self->ctx.curBatchCoreIdx_) * self->ctx.tiling_->cout * self->ctx.doHoWo_
+            + static_cast<uint64_t>(self->ctx.curHoStartIdx_) * self->ctx.tiling_->cout * self->ctx.tiling_->wo;
+        uint64_t dn2nzOffset = out2A1SrcAddrOffset * self->ctx.tiling_->cout 
+            + static_cast<uint64_t>(dn2NzParams.dnNum) * dn2NzParams.nValue * dn2NzParams.dValue;
+
+        uint64_t extraOffset = curStartOffsetA + dn2nzOffset - offsetA;
+        if (extraOffset > 0) {
+            dn2NzParams -= extraOffset / (dn2NzParams.nValue * dn2NzParams.dValue);
+        }
+    }
+}
+
 template <class Intf, class src0_T>
 __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::SrcAT> &useA1Buf,
     uint32_t kIdx, uint32_t curDoutIdx)
@@ -391,6 +411,9 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
 
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_;
     uint64_t out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        UpdateDnNum4KernelSplit(curDoutIdx, out2A1SrcAddrOffset, dn2NzParams); // 更新dnNum大小，规避oom版本的检测
+    }
     if (dn2NzParams.dnNum > 0) { // dn2nz参数有效时，才执行加载，否则先跳过；后续考虑提前计算dn2nz参数减少无效计算
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             DataCopy<typename Intf::SrcAT, true>(useA1Buf[out2A1DstAddrOffset], self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
