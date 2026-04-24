@@ -40,8 +40,8 @@ public:
         MatMulV3RunInfo& runInfo);
     static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
     static bool IsSelfNonContiguous(const gert::TilingContext *context);
-    static void GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                  MatMulV3RunInfo& runInfo);
+    static void GetRebalanceBlock(
+        const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo);
     static double GetHbmBW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args);
     static double GetL2BW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args);
     static double GetCoreFreq(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args);
