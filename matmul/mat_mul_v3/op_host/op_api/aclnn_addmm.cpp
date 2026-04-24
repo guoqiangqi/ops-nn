@@ -318,8 +318,7 @@ static const aclTensor* AddMatmulProcess(
     }
 
     // matmul
-    const aclTensor* matmulOut = nullptr;
-    matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, uniqueExecutor);
+    auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out, cubeMathType, uniqueExecutor);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     bool isInplace = false;
