@@ -13,7 +13,6 @@
 | <term>Atlas 推理系列产品</term>                             |    √     |
 | <term>Atlas 训练系列产品</term>                              |    √     |
 
-
 ## 功能说明
 
 - 接口功能：返回给定张量的矩阵范数或者向量范数。
@@ -72,7 +71,7 @@ aclnnStatus aclnnNorm(
 
 ## aclnnNormGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -137,16 +136,6 @@ aclnnStatus aclnnNorm(
       <td>-</td>
     </tr>
     <tr>
-      <td>relType（aclDataType）</td>
-      <td>输入</td>
-      <td>预留参数，暂不支持使用。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的out。</td>
@@ -181,7 +170,7 @@ aclnnStatus aclnnNorm(
   </tbody>
   </table>
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -229,7 +218,7 @@ aclnnStatus aclnnNorm(
 
 ## aclnnNorm
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -266,7 +255,7 @@ aclnnStatus aclnnNorm(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -383,7 +372,7 @@ int main()
     dim = aclCreateIntArray(dimData.data(), 1);
     CHECK_RET(dim != nullptr, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnNorm第一段接口

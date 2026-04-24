@@ -29,11 +29,11 @@
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/shape_utils.h"
+#include "opdev/tensor_view_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
-#include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 
 using namespace op;
@@ -201,7 +201,7 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor *self, const acl
     CHECK_RET(zerosTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto maskTensor = l0op::Less(selfReshapeOut, zerosTensor, uniqueExecutor.get());
-    CHECK_RET(zerosTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(maskTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // uniform
     const aclTensor* computeOut = nullptr;
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||

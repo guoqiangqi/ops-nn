@@ -238,7 +238,7 @@ ge::graphStatus MatmulV3BaseTiling::CheckArgs()
     }
 
     if (attrs->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
-        OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int32_t>(OP_IMPL_MODE_ATTR_INDEX - 1));
+        OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX - 1));
         OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(OP_IMPL_MODE_ATTR_INDEX));
     }
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(0));
@@ -580,19 +580,19 @@ bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, 
     return false;
 }
 
-ge::graphStatus MatmulV3BaseTiling::SelectNZTiling()
-{
-    if ((compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        if (tilingSelect_ == TilingCalcSelect::ALL) {
-            tilingSelect_ = TilingCalcSelect::BASE;
-        } else if (tilingSelect_ != TilingCalcSelect::BASE) {
-            OP_LOGE(args_.opName, "weightNz don't support this tiling select yet.");
-            return ge::GRAPH_FAILED;
-        }
-    }
+ge::graphStatus MatmulV3BaseTiling::SelectNZTiling() 
+{ 
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && args_.bType != ge::DT_FLOAT && (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) { 
+        if (tilingSelect_ == TilingCalcSelect::ALL) { 
+            tilingSelect_ = TilingCalcSelect::BASE; 
+        } else if (tilingSelect_ != TilingCalcSelect::BASE) { 
+            OP_LOGE(args_.opName, "weightNz don't support this tiling select yet."); 
+            return ge::GRAPH_FAILED; 
+        } 
+    } 
 
-    return ge::GRAPH_SUCCESS;
-}
+    return ge::GRAPH_SUCCESS; 
+} 
 
 void MatmulV3BaseTiling::CalL1Tiling()
 {
@@ -717,8 +717,8 @@ ge::graphStatus MatmulV3BaseTiling::DoOpTiling()
         }
         return ge::GRAPH_SUCCESS;
     }
-    OP_TILING_CHECK(SelectNZTiling() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid tiling select"),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(SelectNZTiling() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid tiling select"), 
+        return ge::GRAPH_FAILED);   
     DoBasicTiling();
     OptimizeBasicKernelStepK();
     SetNd2NzInfo();
@@ -1792,7 +1792,7 @@ uint64_t MatmulV3BaseTiling::GetTotalSize(uint64_t m, uint64_t k, uint64_t n, ui
 }
 
 bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling() {
-    if (!NeedSolveFixBound()) {
+    if (!NeedSolveFixBound() || SupportForceGrpAccForFp32()) {
         return false;
     }
     runInfo_.baseN = ops::CeilAlign(args_.nValue, N_ALIGNED);
@@ -1840,7 +1840,7 @@ bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling() {
 bool MatmulV3BaseTiling::DoAL1FullLoadTiling()
 {
     // only support fp32, and resreict transpose attrs as network cases
-    if (!compileInfo_.supportL0c2out || args_.aType != ge::DT_FLOAT || args_.isATrans || !args_.isBTrans) {
+    if (!compileInfo_.supportL0c2out || args_.aType != ge::DT_FLOAT || args_.isATrans || !args_.isBTrans || SupportForceGrpAccForFp32()) {
         return false;
     }
     if (ShouldUseDeterministicMultiCoreSplitKwithSmallMN() && args_.mValue >= BASIC_ALIGN_8) {
@@ -1881,6 +1881,9 @@ bool MatmulV3BaseTiling::DoAL1FullLoadTiling()
 
 bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
 {
+    if(SupportForceGrpAccForFp32()){
+        return false;
+    }
     uint64_t c0 = BLOCK_BYTE_SIZE / aDtypeSize_;
     uint64_t innerSizeA = args_.isATrans ? args_.mValue : args_.kValue;
     uint64_t outerSizeA = args_.isATrans ? args_.kValue : args_.mValue;
@@ -1897,7 +1900,9 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
     // mValue should be 16 times more than max of k/nValue, and kValue should be no more than 256
     bool validMK = args_.mValue > 16 * std::max(args_.kValue, args_.nValue) && args_.kValue <= 256;
     uint64_t biasSize = args_.hasBias ? runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) : 0; // 默认最高精度保证BF16
-    bool bl1SizeValid = (compileInfo_.l1Size / NUM_HALF - biasSize) > args_.kValue * args_.nValue * bDtypeSize_;
+    uint64_t kAlignedValue = args_.isBTrans ? ops::CeilAlign(args_.kValue, BLOCK_BYTE_SIZE / bDtypeSize_) : ops::CeilAlign(args_.kValue, BASIC_ALIGN_16);
+    uint64_t nAlignedValue = args_.isBTrans ? ops::CeilAlign(args_.nValue, BASIC_ALIGN_16) : ops::CeilAlign(args_.nValue, BLOCK_BYTE_SIZE / bDtypeSize_);
+    bool bl1SizeValid = (compileInfo_.l1Size / NUM_HALF - biasSize) > kAlignedValue * nAlignedValue * bDtypeSize_;
     bool alignedBl1FullLoad = (supportNd2NzOnTheFly && !args_.nd2nzB);
     bool bl1FullLoadCheck = !validMK || (!alignedBl1FullLoad && !(nd2nzAUsingVnchwConv && bl1SizeValid));
     uint64_t mTailBlock = (args_.mValue / BASIC_BLOCK_SIZE_128) % 12; // 当baseM为128时，M方向上分核数量为12的尾块数量
@@ -2074,10 +2079,6 @@ bool MatmulV3BaseTiling::DoL2CacheTiling()
     runInfo_.l2Info.nTileBlock = nTileBlock;
     OP_LOGI(args_.opName, "Enter L2cache tile kernel.");
 
-    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGI(args_.opName, "Do not enter split K tile kernel when weightNz.");
-        return true;
-    }
     return false; // 进去单核切K逻辑
 }
 
@@ -2249,10 +2250,10 @@ MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
 
 bool MatmulV3BaseTiling::IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t yDim) const
 {
-    // 条件0： A,B 矩阵数据仅支持 bf16/fp16, 矩阵格式支持 (ND,ND)
-    bool isDTypeFormatSupport = args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND &&
-                                (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
-                                (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16);
+    // 条件0： A,B 矩阵数据支持 bf16/fp16/fp32, 矩阵格式支持 (ND,ND),(ND,NZ)
+    bool isDTypeFormatSupport = args_.aFormat == ge::FORMAT_ND &&
+                                (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16 || args_.aType == ge::DT_FLOAT) &&
+                                (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16 || args_.bType == ge::DT_FLOAT);
     // 条件1： M,N 被128整除，K=1536 （对应DeepSeekV3 的Prefill阶段）
     bool isSmallKwithLargeMN = (args_.kValue == SINGLE_CORE_SPLIT_SMALL_K) &&
                             (args_.mValue % ALIGN_128 == 0 && args_.nValue % ALIGN_128 == 0);

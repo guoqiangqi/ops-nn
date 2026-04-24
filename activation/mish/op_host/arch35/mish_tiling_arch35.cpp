@@ -13,12 +13,14 @@
 #include <graph/utils/type_utils.h>
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
-#include "../op_kernel/arch35/mish_dag.h"
-#include "../op_kernel/arch35/mish_struct.h"
+#include "activation/mish/op_kernel/arch35/mish_dag.h"
+#include "activation/mish/op_kernel/arch35/mish_struct.h"
 #include "op_host/tiling_util.h"
 #include <iostream>
 
 using namespace ge;
+using namespace Ops::Base;
+using namespace MishDag1;
 
 namespace optiling
 {
@@ -131,7 +133,7 @@ ge::graphStatus MishTiling::RunTiling()
 static ge::graphStatus Tiling4Mish(gert::TilingContext* tilingContextGen)
 {
     OP_LOGD(tilingContextGen->GetNodeName(), "Tiling4Mish rt2.0 is running.");
-    auto compileInfo = reinterpret_cast<const MishCompileInfo*>(tilingContextGen->GetCompileInfo());
+    auto compileInfo = tilingContextGen->GetCompileInfo<MishCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContextGen, compileInfo);
 
     MishTiling baseOpTiling(tilingContextGen);

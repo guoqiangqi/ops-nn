@@ -8,11 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file common_tiling.h
+ * \file layer_norm_quant_tiling_base.h
  * \brief
  */
-#ifndef COMMON_TILING_H
-#define COMMON_TILING_H
+#ifndef LAYER_NORM_QUANT_TILING_BASE_H
+#define LAYER_NORM_QUANT_TILING_BASE_H
 
 namespace optiling {
 #define UINT_MAX  (__INT_MAX__  *2U +1U)
@@ -61,8 +61,10 @@ inline __attribute__((always_inline)) ge::graphStatus PostLayerNormPtrFunc(T* ti
     auto dimsSize = x_shape->GetStorageShape().GetDimNum();
 
     OP_CHECK_IF(dimsSize <= 0 || dimsSize > 8,
-                    OP_LOGE(context->GetNodeName(), "dimsSize is invalid!"),
-                    return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",std::to_string(dimsSize).c_str(),
+            "The dimNum of input x should be in the range of [1, 8]"),
+        return ge::GRAPH_FAILED);
+
     for (size_t i = 0; i < dimsSize - 1; i++) {
         OP_CHECK_IF(
             x_shape->GetStorageShape().GetDim(i) <= 0 || tmpNumRow > UINT_MAX / x_shape->GetStorageShape().GetDim(i),
@@ -90,8 +92,8 @@ inline __attribute__((always_inline)) ge::graphStatus PostLayerNormPtrFunc(T* ti
 }
 
 template <typename T>
-inline __attribute__((always_inline)) ge::graphStatus CheckSplit(T* tilingDataPtr, const int32_t& totalMemNeed,
-                                                                 const int32_t& sumData,
+inline __attribute__((always_inline)) ge::graphStatus CheckSplit(T* tilingDataPtr, const uint64_t& totalMemNeed,
+                                                                 const uint64_t& sumData,
                                                                  const NormTilingDataPtrCon& ptrCon,
                                                                  gert::TilingContext* context)
 {
@@ -113,4 +115,4 @@ inline __attribute__((always_inline)) ge::graphStatus CheckSplit(T* tilingDataPt
     return ge::GRAPH_SUCCESS;
 }
 }
-#endif
+#endif  // LAYER_NORM_QUANT_TILING_BASE_H

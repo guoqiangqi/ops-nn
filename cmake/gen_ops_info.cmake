@@ -47,17 +47,19 @@ function(kernel_src_copy)
   endforeach()
 
   # common install
-  add_custom_target(
-    atvoss_src_copy
-    COMMAND
-      ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/common
-    COMMAND
-      bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss ${KNCPY_DST_DIR}/common"
-    COMMAND
-      bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel ${KNCPY_DST_DIR}/common"
-    VERBATIM
-  )
-  add_dependencies(${KNCPY_TARGET} atvoss_src_copy)
+  if(NOT TARGET atvoss_src_copy)
+    add_custom_target(
+      atvoss_src_copy
+      COMMAND
+        ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/common
+      COMMAND
+        bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss ${KNCPY_DST_DIR}/common"
+      COMMAND
+        bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel ${KNCPY_DST_DIR}/common"
+      VERBATIM
+    )
+    add_dependencies(${KNCPY_TARGET} atvoss_src_copy)
+  endif()
   if(ENABLE_PACKAGE)
     install(DIRECTORY ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss DESTINATION ${IMPL_INSTALL_DIR}/common)
     install(DIRECTORY ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel DESTINATION ${IMPL_INSTALL_DIR}/common)
@@ -85,6 +87,12 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
   set(${op_type_var} "" PARENT_SCOPE)
   set(${is_valid_var} FALSE PARENT_SCOPE)
   set(binary_json ${OP_DIR}/op_host/config/${compute_unit}/${op_name}_binary.json)
+
+  if(NOT EXISTS ${OP_DIR}/op_kernel)
+    message(STATUS "[INFO] The op_kernel folder does not exist, [${op_name}] not need to compile.")
+    set(${cache_key} "" CACHE INTERNAL "")
+      return()
+  endif()
 
   if(EXISTS ${binary_json})
     get_op_type_from_binary_json("${binary_json}" op_type)
@@ -486,27 +494,6 @@ function(gen_binary_info_config_json)
 endfunction()
 
 # ######################################################################################################################
-# get op_type from *_def.cpp
-# ######################################################################################################################
-function(get_op_type_from_op_name OP_NAME OP_TYPE)
-  execute_process(
-    COMMAND
-      find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep OP_ADD {} \;
-    OUTPUT_VARIABLE op_type
-    )
-  if(NOT op_type)
-    set(op_type "")
-  else()
-    string(REGEX REPLACE "[\t ]*OP_ADD\\([\t ]*" "" op_type ${op_type})
-    string(REGEX REPLACE "[\t ]*\\).*$" "" op_type ${op_type})
-  endif()
-  set(${OP_TYPE}
-      ${op_type}
-      PARENT_SCOPE
-    )
-endfunction()
-
-# ######################################################################################################################
 # check op_type is or not support in compute_unit
 # ######################################################################################################################
 function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
@@ -564,7 +551,17 @@ function(gen_ops_info_and_python)
     )
   endif()
 
-  set(ascendc_impl_gen_depends ascendc_kernel_src_copy common_copy)
+  string(JOIN "/" simplified_key_str ${simplified_key_list})
+  string(JOIN "/" impl_mode_str ${impl_mode_list})
+  string(JOIN "/" auto_sync_str ${auto_sync_list})
+  string(JOIN "/" options_str ${option_list})
+
+  add_custom_target(gen_kernel_options
+    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/gen_ops_compile_ini.py ${CMAKE_BINARY_DIR}/tbe/config
+            ${simplified_key_str} ${impl_mode_str} ${auto_sync_str} ${options_str}
+  )
+
+  set(ascendc_impl_gen_depends ascendc_kernel_src_copy common_copy gen_kernel_options)
   foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json, operator infos
     if(ENABLE_CUSTOM)

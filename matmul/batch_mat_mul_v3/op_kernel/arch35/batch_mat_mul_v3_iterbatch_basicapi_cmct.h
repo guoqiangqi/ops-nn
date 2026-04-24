@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,8 +12,7 @@
  * \file batch_mat_mul_v3_iterbatch_basicapi_cmct.h
  * \brief
  */
-#ifndef BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_CMCT_H
-#define BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_CMCT_H
+#pragma once
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
@@ -29,8 +28,6 @@ struct BlockEpilogueSelector {
     using type = Block::BlockEpilogueEmpty;
 };
 
-// supportMmadS8S4平台暂不支持BlockEplogueIterbatch
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 template <class OutType, class InType>
 struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_TYPE_EMPTY> {
     using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::DefaultFusion<OutType, InType>>;
@@ -40,7 +37,6 @@ template <class OutType, class InType>
 struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, OP_TYPE_ADD> {
     using type = Block::BlockEpilogueIterbatch<OutType, InType, Block::FusionAdd<OutType, InType>>;
 };
-#endif
 
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
@@ -66,9 +62,10 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(
     using BlockScheduler = BuiltInIterBatchScheduler;
 
     // 定义MMAD类型
+    using DispatchPolicy = MatmulIterBatch<FIXPIPE_OPT, AscendC::Shape<_0, _0, _0, _0>, FUSED_OPTYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
             AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
-            L1TileShape, L0TileShape, BlockScheduler, MatmulIterBatch<FIXPIPE_OPT>>;
+            L1TileShape, L0TileShape, BlockScheduler, DispatchPolicy>;
 
     // 定义BlockEpilogue类型
     using BlockEpilogue = typename BlockEpilogueSelector<FIXPIPE_OPT, OutType, OutType, FUSED_OPTYPE>::type;
@@ -97,4 +94,4 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(
     MatmulKernel mm;
     mm(params);
 }
-#endif
+

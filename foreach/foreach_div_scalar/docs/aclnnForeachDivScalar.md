@@ -4,15 +4,14 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-
+| 产品　　　　　　　　　　　　　　　　　　　　　　　　　　 | 是否支持 |
+| :---------------------------------------------------------| :--------:|
+| <term>Ascend 950PR/Ascend 950DT</term>　　　　　　　　　 | √　　　　|
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √　　　　|
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √　　　　|
+| <term>Atlas 200I/500 A2 推理产品</term>　　　　　　　　　| ×　　　　|
+| <term>Atlas 推理系列产品</term>　　　　　　　　　　　　　| ×　　　　|
+| <term>Atlas 训练系列产品</term>　　　　　　　　　　　　　| ×　　　　|
 
 ## 功能说明
 
@@ -52,7 +51,7 @@ aclnnStatus aclnnForeachDivScalar(
 
 ## aclnnForeachDivScalarGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
@@ -129,7 +128,7 @@ aclnnStatus aclnnForeachDivScalar(
   </tbody>
   </table>
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -179,7 +178,7 @@ aclnnStatus aclnnForeachDivScalar(
 
 ## aclnnForeachDivScalar
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -216,7 +215,7 @@ aclnnStatus aclnnForeachDivScalar(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -377,7 +376,7 @@ int main() {
     LOG_PRINT("out2 result[%ld] is: %f\n", i, out2Data[i]);
   }
 
-  // 6. 释放aclTensor和aclTensor，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensorList(tensorListInput);
   aclDestroyTensorList(tensorListOutput);
   aclDestroyTensor(alpha);

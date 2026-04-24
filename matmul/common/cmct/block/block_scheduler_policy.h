@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef MATMUL_BLOCK_BLOCK_SCHEDULER_POLICY_H
-#define MATMUL_BLOCK_BLOCK_SCHEDULER_POLICY_H
+#pragma once
 
 namespace Cmct {
 namespace Gemm {
@@ -34,7 +33,7 @@ template <uint64_t fullLoadMode = 0>
 struct QuantBatchMatmulV3Scheduler {
     static constexpr uint64_t FULL_LOAD_MODE = fullLoadMode;
 };
-struct BuiltInOneScheduler {};
+struct BuiltInMulScheduler {};
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

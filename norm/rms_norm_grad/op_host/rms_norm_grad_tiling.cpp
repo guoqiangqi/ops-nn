@@ -17,11 +17,14 @@
 #include "op_host/tiling_util.h"
 #include "tiling/tiling_api.h"
 
+using namespace Ops::Base;
+
 namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 static const uint32_t ALIGN_32 = 8;
 static const uint32_t ALIGN_16 = 16;
+static const uint32_t ALIGN_4096 = 4096;
 static const uint64_t DTYPE_FP32 = 1;
 static const uint64_t DTYPE_FP16 = 2;
 static const uint64_t DTYPE_BF16 = 3;
@@ -167,26 +170,44 @@ static bool CheckInputDim(const gert::TilingContext* context, size_t dyDimNum, s
 {
     OP_CHECK_IF(
         xDimNum > MAX_DIM_NUM || xDimNum < MIN_DIM_X,
-        OP_LOGE(context, "Input x's dim num should not greater than 8 or smaller than 1."), return false);
-    OP_CHECK_IF(
-        gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-        OP_LOGE(context, "Input gamma's dim num should not greater than 8 or smaller than 1."), return false);
-    OP_CHECK_IF(
-        gammaDimNum > xDimNum, OP_LOGE(context, "Input gamma's dim num should not greater than input x's."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+            "The dimNum of input x should be in the range of [1, 8]"),
         return false);
     OP_CHECK_IF(
-        dyDimNum != xDimNum, OP_LOGE(context, "Input dy/x shape invaild, dim num is not equal dy dim."), return false);
+        gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(),
+            "The dimNum of input gamma should be in the range of [1, 8]"),
+        return false);
+    if (gammaDimNum > xDimNum) {
+        std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(xDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and x", dimsMsg.c_str(),
+            "The dimNum of input gamma should be less than or equal to the dimNum of input x");
+        return false;
+    }
+    if (dyDimNum != xDimNum) {
+        std::string dimsMsg = std::to_string(dyDimNum) + " and " + std::to_string(xDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "dy and x", dimsMsg.c_str(),
+            "The dimNums of input dy and input x should be the same");
+        return false;
+    }
     return true;
 }
 
 static bool CheckOutputDim(
     const gert::TilingContext* context, size_t dyDimNum, size_t dxDimNum, size_t gammaDimNum, size_t dgammaDimNum)
 {
-    OP_CHECK_IF(
-        dxDimNum != dyDimNum, OP_LOGE(context, "Output dx shape invaild, dim num is not equal dy dim."), return false);
-    OP_CHECK_IF(
-        gammaDimNum != dgammaDimNum, OP_LOGE(context, "Output dgamma shape invaild, dim num is not equal gamma dim."),
-        return false);
+    if (dxDimNum != dyDimNum) {
+        std::string dimsMsg = std::to_string(dxDimNum) + " and " + std::to_string(dyDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "dx and dy", dimsMsg.c_str(),
+            "The dimNums of output dx and input dy should be the same");
+        return false;
+    }
+    if (gammaDimNum != dgammaDimNum) {
+        std::string dimsMsg = std::to_string(dgammaDimNum) + " and " + std::to_string(gammaDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "dgamma and gamma", dimsMsg.c_str(),
+            "The dimNums of output dgamma and input gamma should be the same");
+        return false;
+    }
     return true;
 }
 
@@ -196,15 +217,26 @@ static bool CheckInputAndOutputShape(
 {
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
     for (uint32_t i = 0; i < xDimNum; i++) {
-        OP_CHECK_IF(
-            dyShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Input dy/x shape invaild, shape is not equal dy first few dim."), return false);
-        OP_CHECK_IF(
-            dyShape->GetStorageShape().GetDim(i) != dxShape->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Output dx shape invaild, shape is not equal dy first few dim."), return false);
+        if (dyShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)) {
+            std::string shapeMsg = ToString(xShape->GetStorageShape()) + " and " +
+                ToString(dyShape->GetStorageShape());
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x and dy", shapeMsg.c_str(),
+                "The shapes of input x and input dy should be the same");
+            return false;
+        }
+        if(dyShape->GetStorageShape().GetDim(i) != dxShape->GetStorageShape().GetDim(i)){
+            std::string shapeMsg = ToString(dxShape->GetStorageShape()) + " and " +
+                ToString(dyShape->GetStorageShape());
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "dx and dy", shapeMsg.c_str(),
+                "The shapes of output dx and input dy should be the same");
+            return false;
+        }
     }
     OP_CHECK_IF(
-        dyShape->GetStorageShape().GetDim(xDimNum - 1) == 0, OP_LOGE(context, "Input dy last shape can not be 0."), return false);
+        dyShape->GetStorageShape().GetDim(xDimNum - 1) == 0,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "dy",
+            ToString(dyShape->GetStorageShape()).c_str(), "The last dim of input dy can not be 0"),
+        return false);
     return true;
 }
 
@@ -216,20 +248,32 @@ static bool CheckRstdShape(
     size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
     if (rstdDimNum < xDimNum - gammaDimNum) {
         for (uint32_t i = 0; i < rstdDimNum; i++) {
-            OP_CHECK_IF(
-                rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
+            if (rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)) {
+                std::string shapeMsg = ToString(rstdShape->GetStorageShape()) + " and " +
+                    ToString(xShape->GetStorageShape());
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x", shapeMsg.c_str(),
+                    "The shape of input rstd should be the same as the prefix shape of input x");
+                return false;
+            }
         }
         for (uint32_t i = rstdDimNum; i < xDimNum - gammaDimNum; i++) {
-            OP_CHECK_IF(
-                xShape->GetStorageShape().GetDim(i) != 1,
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
+            if (xShape->GetStorageShape().GetDim(i) != 1) {
+                std::string reasonMsg = "Each dim of input x in the range of [" +
+                    std::to_string(rstdDimNum) + ", " + std::to_string(xDimNum - gammaDimNum) + ") should be 1";
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
+                    ToString(xShape->GetStorageShape()).c_str(), reasonMsg.c_str());
+                return false;
+            }
         }
     } else {
         for (uint32_t i = 0; i < xDimNum - gammaDimNum; i++) {
-            OP_CHECK_IF(
-                rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
+            if (rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)) {
+                std::string shapeMsg = ToString(rstdShape->GetStorageShape()) + " and " +
+                    ToString(xShape->GetStorageShape());
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x", shapeMsg.c_str(), 
+                    "The shape of input rstd should be the same as the prefix shape of input x");
+                return false;
+            }
         }
     }
     return true;
@@ -241,16 +285,27 @@ static bool CheckGammaAndDgammaShape(
 {
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
     size_t dyDimNum = dyShape->GetStorageShape().GetDimNum();
-    OP_CHECK_IF(
-        dyDimNum < gammaDimNum, OP_LOGE(context, "dy dim num should not be smaller than gamma dim num."),
-        return false);
+    if (dyDimNum < gammaDimNum) {
+        std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(dyDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and dy", dimsMsg.c_str(),
+            "The dimNum of input gamma should be less than or equal to the dimNum of input dy");
+        return false;
+    }
     for (uint32_t i = 0; i < gammaDimNum; i++) {
-        OP_CHECK_IF(
-            gammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i),
-            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal dy last few dim."), return false);
-        OP_CHECK_IF(
-            dgammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i),
-            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal dy last few dim."), return false);
+        if (gammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i)) {
+            std::string shapeMsg = ToString(gammaShape->GetStorageShape()) + " and " +
+                ToString(dyShape->GetStorageShape());
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "gamma and dy", shapeMsg.c_str(), 
+                "The shape of input gamma should be the same as the suffix shape of input dy");
+            return false;
+        }
+        if (dgammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i)) {
+            std::string shapeMsg = ToString(dgammaShape->GetStorageShape()) + " and " +
+                ToString(dyShape->GetStorageShape());
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "dgamma and dy", shapeMsg.c_str(),
+                "The shape of output dgamma should be the same as the suffix shape of input dy");
+            return false;
+        }
     }
     return true;
 }
@@ -287,6 +342,50 @@ static bool CheckInputShape4RmsNormGrad(const gert::TilingContext* context)
     return true;
 }
 
+static void SetChunkWorkspace(
+    gert::TilingContext* context, RmsNormGradTilingData& tiling, uint32_t row_val, uint32_t col_val,
+    uint32_t col_val_align, uint64_t tiling_key, uint64_t block_factor)
+{
+    uint32_t dtype_key = tiling.get_data_type() + 1;
+    uint32_t dtype_size = dtype_key == DTYPE_FP32 ? 4 : 2;
+    uint64_t totalInputSize = row_val * col_val * dtype_size * 2 + row_val * 4 + col_val * dtype_size;
+    const uint64_t WORKSPACE_LIMIT = 500 * 1024 * 1024;  // 16MB
+    const uint64_t WORKSPACE_ENABLE = static_cast<uint64_t>(totalInputSize * 0.05);  // 16MB
+    const uint32_t sizeof_float = 4;
+    uint32_t blockDim = tiling.get_block_dim();
+    uint32_t need_chunk = 0;
+    // Deterministic mode: calculate chunk parameters
+    uint64_t currentWorkspace = (uint64_t)blockDim * col_val_align * sizeof_float;
+    auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    platform_ascendc::SocVersion curSocVersion = ascendc_platform.GetSocVersion();
+    bool isSoc910bc = curSocVersion == platform_ascendc::SocVersion::ASCEND910B || curSocVersion == platform_ascendc::SocVersion::ASCEND910_93; 
+    if (currentWorkspace <= WORKSPACE_ENABLE || totalInputSize < WORKSPACE_LIMIT || tiling_key == 1 || !isSoc910bc) {
+        // No need for chunk processing
+        tiling.set_need_chunk(0);
+        tiling.set_chunk_size(col_val_align);
+        tiling.set_chunk_num(1);
+        tiling.set_chunk_tail(0);
+    } else {
+        // Need chunk processing to limit workspace within 16MB
+        tiling.set_need_chunk(1);
+        // Calculate chunk_size to fit within workspace limit
+        uint32_t chunk_size = (WORKSPACE_ENABLE - block_factor * 4) / (blockDim * sizeof_float);
+        // Align chunk_size to ALIGN_32
+        chunk_size = (chunk_size / ALIGN_4096) * ALIGN_4096;
+        if (chunk_size == 0) {
+            chunk_size = ALIGN_4096;  // Minimum chunk size
+        }
+        tiling.set_chunk_size(chunk_size);
+        // Calculate chunk_num and chunk_tail
+        uint32_t chunk_num = (col_val_align + chunk_size - 1) / chunk_size;
+        uint32_t chunk_tail = col_val_align - (chunk_num - 1) * chunk_size;
+        tiling.set_chunk_num(chunk_num);
+        tiling.set_chunk_tail(chunk_tail);
+    }
+    OP_LOGI(context, "[RmsNormGrad] Chunk params: need_chunk=%u, chunk_size=%u, chunk_num=%u, chunk_tail=%u",
+            tiling.get_need_chunk(), tiling.get_chunk_size(), tiling.get_chunk_num(), tiling.get_chunk_tail());
+}
+
 static void SetTilingDataAndWorkspace(
     gert::TilingContext* context, RmsNormGradTilingData& tiling, uint32_t row_val, uint32_t col_val,
     uint32_t col_val_align, float avg_factor_val, uint64_t tiling_key)
@@ -297,16 +396,43 @@ static void SetTilingDataAndWorkspace(
     uint32_t fixed_output_flag = context->GetDeterministic() == 1 ? 1 : 0;
     OP_LOGI(context, "[RmsNormGrad] GetDeterministic state: %u", context->GetDeterministic());
     tiling.set_fixed_output(fixed_output_flag); // 0 is atomic add, 1 is fixed add output
+    
+    // Calculate chunk parameters for workspace optimization
+    uint64_t block_factor = tiling.get_block_factor();
+    
+    if (fixed_output_flag == 1) {
+        SetChunkWorkspace(context, tiling, row_val, col_val, col_val_align, tiling_key, block_factor);
+    } else {
+        // Non-deterministic mode: no chunk processing needed
+        tiling.set_need_chunk(0);
+        tiling.set_chunk_size(col_val_align);
+        tiling.set_chunk_num(1);
+        tiling.set_chunk_tail(0);
+    }
+    
     context->SetTilingKey(tiling_key);
 
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 
-    size_t usr_workspace_size = fixed_output_flag == 1 ? (col_val_align + ALIGN_32) * tiling.get_block_dim() * 4 :
-                                                         ALIGN_32 * tiling.get_block_dim() * 4;
+    // Calculate workspace size based on chunk parameters
+    size_t usr_workspace_size = 0;
+    if (fixed_output_flag == 1) {
+        uint32_t need_chunk = tiling.get_need_chunk();
+        // Deterministic mode: use chunk_size instead of col_val_align
+        if (need_chunk == 1) {
+            usr_workspace_size = (tiling.get_chunk_size() + ALIGN_32 + block_factor) * tiling.get_block_dim() * 4;
+        } else {
+            usr_workspace_size = (col_val_align + ALIGN_32) * tiling.get_block_dim() * 4;
+        }
+        
+    } else {
+        usr_workspace_size = ALIGN_32 * tiling.get_block_dim() * 4;
+    }
     size_t sys_work_space_size = 16 * 1024 * 1024;
     size_t* current_workspace = context->GetWorkspaceSizes(1);
     current_workspace[0] = usr_workspace_size + sys_work_space_size;
+    OP_LOGI(context, "[RmsNormGrad] Workspace size: usr=%zu, total=%zu", usr_workspace_size, current_workspace[0]);
 }
 
 static void UpdateShapeInfo(gert::TilingContext* context, uint32_t& col_val, uint32_t& row_val, uint32_t& rstd_shape)

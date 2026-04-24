@@ -48,9 +48,9 @@ TILING_DATA_FIELD_DEF(int64_t, normalTileColLoopNum);  // 正常核内列方向�
 TILING_DATA_FIELD_DEF(int64_t, tailTileRowLoopNum);    // 尾块核内行方向循环次数
 TILING_DATA_FIELD_DEF(int64_t, tailTileColLoopNum);    // 尾块核内列方向尾循环次数
 TILING_DATA_FIELD_DEF(int64_t, ubFactor);              // ub内最多处理多少个基本块
-TILING_DATA_FIELD_DEF(int64_t, tailAlignNum); // 尾核尾块补齐个数 0-整除，1-128，2-256，3-384，4-512
-TILING_DATA_FIELD_DEF(int64_t, copyMethod);   // 核内搬入模式 0-多行搬入，1-单行搬入
-
+TILING_DATA_FIELD_DEF(int64_t, tailAlignNum);          // 尾核尾块补齐个数 0-整除，1-128，2-256，3-384，4-512
+TILING_DATA_FIELD_DEF(int64_t, copyMethod);            // 核内搬入模式 0-多行搬入，1-单行搬入
+TILING_DATA_FIELD_DEF(int64_t, needSmoothScale);       // 是否需要进行smooth scale
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(DynamicDualLevelMxQuant, DynamicDualLevelMxQuantTilingData)
@@ -89,6 +89,7 @@ struct DynamicDualLevelMxQuantTilingParam {
     int64_t ubFactor = 0;
     int64_t tailAlignNum = 0;
     int64_t copyMethod = 0;
+    int64_t needSmoothScale = 0;
     int64_t workspaceSize = 0;
 };
 
@@ -113,8 +114,9 @@ public:
 
 private:
     ge::graphStatus GetAttr();
-    ge::graphStatus CheckDtype() const;
-    ge::graphStatus CheckShape() const;
+    ge::graphStatus CheckRequiredDtype() const;
+    ge::graphStatus CheckRequiredShape() const;
+    ge::graphStatus CheckSmoothScaleDtypeShape();
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus MergeAxis();
     ge::graphStatus SetTilingParams();
@@ -123,7 +125,7 @@ private:
     void SetTilingKey();
     void SetTilingData();
     void PrintTilingData();
-    void SplitCore();
+    ge::graphStatus SplitCore();
 
     RoundModeList GetRoundMode(const std::string& roundMode);
 
@@ -132,6 +134,7 @@ private:
     gert::TilingContext* context_ = nullptr;
     DynamicDualLevelMxQuantTilingData tilingData;
     DynamicDualLevelMxQuantTilingParam tilingParams;
+    bool needSmoothScale = false;
 };
 
 } // namespace optiling

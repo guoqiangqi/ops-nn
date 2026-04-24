@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V4_BASIC_BLOCK_TILING_H
-#define QUANT_BATCH_MATMUL_V4_BASIC_BLOCK_TILING_H
+#pragma once
 
 #include <algorithm>
 #include <limits>
@@ -23,7 +22,7 @@
 #include <vector>
 
 #include "error_util.h"
-#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 
 using std::ignore;
 using std::make_tuple;
@@ -71,6 +70,7 @@ constexpr int64_t BASE_N_THRESHOLD = 128;
 constexpr int64_t BASE_M_THRESHOLD = 64;
 constexpr double EPSILON = 1e-9;
 constexpr int64_t DEFAULT_FALLBACK_BASEM = 256L;
+constexpr int64_t MX_K_ALIGN_SIZE = 64L;
 
 struct PlatformParam {
     int64_t blockNum = 0;
@@ -335,4 +335,3 @@ protected:
 }  // namespace matmul_v4
 }  // namespace optiling
 
-#endif  // QUANT_BATCH_MATMUL_V4_BASIC_BLOCK_TILING_H

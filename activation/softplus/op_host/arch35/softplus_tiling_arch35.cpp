@@ -26,12 +26,13 @@
 
 using namespace ge;
 using namespace SoftplusOp;
+using namespace Ops::Base;
 
 namespace optiling {
 constexpr uint64_t SOFTPLUS_TILING_KEY_ELEMENTWISE = 101;
 constexpr uint64_t SOFTPLUS_WORKSPACE_RESERVE_BYTE = 16777216; // 16 * 1024 * 1024
 
-ge::graphStatus SoftplusTiling::SetTilingData()
+ge::graphStatus SoftplusTiling::SetTilingData() const
 {
     size_t* currentWorkspace = tilingContext_->GetWorkspaceSizes(1);
     currentWorkspace[0] = SOFTPLUS_WORKSPACE_RESERVE_BYTE;
@@ -120,7 +121,7 @@ static ge::graphStatus TilingForSoftplus(gert::TilingContext *context)
         OP_LOGE(context, "Tiling context is null"),
         return ge::GRAPH_FAILED);
 
-    auto compileInfo = reinterpret_cast<const ElewiseCompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<ElewiseCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
 
     OP_LOGD("SoftplusTiling", "Enter new SoftplusTiling");

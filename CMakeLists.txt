@@ -110,7 +110,7 @@ include(cmake/opbuild.cmake)
 include(cmake/third_party/eigen.cmake)
 include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
-include(cmake/version.cmake)
+include(version.cmake)
 
 if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
   include(cmake/custom_kernel.cmake)
@@ -147,6 +147,11 @@ if(ENABLE_TEST)
   endif()
   add_subdirectory(tests/ut/common)
 endif()
+
+# ===================================================
+# TF 插件模块初始化（无条件调用，函数内部检查条件）
+# ===================================================
+init_tf_plugin_modules()
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)

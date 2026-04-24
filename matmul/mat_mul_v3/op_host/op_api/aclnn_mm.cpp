@@ -166,7 +166,7 @@ inline static aclnnStatus CheckMmInputParams(
     CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验。
-    auto archRule = NpuArchMatMulRule::getInstance();
+    auto archRule = BuildRule();
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(archRule -> CheckInput(self, mat2, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
@@ -248,7 +248,7 @@ aclnnStatus aclnnMmGetWorkspaceSize(
 
     // 构建matmul计算图
     auto matmulGraph = std::make_shared<MmMatMulGraph>(self, mat2, out, cubeMathType, uniqueExecutor.get());
-
+    CHECK_RET(matmulGraph != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 执行计算图
     auto executeStatus = matmulGraph -> Execute();
     CHECK_RET(executeStatus == ACLNN_SUCCESS, executeStatus);

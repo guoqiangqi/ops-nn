@@ -12,8 +12,7 @@
  * \file adaptive_sliding_window_tiling.h
  * \brief
  */
-#ifndef ADAPTIVE_SLIDING_WINDOW_TILING_H
-#define ADAPTIVE_SLIDING_WINDOW_TILING_H
+#pragma once
 #include "util/math_util.h"
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
@@ -131,6 +130,7 @@ protected:
     bool isBf16Mix_ = false;
     uint64_t singleCoreASizeWithFullLoad_ = 0;
     uint64_t singleCoreBSizeWithFullLoad_ = 0;
+    bool isSupportS4S4_ = false;
 
     bool CheckL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb) const;
     void AdjustStepK(uint64_t leftL1Size, uint64_t &tempStepKa, uint64_t &tempStepKb, bool isStepKa) const;
@@ -146,4 +146,4 @@ protected:
                                     uint64_t bCacheLine);
 };
 }  // namespace optiling
-#endif  // ADAPTIVE_SLIDING_WINDOW_TILING_H
+
