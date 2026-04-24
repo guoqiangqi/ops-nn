@@ -42,6 +42,7 @@ constexpr uint32_t BASIC_BLOCK_SIZE_16 = 16;
 constexpr uint32_t TOTAL_CNT_LOWER_RATIO = 10;
 constexpr uint32_t TOTAL_CNT_UPPER_RATIO = 45;
 
+
 constexpr uint32_t B2_TRANSPOSE_AND_REVERSE = 1;
 constexpr uint32_t B2_TRANSPOSE_ONLY = 3;
 constexpr uint32_t B2_REVERSE_ONLY = 2;
