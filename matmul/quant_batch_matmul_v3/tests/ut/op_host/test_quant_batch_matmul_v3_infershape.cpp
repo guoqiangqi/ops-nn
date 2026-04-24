@@ -124,7 +124,7 @@ static std::vector<QuantBatchMatmulV3InferShapeParam> GetParams()
         QuantBatchMatmulV3InferShapeParam param;
         size_t idx = 0UL;
         param.caseName = Trim(cols[idx++]);
-        param.inputNum = static_cast<size_t>(std::stoll(Trim(cols[idx++])));
+        param.inputNum = static_cast<size_t>(ParseInt64OrDefault(cols[idx++], 0));
         param.x1 = ParseShape(cols[idx++]);
         param.x2 = ParseShape(cols[idx++]);
         param.scale = ParseShape(cols[idx++]);
