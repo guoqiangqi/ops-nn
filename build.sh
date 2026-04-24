@@ -20,7 +20,7 @@ SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" |
 TRIGER_UTS=()
 
 # 所有支持的短选项
-SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
+SUPPORTED_SHORT_OPTS="hj:vO:uf:-:s"
 
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
@@ -229,6 +229,19 @@ usage() {
         echo "    bash build.sh -u --ophost"
         return
         ;;
+      st)
+        echo "ST Test Options:"
+        echo $dotted_line
+        echo "    -s               Run ST (System Test) tests"
+        echo "    --ops=op1,op2,...      Specify operators to test (comma-separated)"
+        echo "    --soc=soc      Specify SoC version for ST test"
+        echo $dotted_line
+        echo "Examples:"
+        echo "    bash build.sh -s"
+        echo "    bash build.sh -s --ops=mat_mul_v3"
+        echo "    bash build.sh -s --ops=mat_mul_v3,conv2d_v2 --soc=ascend910b"
+        return
+        ;;
       clean)
         echo "Clean Options:"
         echo $dotted_line
@@ -339,7 +352,7 @@ usage() {
   fi
   echo "build script for ops-nn repository"
   echo "Usage:"
-  echo "    bash build.sh [-h] [-j[n]] [-v] [-O[n]] [-u] "
+  echo "    bash build.sh [-h] [-j[n]] [-v] [-O[n]] [-u] [-s] "
   echo ""
   echo ""
   echo "Options:"
@@ -351,6 +364,7 @@ usage() {
   echo "    -v Cmake compile verbose"
   echo "    -O[n] Compile optimization options, support [O0 O1 O2 O3]"
   echo "    -u Compile all ut, default run ophost opgraph opapi test"
+  echo "    -s Run ST tests, use -s --help for more detail"
   echo $dotted_line
   echo "    example, Build ophost test with O0 level compilation optimization and do not execute."
   echo "    ./build.sh -u --ophost --noexec -O0 -j8"
@@ -393,6 +407,7 @@ usage() {
 check_help_combinations() {
   local args=("$@")
   local has_u=false
+  local has_st=false
   local has_test_command=false
   local has_build_command=false
   local has_pkg=false
@@ -402,6 +417,7 @@ check_help_combinations() {
   for arg in "${args[@]}"; do
     case "$arg" in
       -u) has_u=true ;;
+      -s) has_st=true ;;
       --ophost | --opapi | --onnxplugin | --tfplugin | --opgraph)
         has_test_command=true
         has_build_command=true
@@ -414,6 +430,10 @@ check_help_combinations() {
   done
 
   # 检查help中的无效命令组合
+  if [[ "$has_st" == "true" && ("$has_u" == "true" || "$has_pkg" == "true" || "$has_opkernel" == "true") ]]; then
+    print_error "-s cannot be used with -u, --pkg, --opkernel"
+    return 1
+  fi
   if [[ "$has_pkg" == "true" && ("$has_test_command" == "true" || "$has_u" == "true") ]]; then
     print_error "--pkg cannot be used with test(-u, etc.), --ophost, --opapi, --opgraph"
     return 1
@@ -672,6 +692,10 @@ checkopts() {
   BUILD_LIBS=()
   UT_TARGES=()
 
+  ENABLE_ST=FALSE
+  ST_SOC_VERSION=""
+  ST_OPS=""
+
   ENABLE_GENOP=FALSE
   ENABLE_GENOP_AICPU=FALSE
   GENOP_TYPE=""
@@ -713,6 +737,7 @@ checkopts() {
           --opkernel) SHOW_HELP="opkernel" ;;
           --opkernel_aicpu) SHOW_HELP="opkernel_aicpu" ;;
           -u) SHOW_HELP="test" ;;
+          -s) SHOW_HELP="st" ;;
           --make_clean_all | --make_clean) SHOW_HELP="clean" ;;
           --ophost) SHOW_HELP="ophost" ;;
           --opgraph) SHOW_HELP="opgraph" ;;
@@ -774,6 +799,7 @@ checkopts() {
       v) VERBOSE="VERBOSE=1" ;;
       O) BUILD_MODE="-O$OPTARG" ;;
       u) ENABLE_TEST=TRUE ;;
+      s) ENABLE_ST=TRUE ;;
       f)
         CHANGED_FILES=$OPTARG
         CI_MODE=TRUE
@@ -785,6 +811,7 @@ checkopts() {
           ;;
         ops=*)
           COMPILED_OPS=${OPTARG#*=}
+          ST_OPS=${OPTARG#*=}
           ENABLE_CUSTOM=TRUE
           ;;
         genop=*)
@@ -796,6 +823,9 @@ checkopts() {
         soc=*)
           COMPUTE_UNIT=${OPTARG#*=}
           COMPUTE_UNIT=$(echo "$COMPUTE_UNIT" | sed 's/ascend950/ascend950/g')
+          ;;
+        soc_version=*)
+          ST_SOC_VERSION=${OPTARG#*=}
           ;;
         vendor_name=*)
           VENDOR_NAME=${OPTARG#*=}
@@ -1294,6 +1324,40 @@ build_ut() {
   fi
 }
 
+build_st() {
+  echo $dotted_line
+  echo "Start to run ST test"
+
+  if [ ! -d "${BUILD_PATH}" ]; then
+    mkdir -p "${BUILD_PATH}"
+  fi
+
+  cd "${BUILD_PATH}" && cmake -DENABLE_ST=ON -DCANN_3RD_LIB_PATH=${BUILD_PATH}/third_party ..
+
+  local ttk_path="${BUILD_PATH}/third_party/ops-test-kit"
+  if [ ! -d "${ttk_path}" ]; then
+    print_error "Failed to download ops-test-kit"
+    exit 1
+  fi
+
+  local soc_version="${ST_SOC_VERSION:-ascend910b}"
+  local op_name_list="${ST_OPS:-mat_mul_v3}"
+
+  echo "ST test parameters:"
+  echo "  soc_version: ${soc_version}"
+  echo "  op_name_list: ${op_name_list}"
+
+  cd "${BASE_PATH}"
+  bash "${BASE_PATH}/scripts/ci/run_ci_rdv.sh" "${soc_version}" "${op_name_list}"
+  
+  if [ $? -ne 0 ]; then
+    print_error "ST test failed"
+    exit 1
+  fi
+  
+  print_success "ST test passed!"
+}
+
 build_single_example() {
   echo "Start to run example,op_name:${OP_NAME} example_name:${example} mode:${EXAMPLE_MODE}."
 
@@ -1591,6 +1655,10 @@ main() {
   fi
   if [[ "$ENABLE_GENOP_AICPU" == "TRUE" ]]; then
     gen_aicpu_op
+    exit $?
+  fi
+  if [[ "$ENABLE_ST" == "TRUE" ]]; then
+    build_st
     exit $?
   fi
   assemble_cmake_args
