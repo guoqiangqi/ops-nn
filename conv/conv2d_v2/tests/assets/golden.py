@@ -27,6 +27,16 @@ FP32_STR = "float32"
 NCHW_FORMAT = "NCHW"
 
 
+def get_conv_dim(x_shape, filter_shape):
+    """
+    Determine convolution dimension from input and filter shapes.
+    Returns: 1, 2, or 3
+    """
+    x_spatial_dims = len(x_shape) - 2
+    filter_spatial_dims = len(filter_shape) - 2
+    return max(x_spatial_dims, filter_spatial_dims)
+
+
 def tensor_to_numpy(t):
     """Convert torch tensor or numpy array to numpy array, handling special dtypes."""
     if t is None:
@@ -126,94 +136,103 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     return out
 
 
-def process_formats_a5(x, filter, input_formats):
+def process_formats_a5(x, filter, input_formats, conv_dim):
     """
     Process format conversion for Ascend 950PR/950DT (A5).
-    Constraints:
-    - x supports: NCHW, NHWC
-    - filter supports: NCHW (when x is NCHW) or HWCN (when x is NHWC)
+    Supports 1D, 2D, 3D convolutions.
     """
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
     
-    if input_data_format == "NHWC":
-        x = x.transpose(0, 3, 1, 2)
-    
-    if input_filter_format == "HWCN":
-        filter = filter.transpose(3, 2, 0, 1)
+    if conv_dim == 2:
+        if input_data_format == "NHWC":
+            x = x.transpose(0, 3, 1, 2)
+        if input_filter_format == "HWCN":
+            filter = filter.transpose(3, 2, 0, 1)
+    elif conv_dim == 3:
+        if input_data_format == "NDHWC":
+            x = x.transpose(0, 4, 1, 2, 3)
+        if input_filter_format == "DHWNC":
+            filter = filter.transpose(4, 3, 0, 1, 2)
     
     return x, filter
 
 
-def process_output_format_a5(out, output_format):
+def process_output_format_a5(out, output_format, conv_dim):
     """
     Process output format conversion for Ascend 950PR/950DT (A5).
-    Constraints:
-    - y supports: NCHW (when x is NCHW) or NHWC (when x is NHWC)
+    Supports 1D, 2D, 3D convolutions.
     """
-    if output_format == "NHWC":
+    if conv_dim == 2 and output_format == "NHWC":
         out = out.transpose((0, 2, 3, 1))
+    elif conv_dim == 3 and output_format == "NDHWC":
+        out = out.transpose((0, 2, 3, 4, 1))
     
     return out
 
 
-def get_ori_pad_from_pad_mode(x_np, filter_np, pads, pad_mode, stride_h, stride_w, dilation_h, dilation_w):
+def get_ori_pad_from_pad_mode(x_np, filter_np, pads, pad_mode, strides, dilations, conv_dim):
     """
-    Calculate original padding values based on pad_mode, corresponding to C++ GetOriPadFromPadMode.
+    Calculate original padding values based on pad_mode.
+    Supports 1D, 2D, 3D convolutions.
     
     Args:
         x_np: Input feature map numpy array
         filter_np: Weight filter numpy array
-        pads: Padding value, can be None, scalar, list of 2 [V, V] or list of 4 [top, bottom, left, right]
+        pads: Padding value, can be None, scalar, list
         pad_mode: Padding mode, supports "SPECIFIC", "VALID", "SAME", "SAME_UPPER", "SAME_LOWER"
-        stride_h: Stride in H dimension
-        stride_w: Stride in W dimension
-        dilation_h: Dilation in H dimension
-        dilation_w: Dilation in W dimension
+        strides: Stride values for each spatial dimension
+        dilations: Dilation values for each spatial dimension
+        conv_dim: Convolution dimension (1, 2, or 3)
     
     Returns:
-        Tuple (pad_top, pad_bottom, pad_left, pad_right)
+        List of padding pairs for each dimension (e.g., [(pad_top, pad_bottom), (pad_left, pad_right)])
     """
-    _, _, in_h, in_w = x_np.shape
-    _, _, k_h, k_w = filter_np.shape
-
     def conv_ceil_div(a, b):
-        """Ceiling division: (a + b - 1) // b"""
         return (a + b - 1) // b if b != 0 else 0
 
+    in_spatial = x_np.shape[2:]
+    k_spatial = filter_np.shape[2:]
+    
+    num_dims = conv_dim
+    pad_pairs = []
+    
     pad_mode_upper = pad_mode.upper()
-    if pad_mode_upper == "SPECIFIC":
-        if isinstance(pads, (list, tuple)):
-            if len(pads) == 4:
-                pad_top, pad_bottom, pad_left, pad_right = int(pads[0]), int(pads[1]), int(pads[2]), int(pads[3])
-            elif len(pads) == 2:
-                pad_top, pad_bottom, pad_left, pad_right = int(pads[0]), int(pads[0]), int(pads[1]), int(pads[1])
+    
+    for i in range(num_dims):
+        in_size = in_spatial[i] if i < len(in_spatial) else 1
+        k_size = k_spatial[i] if i < len(k_spatial) else 1
+        stride = strides[i] if i < len(strides) else 1
+        dilation = dilations[i] if i < len(dilations) else 1
+        
+        if pad_mode_upper == "SPECIFIC":
+            if isinstance(pads, (list, tuple)):
+                if len(pads) >= 2 * num_dims:
+                    pad_start = int(pads[2 * i])
+                    pad_end = int(pads[2 * i + 1])
+                elif len(pads) >= num_dims:
+                    pad_start = pad_end = int(pads[i])
+                else:
+                    pad_val = int(pads[0])
+                    pad_start = pad_end = pad_val
             else:
-                pad_val = int(pads[0])
-                pad_top = pad_bottom = pad_left = pad_right = pad_val
+                pad_val = int(pads)
+                pad_start = pad_end = pad_val
+        elif pad_mode_upper == "VALID":
+            pad_start = pad_end = 0
         else:
-            pad_val = int(pads)
-            pad_top = pad_bottom = pad_left = pad_right = pad_val
-    elif pad_mode_upper == "VALID":
-        pad_top = pad_bottom = pad_left = pad_right = 0
-    else:
-        pad_h = (conv_ceil_div(in_h, stride_h) - 1) * stride_h + dilation_h * (k_h - 1) - in_h + 1
-        pad_w = (conv_ceil_div(in_w, stride_w) - 1) * stride_w + dilation_w * (k_w - 1) - in_w + 1
-        if pad_mode_upper == "SAME" or pad_mode_upper == "SAME_UPPER":
-            if pad_mode_upper == "SAME":
-                pad_h = max(0, pad_h)
-                pad_w = max(0, pad_w)
-            pad_bottom = conv_ceil_div(pad_h, 2)
-            pad_top = pad_h - pad_bottom
-            pad_right = conv_ceil_div(pad_w, 2)
-            pad_left = pad_w - pad_right
-        else:
-            # SAME_LOWER
-            pad_top = conv_ceil_div(pad_h, 2)
-            pad_bottom = pad_h - pad_top
-            pad_left = conv_ceil_div(pad_w, 2)
-            pad_right = pad_w - pad_left
-
-    return pad_top, pad_bottom, pad_left, pad_right
+            pad_total = (conv_ceil_div(in_size, stride) - 1) * stride + dilation * (k_size - 1) - in_size + 1
+            if pad_mode_upper == "SAME" or pad_mode_upper == "SAME_UPPER":
+                if pad_mode_upper == "SAME":
+                    pad_total = max(0, pad_total)
+                pad_end = conv_ceil_div(pad_total, 2)
+                pad_start = pad_total - pad_end
+            else:
+                pad_start = conv_ceil_div(pad_total, 2)
+                pad_end = pad_total - pad_start
+        
+        pad_pairs.append((pad_start, pad_end))
+    
+    return pad_pairs
 
 
 def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
@@ -230,6 +249,7 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
                 ):
     """
     Kernel golden for conv2d_v2.
+    Supports 1D, 2D, 3D convolutions based on input tensor dimensions.
     All parameters follow @conv2d_v2_def.cpp without outputs.
     All input Tensors are numpy.ndarray.
     kwargs may contain: input_ori_shapes, output_ori_shapes,
@@ -245,7 +265,9 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
     x_dtype_str = x.dtype.name 
     filter_dtype_str = filter.dtype.name
     
-    x_np, filter_np = process_formats_a5(x, filter, input_formats)
+    conv_dim = get_conv_dim(x.shape, filter.shape)
+    
+    x_np, filter_np = process_formats_a5(x, filter, input_formats, conv_dim)
     
     if enable_hf32 and x_dtype_str == FP32_STR:
         calc_dtype = np.float32
@@ -261,45 +283,67 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
     else:
         bias_np = None
     
-    if isinstance(strides, (list, tuple)):
-        if len(strides) == 4:
-            stride_h, stride_w = int(strides[2]), int(strides[3])
-        elif len(strides) == 2:
-            stride_h, stride_w = int(strides[0]), int(strides[1])
+    def parse_param_list(param, num_dims):
+        if isinstance(param, (list, tuple)):
+            if len(param) == 2 * num_dims + 2:
+                return [int(param[2 + i]) for i in range(num_dims)]
+            elif len(param) == num_dims:
+                return [int(p) for p in param]
+            elif len(param) == 2:
+                return [int(param[0]), int(param[1])] if num_dims == 2 else [int(param[0])] * num_dims
+            else:
+                return [int(param[0])] * num_dims
         else:
-            stride_h = stride_w = int(strides[0])
-    else:
-        stride_h = stride_w = int(strides)
+            return [int(param)] * num_dims
     
-    if isinstance(dilations, (list, tuple)):
-        if len(dilations) == 4:
-            dilation_h, dilation_w = int(dilations[2]), int(dilations[3])
-        elif len(dilations) == 2:
-            dilation_h, dilation_w = int(dilations[0]), int(dilations[1])
-        else:
-            dilation_h = dilation_w = int(dilations[0])
-    else:
-        dilation_h = dilation_w = int(dilations)
-
-    pad_top, pad_bottom, pad_left, pad_right = get_ori_pad_from_pad_mode(x_np, filter_np, pads, pad_mode, stride_h, stride_w, dilation_h, dilation_w)
+    stride_list = parse_param_list(strides, conv_dim)
+    dilation_list = parse_param_list(dilations, conv_dim)
+    
+    pad_pairs = get_ori_pad_from_pad_mode(x_np, filter_np, pads, pad_mode, stride_list, dilation_list, conv_dim)
+    
     input_torch = torch.from_numpy(x_np)
     weight_torch = torch.from_numpy(filter_np)
     bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
     
-    torch_pad = (pad_left, pad_right, pad_top, pad_bottom)
-    if any(pad > 0 for pad in (pad_top, pad_bottom, pad_left, pad_right)):
-        pad_value = float(offset_x) if offset_x != 0 else 0.0
-        input_torch = F.pad(input_torch, torch_pad, "constant", pad_value)
+    torch_pad = []
+    for pad_start, pad_end in pad_pairs:
+        torch_pad.extend([pad_start, pad_end])
     
-    out = torch.nn.functional.conv2d(
-        input_torch,
-        weight_torch,
-        bias=bias_torch,
-        stride=(stride_h, stride_w),
-        padding=0,
-        dilation=(dilation_h, dilation_w),
-        groups=groups,
-    ).numpy()
+    if any(p > 0 for p in torch_pad):
+        pad_value = float(offset_x) if offset_x != 0 else 0.0
+        torch_pad_reversed = torch_pad[::-1]
+        input_torch = F.pad(input_torch, torch_pad_reversed, "constant", pad_value)
+    
+    if conv_dim == 1:
+        out = torch.nn.functional.conv1d(
+            input_torch,
+            weight_torch,
+            bias=bias_torch,
+            stride=stride_list[0],
+            padding=0,
+            dilation=dilation_list[0],
+            groups=groups,
+        ).numpy()
+    elif conv_dim == 2:
+        out = torch.nn.functional.conv2d(
+            input_torch,
+            weight_torch,
+            bias=bias_torch,
+            stride=stride_list,
+            padding=0,
+            dilation=dilation_list,
+            groups=groups,
+        ).numpy()
+    elif conv_dim == 3:
+        out = torch.nn.functional.conv3d(
+            input_torch,
+            weight_torch,
+            bias=bias_torch,
+            stride=stride_list,
+            padding=0,
+            dilation=dilation_list,
+            groups=groups,
+        ).numpy()
 
     output_dtypes = kwargs.get("output_dtypes", [FP32_STR])
     output_dtype = output_dtypes[0]
@@ -308,7 +352,7 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
 
     out = convert_output_dtype(out, output_dtype, enable_hf32)
     
-    out = process_output_format_a5(out, output_format)
+    out = process_output_format_a5(out, output_format, conv_dim)
     
     return out
 
@@ -330,19 +374,20 @@ def aclnn_convolution_golden(
 ):
     """
     ACLNN API golden for aclnnConvolution.
+    Supports 1D, 2D, 3D convolutions based on input tensor dimensions.
     All parameters follow aclnnConvolutionGetWorkspaceSize C header signature order.
     All input Tensors can be torch.Tensor or numpy.ndarray.
     kwargs may contain: tensor_dtypes, tensor_formats, short_soc_version, testcase_name.
     
     Args:
-        input_tensor: Input feature map (N, C, H, W)
-        weight_tensor: Weight tensor (OutC, InC/groups, kH, kW)
+        input_tensor: Input feature map (N, C, ...) - spatial dims determine conv dimension
+        weight_tensor: Weight tensor (OutC, InC/groups, ...)
         bias_tensor: Bias tensor (OutC) or None
-        stride: Convolution stride [strideH, strideW]
-        padding: Padding [padH, padW]
-        dilation: Dilation [dilationH, dilationW]
+        stride: Convolution stride list
+        padding: Padding list
+        dilation: Dilation list
         transposed: Whether this is transposed convolution
-        output_padding: Output padding for transposed conv [outPadH, outPadW]
+        output_padding: Output padding for transposed conv
         groups: Number of groups for grouped convolution
         output_tensor: Pre-allocated output tensor (not used in golden generation)
         cube_math_type: Cube computation type (0=default)
@@ -352,6 +397,10 @@ def aclnn_convolution_golden(
           Default values are for documentation purpose only.
     """
     import torch.nn.functional as F
+    
+    input_shape = input_tensor.shape if isinstance(input_tensor, torch.Tensor) else input_tensor.shape
+    weight_shape = weight_tensor.shape if isinstance(weight_tensor, torch.Tensor) else weight_tensor.shape
+    conv_dim = get_conv_dim(input_shape, weight_shape)
     
     input_dtype_str = str(input_tensor.dtype) if isinstance(input_tensor, torch.Tensor) else input_tensor.dtype.name
     weight_dtype_str = str(weight_tensor.dtype) if isinstance(weight_tensor, torch.Tensor) else weight_tensor.dtype.name
@@ -368,7 +417,6 @@ def aclnn_convolution_golden(
         if bias_tensor is not None:
             bias_tensor = to_float32(bias_tensor)
     
-    # Ensure inputs are torch tensors for F.conv2d
     if isinstance(input_tensor, np.ndarray):
         input_tensor = torch.from_numpy(input_tensor)
     if isinstance(weight_tensor, np.ndarray):
@@ -384,8 +432,30 @@ def aclnn_convolution_golden(
         input_tensor = torch.from_numpy(input_np)
         weight_tensor = torch.from_numpy(weight_np)
     
+    def ensure_list(param, num_dims):
+        if isinstance(param, (list, tuple)):
+            if len(param) == num_dims:
+                return list(param)
+            elif len(param) == 1:
+                return [int(param[0])] * num_dims
+            return list(param)
+        return [int(param)] * num_dims
+    
+    stride = ensure_list(stride, conv_dim)
+    padding = ensure_list(padding, conv_dim)
+    dilation = ensure_list(dilation, conv_dim)
+    output_padding = ensure_list(output_padding, conv_dim)
+    
+    conv_funcs = {
+        1: (F.conv1d, F.conv_transpose1d),
+        2: (F.conv2d, F.conv_transpose2d),
+        3: (F.conv3d, F.conv_transpose3d),
+    }
+    
+    conv_fn, conv_transpose_fn = conv_funcs[conv_dim]
+    
     if transposed:
-        out = F.conv_transpose2d(
+        out = conv_transpose_fn(
             input_tensor,
             weight_tensor,
             bias=bias_tensor,
@@ -396,7 +466,7 @@ def aclnn_convolution_golden(
             groups=groups,
         )
     else:
-        out = F.conv2d(
+        out = conv_fn(
             input_tensor,
             weight_tensor,
             bias=bias_tensor,
