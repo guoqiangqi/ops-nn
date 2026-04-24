@@ -69,6 +69,7 @@ public:
 private:
     bool CheckShapes();
     bool CheckClipRatio() const;
+    bool CheckDstDtype() const;
     void GetKernelMode(int64_t aivNum);
     ge::graphStatus GetTCubeTiling();
 
@@ -91,6 +92,7 @@ private:
     bool hasP2_ = true;
 
     const float* clipRatio_ = nullptr;
+    const int64_t* dstDtype_ = nullptr;
     FlatQuantTilingData tilingData_;
 };
 
@@ -121,13 +123,14 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     p2Shape_ = tilingContext_->GetInputShape(INDEX_TWO)->GetOriginShape();
     hasP2_ = (p2Shape_.GetDim(INDEX_ZERO) > 0 && p2Shape_.GetDim(INDEX_ONE) > 0);
     clipRatio_ = attrs->GetAttrPointer<float>(INDEX_ZERO);
+    dstDtype_ = attrs->GetAttrPointer<int64_t>(INDEX_ONE);
 
     int64_t M = xShape_.GetDim(INDEX_ONE);
     int64_t N = xShape_.GetDim(INDEX_TWO);
     nAlign_ = CeilA2B(N, CEIL_SIZE) * CEIL_SIZE;
     mAlign_ = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
 
-    if (!CheckShapes() || !CheckClipRatio()) {
+    if (!CheckShapes() || !CheckClipRatio() || !CheckDstDtype()) {
         return ge::GRAPH_FAILED;
     }
     tilingData_.set_hasP2(hasP2_ ? 1 : 0);
@@ -268,6 +271,17 @@ bool FlatQuantTiling::CheckShapes()
 bool FlatQuantTiling::CheckClipRatio() const
 {
     return clipRatio_ != nullptr && *clipRatio_ > ZERO_FLOAT && *clipRatio_ <= ONE_FLOAT;
+}
+
+bool FlatQuantTiling::CheckDstDtype() const
+{
+    auto outDtype = tilingContext_->GetOutputDesc(INDEX_ZERO)->GetDataType();
+    if (dstDtype_ != nullptr) {
+        if (outDtype == ge::DT_FLOAT4_E2M1) {
+            return *dstDtype_ == ge::DT_FLOAT4_E2M1;
+        }
+    }
+    return true;
 }
 
 template <typename T1, typename T2>
