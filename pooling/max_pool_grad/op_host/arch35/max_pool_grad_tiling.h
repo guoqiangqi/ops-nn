@@ -31,7 +31,7 @@ using Ops::NN::Optiling::TilingBaseClass;
 using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 
 static constexpr int64_t KERNEL_OFFSET = 1;
-
+static constexpr int64_t KSIZE_THRESHOLD = 4096;
 constexpr int64_t BIG_FLOAT16_SIZE = 2;
 constexpr int64_t BIG_FLOAT32_SIZE = 4;
 constexpr int64_t BIG_INT32_SIZE = 4;
