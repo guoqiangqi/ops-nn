@@ -1006,7 +1006,6 @@ MmOpInfo GetMatmulOpInfo(
     }
 
     int64_t nDim = mat2Shape.GetDim(N_DIM_SELF_IDX);
-
     // Dtype和Format初始化
     MmOpInfo mmOpInfo;
     mmOpInfo.ori_info.self_dtype = self->GetDataType();
@@ -1023,7 +1022,6 @@ MmOpInfo GetMatmulOpInfo(
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
     mmOpInfo.ori_info.output_format = op::Format::FORMAT_ND;
-
     mmOpInfo.shapeInfo.kDim = kDim;
     mmOpInfo.shapeInfo.nDim = nDim;
     mmOpInfo.shapeInfo.mDim = mDim;
