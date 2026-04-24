@@ -102,6 +102,9 @@ static aclnnStatus CheckInputParams(const aclTensor* self, const aclTensor* vec,
     // 3. shape: self必须为2维: n x m, vec必须为1维：m, out必须为1维：n
     CHECK_RET(CheckShape(self, vec, out), ACLNN_ERR_PARAM_INVALID);
 
+    // 4. 检查cubeMathType
+    CHECK_RET(CheckMathType(self, vec, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
     return ACLNN_SUCCESS;
 }
 

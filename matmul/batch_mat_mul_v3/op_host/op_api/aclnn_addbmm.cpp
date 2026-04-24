@@ -212,6 +212,9 @@ static aclnnStatus CheckInputParams(
     // 5. 检查batch1, batch2和out的format是否一致，self存在与其他输入format不一样的情况
     CHECK_RET(CheckAddbmmFormat(batch1, batch2), ACLNN_ERR_PARAM_INVALID);
 
+    // 6. 检查cubeMathType
+    CHECK_RET(CheckMathType(batch1, batch2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
     return ACLNN_SUCCESS;
 }
 
