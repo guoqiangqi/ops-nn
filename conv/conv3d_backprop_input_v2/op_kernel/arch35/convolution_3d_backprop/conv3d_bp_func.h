@@ -478,7 +478,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         ComputeForKIter<Intf>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
-    if (!self->ctx.computeBiasOnce && self->ctx.hasBiasT) {
+    if (!self->ctx.computeBiasOnce && self->ctx.hasBias) {
         ComputeForBias<Intf>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
     }
 }
