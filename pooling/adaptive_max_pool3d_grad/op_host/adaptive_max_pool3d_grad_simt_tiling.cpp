@@ -15,7 +15,7 @@
 #include <iostream>
 #include "adaptive_max_pool3d_grad_tiling_arch35.h"
 
-using namespace AdaptiveMaxPool3dGradOp;
+using namespace AdaptiveMaxPool3DGrad;
 namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
