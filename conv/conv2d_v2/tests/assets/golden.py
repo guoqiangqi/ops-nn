@@ -11,6 +11,7 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import torch
 
 __golden__ = {
     "kernel": {
@@ -24,6 +25,33 @@ __golden__ = {
 
 FP32_STR = "float32"
 NCHW_FORMAT = "NCHW"
+
+
+def tensor_to_numpy(t):
+    """Convert torch tensor or numpy array to numpy array, handling special dtypes."""
+    if t is None:
+        return None
+    if isinstance(t, torch.Tensor):
+        dtype_str = str(t.dtype)
+        if any(s in dtype_str for s in ['hifloat8', 'float8', 'float4', 'int4', 'bfloat16']):
+            return t.float().numpy()
+        try:
+            return t.numpy()
+        except RuntimeError:
+            return t.float().numpy()
+    return np.asarray(t)
+
+
+def to_float32(t):
+    """Convert torch tensor or numpy array to float32."""
+    if t is None:
+        return None
+    if isinstance(t, torch.Tensor):
+        dtype_str = str(t.dtype)
+        if any(s in dtype_str for s in ['hifloat8', 'float8', 'float4', 'int4', 'bfloat16']):
+            return t.float()
+        return t.to(torch.float32)
+    return t.astype(np.float32)
 
 
 def due_fp16_overflow(data):
@@ -303,7 +331,7 @@ def aclnn_convolution_golden(
     """
     ACLNN API golden for aclnnConvolution.
     All parameters follow aclnnConvolutionGetWorkspaceSize C header signature order.
-    All input Tensors are torch.Tensor.
+    All input Tensors can be torch.Tensor or numpy.ndarray.
     kwargs may contain: tensor_dtypes, tensor_formats, short_soc_version, testcase_name.
     
     Args:
@@ -323,24 +351,30 @@ def aclnn_convolution_golden(
     Note: Parameters are passed by position order from TTK, matching C header signature.
           Default values are for documentation purpose only.
     """
-    import torch
     import torch.nn.functional as F
-    import numpy as np
     
-    input_dtype_str = str(input_tensor.dtype)
-    weight_dtype_str = str(weight_tensor.dtype)
+    input_dtype_str = str(input_tensor.dtype) if isinstance(input_tensor, torch.Tensor) else input_tensor.dtype.name
+    weight_dtype_str = str(weight_tensor.dtype) if isinstance(weight_tensor, torch.Tensor) else weight_tensor.dtype.name
     
     need_upcast = False
     if 'hifloat8' in input_dtype_str or 'hifloat8' in weight_dtype_str:
         need_upcast = True
-    elif input_tensor.dtype == torch.bfloat16:
+    elif 'bfloat16' in input_dtype_str:
         need_upcast = True
     
     if need_upcast:
-        input_tensor = input_tensor.to(torch.float32)
-        weight_tensor = weight_tensor.to(torch.float32)
+        input_tensor = to_float32(input_tensor)
+        weight_tensor = to_float32(weight_tensor)
         if bias_tensor is not None:
-            bias_tensor = bias_tensor.to(torch.float32)
+            bias_tensor = to_float32(bias_tensor)
+    
+    # Ensure inputs are torch tensors for F.conv2d
+    if isinstance(input_tensor, np.ndarray):
+        input_tensor = torch.from_numpy(input_tensor)
+    if isinstance(weight_tensor, np.ndarray):
+        weight_tensor = torch.from_numpy(weight_tensor)
+    if bias_tensor is not None and isinstance(bias_tensor, np.ndarray):
+        bias_tensor = torch.from_numpy(bias_tensor)
     
     if enable_hf32 and input_dtype_str == 'torch.float32':
         input_np = input_tensor.numpy()
