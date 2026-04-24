@@ -398,13 +398,13 @@ static __aicore__ inline void LoadL0Zero(
     LoadDataRepeatParam repeat = {};
     repeat.repeatTime = 1;
     //重置repeat参数
-    SetLoadDataRepeat(repeat);
+    SetLoadDataRepeatWithStride(repeat);
 
     load3d.mExtension = AlignUp(baseM, BLOCK_CUBE);
-    LoadData(l0a, dummyL1, load3d);
+    LoadDataWithStride(l0a, dummyL1, load3d);
 
-    // load3d.mExtension = AlignUp(baseN, BLOCK_CUBE);
-    // LoadData(l0b, dummyL1, load3d);
+    load3d.mExtension = AlignUp(baseN, BLOCK_CUBE);
+    LoadDataWithStride(l0b, dummyL1, load3d);
 }
 
 template <class Intf>
