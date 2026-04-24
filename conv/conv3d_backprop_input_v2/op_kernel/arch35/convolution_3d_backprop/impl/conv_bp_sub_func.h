@@ -395,7 +395,7 @@ static __aicore__ inline void LoadL0Zero(
     load3d.mStartPt = 0;
     load3d.kExtension = k0;
 
-    LoadDataRepeatParam repeat = {};
+    LoadDataRepeatParamWithStride repeat = {};
     repeat.repeatTime = 1;
     //重置repeat参数
     SetLoadDataRepeatWithStride(repeat);
