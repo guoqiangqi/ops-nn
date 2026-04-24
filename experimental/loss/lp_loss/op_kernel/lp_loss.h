@@ -146,18 +146,20 @@ private:
                 (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (coreId - tilingData->tailBlockNum);
         }
 
-        if (this->globalBufferIndex >= this->totalNum) {
-            this->coreDataNum = 0;
-        } else if (this->globalBufferIndex + this->coreDataNum > this->totalNum) {
-            this->coreDataNum = this->totalNum - this->globalBufferIndex;
-        }
+        if constexpr (IS_REDUCE != 0) {
+            if (this->globalBufferIndex >= this->totalNum) {
+                this->coreDataNum = 0;
+            } else if (this->globalBufferIndex + this->coreDataNum > this->totalNum) {
+                this->coreDataNum = this->totalNum - this->globalBufferIndex;
+            }
 
-        if (this->coreDataNum > 0) {
-            this->tileNum = (this->coreDataNum + this->tileDataNum - 1) / this->tileDataNum;
-            this->tailDataNum = this->coreDataNum - (this->tileNum - 1) * this->tileDataNum;
-        } else {
-            this->tileNum = 0;
-            this->tailDataNum = 0;
+            if (this->coreDataNum > 0) {
+                this->tileNum = (this->coreDataNum + this->tileDataNum - 1) / this->tileDataNum;
+                this->tailDataNum = this->coreDataNum - (this->tileNum - 1) * this->tileDataNum;
+            } else {
+                this->tileNum = 0;
+                this->tailDataNum = 0;
+            }
         }
 
         predictGm.SetGlobalBuffer((__gm__ TYPE_X*)predict + this->globalBufferIndex, this->coreDataNum);
@@ -166,28 +168,18 @@ private:
 
     __aicore__ inline void ProcessNone()
     {
-        if (this->coreDataNum == 0) {
-            return;
-        }
-
         int32_t loopCount = this->tileNum;
-        if (loopCount <= 0) {
-            return;
-        }
-
         this->processDataNum = this->tileDataNum;
-        for (int32_t i = 0; i < loopCount - 1; ++i) {
+        for (int32_t i = 0; i < loopCount - 1; i++) {
             CopyInNone(i);
             ComputeNone(i);
             CopyOut(i);
         }
 
         this->processDataNum = this->tailDataNum;
-        if (this->processDataNum > 0) {
-            CopyInNone(loopCount - 1);
-            ComputeNone(loopCount - 1);
-            CopyOut(loopCount - 1);
-        }
+        CopyInNone(loopCount - 1);
+        ComputeNone(loopCount - 1);
+        CopyOut(loopCount - 1);
     }
 
     __aicore__ inline void ProcessReduce()
@@ -243,16 +235,8 @@ private:
         AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template AllocTensor<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template AllocTensor<TYPE_X>();
 
-        if (IsBlockAlignedBytes(this->processDataNum, sizeof(TYPE_X))) {
-            AscendC::DataCopy(predictLocal, predictGm[progress * this->tileDataNum], this->processDataNum);
-            AscendC::DataCopy(labelLocal, labelGm[progress * this->tileDataNum], this->processDataNum);
-        } else {
-            AscendC::DataCopyExtParams copyParams{
-                1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_X)), 0, 0, 0};
-            AscendC::DataCopyPadExtParams<TYPE_X> padParams{true, 0, 0, 0};
-            AscendC::DataCopyPad(predictLocal, predictGm[progress * this->tileDataNum], copyParams, padParams);
-            AscendC::DataCopyPad(labelLocal, labelGm[progress * this->tileDataNum], copyParams, padParams);
-        }
+        AscendC::DataCopy(predictLocal, predictGm[progress * this->tileDataNum], this->processDataNum);
+        AscendC::DataCopy(labelLocal, labelGm[progress * this->tileDataNum], this->processDataNum);
 
         inQueuePredict.EnQue(predictLocal);
         inQueueLabel.EnQue(labelLocal);
@@ -325,13 +309,9 @@ private:
     __aicore__ inline void CopyOut(int32_t progress)
     {
         AscendC::LocalTensor<TYPE_Y> yLocal = outQueueY.template DeQue<TYPE_Y>();
-        if (IsBlockAlignedBytes(this->processDataNum, sizeof(TYPE_Y))) {
-            AscendC::DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
-        } else {
-            AscendC::DataCopyExtParams copyParams{
-                1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_Y)), 0, 0, 0};
-            AscendC::DataCopyPad(yGm[progress * this->tileDataNum], yLocal, copyParams);
-        }
+
+        AscendC::DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
+
         outQueueY.FreeTensor(yLocal);
     }
 
