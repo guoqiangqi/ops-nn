@@ -172,13 +172,13 @@ private:
         this->processDataNum = this->tileDataNum;
         for (int32_t i = 0; i < loopCount - 1; i++) {
             CopyInNone(i);
-            ComputeNone(i);
+            ComputeNone();
             CopyOut(i);
         }
 
         this->processDataNum = this->tailDataNum;
         CopyInNone(loopCount - 1);
-        ComputeNone(loopCount - 1);
+        ComputeNone();
         CopyOut(loopCount - 1);
     }
 
@@ -242,13 +242,11 @@ private:
         inQueueLabel.EnQue(labelLocal);
     }
 
-    __aicore__ inline void ComputeNone(int32_t progress)
+    __aicore__ inline void ComputeNone()
     {
         AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_Y> yLocal = outQueueY.template AllocTensor<TYPE_Y>();
-
-        (void)progress;
 
         if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
             AscendC::LocalTensor<float> tmpBuffer = calcBufA.template Get<float>();
