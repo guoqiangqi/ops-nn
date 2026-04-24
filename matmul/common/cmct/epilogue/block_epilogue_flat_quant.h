@@ -295,7 +295,8 @@ public:
         __ubuf__ int8_t* scaleAddr, __ubuf__ int8_t* scaleBlkAddr, uint16_t mSize, uint16_t scaleBlockN)
     {
         for (uint16_t mIdx = 0; mIdx < mSize; ++mIdx) {
-            AscendC::MicroAPI::MaskReg maskScaleN = AscendC::MicroAPI::UpdateMask<int8_t>(scaleBlockN);
+            uint32_t eleNum = scaleBlockN;
+            AscendC::MicroAPI::MaskReg maskScaleN = AscendC::MicroAPI::UpdateMask<int8_t>(eleNum);
             AscendC::MicroAPI::RegTensor<int8_t> vReg0;
             AscendC::MicroAPI::UnalignReg u0, u1;
             auto srcUb = scaleAddr + mIdx * scaleBlockN;
