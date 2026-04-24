@@ -382,7 +382,7 @@ __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize,
 template <class Intf>
 __aicore__ inline void InitBiasTque(Intf *self)
 {
-    if constexpr (self->ctx.hasBias) {
+    if (self->ctx.hasBias) {
         // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
         uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad
                                 ? (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6)
@@ -998,7 +998,7 @@ struct End {
             self->ctx.l0cPong_.FreeAllEvent();
         }
 
-        if constexpr (self->ctx.hasBias) {
+        if (self->ctx.hasBias) {
             self->ctx.biasL1Que_.FreeAllEvent();
             self->ctx.biasBTQue_.FreeAllEvent();
         }

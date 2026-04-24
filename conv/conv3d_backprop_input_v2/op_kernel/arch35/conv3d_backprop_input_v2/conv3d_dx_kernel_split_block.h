@@ -55,7 +55,7 @@ public:
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
 
-        if constexpr (bias != nullptr) {
+        if (bias != nullptr) {
             this->hasBias = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
@@ -265,7 +265,7 @@ protected:
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
 
-        if constexpr (this->hasBias) {
+        if (this->hasBias) {
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
 

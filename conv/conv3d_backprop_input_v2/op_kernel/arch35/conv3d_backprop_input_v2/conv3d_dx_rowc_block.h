@@ -61,7 +61,7 @@ public:
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
 
-        if constexpr (bias != nullptr) {
+        if (bias != nullptr) {
             this->hasBias = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
@@ -292,7 +292,7 @@ protected:
             this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-            if constexpr (this->hasBias) {
+            if (this->hasBias) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
             }
 
