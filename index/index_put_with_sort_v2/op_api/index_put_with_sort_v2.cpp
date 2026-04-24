@@ -174,7 +174,6 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
     constexpr int64_t AVG_BYTES_PER_ELEMENT = 2;
     constexpr int64_t MEMORY_LIMIT_BYTES = 64 * 1024 * 1024; // 64MB
     constexpr int64_t MIN_INDEX_NUM = 512;
-    OP_LOGD("@@@@@@@@2");
     auto selfShape = selfRef->GetViewShape();
     auto selfDimNum = selfShape.GetDimNum();
     auto indexCount = indices->Size();
@@ -229,7 +228,6 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
     constexpr int64_t MIN_INDEX_NUM = 512;
     int64_t headElementsCount = 1;
     int64_t indexAxisNums = 0;
-    OP_LOGD("@@@@@@@@3");
     auto indexCount = indices->Size();
     auto selfShape = selfRef->GetViewShape();
     int64_t indexNums = 0;
@@ -259,7 +257,6 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
     constexpr int64_t REPEAT_DEGREE = 100;
     constexpr int64_t MEMORY_LIMIT_BYTES = 12 * 1024 * 1024;
     constexpr int64_t MIN_INDEX_NUM = 512;
-    OP_LOGD("@@@@@@@@4");
     int64_t indexAxisNums = 0;
     auto indexCount = indices->Size();
     auto selfShape = selfRef->GetViewShape();
@@ -277,25 +274,20 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices)
         }
       }
     }
-    OP_LOGD("indexAxisNums %ld selfDimNum %ld selfSize %ld indexNums %ld", indexAxisNums, selfDimNum, selfSize, indexNums);
+
     if (indexAxisNums != selfDimNum) {
-        OP_LOGD("AAAAA1!");
+        OP_LOGD("IndexPutWithSortV2 Opt skip: Full Index!");
         return false;
     }
 
     if (selfDtype != op::DataType::DT_FLOAT16 && selfDtype != op::DataType::DT_BF16 && 
             selfDtype != op::DataType::DT_INT8 && selfDtype != op::DataType::DT_UINT8) {
-        OP_LOGD("AAAAA2!");
+        OP_LOGD("IndexPutWithSortV2 Opt skip: selfDtype does not need to be casted!");
         return false;
     }
 
-    // if (selfSize < MEMORY_LIMIT_BYTES) {
-    //     OP_LOGD("AAAAA3!");
-    //     return false;
-    // }
-
     if (selfSize < MEMORY_LIMIT_BYTES || selfShapeSize / indexNums < REPEAT_DEGREE) {
-        OP_LOGD("AAAAA4!");
+        OP_LOGD("IndexPutWithSortV2 Opt skip: selfSize is too small or Too few repetitions");
         return false;
     }
 
