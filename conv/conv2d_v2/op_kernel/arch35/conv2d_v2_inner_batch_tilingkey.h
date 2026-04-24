@@ -23,7 +23,7 @@
 namespace Conv2DV2Key {
 using namespace ConvKey;
 
-#if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
+#if defined(FORMAT_FILTER) && (FORMAT_FILTER == 4 || FORMAT_FILTER == 13)
 #define CONV2D_SCALAR_OPT_SEL(...)                                                                                   \
 ,                                                                                                                    \
 ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST,                                                                  \
