@@ -108,7 +108,7 @@ public:
 private:
     TBufPool<TPosition::VECCALC> forwardBufPool_;
     TBufPool<TPosition::VECCALC> backwardBufPool_;
-    TQue<QuePosition::VECIN, 1> inputQue_;
+    TQue<QuePosition::VECIN, BK_BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> maxValBuf_;
     TBuf<TPosition::VECCALC> dbgBuf_;
     GlobalTensor<T1> xGm_;
