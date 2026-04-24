@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -66,8 +67,13 @@ inline std::vector<int64_t> ParseInt64Vec(const std::string &value)
     SplitStr2Vec(trimmed, " ", items);
     for (const auto &item : items) {
         const std::string token = Trim(item);
-        if (!token.empty()) {
+        if (token.empty()) {
+            continue;
+        }
+        try {
             result.push_back(static_cast<int64_t>(std::stoll(token)));
+        } catch (const std::exception &) {
+            continue;
         }
     }
     return result;
@@ -86,7 +92,24 @@ inline int ParseIntOrDefault(const std::string &value, int defaultValue)
     if (trimmed.empty()) {
         return defaultValue;
     }
-    return std::stoi(trimmed);
+    try {
+        return std::stoi(trimmed);
+    } catch (const std::exception &) {
+        return defaultValue;
+    }
+}
+
+inline int64_t ParseInt64OrDefault(const std::string &value, int64_t defaultValue)
+{
+    const std::string trimmed = Trim(value);
+    if (trimmed.empty()) {
+        return defaultValue;
+    }
+    try {
+        return static_cast<int64_t>(std::stoll(trimmed));
+    } catch (const std::exception &) {
+        return defaultValue;
+    }
 }
 
 inline std::vector<int64_t> MakeDefaultStride(const std::vector<int64_t> &shape)
