@@ -320,13 +320,14 @@ static aclnnStatus SetMatmulOpSupportInfo(
     bool isNdNzIn =
         self->GetStorageFormat() == Format::FORMAT_ND && mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ;
     // 支持weightnz16进32出
-    bool is16tocast = NeedEnable3510Fp32Output(
+    bool enable3510Fp32Output = NeedEnable3510Fp32Output(
         self->GetDataType(), mat2->GetDataType(), mmOpInfo.support_info.output_dtype, cubeMathType);
     mmOpInfo.support_info.mat2_format = isNdNzIn ? Format::FORMAT_FRACTAL_NZ : mmOpInfo.support_info.mat2_format;
     mmOpInfo.support_info.output_dtype =
         isNdNzIn ? mmOpInfo.support_info.mat2_dtype : mmOpInfo.support_info.output_dtype;
-    mmOpInfo.support_info.output_dtype =
-        is16tocast ? op::DataType::DT_FLOAT : mmOpInfo.support_info.output_dtype;
+    if (enable3510Fp32Output) {
+        mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
+    }
     return ACLNN_SUCCESS;
 }
 
