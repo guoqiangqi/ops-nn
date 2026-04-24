@@ -47,11 +47,11 @@ __aicore__ inline void MatMulBasicKernel(
     using LayoutB = AscendC::Std::conditional_t<
         B_TRANS,
         AscendC::Std::conditional_t<
-            NDForamt, AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>,
-            AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>>,
+            NDForamt, AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>, 
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>>,
         AscendC::Std::conditional_t<
-            NDForamt, AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>,
-            AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>>;
+            NDForamt, AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>, 
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>>>;
     using LayoutC = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
     using LayoutBias = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
 
