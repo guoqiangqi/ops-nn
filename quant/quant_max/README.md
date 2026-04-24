@@ -67,21 +67,21 @@ $$amax = \max(|x|)$$
     <tr>
       <td>amax</td>
       <td>输出</td>
-      <td>x绝对值的最大值（per-tensor标量），对应公式中的amax。shape固定为[1]，数据类型与x一致。</td>
+      <td>x绝对值的最大值，对应公式中的amax。shape固定为[1]，数据类型与x一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>dst_type</td>
       <td>属性</td>
-      <td>指定输出量化数据类型。0=HIFLOAT8，1=FLOAT8_E5M2，2=FLOAT8_E4M3。</td>
+      <td>指定输出量化数据类型。34=HIFLOAT8，35=FLOAT8_E5M2，36=FLOAT8_E4M3。</td>
       <td>int</td>
       <td>-</td>
     </tr>
     <tr>
       <td>round_mode</td>
       <td>属性</td>
-      <td>FP32转FP8的舍入模式字符串。取值需为Cast API支持的有效舍入模式。</td>
+      <td>取值需为Cast API支持的有效舍入模式。</td>
       <td>string</td>
       <td>-</td>
     </tr>
@@ -89,33 +89,13 @@ $$amax = \max(|x|)$$
 
 ## 约束说明
 
-- x 的数据类型必须为 FLOAT、FLOAT16、BFLOAT16 之一。
-- scale 的数据类型固定为 FLOAT，shape 固定为 [1]，仅支持 per-tensor 量化。
-- y 的数据类型由 dst_type 属性决定，shape 与 x 完全一致。
-- amax 的数据类型与 x 一致，shape 固定为 [1]。
-- dst_type 取值范围为 {0, 1, 2}，超出范围返回参数错误。
-- roundMode 必须为 Cast API 支持的有效舍入模式字符串，不支持空指针。
-- 不支持空 Tensor 和 0 元素 Tensor。
-- x 乘以 scale 的中间结果以 FP32 精度计算，若 x 为 FLOAT16 或 BFLOAT16，需先提升至 FP32 再乘以 scale 后 Cast 到目标 FP8 类型。
-- 默认确定性实现，Max 归约满足交换律和结合律，并行归约结果天然确定性。
+- `round_mode`与`dst_dtype`的匹配关系：
+    - 当`dst_dtype`为`35`或`36`时，`round_mode`必须为`"rint"`。
+    - 当`dst_dtype`为`34`时，`round_mode`必须为`"round"`或`"hybrid"`。
 
 ## 调用说明
 
-<table><thead>
-  <tr>
-    <th>调用方式</th>
-    <th>调用样例</th>
-    <th>说明</th>
-  </tr></thead>
-<tbody>
-  <tr>
-    <td>aclnn调用</td>
-    <td><a href="./examples/test_aclnn_quant_max.cpp">test_aclnn_quant_max</a></td>
-    <td rowspan="2">参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
-  </tr>
-  <tr>
-    <td>GE图模式调用</td>
-    <td><a href="./examples/test_geir_quant_max.cpp">test_geir_quant_max</a></td>
-  </tr>
-</tbody>
-</table>
+| 调用方式 | 调用样例                                                                   | 说明                                                             |
+|--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
+| aclnn调用 | [test_aclnn_quant_max](./examples/test_aclnn_quant_max.cpp) | 通过[aclnnQuantMax](./docs/aclnnQuantMax.md)接口方式调用QuantMax算子。    |
+| 图模式调用 | -   | 通过[算子IR](./op_graph/quant_max_proto.h)构图方式调用QuantMax算子。 |

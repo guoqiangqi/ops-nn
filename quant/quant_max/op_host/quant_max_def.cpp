@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /**
  * @file quant_max_def.cpp
  * @brief QuantMax operator definition: inputs, outputs, attributes, and platform config
@@ -15,21 +15,21 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-static const std::vector<ge::DataType> INPUT_X_DATA_TYPE = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                    ge::DT_BF16, ge::DT_BF16, ge::DT_BF16};
+static const std::vector<ge::DataType> INPUT_X_DATA_TYPE = {ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+                                                            ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                                            ge::DT_BF16,    ge::DT_BF16,    ge::DT_BF16};
 
 static const std::vector<ge::DataType> INPUT_SCALE_DATA_TYPE = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+                                                                ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                                                ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
 
 static const std::vector<ge::DataType> OUTPUT_DATA_TYPE = {ge::DT_HIFLOAT8, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN,
-                       ge::DT_HIFLOAT8, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN,
-                       ge::DT_HIFLOAT8, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN};
+                                                           ge::DT_HIFLOAT8, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN,
+                                                           ge::DT_HIFLOAT8, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN};
 
 static const std::vector<ge::Format> FORMAT = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+                                               ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                               ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 class QuantMax : public OpDef {
 public:
     explicit QuantMax(const char* name) : OpDef(name)

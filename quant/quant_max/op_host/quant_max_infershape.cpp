@@ -46,8 +46,7 @@ constexpr int64_t DST_TYPE_FLOAT8_E5M2 = 35;
 constexpr int64_t DST_TYPE_FLOAT8_E4M3FN = 36;
 
 // Supported input dtype list
-static const std::initializer_list<ge::DataType> SUPPORTED_X_DTYPE_LIST = {
-    ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+static const std::initializer_list<ge::DataType> SUPPORTED_X_DTYPE_LIST = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 
 /**
  * @brief Get output y dtype based on dst_type attribute
@@ -80,13 +79,13 @@ static ge::graphStatus InferShape4QuantMax(gert::InferShapeContext* context)
     if (inputXShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    
+
     // Get input x shape
     const gert::Shape* scaleShape = context->GetInputShape(INPUT_SCALE_INDEX);
     if (scaleShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    
+
     // Output y shape = input x shape
     gert::Shape* outputYShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     if (outputYShape == nullptr) {
@@ -149,8 +148,7 @@ static ge::graphStatus InferDataType4QuantMax(gert::InferDataTypeContext* contex
     int64_t dstType = *dstTypePtr;
 
     // Validate dst_type: must be 34, 35 or 36
-    if (dstType != DST_TYPE_HIFLOAT8 && dstType != DST_TYPE_FLOAT8_E5M2 &&
-        dstType != DST_TYPE_FLOAT8_E4M3FN) {
+    if (dstType != DST_TYPE_HIFLOAT8 && dstType != DST_TYPE_FLOAT8_E5M2 && dstType != DST_TYPE_FLOAT8_E4M3FN) {
         return ge::GRAPH_FAILED;
     }
 
@@ -168,8 +166,6 @@ static ge::graphStatus InferDataType4QuantMax(gert::InferDataTypeContext* contex
 }
 
 // Register shape and dtype inference functions
-IMPL_OP_INFERSHAPE(QuantMax)
-    .InferShape(InferShape4QuantMax)
-    .InferDataType(InferDataType4QuantMax);
+IMPL_OP_INFERSHAPE(QuantMax).InferShape(InferShape4QuantMax).InferDataType(InferDataType4QuantMax);
 
 } // namespace ops

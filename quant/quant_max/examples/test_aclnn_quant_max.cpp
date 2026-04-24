@@ -35,8 +35,9 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void PrintResult(const std::vector<int64_t>& xShape, void* yDeviceAddr, void* amaxDeviceAddr,
-                 const std::vector<float>& xHostData, float scaleValue)
+void PrintResult(
+    const std::vector<int64_t>& xShape, void* yDeviceAddr, void* amaxDeviceAddr, const std::vector<float>& xHostData,
+    float scaleValue)
 {
     auto size = GetShapeSize(xShape);
 
@@ -57,8 +58,7 @@ void PrintResult(const std::vector<int64_t>& xShape, void* yDeviceAddr, void* am
     // Print first few y values (raw FP8 bytes)
     int64_t printCount = std::min(size, static_cast<int64_t>(10));
     for (int64_t i = 0; i < printCount; i++) {
-        LOG_PRINT("x[%ld] = %f, y[%ld] (raw FP8 byte) = 0x%02x\n",
-                  i, xHostData[i], i, yResultData[i]);
+        LOG_PRINT("x[%ld] = %f, y[%ld] (raw FP8 byte) = 0x%02x\n", i, xHostData[i], i, yResultData[i]);
     }
     if (size > printCount) {
         LOG_PRINT("... (%ld more elements)\n", size - printCount);
@@ -124,7 +124,7 @@ int main()
     int64_t totalSize = GetShapeSize(xShape);
     std::vector<float> xHostData(totalSize);
     for (int64_t i = 0; i < totalSize; i++) {
-        xHostData[i] = static_cast<float>(i - totalSize / 2) * 0.1f;  // [-1.6, -1.5, ..., 1.5]
+        xHostData[i] = static_cast<float>(i - totalSize / 2) * 0.1f; // [-1.6, -1.5, ..., 1.5]
     }
 
     aclTensor* x = nullptr;
@@ -159,15 +159,14 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 4. 设置算子属性
-    int64_t dstType = 0;        // 0 = HIFLOAT8
-    char roundMode[] = "cast_round";  // 舍入模式
+    int64_t dstType = 0;             // 0 = HIFLOAT8
+    char roundMode[] = "cast_round"; // 舍入模式
 
     // 5. 调用 aclnnQuantMax 第一段接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclnnQuantMaxGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMaxGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     // 根据第一段接口计算出的 workspaceSize 申请 device 内存
     void* workspaceAddr = nullptr;

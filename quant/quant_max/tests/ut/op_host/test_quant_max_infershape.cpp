@@ -27,16 +27,19 @@ using namespace ge;
 
 class QuantMaxInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
+    static void SetUpTestCase()
+    {
         std::cout << "QuantMaxInferShapeTest SetUp" << std::endl;
     }
 
-    static void TearDownTestCase() {
+    static void TearDownTestCase()
+    {
         std::cout << "QuantMaxInferShapeTest TearDown" << std::endl;
     }
 };
 
-TEST_F(QuantMaxInferShapeTest, quant_max_infershape_basic) {
+TEST_F(QuantMaxInferShapeTest, quant_max_infershape_basic)
+{
     // Basic infer shape test: output y should have same shape as input x
     // output amax should have shape [1]
     std::string op_type("QuantMax");
@@ -52,11 +55,11 @@ TEST_F(QuantMaxInferShapeTest, quant_max_infershape_basic) {
     gert::StorageShape amax_shape({1}, {1});
 
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(2, 2)
-        .IrInstanceNum({1, 1}, {1, 1})
-        .InputShapes({&x_shape, &scale_shape})
-        .OutputShapes({&y_shape, &amax_shape})
-        .Build();
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1}, {1, 1})
+                      .InputShapes({&x_shape, &scale_shape})
+                      .OutputShapes({&y_shape, &amax_shape})
+                      .Build();
 
     auto infer_shape_context = holder.GetContext<gert::InferShapeContext>();
     EXPECT_EQ(infer_shape_func(infer_shape_context), ge::GRAPH_SUCCESS);
@@ -74,7 +77,8 @@ TEST_F(QuantMaxInferShapeTest, quant_max_infershape_basic) {
     EXPECT_EQ(output_amax_shape->GetDim(0), 1);
 }
 
-TEST_F(QuantMaxInferShapeTest, quant_max_infershape_1d_input) {
+TEST_F(QuantMaxInferShapeTest, quant_max_infershape_1d_input)
+{
     // Infer shape test for 1D input
     std::string op_type("QuantMax");
 
@@ -88,11 +92,11 @@ TEST_F(QuantMaxInferShapeTest, quant_max_infershape_1d_input) {
     gert::StorageShape amax_shape({1}, {1});
 
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(2, 2)
-        .IrInstanceNum({1, 1}, {1, 1})
-        .InputShapes({&x_shape, &scale_shape})
-        .OutputShapes({&y_shape, &amax_shape})
-        .Build();
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1}, {1, 1})
+                      .InputShapes({&x_shape, &scale_shape})
+                      .OutputShapes({&y_shape, &amax_shape})
+                      .Build();
 
     auto infer_shape_context = holder.GetContext<gert::InferShapeContext>();
     EXPECT_EQ(infer_shape_func(infer_shape_context), ge::GRAPH_SUCCESS);
@@ -103,7 +107,8 @@ TEST_F(QuantMaxInferShapeTest, quant_max_infershape_1d_input) {
     EXPECT_EQ(output_y_shape->GetDim(0), 4096);
 }
 
-TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp32_fp8) {
+TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp32_fp8)
+{
     // Infer datatype test: FP32 input -> FP8 output
     std::string op_type("QuantMax");
 
@@ -116,15 +121,15 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp32_fp8) {
         ge::DataType amax_dtype = ge::DT_FLOAT;
 
         auto context_holder = gert::InferDataTypeContextFaker()
-            .IrInputNum(2)
-            .NodeIoNum(2, 2)
-            .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-            .InputDataTypes({&x_dtype, &scale_dtype})
-            .OutputDataTypes({&y_dtype, &amax_dtype})
-            .Build();
+                                  .IrInputNum(2)
+                                  .NodeIoNum(2, 2)
+                                  .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .InputDataTypes({&x_dtype, &scale_dtype})
+                                  .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
         EXPECT_EQ(infer_datatype_func(context), ge::GRAPH_SUCCESS);
