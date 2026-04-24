@@ -22,7 +22,7 @@
 #include "adaptive_max_pool3d_grad_scatter_overlap.h"
 #endif
 
-using namespace AdaptiveMaxPool3DGrad;
+using namespace AdaptiveMaxPool3dGradOp;
 
 #define GENERAL_OP_IMPL(templateClass, ...)                  \
     do {                                                     \
@@ -33,7 +33,6 @@ using namespace AdaptiveMaxPool3DGrad;
     } while (0)
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-using namespace AdaptiveMaxPool3DGrad;
 
 template <uint64_t TEMPLATE_MODE = TPL_SIMD_KERNEL, uint64_t INDEX_DTYPE = TPL_INT32,
           uint64_t IS_CHECK_RANGE = 0>

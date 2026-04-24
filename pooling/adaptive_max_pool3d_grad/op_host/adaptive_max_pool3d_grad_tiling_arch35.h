@@ -25,7 +25,7 @@
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
-using namespace AdaptiveMaxPool3DGrad;
+using namespace AdaptiveMaxPool3dGradOp;
 
 struct AdaptiveMaxPool3dGradInputInfoV35 {
     int64_t nX{1};

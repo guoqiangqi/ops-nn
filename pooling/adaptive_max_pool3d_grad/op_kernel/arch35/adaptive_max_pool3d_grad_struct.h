@@ -19,7 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "ascendc/host_api/tiling/template_argument.h"
 
-namespace AdaptiveMaxPool3DGrad {
+namespace AdaptiveMaxPool3dGradOp {
 
 #define TPL_SIMD_KERNEL 1
 #define TPL_SIMT_KERNEL 2
