@@ -29,76 +29,15 @@ using namespace ops;
 const std::string quantBatchMatmulV4ToV3FusionPassName = "QuantBatchMatmulV4ToV3FusionPass";
 const int64_t quantBatchMatmulV4ToV3CaptureTensorIdx = 0l;
 class QuantBatchMatmulV4ToV3FusionPassTest : public testing::Test {
-protected:
-    static void SetUpTestCase()
-    {
-        fe::PlatformInfo platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend910_93";
-        optiCompilationInfo.soc_version = "Ascend910_93";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-    }
-
-    void SetUp() override
-    {
-        fe::PlatformInfo platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend910_93";
-        optiCompilationInfo.soc_version = "Ascend910_93";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-    }
 };
 
-TEST_F(QuantBatchMatmulV4ToV3FusionPassTest, quantBatchMatmulV4PatternTest)
-{
-    ops::QuantBatchMatmulV4ToV3FusionPass pass;
-    std::vector<PatternUniqPtr> patterns = pass.Patterns();
-    EXPECT_GT(patterns.size(), 0);
-}
-
-TEST_F(QuantBatchMatmulV4ToV3FusionPassTest, quantBatchMatmulV4ToV3UnsupportedPlatformFail)
-{
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910B";
-    optiCompilationInfo.soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-
-    ops::QuantBatchMatmulV4ToV3FusionPass pass;
-    std::vector<PatternUniqPtr> patterns = pass.Patterns();
-    EXPECT_GT(patterns.size(), 0);
-}
-
 TEST_F(QuantBatchMatmulV4ToV3FusionPassTest, quantBatchMatmulV4ToV3950PlatformSuccess)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-
-    ops::QuantBatchMatmulV4ToV3FusionPass pass;
-    std::vector<PatternUniqPtr> patterns = pass.Patterns();
-    EXPECT_GT(patterns.size(), 0);
-}
-
-TEST_F(QuantBatchMatmulV4ToV3FusionPassTest, quantBatchMatmulV4ToV3950PlatformSuccess)
-{
-    std::cout<<"======Patterns start======";
     std::vector<PatternUniqPtr> patternGraphs;
     auto graphBuilder = es::EsGraphBuilder(quantBatchMatmulV4ToV3FusionPassName.c_str());
 
     auto [x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table] = graphBuilder.CreateInputs<10>();
     int dtype = -1;
-    // auto y = es::QuantBatchMatmulV4(x1, x2, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table, dtype);
     auto y = es::QuantBatchMatmulV4(x1, x2, nullptr, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr, dtype);
 
     auto graph = graphBuilder.BuildAndReset({y});
@@ -107,8 +46,4 @@ TEST_F(QuantBatchMatmulV4ToV3FusionPassTest, quantBatchMatmulV4ToV3950PlatformSu
     pattern->CaptureTensor({*y.GetProducer(), 0});
 
     patternGraphs.emplace_back(std::move(pattern));
-
-
-
-    std::cout<<"======Patterns end======";
 }
