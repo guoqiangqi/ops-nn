@@ -23,6 +23,7 @@
 
 namespace optiling {
 namespace pp_matmul {
+namespace matmulCompressDequant {
 struct MatMulInfo {
     uint64_t batchSize{0};
     uint64_t m{0}; // 实际输入的 m
@@ -82,7 +83,7 @@ struct PpMatmulDefaultTilingData {
     void SetBaseOp(uint64_t coreNum, uint64_t l0cSize, uint64_t mBase, uint64_t nBase, const MatMulInfo &mmInfo, bool isAscend310P);
     void End(const MatMulInfo &mmInfo, bool isAscend310P);
 };
-
+} // namespace matmulCompressDequant
 } // namespace pp_matmul
 } // namespace optiling
 #endif
