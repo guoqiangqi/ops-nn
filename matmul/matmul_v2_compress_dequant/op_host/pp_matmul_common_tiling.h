@@ -22,7 +22,7 @@
 #include "tiling/platform/platform_ascendc.h"
 
 namespace optiling {
-namespace pp_matmul {
+namespace matmulCompressDequant {
 
 constexpr uint64_t FP16_SIZE = 2;
 constexpr uint64_t FP32_SIZE = 4;
@@ -238,6 +238,6 @@ uint64_t Swizzl(PpTilingDataType &tilingData)
     tilingData.swizzlCount = swizzlCount;
     return swizzlDirect;
 }
-} // namespace pp_matmul
+} // namespace matmulCompressDequant
 } // namespace optiling
 #endif

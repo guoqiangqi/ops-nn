@@ -22,7 +22,7 @@
 #include "op_host/tiling_base.h"
 
 namespace optiling {
-namespace pp_matmul {
+namespace matmulCompressDequant {
 struct MatMulInfo {
     uint64_t batchSize{0};
     uint64_t m{0}; // 实际输入的 m
@@ -83,6 +83,6 @@ struct PpMatmulDefaultTilingData {
     void End(const MatMulInfo &mmInfo, bool isAscend310P);
 };
 
-} // namespace pp_matmul
+} // namespace matmulCompressDequant
 } // namespace optiling
 #endif

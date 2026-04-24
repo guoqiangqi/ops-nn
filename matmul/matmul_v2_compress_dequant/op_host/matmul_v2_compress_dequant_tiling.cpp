@@ -25,7 +25,7 @@ namespace optiling {
 namespace {
 
 // ============================================================
-// Constants (aligned with pp_matmul common_tiling.h)
+// Constants (aligned with matmulCompressDequant common_tiling.h)
 // ============================================================
 constexpr uint32_t BLOCK_SIZE_16 = 16;
 constexpr uint32_t BLOCK_SIZE_INT8_K = 32;
@@ -156,7 +156,7 @@ static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context,
     size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
     currentWorkSpace[0] = sysWorkspaceSize;
 
-    optiling::pp_matmul::PpMatMulDefault tbmmEinsumTiling(context);
+    optiling::matmulCompressDequant::PpMatMulDefault tbmmEinsumTiling(context);
     auto inputDType = context->GetInputDesc(0)->GetDataType();
 
     tbmmEinsumTiling.matMulInfo_.isInt8 = (inputDType == ge::DT_INT8);

@@ -48,7 +48,7 @@ constexpr uint32_t EN_SHUFFFLE_IDX_ATB = 7;
 }
 
 namespace optiling {
-namespace pp_matmul {
+namespace matmulCompressDequant {
 
 class PpMatMulDefault{
 public:
