@@ -218,12 +218,14 @@ __aicore__ inline void FilterMask3D(MicroAPI::MaskReg& preg, MicroAPI::RegTensor
 {
     AscendC::MicroAPI::MaskReg gtMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::MaskReg allMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(gtMask, (AscendC::MicroAPI::RegTensor<uint32_t>&)dIndexReg,
-                                                     (AscendC::MicroAPI::RegTensor<uint32_t>&)dMaxReg, gtMask);
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(gtMask, (AscendC::MicroAPI::RegTensor<uint32_t>&)hIndexReg,
-                                                     (AscendC::MicroAPI::RegTensor<uint32_t>&)hMaxReg, gtMask);
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(gtMask, (AscendC::MicroAPI::RegTensor<uint32_t>&)wIndexReg,
-                                                     (AscendC::MicroAPI::RegTensor<uint32_t>&)wMaxReg, gtMask);
+    AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
+    AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(gtMask, dIndexReg, zeroConstReg, gtMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(gtMask, dMaxReg, dIndexReg, gtMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(gtMask, hIndexReg, zeroConstReg, gtMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(gtMask, hMaxReg, hIndexReg, gtMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(gtMask, wIndexReg, zeroConstReg, gtMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(gtMask, wMaxReg, wIndexReg, gtMask);
     AscendC::MicroAPI::MaskAnd(preg, preg, gtMask, allMask);
 }
 
