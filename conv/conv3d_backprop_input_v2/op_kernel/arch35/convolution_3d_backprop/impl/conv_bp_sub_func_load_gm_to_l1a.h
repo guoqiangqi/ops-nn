@@ -350,7 +350,7 @@ static __aicore__ inline void UpdateDnNum4KernelSplit(Intf *self, uint32_t curDo
         uint64_t curStartHoWo = static_cast<uint64_t>(self->ctx.curHoStartIdx_) * self->ctx.tiling_->wo;
         uint64_t dn2nzHoWo = hoOffset + woOffset + dn2NzParams.nValue 
             + static_cast<uint64_t>(self->ctx.tiling_->wo) * (dn2NzParams.dnNum - 1);
-        uint64_t extraHoWo = curStartHoWo + dn2nzHoWo - self.ctx->hoWo_;
+        int64_t extraHoWo = curStartHoWo + dn2nzHoWo - self->ctx.hoWo_;
         if (extraHoWo > 0) {
             dn2NzParams.dnNum -= extraHoWo / self->ctx.tiling_->wo;
         }
@@ -409,7 +409,7 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_;
     uint64_t out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        UpdateDnNum4KernelSplit(curDoutIdx, hoOffset, woOffset, dn2NzParams); // 更新dnNum大小，规避oom版本的检测
+        UpdateDnNum4KernelSplit(self, curDoutIdx, hoOffset, woOffset, dn2NzParams); // 更新dnNum大小，规避oom版本的检测
     }
     if (dn2NzParams.dnNum > 0) { // dn2nz参数有效时，才执行加载，否则先跳过；后续考虑提前计算dn2nz参数减少无效计算
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
