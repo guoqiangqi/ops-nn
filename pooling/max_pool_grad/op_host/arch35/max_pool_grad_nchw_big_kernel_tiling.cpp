@@ -80,6 +80,7 @@ bool MaxPoolGradNCHWBigTilingCommon::IsCapable()
     }
 
     bool ret = CheckUBSize();
+    std::cout<<"进入到大kernel模板"<<std::endl;
     return ret;
 }
 

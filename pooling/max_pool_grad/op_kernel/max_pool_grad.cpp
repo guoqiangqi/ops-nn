@@ -23,7 +23,6 @@ __global__ __aicore__ void max_pool_grad(
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
     // NCHW Big Kernel arch35
     if constexpr (IS_SIMT == 0 && IS_CHANNEL_LAST == 0 && IS_BIG_KERNEL == 1) {
-        AscendC::printf("进入到大kernel模板");
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
 
         if constexpr (IS_BIGGER_THAN_INT32 == 0 && IS_CHECK_RANGE == 0) {
@@ -46,7 +45,6 @@ __global__ __aicore__ void max_pool_grad(
     }
     // NCHW Small Kernel arch35
     else if constexpr (IS_SIMT == 0 && IS_CHANNEL_LAST == 0 && IS_BIG_KERNEL == 0) {
-        AscendC::printf("进入到小kernel模板");
         // REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxNCHWTilingCommonData);
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
         if constexpr (IS_BIGGER_THAN_INT32 == 0 && IS_CHECK_RANGE == 1) {
@@ -69,7 +67,6 @@ __global__ __aicore__ void max_pool_grad(
     }
     // SIMT NCHW branches
     else if constexpr (IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 0 && IS_CHANNEL_LAST == 0) {
-        AscendC::printf("进入到Simt模板");
         // REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
         MaxPoolGrad::MaxPoolGradSIMT<DTYPE_X1, int64_t, 0, int32_t> op(&pipe, &tilingData);
