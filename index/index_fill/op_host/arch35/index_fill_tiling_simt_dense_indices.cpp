@@ -48,7 +48,7 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
 void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
 {
     OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 01");
-    ubSize_ = ubSize_ - DCACHE_SIZE_SIMT;
+    uint64_t availableUb = ubSize_ - DCACHE_SIZE_SIMT;
     int64_t indicesDtypeSize = static_cast<int64_t>(inputData.indicesDtypeSize);
     int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / indicesDtypeSize;
 
@@ -57,7 +57,7 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
         OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 03");
         // n全载场景
         int64_t maskUbFactor = inputData.N;
-        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - maskUbFactor * sizeof(int8_t)), static_cast<int64_t>(32));
+        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(availableUb - maskUbFactor * sizeof(int8_t)), static_cast<int64_t>(32));
         int64_t nBuffer = static_cast<int64_t>(N_BUFFER + 1);
         int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / nBuffer / indicesDtypeSize, oneBlockNum);
         int64_t indicesUbFactor = maxUbIndicesNum;
