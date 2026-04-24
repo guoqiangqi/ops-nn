@@ -253,6 +253,9 @@ static std::unique_ptr<SubgraphBoundary> ConstructQuantBmmv4Boundary(const GNode
 
     // Input 1: x2 from Transpose's input
     auto x2Pair = quantBmmv4Node.GetInDataNodesAndPortIndexs(kX2Index);
+    if (x2Pair.first == nullptr) {
+        return nullptr;
+    }
     SubgraphInput input1;
     input1.AddInput(NodeIo{*x2Pair.first, 0});
     boundary->AddInput(1, std::move(input1));
@@ -269,6 +272,9 @@ static std::unique_ptr<SubgraphBoundary> ConstructQuantBmmv4Boundary(const GNode
 
     // Input 3: x2_scale from Transpose/Reshape's input
     auto x2ScalePair = quantBmmv4Node.GetInDataNodesAndPortIndexs(kX2ScaleIndex);
+    if (x2ScalePair.first == nullptr) {
+        return nullptr;
+    }
     SubgraphInput input3;
     input3.AddInput(NodeIo{*x2ScalePair.first, 0});
     boundary->AddInput(inputIdx++, std::move(input3));
@@ -283,13 +289,20 @@ static std::unique_ptr<SubgraphBoundary> ConstructQuantBmmv4Boundary(const GNode
 // Build replacement graph with flipped transpose_x2 attribute
 static GraphUniqPtr BuildQuantBmmv4Replacement(const std::vector<SubgraphInput>& inputs, const GNode& quantBmmv4Node)
 {
+    if (inputs.empty()) {
+        return nullptr;
+    }
     // Get input TensorDesc info
     std::vector<Shape> inputShapes;
     std::vector<DataType> inputDtypes;
     std::vector<Format> inputFormats;
 
     for (const auto& subgraphInput : inputs) {
-        auto nodeIo = subgraphInput.GetAllInputs().at(0);
+        auto allInputs = subgraphInput.GetAllInputs();
+        if (allInputs.empty()) {
+            continue;
+        }
+        auto nodeIo = allInputs.at(0);
         TensorDesc desc;
         nodeIo.node.GetInputDesc(nodeIo.index, desc);
         inputShapes.emplace_back(desc.GetShape());

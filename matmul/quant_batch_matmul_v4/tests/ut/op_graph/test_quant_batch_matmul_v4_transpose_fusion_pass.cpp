@@ -78,6 +78,10 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
         -1, false, false);
 
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quant_bmmv4});
+    if (graph == nullptr) {
+        FAIL() << "BuildAndReset returned nullptr";
+        return;
+    }
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_quant_bmmv4_test1");
 
     // InferShape before running pass (same as original framework)
@@ -160,6 +164,10 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_transpose
         false, false, 32);
 
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+    if (graph == nullptr) {
+        FAIL() << "BuildAndReset returned nullptr";
+        return;
+    }
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_quant_bmm_v4_with_x2_transpose");
 
     // InferShape before running pass (same as original framework)
@@ -228,6 +236,10 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_transpose
         false, false, 32);
 
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+    if (graph == nullptr) {
+        FAIL() << "BuildAndReset returned nullptr";
+        return;
+    }
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_quant_bmm_v4_with_x2_transpose");
 
     // InferShape before running pass (same as original framework)
