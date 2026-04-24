@@ -33,7 +33,9 @@
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "platform/platform_infos_def.h"
+#include "ut_string_utils.h"
 
+using namespace ut_str;
 using namespace std;
 using namespace ge;
 using namespace ut_util;
@@ -119,21 +121,6 @@ protected:
     }
 };
 
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
-{
-    auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-
-    if (currPos < input.size()) {
-        output.emplace_back(input.substr(currPos));
-    }
-}
 
 static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext *tilingContext, string &compileInfoStr,
                              int64_t aicNum = -1, int64_t aivNum = -1)
