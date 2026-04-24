@@ -27,6 +27,8 @@ using namespace AddRmsNormDynamicQuant;
 #endif
 using namespace AscendC;
 
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+
 #define TILING_KEY_UNRUN 199
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
@@ -59,6 +61,9 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1,
     GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, GM_ADDR workspace, GM_ADDR tiling)
 {
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
     TPipe pipe;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
     if (TILING_KEY_IS(500)) {
@@ -145,5 +150,9 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
         KernelAddRmsNormDynamicQuantSliceD<DTYPE_X1, DTYPE_Y1, 3> op(&pipe);
         INIT_AND_PROCESS_WORKSPACE;
     }
+#endif
+
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 #endif
 }

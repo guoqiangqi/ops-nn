@@ -299,6 +299,11 @@ template <typename T_OUT>
 __aicore__ inline void StoreTensorForDtypeTOut(
     __local_mem__ T_OUT* dst, RegTensor<float>& xRegFp32, MaskReg& preg, uint32_t offset)
 {
+#if (__NPU_ARCH__ == 3510)
+    if constexpr (IsSameType<T_OUT, fp8_e4m3fn_t>::value || IsSameType<T_OUT, fp8_e5m2_t>::value || IsSameType<T_OUT, hifloat8_t>::value) {
+        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+    }
+#endif
     if constexpr (IsSameType<T_OUT, float>::value) {
         DataCopy<T_OUT, StoreDist::DIST_NORM>(dst + offset, xRegFp32, preg);
     } else if constexpr (IsSameType<T_OUT, int8_t>::value) {
@@ -323,6 +328,11 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         Cast<T_OUT, float, castTraitB322B16>(xOut, xRegFp32, preg);
         DataCopy<T_OUT, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);        
     }
+#if (__NPU_ARCH__ == 3510)
+    if constexpr (IsSameType<T_OUT, fp8_e4m3fn_t>::value || IsSameType<T_OUT, fp8_e5m2_t>::value || IsSameType<T_OUT, hifloat8_t>::value) {
+        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+    }
+#endif
 }
 
     __aicore__ inline void CopyOutX(uint64_t offset, uint32_t realM)
@@ -631,6 +641,11 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         int64_t realM, int64_t baseN, int64_t xGammaAlign, int64_t scalesAlign, 
         int64_t zeroPointsAlign, int64_t yAlign)
     {
+#if (__NPU_ARCH__ == 3510)
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value || IsSameType<T_Y, hifloat8_t>::value) {
+            oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+        }
+#endif
         uint16_t loopsA = static_cast<uint16_t>(realM);
         uint16_t loopsR = static_cast<uint16_t>(CeilDiv(static_cast<uint32_t>(baseN), vectorLenB32));
         uint32_t sregR = static_cast<uint16_t>(baseN);
@@ -795,6 +810,10 @@ private:
     static constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
     static constexpr float RMS_POS_INF = 3.40282366920938E+38;
     static constexpr float RMS_ZERO = 0.0f;
+
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode_{0};
+#endif
 };
 } // namespace AddRmsNormQuant
 #endif // _ADD_RMS_NORM_QUANT_REGBASE_H_

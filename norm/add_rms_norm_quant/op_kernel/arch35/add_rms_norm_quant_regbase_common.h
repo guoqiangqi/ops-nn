@@ -33,6 +33,8 @@ using AscendC::MicroAPI::UpdateMask;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+
 constexpr uint64_t ALIGN_512_FACTOR = 512;
 constexpr uint64_t ALIGN_32_FACTOR = 32;
 constexpr uint64_t BLOCK_SIZE = 32;
@@ -76,13 +78,13 @@ constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
 };
 constexpr AscendC::MicroAPI::CastTrait castTraitFp322Fp8 = {
     AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::SatMode::SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::CAST_RINT,
 };
 constexpr AscendC::MicroAPI::CastTrait castTraitFp322Hifp8 = {
     AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::SatMode::SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::CAST_ROUND,
 };
@@ -234,6 +236,12 @@ __aicore__ inline void ComputeY(
 {
     uint32_t sreg = (uint32_t)count;
     uint16_t repeatTimes = CeilDivision(count, V_LENGTH);
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode = 0;
+    if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value || IsSameType<T_Y, hifloat8_t>::value) {
+        oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+    }
+#endif
 
     __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
     __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
@@ -283,6 +291,11 @@ __aicore__ inline void ComputeY(
                 if constexpr (HAS_ZEROPOINTS) {
                     Add(xReg, xReg, zeroPointsReg, maskReg);
                 }
+#if (__NPU_ARCH__ == 3510)
+                if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value || IsSameType<T_Y, hifloat8_t>::value) {
+                    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                }
+#endif
                 if constexpr (IsSameType<T_Y, int8_t>::value) {
                     Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xReg, maskReg);
                     Cast<float, int32_t, castTraitInt322Fp32>(xReg, yRegInt32, maskReg);
@@ -295,6 +308,11 @@ __aicore__ inline void ComputeY(
                     IsSameType<T_Y, hifloat8_t>::value) {
                     Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xReg, maskReg);
                 }
+#if (__NPU_ARCH__ == 3510)
+                if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value || IsSameType<T_Y, hifloat8_t>::value) {
+                    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+                }
+#endif
 
                 DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);
             }
@@ -366,6 +384,11 @@ __aicore__ inline void ComputeY(
                 if constexpr (HAS_ZEROPOINTS) {
                     Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
                 }
+#if (__NPU_ARCH__ == 3510)
+                if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value || IsSameType<T_Y, hifloat8_t>::value) {
+                    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                }
+#endif
                 if constexpr (IsSameType<T_Y, int8_t>::value) {
                     Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xRegFp32, maskReg);
                     Cast<float, int32_t, castTraitInt322Fp32>(xRegFp32, yRegInt32, maskReg);
@@ -378,6 +401,11 @@ __aicore__ inline void ComputeY(
                     IsSameType<T_Y, hifloat8_t>::value) {
                     Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xRegFp32, maskReg);
                 }
+#if (__NPU_ARCH__ == 3510)
+                if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value || IsSameType<T_Y, hifloat8_t>::value) {
+                    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+                }
+#endif
                 DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);
             }
         }
