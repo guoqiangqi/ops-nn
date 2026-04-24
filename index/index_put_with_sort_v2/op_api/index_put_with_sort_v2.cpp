@@ -219,10 +219,15 @@ static bool IsSortV2PerformanceOptimal(const aclTensor* selfRef,
 }
 
 bool IsSortV2SpecialScene(const aclTensor* selfRef, 
-    const aclTensorList* indices, const aclTensor* values, const bool& usePutV2SpeOpt)
+    const aclTensorList* indices, const aclTensor* values, const bool& usePutV2SpeOpt, const bool accumulate)
 {
     if (!usePutV2SpeOpt) {
         return false;
+    }
+
+    if (!accumulate) {
+        OP_LOGD("IsSortV2SpecialScene!");
+        return true;
     }
     constexpr int64_t REPEAT_DEGREE = 30;
     constexpr int64_t MIN_INDEX_NUM = 512;
@@ -327,7 +332,7 @@ bool IsUseSortedV2OptScene(
         return false;
     }
     // 8. sortv2优化判断
-    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2SpecialScene(self, indices, values, usePutV2SpeOpt) && !IsSortV2Scene(self, indices)) {
+    if (!IsSortV2PerformanceOptimal(self, indices, values) && !IsSortV2SpecialScene(self, indices, values, usePutV2SpeOpt, accumulate) && !IsSortV2Scene(self, indices)) {
         return false;
     }
 
