@@ -417,7 +417,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
     auto x1IndicesDim0 = static_cast<int64_t>(x1IndicesShape_.GetDim(0));
     auto x1IndicesDim1 = static_cast<int64_t>(x1IndicesShape_.GetDim(1));
     if (x1IndicesDim1 != DIM1_X1_INDICES) {
-        std::string reasonMsg = "The 2nd dim of input x1_indices should be " + std::to_string(DIM1_X1_INDICES);
+        std::string reasonMsg = "The 1st dim of input x1_indices should be " + std::to_string(DIM1_X1_INDICES);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeName(), "x1_indices", ToString(x1IndicesShape_).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
@@ -436,7 +436,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
         std::string shapeMsg = ToString(x1ValuesShape_) + " and " + ToString(x1IndicesShape_);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context_->GetNodeName(), "x1_values and x1_indices", shapeMsg.c_str(),
-            "The 1st dim of input x1_values should be equal to the 1st dim of input x1_indices");
+            "The 0th dim of input x1_values should be equal to the 0th dim of input x1_indices");
         return ge::GRAPH_FAILED;
     }
 
@@ -450,10 +450,9 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
         return ge::GRAPH_FAILED);
     auto x1ShapeDim0 = static_cast<int64_t>(x1ShapeShape_.GetDim(0));
     if (x1ShapeDim0 != DIM0_x1_SHAPE) {
-        std::string reasonMsg = "The 1st dim of input x1_shape should be " + std::to_string(DIM0_x1_SHAPE);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "x1_shape", ToString(x1ShapeShape_).c_str(),
-            reasonMsg.c_str());
+        OP_LOGE_FOR_INVALID_SHAPESIZE(
+            context_->GetNodeName(), "x1_shape", std::to_string(x1ShapeDim0).c_str(),
+            std::to_string(DIM0_x1_SHAPE).c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -520,14 +519,16 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
     n_ = adjointA_ ? x1Row_ : x1Col_;
     auto x2Row = static_cast<int64_t>(x2Shape_.GetDim(0));
     auto x2Col = static_cast<int64_t>(x2Shape_.GetDim(1));
-    std::string x1Matrix = "[" + std::to_string(m_) + ", " + std::to_string(n_) + "]";
+    std::string x1OriginMatrix = "[" + std::to_string(x1Row_) + ", " + std::to_string(x1Col_) + "]";
+    std::string x2OriginMatrix = "[" + std::to_string(x2Row) + ", " + std::to_string(x2Col) + "]";
     if (adjointB_) {
         if (x2Col != n_) {
-            std::string shapeMsg = x1Matrix + " and [" + 
-                std::to_string(x2Col) + ", " + std::to_string(x2Row) + "]";
-            std::string reasonMsg = "The shape of matrix " + std::string(adjointA_?"transposed x1":"x1") +
-                " does not match the shape of matrix transposed x2, "
-                "the 2nd axis of x1 should be equal to the 1st axis of x2 for matrix multiplication";
+            std::string shapeMsg = x1OriginMatrix + " and " + x2OriginMatrix;
+            std::string reasonMsg =
+                "Matrix multiplication failed because the N-axis (inner dimension) of x2 does not match the N-axis of x1,"
+                "where the N-axis of x2 is the 1st dim of x2's original shape, and the N-axis of x1 is the " +
+                std::string(adjointA_?"0th":"1st") + " dim of x1's original shape."
+                "Currently, x2 needs to be transposed before matrix multiplication";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1_shape and x2", shapeMsg.c_str(),
                 reasonMsg.c_str());
             return ge::GRAPH_FAILED;
@@ -535,11 +536,11 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
         p_ = static_cast<int64_t>(x2Row);
     } else {
         if (x2Row != n_) {
-            std::string shapeMsg = x1Matrix + " and [" + 
-                std::to_string(x2Row) + ", " + std::to_string(x2Col) + "]";
-            std::string reasonMsg = "The shape of matrix " + std::string(adjointA_?"transposed x1":"x1") +
-                " does not match the shape of matrix x2, "
-               "the 2nd axis of x1 should be equal to the 1st axis of x2 for matrix multiplication";
+            std::string shapeMsg = x1OriginMatrix + " and " + x2OriginMatrix;
+            std::string reasonMsg =
+                "Matrix multiplication failed because the N-axis (inner dimension) of x2 does not match the N-axis of x1,"
+                "where the N-axis of x2 is the 0th dim of x2's original shape, and the N-axis of x1 is the " +
+                std::string(adjointA_?"0th":"1st") + " dim of x1's original shape";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1_shape and x2", shapeMsg.c_str(),
                 reasonMsg.c_str());
             return ge::GRAPH_FAILED;
@@ -547,9 +548,10 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
         p_ = static_cast<int64_t>(x2Col);
     }
 
+    std::string x1Matrix = "[" + std::to_string(m_) + ", " + std::to_string(n_) + "]";
     std::string x2Matrix = "[" + std::to_string(n_) + ", " + std::to_string(p_) + "]";
     if (nnz_ < 0 || nnz_ >= INT32_MAX_INTEGER) {
-        std::string reasonMsg = "The 1st dim of input x1_indices (i.e., the number of non-zero elements of x1) "
+        std::string reasonMsg = "The 0th dim of input x1_indices (i.e., the number of non-zero elements of x1) "
             "should be in the range of [0, INT32_MAX)";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x1_indices", ToString(x1IndicesShape_).c_str(),
             reasonMsg.c_str());
@@ -564,15 +566,38 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
             reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
-    if (p_ > 0 &&
-            ((m_ >= INT32_MAX_FLOATING / p_) || (n_ >= INT32_MAX_FLOATING / p_) || (nnz_ >= INT32_MAX_INTEGER / p_))) {
-        std::string shapeMsg = x1Matrix + ", " + x2Matrix + " and " + ToString(x1IndicesShape_);
-        std::string reasonMsg = "m*p, n*p and nnz*p can not exceed INT32_MAX, "
-            "where m, n and p is derived from x1 matrix [m, n] and x2 matrix [n, p], "
-            "and nnz (i.e., the number of non-zero elements of x1) is the 1st dim of input x1_indices";
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1_shape, x2 and x1_indices",
-            shapeMsg.c_str(), reasonMsg.c_str());
-        return ge::GRAPH_FAILED;
+
+    if(p_ > 0) {
+        if (m_ >= INT32_MAX_FLOATING / p_) {
+            std::string shapeMsg = x1Matrix + " and " + x2Matrix;
+            std::string reasonMsg =
+                "The total element count of resulting matrix (product of x1 and x2) must not exceed INT32_MAX, "
+                "but now it is m * p (" + std::to_string(m_) + " * " + std::to_string(p_) +
+                "), which is derived from x1 matrix [m, n] and x2 matrix [n, p])";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1_shape and x2",
+                shapeMsg.c_str(), reasonMsg.c_str());
+            return ge::GRAPH_FAILED;
+        }
+        if (n_ >= INT32_MAX_FLOATING / p_) {
+            std::string reasonMsg =
+                "The total element count of x2 matrix must not exceed INT32_MAX, "
+                "but now it is n * p (" + std::to_string(n_) + " * " + std::to_string(p_) +
+                "), which is derived from x2 matrix [n, p])";
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x2",
+                x2Matrix.c_str(), reasonMsg.c_str());
+            return ge::GRAPH_FAILED;
+        }
+        if (nnz_ >= INT32_MAX_INTEGER / p_) {
+            std::string shapeMsg = x2Matrix + " and " + ToString(x1IndicesShape_);
+            std::string reasonMsg =
+                "The compute workload of matrix multiplication from x1 and x2 must not exceed INT32_MAX, "
+                "but now it is nnz * p (" + std::to_string(nnz_) + " * " + std::to_string(p_) +
+                "), where p is derived from x2 matrix [n, p], "
+                "and nnz (i.e., the number of non-zero elements of x1) is the 0th dim of input x1_indices";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x2 and x1_indices",
+                shapeMsg.c_str(), reasonMsg.c_str());
+            return ge::GRAPH_FAILED;
+        }
     }
 
     if ((m_ > 0 && static_cast<double>(nnz_) / m_ > n_) || (n_ > 0 && static_cast<double>(nnz_) / n_ > m_)) {
