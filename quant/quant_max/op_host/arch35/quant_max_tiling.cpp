@@ -364,6 +364,24 @@ static ge::graphStatus TilingForQuantMax(gert::TilingContext* context)
 }
 static ge::graphStatus TilingPrepareForQuantMax(gert::TilingParseContext* context)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE("QuantMaxTiling", "Tiling context is null."), return ge::GRAPH_FAILED);
+
+    auto compileInfoPtr = context->GetCompiledInfo<QuantMaxCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
+
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    compileInfoPtr->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
+    OP_CHECK_IF(
+        (compileInfo->vectorCoreNum <= 0 || compileInfo->ubSize <= 0),
+        OP_LOGE(
+            context->GetNodeName(), "QuantMax GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%lu.",
+            compileInfo->vectorCoreNum, compileInfo->ubSize),
+        return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "GetCoreNum:%d, ubSize:%lu", compileInfo->vectorCoreNum, compileInfo->ubSize);
     return ge::GRAPH_SUCCESS;
 }
 IMPL_OP_OPTILING(QuantMax).Tiling(TilingForQuantMax).TilingParse<QuantMaxCompileInfo>(TilingPrepareForQuantMax);

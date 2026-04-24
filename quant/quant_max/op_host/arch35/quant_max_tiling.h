@@ -20,6 +20,7 @@ using namespace Ops::NN::Optiling;
 
 struct QuantMaxCompileInfo {
     uint64_t ubSize = 0;
+    int32_t vectorCoreNum = 0;
 };
 
 enum class RoundMode
