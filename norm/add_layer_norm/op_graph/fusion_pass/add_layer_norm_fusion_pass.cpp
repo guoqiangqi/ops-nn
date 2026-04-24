@@ -47,7 +47,6 @@ PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output, bool make_add2
 {
     std::string pattern_name = make_cast1_as_output ? kPassName + "Cast1" : kPassName;
     pattern_name = make_add2_as_output ? pattern_name + "Add2" : pattern_name;
-    // pattern_name = bias_first ? pattern_name + "BiasFirst" : pattern_name + "BiasSecond";
     pattern_name = add_first ? pattern_name + "AddFirst" : pattern_name + "AddSecond";
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
     auto [x1,x2_or_bias,gamma,beta,bias_or_x2] = graph_builder.CreateInputs<5>();
@@ -72,7 +71,6 @@ PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output, bool make_ad
 {
     std::string pattern_name = make_cast1_as_output ? kPassName + "V3Cast1" : kPassName + "V3";
     pattern_name = make_add2_as_output ? pattern_name + "Add2" : pattern_name;
-    // pattern_name = bias_first ? pattern_name + "BiasFirst" : pattern_name + "BiasSecond";
     pattern_name = add_first ? pattern_name + "AddFirst" : pattern_name + "AddSecond";
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
     auto [x1,x2_or_bias,gamma,beta,bias_or_x2] = graph_builder.CreateInputs<5>();

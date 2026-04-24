@@ -288,23 +288,11 @@ bool IsAllInputShapeDtypeRight(const std::unique_ptr<MatchResult>& match_result)
 bool NeedCheckNormalizeShape(const AscendString& pattern_graph_name) {
     OPS_LOG_D(kPassName, "Is check normalize shape needed: %s", pattern_graph_name.GetString());
     std::string pattern_name_str = pattern_graph_name.GetString();
-    if (pattern_name_str.find("Gamma") == std::string::npos &&
+    if (pattern_name_str.find("Gamma") == std::string::npos ||
         pattern_name_str.find("Beta") == std::string::npos) {
         return true;
         }
     return false;
-}
-
-template<typename T>
-T GetNormalizeShape(uint8_t *const_data, size_t data_len) {
-    if (const_data == nullptr || data_len != sizeof(T)) {
-        OP_LOGE(kPassName, "Get wrong normalize shape");
-        return -1;
-    }
-    std::vector<T> result;
-    T *T_buffer = reinterpret_cast<T*>(const_data);
-    result.assign(T_buffer, T_buffer + 1);
-    return result[0];
 }
 
 int64_t GetX1LastDim(const std::unique_ptr<MatchResult>& match_result) {
@@ -312,13 +300,6 @@ int64_t GetX1LastDim(const std::unique_ptr<MatchResult>& match_result) {
     OP_LOGE_IF(
         match_result->GetCapturedTensor(kX1CaptureIdx, x1_output) != SUCCESS, false, kPassName,
         "Failed to get x1 in GetX1LastDim");
-    // tmp
-    AscendString node_name;
-    OP_LOGE_IF(
-        x1_output.node.GetName(node_name) != GRAPH_SUCCESS, false, kPassName,
-        "Failed to x1_output.node.GetName");
-    OPS_LOG_D(kPassName.c_str(), "x1_output.node.GetName: %s", node_name.GetString());
-    // tmp end
     TensorDesc output_desc;
     OP_LOGE_IF(
         x1_output.node.GetOutputDesc(x1_output.index, output_desc) != GRAPH_SUCCESS, false, kPassName,
@@ -332,11 +313,14 @@ bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_resul
         match_result->GetCapturedTensor(kNormShapeCaptureIdx, norm_shape_io) != SUCCESS, false, kPassName,
         "Failed to get layernorm in NormalizeShapeEqualXLastDim");
     auto norm_shape = norm_shape_io.node;
-
     AscendString type;
     norm_shape.GetType(type);
-    OPS_LOG_D(kPassName, "norm_shape.GetType = %s", type.GetString());
-
+    if (type != "Const") {
+        OPS_LOG_D(kPassName, "Normlize shape is not const, can not judge");
+        return false;
+    }
+    Tensor const_tensor;
+    node.GetAttr("value", const_tensor);
     TensorDesc normalize_shape_tensor_desc;
     OP_LOGE_IF(
         norm_shape.GetOutputDesc(0, normalize_shape_tensor_desc) != GRAPH_SUCCESS, false, kPassName,
@@ -345,23 +329,12 @@ bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_resul
     OP_LOGE_IF(
        data_type != DT_INT32 && data_type != DT_INT64, false, kPassName,
         "Data type of normalize_shape must be int32 or int64");
-    uint8_t *const_data_buffer = nullptr;
-    size_t const_data_len = 0;
-    if (!normalize_shape_tensor_desc.GetConstData(&const_data_buffer, const_data_len)) {
-        OPS_LOG_E(kPassName, "normalize_shape_tensor_desc GetConstData failed");
-    }
-    OPS_LOG_D(kPassName, "const_data_len = %d", const_data_len);
-
     int64_t normalize_shape = -1;
     if (data_type == DT_INT32) {
-        OPS_LOG_D(kPassName, "data_type == DT_INT32");
-        normalize_shape = GetNormalizeShape<int32_t>(const_data_buffer, const_data_len);
+        normalize_shape = *reinterpret_cast<const int32_t *>(const_tensor.GetData());
     }else {
-        OPS_LOG_D(kPassName, "data_type == DT_INT64");
-        normalize_shape = GetNormalizeShape<int64_t>(const_data_buffer, const_data_len);
+        normalize_shape = *reinterpret_cast<const int64_t *>(const_tensor.GetData());
     }
-    OPS_LOG_D(kPassName, "GetX1LastDim(match_result) is : %d", GetX1LastDim(match_result));
-    OPS_LOG_D(kPassName, "normalize_shape is : %d", normalize_shape);
     if (normalize_shape == -1) return false;
     return GetX1LastDim(match_result) == normalize_shape;
 }
