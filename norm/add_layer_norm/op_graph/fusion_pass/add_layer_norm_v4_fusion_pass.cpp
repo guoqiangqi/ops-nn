@@ -27,6 +27,7 @@ const int64_t kAdd1CaptureIdx = 1l;
 const int64_t kAdd2CaptureIdx = 2l;
 const int64_t kCast1CaptureIdx = 3l;
 const int64_t kX1CaptureIdx = 4l;
+const int64_t kNormShapeCaptureIdx = 5l;
 
 const int64_t kGammaInputIndex = 2;
 const int64_t kBetaInputIndex = 3;
@@ -101,7 +102,8 @@ PatternUniqPtr MakePatternForLayernormV4(const std::array<bool, 5>& param_config
         .CaptureTensor({*add1.GetProducer(), 0})
         .CaptureTensor({*add2.GetProducer(), 0})
         .CaptureTensor({*cast1.GetProducer(), 0})
-        .CaptureTensor({*x1.GetProducer(), 0});
+        .CaptureTensor({*x1.GetProducer(), 0})
+        .CaptureTensor({*normalized_shape.GetProducer(), 0});
     return pattern;
 }
 
@@ -325,14 +327,19 @@ int64_t GetX1LastDim(const std::unique_ptr<MatchResult>& match_result) {
 }
 
 bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_result) {
-    NodeIo layer_norm_output;
+    NodeIo norm_shape_io;
     OP_LOGE_IF(
-        match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_output) != SUCCESS, false, kPassName,
+        match_result->GetCapturedTensor(kNormShapeCaptureIdx, norm_shape_io) != SUCCESS, false, kPassName,
         "Failed to get layernorm in NormalizeShapeEqualXLastDim");
-    auto layer_norm = layer_norm_output.node;
+    auto norm_shape = norm_shape_io.node;
+
+    AscendString type;
+    norm_shape.GetType(type);
+    OPS_LOG_D(kPassName, "norm_shape.GetType = %s", type.GetString());
+
     TensorDesc normalize_shape_tensor_desc;
     OP_LOGE_IF(
-        layer_norm.GetInputDesc(1, normalize_shape_tensor_desc) != GRAPH_SUCCESS, false, kPassName,
+        norm_shape.GetOutputDesc(0, normalize_shape_tensor_desc) != GRAPH_SUCCESS, false, kPassName,
         "Failed to get tensor desc of layer norm");
     auto data_type = normalize_shape_tensor_desc.GetDataType();
     OP_LOGE_IF(
