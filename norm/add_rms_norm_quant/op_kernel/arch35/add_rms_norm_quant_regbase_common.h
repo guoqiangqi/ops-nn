@@ -33,6 +33,8 @@ using AscendC::MicroAPI::UpdateMask;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+
 constexpr uint64_t ALIGN_512_FACTOR = 512;
 constexpr uint64_t ALIGN_32_FACTOR = 32;
 constexpr uint64_t BLOCK_SIZE = 32;
@@ -76,13 +78,13 @@ constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
 };
 constexpr AscendC::MicroAPI::CastTrait castTraitFp322Fp8 = {
     AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::SatMode::SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::CAST_RINT,
 };
 constexpr AscendC::MicroAPI::CastTrait castTraitFp322Hifp8 = {
     AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::SatMode::SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::CAST_ROUND,
 };

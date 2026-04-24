@@ -17,6 +17,8 @@
 using namespace AscendC;
 using namespace RmsNormQuantV2;
 
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+
 #ifndef DTYPE_ZERO_POINTS2
 #define DTYPE_ZERO_POINTS2 float
 #endif
@@ -32,6 +34,9 @@ extern "C" __global__ __aicore__ void rms_norm_quant_v2(
     GM_ADDR x, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zero_points1, GM_ADDR zero_points2,
     GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR workspace, GM_ADDR tiling)
 {
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
     if (TILING_KEY_IS(RMSNORMQUANTV2_REGBASE_NORMAL)) {
@@ -45,4 +50,7 @@ extern "C" __global__ __aicore__ void rms_norm_quant_v2(
         op.Init(x, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, &tilingData);
         op.Process();
     }
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+#endif
 }
