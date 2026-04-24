@@ -29,6 +29,9 @@
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "../../../../common/op_host/math_util.h"
+#include "ut_string_utils.h"
+
+using namespace ut_str;
 
 using namespace std;
 
@@ -48,31 +51,7 @@ using namespace ge;
 using namespace ut_util;
 using namespace optiling;
 
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
-{
-    auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
 
-    if (currPos < input.size()) {
-        output.emplace_back(input.substr(currPos));
-    }
-}
-
-static string Trim(const string &input)
-{
-    const auto beginPos = input.find_first_not_of(" \t\r\n");
-    if (beginPos == string::npos) {
-        return "";
-    }
-    const auto endPos = input.find_last_not_of(" \t\r\n");
-    return input.substr(beginPos, endPos - beginPos + 1);
-}
 
 static ge::graphStatus ParseGraphStatus(const string &statusStr)
 {
