@@ -119,6 +119,8 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
 {
+    std::cout << "CUSTOM kl_div_loss_grad\n";
+
     // 1、获取平台运行时信息
     uint64_t ubSize;
     int64_t coreNum;
