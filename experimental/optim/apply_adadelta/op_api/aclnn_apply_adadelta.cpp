@@ -125,11 +125,6 @@ static bool CheckShapeConsistent(
     return true;
 }
 
-static bool HasEmptyTensor(const aclTensor* var)
-{
-    return var->IsEmpty();
-}
-
 // Validate scalar values:
 //   - epsilon must be > 0 (numerical stability constant)
 //   - rho must be in [0, 1) (decay coefficient, per REQUIREMENTS.md)
@@ -209,7 +204,7 @@ extern "C" aclnnStatus aclnnApplyAdadeltaGetWorkspaceSize(
     auto ret = CheckParams(var, accum, accumUpdate, lr, rho, epsilon, grad, varOut, accumOut, accumUpdateOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (HasEmptyTensor(var)) {
+    if (var->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;

@@ -151,16 +151,17 @@ __aicore__ inline void ApplyAdadelta<T, BUFFER_MODE>::CopyIn(int64_t progress, i
     LocalTensor<T> au = inQueAccumUpdate.template AllocTensor<T>();
     LocalTensor<T> g = inQueGrad.template AllocTensor<T>();
 
-    DataCopyParams cp;
+    DataCopyExtParams cp;
     cp.blockCount = 1;
     cp.blockLen = currentNum * sizeof(T);
     cp.srcStride = 0;
     cp.dstStride = 0;
+    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     int64_t gmOff = progress * ubLength_;
-    DataCopyPad(v, varGm[gmOff], cp, {false, 0, 0, 0});
-    DataCopyPad(a, accumGm[gmOff], cp, {false, 0, 0, 0});
-    DataCopyPad(au, accumUpdateGm[gmOff], cp, {false, 0, 0, 0});
-    DataCopyPad(g, gradGm[gmOff], cp, {false, 0, 0, 0});
+    DataCopyPad(v, varGm[gmOff], cp, padParams);
+    DataCopyPad(a, accumGm[gmOff], cp, padParams);
+    DataCopyPad(au, accumUpdateGm[gmOff], cp, padParams);
+    DataCopyPad(g, gradGm[gmOff], cp, padParams);
 
     inQueVar.EnQue(v);
     inQueAccum.EnQue(a);
@@ -274,7 +275,7 @@ __aicore__ inline void ApplyAdadelta<T, BUFFER_MODE>::CopyOut(int64_t progress, 
     LocalTensor<T> aOut = outQueAccum.template DeQue<T>();
     LocalTensor<T> auOut = outQueAccumUpdate.template DeQue<T>();
 
-    DataCopyParams cp;
+    DataCopyExtParams cp;
     cp.blockCount = 1;
     cp.blockLen = currentNum * sizeof(T);
     cp.srcStride = 0;
