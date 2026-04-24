@@ -1034,75 +1034,114 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlock4MmadS8S4()
     adaptiveWin_.nTailTile = nTile;
 }
 
-void AdaptiveSlidingWindowTiling::CalcTailBasicBlock()
+uint64_t AdaptiveSlidingWindowTiling::GetTailBasicBlockSplitMax(bool isMSplit, uint64_t tileMax,
+                                                                uint64_t splitSize) const
 {
-    if (adaptiveWin_.tailWinBlockCnt == 0UL) {
-        return;
-    }
-    uint64_t mTile = 1UL;
-    uint64_t nTile = 1UL;
-    const bool isPreSplitM = adaptiveWin_.mTail >= adaptiveWin_.nTail;
-    auto& preSplitValid = isPreSplitM ? mTile : nTile;
-    auto& secSplitValid = isPreSplitM ? nTile : mTile;
-    const uint64_t tileMax = aicoreParams_.aicNum / adaptiveWin_.tailWinBlockCnt;
     const uint64_t baseMAlignSize =
         (inputParams_.isPerBlock || (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.transA)) ?
             L2_ALIGN_SIZE :
             L1_ALIGN_SIZE;
     const uint64_t baseNAlignSize = inputParams_.isPerBlock ? L2_ALIGN_SIZE : L1_ALIGN_SIZE;
-    const uint64_t baseMAlignNum =
-        inputParams_.transA ? GetShapeWithDataType(baseMAlignSize, inputParams_.aDtype) : CUBE_BLOCK;
-    const uint64_t baseNAlignNum =
-        !inputParams_.transB ? GetShapeWithDataType(baseNAlignSize, inputParams_.bDtype) : CUBE_BLOCK;
-    uint64_t tailBaseM = adaptiveWin_.mBaseTailSplitCnt != 1UL ? adaptiveWin_.mTailMain : adaptiveWin_.baseM;
-    const uint64_t mTailSplitSize = std::min(inputParams_.mSize, tailBaseM);
-    const uint64_t nTailSplitSize = std::min(inputParams_.nSize, adaptiveWin_.baseN);
-    const uint64_t mTileMax = std::min(tileMax, MathUtil::CeilDivision(mTailSplitSize, baseMAlignNum));
-    const uint64_t nTileMax = std::min(tileMax, MathUtil::CeilDivision(nTailSplitSize, baseNAlignNum));
-    const uint64_t preSplitMax = isPreSplitM ? mTileMax : nTileMax;
-    const uint64_t secSplitMax = isPreSplitM ? nTileMax : mTileMax;
+    const uint64_t splitAlignNum =
+        isMSplit ?
+            (inputParams_.transA ? GetShapeWithDataType(baseMAlignSize, inputParams_.aDtype) : CUBE_BLOCK) :
+            (!inputParams_.transB ? GetShapeWithDataType(baseNAlignSize, inputParams_.bDtype) : CUBE_BLOCK);
+    return std::min(tileMax, MathUtil::CeilDivision(splitSize, splitAlignNum));
+}
+
+bool AdaptiveSlidingWindowTiling::CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit,
+                                                       uint64_t secSplit, uint64_t splitMax)
+{
+    const uint64_t nextPreSplit = isPreSplit ? preSplit + 1UL : preSplit;
+    const uint64_t nextSecSplit = isPreSplit ? secSplit : secSplit + 1UL;
+    const uint64_t mTile = isPreSplitM ? nextPreSplit : nextSecSplit;
+    const uint64_t nTile = isPreSplitM ? nextSecSplit : nextPreSplit;
+    return (isPreSplit ? preSplit : secSplit) < splitMax &&
+           CalUsedCoreNum(static_cast<uint32_t>(mTile), static_cast<uint32_t>(nTile)) <= aicoreParams_.aicNum;
+}
+
+uint64_t AdaptiveSlidingWindowTiling::GetTailSplitState(bool isPreSplitM, bool isPreSplit, uint64_t split,
+                                                        uint64_t splitSize) const
+{
+    // 0: invalid split, 1: valid split, 2: valid and preferred-aligned split.
+    const bool isMSplit = isPreSplit == isPreSplitM;
+    const bool needWeightNzCheck =
+        !inputParams_.isPerBlock && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && (isAFullLoad_ || !isMSplit);
+    if (needWeightNzCheck && IsInValidWeighNzTailSplit(split, isPreSplit)) {
+        return 0UL;
+    }
+
+    const uint64_t splitAlignNum =
+        isMSplit ?
+            (inputParams_.transA ? GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) : CUBE_BLOCK) :
+            (inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.bDtype));
+    return MathUtil::CeilDivision(splitSize, split) % splitAlignNum == 0UL ? 2UL : 1UL;
+}
+
+void AdaptiveSlidingWindowTiling::CalcTailBasicBlockSplit(bool isPreSplitM, uint64_t preSplitMax,
+                                                          uint64_t secSplitMax, uint64_t preSplitSize,
+                                                          uint64_t secSplitSize)
+{
+    uint64_t preSplitValid = 1UL;
+    uint64_t secSplitValid = 1UL;
     // Keep the original max-legal split fallback, and prefer the largest split
     // whose post-split tail block still meets the axis alignment expectation.
-    uint64_t mTileAlign = 1UL;
-    uint64_t nTileAlign = 1UL;
-    auto& preSplitAlignValid = isPreSplitM ? mTileAlign : nTileAlign;
-    auto& secSplitAlignValid = isPreSplitM ? nTileAlign : mTileAlign;
-    uint64_t mPreferAlignNum =
-        inputParams_.transA ? GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) : CUBE_BLOCK;
-    uint64_t nPreferAlignNum =
-        inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.bDtype);
-    const uint64_t preSplitSize = isPreSplitM ? mTailSplitSize : nTailSplitSize;
-    const uint64_t secSplitSize = isPreSplitM ? nTailSplitSize : mTailSplitSize;
-    const uint64_t preSplitAlignNum = isPreSplitM ? mPreferAlignNum : nPreferAlignNum;
-    const uint64_t secSplitAlignNum = isPreSplitM ? nPreferAlignNum : mPreferAlignNum;
-    const bool needPreWeightNzCheck =
-        !inputParams_.isPerBlock && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && (isAFullLoad_ || !isPreSplitM);
-    const bool needSecWeightNzCheck =
-        !inputParams_.isPerBlock && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && (isAFullLoad_ || isPreSplitM);
+    uint64_t preSplitAlignValid = 1UL;
+    uint64_t secSplitAlignValid = 1UL;
 
     uint64_t preSplit = 1UL;
     uint64_t secSplit = 1UL;
-    while ((preSplit < preSplitMax && CalUsedCoreNum(preSplit + 1UL, secSplit) <= aicoreParams_.aicNum) ||
-           (secSplit < secSplitMax && CalUsedCoreNum(preSplit, secSplit + 1UL) <= aicoreParams_.aicNum)) {
-        if (preSplit < preSplitMax && CalUsedCoreNum(preSplit + 1UL, secSplit) <= aicoreParams_.aicNum) {
+    while (CanIncreaseTailSplit(isPreSplitM, true, preSplit, secSplit, preSplitMax) ||
+           CanIncreaseTailSplit(isPreSplitM, false, preSplit, secSplit, secSplitMax)) {
+        if (CanIncreaseTailSplit(isPreSplitM, true, preSplit, secSplit, preSplitMax)) {
             ++preSplit;
-            const bool isPreSplitValid = !needPreWeightNzCheck || !IsInValidWeighNzTailSplit(preSplit, true);
-            preSplitValid = isPreSplitValid ? preSplit : preSplitValid;
-            if (isPreSplitValid && MathUtil::CeilDivision(preSplitSize, preSplit) % preSplitAlignNum == 0UL) {
+            const uint64_t splitState = GetTailSplitState(isPreSplitM, true, preSplit, preSplitSize);
+            // 0: invalid split, 1: valid split, 2: valid and preferred-aligned split.
+            if (splitState > 0UL) {
+                preSplitValid = preSplit;
+            }
+            if (splitState > 1UL) {
                 preSplitAlignValid = preSplit;
             }
         }
-        if (secSplit < secSplitMax && CalUsedCoreNum(preSplit, secSplit + 1UL) <= aicoreParams_.aicNum) {
+        if (CanIncreaseTailSplit(isPreSplitM, false, preSplit, secSplit, secSplitMax)) {
             ++secSplit;
-            const bool isSecSplitValid = !needSecWeightNzCheck || !IsInValidWeighNzTailSplit(secSplit, false);
-            secSplitValid = isSecSplitValid ? secSplit : secSplitValid;
-            if (isSecSplitValid && MathUtil::CeilDivision(secSplitSize, secSplit) % secSplitAlignNum == 0UL) {
+            const uint64_t splitState = GetTailSplitState(isPreSplitM, false, secSplit, secSplitSize);
+            // 0: invalid split, 1: valid split, 2: valid and preferred-aligned split.
+            if (splitState > 0UL) {
+                secSplitValid = secSplit;
+            }
+            if (splitState > 1UL) {
                 secSplitAlignValid = secSplit;
             }
         }
     }
-    adaptiveWin_.mTailTile = mTileAlign != 1UL ? mTileAlign : mTile;
-    adaptiveWin_.nTailTile = nTileAlign != 1UL ? nTileAlign : nTile;
+    const uint64_t preTile = preSplitAlignValid != 1UL ? preSplitAlignValid : preSplitValid;
+    const uint64_t secTile = secSplitAlignValid != 1UL ? secSplitAlignValid : secSplitValid;
+    if (isPreSplitM) {
+        adaptiveWin_.mTailTile = preTile;
+        adaptiveWin_.nTailTile = secTile;
+    } else {
+        adaptiveWin_.mTailTile = secTile;
+        adaptiveWin_.nTailTile = preTile;
+    }
+}
+
+void AdaptiveSlidingWindowTiling::CalcTailBasicBlock()
+{
+    if (adaptiveWin_.tailWinBlockCnt == 0UL) {
+        return;
+    }
+    const bool isPreSplitM = adaptiveWin_.mTail >= adaptiveWin_.nTail;
+    const uint64_t tileMax = aicoreParams_.aicNum / adaptiveWin_.tailWinBlockCnt;
+    const uint64_t tailBaseM = adaptiveWin_.mBaseTailSplitCnt != 1UL ? adaptiveWin_.mTailMain : adaptiveWin_.baseM;
+    const uint64_t mTailSplitSize = std::min(inputParams_.mSize, tailBaseM);
+    const uint64_t nTailSplitSize = std::min(inputParams_.nSize, adaptiveWin_.baseN);
+    const uint64_t mTileMax = GetTailBasicBlockSplitMax(true, tileMax, mTailSplitSize);
+    const uint64_t nTileMax = GetTailBasicBlockSplitMax(false, tileMax, nTailSplitSize);
+    CalcTailBasicBlockSplit(isPreSplitM, isPreSplitM ? mTileMax : nTileMax, isPreSplitM ? nTileMax : mTileMax,
+                            isPreSplitM ? mTailSplitSize : nTailSplitSize,
+                            isPreSplitM ? nTailSplitSize : mTailSplitSize);
 }
 
 void AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad()
