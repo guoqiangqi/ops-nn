@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include <vector>
+#include <string>
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "infer_shape_context_faker.h"
@@ -109,7 +110,7 @@ TEST_F(QuantMaxInferShapeTest, quant_max_infershape_1d_input)
 
 TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp32_fp8)
 {
-    // Infer datatype test: FP32 input -> FP8 output
+    // Infer datatype test: FP32 input -> FP8_E5M2 output (dstType=35)
     std::string op_type("QuantMax");
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -129,6 +130,10 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp32_fp8)
                                   .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&x_dtype, &scale_dtype})
                                   .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .NodeAttrs({
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}  // FLOAT8_E5M2
+                                  })
                                   .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -138,7 +143,7 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp32_fp8)
 
 TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp16_fp8_e5m2)
 {
-    // Infer datatype test: FP16 input -> FP8_E5M2 output
+    // Infer datatype test: FP16 input -> FP8_E5M2 output (dstType=35)
     std::string op_type("QuantMax");
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -158,6 +163,10 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp16_fp8_e5m2)
                                   .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&x_dtype, &scale_dtype})
                                   .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .NodeAttrs({
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}  // FLOAT8_E5M2
+                                  })
                                   .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -167,7 +176,7 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp16_fp8_e5m2)
 
 TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp16_fp8_e4m3fn)
 {
-    // Infer datatype test: FP16 input -> FP8_E4M3FN output
+    // Infer datatype test: FP16 input -> FP8_E4M3FN output (dstType=36)
     std::string op_type("QuantMax");
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -187,6 +196,10 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp16_fp8_e4m3fn)
                                   .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&x_dtype, &scale_dtype})
                                   .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .NodeAttrs({
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)}  // FLOAT8_E4M3FN
+                                  })
                                   .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -196,7 +209,7 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp16_fp8_e4m3fn)
 
 TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp16_hifloat8)
 {
-    // Infer datatype test: FP16 input -> HIFLOAT8 output
+    // Infer datatype test: FP16 input -> HIFLOAT8 output (dstType=34)
     std::string op_type("QuantMax");
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -216,6 +229,10 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp16_hifloat8)
                                   .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&x_dtype, &scale_dtype})
                                   .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .NodeAttrs({
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Round")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(34)}  // HIFLOAT8
+                                  })
                                   .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -225,7 +242,7 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_fp16_hifloat8)
 
 TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_bf16_fp8_e5m2)
 {
-    // Infer datatype test: BF16 input -> FP8_E5M2 output
+    // Infer datatype test: BF16 input -> FP8_E5M2 output (dstType=35)
     std::string op_type("QuantMax");
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -245,6 +262,10 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_bf16_fp8_e5m2)
                                   .NodeOutputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&x_dtype, &scale_dtype})
                                   .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .NodeAttrs({
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}  // FLOAT8_E5M2
+                                  })
                                   .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -254,7 +275,7 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_bf16_fp8_e5m2)
 
 TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_bf16_fp8_e4m3fn)
 {
-    // Infer datatype test: BF16 input -> FP8_E4M3FN output
+    // Infer datatype test: BF16 input -> FP8_E4M3FN output (dstType=36)
     std::string op_type("QuantMax");
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -274,6 +295,10 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_bf16_fp8_e4m3fn)
                                   .NodeOutputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&x_dtype, &scale_dtype})
                                   .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .NodeAttrs({
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)}  // FLOAT8_E4M3FN
+                                  })
                                   .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -283,7 +308,7 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_bf16_fp8_e4m3fn)
 
 TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_bf16_hifloat8)
 {
-    // Infer datatype test: BF16 input -> HIFLOAT8 output
+    // Infer datatype test: BF16 input -> HIFLOAT8 output (dstType=34)
     std::string op_type("QuantMax");
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -303,6 +328,10 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_bf16_hifloat8)
                                   .NodeOutputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&x_dtype, &scale_dtype})
                                   .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .NodeAttrs({
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Round")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(34)}  // HIFLOAT8
+                                  })
                                   .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -332,6 +361,10 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_invalid_scale_dtype)
                                   .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&x_dtype, &scale_dtype})
                                   .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .NodeAttrs({
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}  // FLOAT8_E5M2
+                                  })
                                   .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -361,6 +394,10 @@ TEST_F(QuantMaxInferShapeTest, quant_max_inferdatatype_invalid_x_dtype)
                                   .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&x_dtype, &scale_dtype})
                                   .OutputDataTypes({&y_dtype, &amax_dtype})
+                                  .NodeAttrs({
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}  // FLOAT8_E5M2
+                                  })
                                   .Build();
 
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
