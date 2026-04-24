@@ -16,6 +16,10 @@ __golden__ = {
     "kernel": {
         "conv2dv2": "conv2d_v2_golden",
         "conv2d_v2": "conv2d_v2_golden"
+    },
+    "aclnn": {
+        "conv2dv2": "conv2d_v2_golden",
+        "conv2d_v2": "conv2d_v2_golden"
     }
 }
 

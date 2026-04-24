@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# ----------------------------------------------------------------------------
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
 """
 TTK plugin golden for aclnnDeformableConv2d.
@@ -10,13 +18,6 @@ Returns BOTH outputs: (out, deformOut)
 
 import numpy as np
 import torch
-from torchvision.ops import deform_conv2d
-
-try:
-    from ml_dtypes import bfloat16
-    BFLOAT16 = np.dtype(bfloat16)
-except ImportError:
-    BFLOAT16 = np.float32
 
 __golden__ = {
     "aclnn": {
@@ -25,6 +26,26 @@ __golden__ = {
 }
 
 FP32_STR = "float32"
+
+
+def tensor_to_numpy(t):
+    if t is None:
+        return None
+    if isinstance(t, torch.Tensor):
+        if t.dtype == torch.bfloat16:
+            return t.float().numpy()
+        return t.numpy()
+    return np.asarray(t)
+
+
+def normalize_param(param, default, size=4):
+    if param is None:
+        return [default] * size
+    if isinstance(param, int):
+        return [param] * size
+    if isinstance(param, torch.Tensor):
+        return param.tolist() if param.numel() > 1 else [param.item()] * size
+    return param
 
 
 def due_fp16_overflow(data):
@@ -189,24 +210,44 @@ def deformable_conv2d_golden(x, weight, offset, bias,
             deformOut: (N, inC, outH*kH, outW*kW) Tensor
     """
     input_dtypes = kwargs.get("input_dtypes", None)
+    tensor_dtypes = kwargs.get("tensor_dtypes", None)
     output_dtypes = kwargs.get("output_dtypes", [FP32_STR, FP32_STR])
     enable_hf32 = kwargs.get("enable_hf32", False)
     
+    # Determine original input dtype from kwargs (not numpy array dtype)
+    # tensor_dtypes is the original dtype from CSV, e.g., ('bfloat16', 'bfloat16', ...)
+    # input_dtypes might be None, so use tensor_dtypes as fallback
+    if tensor_dtypes and len(tensor_dtypes) > 0:
+        original_dtype_str = str(tensor_dtypes[0])
+    elif input_dtypes:
+        original_dtype_str = str(input_dtypes[0])
+    else:
+        original_dtype_str = FP32_STR
+    
     if isinstance(x, torch.Tensor):
-        x_np = x.numpy()
-        weight_np = weight.numpy()
-        offset_np = offset.numpy()
-        bias_np = bias.numpy() if bias is not None else None
+        x_np = tensor_to_numpy(x)
+        weight_np = tensor_to_numpy(weight)
+        offset_np = tensor_to_numpy(offset)
+        bias_np = tensor_to_numpy(bias)
     else:
         x_np = np.asarray(x)
         weight_np = np.asarray(weight)
         offset_np = np.asarray(offset)
-        bias_np = np.asarray(bias) if bias is not None else None
+        bias_np = tensor_to_numpy(bias)
     
-    x_dtype_str = x_np.dtype.name
-    calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
+    # Determine calculation precision based on original dtype
+    # float32 uses float64 for higher precision golden calculation
+    # float16/bfloat16 uses float32 (bfloat16 has ~7 bits precision, similar to float16)
+    if original_dtype_str == FP32_STR:
+        calc_dtype = np.float64
+    elif original_dtype_str in ('float16', 'bfloat16'):
+        calc_dtype = np.float32
+    else:
+        # Fallback: use numpy array dtype to decide
+        x_dtype_str = x_np.dtype.name
+        calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
     
-    if enable_hf32 and x_dtype_str == FP32_STR:
+    if enable_hf32 and original_dtype_str == FP32_STR:
         x_np = simulate_hf32_precision(x_np.astype(np.float32))
         weight_np = simulate_hf32_precision(weight_np.astype(np.float32))
         offset_np = simulate_hf32_precision(offset_np.astype(np.float32))
@@ -224,27 +265,9 @@ def deformable_conv2d_golden(x, weight, offset, bias,
     offset_torch = torch.from_numpy(offset_np)
     bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
     
-    # Convert parameters to lists
-    if stride is None:
-        stride = [1, 1, 1, 1]
-    elif isinstance(stride, int):
-        stride = [stride, stride, stride, stride]
-    elif isinstance(stride, torch.Tensor):
-        stride = stride.tolist() if stride.numel() > 1 else [stride.item()] * 4
-    
-    if padding is None:
-        padding = [0, 0, 0, 0]
-    elif isinstance(padding, int):
-        padding = [padding, padding, padding, padding]
-    elif isinstance(padding, torch.Tensor):
-        padding = padding.tolist() if padding.numel() > 1 else [padding.item()] * 4
-    
-    if dilation is None:
-        dilation = [1, 1, 1, 1]
-    elif isinstance(dilation, int):
-        dilation = [dilation, dilation, dilation, dilation]
-    elif isinstance(dilation, torch.Tensor):
-        dilation = dilation.tolist() if dilation.numel() > 1 else [dilation.item()] * 4
+    stride = normalize_param(stride, 1)
+    padding = normalize_param(padding, 0)
+    dilation = normalize_param(dilation, 1)
     
     if kernelSize is None:
         kernelSize = [weight_torch.shape[2], weight_torch.shape[3]]
@@ -259,19 +282,9 @@ def deformable_conv2d_golden(x, weight, offset, bias,
     if isinstance(deformableGroups, torch.Tensor):
         deformableGroups = int(deformableGroups[0].item()) if deformableGroups.numel() > 1 else int(deformableGroups.item())
     
-    # executor: stride=[stride[2], stride[3]], padding=[padding[0], padding[2]], dilation=[dilation[2], dilation[3]]
     stride_h, stride_w = stride[2], stride[3]
     pad_h, pad_w = padding[0], padding[2]
     dilation_h, dilation_w = dilation[2], dilation[3]
-    
-    # executor: split offset into 3 parts
-    offset_tensors = torch.split(offset_torch, offset_torch.shape[1] // 3, dim=1)
-    
-    # executor: offsetHW = torch.cat([offset_tensors[1], offset_tensors[0]], dim=1)
-    offset_hw = torch.cat([offset_tensors[1], offset_tensors[0]], dim=1)
-    
-    # executor: mask = offset_tensors[2]
-    mask = offset_tensors[2]
     
     deformOut_np = compute_deform_out(
         x_torch.numpy(),
@@ -289,14 +302,17 @@ def deformable_conv2d_golden(x, weight, offset, bias,
         groups=groups
     )
     
-    out_np = out.numpy()
     out_dtype = output_dtypes[0] if output_dtypes else FP32_STR
     deform_out_dtype = output_dtypes[1] if len(output_dtypes) > 1 else FP32_STR
     
-    out_result = convert_output_dtype(out_np, out_dtype, enable_hf32)
-    deformOut_result = convert_output_dtype(deformOut_np, deform_out_dtype, enable_hf32)
+    # If output_dtypes not provided, infer from tensor_dtypes (output tensors index 4, 5)
+    if output_dtypes is None or output_dtypes == [FP32_STR, FP32_STR]:
+        if tensor_dtypes and len(tensor_dtypes) >= 6:
+            # tensor_dtypes format: (input, weight, offset, bias, out_placeholder, deformOut_placeholder)
+            out_dtype = str(tensor_dtypes[4]) if tensor_dtypes[4] else FP32_STR
+            deform_out_dtype = str(tensor_dtypes[5]) if tensor_dtypes[5] else FP32_STR
     
-    out_torch = torch.from_numpy(out_result)
-    deformOut_torch = torch.from_numpy(deformOut_result)
+    out_result = convert_output_dtype(out.detach().numpy(), out_dtype, enable_hf32)
+    deformOut_result = convert_output_dtype(deformOut_torch.detach().numpy(), deform_out_dtype, enable_hf32)
     
-    return out_torch, deformOut_torch
+    return out_result, deformOut_result
