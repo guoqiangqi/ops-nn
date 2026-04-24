@@ -134,7 +134,7 @@ private:
     {
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
         Duplicate(argmaxLocal, T2(-1), Base::argmaxBufferSize_ / sizeof(T2));
-        //PipeBarrier<PIPE_ALL>();
+        PipeBarrier<PIPE_ALL>();
 
         const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
         // 遍历当前每个 tile 的 pool-output 输出点，目的是为了这个位置算出一个 argmax
@@ -157,7 +157,7 @@ private:
                     } else {
                         SplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     }
-                    //PipeBarrier<PIPE_ALL>();
+                    PipeBarrier<PIPE_ALL>();
                 }
             }
         }
@@ -237,7 +237,7 @@ private:
 
         // 和正向保持一致
         DataCopyPad<T1, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-        //PipeBarrier<PIPE_ALL>();
+        PipeBarrier<PIPE_ALL>();
         inputQue_.EnQue(xLocal);
     }
 
@@ -253,7 +253,7 @@ private:
         extParams.dstStride = 0;
 
         DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-        //PipeBarrier<PIPE_ALL>();
+        PipeBarrier<PIPE_ALL>();
         inputQue_.EnQue(xLocal);
     }
 
@@ -300,7 +300,7 @@ private:
                     const int64_t curFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
                     CopyInSingleRow(inputOffset, curFactor);
                     ComputeSingleArgmax<true, true>(curFactor, curkW, kernelOffset, bufferOffset);
-                    //PipeBarrier<PIPE_ALL>();
+                    PipeBarrier<PIPE_ALL>();
                     inputOffset += curFactor;
                     kernelOffset += curFactor;
                 }
@@ -329,7 +329,7 @@ private:
             MicroAPI::Duplicate(initResIndex, static_cast<T2>(initIndex));
             StoreOneElement<T2, T2>(argmaxAddr, initResIndex, pregOne, bufferOffset);
         }
-        //PipeBarrier<PIPE_ALL>();
+        PipeBarrier<PIPE_ALL>();
     }
 
     // MERGE: 是否跨 split 合并；SPLITKW: true 表示按 W 一维切，false 表示二维块
