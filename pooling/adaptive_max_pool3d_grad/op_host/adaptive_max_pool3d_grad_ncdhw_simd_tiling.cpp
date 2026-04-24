@@ -18,7 +18,7 @@
 #include "adaptive_max_pool3d_grad_ncdhw_simd_tiling.h"
 
 namespace optiling {
-using namespace AdaptiveMaxPool3dGradOp;
+using namespace AdaptiveMaxPool3DGrad;
 
 constexpr int64_t FLOAT16_SIZE = 2;
 constexpr int64_t FLOAT32_SIZE = 4;
@@ -272,8 +272,8 @@ void AdaptiveMaxPool3DGradSimdTiling::DoBlockTiling()
 
 void AdaptiveMaxPool3DGradSimdTiling::SetTilingData()
 {
-    AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dNCDHWSimdTilingDataV35* tilingData =
-        context_->GetTilingData<AdaptiveMaxPool3dGradOp::AdaptiveMaxPool3dNCDHWSimdTilingDataV35>();
+    AdaptiveMaxPool3DGrad::AdaptiveMaxPool3dNCDHWSimdTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveMaxPool3DGrad::AdaptiveMaxPool3dNCDHWSimdTilingDataV35>();
 
     tilingData->dInput = gradInputD;
     tilingData->hInput = gradInputH;
