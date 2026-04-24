@@ -150,13 +150,13 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
 
     pipe_.InitBufPool(shareBufPool_, sharedPoolSize);
-    shareBufPool_.InitBufPool(forwardPool_, sharedPoolSize);
-    shareBufPool_.InitBufPool(backwardPool_, sharedPoolSize, forwardPool_);
+    // shareBufPool_.InitBufPool(forwardPool_, sharedPoolSize);
+    // shareBufPool_.InitBufPool(backwardPool_, sharedPoolSize, forwardPool_);
 
-    forwardPool_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
-    if (IS_PAD) {
-        forwardPool_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
-    }
+    // forwardPool_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
+    // if (IS_PAD) {
+    //     forwardPool_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+    // }
 
 
 
@@ -323,7 +323,14 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     }
 
     for (int64_t loopNum = 0; loopNum < Base::curCoreProcessNum_; loopNum++) {
-        Base::ScalarCompute(loopNum); 
+        Base::ScalarCompute(loopNum);
+        shareBufPool_.InitBufPool(forwardPool_, sharedPoolSize);
+        shareBufPool_.InitBufPool(backwardPool_, sharedPoolSize, forwardPool_);
+
+        forwardPool_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
+        if (IS_PAD) {
+            forwardPool_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+        } 
         if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
             Base::ProcessNoArgmaxBlock();
             continue;
