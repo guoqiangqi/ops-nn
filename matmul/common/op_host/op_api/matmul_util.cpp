@@ -1072,7 +1072,7 @@ std::shared_ptr<NpuArchMatMulRuleBase> BuildRule()
 
 aclnnStatus CreateMatmulOpInfo(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
-    MmOpInfo& mmOpInfo, bool isSelfSlice, bool isFusion)
+    MmOpInfo& mmOpInfo, bool isSelfSlice = false, bool isFusion)
 {
     // 获取m、k、n轴的大小
     op::Shape selfShape = self->GetViewShape();
@@ -2330,14 +2330,6 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
         mmOpInfo.support_info.self_dtype = upperDtype;
         mmOpInfo.support_info.mat2_dtype = upperDtype;
 
-        op::DataType outDtype = out == nullptr ? DataType::DT_UNDEFINED : out->GetDataType();
-        bool enable3510Fp32Output = NeedEnable3510Fp32Output(
-            matA->GetDataType(), matB->GetDataType(), outDtype, cubeMathType, bias, isFusion);
-        if (enable3510Fp32Output) {
-            mmOpInfo.ori_info.output_dtype =  op::DataType::DT_FLOAT;
-            mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
-        }
-
         // FP16FP32_KEEP_DTYPE
         if (FP16FP32_KEEP_DTYPE == cubeMathType) {
             mmOpInfo.support_info.output_dtype =  op::DataType::DT_FLOAT;
@@ -2347,16 +2339,15 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
             return ACLNN_SUCCESS;
         }
 
-        if (enable3510Fp32Output) {
-            mmOpInfo.support_info.output_dtype =  op::DataType::DT_FLOAT;
-            if(bias != nullptr){
-                mmOpInfo.support_info.bias_dtype =  op::DataType::DT_FLOAT;
-            }
-            return ACLNN_SUCCESS;
-        }
-
         // 更新 kernel support outputDtype
         mmOpInfo.support_info.output_dtype = UpdateOutputDtype(upperDtype, out->GetDataType(), cubeMathType);
+
+        bool enable3510Fp32Output = NeedEnable3510Fp32Output(
+            matA->GetDataType(), matB->GetDataType(), out->GetDataType(), cubeMathType, bias, isFusion);
+        if (enable3510Fp32Output) {
+            mmOpInfo.ori_info.output_dtype =  op::DataType::DT_FLOAT;
+            mmOpInfo.support_info.output_dtype = op::DataType::DT_FLOAT;
+        }
 
         // 更新 biasDtype
         if (bias != nullptr){
@@ -2388,7 +2379,7 @@ NpuArchMatMulRuleBase::PromoteResult Dav2201MatMulRule::GetUpperDtypeByLookUpTab
         static constexpr const char*  WARN6 = "The inputs are BF16 and FP32 with cubeMathType USE_FP16, BF16 will be cast to FP16 for computation.";
 
         if (FP16FP32_KEEP_DTYPE == cubeMathType) {
-            if (npuArch_ != NpuArch::DAV_2201 && npuArch_ != NpuArch::DAV_3510) {
+            if (npuArch_ != NpuArch::DAV_2201) {
                 return {FP32, true, "Unsupported cubeMathType(FP16FP32_KEEP_DTYPE) for Cube"};
             } else {
                 // cubeMathType为KEEP_DTYPE时保持一致
@@ -2456,7 +2447,6 @@ bool DefaultMatMulRule::CheckInput(const aclTensor* matA, const aclTensor* matB,
 aclnnStatus DefaultMatMulRule::PromoteDtype(
     const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
     struct MmOpInfo& mmOpInfo, bool isFusion) {
-        (void)isFusion;
         // 输入数据类型
         mmOpInfo.ori_info.self_dtype = matA->GetDataType();
         mmOpInfo.ori_info.mat2_dtype = matB->GetDataType();
