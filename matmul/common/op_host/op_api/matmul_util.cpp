@@ -1014,10 +1014,8 @@ MmOpInfo GetMatmulOpInfo(
     mmOpInfo.ori_info.mat2_format = op::Format::FORMAT_ND;
     mmOpInfo.ori_info.output_dtype = self->GetDataType();
     op::DataType outDtype = out == nullptr ? DataType::DT_UNDEFINED : out->GetDataType();
-    if (FP16FP32_KEEP_DTYPE == cubeMathType) {
-        mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
-    }
-    if (NeedEnable3510Fp32Output(
+    if (FP16FP32_KEEP_DTYPE == cubeMathType ||
+        NeedEnable3510Fp32Output(
             self->GetDataType(), mat2->GetDataType(), outDtype, cubeMathType, bias, isFusion)) {
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
