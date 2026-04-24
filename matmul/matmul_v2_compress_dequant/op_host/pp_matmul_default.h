@@ -49,6 +49,7 @@ constexpr uint32_t EN_SHUFFFLE_IDX_ATB = 7;
 
 namespace optiling {
 namespace pp_matmul {
+namespace matmulCompressDequant {
 
 class PpMatMulDefault{
 public:
@@ -178,7 +179,7 @@ void PpMatMulDefault::PrintTiling() {
     OP_LOGD(context_->GetNodeName(), "PpMatMul enShuffleK: %ld.", ppMatmulDefaultTilingData_.enShuffleK);
 }
 
-
+}
 }
 }
 #endif
