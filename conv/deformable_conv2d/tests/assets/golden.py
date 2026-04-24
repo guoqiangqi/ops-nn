@@ -59,20 +59,7 @@ def due_fp16_overflow(data):
     return data
 
 
-def simulate_hf32_precision(data):
-    """
-    Simulate HF32 (Half Float 32) precision.
-    HF32 truncates lower 12 bits of float32 mantissa (keeping 11 bits with rounding).
-    """
-    if data.dtype == np.float32:
-        input_hf32 = data.view(np.int32)
-        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-        input_hf32 = np.left_shift(input_hf32, 12)
-        return input_hf32.view(np.float32)
-    return data
-
-
-def convert_output_dtype(out, output_dtype, enable_hf32=False):
+def convert_output_dtype(out, output_dtype):
     dtype_map = {
         "float16": (np.float16, True),
         "float32": (np.float32, False),
@@ -97,9 +84,6 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         out = out.astype(dtype_cls)
     else:
         out = out.astype(dtype_ref)
-
-    if output_dtype == FP32_STR and enable_hf32:
-        out = simulate_hf32_precision(out)
 
     return out
 
@@ -190,31 +174,53 @@ def compute_deform_out(x, offset, kernel_size, stride, padding, dilation, deform
     return deformOut
 
 
-def deformable_conv2d_golden(x, weight, offset, bias=None,
-                              *,
-                              kernelSize: list = None,
-                              stride: list = [1, 1, 1, 1],
-                              padding: list = [0, 0, 0, 0],
-                              dilation: list = [1, 1, 1, 1],
-                              groups: int = 1,
-                              deformableGroups: int = 1,
-                              modulated: bool = True,
-                              enable_hf32: bool = False,
-                              **kwargs):
+def deformable_conv2d_golden(
+    x,
+    weight,
+    offset,
+    bias_optional=None,
+    kernel_size: list = None,
+    stride: list = [1, 1, 1, 1],
+    padding: list = [0, 0, 0, 0],
+    dilation: list = [1, 1, 1, 1],
+    groups: int = 1,
+    deformable_groups: int = 1,
+    modulated: bool = True,
+    out=None,
+    deform_out_optional=None,
+    **kwargs
+):
     """
     Golden for aclnnDeformableConv2d - returns BOTH outputs.
+    Parameters follow aclnnDeformableConv2dGetWorkspaceSize C header signature order.
     
     Args:
-        x: (N, C, H, W) Tensor or ndarray - NCHW
-        weight: (outC, inC/groups, kH, kW) Tensor or ndarray
-        offset: (N, 3*deformable_groups*kH*kW, outH, outW) Tensor or ndarray
-        bias: (outC,) Tensor or ndarray optional
+        x: (N, C, H, W) Tensor - NCHW
+        weight: (outC, inC/groups, kH, kW) Tensor
+        offset: (N, 3*deformable_groups*kH*kW, outH, outW) Tensor
+        bias_optional: (outC,) Tensor optional
+        kernel_size: [kH, kW]
+        stride: [strideN, strideC, strideH, strideW]
+        padding: [padN, padC, padH, padW] or [padTop, padBottom, padLeft, padRight]
+        dilation: [dilationN, dilationC, dilationH, dilationW]
+        groups: Number of groups
+        deformable_groups: Number of deformable groups
+        modulated: Whether modulated (DCNv2)
+        out: Pre-allocated output tensor (not used in golden)
+        deform_out_optional: Pre-allocated deform output tensor (not used in golden)
     
     Returns:
         tuple: (out, deformOut) where
             out: (N, outC, outH, outW) Tensor
             deformOut: (N, inC, outH*kH, outW*kW) Tensor
+    
+    Note: Parameters are passed by position order from TTK, matching C header signature.
+          Default values are for documentation purpose only.
     """
+    bias = bias_optional
+    kernelSize = kernel_size
+    deformableGroups = deformable_groups
+    
     input_dtypes = kwargs.get("input_dtypes", None)
     tensor_dtypes = kwargs.get("tensor_dtypes", None)
     output_dtypes = kwargs.get("output_dtypes", [FP32_STR, FP32_STR])
@@ -252,18 +258,11 @@ def deformable_conv2d_golden(x, weight, offset, bias=None,
         x_dtype_str = x_np.dtype.name
         calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
     
-    if enable_hf32 and original_dtype_str == FP32_STR:
-        x_np = simulate_hf32_precision(x_np.astype(np.float32))
-        weight_np = simulate_hf32_precision(weight_np.astype(np.float32))
-        offset_np = simulate_hf32_precision(offset_np.astype(np.float32))
-        if bias_np is not None:
-            bias_np = simulate_hf32_precision(bias_np.astype(np.float32))
-    else:
-        x_np = x_np.astype(calc_dtype)
-        weight_np = weight_np.astype(calc_dtype)
-        offset_np = offset_np.astype(calc_dtype)
-        if bias_np is not None:
-            bias_np = bias_np.astype(calc_dtype)
+    x_np = x_np.astype(calc_dtype)
+    weight_np = weight_np.astype(calc_dtype)
+    offset_np = offset_np.astype(calc_dtype)
+    if bias_np is not None:
+        bias_np = bias_np.astype(calc_dtype)
     
     x_torch = torch.from_numpy(x_np)
     weight_torch = torch.from_numpy(weight_np)
@@ -317,7 +316,7 @@ def deformable_conv2d_golden(x, weight, offset, bias=None,
             out_dtype = str(tensor_dtypes[4]) if tensor_dtypes[4] else FP32_STR
             deform_out_dtype = str(tensor_dtypes[5]) if tensor_dtypes[5] else FP32_STR
     
-    out_result = convert_output_dtype(out.detach().numpy(), out_dtype, enable_hf32)
-    deformOut_result = convert_output_dtype(deformOut_torch.detach().numpy(), deform_out_dtype, enable_hf32)
+    out_result = convert_output_dtype(out.detach().numpy(), out_dtype)
+    deformOut_result = convert_output_dtype(deformOut_torch.detach().numpy(), deform_out_dtype)
     
     return out_result, deformOut_result
