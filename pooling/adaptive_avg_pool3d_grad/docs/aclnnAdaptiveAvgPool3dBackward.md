@@ -151,7 +151,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackward(
         <td>gradOutput、self和out的shape不匹配。</td>
       </tr>
       <tr>
-        <td>gradOutput或self的shape的某一维不大于0。</td>
+        <td>除N轴外，gradOutput或self的shape的某一维不大于0。</td>
       </tr>
       <tr>
         <td>gradOutput和self的数据格式不一致。</td>
