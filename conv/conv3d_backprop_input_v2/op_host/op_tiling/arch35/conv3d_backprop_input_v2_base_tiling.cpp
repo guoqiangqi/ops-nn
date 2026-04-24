@@ -1111,8 +1111,6 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
     << " enableFullLoad: " << static_cast<uint32_t>(tiling.enableFullLoad) 
     << " quantMode: " << static_cast<uint32_t>(tiling.quantMode) << " enRelu: " << tiling.enRelu; 
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str()); 
-    PrintRunInfoData();
-    PrintTilingRunInfo();
     PrintInputsAttrs(tiling); 
 }
 
@@ -1153,8 +1151,15 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingRunInfo()
     std::stringstream ss;
     ss << "enableC04Flag: " << tilingRunInfo_.enableC04Flag << " enableFullLoadTiling: " << tilingRunInfo_.enableFullLoadTiling
        << " enableVecTransFlag: " << tilingRunInfo_.enableVecTransFlag << " enableSplitKernelFlag: " << tilingRunInfo_.enableSplitKernelFlag
-       << " tilingHkWkMode: " << static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode) << " usrSpaceSizeForKernelSplit: " << usrSpaceSizeForKernelSplit_;
+       << " tilingHkWkMode: " << static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode);
     OP_LOGD(opName_, "TilingRunInfo: %s", ss.str().c_str());
+}
+
+void Conv3DBackpropInputV2TilingArch35::PrintTilingSummary()
+{
+    PrintRunInfoData();
+    PrintTilingRunInfo();
+    PrintTilingData();
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 102);

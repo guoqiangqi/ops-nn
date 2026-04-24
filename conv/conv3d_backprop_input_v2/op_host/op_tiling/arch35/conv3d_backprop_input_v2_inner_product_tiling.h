@@ -87,8 +87,8 @@ protected:
     uint64_t GetCVRation();
 
     bool GetTilingFromRepo();
+    std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::GetKnowledgeTiling();
     bool GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize);
-    bool TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
     void TranslateRunInfoData();
     void TranslateTilingData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
     void TranslateTilingRunInfo(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);

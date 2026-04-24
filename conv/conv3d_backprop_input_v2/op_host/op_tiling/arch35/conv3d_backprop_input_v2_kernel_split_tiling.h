@@ -85,7 +85,13 @@ protected:
     // for kernel split param
     uint32_t kSCoutFullLoad_ = 0;
     uint32_t kSUseWorkSpace_ = 0;
+    uint64_t usrSpaceSizeForKernelSplit_ = 0;
     KernelSplitPara kernelSplitPara_ = {};
+
+    bool GetTilingFromRepo();
+    void TranslateTilingRunInfo(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
+    void PrintTilingRunInfo();
+    void PrintTilingSummary();
 
 private:
     void SetParamForKernelSplit(bool isKernelSplitOnlyH = true);

@@ -447,28 +447,52 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
+    std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
+    if (tuningTiling == nullptr) {
+        return false
+    }
+
+    auto tunerTiling = std::static_pointer_cast<tuningtiling::Conv3DBackpropInputTunerTiling>(tuningTiling);
+    if (tunerTiling == nullptr) {
+        return false;
+    }
+
+    TranslateRunInfoData();
+    TranslateTilingData(tunerTiling);
+    TranslateTilingRunInfo(tunerTiling);
+    if (tilingData_.conv3DDxTiling.enlarge == 1) {
+        groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+    } else {
+        groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
+    }
+    return true;
+}
+
+std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::GetKnowledgeTiling()
+{
     std::shared_ptr<void> inputArgs = nullptr;
     std::size_t inputArgsSize = 0;
     if (!GetTilingInputArgs(inputArgs, inputArgsSize)) {
-        return false;
+        return nullptr;
     }
 
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
     auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "compileInfo is null"), return false);
+    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "compileInfo is null"), return nullptr);
     const std::string& socVersion = compileInfo->soc_version;
     OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion.c_str(), coreNum_);
     uint32_t ret = Ops::NN::QueryBank(
         inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_, tuningTiling);
     if (ret != 0) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, ret = %d.", ret);
-        return false;
+        return nullptr;
     }
     if (tuningTiling == nullptr) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, tuningTiling is null.");
-        return false;
+        return nullptr;
     }
-    return TranslateTunerTiling(tuningTiling);
+
+    return tuningTiling;
 }
 
 bool Conv3DDXV2InnerProductTiling::GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize)
@@ -523,24 +547,6 @@ bool Conv3DDXV2InnerProductTiling::GetTilingInputArgs(std::shared_ptr<void>& inp
     inputArgs = conv3DBackpropInput;
     inputArgsSize = sizeof(tuningtiling::Conv3DBackpropInputArgs);
 
-    return true;
-}
-
-bool Conv3DDXV2InnerProductTiling::TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling)
-{
-    auto tunerTiling = std::static_pointer_cast<tuningtiling::Conv3DBackpropInputTunerTiling>(tuningTiling);
-    if (tunerTiling == nullptr) {
-        return false;
-    }
-
-    TranslateRunInfoData();
-    TranslateTilingData(tunerTiling);
-    TranslateTilingRunInfo(tunerTiling);
-    if (tilingData_.conv3DDxTiling.enlarge == 1) {
-        groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
-    } else {
-        groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
-    }
     return true;
 }
 
@@ -636,7 +642,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     OP_LOGD(opName_, "Enable inneProduct tiling");
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
-        PrintTilingData();
+        PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
 
@@ -666,7 +672,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     }
     SetTilingCondition(coreParams, l1Params, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
-    PrintTilingData();
+    PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
 

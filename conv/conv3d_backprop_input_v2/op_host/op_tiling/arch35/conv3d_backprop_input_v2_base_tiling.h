@@ -267,6 +267,7 @@ protected:
     void PrintRunInfoData();
     void PrintTilingRunInfo();
     void PrintTilingData();
+    void PrintTilingSummary();
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;
@@ -295,7 +296,6 @@ protected:
     Conv3dBpInputV2RunInfo runInfo_ = {};
     PlatformInfo platformInfo_;
     TilingRunInfo tilingRunInfo_;
-    uint64_t usrSpaceSizeForKernelSplit_ = 0;
 
 private:
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};
