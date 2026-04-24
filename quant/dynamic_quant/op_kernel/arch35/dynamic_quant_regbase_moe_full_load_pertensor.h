@@ -593,11 +593,11 @@ private:
         __local_mem__ xDtype* smoothLocalAddr = (__local_mem__ xDtype*)smoothLocal.GetPhyAddr();
 
         LocalTensor<float> maxToWorkSpaceLocal;
-        __local_mem__ float* maxToWorkSpaceLocalAddr;
+        __local_mem__ float* maxToWorkSpaceLocalAddr = nullptr;
         LocalTensor<float> minToWorkSpaceLocal;
-        __local_mem__ float* minToWorkSpaceLocalAddr;
+        __local_mem__ float* minToWorkSpaceLocalAddr = nullptr;
         LocalTensor<float> scaleToWorkSpaceLocal;
-        __local_mem__ float* scaleToWorkSpaceLocalAddr;
+        __local_mem__ float* scaleToWorkSpaceLocalAddr = nullptr;
 
         if constexpr (isSymmetrical == false) {
             maxToWorkSpaceLocal = MaxToWorkSpaceQueue.template DeQue<float>();
