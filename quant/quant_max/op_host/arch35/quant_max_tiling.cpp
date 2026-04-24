@@ -143,7 +143,7 @@ RoundMode QuantMaxRegbase::GetRoundMode(std::string& roundMode)
         } else if (roundMode == "hybrid") {
             return RoundMode::MODE_HYBRID;
         }
-        errorMsg_ = "round_mode only supports 'tound' and 'hybrid' for hifloat8.";
+        errorMsg_ = "round_mode only supports 'round' and 'hybrid' for hifloat8.";
         return RoundMode::MODE_UNDEFINED;
     }
     return RoundMode::MODE_UNDEFINED;
@@ -233,23 +233,28 @@ ge::graphStatus QuantMaxRegbase::GetOpParam()
 {
     auto xInput = context_->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInput);
-    const gert::Shape& xInputShape = Ops::Base::EnsureNotScalar(xInput->GetStorageShape());
+    
+    // 注：x/y/scale/amax 形状一致性校验属于"逻辑契约"层面，使用 OriginShape；
+    // StorageShape 在跨 dtype 场景下会因 allocator 对齐策略不同而出现差异（例如 fp16 -> float8），
+    // 不可用于跨 dtype 的逐维比较。当前 QuantMax 协议仅支持 ND 格式，OriginShape 与 StorageShape
+    // 在元素总数上等价，对后续 MergeInputShape / CalcTiling 无影响。
+    const gert::Shape& xInputShape = Ops::Base::EnsureNotScalar(xInput->GetOriginShape());
 
     auto scaleInput = context_->GetInputShape(INPUT_SCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleInput);
-    const gert::Shape& scaleInputShape = Ops::Base::EnsureNotScalar(scaleInput->GetStorageShape());
+    const gert::Shape& scaleInputShape = Ops::Base::EnsureNotScalar(scaleInput->GetOriginShape());
 
     auto yOutput = context_->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yOutput);
-    const gert::Shape& yOutputShape = Ops::Base::EnsureNotScalar(yOutput->GetStorageShape());
+    const gert::Shape& yOutputShape = Ops::Base::EnsureNotScalar(yOutput->GetOriginShape());
 
     auto amaxOutput = context_->GetOutputShape(OUTPUT_AMAX_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, amaxOutput);
-    const gert::Shape& amaxOutputShape = Ops::Base::EnsureNotScalar(amaxOutput->GetStorageShape());
+    const gert::Shape& amaxOutputShape = Ops::Base::EnsureNotScalar(amaxOutput->GetOriginShape());
 
     size_t xSizeNum = xInputShape.GetShapeSize();
     if (xSizeNum == 0ULL) {
-        OP_LOGE(context_->GetNodeName(), "ascend_quant does not support empty tensor.");
+        OP_LOGE(context_->GetNodeName(), "quant_max does not support empty tensor.");
         return ge::GRAPH_FAILED;
     }
 
