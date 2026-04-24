@@ -58,9 +58,12 @@ run_ttk_test() {
 
 run_test() {
     local soc_version="$1"
-    local op_name="$2"
-    
-    print_msg "op_name:${op_name}"
+    local op_type="$2"
+    local op_name="$3"
+
+    print_msg "===soc_version:${soc_version}"
+    print_msg "===op_type:${op_type}"
+    print_msg "===op_name:${op_name}"
     local ops_test_path="${framework_path}/${op_type}/${op_name}/tests/"
     local st_path="${ops_test_path}/st/"
     echo "st_path:${st_path}"
@@ -82,8 +85,9 @@ run_test() {
 
 check_result() {
     local soc_version="$1"
-    local op_name="$2"
-    
+    local op_type="$2"
+    local op_name="$3"
+
     echo "op_type:${op_type}"
     echo "op_name:${op_name}"
     
@@ -147,7 +151,7 @@ source /usr/local/Ascend/cann/set_env.sh
 
 result_flag=0
 for op_name in "${op_name_array[@]}"; do
-    code_path=$(find "${framework_path}" -type d -name "${op_name}" | head -1)
+    code_path=$(find "${framework_path}" -type d -name "${op_name}" -not -path "*/build/*" | head -1)
     
     if [[ -z "${code_path}" ]]; then
         print_msg "Cannot find op directory for ${op_name}"
@@ -155,11 +159,15 @@ for op_name in "${op_name_array[@]}"; do
         continue
     fi
     
+    echo "framework_path:${framework_path}"
+    echo "code_path:${code_path}"
     subdir_path=$(realpath "${code_path}")
+    echo "subdir_path:${subdir_path}"
     op_type=$(basename "$(dirname "${subdir_path}")")
+    echo "op_type:${op_type}"
     
-    run_test "${soc_version}" "${op_name}"
-    check_result "${soc_version}" "${op_name}" || result_flag=1
+    run_test "${soc_version}" "${op_type}" "${op_name}"
+    check_result "${soc_version}" "${op_type}" "${op_name}" || result_flag=1
 done
 
 if [[ ${result_flag} -ne 0 ]]; then
