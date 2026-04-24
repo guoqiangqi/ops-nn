@@ -190,10 +190,16 @@ def compute_deform_out(x, offset, kernel_size, stride, padding, dilation, deform
     return deformOut
 
 
-def deformable_conv2d_golden(x, weight, offset, bias,
-                              kernelSize=None, stride=None, padding=None, dilation=None,
-                              groups=1, deformableGroups=1, modulated=True,
-                              out_placeholder=None, deformOut_placeholder=None,
+def deformable_conv2d_golden(x, weight, offset, bias=None,
+                              *,
+                              kernelSize: list = None,
+                              stride: list = [1, 1, 1, 1],
+                              padding: list = [0, 0, 0, 0],
+                              dilation: list = [1, 1, 1, 1],
+                              groups: int = 1,
+                              deformableGroups: int = 1,
+                              modulated: bool = True,
+                              enable_hf32: bool = False,
                               **kwargs):
     """
     Golden for aclnnDeformableConv2d - returns BOTH outputs.
@@ -212,7 +218,6 @@ def deformable_conv2d_golden(x, weight, offset, bias,
     input_dtypes = kwargs.get("input_dtypes", None)
     tensor_dtypes = kwargs.get("tensor_dtypes", None)
     output_dtypes = kwargs.get("output_dtypes", [FP32_STR, FP32_STR])
-    enable_hf32 = kwargs.get("enable_hf32", False)
     
     # Determine original input dtype from kwargs (not numpy array dtype)
     # tensor_dtypes is the original dtype from CSV, e.g., ('bfloat16', 'bfloat16', ...)

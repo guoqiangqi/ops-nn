@@ -18,8 +18,7 @@ __golden__ = {
         "conv2d_v2": "conv2d_v2_golden"
     },
     "aclnn": {
-        "conv2dv2": "conv2d_v2_golden",
-        "conv2d_v2": "conv2d_v2_golden"
+        "aclnnConvolution": "aclnn_convolution_golden"
     }
 }
 
@@ -282,5 +281,113 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
     out = convert_output_dtype(out, output_dtype, enable_hf32)
     
     out = process_output_format_a5(out, output_format)
+    
+    return out
+
+
+def aclnn_convolution_golden(
+    input_tensor,
+    weight_tensor,
+    bias_tensor=None,
+    stride: list = [1, 1],
+    padding: list = [0, 0],
+    dilation: list = [1, 1],
+    transposed: bool = False,
+    output_padding: list = [0, 0],
+    groups: int = 1,
+    output_tensor=None,
+    cube_math_type: int = 0,
+    enable_hf32: bool = False,
+    **kwargs
+):
+    """
+    ACLNN API golden for aclnnConvolution.
+    All parameters follow aclnnConvolutionGetWorkspaceSize C header signature order.
+    All input Tensors are torch.Tensor.
+    kwargs may contain: tensor_dtypes, tensor_formats, short_soc_version, testcase_name.
+    
+    Args:
+        input_tensor: Input feature map (N, C, H, W)
+        weight_tensor: Weight tensor (OutC, InC/groups, kH, kW)
+        bias_tensor: Bias tensor (OutC) or None
+        stride: Convolution stride [strideH, strideW]
+        padding: Padding [padH, padW]
+        dilation: Dilation [dilationH, dilationW]
+        transposed: Whether this is transposed convolution
+        output_padding: Output padding for transposed conv [outPadH, outPadW]
+        groups: Number of groups for grouped convolution
+        output_tensor: Pre-allocated output tensor (not used in golden generation)
+        cube_math_type: Cube computation type (0=default)
+        enable_hf32: Enable HF32 precision simulation for float32 inputs/outputs
+    
+    Note: Parameters are passed by position order from TTK, matching C header signature.
+          Default values are for documentation purpose only.
+    """
+    import torch
+    import torch.nn.functional as F
+    import numpy as np
+    
+    input_dtype_str = str(input_tensor.dtype)
+    weight_dtype_str = str(weight_tensor.dtype)
+    
+    need_upcast = False
+    if 'hifloat8' in input_dtype_str or 'hifloat8' in weight_dtype_str:
+        need_upcast = True
+    elif input_tensor.dtype == torch.bfloat16:
+        need_upcast = True
+    
+    if need_upcast:
+        input_tensor = input_tensor.to(torch.float32)
+        weight_tensor = weight_tensor.to(torch.float32)
+        if bias_tensor is not None:
+            bias_tensor = bias_tensor.to(torch.float32)
+    
+    if enable_hf32 and input_dtype_str == 'torch.float32':
+        input_np = input_tensor.numpy()
+        weight_np = weight_tensor.numpy()
+        input_np = simulate_hf32_precision(input_np.astype(np.float32))
+        weight_np = simulate_hf32_precision(weight_np.astype(np.float32))
+        input_tensor = torch.from_numpy(input_np)
+        weight_tensor = torch.from_numpy(weight_np)
+    
+    if transposed:
+        out = F.conv_transpose2d(
+            input_tensor,
+            weight_tensor,
+            bias=bias_tensor,
+            stride=stride,
+            padding=padding,
+            dilation=dilation,
+            output_padding=output_padding,
+            groups=groups,
+        )
+    else:
+        out = F.conv2d(
+            input_tensor,
+            weight_tensor,
+            bias=bias_tensor,
+            stride=stride,
+            padding=padding,
+            dilation=dilation,
+            groups=groups,
+        )
+    
+    output_dtype = kwargs.get('tensor_dtypes', ['float32'])[-1]
+    
+    if output_dtype == 'hifloat8':
+        from ttk.utilities import numpy_hifloat8
+        out = out.numpy().astype(numpy_hifloat8(), copy=False)
+    elif output_dtype == 'float32' and enable_hf32:
+        out_np = out.numpy()
+        out_np = simulate_hf32_precision(out_np.astype(np.float32))
+        out = torch.from_numpy(out_np).to(torch.float32)
+    else:
+        dtype_map = {
+            "bfloat16": torch.bfloat16,
+            "float16": torch.float16,
+            "float32": torch.float32,
+        }
+        target_dtype = dtype_map.get(output_dtype, torch.bfloat16)
+        out = out.to(target_dtype)
     
     return out
