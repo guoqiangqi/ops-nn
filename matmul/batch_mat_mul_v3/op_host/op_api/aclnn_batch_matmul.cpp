@@ -153,6 +153,14 @@ static bool CheckFormat(
     return true;
 }
 
+static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
+{
+    bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
+    bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
+    auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : DataType::DT_FLOAT16;
+    return CheckCubeMathTypeForMm(promoteType, cubeMathType);
+}
+
 static inline bool CheckBmmResIsEmpty(const aclTensor* self, const aclTensor* mat2)
 {
     return self->GetViewShape().GetDim(FIRST_DIM) == 0 || self->GetViewShape().GetDim(SECOND_DIM) == 0 ||
@@ -176,6 +184,9 @@ static aclnnStatus CheckParamsV2(const aclTensor* self, const aclTensor* mat2, c
     
     // 4. 检查self和out的format是否符合要求
     CHECK_RET(CheckFormat(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
+    
+    // 5. 检查cubeMathType
+    CHECK_RET(CheckMathType(self, mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -188,14 +199,6 @@ static inline bool CheckStorageShape(const aclTensor* otherTensor)
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support mat2 storageShapeDim is 5, which are [%zu].", storageShapeDim),
         return false);
     return true;
-}
-
-static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
-{
-    bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
-    bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
-    auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : DataType::DT_FLOAT16;
-    return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)

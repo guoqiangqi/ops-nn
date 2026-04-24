@@ -251,6 +251,9 @@ inline static aclnnStatus CheckInputParams(
     // 4. 检查self和mat2的format是否符合要求
     CHECK_RET(CheckFormat(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
 
+    // 5. 检查cubeMathType
+    CHECK_RET(CheckMathType(self, mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
     return ACLNN_SUCCESS;
 }
 
