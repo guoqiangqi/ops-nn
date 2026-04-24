@@ -134,6 +134,7 @@ function(add_opapi_ut_modules OP_API_MODULE_NAME)
                     ${UT_PATH}/op_api/stub/opdev/op_executor.cpp
                     )
     target_include_directories(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+            ${PROJECT_SOURCE_DIR}/tests/ut/common
             ${JSON_INCLUDE}
             ${OPS_NN_COMMON_INC}
             ${OP_API_UT_COMMON_INC}
