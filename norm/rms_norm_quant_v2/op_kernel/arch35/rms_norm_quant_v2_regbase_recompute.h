@@ -438,6 +438,12 @@ public:
     {
         uint32_t sreg = (uint32_t)count;
         uint16_t repeatTimes = CeilDivision(count, VL_FP32);
+#if (__NPU_ARCH__ == 3510)
+        int64_t oriOverflowMode = 0;
+        if constexpr (IsSameType<yCopyDtype, fp8_e4m3fn_t>::value || IsSameType<yCopyDtype, fp8_e5m2_t>::value || IsSameType<yCopyDtype, hifloat8_t>::value) {
+            oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+        }
+#endif
         __local_mem__ T_X* xAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_X* gammaAddr = (__local_mem__ T_X*)gammaLocal.GetPhyAddr();
@@ -516,9 +522,29 @@ public:
                     if constexpr (HAS_ZEROPOINTS2) {
                         Add(y2Reg, y2Reg, zeroPoints2RegFp32, maskReg);
                     }
+#if (__NPU_ARCH__ == 3510)
+                    if constexpr (IsSameType<yCopyDtype, fp8_e4m3fn_t>::value || IsSameType<yCopyDtype, fp8_e5m2_t>::value || IsSameType<yCopyDtype, hifloat8_t>::value) {
+                        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                    }
+#endif
                     StoreTensorForDtypeTOut<yCopyDtype>(y1Addr, y1Reg, maskReg, mask4Int4, i * VL_FP32);
+#if (__NPU_ARCH__ == 3510)
+                    if constexpr (IsSameType<yCopyDtype, fp8_e4m3fn_t>::value || IsSameType<yCopyDtype, fp8_e5m2_t>::value || IsSameType<yCopyDtype, hifloat8_t>::value) {
+                        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+                    }
+#endif
                     if constexpr (HAS_SCALES2) {
+#if (__NPU_ARCH__ == 3510)
+                        if constexpr (IsSameType<yCopyDtype, fp8_e4m3fn_t>::value || IsSameType<yCopyDtype, fp8_e5m2_t>::value || IsSameType<yCopyDtype, hifloat8_t>::value) {
+                            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                        }
+#endif
                         StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, y2Reg, maskReg, mask4Int4, i * VL_FP32);
+#if (__NPU_ARCH__ == 3510)
+                        if constexpr (IsSameType<yCopyDtype, fp8_e4m3fn_t>::value || IsSameType<yCopyDtype, fp8_e5m2_t>::value || IsSameType<yCopyDtype, hifloat8_t>::value) {
+                            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+                        }
+#endif
                     }
                 }
             }
@@ -572,9 +598,29 @@ public:
                     if constexpr (HAS_ZEROPOINTS2) {
                         Add(y2Reg, y2Reg, zeroPoints2RegFp32, maskReg);
                     }
+#if (__NPU_ARCH__ == 3510)
+                    if constexpr (IsSameType<yCopyDtype, fp8_e4m3fn_t>::value || IsSameType<yCopyDtype, fp8_e5m2_t>::value || IsSameType<yCopyDtype, hifloat8_t>::value) {
+                        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                    }
+#endif
                     StoreTensorForDtypeTOut<yCopyDtype>(y1Addr, y1Reg, maskReg, mask4Int4, i * VL_FP32);
+#if (__NPU_ARCH__ == 3510)
+                    if constexpr (IsSameType<yCopyDtype, fp8_e4m3fn_t>::value || IsSameType<yCopyDtype, fp8_e5m2_t>::value || IsSameType<yCopyDtype, hifloat8_t>::value) {
+                        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+                    }
+#endif
                     if constexpr (HAS_SCALES2) {
+#if (__NPU_ARCH__ == 3510)
+                        if constexpr (IsSameType<yCopyDtype, fp8_e4m3fn_t>::value || IsSameType<yCopyDtype, fp8_e5m2_t>::value || IsSameType<yCopyDtype, hifloat8_t>::value) {
+                            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                        }
+#endif
                         StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, y2Reg, maskReg, mask4Int4, i * VL_FP32);
+#if (__NPU_ARCH__ == 3510)
+                        if constexpr (IsSameType<yCopyDtype, fp8_e4m3fn_t>::value || IsSameType<yCopyDtype, fp8_e5m2_t>::value || IsSameType<yCopyDtype, hifloat8_t>::value) {
+                            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+                        }
+#endif
                     }
                 }
             }
