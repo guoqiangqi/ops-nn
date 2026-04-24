@@ -98,7 +98,7 @@ public:
         dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         yGm_.SetGlobalBuffer((__gm__ yType *)y);
 
-        if constexpr (bias != nullptr) {
+        if (bias != nullptr) {
             hasBias = true;
             biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
@@ -145,7 +145,7 @@ public:
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-                if constexpr (hasBias) {
+                if (hasBias) {
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
 
@@ -177,7 +177,7 @@ public:
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-                if constexpr (hasBias) {
+                if (hasBias) {
                     offsetBias_ = nCoreIdx_ * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
@@ -379,7 +379,7 @@ protected:
 
     __aicore__ inline void CalcBiasOffset(uint32_t groupIdx)
     {
-        if constexpr (hasBias) {
+        if (hasBias) {
             // bias需要叠加额外的group偏移
             offsetBias_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
         }
