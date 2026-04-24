@@ -47,12 +47,10 @@ __aicore__ inline void MatMulBasicKernel(
     using LayoutB = AscendC::Std::conditional_t<
         B_TRANS,
         AscendC::Std::conditional_t<
-            NDForamt,
-            AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>,
+            NDForamt, AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>,
             AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>>,
         AscendC::Std::conditional_t<
-            NDForamt,
-            AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>,
+            NDForamt, AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>,
             AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>>;
     using LayoutC = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
     using LayoutBias = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
@@ -66,8 +64,8 @@ __aicore__ inline void MatMulBasicKernel(
     // 定义MMAD类型
     using DispatchPolicy = Cmct::Tensor::Gemm::MatmulMultiBlockWithTensorApi<FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Cmct::Tensor::Gemm::Block::BlockMmadTensor<
-        DispatchPolicy, A_TRANS, B_TRANS, NDForamt, AType, LayoutA, BType, LayoutB, OutType, LayoutC, 
-        BiasType, LayoutBias>;
+        DispatchPolicy, A_TRANS, B_TRANS, NDForamt, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType,
+        LayoutBias>;
 
     // 定义Fusion类型
     using FusionOp = Cmct::Tensor::Gemm::Block::DefaultFusion<OutType, OutType>;
@@ -83,26 +81,26 @@ __aicore__ inline void MatMulBasicKernel(
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, cGM, biasGM},                           // gm addr
         {},                                                // epilogue args
-        {params.tilingData->mL1,
-         params.tilingData->nL1,
-         params.tilingData->kL1,
-         params.tilingData->baseM,
-         params.tilingData->baseN,
-         params.tilingData->baseK,
-         params.tilingData->mTailCnt,
-         params.tilingData->nTailCnt,
-         params.tilingData->mBaseTailSplitCnt,
-         params.tilingData->nBaseTailSplitCnt,
-         params.tilingData->mTailMain,
-         params.tilingData->nTailMain,
-         params.tilingData->isHf32,
-         params.tilingData->l1BufferNum,
-         params.tilingData->l0cDB,
-         params.tilingData->ubDB,
-         params.tilingData->l2CacheDisable,
-         params.tilingData->sliceM,
-         params.tilingData->srcNdStride,
-         params.tilingData->innerBatch}};
+        {tilingData.mL1,
+         tilingData.nL1,
+         tilingData.kL1,
+         tilingData.baseM,
+         tilingData.baseN,
+         tilingData.baseK,
+         tilingData.mTailCnt,
+         tilingData.nTailCnt,
+         tilingData.mBaseTailSplitCnt,
+         tilingData.nBaseTailSplitCnt,
+         tilingData.mTailMain,
+         tilingData.nTailMain,
+         tilingData.isHf32,
+         tilingData.l1BufferNum,
+         tilingData.l0cDB,
+         tilingData.ubDB,
+         tilingData.l2CacheDisable,
+         tilingData.sliceM,
+         tilingData.srcNdStride,
+         tilingData.innerBatch}};
     MatmulKernel mm;
     mm(params);
 }
