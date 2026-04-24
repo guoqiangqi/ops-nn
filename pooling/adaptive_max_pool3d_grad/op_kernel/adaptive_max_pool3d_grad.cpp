@@ -16,21 +16,13 @@
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #include "arch35/adaptive_max_pool3d_grad_ncdhw_simd.h"
 #include "arch35/adaptive_max_pool3d_grad_simt.h"
+using namespace AdaptiveMaxPool3dGradOp;
 #else
 #include "adaptive_max_pool3d_grad_normal.h"
 #include "adaptive_max_pool3d_grad_scatter.h"
 #include "adaptive_max_pool3d_grad_scatter_overlap.h"
+using namespace AdaptiveMaxPool3DGrad;
 #endif
-
-using namespace AdaptiveMaxPool3dGradOp;
-
-#define GENERAL_OP_IMPL(templateClass, ...)                  \
-    do {                                                     \
-        GET_TILING_DATA(tilingData, tiling);                 \
-        templateClass<__VA_ARGS__> op(&pipe);                \
-        op.Init(x, grad, argmax, y, workspace, &tilingData); \
-        op.Process();                                        \
-    } while (0)
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 
@@ -93,6 +85,14 @@ __global__ __aicore__ void adaptive_max_pool3d_grad(
 
 #else
 
+#define GENERAL_OP_IMPL(templateClass, ...)                  \
+    do {                                                     \
+        GET_TILING_DATA(tilingData, tiling);                 \
+        templateClass<__VA_ARGS__> op(&pipe);                \
+        op.Init(x, grad, argmax, y, workspace, &tilingData); \
+        op.Process();                                        \
+    } while (0)
+    
 extern "C" __global__ __aicore__ void adaptive_max_pool3d_grad(
     GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
