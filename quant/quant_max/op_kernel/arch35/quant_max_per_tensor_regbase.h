@@ -123,7 +123,6 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Process()
     DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
     DataCopyPad(gmWorkspaceFp32_[blockIdx_], tileMaxLocal, amaxCopyParams);
     PipeBarrier<PIPE_ALL>();
-    // MergeAmax();
 }
 
 
