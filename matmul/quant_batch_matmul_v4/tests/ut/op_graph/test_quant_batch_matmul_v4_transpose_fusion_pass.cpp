@@ -459,3 +459,198 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_pack_const_i
     EXPECT_EQ(findQuantBatchMatmulV4, true);
     std::cout << "findPack: " << findPack << ", findConst: " << findConst << std::endl;
 }
+
+/*!
+ * 测试用例: quant_bmm_v4_with_bias_and_y_scale
+ * 场景: x2来自Transpose, x2_scale来自Transpose, 同时有bias和y_scale
+ * 期望: 融合成功，保留bias和y_scale
+ */
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_bias_and_y_scale)
+{
+    std::vector<int64_t> dimsX1{128, 256};
+    std::vector<int64_t> dimsX2{64, 256};
+    std::vector<int64_t> dimsBias{64};
+    std::vector<int64_t> dimsX2Scale{64, 1};
+    std::vector<int64_t> dimsYScale{64};
+
+    Shape x1Shape(dimsX1);
+    Shape x2Shape(dimsX2);
+    Shape biasShape(dimsBias);
+    Shape x2ScaleShape(dimsX2Scale);
+    Shape yScaleShape(dimsYScale);
+
+    auto graphBuilder = es::EsGraphBuilder("quant_bmm_v4_with_bias_and_y_scale");
+
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, x1Shape.GetDims());
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, x2Shape.GetDims());
+    auto bias = graphBuilder.CreateInput(2, "bias", DT_FLOAT, FORMAT_ND, biasShape.GetDims());
+    auto x2Scale = graphBuilder.CreateInput(3, "x2_scale", DT_FLOAT, FORMAT_ND, x2ScaleShape.GetDims());
+    auto yScale = graphBuilder.CreateInput(4, "y_scale", DT_FLOAT, FORMAT_ND, yScaleShape.GetDims());
+
+    std::vector<int64_t> permShape{2};
+    auto permX2Tensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
+    auto transposeX2 = es::Transpose(x2, permX2Tensor);
+    auto permX2ScaleTensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
+    auto transposeX2Scale = es::Transpose(x2Scale, permX2ScaleTensor);
+
+    // qbmmv4(x1, x2_transposed, bias, null, x2_scale_transposed, y_scale)
+    auto quantBmmv4 = es::QuantBatchMatmulV4(
+        x1, transposeX2, bias, es::EsTensorHolder(), transposeX2Scale, yScale, es::EsTensorHolder(),
+        es::EsTensorHolder(), es::EsTensorHolder(), es::EsTensorHolder(), DT_BF16, -1, false, false, 32);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+
+    std::vector<Shape> inputShapes = {x1Shape, x2Shape, biasShape, x2ScaleShape, yScaleShape};
+    GeUtils::InferShape(*graph, inputShapes);
+
+    CustomPassContext passContext;
+    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, SUCCESS);
+
+    bool findTranspose = false;
+    bool findQuantBatchMatmulV4 = false;
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (type == "Transpose" || type == "TransposeD") {
+            findTranspose = true;
+        }
+        if (type == "QuantBatchMatmulV4") {
+            findQuantBatchMatmulV4 = true;
+        }
+    }
+
+    EXPECT_EQ(findTranspose, false);
+    EXPECT_EQ(findQuantBatchMatmulV4, true);
+}
+
+/*!
+ * 测试用例: quant_bmm_v4_with_x1_scale
+ * 场景: x2来自Transpose, x2_scale来自Transpose, 同时有x1_scale
+ * 期望: 融合成功，保留x1_scale
+ */
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x1_scale)
+{
+    std::vector<int64_t> dimsX1{128, 256};
+    std::vector<int64_t> dimsX2{64, 256};
+    std::vector<int64_t> dimsX1Scale{128};
+    std::vector<int64_t> dimsX2Scale{64, 1};
+
+    Shape x1Shape(dimsX1);
+    Shape x2Shape(dimsX2);
+    Shape x1ScaleShape(dimsX1Scale);
+    Shape x2ScaleShape(dimsX2Scale);
+
+    auto graphBuilder = es::EsGraphBuilder("quant_bmm_v4_with_x1_scale");
+
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, x1Shape.GetDims());
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, x2Shape.GetDims());
+    auto x1Scale = graphBuilder.CreateInput(2, "x1_scale", DT_FLOAT, FORMAT_ND, x1ScaleShape.GetDims());
+    auto x2Scale = graphBuilder.CreateInput(3, "x2_scale", DT_FLOAT, FORMAT_ND, x2ScaleShape.GetDims());
+
+    std::vector<int64_t> permShape{2};
+    auto permX2Tensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
+    auto transposeX2 = es::Transpose(x2, permX2Tensor);
+    auto permX2ScaleTensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
+    auto transposeX2Scale = es::Transpose(x2Scale, permX2ScaleTensor);
+
+    // qbmmv4(x1, x2_transposed, null, x1_scale, x2_scale_transposed, null)
+    auto quantBmmv4 = es::QuantBatchMatmulV4(
+        x1, transposeX2, es::EsTensorHolder(), x1Scale, transposeX2Scale, es::EsTensorHolder(), es::EsTensorHolder(),
+        es::EsTensorHolder(), es::EsTensorHolder(), es::EsTensorHolder(), DT_BF16, -1, false, false, 32);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+
+    std::vector<Shape> inputShapes = {x1Shape, x2Shape, x1ScaleShape, x2ScaleShape};
+    GeUtils::InferShape(*graph, inputShapes);
+
+    CustomPassContext passContext;
+    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, SUCCESS);
+
+    bool findTranspose = false;
+    bool findQuantBatchMatmulV4 = false;
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (type == "Transpose" || type == "TransposeD") {
+            findTranspose = true;
+        }
+        if (type == "QuantBatchMatmulV4") {
+            findQuantBatchMatmulV4 = true;
+        }
+    }
+
+    EXPECT_EQ(findTranspose, false);
+    EXPECT_EQ(findQuantBatchMatmulV4, true);
+}
+
+/*!
+ * 测试用例: quant_bmm_v4_with_all_optional_inputs
+ * 场景: x2来自Transpose, x2_scale来自Transpose, 同时有bias, x1_scale, y_scale
+ * 期望: 融合成功，保留所有可选输入
+ */
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_all_optional_inputs)
+{
+    std::vector<int64_t> dimsX1{128, 256};
+    std::vector<int64_t> dimsX2{64, 256};
+    std::vector<int64_t> dimsBias{64};
+    std::vector<int64_t> dimsX1Scale{128};
+    std::vector<int64_t> dimsX2Scale{64, 1};
+    std::vector<int64_t> dimsYScale{64};
+
+    Shape x1Shape(dimsX1);
+    Shape x2Shape(dimsX2);
+    Shape biasShape(dimsBias);
+    Shape x1ScaleShape(dimsX1Scale);
+    Shape x2ScaleShape(dimsX2Scale);
+    Shape yScaleShape(dimsYScale);
+
+    auto graphBuilder = es::EsGraphBuilder("quant_bmm_v4_with_all_optional_inputs");
+
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, x1Shape.GetDims());
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, x2Shape.GetDims());
+    auto bias = graphBuilder.CreateInput(2, "bias", DT_FLOAT, FORMAT_ND, biasShape.GetDims());
+    auto x1Scale = graphBuilder.CreateInput(3, "x1_scale", DT_FLOAT, FORMAT_ND, x1ScaleShape.GetDims());
+    auto x2Scale = graphBuilder.CreateInput(4, "x2_scale", DT_FLOAT, FORMAT_ND, x2ScaleShape.GetDims());
+    auto yScale = graphBuilder.CreateInput(5, "y_scale", DT_FLOAT, FORMAT_ND, yScaleShape.GetDims());
+
+    std::vector<int64_t> permShape{2};
+    auto permX2Tensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
+    auto transposeX2 = es::Transpose(x2, permX2Tensor);
+    auto permX2ScaleTensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
+    auto transposeX2Scale = es::Transpose(x2Scale, permX2ScaleTensor);
+
+    // qbmmv4(x1, x2_transposed, bias, x1_scale, x2_scale_transposed, y_scale)
+    auto quantBmmv4 = es::QuantBatchMatmulV4(
+        x1, transposeX2, bias, x1Scale, transposeX2Scale, yScale, es::EsTensorHolder(), es::EsTensorHolder(),
+        es::EsTensorHolder(), es::EsTensorHolder(), DT_BF16, -1, false, false, 32);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+
+    std::vector<Shape> inputShapes = {x1Shape, x2Shape, biasShape, x1ScaleShape, x2ScaleShape, yScaleShape};
+    GeUtils::InferShape(*graph, inputShapes);
+
+    CustomPassContext passContext;
+    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, SUCCESS);
+
+    bool findTranspose = false;
+    bool findQuantBatchMatmulV4 = false;
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (type == "Transpose" || type == "TransposeD") {
+            findTranspose = true;
+        }
+        if (type == "QuantBatchMatmulV4") {
+            findQuantBatchMatmulV4 = true;
+        }
+    }
+
+    EXPECT_EQ(findTranspose, false);
+    EXPECT_EQ(findQuantBatchMatmulV4, true);
+}
