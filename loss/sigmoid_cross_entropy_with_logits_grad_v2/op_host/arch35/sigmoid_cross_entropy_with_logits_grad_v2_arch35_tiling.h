@@ -17,7 +17,7 @@
 
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "tiling/tiling_api.h"
-#include "tiling/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "register/tilingdata_base.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -28,10 +28,10 @@
 #include "../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_grad_v2_struct.h"
 #include "register/op_def_registry.h"
 #include "op_api/runtime2_util.h"
-#include "register/op_compile_info_base.h"
 
 namespace optiling {
-
+using Ops::NN::Optiling::TilingBaseClass;
+using namespace Ops::Base;
 class SigmoidCrossEntropyWithLogitsGradV2Tiling : public TilingBaseClass {
 public:
     explicit SigmoidCrossEntropyWithLogitsGradV2Tiling(gert::TilingContext* context) : TilingBaseClass(context)

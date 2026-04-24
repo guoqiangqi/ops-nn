@@ -15,15 +15,17 @@
 
 #ifndef SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2_DAG_H
 #define SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2_DAG_H
-#include "op_kernel/atvoss/atp/dag.h"
-#include "op_kernel/atvoss/atp/vec.h"
-#include "op_kernel/atvoss/atp/placeholder.h"
+#include "atvoss/atp/dag.h"
+#include "atvoss/atp/vec.h"
+#include "atvoss/atp/placeholder.h"
 
 namespace SigmoidCrossEntropyWithLogitsGradV2Op {
+using namespace Ops::base;
 using namespace AscendC;
 constexpr uint32_t VEC_LENGTH_B32 = 64;
 
 #ifdef __CCE_AICORE__
+using AscendC::MicroAPI::RegTensor;
 __aicore__ inline void SigmoidCustomImpl(
     MicroAPI::RegTensor<float>& yReg, MicroAPI::RegTensor<float>& xReg, MicroAPI::RegTensor<float>& oneReg,
     MicroAPI::MaskReg& mask)

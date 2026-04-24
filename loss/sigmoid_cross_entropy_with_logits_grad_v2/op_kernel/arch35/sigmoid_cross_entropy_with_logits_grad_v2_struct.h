@@ -16,7 +16,7 @@
 #ifndef SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2_STRUCT_H_
 #define SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2_STRUCT_H_
 
-#include "op_kernel/atvoss/broadcast/broadcast_base_struct.h"
+#include "atvoss/broadcast/broadcast_base_struct.h"
 namespace SigmoidCrossEntropyWithLogitsGradV2Struct {
 ASCENDC_TPL_ARGS_DECL(
     SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2, BRC_TEMP_SCH_MODE_KEY_DECL(schMode),

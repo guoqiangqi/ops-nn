@@ -16,7 +16,7 @@
 #include "kernel_operator.h"
 #include "arch35/sigmoid_cross_entropy_with_logits_grad_v2_dag.h"
 #include "arch35/sigmoid_cross_entropy_with_logits_grad_v2_struct.h"
-#include "op_kernel/atvoss/broadcast/broadcast_sch.h"
+#include "atvoss/broadcast/broadcast_sch.h"
 
 using namespace AscendC;
 using namespace SigmoidCrossEntropyWithLogitsGradV2Op;

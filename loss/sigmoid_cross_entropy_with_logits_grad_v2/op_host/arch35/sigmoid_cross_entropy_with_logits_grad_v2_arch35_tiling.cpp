@@ -194,7 +194,7 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsGradV2Tiling::DoOpTiling()
     } else if (dtype_ == ge::DT_FLOAT16) {
         SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2_DO_BROADCAST_TILING(half);
     } else if (dtype_ == ge::DT_BF16) {
-        SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2_DO_BROADCAST_TILING(bfloat16_t);
+        SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_V2_DO_BROADCAST_TILING(Ops::Base::bfloat16_t);
     }
     DumpTilingInfo();
 
