@@ -55,7 +55,7 @@ static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename I
     const LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c)
 {
     // eType is bias Class
-    if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+    if constexpr (self->ctx.hasBias) {
         if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce) {
             // bias 通路，C矩阵初始值通过BT（C2）进行初始化
             self->ctx.mmad_.cmatrixInitVal = 0; //不初始化，使用bias的值
