@@ -22,18 +22,35 @@ using namespace fusion;
 namespace ops {
 
 namespace {
-    const std::string QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME = "QuantBatchMatmulV4ToV3FusionPass";
-    const int V4_IR_OPTIONAL_INPUT_NUMBER = 8;
-    const int v4IRRequiredInputNumber = 2; 
-    const int V4_IR_INPUT_NUMBER = 10;
-    const int V3_IR_INPUT_NUMBER = 6;
-    const int V4_X1_INDEX = 0;
-    const int V4_X2_INDEX = 1;
-    const int V4_X1SCALE_INDEX = 3;
-    const int V4_X2SCALE_INDEX = 4;
-    const int QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX = 0;
-    const std::map<int, int> V4_V3_INDEX_MAP {
-        {0, 0}, {1, 1}, {2, 4}, {3, 5}, {4, 2}, {7, 3}
+    constexpr std::string QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME = "QuantBatchMatmulV4ToV3FusionPass";
+    constexpr int V4_IR_OPTIONAL_INPUT_NUMBER = 8;
+    constexpr int V4_IR_REQUIRED_INPUT_NUMBER = 2;
+    constexpr int V4_IR_INPUT_NUMBER = 10;
+    constexpr int V3_IR_INPUT_NUMBER = 6;
+    constexpr int V3_X1_INDEX = 0;
+    constexpr int V3_X2_INDEX = 1;
+    constexpr int V3_SCALE_INDEX = 2;
+    constexpr int V3_OFFSET_INDEX = 3;
+    constexpr int V3_BIAS_INDEX = 4;
+    constexpr int V3_PERTOKENSCALE_INDEX = 5;
+    constexpr int V4_X1_INDEX = 0;
+    constexpr int V4_X2_INDEX = 1;
+    constexpr int V4_BIAS_INDEX = 2;
+    constexpr int V4_X1SCALE_INDEX = 3;
+    constexpr int V4_X2SCALE_INDEX = 4;
+    constexpr int V4_YSCALE_INDEX = 5;
+    constexpr int V4_X1OFFSET_INDEX = 6;
+    constexpr int V4_X2OFFSET_INDEX = 7;
+    constexpr int V4_YOFFSET_INDEX = 8;
+    constexpr int V4_X2TABLE_INDEX = 9;
+    constexpr int QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX = 0;
+    constexpr std::map<int, int> V4_V3_INDEX_MAP {
+        {V4_X1_INDEX, V3_X1_INDEX},
+        {V4_X2_INDEX, V3_X2_INDEX},
+        {V4_BIAS_INDEX, V3_BIAS_INDEX},
+        {V4_X1SCALE_INDEX, V3_PERTOKENSCALE_INDEX},
+        {V4_X2SCALE_INDEX, V3_SCALE_INDEX},
+        {V4_X2OFFSET_INDEX, V3_OFFSET_INDEX}
     };
 }
 
@@ -47,12 +64,14 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
     for(int optionalInputNumber = 0; optionalInputNumber <= V4_IR_OPTIONAL_INPUT_NUMBER; optionalInputNumber++){
         auto graphBuilder = es::EsGraphBuilder(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str());
         auto quantBatchMatmulV4Inputs = graphBuilder.CreateInputs<V4_IR_INPUT_NUMBER>();
-        for(int i = v4IRRequiredInputNumber; i < optionalInputNumber + v4IRRequiredInputNumber; i++){
+        for(int i = V4_IR_REQUIRED_INPUT_NUMBER; i < optionalInputNumber + V4_IR_REQUIRED_INPUT_NUMBER; i++){
             quantBatchMatmulV4Inputs[i] = nullptr;
         }
-        auto y = es::QuantBatchMatmulV4(quantBatchMatmulV4Inputs[0], quantBatchMatmulV4Inputs[1], quantBatchMatmulV4Inputs[2],
-            quantBatchMatmulV4Inputs[3], quantBatchMatmulV4Inputs[4], quantBatchMatmulV4Inputs[5], quantBatchMatmulV4Inputs[6],
-            quantBatchMatmulV4Inputs[7], quantBatchMatmulV4Inputs[8], quantBatchMatmulV4Inputs[9], dtype);
+        auto y = es::QuantBatchMatmulV4(quantBatchMatmulV4Inputs[V4_X1_INDEX], quantBatchMatmulV4Inputs[V4_X2_INDEX],
+            quantBatchMatmulV4Inputs[V4_BIAS_INDEX], quantBatchMatmulV4Inputs[V4_X1SCALE_INDEX],
+            quantBatchMatmulV4Inputs[V4_X2SCALE_INDEX], quantBatchMatmulV4Inputs[V4_YSCALE_INDEX],
+            quantBatchMatmulV4Inputs[V4_X1OFFSET_INDEX], quantBatchMatmulV4Inputs[V4_X2OFFSET_INDEX],
+            quantBatchMatmulV4Inputs[V4_YOFFSET_INDEX], quantBatchMatmulV4Inputs[V4_X2TABLE_INDEX], dtype);
         auto graph = graphBuilder.BuildAndReset({y});
         auto pattern = std::make_unique<Pattern>(std::move(*graph));
         pattern->CaptureTensor({*y.GetProducer(), QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX});
@@ -154,7 +173,9 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
     quantBatchMatmulV4GNode.GetAttr("transpose_x2", transpose_x2);
     quantBatchMatmulV4GNode.GetAttr("group_size", group_size);
     OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME.c_str(), "set QuantBatchMatmulV4 attr end.");
-    auto y = es::QuantBatchMatmulV3(v3Input[0], v3Input[1], v3Input[2], v3Input[3], v3Input[4], v3Input[5], dtype, transpose_x1, transpose_x2, group_size);
+    auto y = es::QuantBatchMatmulV3(v3Input[V3_X1_INDEX], v3Input[V3_X2_INDEX], v3Input[V3_SCALE_INDEX],
+        v3Input[V3_OFFSET_INDEX], v3Input[V3_BIAS_INDEX], v3Input[V3_PERTOKENSCALE_INDEX], dtype,
+        transpose_x1, transpose_x2, group_size);
     GNode quantBatchMatmulV3Node = *y.GetProducer();
 
     for(auto [v4idx, v3idx] : V4_V3_INDEX_MAP){
