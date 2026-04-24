@@ -29,7 +29,7 @@
 #endif
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "include/tensor_api/tensor.h"
-#include "arch35/qbmm_mx_basic_api_cmct.h"
+#include "arch35/qbmm_mx_tensor_api_blaze.h"
 #else
 #include "arch35/qbmm_cube_basic_api_cmct.h"
 #endif
@@ -247,16 +247,16 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
         } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, Blaze::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, Blaze::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, Blaze::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, Blaze::Gemm::A_FULL_LOAD_MODE);
             }
         }
 #else
@@ -277,16 +277,16 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
         } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Blaze::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Blaze::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Blaze::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Cmct::Gemm::A_FULL_LOAD_MODE);
+                    AscendC::Te::DNExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, Blaze::Gemm::A_FULL_LOAD_MODE);
             }
         }
 #endif
