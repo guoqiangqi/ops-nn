@@ -52,6 +52,13 @@ public:
         blockNum_ = GetBlockNum();
         blockIdx_ = GetBlockIdx();
 
+#if (__NPU_ARCH__ == 3510)
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+                      IsSameType<T_Y, hifloat8_t>::value) {
+            oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+        }
+#endif
+
         CalBlockTail();
         InitBuffer(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2);
     }
@@ -267,6 +274,12 @@ private:
             y2Local = outQueueY2_.AllocTensor<T_Y>();
         }
 
+#if (__NPU_ARCH__ == 3510)
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+                      IsSameType<T_Y, hifloat8_t>::value) {
+            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+        }
+#endif
         ComputeYScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE1, HAS_BETA, T_Y>(
             y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx,
             baseNDtypeAlign_);
@@ -275,6 +288,12 @@ private:
                 y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx,
                 baseNDtypeAlign_);
         }
+#if (__NPU_ARCH__ == 3510)
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+                      IsSameType<T_Y, hifloat8_t>::value) {
+            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+        }
+#endif
 
         outQueueY1_.EnQue<T_Y>(y1Local);
         if constexpr (HAS_Y2_SCALE2) {
@@ -338,6 +357,9 @@ private:
     uint64_t baseNB8Align_;
     // Other
     uint32_t vfLength_{0};
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode_{0};
+#endif
 };
 } // namespace AddRmsNormDynamicQuant
 #endif // _ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_H_

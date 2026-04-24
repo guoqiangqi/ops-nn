@@ -21,6 +21,10 @@
 #include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/arch35/rms_norm_regbase_common.h"
 
+#ifndef FLOAT_OVERFLOW_MODE_CTRL
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+#endif
+
 namespace AddRmsNormDynamicQuant {
 using namespace AscendC;
 using AscendC::MicroAPI::CreateMask;
@@ -67,13 +71,13 @@ constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
 };
 constexpr static AscendC::MicroAPI::CastTrait castTraitFp322Fp8 = {
     AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::SatMode::SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::CAST_RINT,
 };
 constexpr static AscendC::MicroAPI::CastTrait castTraitFp322Hifp8 = {
     AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::SatMode::SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::CAST_ROUND,
 };

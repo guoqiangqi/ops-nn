@@ -51,6 +51,13 @@ public:
         blockNum_ = GetBlockNum();
         blockIdx_ = GetBlockIdx();
 
+#if (__NPU_ARCH__ == 3510)
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+                      IsSameType<T_Y, hifloat8_t>::value) {
+            oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+        }
+#endif
+
         CalBlockTail();
         InitBuffer(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2);
     }
@@ -87,7 +94,7 @@ public:
             y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
             scale2Gm_.SetGlobalBuffer((__gm__ float*)scale2 + scalesGmOffset, mCore_);
         }
-        if constexpr (HAS_BETA){
+        if constexpr (HAS_BETA) {
             betaGm_.SetGlobalBuffer((__gm__ T_X*)beta, numN_);
         }
 
@@ -182,6 +189,12 @@ public:
                 y2Local = outQueueY2_.AllocTensor<T_Y>();
                 y2TmpLocal = y2TmpBuf_.Get<float>();
             }
+#if (__NPU_ARCH__ == 3510)
+            if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+                          IsSameType<T_Y, hifloat8_t>::value) {
+                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+            }
+#endif
             ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE1, T_Y>(
                 scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
             PipeBarrier<PIPE_V>();
@@ -192,6 +205,12 @@ public:
                 PipeBarrier<PIPE_V>();
                 ComputeMutlY<T_Y>(y2Local, scale2Local, y2TmpLocal, baseN_, realM);
             }
+#if (__NPU_ARCH__ == 3510)
+            if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+                          IsSameType<T_Y, hifloat8_t>::value) {
+                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+            }
+#endif
 
             outQueueY1_.EnQue<T_Y>(y1Local);
             if constexpr (HAS_Y2_SCALE2) {
@@ -769,7 +788,9 @@ private:
     // Platform
     int64_t blockIdx_{0};
     int64_t blockNum_{0};
-    // Cal params
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode_{0};
+#endif
     uint64_t mCore_;
     uint64_t mOuterCnt_;
     uint64_t tailMOuter_;
