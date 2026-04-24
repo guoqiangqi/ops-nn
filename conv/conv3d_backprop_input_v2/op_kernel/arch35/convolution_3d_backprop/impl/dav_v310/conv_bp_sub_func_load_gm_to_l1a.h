@@ -120,6 +120,10 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf *self, ui
     if (self->ctx.tiling_->backpropPadUp == 0) {
         if (self->ctx.subPadUpList_[splitIndex] < 0) {
             curOriHoIdx -= self->ctx.subPadUpList_[splitIndex];
+            if (self->ctx.curHoStartIdx_ + curOriHoIdx + curHoSize > self->ctx.tiling_->ho) {
+                curHoSize += self->ctx.subPadUpList_[splitIndex];
+                curHoSize = curHoSize > 1 ? curHoSize : 1;
+            }
         }
     }
     if (self->ctx.tiling_->backpropPadLeft == 0) {
