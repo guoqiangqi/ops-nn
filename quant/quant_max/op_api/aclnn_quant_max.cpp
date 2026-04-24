@@ -189,9 +189,15 @@ extern "C" aclnnStatus aclnnQuantMaxGetWorkspaceSize(
     auto scaleContiguous = l0op::Contiguous(scale, uniqueExecutor.get());
     CHECK_RET(scaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    auto yContiguous = l0op::Contiguous(y, uniqueExecutor.get());
+    CHECK_RET(yContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto amaxContiguous = l0op::Contiguous(amax, uniqueExecutor.get());
+    CHECK_RET(amaxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     // roundMode 已在 CheckParams 中校验，直接使用
     const aclTensor* opResult =
-        l0op::QuantMax(xContiguous, scaleContiguous, dstType, roundMode, y, amax, uniqueExecutor.get());
+        l0op::QuantMax(xContiguous, scaleContiguous, dstType, roundMode, yContiguous, amaxContiguous, uniqueExecutor.get());
     CHECK_RET(opResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 如果出参y是非连续Tensor，需要把计算完的连续Tensor转非连续
