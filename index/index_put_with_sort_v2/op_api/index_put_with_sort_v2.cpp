@@ -225,10 +225,6 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
         return false;
     }
 
-    if (!accumulate) {
-        OP_LOGD("IsSortV2SpecialScene!");
-        return true;
-    }
     constexpr int64_t REPEAT_DEGREE = 30;
     constexpr int64_t MIN_INDEX_NUM = 512;
     int64_t headElementsCount = 1;
@@ -248,7 +244,11 @@ bool IsSortV2SpecialScene(const aclTensor* selfRef,
         }
       }
     }
-    
+
+    if (!accumulate && indexNums > MIN_INDEX_NUM) {
+        OP_LOGD("IsSortV2SpecialScene!");
+        return true;
+    }
     if (indexNums < MIN_INDEX_NUM || (indexNums / headElementsCount) < REPEAT_DEGREE) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: The number of indexes is too small Or Too few repetitions!");
         return false;
