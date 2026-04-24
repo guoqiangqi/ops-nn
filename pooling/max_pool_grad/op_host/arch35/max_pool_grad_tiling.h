@@ -30,9 +30,7 @@ using Ops::NN::Optiling::TilingBaseClass;
 using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 
 static constexpr int64_t KERNEL_OFFSET = 1;
-// ============================
-// big kernel tiling declarations
-// ============================
+
 constexpr int64_t BIG_FLOAT16_SIZE = 2;
 constexpr int64_t BIG_FLOAT32_SIZE = 4;
 constexpr int64_t BIG_INT32_SIZE = 4;
@@ -101,8 +99,6 @@ public:
     const std::string nodeName = "MaxPoolGrad";
     MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ =
         context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData>();
-    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData* tilingData = 
-        context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
     MaxPoolGradWithArgmaxInputInfoCommon inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
