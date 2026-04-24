@@ -833,7 +833,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     if (batchRecord.size() != 1) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "When bias's dimension is 3, infered out batch dimension should be 1, but infered out batch dimension is %zu.",
+            "When bias's dimension is 3, inferred out batch dimension should be 1, but inferred out batch dimension is %zu.",
             batchRecord.size());
         return false;
     }
