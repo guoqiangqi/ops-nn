@@ -306,6 +306,10 @@ public:
         }
     }
 
+    __aicore__ inline auto GetTensor()
+    {
+        return ubLocal_;
+    }
     __aicore__ inline void operator()(uint64_t startBatchIdx, uint64_t iterBatch)
     {
         for (uint64_t iter = 0; iter < iterBatch; ++iter) {
@@ -368,4 +372,3 @@ private:
 } // namespace Gemm
 } // namespace Cmct
 #endif // CMCT_INCLUDE_EPILOGUE_BLOCK_EPILOGUE_FLAT_QUANT_H
-#endif
