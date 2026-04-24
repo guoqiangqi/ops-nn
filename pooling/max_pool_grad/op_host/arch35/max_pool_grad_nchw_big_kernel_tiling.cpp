@@ -20,7 +20,7 @@
 #include "max_pool_grad_tiling.h"
 
 namespace optiling {
-
+static constexpr int64_t KSIZE_THRESHOLD = 4096;
 using namespace ge;
 using namespace PoolGradNameSpace;
 
