@@ -510,6 +510,11 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetWorkspaceSize()
     // 框架预留16M
     workspaces[0] = static_cast<size_t>(WORKSIZE);
 
+    if(isGetTilingFromRepo) {
+        workspaces[0] += usrSpaceSizeForKernelSplit_;
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (tilingRunInfo_.enableVecTransFlag) {
         size_t usrSpaceSizeForVecTrans =
             static_cast<size_t>(runInfo_.dedy_cout) * runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w *
