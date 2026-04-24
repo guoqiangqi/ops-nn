@@ -80,8 +80,8 @@ TEST_F(QuantMaxTilingTest, quant_max_op_impl_registered) {
     std::cout << "QuantMax OpImpl registered successfully" << std::endl;
 }
 
-// Test basic tiling setup with FP32 input
-TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_fp32) {
+// Test basic tiling with FP32 input, calling tiling function
+TEST_F(QuantMaxTilingTest, quant_max_tiling_fp32_success) {
     std::string op_type("QuantMax");
 
     // Setup compile info
@@ -136,17 +136,20 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_fp32) {
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
 
-    // Verify context setup is correct
-    ASSERT_NE(tiling_context->GetInputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetInputShape(1), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(1), nullptr);
+    // Get tiling function and call it
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
 
-    std::cout << "QuantMax tiling context setup successful for FP32 input" << std::endl;
+    // Actually call tiling function and verify result
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+
+    std::cout << "QuantMax tiling executed successfully for FP32 input" << std::endl;
 }
 
-// Test basic tiling setup with FP16 input to HIFLOAT8
-TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_fp16_hifloat8) {
+// Test FP16 input to HIFLOAT8 with Round mode
+TEST_F(QuantMaxTilingTest, quant_max_tiling_fp16_hifloat8_success) {
     std::string op_type("QuantMax");
 
     // Setup compile info
@@ -201,17 +204,20 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_fp16_hifloat8) {
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
 
-    // Verify context setup is correct
-    ASSERT_NE(tiling_context->GetInputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetInputShape(1), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(1), nullptr);
+    // Get tiling function and call it
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
 
-    std::cout << "QuantMax tiling context setup successful for FP16 to HIFLOAT8" << std::endl;
+    // Actually call tiling function and verify result
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+
+    std::cout << "QuantMax tiling executed successfully for FP16 to HIFLOAT8" << std::endl;
 }
 
-// Test basic tiling setup with BF16 input
-TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_bf16) {
+// Test BF16 input with FLOAT8_E5M2 output
+TEST_F(QuantMaxTilingTest, quant_max_tiling_bf16_success) {
     std::string op_type("QuantMax");
 
     // Setup compile info
@@ -266,17 +272,20 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_bf16) {
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
 
-    // Verify context setup is correct
-    ASSERT_NE(tiling_context->GetInputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetInputShape(1), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(1), nullptr);
+    // Get tiling function and call it
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
 
-    std::cout << "QuantMax tiling context setup successful for BF16 input" << std::endl;
+    // Actually call tiling function and verify result
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+
+    std::cout << "QuantMax tiling executed successfully for BF16 input" << std::endl;
 }
 
 // Test FLOAT8_E4M3FN output type (dstType = 36)
-TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_fp8_e4m3fn) {
+TEST_F(QuantMaxTilingTest, quant_max_tiling_fp8_e4m3fn_success) {
     std::string op_type("QuantMax");
 
     // Setup compile info
@@ -331,17 +340,20 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_fp8_e4m3fn) {
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
 
-    // Verify context setup is correct
-    ASSERT_NE(tiling_context->GetInputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetInputShape(1), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(1), nullptr);
+    // Get tiling function and call it
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
 
-    std::cout << "QuantMax tiling context setup successful for FLOAT8_E4M3FN output" << std::endl;
+    // Actually call tiling function and verify result
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+
+    std::cout << "QuantMax tiling executed successfully for FLOAT8_E4M3FN output" << std::endl;
 }
 
 // Test HIFLOAT8 with Hybrid round mode
-TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_hifloat8_hybrid) {
+TEST_F(QuantMaxTilingTest, quant_max_tiling_hifloat8_hybrid_success) {
     std::string op_type("QuantMax");
 
     // Setup compile info
@@ -396,17 +408,20 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_hifloat8_hybrid) {
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
 
-    // Verify context setup is correct
-    ASSERT_NE(tiling_context->GetInputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetInputShape(1), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(1), nullptr);
+    // Get tiling function and call it
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
 
-    std::cout << "QuantMax tiling context setup successful for HIFLOAT8 with Hybrid mode" << std::endl;
+    // Actually call tiling function and verify result
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+
+    std::cout << "QuantMax tiling executed successfully for HIFLOAT8 with Hybrid mode" << std::endl;
 }
 
 // Test large shape (boundary test)
-TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_large_shape) {
+TEST_F(QuantMaxTilingTest, quant_max_tiling_large_shape_success) {
     std::string op_type("QuantMax");
 
     // Setup compile info
@@ -461,11 +476,393 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_setup_large_shape) {
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
 
-    // Verify context setup is correct
-    ASSERT_NE(tiling_context->GetInputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetInputShape(1), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(0), nullptr);
-    ASSERT_NE(tiling_context->GetOutputShape(1), nullptr);
+    // Get tiling function and call it
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
 
-    std::cout << "QuantMax tiling context setup successful for large shape" << std::endl;
+    // Actually call tiling function and verify result
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+
+    std::cout << "QuantMax tiling executed successfully for large shape" << std::endl;
+}
+
+// Test CheckDtype failure: x dtype not in FLOAT/FLOAT16/BF16
+TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_x_dtype)
+{
+    std::string op_type("QuantMax");
+
+    optiling::QuantMaxCompileInfo compile_info;
+    compile_info.ubSize = 262144;
+
+    fe::PlatFormInfos platform_info;
+    std::map<std::string, std::string> soc_infos = {
+        {"SoCInfo_soc_version", "Ascend950"},
+        {"SoCInfo_core_num", "24"},
+        {"SoCInfo_ai_core_num", "24"}
+    };
+    std::map<std::string, std::string> aicore_spec = {
+        {"ub_size", "262144"}
+    };
+
+    gert::StorageShape x_shape({1024}, {1024});
+    gert::StorageShape scale_shape({1}, {1});
+    gert::StorageShape y_shape({1024}, {1024});
+    gert::StorageShape amax_shape({1}, {1});
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(1024);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(2, 2)
+        .IrInstanceNum({1, 1}, {1, 1})
+        .InputShapes({&x_shape, &scale_shape})
+        .OutputShapes({&y_shape, &amax_shape})
+        .NodeAttrs({
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
+        })
+        .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)  // Invalid dtype: INT32 not supported
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size)
+        .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_TRUE(tiling_context != nullptr);
+    ASSERT_TRUE(tiling_context->GetPlatformInfo()->Init());
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+
+    std::cout << "QuantMax tiling check dtype failure for INT32 input" << std::endl;
+}
+
+// Test CheckShape failure: x dim > 8
+TEST_F(QuantMaxTilingTest, quant_max_tiling_x_dim_exceed_max)
+{
+    std::string op_type("QuantMax");
+
+    optiling::QuantMaxCompileInfo compile_info;
+    compile_info.ubSize = 262144;
+
+    fe::PlatFormInfos platform_info;
+    std::map<std::string, std::string> soc_infos = {
+        {"SoCInfo_soc_version", "Ascend950"},
+        {"SoCInfo_core_num", "24"},
+        {"SoCInfo_ai_core_num", "24"}
+    };
+    std::map<std::string, std::string> aicore_spec = {
+        {"ub_size", "262144"}
+    };
+
+    // 9-dimension tensor exceeds max rank 8
+    gert::StorageShape x_shape({2, 2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2, 2});
+    gert::StorageShape scale_shape({1}, {1});
+    gert::StorageShape y_shape({2, 2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2, 2});
+    gert::StorageShape amax_shape({1}, {1});
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(1024);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(2, 2)
+        .IrInstanceNum({1, 1}, {1, 1})
+        .InputShapes({&x_shape, &scale_shape})
+        .OutputShapes({&y_shape, &amax_shape})
+        .NodeAttrs({
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
+        })
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size)
+        .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_TRUE(tiling_context != nullptr);
+    ASSERT_TRUE(tiling_context->GetPlatformInfo()->Init());
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+
+    std::cout << "QuantMax tiling check shape failure for 9-dim input" << std::endl;
+}
+
+// Test CheckShape failure: scale dim != 1
+TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_scale_dim)
+{
+    std::string op_type("QuantMax");
+
+    optiling::QuantMaxCompileInfo compile_info;
+    compile_info.ubSize = 262144;
+
+    fe::PlatFormInfos platform_info;
+    std::map<std::string, std::string> soc_infos = {
+        {"SoCInfo_soc_version", "Ascend950"},
+        {"SoCInfo_core_num", "24"},
+        {"SoCInfo_ai_core_num", "24"}
+    };
+    std::map<std::string, std::string> aicore_spec = {
+        {"ub_size", "262144"}
+    };
+
+    gert::StorageShape x_shape({1024}, {1024});
+    gert::StorageShape scale_shape({2, 2}, {2, 2});  // Invalid: scale dim should be 1
+    gert::StorageShape y_shape({1024}, {1024});
+    gert::StorageShape amax_shape({1}, {1});
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(1024);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(2, 2)
+        .IrInstanceNum({1, 1}, {1, 1})
+        .InputShapes({&x_shape, &scale_shape})
+        .OutputShapes({&y_shape, &amax_shape})
+        .NodeAttrs({
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
+        })
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size)
+        .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_TRUE(tiling_context != nullptr);
+    ASSERT_TRUE(tiling_context->GetPlatformInfo()->Init());
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+
+    std::cout << "QuantMax tiling check shape failure for invalid scale dim" << std::endl;
+}
+
+// Test CheckShape failure: amax dim != 1
+TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_amax_dim)
+{
+    std::string op_type("QuantMax");
+
+    optiling::QuantMaxCompileInfo compile_info;
+    compile_info.ubSize = 262144;
+
+    fe::PlatFormInfos platform_info;
+    std::map<std::string, std::string> soc_infos = {
+        {"SoCInfo_soc_version", "Ascend950"},
+        {"SoCInfo_core_num", "24"},
+        {"SoCInfo_ai_core_num", "24"}
+    };
+    std::map<std::string, std::string> aicore_spec = {
+        {"ub_size", "262144"}
+    };
+
+    gert::StorageShape x_shape({1024}, {1024});
+    gert::StorageShape scale_shape({1}, {1});
+    gert::StorageShape y_shape({1024}, {1024});
+    gert::StorageShape amax_shape({2}, {2});  // Invalid: amax dim should be 1, shape should be [1]
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(1024);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(2, 2)
+        .IrInstanceNum({1, 1}, {1, 1})
+        .InputShapes({&x_shape, &scale_shape})
+        .OutputShapes({&y_shape, &amax_shape})
+        .NodeAttrs({
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
+        })
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size)
+        .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_TRUE(tiling_context != nullptr);
+    ASSERT_TRUE(tiling_context->GetPlatformInfo()->Init());
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+
+    std::cout << "QuantMax tiling check shape failure for invalid amax dim" << std::endl;
+}
+
+// Test CheckAttrs failure: dstType not in 34/35/36
+TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_dst_type)
+{
+    std::string op_type("QuantMax");
+
+    optiling::QuantMaxCompileInfo compile_info;
+    compile_info.ubSize = 262144;
+
+    fe::PlatFormInfos platform_info;
+    std::map<std::string, std::string> soc_infos = {
+        {"SoCInfo_soc_version", "Ascend950"},
+        {"SoCInfo_core_num", "24"},
+        {"SoCInfo_ai_core_num", "24"}
+    };
+    std::map<std::string, std::string> aicore_spec = {
+        {"ub_size", "262144"}
+    };
+
+    gert::StorageShape x_shape({1024}, {1024});
+    gert::StorageShape scale_shape({1}, {1});
+    gert::StorageShape y_shape({1024}, {1024});
+    gert::StorageShape amax_shape({1}, {1});
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(1024);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(2, 2)
+        .IrInstanceNum({1, 1}, {1, 1})
+        .InputShapes({&x_shape, &scale_shape})
+        .OutputShapes({&y_shape, &amax_shape})
+        .NodeAttrs({
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(99)}  // Invalid dstType: not 34/35/36
+        })
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size)
+        .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_TRUE(tiling_context != nullptr);
+    ASSERT_TRUE(tiling_context->GetPlatformInfo()->Init());
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+
+    std::cout << "QuantMax tiling check attrs failure for invalid dstType" << std::endl;
+}
+
+// Test CheckAttrs failure: roundMode mismatch with dstType
+TEST_F(QuantMaxTilingTest, quant_max_tiling_roundmode_mismatch)
+{
+    std::string op_type("QuantMax");
+
+    optiling::QuantMaxCompileInfo compile_info;
+    compile_info.ubSize = 262144;
+
+    fe::PlatFormInfos platform_info;
+    std::map<std::string, std::string> soc_infos = {
+        {"SoCInfo_soc_version", "Ascend950"},
+        {"SoCInfo_core_num", "24"},
+        {"SoCInfo_ai_core_num", "24"}
+    };
+    std::map<std::string, std::string> aicore_spec = {
+        {"ub_size", "262144"}
+    };
+
+    gert::StorageShape x_shape({1024}, {1024});
+    gert::StorageShape scale_shape({1}, {1});
+    gert::StorageShape y_shape({1024}, {1024});
+    gert::StorageShape amax_shape({1}, {1});
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(1024);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(2, 2)
+        .IrInstanceNum({1, 1}, {1, 1})
+        .InputShapes({&x_shape, &scale_shape})
+        .OutputShapes({&y_shape, &amax_shape})
+        .NodeAttrs({
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Round")},  // Invalid: FLOAT8_E5M2 should use "rint"
+            {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
+        })
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size)
+        .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_TRUE(tiling_context != nullptr);
+    ASSERT_TRUE(tiling_context->GetPlatformInfo()->Init());
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto tiling_func = op_impl->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+
+    std::cout << "QuantMax tiling check attrs failure for roundMode mismatch" << std::endl;
 }
