@@ -50,6 +50,7 @@ static bool IsShapeEquals(const aclTensor* tensor1, const aclTensor* tensor2)
 {
     auto shape1 = tensor1->GetViewShape();
     auto shape2 = tensor2->GetViewShape();
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x shape %ld, y shape %ld", shape1.GetShapeSize(), shape2.GetShapeSize());
     if (shape1.GetDimNum() != shape2.GetDimNum()) {
         return false;
     }
@@ -62,8 +63,8 @@ static bool IsShapeEquals(const aclTensor* tensor1, const aclTensor* tensor2)
 }
 
 static aclnnStatus CheckParams(
-    const aclTensor* x, const aclTensor* scale, int64_t dstType, const char* roundMode,
-    const aclTensor* y, const aclTensor* amax)
+    const aclTensor* x, const aclTensor* scale, int64_t dstType, const char* roundMode, const aclTensor* y,
+    const aclTensor* amax)
 {
     // 1. 空指针检查
     OP_CHECK_NULL(x, return ACLNN_ERR_PARAM_NULLPTR);
@@ -73,8 +74,9 @@ static aclnnStatus CheckParams(
 
     // 2. x 数据类型检查
     if (!CheckType(x->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x dtype must be FLOAT/FLOAT16/BFLOAT16, got %d",
-                static_cast<int>(x->GetDataType()));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "x dtype must be FLOAT/FLOAT16/BFLOAT16, got %d",
+            static_cast<int>(x->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -87,8 +89,7 @@ static aclnnStatus CheckParams(
 
     // 4. scale 数据类型检查：必须为 FLOAT
     if (scale->GetDataType() != DataType::DT_FLOAT) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dtype must be FLOAT, got %d",
-                static_cast<int>(scale->GetDataType()));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dtype must be FLOAT, got %d", static_cast<int>(scale->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -103,18 +104,19 @@ static aclnnStatus CheckParams(
     }
 
     // 6. dstType 检查：必须为 34/35/36
-    if (dstType != DST_TYPE_HIFLOAT8 && dstType != DST_TYPE_FLOAT8_E5M2 &&
-        dstType != DST_TYPE_FLOAT8_E4M3FN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType must be 34(HIFLOAT8)/35(FLOAT8_E5M2)/36(FLOAT8_E4M3FN), got %ld",
-                dstType);
+    if (dstType != DST_TYPE_HIFLOAT8 && dstType != DST_TYPE_FLOAT8_E5M2 && dstType != DST_TYPE_FLOAT8_E4M3FN) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "dstType must be 34(HIFLOAT8)/35(FLOAT8_E5M2)/36(FLOAT8_E4M3FN), got %ld",
+            dstType);
         return ACLNN_ERR_PARAM_INVALID;
     }
 
     // 7. y 数据类型检查：必须与 dstType 对应
     auto expectedYDtype = GetOutputDtype(dstType);
     if (y->GetDataType() != expectedYDtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y dtype must be %d according to dstType, got %d",
-                static_cast<int>(expectedYDtype), static_cast<int>(y->GetDataType()));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "y dtype must be %d according to dstType, got %d",
+            static_cast<int>(expectedYDtype), static_cast<int>(y->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -126,8 +128,9 @@ static aclnnStatus CheckParams(
 
     // 9. amax 数据类型检查：必须与 x 一致
     if (amax->GetDataType() != x->GetDataType()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "amax dtype must be same as x dtype, got amax=%d, x=%d",
-                static_cast<int>(amax->GetDataType()), static_cast<int>(x->GetDataType()));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "amax dtype must be same as x dtype, got amax=%d, x=%d",
+            static_cast<int>(amax->GetDataType()), static_cast<int>(x->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -148,16 +151,13 @@ static aclnnStatus CheckParams(
     std::string roundModeStr(roundMode);
     if (dstType == DST_TYPE_FLOAT8_E5M2 || dstType == DST_TYPE_FLOAT8_E4M3FN) {
         if (roundModeStr != "rint") {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "roundMode must be 'rint' for FLOAT8_E5M2/FLOAT8_E4M3FN, got '%s'",
-                    roundMode);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "roundMode must be 'rint' for FLOAT8_E5M2/FLOAT8_E4M3FN, got '%s'", roundMode);
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else if (dstType == DST_TYPE_HIFLOAT8) {
         if (roundModeStr != "round" && roundModeStr != "hybrid") {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "roundMode must be 'round' or 'hybrid' for HIFLOAT8, got '%s'",
-                    roundMode);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode must be 'round' or 'hybrid' for HIFLOAT8, got '%s'", roundMode);
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -203,8 +203,7 @@ extern "C" aclnnStatus aclnnQuantMaxGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnQuantMax(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnQuantMax(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnQuantMax);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

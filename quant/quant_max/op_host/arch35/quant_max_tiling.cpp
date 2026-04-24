@@ -208,8 +208,8 @@ ge::graphStatus QuantMaxRegbase::CheckShape(
     OP_CHECK_IF(
         xShape != yShape,
         OP_LOGE(
-            context_->GetNodeName(), "input x %ld and output y %ld shape not same", xShape.GetDimNum(),
-            yShape.GetDimNum()),
+            context_->GetNodeName(), "input x %ld and output y %ld shape not same", xShape.GetShapeSize(),
+            yShape.GetShapeSize()),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -233,28 +233,23 @@ ge::graphStatus QuantMaxRegbase::GetOpParam()
 {
     auto xInput = context_->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInput);
-    
-    // 注：x/y/scale/amax 形状一致性校验属于"逻辑契约"层面，使用 OriginShape；
-    // StorageShape 在跨 dtype 场景下会因 allocator 对齐策略不同而出现差异（例如 fp16 -> float8），
-    // 不可用于跨 dtype 的逐维比较。当前 QuantMax 协议仅支持 ND 格式，OriginShape 与 StorageShape
-    // 在元素总数上等价，对后续 MergeInputShape / CalcTiling 无影响。
-    const gert::Shape& xInputShape = Ops::Base::EnsureNotScalar(xInput->GetOriginShape());
+    const gert::Shape& xInputShape = Ops::Base::EnsureNotScalar(xInput->GetStorageShape());
 
     auto scaleInput = context_->GetInputShape(INPUT_SCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleInput);
-    const gert::Shape& scaleInputShape = Ops::Base::EnsureNotScalar(scaleInput->GetOriginShape());
+    const gert::Shape& scaleInputShape = Ops::Base::EnsureNotScalar(scaleInput->GetStorageShape());
 
     auto yOutput = context_->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yOutput);
-    const gert::Shape& yOutputShape = Ops::Base::EnsureNotScalar(yOutput->GetOriginShape());
+    const gert::Shape& yOutputShape = Ops::Base::EnsureNotScalar(yOutput->GetStorageShape());
 
     auto amaxOutput = context_->GetOutputShape(OUTPUT_AMAX_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, amaxOutput);
-    const gert::Shape& amaxOutputShape = Ops::Base::EnsureNotScalar(amaxOutput->GetOriginShape());
+    const gert::Shape& amaxOutputShape = Ops::Base::EnsureNotScalar(amaxOutput->GetStorageShape());
 
     size_t xSizeNum = xInputShape.GetShapeSize();
     if (xSizeNum == 0ULL) {
-        OP_LOGE(context_->GetNodeName(), "quant_max does not support empty tensor.");
+        OP_LOGE(context_->GetNodeName(), "ascend_quant does not support empty tensor.");
         return ge::GRAPH_FAILED;
     }
 
