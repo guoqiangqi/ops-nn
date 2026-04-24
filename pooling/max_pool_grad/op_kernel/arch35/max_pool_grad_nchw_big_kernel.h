@@ -134,6 +134,7 @@ private:
     {
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
         Duplicate(argmaxLocal, T2(-1), Base::argmaxBufferSize_ / sizeof(T2));
+        PipeBarrier<PIPE_ALL>();
 
         const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
         // 遍历当前每个 tile 的 pool-output 输出点，目的是为了这个位置算出一个 argmax
@@ -168,6 +169,7 @@ private:
 
         LocalTensor<computeType> yLocal = Base::outputQue_.template AllocTensor<computeType>();
         Duplicate(yLocal, computeType(0), calcCount);
+        PipeBarrier<PIPE_ALL>();
 
         LocalTensor<T1> gradLocal = Base::gradQue_.template DeQue<T1>();
         LocalTensor<T2> argmaxLocal = Base::argmaxBuf_.template Get<T2>();
@@ -176,6 +178,7 @@ private:
         __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
         Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
+        PipeBarrier<PIPE_ALL>();
 
         if constexpr (!std::is_same<T1, float>::value) {
             Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calcCount);
@@ -234,6 +237,7 @@ private:
 
         // 和正向保持一致
         DataCopyPad<T1, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
+        PipeBarrier<PIPE_ALL>();
         inputQue_.EnQue(xLocal);
     }
 
@@ -249,6 +253,7 @@ private:
         extParams.dstStride = 0;
 
         DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
+        PipeBarrier<PIPE_ALL>();
         inputQue_.EnQue(xLocal);
     }
 
@@ -267,7 +272,7 @@ private:
         InitMergeBuffer(bufferOffset, curOriginIndex);
 
         if (curkW <= maxCount_) {
-            // 按 H 多行搬运 
+            // 按 H 多行搬运
             const int64_t hFactor = maxCount_ / curkW;              // 一次搬多少 H
             const int64_t hLoops = (curkH + hFactor - 1) / hFactor; // 分成多少个 H 搬运
             const int64_t hTail = curkH - (hLoops - 1) * hFactor;   // 尾巴搬运的数据

@@ -121,16 +121,12 @@ ge::graphStatus MaxPoolGradNCHWBigTilingCommon::GetWorkspaceSize()
 
 uint64_t MaxPoolGradNCHWBigTilingCommon::GetTilingKey() const
 {
-    const int64_t planeSize = inputData.hX * inputData.wX;
-    const int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
-
-    uint32_t idxDtype = planeSize <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    uint32_t isBiggerThanInt32 = outDataCount > static_cast<int64_t>(MAX_INT32) ? 1U : 0U;
-    uint32_t isChannelLast = 0U;
-    uint32_t isSimt = 0U;
-    uint32_t isCheckRange = (splitData.isCheckRange != 0) ? 1U : 0U;
-    uint64_t key = GET_TPL_TILING_KEY(isSimt, isChannelLast, isCheckRange, 1, isBiggerThanInt32);
-    return key;
+    uint32_t indicesDtype = (inputData.hX * inputData.wX <= static_cast<int64_t>(MAX_INT32)) ? TPL_INT32 : TPL_INT64;
+    uint32_t format = TPL_NCHW_FORMAT;
+    uint32_t isCheckRange = commonTiling.GetSplitData().isCheckRange;
+    uint32_t kernelMode =
+        (inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD) ? TPL_NCHW_BIG_KERNEL : TPL_NCHW_SMALL_KERNEL;
+    return GET_TPL_TILING_KEY(kernelMode, format, indicesDtype, isCheckRange);
 }
 
 ge::graphStatus MaxPoolGradNCHWBigTilingCommon::PostTiling()

@@ -326,10 +326,22 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                     const uint32_t offset =
                         highArgmaxOffset + static_cast<uint32_t>(hIdx) * static_cast<uint32_t>(wArgmaxAligned) +
                         static_cast<uint32_t>(wIdx);
+
+                    /*
+                     * 只处理一个 argmax/grad 位置，按照 high -> h -> w 的输出顺序 scatter。
+                     * 对任意一个 input 点，它看到的命中 grad 顺序就是 ho -> wo，
+                     * 与 golden/SIMT 的 input-centric 累加顺序一致。
+                     * 这里复用已有 DoSingleNCNchw，避免手写 bf16/float scalar cast。
+                     */
                     AscendC::MicroAPI::Duplicate(parallelRegIndex, offset);
                     DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, one, wOutputConstReg,
                         curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+
+                    /*
+                     * 后一个输出点可能 scatter 到同一个 yAddr，必须保证上一轮 VEC store
+                     * 对下一轮 VEC load 可见，否则 fullrange 下会表现成脏读/累加顺序不稳定。
+                     */
                     AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE,
                         AscendC::MicroAPI::MemType::VEC_LOAD>();
                 }
