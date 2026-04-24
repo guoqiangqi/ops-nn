@@ -267,7 +267,7 @@ private:
         InitMergeBuffer(bufferOffset, curOriginIndex);
 
         if (curkW <= maxCount_) {
-            // 按 H 多行搬运
+            // 按 H 多行搬运 
             const int64_t hFactor = maxCount_ / curkW;              // 一次搬多少 H
             const int64_t hLoops = (curkH + hFactor - 1) / hFactor; // 分成多少个 H 搬运
             const int64_t hTail = curkH - (hLoops - 1) * hFactor;   // 尾巴搬运的数据

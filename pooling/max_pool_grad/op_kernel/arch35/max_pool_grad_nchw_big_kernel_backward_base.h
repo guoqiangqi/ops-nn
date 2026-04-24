@@ -51,6 +51,9 @@ protected:
     __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void BackwardCompute(
         __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr);
+    __aicore__ inline bool NeedGoldenOrderBackward(uint32_t wConcurrentCount, uint32_t hConcurrentCount) const;
+    __aicore__ inline void BackwardComputeGoldenOrder(
+        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr);
     __aicore__ inline void singleLineProcessVF(
         __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
         __local_mem__ uint32_t* helpAddr);
@@ -268,11 +271,97 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline bool MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::NeedGoldenOrderBackward(
+    uint32_t wConcurrentCount, uint32_t hConcurrentCount) const
+{
+    const bool isSingleLine = (wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE);
+    const bool isMultipleLineHw =
+        (!isSingleLine) && (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE);
+    const bool isMultipleLineVf2 = (!isSingleLine) && (!isMultipleLineHw);
+    return isMultipleLineVf2;
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::BackwardComputeGoldenOrder(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr)
+{
+    const int64_t wOutput = wOutput_;
+    const int64_t wOutputActual = wOutputActual_;
+    const int64_t wOutputAligned = wOutputAligned_;
+    const int64_t hOutputActual = hOutputActual_;
+    const int64_t curHIndex = hAxisIndex_ * hOutputInner_;
+    const int64_t curWIndex = wAxisIndex_ * wOutputInner_;
+    const int64_t wArgmaxAligned = wArgmaxAligned_;
+    const uint16_t highAxisActual = static_cast<uint16_t>(highAxisActual_);
+    const uint16_t hArgmaxActual = static_cast<uint16_t>(hArgmaxActual_);
+    const uint16_t wArgmaxActual = static_cast<uint16_t>(wArgmaxActual_);
+    const uint32_t one = 1;
+
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
+        AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
+        AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
+        if constexpr (IS_CHECK_RANGE == 1) {
+            AscendC::MicroAPI::Duplicate(zeroConstReg, T2(0));
+            AscendC::MicroAPI::Duplicate(wMaxReg, int32_t(wOutputActual));
+            AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
+        }
+
+        AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
+        AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
+
+        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+
+        for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
+            const uint32_t highArgmaxOffset =
+                static_cast<uint32_t>(highIdx) * static_cast<uint32_t>(hArgmaxActual) *
+                static_cast<uint32_t>(wArgmaxAligned);
+            const uint32_t highOutputOffset =
+                static_cast<uint32_t>(highIdx) * static_cast<uint32_t>(hOutputActual) *
+                static_cast<uint32_t>(wOutputAligned);
+
+            for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
+                for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
+                    const uint32_t offset =
+                        highArgmaxOffset + static_cast<uint32_t>(hIdx) * static_cast<uint32_t>(wArgmaxAligned) +
+                        static_cast<uint32_t>(wIdx);
+
+                    /*
+                     * 只处理一个 argmax/grad 位置，按照 high -> h -> w 的输出顺序 scatter。
+                     * 对任意一个 input 点，它看到的命中 grad 顺序就是 ho -> wo，
+                     * 与 golden/SIMT 的 input-centric 累加顺序一致。
+                     * 这里复用已有 DoSingleNCNchw，避免手写 bf16/float scalar cast。
+                     */
+                    AscendC::MicroAPI::Duplicate(parallelRegIndex, offset);
+                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, one, wOutputConstReg,
+                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+
+                    /*
+                     * 后一个输出点可能 scatter 到同一个 yAddr，必须保证上一轮 VEC store
+                     * 对下一轮 VEC load 可见，否则 fullrange 下会表现成脏读/累加顺序不稳定。
+                     */
+                    AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE,
+                        AscendC::MicroAPI::MemType::VEC_LOAD>();
+                }
+            }
+        }
+    }
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::BackwardCompute(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr)
 {
     uint32_t wConcurrentCount = wArgmaxActual_ / curWProBatchSize_;
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
+
+    if (NeedGoldenOrderBackward(wConcurrentCount, hConcurrentCount)) {
+        BackwardComputeGoldenOrder(yAddr, gradAddr, argmaxAddr);
+        return;
+    }
+
     LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
     __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
     if (wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
