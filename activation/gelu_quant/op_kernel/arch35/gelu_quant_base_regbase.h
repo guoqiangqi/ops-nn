@@ -111,10 +111,10 @@ public:
         AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ODD};
     constexpr static AscendC::MicroAPI::CastTrait castTraitF16ToI8Rint = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_RINT};
     constexpr static AscendC::MicroAPI::CastTrait castTraitF16ToI8Round = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_ROUND};
     constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToF8 = {
         AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
@@ -234,7 +234,6 @@ __aicore__ inline void GeluQuantBase::ComputeGeluErf(
             }
         }
     }
-
 #endif
 }
 
