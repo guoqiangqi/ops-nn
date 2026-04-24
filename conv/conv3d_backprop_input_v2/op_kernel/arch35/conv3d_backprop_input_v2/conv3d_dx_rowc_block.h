@@ -61,11 +61,11 @@ public:
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
 
-        if constexpr (biasFormat != FORMAT_MAX) {
+        if constexpr (bias != nullptr) {
+            this->hasBias = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-
-        this->dedx_.Init(&(tilingData->conv3DDxTiling));
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias);
     }
 
     __aicore__ inline void Process() {
@@ -293,7 +293,7 @@ protected:
             this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-            if constexpr (biasFormat != FORMAT_MAX) {
+            if constexpr (this->hasBias) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
             }
 
