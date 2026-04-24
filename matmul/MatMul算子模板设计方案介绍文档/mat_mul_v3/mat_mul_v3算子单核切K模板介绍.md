@@ -11,7 +11,7 @@
 
 ## 计算流程图
 
-<img src="https://raw.gitcode.com/user-images/assets/7665709/ae1c1e0a-39f4-4544-afe6-3bef2fea75ba/image_719635667420277.png" alt="image_719635667420277.png" title="image_719635667420277.png" style="zoom:80%;" />
+<img src="https://raw.gitcode.com/user-images/assets/7665709/294a2315-ae07-4e1a-833b-3488a0d44900/切K.png" alt="切K.png" title="切K.png" style="zoom:50%;" />
 
 ## 概述
 
@@ -43,7 +43,7 @@ for N/singleCoreN:      # 33算法中AL1的m轴载入128*3的大小
 
 
 
-## Tiling 设计
+## 片上内存资源及 Tiling 设计
 
 SingleCoreSplitK 模板的 Tiling 采用三级分块策略，从全局矩阵到 Cube 计算单元逐级细化：
 
@@ -143,8 +143,6 @@ classDiagram
 
 
 
-## 片上内存资源设计
-
 ### 标准路径内存分配
 
 标准路径使用 `MatmulImpl` 内部管理 L0A/L0B/L0C 缓冲区，核函数无需手动分配 L1 缓冲区。内存使用如下：
@@ -216,7 +214,9 @@ sequenceDiagram
     MTE2->>MTE1: CopyInAl1(Ping, nextK) → 预取下一 K 块
 ```
 
-### L2 缓存优化
+
+
+## L2 缓存优化
 
 在 Process 入口处，根据遍历模式设置 L2 缓存策略：
 
@@ -364,48 +364,6 @@ classDiagram
 | `MM_CFG_NO_PRELOAD` | 禁用预加载，启用 UnitFlag        |
 | `MM_CFG_PRELOAD_MK` | M-K 方向预加载，标准路径默认配置 |
 | `MM_CFG_PRELOAD_NK` | N-K 方向预加载                   |
-
-### 初始化流程
-
-```mermaid
-sequenceDiagram
-    participant Host as Host
-    participant Kernel as MatMulSingleCoreSplitKKernel
-    participant BaseKernel as MatMulBaseKernelSingleCoreSplitK
-    participant Block as MatmulSingleCoreSplitKBaseBlock
-    participant MM as MatmulImpl
-
-    Host->>Kernel: Init(aGM, bGM, cGM, biasGM, offsetWGM, workspaceGM, tilingData, pipe)
-
-    Kernel->>BaseKernel: Init(...)
-    
-    BaseKernel->>Block: Init<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE>(tilingData)
-    Note over Block: 解析 TCubeTiling
-    Note over Block: 计算 mCnt, nCnt, kCnt, totalCnt
-    Note over Block: 计算 innerBlockM, innerBlockN, loopK
-    Note over Block: 计算 NZ 对齐参数
-    Note over Block: 设置 isTransposeA/B, isHf32
-
-    BaseKernel->>BaseKernel: InitInputs(aGM, bGM, cGM, biasGM)
-    Note over BaseKernel: SetGlobalBuffer for A/B/C/Bias
-
-    BaseKernel->>MM: SetSubBlockIdx(0)
-    BaseKernel->>MM: Init(&matmulTiling, pipe)
-    Note over MM: 初始化 Cube 计算引擎
-
-    BaseKernel->>BaseKernel: SetOrgShape()
-    Note over BaseKernel: 根据 NZ 格式设置原始形状
-
-    Kernel->>Kernel: InitInputs(...)
-    Note over Kernel: 设置 workspace 地址
-    Note over Kernel: 初始化 V 核 UB 缓冲区
-
-    alt N 不对齐 128 字节
-        Kernel->>BaseKernel: UnAlignedInit(...)
-    else N 对齐
-        Kernel->>BaseKernel: Init(...)
-    end
-```
 
 ### GmToL1 路径的 ProcessBaseMNK 流程
 

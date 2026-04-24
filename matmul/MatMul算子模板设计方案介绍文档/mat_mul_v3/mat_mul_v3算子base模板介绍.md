@@ -6,16 +6,11 @@
 
 - [MatmulBaseKernel](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_base_kernel.h)
 - [MatmulBaseUnAlignedKernel](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_unaligned_base_kernel.h)
-- [MatmulBaseKernelAL1FullLoad](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_l1_full_load.h)
-- [MatmulBaseKernelBL1FullLoad](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_l1_full_load.h)
-- [MatmulBaseUnAlignedKernelBL1FullLoad](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_l1_full_load.h)
-- [MatmulCvpBaseKernel](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_cvp_base_kernel.h)
-- [MatmulBaseAToNZWithBL1FixpipeKernel](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_optimized_fixpipe_algorithm.h)
 - [MatmulBaseUnalignedNKernel](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_optimized_fixpipe_algorithm.h)
 
 ## 计算流程图
 
-<img src="https://raw.gitcode.com/user-images/assets/7665709/e1d03951-7ca4-4d47-b0da-3b4509ddf8b1/image_229148952170824.png" alt="image_229148952170824.png" title="image_229148952170824.png" style="zoom:80%;" />
+<img src="https://raw.gitcode.com/user-images/assets/7665709/18e04370-570a-4aea-a663-7a0a6f4e54bb/base.png" alt="base.png" title="base.png" style="zoom:50%;" />
 
 ## 概述
 
@@ -38,9 +33,9 @@ n方向基本块个数：`nCnt = ceil(N, baseN)`
 
 根据mCnt和nCnt与coreNum的关系选择遍历方式，当前有2种遍历方式：行优先和列优先，分别表示每个核按C矩阵的行、列方向计算完所有基本块，如下图所示。
 
-<img src="https://raw.gitcode.com/user-images/assets/7665709/c4c91ec9-19f2-4677-a628-24af90571577/image_184781455197661.png" alt="image_184781455197661.png" title="image_184781455197661.png" style="zoom: 80%;" />
+<img src="https://raw.gitcode.com/user-images/assets/7665709/c4c91ec9-19f2-4677-a628-24af90571577/image_184781455197661.png" alt="image_184781455197661.png" title="image_184781455197661.png" style="zoom: 50%;" />
 
-<img src="https://raw.gitcode.com/user-images/assets/7665709/a965306c-5059-4f5c-86df-56f7f48bae77/image_502604176282422.png" alt="image_502604176282422.png" title="image_502604176282422.png" style="zoom:80%;" />
+<img src="https://raw.gitcode.com/user-images/assets/7665709/a965306c-5059-4f5c-86df-56f7f48bae77/image_502604176282422.png" alt="image_502604176282422.png" title="image_502604176282422.png" style="zoom: 50%;" />
 
 每个block内，for循环遍历各个基本块，根据输出基本块的大小和位置，计算出对应输入的数据量和位置，送入matmul的api，计算出输出结果。base模板计算流程伪代码如下：
 
@@ -69,7 +64,7 @@ for (uint64_t mTileIndex = 0; mTileIndex < mTileCntL2; mTileIndex++) {
 }
 ```
 
-## Tiling 设计
+## 片上内存资源及 Tiling 设计
 
 mat_mul_v3算子base模板的Tiling 设计采用四级分块策略，如下图所示：
 
@@ -169,9 +164,7 @@ classDiagram
     MatmulTilingData *-- L2cacheUseInfo
 ```
 
-## 片上内存资源设计
-
-### L2 缓存驻留优化
+## L2 缓存驻留优化
 
 通过 L2 分块策略，使得在一个 L2 块的遍历周期内，A/B 矩阵的数据可以常驻 L2 缓存，避免重复从 HBM 搬运：
 
@@ -310,46 +303,6 @@ classDiagram
 | `MM_CFG_PRELOAD_MK` | M-K 方向预加载                                |
 | `MM_CFG_PRELOAD_NK` | N-K 方向预加载                                |
 
-### 初始化流程
-
-```mermaid
-sequenceDiagram
-    participant Host as Host
-    participant Kernel as MatmulBaseKernel
-    participant Block as MatmulBaseBlock
-    participant MM as MatmulImpl
-
-    Host->>Kernel: Init(aGM, bGM, cGM, biasGM, offsetWGM, workspaceGM, tilingData, pipe)
-
-    Kernel->>Block: Init<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(tilingData)
-    Note over Block: 解析 TCubeTiling
-    Note over Block: 计算 mTotalCnt, nTotalCnt
-    Note over Block: 计算 mCnt, nCnt, totalTileCnt
-    Note over Block: 计算 NZ 对齐参数
-    Note over Block: 设置 isTransposeA/B, isHf32
-
-    Kernel->>Kernel: InitInputs(aGM, bGM, cGM, biasGM)
-    Note over Kernel: SetGlobalBuffer for A/B/C/Bias
-    Note over Kernel: SetL2CacheEnable
-
-    Kernel->>MM: SetSubBlockIdx(0)
-    Kernel->>MM: Init(&matmulTiling, pipe)
-    Note over MM: 初始化 Cube 计算引擎
-
-    alt __CCE_AICORE__ < 220
-        Kernel->>Kernel: InitBuffer(ubBuf_, TOTAL_UB_SIZE)
-        Kernel->>MM: SetLocalWorkspace(buf)
-    end
-
-    alt NPU_ARCH == 3003/3113
-        Kernel->>Kernel: InitBuffer(cLocalHalfQue, UB/2)
-        Kernel->>Kernel: InitBuffer(cLocalFloatQue, UB/2)
-    end
-
-    Kernel->>Kernel: SetOrgShape()
-    Note over Kernel: 根据 NZ 格式设置原始形状
-```
-
 ### Iterate数据流
 
 ```mermaid
@@ -387,46 +340,7 @@ base模板是mat_mul_v3算子在非特殊场景下走入的默认模板，走入
 
 
 
-## 附录 A：BaseBlockArgs 结构体字段含义
-
-| 字段名            | 类型     | 含义                                |
-| ----------------- | -------- | ----------------------------------- |
-| `index`           | uint64_t | 当前核处理的单核任务块索引          |
-| `mCnt`            | uint64_t | 每个 L2 块 M 方向包含的任务块数     |
-| `nCnt`            | uint64_t | 每个 L2 块 N 方向包含的任务块数     |
-| `totalTileCnt`    | uint64_t | 当前 L2 块内的任务块总数            |
-| `blockBaseM`      | uint64_t | L0C 基本块 M 方向大小               |
-| `blockBaseN`      | uint64_t | L0C 基本块 N 方向大小               |
-| `singleCoreM`     | uint64_t | 单核任务块 M 方向大小（运行时更新） |
-| `singleCoreN`     | uint64_t | 单核任务块 N 方向大小（运行时更新） |
-| `nBaseTail`       | uint64_t | N 方向最后一个任务块的实际大小      |
-| `mBaseTail`       | uint64_t | M 方向最后一个任务块的实际大小      |
-| `mTileCntL2`      | uint64_t | M 方向 L2 块数量                    |
-| `nTileCntL2`      | uint64_t | N 方向 L2 块数量                    |
-| `mCntTail`        | uint64_t | 最后一个 L2 块 M 方向任务块数       |
-| `nCntTail`        | uint64_t | 最后一个 L2 块 N 方向任务块数       |
-| `mTotalCnt`       | uint64_t | M 方向任务块总数                    |
-| `nTotalCnt`       | uint64_t | N 方向任务块总数                    |
-| `round`           | uint64_t | 每个 L2 块内每核需处理的轮数        |
-| `realRound`       | uint64_t | 当前核实际处理的轮数                |
-| `preCoreNum`      | uint64_t | 需多处理一轮的前置核数              |
-| `mCntUse`         | uint64_t | 当前 L2 块实际 M 方向任务块数       |
-| `nCntUse`         | uint64_t | 当前 L2 块实际 N 方向任务块数       |
-| `rowOrder`        | uint32_t | 遍历顺序（1=行优先，2=列优先）      |
-| `blockIdxStart`   | uint64_t | 块索引起始值                        |
-| `blockIdxEnd`     | uint64_t | 块索引结束值                        |
-| `mTileAddrOffset` | uint64_t | 当前 L2 块 M 方向地址偏移           |
-| `nTileAddrOffset` | uint64_t | 当前 L2 块 N 方向地址偏移           |
-| `c0Size`          | uint64_t | NZ 格式 C0 维度大小                 |
-| `alignedOriM`     | uint64_t | M 维度 NZ 对齐后大小                |
-| `alignedOriN`     | uint64_t | N 维度 NZ 对齐后大小                |
-| `alignedKaSize`   | uint64_t | Ka 维度 NZ 对齐后大小               |
-| `alignedKbSize`   | uint64_t | Kb 维度 NZ 对齐后大小               |
-| `isTransposeA`    | bool     | A 矩阵是否转置                      |
-| `isTransposeB`    | bool     | B 矩阵是否转置                      |
-| `isHf32`          | uint32_t | 是否使用 HF32 格式                  |
-
-## 附录 B：关键代码文件索引
+## 附录 A：关键代码文件索引
 
 | 文件                                                         | 功能                    |
 | ------------------------------------------------------------ | ----------------------- |

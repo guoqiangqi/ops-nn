@@ -14,7 +14,7 @@
 
 ## 计算流程图
 
-<img src="https://raw.gitcode.com/user-images/assets/7665709/ae1c1e0a-39f4-4544-afe6-3bef2fea75ba/image_719635667420277.png" alt="image_719635667420277.png" title="image_719635667420277.png" style="zoom:80%;" />
+<img src="https://raw.gitcode.com/user-images/assets/7665709/294a2315-ae07-4e1a-833b-3488a0d44900/切K.png" alt="切K.png" title="切K.png" style="zoom:50%;" />
 
 ## 概述
 
@@ -100,7 +100,7 @@ for (uint64_t outIndex = 0; outIndex < outCnt; ++outIndex)
 
 在函数SplitKVectorNZProcess中，copysize会被切分为ub的maxsize大小。
 
-## Tiling设计
+## 片上内存资源及 Tiling 设计
 
 多核切K的 Tiling 与base模板类似，也采用了多级分块策略，其差异在于：SplitK 模板在第三级单核任务块中，将 K 方向也切分为 `singleCoreK` 大小的分片，多个核分别处理不同的 K 分片后归约。
 
@@ -169,18 +169,7 @@ classDiagram
     MatmulTilingData *-- L2cacheUseInfo
 ```
 
-### L2 Cache 分块
-
-当 `isL2cacheSplit = true` 时，表示 M 或 N 方向需要进一步切分以利用 L2 Cache 局部性：
-
-- `orderNMFlag = true`（iterateOrder=1）：N 方向需要切分，外循环 N、内循环 M
-- `orderNMFlag = false`（iterateOrder=0）：M 方向需要切分，外循环 M、内循环 N
-
-L2 Cache 分块下，AIC 核按 `(outIndex, inIndex)` 二维循环遍历 M-N 分块，每个分块内再遍历 K 分片。
-
-## 片上内存资源设计
-
-### L2 缓存驻留优化
+## L2 缓存驻留优化
 
 与 base 模板类似，DeterministicSplitK 模板通过 L2 分块策略使得 A/B 矩阵数据在 L2 块遍历周期内常驻 L2 缓存：
 
@@ -209,6 +198,13 @@ sequenceDiagram
     AIC->>WS: AIV 读取并 Add 归约
     WS->>HBM: 写回 C 块 
 ```
+
+当 `isL2cacheSplit = true` 时，表示 M 或 N 方向需要进一步切分以利用 L2 Cache 局部性：
+
+- `orderNMFlag = true`（iterateOrder=1）：N 方向需要切分，外循环 N、内循环 M
+- `orderNMFlag = false`（iterateOrder=0）：M 方向需要切分，外循环 M、内循环 N
+
+L2 Cache 分块下，AIC 核按 `(outIndex, inIndex)` 二维循环遍历 M-N 分块，每个分块内再遍历 K 分片。
 
 ## 核函数设计
 
@@ -342,87 +338,6 @@ classDiagram
 | `ALIGN_BYTE`              | 256     | 对齐字节数                                    |
 | `MAX_NUM`                 | 12*1024 | UB 单次最大处理元素数                         |
 
-
-
-### 初始化流程
-
-#### MultiCoreSplitK 初始化
-
-```mermaid
-sequenceDiagram
-    participant Host as Host
-    participant Entry as MatMulMultiCoreSplitK
-    participant Block as MatMulBlockMultiCoreSplitK
-    participant Clear as ClearOutput
-    participant MM as MatmulImpl
-
-    Host->>Entry: MatMulMultiCoreSplitK(aGM, bGM, cGM, biasGM, tilingData, workspaceGM, enAtomic)
-
-    alt AIV 核
-        Entry->>Entry: 直接返回
-    end
-
-    alt AIC 核
-        Entry->>Block: MatMulBlockMultiCoreSplitK(aGM, bGM, cGM, biasGM, tiling, enAtomic)
-        Block->>Block: SetGlobalBuffer for A/B/C
-        alt enAtomic == 0
-            Block->>Clear: ClearOutput(cGlobal, tiling, pipe)
-            Note over Clear: 多核并行清零 C GM
-        end
-        Block->>Block: SetAtomicNone
-        alt GetBlockIdx >= usedCoreNum
-            Block->>Block: CrossCoreSetFlag/CrossCoreWaitFlag 后返回
-        end
-        Block->>MM: SetSubBlockIdx(0)
-        Block->>MM: Init(&tiling, &pipe)
-        Block->>MM: SetOrgShape(M, N, Ka, Kb, N)
-        Note over Block,MM: 计算核坐标 mIndex/nIndex/kIndex
-        Note over Block,MM: 计算尾块 mCoreUse/nCoreUse/kCoreUse
-        Block->>MM: SetSingleShape(mCoreUse, nCoreUse, kCoreUse)
-    end
-```
-
-#### DeterministicSplitK 初始化
-
-```mermaid
-sequenceDiagram
-    participant Host as Host
-    participant Entry as MatMulKernelDeterministicSplitK
-    participant AIC as AIC 核路径
-    participant AIV as AIV 核路径
-    participant MM as MatmulImpl
-
-    Host->>Entry: MatMulKernelDeterministicSplitK(aGM, bGM, cGM, biasGM, tilingData, workspaceGM, enAtomic)
-
-    alt AIV 核
-        AIV->>AIV: 核数检查 >= usedCoreNum*2 则返回
-        AIV->>AIV: InitBuffer(tmpBuf, TOTAL_UB_SIZE)
-        alt enAtomic
-            AIV->>AIV: SetAtomicAdd float
-        end
-        Note over AIV: 根据 isL2cacheSplit 和 NZ 格式选择归约函数
-    end
-
-    alt AIC 核
-        AIC->>AIC: 核数检查 >= usedCoreNum 则同步后返回
-        AIC->>AIC: 计算 Workspace 偏移 mmOffsetGM
-        AIC->>AIC: 构造 float 类型的 C 类型 cType
-        Note over AIC: 根据 NZ 格式组合选择模板参数
-        alt isL2cacheSplit
-            AIC->>MM: MatMulMultiCoreSplitKDivideL2cache 初始化
-        else 非L2cache
-            AIC->>MM: MatMulMultiCoreSplitKDivide 初始化
-        end
-        Note over AIC,MM: 根据 iterateOrder 选择 mmnk/mmmk/mmmk_33
-        AIC->>MM: SetSubBlockIdx(0)
-        AIC->>MM: Init(&tiling, que)
-        AIC->>MM: SetOrgShape(...)
-        alt isHf32
-            AIC->>MM: SetHF32(true, 1)
-        end
-    end
-```
-
 ### Iterate 数据流
 
 #### MultiCoreSplitK Iterate 数据流
@@ -513,31 +428,3 @@ sequenceDiagram
 | [mat_mul_v3_tiling_data.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_v3_tiling_data.h) | Tiling 数据结构定义              |
 | [mat_mul_v3_common.h](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_kernel/mat_mul_v3_common.h) | 公共常量与工具函数               |
 | [matmul_v3_base_tiling.cpp](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_base_tiling.cpp) | Host 侧 Tiling 计算逻辑          |
-
-## 附录 B：函数调用关系
-
-```mermaid
-graph TD
-    MCSK["MatMulMultiCoreSplitK<br/>入口函数"]
-    DSK["MatMulKernelDeterministicSplitK<br/>入口函数"]
-
-    MCSK -->|"AIC"| BMCSK["MatMulBlockMultiCoreSplitK"]
-    BMCSK --> CO["ClearOutput"]
-    BMCSK --> MM1["MatmulImpl<br/>MM_CFG_NO_PRELOAD"]
-
-    DSK -->|"AIC"| DIV["MatMulMultiCoreSplitKDivide<br/>非L2cache"]
-    DSK -->|"AIC"| DIVL2["MatMulMultiCoreSplitKDivideL2cache<br/>L2cache"]
-    DIV --> MM2["MatmulImpl<br/>PRELOAD_MK/NK"]
-    DIVL2 --> MM3["MatmulImpl<br/>PRELOAD_MK/NK"]
-
-    DSK -->|"AIV 非L2cache ND"| RNU["ReduceKInUb"]
-    DSK -->|"AIV L2cache ND"| RL2["ReduceKInUbL2cache"]
-    DSK -->|"AIV 非L2cache NZ"| RNZ["ReduceKNzInUb"]
-    DSK -->|"AIV L2cache NZ"| RNZL2["ReduceKInUbNzL2cache"]
-
-    RNU --> SVP["SplitKVectorProcess"]
-    RL2 --> SVPL2["SplitKVectorProcessL2cache"]
-    RNZ --> SVNZNZ["SplitKVectorNZProcess"]
-    RNZL2 --> SVNZNZ
-```
-

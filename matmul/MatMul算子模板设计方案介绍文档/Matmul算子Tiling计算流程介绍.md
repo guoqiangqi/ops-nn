@@ -26,7 +26,7 @@ Matmu API在取矩阵数据和写数据时，需要感知到原始矩阵的内�
 
 Tiling实现开发的流程图如下。
 
-<img src="https://raw.gitcode.com/user-images/assets/7665709/6a4a41a5-b4c1-49b5-9078-2e8e84613b0d/8d20c6a4-436a-48a7-a24b-71d4ee1aa03b.jpg" alt="Tiling流程图.jpg" style="zoom:80%;" />
+<img src="https://raw.gitcode.com/user-images/assets/7665709/6a4a41a5-b4c1-49b5-9078-2e8e84613b0d/8d20c6a4-436a-48a7-a24b-71d4ee1aa03b.jpg" alt="Tiling流程图.jpg" style="zoom: 50%;" />
 
 下面介绍matmul类算子的通用Tiling流程，其中部分流程以mat_mul_v3算子为例。
 
