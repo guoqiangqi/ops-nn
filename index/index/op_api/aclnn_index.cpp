@@ -428,7 +428,13 @@ const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const I
         auto indicesDimNum = indicesInfo.allDefinedIndices[0]->GetViewShape().GetDimNum();
         auto perm = GetPerm(indicesInfo.masksNum, indicesInfo.indicesNum, selfDimNum, executor);
         selfContiguous = l0op::Transpose(selfContiguous, perm, executor);
-        l0op::IndexCheck(selfContiguous, IndicesTensorList, executor);
+        FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
+        for (size_t i = 0; i < selfContiguous->GetViewShape().GetDimNum(); i++) {
+            boundsVec.emplace_back(selfContiguous->GetViewShape().GetDim(i));
+        }
+        auto boundsArray = executor->AllocIntArray(boundsVec.data(), boundsVec.size());
+        auto boundsTensor = executor->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+        l0op::IndexCheck(boundsTensor, IndicesTensorList, executor);
         opOut = l0op::IndexAiCore(
             selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
         auto permBack = GetPermBack(indicesInfo.masksNum - indicesInfo.indicesNum, indicesDimNum, outDimNum, executor);
@@ -443,11 +449,23 @@ const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const I
         } else if (chooseInfo.isNonContiguous) {
             auto newself = executor->CreateView(
                 self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
-            l0op::IndexCheck(newself, IndicesTensorList, executor);
+            FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
+            for (size_t i = 0; i < newself->GetViewShape().GetDimNum(); i++) {
+                boundsVec.emplace_back(newself->GetViewShape().GetDim(i));
+            }
+            auto boundsArray = executor->AllocIntArray(boundsVec.data(), boundsVec.size());
+            auto boundsTensor = executor->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+            l0op::IndexCheck(boundsTensor, IndicesTensorList, executor);
             opOut = l0op::IndexAiCore(
                 newself, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
         } else {
-            l0op::IndexCheck(selfContiguous, IndicesTensorList, executor);
+            FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
+            for (size_t i = 0; i < selfContiguous->GetViewShape().GetDimNum(); i++) {
+                boundsVec.emplace_back(selfContiguous->GetViewShape().GetDim(i));
+            }
+            auto boundsArray = executor->AllocIntArray(boundsVec.data(), boundsVec.size());
+            auto boundsTensor = executor->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+            l0op::IndexCheck(boundsTensor, IndicesTensorList, executor);
             opOut = l0op::IndexAiCore(
                 selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
         }

@@ -462,14 +462,26 @@ static const aclTensor* AicoreCompute(const aclTensor *selfCast, const FVector<c
     }
     auto maskarray = executor->AllocIntArray(masks_final.data(), indicesNum);
     auto masktensor_trans = executor->ConvertToTensor(maskarray, op::ToOpDataType(ACL_INT64));
-    l0op::IndexCheck(selfCast, indicesTensorList, executor);
+    FVector<int64_t, DIMLIMIT> boundsVec;
+    for (size_t i = 0; i < selfCast->GetViewShape().GetDimNum(); i++) {
+      boundsVec.emplace_back(selfCast->GetViewShape().GetDim(i));
+    }
+    auto boundsArray = executor->AllocIntArray(boundsVec.data(), boundsVec.size());
+    auto boundsTensor = executor->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+    l0op::IndexCheck(boundsTensor, indicesTensorList, executor);
     indexPutOpOut = l0op::IndexPutV2(selfCast, indicesTensorList, valueBroadcast, masktensor_trans,
                                      accumulate, out, executor);
     auto permback = GetPermBack(masksNum, indicesNum, selfDimNum, executor);
     indexPutOpOut = l0op::Transpose(indexPutOpOut, permback, executor);
   } else {
     aclTensor* out = const_cast<aclTensor*>(selfCast);
-    l0op::IndexCheck(selfCast, indicesTensorList, executor);
+    FVector<int64_t, DIMLIMIT> boundsVec;
+    for (size_t i = 0; i < selfCast->GetViewShape().GetDimNum(); i++) {
+      boundsVec.emplace_back(selfCast->GetViewShape().GetDim(i));
+    }
+    auto boundsArray = executor->AllocIntArray(boundsVec.data(), boundsVec.size());
+    auto boundsTensor = executor->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+    l0op::IndexCheck(boundsTensor, indicesTensorList, executor);
     indexPutOpOut = l0op::IndexPutV2(selfCast, indicesTensorList, valueBroadcast, maskTensor,
                                      accumulate, out, executor);
   }
