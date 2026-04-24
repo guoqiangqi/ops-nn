@@ -99,6 +99,10 @@ private:
     static constexpr float RMS_POS_INF = 3.40282366920938E+38;
     static constexpr float RMS_ZERO = 0.0f;
 
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode_{0};
+#endif
+
 public:
     __aicore__ inline RmsNormQuantV2RegbaseFullLoad(TPipe* pipe)
     {
@@ -733,6 +737,14 @@ private:
         uint32_t sregR = static_cast<uint16_t>(numR);
         uint32_t sregxGammaBetaAlign = static_cast<uint16_t>(xGammaBetaAlign);
         uint32_t sregyAlign = static_cast<uint16_t>(yAlign);
+#if (__NPU_ARCH__ == 3510)
+        if constexpr (
+            IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || 
+            IsSameType<yDtype, hifloat8_t>::value) {
+            oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+        }
+#endif
         __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
@@ -810,7 +822,17 @@ private:
                             Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop); 
                         }
 
+#if (__NPU_ARCH__ == 3510)
+                        if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || IsSameType<yDtype, hifloat8_t>::value) {
+                            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                        }
+#endif
                         StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
+#if (__NPU_ARCH__ == 3510)
+                        if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || IsSameType<yDtype, hifloat8_t>::value) {
+                            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+                        }
+#endif
 
                         if constexpr((HAS_ZEROPINTS2 || HAS_SCALES2)) {
                             if constexpr(HAS_SCALES2) {
@@ -823,7 +845,17 @@ private:
                             if constexpr(HAS_ZEROPINTS2) {
                                 Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop); 
                             }
+#if (__NPU_ARCH__ == 3510)
+                            if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || IsSameType<yDtype, hifloat8_t>::value) {
+                                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                            }
+#endif
                             StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
+#if (__NPU_ARCH__ == 3510)
+                            if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || IsSameType<yDtype, hifloat8_t>::value) {
+                                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+                            }
+#endif
                         }
                     }
                 }
@@ -865,7 +897,17 @@ private:
                             Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop); 
                         }
 
+#if (__NPU_ARCH__ == 3510)
+                        if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || IsSameType<yDtype, hifloat8_t>::value) {
+                            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                        }
+#endif
                         StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
+#if (__NPU_ARCH__ == 3510)
+                        if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || IsSameType<yDtype, hifloat8_t>::value) {
+                            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+                        }
+#endif
 
                         if constexpr((HAS_ZEROPINTS2 || HAS_SCALES2)) {
                             if constexpr(HAS_SCALES2) {
@@ -880,7 +922,17 @@ private:
                                 LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, j * vectorLenB32);
                                 Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop); 
                             }
+#if (__NPU_ARCH__ == 3510)
+                            if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || IsSameType<yDtype, hifloat8_t>::value) {
+                                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                            }
+#endif
                             StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
+#if (__NPU_ARCH__ == 3510)
+                            if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || IsSameType<yDtype, hifloat8_t>::value) {
+                                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+                            }
+#endif
                         }
                     }
                 }

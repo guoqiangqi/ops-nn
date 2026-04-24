@@ -683,6 +683,12 @@ private:
     {
         uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
         uint16_t curAloops = static_cast<uint16_t>(realM);
+#if (__NPU_ARCH__ == 3510)
+        int64_t oriOverflowMode = 0;
+        if constexpr (IsSameType<T_YB8, fp8_e4m3fn_t>::value || IsSameType<T_YB8, fp8_e5m2_t>::value || IsSameType<T_YB8, hifloat8_t>::value) {
+            oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+        }
+#endif
 
         __local_mem__ T_YB8* yAddr = (__ubuf__ T_YB8*)yLocal.GetPhyAddr();
         __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
@@ -703,6 +709,11 @@ private:
                     maskReg = UpdateMask<float>(sregElewiseNum);
                     DataCopy<float>(yRegFp32, yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH);
                     Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+#if (__NPU_ARCH__ == 3510)
+                    if constexpr (IsSameType<T_YB8, fp8_e4m3fn_t>::value || IsSameType<T_YB8, fp8_e5m2_t>::value || IsSameType<T_YB8, hifloat8_t>::value) {
+                        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+                    }
+#endif
                     if constexpr (IsSameType<T_YB8, int8_t>::value) {
                         Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
                         Cast<half, float, castTraitFp322Fp16>(yRegFp16, yRegFp32Tmp, maskReg);
@@ -713,6 +724,11 @@ private:
                     } else if constexpr (IsSameType<T_YB8, hifloat8_t>::value) {
                         Cast<T_YB8, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
                     }
+#if (__NPU_ARCH__ == 3510)
+                    if constexpr (IsSameType<T_YB8, fp8_e4m3fn_t>::value || IsSameType<T_YB8, fp8_e5m2_t>::value || IsSameType<T_YB8, hifloat8_t>::value) {
+                        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+                    }
+#endif
                     DataCopy<T_YB8, StoreDist::DIST_PACK4_B32>(
                         yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg, maskReg);
                 }
