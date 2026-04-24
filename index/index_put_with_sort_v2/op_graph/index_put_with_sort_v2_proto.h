@@ -27,10 +27,10 @@ namespace ge {
 
 * @par Attributes:
 * @li indexed_sizes: A list of int64. Sizes for each one of the indexed data.
-* @li accumulate: Does it support self accumulation. Defaults to false.
+* @li accumulate: It support self accumulation. Type is: bool, value is true or false, defaults to false.
 
 * @par Outputs:
-* @li self: A Tensor.
+* Self: A ND Tensor. Must be one of the following types: int64, int32, float32, float16, bfloat16, int8, uint8, bool.
 
 * @par Third-party framework compatibility
 * Compatible with the Pytorch operator index_put.
