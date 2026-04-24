@@ -610,4 +610,5 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend91095_tbmm_case_1)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLN_ERR_PARAM_INVALID);
 }
