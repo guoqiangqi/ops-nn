@@ -449,7 +449,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
     if (tuningTiling == nullptr) {
-        return false
+        return false;
     }
 
     auto tunerTiling = std::static_pointer_cast<tuningtiling::Conv3DBackpropInputTunerTiling>(tuningTiling);
@@ -634,7 +634,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(std::shared_ptr<tuning
     tilingRunInfo_.enableVecTransFlag = tunerTiling->enableVecTransFlag;
     tilingRunInfo_.enableSplitKernelFlag = tunerTiling->enableSplitKernelFlag;
     tilingRunInfo_.tilingHkWkMode = tunerTiling->tilingHkWkMode;
-    usrSpaceSizeForKernelSplit_ = tunerTiling->usrSpaceSizeForKernelSplit;
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()

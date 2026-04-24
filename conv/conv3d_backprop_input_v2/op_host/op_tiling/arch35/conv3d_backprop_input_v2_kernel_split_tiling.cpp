@@ -809,9 +809,9 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
 
 bool Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()
 {
-    std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
+    std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = Conv3DDXV2KernelSplitTiling::GetKnowledgeTiling();
     if (tuningTiling == nullptr) {
-        return false
+        return false;
     }
 
     auto tunerTiling = std::static_pointer_cast<tuningtiling::Conv3DBackpropInputTunerTiling>(tuningTiling);
@@ -819,8 +819,8 @@ bool Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()
         return false;
     }
 
-    TranslateRunInfoData();
-    TranslateTilingData(tunerTiling);
+    Conv3DDXV2KernelSplitTiling::TranslateRunInfoData();
+    Conv3DDXV2KernelSplitTiling::TranslateTilingData(tunerTiling);
     Conv3DDXV2KernelSplitTiling::TranslateTilingRunInfo(tunerTiling);
     if (tilingData_.conv3DDxTiling.enlarge == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
@@ -834,12 +834,12 @@ void Conv3DDXV2KernelSplitTiling::TranslateTilingRunInfo(std::shared_ptr<tuningt
     loadB1Condition_ = tunerTiling->loadB1Condition;
     loadB2Condition_ = tunerTiling->loadB2Condition;
     kernelSplitMode_ = tunerTiling->kernelSplitMode;
+    usrSpaceSizeForKernelSplit_ = tunerTiling->usrSpaceSizeForKernelSplit;
     tilingRunInfo_.enableC04Flag = tunerTiling->enableC04Flag;
     tilingRunInfo_.enableFullLoadTiling = tunerTiling->enableFullLoadTiling;
     tilingRunInfo_.enableVecTransFlag = tunerTiling->enableVecTransFlag;
     tilingRunInfo_.enableSplitKernelFlag = tunerTiling->enableSplitKernelFlag;
     tilingRunInfo_.tilingHkWkMode = tunerTiling->tilingHkWkMode;
-    usrSpaceSizeForKernelSplit_ = tunerTiling->usrSpaceSizeForKernelSplit;
 }
 
 void Conv3DDXV2KernelSplitTiling::PrintTilingRunInfo()
