@@ -16,7 +16,7 @@
 #include <cstdint>
 #include "adaptive_avg_pool3d_para_tiling.h"
 
-constexpr uint64_t KERNEL_SIZE_LIMIT = 128;
+constexpr uint64_t KERNEL_SIZE_LIMIT = 350;
 constexpr uint64_t RESERVE_UB_SIZE = 0;
 constexpr uint64_t MAX_UB_BUFFER_NUM = 2;
 constexpr uint64_t INT32_MAX_VALUE = 2147483647UL;
