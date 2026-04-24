@@ -24,6 +24,9 @@
 #include "runtime/infer_shape_range_context.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
+#include "ut_string_utils.h"
+
+using namespace ut_str;
 
 namespace ge {
 namespace {
@@ -43,42 +46,8 @@ struct QuantBatchMatmulV3InferShapeParam {
     gert::Shape expectOutput;
 };
 
-static std::string Trim(const std::string &input)
-{
-    const auto first = std::find_if_not(input.begin(), input.end(), [](unsigned char ch) {
-        return std::isspace(ch) != 0;
-    });
-    if (first == input.end()) {
-        return "";
-    }
-    const auto last = std::find_if_not(input.rbegin(), input.rend(), [](unsigned char ch) {
-        return std::isspace(ch) != 0;
-    }).base();
-    return std::string(first, last);
-}
 
-static void SplitByDelimiter(const std::string &input, char delimiter, std::vector<std::string> &output)
-{
-    output.clear();
-    size_t currPos = 0UL;
-    size_t nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + 1UL;
-        nextPos = input.find(delimiter, currPos);
-    }
-    output.emplace_back(input.substr(currPos));
-}
 
-static bool ParseBool(const std::string &value)
-{
-    const std::string trimmed = Trim(value);
-    std::string lowered(trimmed.size(), '\0');
-    std::transform(trimmed.begin(), trimmed.end(), lowered.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
-    return lowered == "true" || lowered == "1";
-}
 
 static gert::Shape ParseShape(const std::string &value)
 {
@@ -147,7 +116,7 @@ static std::vector<QuantBatchMatmulV3InferShapeParam> GetParams()
             continue;
         }
         std::vector<std::string> cols;
-        SplitByDelimiter(line, ',', cols);
+        SplitStr2Vec(line, ",", cols);
         if (cols.size() < 12UL) {
             continue;
         }
