@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #include "aclnn_quant_max.h"
 #include "quant_max.h"
 #include "aclnn_kernels/contiguous.h"
@@ -165,7 +175,7 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-extern "C" aclnnStatus aclnnQuantMaxGetWorkspaceSize(
+aclnnStatus aclnnQuantMaxGetWorkspaceSize(
     const aclTensor* x, const aclTensor* scale, int64_t dstType, char* roundMode, const aclTensor* y,
     const aclTensor* amax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
@@ -196,8 +206,8 @@ extern "C" aclnnStatus aclnnQuantMaxGetWorkspaceSize(
     CHECK_RET(amaxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // roundMode 已在 CheckParams 中校验，直接使用
-    const aclTensor* opResult =
-        l0op::QuantMax(xContiguous, scaleContiguous, dstType, roundMode, yContiguous, amaxContiguous, uniqueExecutor.get());
+    const aclTensor* opResult = l0op::QuantMax(
+        xContiguous, scaleContiguous, dstType, roundMode, yContiguous, amaxContiguous, uniqueExecutor.get());
     CHECK_RET(opResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 如果出参y是非连续Tensor，需要把计算完的连续Tensor转非连续

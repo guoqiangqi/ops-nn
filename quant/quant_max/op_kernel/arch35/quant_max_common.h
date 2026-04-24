@@ -35,44 +35,43 @@ protected:
 
 protected:
     constexpr static AscendC::Reg::CastTrait CAST_TRAIT_HALF_TO_FP32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::UNKNOWN};
+
     constexpr static AscendC::Reg::CastTrait CAST_TRAIT_BF16_TO_FP32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::UNKNOWN};
+
     static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_HIFP8 = []() {
         if constexpr (RoundMode == TPL_ROUND_MODE_HYBRID) {
             return AscendC::Reg::CastTrait{
-                AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
+                AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+                RoundMode::CAST_HYBRID};
         } else {
             return AscendC::Reg::CastTrait{
-                AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+                AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+                RoundMode::CAST_ROUND};
         }
     }();
 
     static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_FP8E5M2 = []() {
         return AscendC::Reg::CastTrait{
-            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-            AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+            RoundMode::CAST_RINT};
     }();
 
     static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_FP8E4M3 = []() {
         return AscendC::Reg::CastTrait{
-            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-            AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+            RoundMode::CAST_RINT};
     }();
 
     static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_BF16 = []() {
         return AscendC::Reg::CastTrait{
-            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-            AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+            RoundMode::CAST_RINT};
     }();
-
 };
 
-}  // namespace QuantMax
+} // namespace QuantMax
 #endif

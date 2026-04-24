@@ -26,11 +26,10 @@ namespace QuantMax {
 using namespace AscendC;
 
 template <typename T, typename U, uint64_t RoundMode>
-class QuantMaxPerTensorRegbase : public QuantMaxBase<T, U, RoundMode>{
+class QuantMaxPerTensorRegbase : public QuantMaxBase<T, U, RoundMode> {
 public:
-    __aicore__ inline QuantMaxPerTensorRegbase(const QuantMaxTilingData* tilingData): tilingData_(tilingData){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax,
-                                GM_ADDR workspace);
+    __aicore__ inline QuantMaxPerTensorRegbase(const QuantMaxTilingData* tilingData) : tilingData_(tilingData){};
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax, GM_ADDR workspace);
     __aicore__ inline void Process();
     __aicore__ inline void MergeAmax();
 
@@ -48,29 +47,27 @@ private:
     TPipe pipe_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
     TQue<QuePosition::VECOUT, bufferNum_> outQueueY_;
-    TBuf<TPosition::VECCALC> tileMaxBuf_;  
-    TBuf<TPosition::VECCALC> amaxBuf_;  
+    TBuf<TPosition::VECCALC> tileMaxBuf_;
+    TBuf<TPosition::VECCALC> amaxBuf_;
     TBuf<TPosition::VECCALC> reduceDstBuf_;
 
     GlobalTensor<T> xGm_;
     GlobalTensor<U> yGm_;
     GlobalTensor<T> amaxGm_;
-    GlobalTensor<float> gmWorkspaceFp32_;         
-    GlobalTensor<uint32_t> gmCounter_;            
+    GlobalTensor<float> gmWorkspaceFp32_;
+    GlobalTensor<uint32_t> gmCounter_;
 
     const QuantMaxTilingData* tilingData_;
     int32_t blockIdx_ = 0;
     int64_t gmXOffset_ = 0;
     int64_t blockLen_ = 1;
-    float scaleValue_ = 0.0f;                    
+    float scaleValue_ = 0.0f;
     uint16_t VL = 0;
 };
 
-
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Init(
-    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax,
-    GM_ADDR workspace)
+    GM_ADDR x, GM_ADDR scale, GM_ADDR y, GM_ADDR amax, GM_ADDR workspace)
 {
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
     blockIdx_ = GetBlockIdx();
@@ -99,7 +96,6 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Init(
     VL = VECTOR_REG_WIDTH / sizeof(float);
 }
 
-
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Process()
 {
@@ -125,20 +121,16 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Process()
     PipeBarrier<PIPE_ALL>();
 }
 
-
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::CopyXAndCompute(
-    int64_t dataCount, int64_t offset)
+__aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::CopyXAndCompute(int64_t dataCount, int64_t offset)
 {
     CopyInX(dataCount, offset);
     Compute(dataCount);
     CopyOutY(dataCount, offset);
 }
 
-
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::CopyInX(
-    int64_t xLen, int64_t xInOffset)
+__aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(xLen * sizeof(T)), 0, 0, 0};
@@ -147,10 +139,8 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::CopyInX(
     inQueueX_.EnQue(xLocal);
 }
 
-
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
-    int64_t dataCount)
+__aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
@@ -173,8 +163,7 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
         AscendC::Reg::RegTensor<U> vregY;
 
         AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
-        AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-            vregTileMaxFp32, tileMaxLocalAddr);
+        AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vregTileMaxFp32, tileMaxLocalAddr);
 
         AscendC::Reg::Duplicate<float>(vregS, scaleValue_, mask);
 
@@ -183,16 +172,13 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
             mask = AscendC::Reg::UpdateMask<float>(count);
 
             if constexpr (IsSameType<T, float>::value) {
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    vregFloatX, xLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xLocalAddr + i * VL);
             } else if constexpr (IsSameType<T, half>::value) {
-                AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    vregX, xLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xLocalAddr + i * VL);
                 AscendC::Reg::Cast<float, half, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
                     vregFloatX, vregX, mask);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-                AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    vregX, xLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xLocalAddr + i * VL);
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, mask);
             }
@@ -204,31 +190,25 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Compute(
             if constexpr (IsSameType<U, hifloat8_t>::value) {
                 AscendC::Reg::Cast<U, float, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                     vregY, vregFloatY, mask);
-                AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-                    outLocalAddr + i * VL, vregY, mask);
+                AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY, mask);
             } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
                 AscendC::Reg::Cast<U, float, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
                     vregY, vregFloatY, mask);
-                AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-                    outLocalAddr + i * VL, vregY, mask);
+                AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY, mask);
             } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
                 AscendC::Reg::Cast<U, float, QuantMaxBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
                     vregY, vregFloatY, mask);
-                AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-                    outLocalAddr + i * VL, vregY, mask);
+                AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY, mask);
             }
         }
 
         AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, mask);
-        AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM>(
-            tileMaxLocalAddr, vregTileMaxFp32, mask);
+        AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM>(tileMaxLocalAddr, vregTileMaxFp32, mask);
     }
-
 
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);
 }
-
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::CopyOutY(int64_t yLen, int64_t yOutOffset)
@@ -239,12 +219,12 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::CopyOutY(int64
     outQueueY_.FreeTensor(outLocal);
 }
 
-
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
 {
     SyncAll();
-    if (blockIdx_ != 0) return;
+    if (blockIdx_ != 0)
+        return;
 
     LocalTensor<float> amaxFp32Local = amaxBuf_.Get<float>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(tilingData_->numCore * sizeof(float)), 0, 0, 0};
@@ -255,19 +235,18 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
     WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
 
     LocalTensor<float> dstLocal = reduceDstBuf_.Get<float>();
-    ReduceMax<float>(dstLocal, amaxFp32Local, amaxFp32Local,
-                     static_cast<int32_t>(tilingData_->numCore), false);
+    ReduceMax<float>(dstLocal, amaxFp32Local, amaxFp32Local, static_cast<int32_t>(tilingData_->numCore), false);
 
     if constexpr (IsSameType<T, float>::value) {
-        DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};                                                                                                                                                                          
+        DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
         DataCopyPad(amaxGm_, dstLocal, amaxCopyParams);
     } else if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
-        LocalTensor<T> amaxBf16Local = amaxBuf_.Get<T>();                                                                                                                                                                                                       
-        Cast<T, float>(amaxBf16Local, dstLocal, RoundMode::CAST_RINT, 1);                                                                                                                                                                                   
-        DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};                                                                                                                                                                              
+        LocalTensor<T> amaxBf16Local = amaxBuf_.Get<T>();
+        Cast<T, float>(amaxBf16Local, dstLocal, RoundMode::CAST_RINT, 1);
+        DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
         DataCopyPad(amaxGm_, amaxBf16Local, amaxCopyParams);
     }
 }
 
-}  // namespace QuantMax
+} // namespace QuantMax
 #endif

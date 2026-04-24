@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use the License.
@@ -137,7 +137,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_invalid_dst_type)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = -1;  // invalid dstType
+    int64_t dstType = -1; // invalid dstType
     char roundMode[] = "Rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -158,7 +158,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_fp32_to_fp8_e5m2)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = 1;  // FP8_E5M2
+    int64_t dstType = 1; // FP8_E5M2
     char roundMode[] = "Rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -242,7 +242,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_fp32_to_fp8_e4m3fn)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = 2;  // FP8_E4M3FN
+    int64_t dstType = 2; // FP8_E4M3FN
     char roundMode[] = "Rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -263,7 +263,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_fp16_to_fp8_e4m3fn)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = 2;  // FP8_E4M3FN
+    int64_t dstType = 2; // FP8_E4M3FN
     char roundMode[] = "Rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -284,7 +284,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_bf16_to_fp8_e4m3fn)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = 2;  // FP8_E4M3FN
+    int64_t dstType = 2; // FP8_E4M3FN
     char roundMode[] = "Rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -305,7 +305,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_fp32_to_hifloat8)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = 0;  // HIFLOAT8
+    int64_t dstType = 0; // HIFLOAT8
     char roundMode[] = "Round";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -326,7 +326,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_fp16_to_hifloat8_round)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = 0;  // HIFLOAT8
+    int64_t dstType = 0; // HIFLOAT8
     char roundMode[] = "Round";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -347,7 +347,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_bf16_to_hifloat8_hybrid)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = 0;  // HIFLOAT8
+    int64_t dstType = 0; // HIFLOAT8
     char roundMode[] = "Hybrid";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -368,7 +368,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_dst_type_out_of_range)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = 3;  // out of valid range [0, 2]
+    int64_t dstType = 3; // out of valid range [0, 2]
     char roundMode[] = "Rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -389,7 +389,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_8dim_tensor)
 
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
-    int64_t dstType = 1;  // FP8_E5M2
+    int64_t dstType = 1; // FP8_E5M2
     char roundMode[] = "Rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
@@ -404,7 +404,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_8dim_tensor)
 TEST_F(l2QuantMaxTest, l2_quant_max_invalid_scale_dtype)
 {
     auto xDesc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto scaleDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);  // scale should be FLOAT
+    auto scaleDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND); // scale should be FLOAT
     auto yDesc = TensorDesc({2, 4}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
     auto amaxDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
 
