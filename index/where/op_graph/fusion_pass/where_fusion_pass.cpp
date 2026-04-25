@@ -117,7 +117,16 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
     auto nonzeroInput =
         replaceGraphBuilder.CreateInput(0, "x", inputDtpyes[0], inputFormats[0], inputShapes[0].GetDims());
 
-    auto nonzeroOutput = es::NonZero(nonzeroInput);
+    ge::Graph* graphPtr = replaceGraphBuilder.GetCGraphBuilder()->GetGraph();
+    GNode nonZero = es::CompliantNodeBuilder(graphPtr)
+                    .OpType("NonZero")
+                    .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequied, ""}})
+                    .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequied, ""}})
+                    .Build();
+
+    GNode xNode = *nonzeroInput.GetProducer();
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, xNode, 0, nonZero, 0);
+    es::EsTensorHolder nonzeroOutput(replaceGraphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(nonZero, 0));
 
     // refresh format
     GNode nonzeroNode = *nonzeroOutput.GetProducer();
