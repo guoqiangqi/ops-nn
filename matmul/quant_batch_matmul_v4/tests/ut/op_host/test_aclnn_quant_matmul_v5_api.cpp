@@ -346,18 +346,3 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_multi_thread)
 {
     TestMultiThread(kCasesParams910B2.data(), kCasesParams910B2.size(), 3);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
