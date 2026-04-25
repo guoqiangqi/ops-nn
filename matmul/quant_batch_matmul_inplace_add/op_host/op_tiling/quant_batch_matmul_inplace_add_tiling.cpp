@@ -309,9 +309,9 @@ uint64_t QuantBatchMatmulInplaceAddTiling::GetKernelType() const
                         inputParams_.scaleDtype == ge::DT_FLOAT;
     if (isHiFloat8TT) {
         if (isAFullLoad_) {
-            return TPL_CUBE_FIXPIPE_CUSTOM_GMTOAL1_WITH_MMAPI;
+            return TPL_CUBE_FIXPIPE_A_FULL_LOAD_WITH_MMAPI;
         }
-        return TPL_CUBE_FIXPIPE_WITH_MMAPI;
+        return TPL_CUBE_FIXPIPE_DEFAULT_LOAD_WITH_MMAPI;
     }
     return AdaptiveSlidingWindowTiling::GetKernelType();
 }

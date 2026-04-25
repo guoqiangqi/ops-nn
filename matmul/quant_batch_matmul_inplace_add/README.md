@@ -25,7 +25,7 @@
 
     其中，$gsK$ 代表 K 轴的量化的 block size 即 32，$x1Slice$ 代表 $x1$ 第 m 行长度为 $gsK$ 的向量，$x2Slice$ 代表 $x2$ 第 n 列长度为 $gsK$ 的向量，K 轴均从 $j*gsK$ 起始切片，j 的取值范围 [0, kLoops)，kLoops=ceil($K_i$ / $gsK$)，支持最后的切片长度不足 $gsK$。
 
-  - **HIFLOAT8 TT（pertensor-pertensor）量化：**
+  - **HIFLOAT8 T-T 量化：**
 
     $$
     y[m,n] = (\sum_{k=0}^{K_i-1} (x1[m,k] * x2[k,n])) * (scale1 * scale2) + y[m,n]
@@ -116,7 +116,7 @@
 - 动态量化（mx 量化）场景约束：
   - 输入和输出支持以下数据类型组合：x1、x2 为 FLOAT8_E5M2/FLOAT8_E4M3FN，x1Scale、x2Scale 为 FLOAT8_E8M0，yRef 为 FLOAT32。
   - x1 shape 为 (k, m)，x2 shape 为 (k, n)，x1Scale shape 为 (ceil(k/64), m, 2)，x2Scale shape 为 (ceil(k/64), n, 2)，yRef shape 为 (m, n)，[gsM, gsN, gsK] 为 [1, 1, 32]，groupSize 为 32。
-- HIFLOAT8 TT（pertensor-pertensor）场景约束：
+- HIFLOAT8 T-T 场景约束：
   - 输入和输出支持以下数据类型组合：x1、x2 为 HIFLOAT8，x1Scale、x2Scale 为 FLOAT32，yRef 为 FLOAT32。
   - x1 shape 为 (k, m)，x2 shape 为 (k, n)，yRef shape 为 (m, n)。
   - x1Scale shape 为 (1)，x2Scale shape 为 (1)，groupSize 必须为 0。
