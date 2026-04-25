@@ -715,13 +715,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     CoreTilingParams coreParams;
     SetSingleCoreInfo(coreParams, l0Params);
 
-    // 切K场景需要保证baseM=singleCoreM
-    if (tilingRunInfo_.enableSplitK) {
-        if (coreParams.singleCoreM != l0Params.baseM) {
-            coreParams.singleCoreM = l0Params.baseM;
-        }
-    }
-
     // 更新并设置K方向的L1载入策略
     CalStepK(l1Params, l0Params);
 
@@ -734,6 +727,14 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
             return ge::GRAPH_FAILED;
         }
     }
+
+    // 切K场景需要保证baseM=singleCoreM
+    if (tilingRunInfo_.enableSplitK) {
+        if (coreParams.singleCoreM != l0Params.baseM) {
+            coreParams.singleCoreM = l0Params.baseM;
+        }
+    }
+
     SetTilingCondition(coreParams, l1Params, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
     PrintTilingData();
