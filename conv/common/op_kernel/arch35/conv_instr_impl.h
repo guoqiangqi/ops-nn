@@ -44,9 +44,9 @@ public:
     {
         uint64_t byteNum = sizeof(ChannelWiseT);
         DataCopyParams dataCopyParams(1, loadNum * byteNum, 0, 0);
-        uint8_t rightPadding = (uint8_t)(AlignB(loadNum * byteNum, PADDING_ALIGN_SIZE) / byteNum - loadNum);
-        DataCopyPadParams padParams(true, 0, rightPadding, 0);
-        DataCopyPad<ChannelWiseT>(tensorL1, tensorGm[gmStartAddr], dataCopyParams, padParams);
+        InitConstValueParams<ChannelWiseT> initParams(1, static_cast<uint16_t>(AlignB(loadNum, BLOCK_L0_N) * byteNum), 0, 0);
+        InitConstValue<ChannelWiseT>(tensorL1, initParams);
+        DataCopy<ChannelWiseT>(tensorL1, tensorGm[gmStartAddr], dataCopyParams);
     }
 
     __aicore__ inline void LoadChannelWiseL1(const LocalTensor<ChannelWiseT> &tensorL1,
