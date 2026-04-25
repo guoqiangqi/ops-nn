@@ -15,8 +15,6 @@
 #ifndef MAT_MUL_PINGPONG_BASIC_TENSOR_H
 #define MAT_MUL_PINGPONG_BASIC_TENSOR_H
 
-#include "blaze/block/block_scheduler_policy.h"
-#include "blaze/block/block_scheduler_utils.h"
 #include "blaze/kernel/kernel_matmul_basic.h"
 #include "blaze/block/block_mmad_pingpong_basic.h"
 #include "blaze/block/block_scheduler_aswt.h"
