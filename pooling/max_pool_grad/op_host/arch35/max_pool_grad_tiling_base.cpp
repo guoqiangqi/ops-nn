@@ -388,11 +388,11 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    (void)ascendcPlatform.GetSocVersion();
-    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
-        // Skip the current template
-        return ge::GRAPH_PARAM_INVALID;
-    }
+    // (void)ascendcPlatform.GetSocVersion();
+    // if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
+    //     // Skip the current template
+    //     return ge::GRAPH_PARAM_INVALID;
+    // }
 
     OP_LOGD(context_->GetNodeName(), "Enter MaxPoolGradTilingBase GetShapeAttrsInfo.");
     OP_CHECK_IF(
