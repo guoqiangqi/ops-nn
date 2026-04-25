@@ -24,6 +24,10 @@
 
 namespace Conv2DV2Key {
 using namespace ConvKey;
+#ifndef FORMAT_FRACTAL_Z
+#define FORMAT_FRACTAL_Z 4
+#endif
+
 #if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
 #define CONV2D_SCALAR_OPT_SEL(...)                                                                                   \
 ,                                                                                                                    \
