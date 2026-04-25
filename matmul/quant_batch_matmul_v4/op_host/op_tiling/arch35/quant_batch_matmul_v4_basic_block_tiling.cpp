@@ -670,6 +670,74 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
     return GetFallbackBaseK();
 }
 
+bool QuantBatchMatmulV4BasicBlockTiling::GetLargeMDefaultTiling()
+{
+    OP_LOGD(opName_, "MX large shape (M >= 1024, N > 4096), using default tiling");
+
+    InitL1TilingParam();
+
+    const int64_t alignSize = weightNzFlag_ ? BLOCK_CUBE : NZ_BASIC_BLOCK_ALIGN_SIZE;
+
+    // Fixed baseM = 128, baseN capped by maxMNSize for safe L0C usage
+    constexpr int64_t largeMBaseM = 128L;
+    basicBlockParam_.basicBlock.baseM = largeMBaseM;
+    const int64_t maxMNSize = isMxType_ ? BASE_MN_LIMIT_BUFF_2 : BASE_MN_LIMIT_BUFF_1;
+    basicBlockParam_.basicBlock.baseN = min(DEFAULT_FALLBACK_BASEM,
+                                            (maxMNSize / largeMBaseM) / BLOCK_CUBE * BLOCK_CUBE);
+
+    // M axis
+    basicBlockParam_.mDim = min(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.basicBlock.baseM),
+                                platformParam_.blockNum);
+    basicBlockParam_.singleM = ops::CeilAlign(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.mDim), BLOCK_CUBE);
+    basicBlockParam_.mDim = CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
+
+    // N axis
+    basicBlockParam_.nDim = min(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.basicBlock.baseN),
+                                platformParam_.blockNum / basicBlockParam_.mDim);
+    basicBlockParam_.singleN = ops::CeilAlign(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.nDim), alignSize);
+    basicBlockParam_.nDim = CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN);
+    basicBlockParam_.basicBlock.baseN = min(basicBlockParam_.basicBlock.baseN, basicBlockParam_.singleN);
+
+    if (!GetFallbackBaseK()) {
+        return false;
+    }
+
+    // Compute scaleFactor based on remaining L1 size (MX only)
+    int64_t baseL1Load = static_cast<int64_t>(
+        basicBlockParam_.basicBlock.baseM * basicBlockParam_.basicBlock.baseK * basicBlockParam_.l1Param.stepKa *
+        basicBlockParam_.l1Param.A1BufferNum * aDtypeBits_ +
+        basicBlockParam_.basicBlock.baseN * basicBlockParam_.basicBlock.baseK * basicBlockParam_.l1Param.stepKb *
+        basicBlockParam_.l1Param.B1BufferNum * aDtypeBits_ +
+        basicBlockParam_.basicBlock.baseN * biasDtypeBits_) / BYTE_SIZE;
+    if (hasBias_) {
+        baseL1Load += (basicBlockParam_.l1Param.B1BufferNum - 1) * basicBlockParam_.basicBlock.baseN * biasDtypeBits_ /
+                       BYTE_SIZE;
+    }
+
+    int64_t remainingL1 = platformParam_.l1Size - baseL1Load;
+    int64_t scaleUnitSize = basicBlockParam_.basicBlock.baseK *
+                            (basicBlockParam_.basicBlock.baseM * basicBlockParam_.l1Param.stepKa +
+                             basicBlockParam_.basicBlock.baseN * basicBlockParam_.l1Param.stepKb) *
+                            BUFF_NUM_2 / basicBlockParam_.groupSize;
+    if (scaleUnitSize > 0 && remainingL1 > 0) {
+        int64_t maxScaleFactor = CeilDiv(CeilAlign(basicBlockParam_.singleK, MX_K_ALIGN_SIZE),
+                                         basicBlockParam_.basicBlock.baseK * basicBlockParam_.l1Param.stepKa);
+        basicBlockParam_.l1Param.scaleFactor = min(remainingL1 / scaleUnitSize, maxScaleFactor);
+        basicBlockParam_.l1Param.scaleFactor = max(basicBlockParam_.l1Param.scaleFactor, 1L);
+    } else {
+        basicBlockParam_.l1Param.scaleFactor = 1;
+    }
+
+    OP_LOGI(opName_, "Large-MX default tiling: baseM=%ld, baseN=%ld, baseK=%ld, mDim=%ld, nDim=%ld, "
+                     "singleM=%ld, singleN=%ld, scaleFactor=%ld, remainingL1=%ld",
+            basicBlockParam_.basicBlock.baseM, basicBlockParam_.basicBlock.baseN,
+            basicBlockParam_.basicBlock.baseK, basicBlockParam_.mDim, basicBlockParam_.nDim,
+            basicBlockParam_.singleM, basicBlockParam_.singleN,
+            basicBlockParam_.l1Param.scaleFactor, remainingL1);
+
+    return true;
+}
+
 bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
 {
     bool ret = true;
@@ -696,6 +764,13 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetBasicBlockTiling()
                     return false);
 
     Reset();
+
+    if (basicBlockParam_.mSize >= 1024 && basicBlockParam_.nSize > 4096 && isMxType_ && weightNzFlag_) {
+        bool ret = GetLargeMDefaultTiling();
+        PrintFinalResult(basicBlockParam_, ret);
+        return ret && ValidateTilingResult();
+    }
+
     int64_t mDimMax = min(CeilDiv(basicBlockParam_.mSize, BLOCK_CUBE), platformParam_.blockNum);
     for (int64_t mDim = mDimMax; mDim >= 1; mDim--) {
         int64_t nDimMax = min(CeilDiv(basicBlockParam_.nSize, BLOCK_CUBE), platformParam_.blockNum / mDim);

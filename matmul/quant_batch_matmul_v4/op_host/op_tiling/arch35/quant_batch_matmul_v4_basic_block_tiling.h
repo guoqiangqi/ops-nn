@@ -186,6 +186,7 @@ protected:
     bool CheckL1TilingInvalid(int64_t stepKa, int64_t stepKb, int64_t stepKMax);
     bool GetFinalResult();
     bool GetFallbackTiling();
+    bool GetLargeMDefaultTiling();
     bool GetFallbackBaseK();
     bool ValidateTilingResult() const;
     void AddOptionalSolution();
