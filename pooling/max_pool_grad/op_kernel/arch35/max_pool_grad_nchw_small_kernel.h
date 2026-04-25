@@ -106,6 +106,7 @@ public:
     int64_t forwardWAxisIndex_ = 0;
     int64_t wOutputReal_ = 0;
     bool IS_PAD = false;
+    int64_t sharedPoolSize = 0;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -145,7 +146,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     int64_t backwardBufferSize =
         Base::outputBufferSize_ * BUFFER_NUM + Base::gradBufferSize_ * BUFFER_NUM + HELP_BUFFER;
 
-    int64_t sharedPoolSize = (forwardBufferSize > backwardBufferSize) ? forwardBufferSize : backwardBufferSize;
+    sharedPoolSize = (forwardBufferSize > backwardBufferSize) ? forwardBufferSize : backwardBufferSize;
 
     pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
 
