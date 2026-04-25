@@ -343,6 +343,8 @@ ge::graphStatus MaxPoolGradTilingBase::CheckInputValid()
 {
     const uint64_t kh = inputData.hKernel;
     const uint64_t kw = inputData.wKernel;
+    const uint64_t sh = inputData.hStride;
+    const uint64_t sw = inputData.wStride;
     const uint64_t pHTop = inputData.hPad;
     const uint64_t pWTop = inputData.wPad;
     const uint64_t dilationH = inputData.hDilation;
