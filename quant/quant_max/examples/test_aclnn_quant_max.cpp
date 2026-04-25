@@ -41,7 +41,7 @@ void PrintResult(
 {
     auto size = GetShapeSize(xShape);
 
-    // y is FP8 (1 byte per element), print raw bytes
+    // y is FP8_E5M2 (1 byte per element), print raw bytes
     std::vector<uint8_t> yResultData(size, 0);
     auto ret = aclrtMemcpy(
         yResultData.data(), yResultData.size() * sizeof(uint8_t), yDeviceAddr, size * sizeof(uint8_t),
@@ -58,7 +58,7 @@ void PrintResult(
     // Print first few y values (raw FP8 bytes)
     int64_t printCount = std::min(size, static_cast<int64_t>(10));
     for (int64_t i = 0; i < printCount; i++) {
-        LOG_PRINT("x[%ld] = %f, y[%ld] (raw FP8 byte) = 0x%02x\n", i, xHostData[i], i, yResultData[i]);
+        LOG_PRINT("x[%ld] = %f, y[%ld] (raw FP8_E5M2 byte) = 0x%02x\n", i, xHostData[i], i, yResultData[i]);
     }
     if (size > printCount) {
         LOG_PRINT("... (%ld more elements)\n", size - printCount);
@@ -143,12 +143,12 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 构造输出 tensor
-    // 输出 y: shape 与 x 相同, dtype HIFLOAT8 (dst_type=0)
+    // 输出 y: shape 与 x 相同, dtype FLOAT8_E5M2 (dst_type=35)
     // FP8 为 1 字节类型，用 uint8_t 占位
     std::vector<uint8_t> yHostData(totalSize, 0);
     aclTensor* y = nullptr;
     void* yDeviceAddr = nullptr;
-    ret = CreateAclTensor(yHostData, xShape, &yDeviceAddr, aclDataType::ACL_HIFLOAT8, &y);
+    ret = CreateAclTensor(yHostData, xShape, &yDeviceAddr, aclDataType::ACL_FLOAT8_E5M2, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 输出 amax: shape [1], dtype 与 x 一致 (float32)
@@ -159,7 +159,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 4. 设置算子属性
-    int64_t dstType = 35;             // 35 = HIFLOAT8
+    int64_t dstType = 35;             // 35 = FLOAT8_E5M2
     char roundMode[] = "rint"; // 舍入模式
 
     // 5. 调用 aclnnQuantMax 第一段接口
