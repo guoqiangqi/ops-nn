@@ -22,6 +22,7 @@
 
 constexpr int64_t SCALE_SPACE = 20480;
 constexpr int64_t MIN_UB_SIZE = 1024;
+constexpr uint64_t BLOCK_BYTES = 32;
 
 namespace optiling {
 class IndexCheckTiling
@@ -46,6 +47,7 @@ private:
     uint64_t formerCoreDataNum_ = 0;
     uint64_t tailCoreNum_ = 0;
     uint64_t tailCoreDataNum_ = 0;
+    uint64_t maxBatchSize_ = 0;
 };
 
 ge::graphStatus IndexCheckTiling::Init()
@@ -101,6 +103,19 @@ ge::graphStatus IndexCheckTiling::Init()
     tailCoreNum_ = usedCoreNum_ - formerCoreNum_;
     formerCoreDataNum_ = (idxNum + usedCoreNum_ - 1) / usedCoreNum_;
     tailCoreDataNum_ = idxNum / usedCoreNum_;
+
+    uint64_t bytesPerElement = sizeof(int32_t) + sizeof(int32_t) + sizeof(float) + sizeof(float) + sizeof(int32_t);
+    if (tilingKey_ == 0) {
+        bytesPerElement += sizeof(int64_t);
+    } else {
+        bytesPerElement += sizeof(int32_t);
+    }
+    uint64_t alignUnit = BLOCK_BYTES / sizeof(int32_t);
+    uint64_t maxBatch = ubSize_ / bytesPerElement;
+    maxBatchSize_ = (maxBatch / alignUnit) * alignUnit;
+    if (maxBatchSize_ == 0) {
+        maxBatchSize_ = alignUnit;
+    }
     
     OP_LOGD(tilingContext_, "Tiling end.");
     return ge::GRAPH_SUCCESS;
@@ -115,6 +130,7 @@ ge::graphStatus IndexCheckTiling::RunKernelTiling()
     tilingData_.params.set_formerCoreDataNum(formerCoreDataNum_);
     tilingData_.params.set_tailCoreNum(tailCoreNum_);
     tilingData_.params.set_tailCoreDataNum(tailCoreDataNum_);
+    tilingData_.params.set_maxBatchSize(maxBatchSize_);
 
     tilingData_.SaveToBuffer(
         tilingContext_->GetRawTilingData()->GetData(), tilingContext_->GetRawTilingData()->GetCapacity());
@@ -137,6 +153,7 @@ void IndexCheckTiling::TilingDataPrint() const
     OP_LOGD(tilingContext_, "formerCoreDataNum:      %lu", formerCoreDataNum_);
     OP_LOGD(tilingContext_, "tailCoreNum:            %lu", tailCoreNum_);
     OP_LOGD(tilingContext_, "tailCoreDataNum:        %lu", tailCoreDataNum_);
+    OP_LOGD(tilingContext_, "maxBatchSize:           %lu", maxBatchSize_);
 }
 
 ge::graphStatus TilingIndexCheck(gert::TilingContext* context)

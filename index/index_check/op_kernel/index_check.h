@@ -19,7 +19,7 @@
 using namespace AscendC;
 
 constexpr uint32_t BUFFER_NUM = 1;
-constexpr uint32_t BLOCK_SIZE = 32;
+constexpr uint32_t BLOCK_BYTES = 32;
 
 template <typename T>
 class IndexCheckKernel
@@ -36,10 +36,15 @@ public:
 
     __aicore__ inline void Process()
     {
-        for (int i = 0; i < tensorId_; i++) {
+        for (uint64_t i = 0; i < tensorId_; i++) {
             indexGm_.SetGlobalBuffer(GetTensorAddr(indexList_, i) + idxAddrOffset_);
-            for (int j = 0; j < dataNum_; j++) {
-                CheckIndex(i, j);
+            uint64_t totalElements = dataNum_;
+            uint64_t processed = 0;
+            while (processed < totalElements) {
+                uint64_t remaining = totalElements - processed;
+                uint64_t currentBatch = (remaining > maxBatchSize_) ? maxBatchSize_ : remaining;
+                ProcessBatch(i, static_cast<uint32_t>(currentBatch), processed);
+                processed += currentBatch;
             }
         }
     }
@@ -51,7 +56,8 @@ private:
         blockIdx_ = GetBlockIdx();
         formerCoreNum_ = tiling.params.formerCoreNum;
         tensorId_ = tiling.params.tensorId;
-        
+        maxBatchSize_ = tiling.params.maxBatchSize;
+
         if (blockIdx_ < formerCoreNum_) {
             dataNum_ = tiling.params.formerCoreDataNum;
             idxAddrOffset_ = tiling.params.formerCoreDataNum * blockIdx_;
@@ -65,42 +71,100 @@ private:
     __aicore__ inline void InitBounds(GM_ADDR bounds)
     {
         boundsGm_.SetGlobalBuffer((__gm__ int64_t*)bounds);
-        for (int i = 0; i < tensorId_; i++) {
+        for (uint64_t i = 0; i < tensorId_; i++) {
             bounds_[i] = boundsGm_.GetValue(i);
         }
     }
 
     __aicore__ inline void InitBuffers(TPipe& pipe)
     {
-        uint32_t idxInBlock = BLOCK_SIZE / sizeof(T);
-        uint32_t idxAlignNum = ((dataNum_ + idxInBlock - 1) / idxInBlock) * idxInBlock;
-        pipe.InitBuffer(indexInQue_, BUFFER_NUM, idxAlignNum * sizeof(T));
+        uint32_t idxAlignUnit = BLOCK_BYTES / sizeof(int32_t);
+        uint32_t alignedBatch = ((maxBatchSize_ + idxAlignUnit - 1) / idxAlignUnit) * idxAlignUnit;
+
+        pipe.InitBuffer(indicesQue_, BUFFER_NUM, alignedBatch * sizeof(T));
+        pipe.InitBuffer(workingQue_, BUFFER_NUM, alignedBatch * sizeof(int32_t));
+        pipe.InitBuffer(tempQue_, BUFFER_NUM, alignedBatch * sizeof(int32_t));
+        pipe.InitBuffer(floatQue_, BUFFER_NUM, alignedBatch * sizeof(float));
+        pipe.InitBuffer(workQue_, BUFFER_NUM, alignedBatch * sizeof(float));
+        pipe.InitBuffer(boundsQue_, BUFFER_NUM, alignedBatch * sizeof(int32_t));
     }
 
-    __aicore__ inline void CheckIndex(const int tensorIdx, const int dataIdx)
+    __aicore__ inline void ProcessBatch(uint64_t tensorIdx, uint32_t count, uint64_t offset)
     {
-        LocalTensor<T> indexLocal = indexInQue_.AllocTensor<T>();
-        DataCopyExtParams idxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+        uint32_t idxAlignUnit = BLOCK_BYTES / sizeof(int32_t);
+        uint32_t countAligned = ((count + idxAlignUnit - 1) / idxAlignUnit) * idxAlignUnit;
+
+        LocalTensor<T> indexLocal = indicesQue_.AllocTensor<T>();
+        LocalTensor<int32_t> workingLocal = workingQue_.AllocTensor<int32_t>();
+        LocalTensor<int32_t> tempLocal = tempQue_.AllocTensor<int32_t>();
+        LocalTensor<float> floatLocal = floatQue_.AllocTensor<float>();
+        LocalTensor<float> workLocal = workQue_.AllocTensor<float>();
+        LocalTensor<int32_t> boundsLocal = boundsQue_.AllocTensor<int32_t>();
+
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-        DataCopyPad(indexLocal, indexGm_[dataIdx], idxCopyParams, padParams);
-        
-        T indexValue = indexLocal.GetValue(0);
-        int64_t idx = static_cast<int64_t>(indexValue);
-        
-        int64_t dimSize = bounds_[tensorIdx];
-        
-        if (idx < 0) {
-            idx += dimSize;
+        DataCopyPad(indexLocal, indexGm_[offset], copyParams, padParams);
+        SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+
+        if constexpr (std::is_same<T, int64_t>::value) {
+            Cast(workingLocal, indexLocal, RoundMode::CAST_NONE, countAligned);
+            PipeBarrier<PIPE_V>();
+        } else {
+            auto indexInt32Local = indexLocal.template ReinterpretCast<int32_t>();
+            DataCopy(workingLocal, indexInt32Local, countAligned);
+            PipeBarrier<PIPE_V>();
         }
-        
-        ascendc_assert((0 <= idx && idx < dimSize), 
-               "Index %ld out of range[%d, %ld) in dimension %d!\n", 
-               idx, 0, dimSize, tensorIdx);
-        
-        indexInQue_.FreeTensor<T>(indexLocal);
+
+        ShiftRight(tempLocal, workingLocal, 31, countAligned);
+        PipeBarrier<PIPE_V>();
+        Muls(tempLocal, tempLocal, static_cast<int32_t>(bounds_[tensorIdx]), countAligned);
+        PipeBarrier<PIPE_V>();
+        Sub(workingLocal, workingLocal, tempLocal, countAligned);
+        PipeBarrier<PIPE_V>();
+
+        Cast(floatLocal, workingLocal, RoundMode::CAST_NONE, countAligned);
+        PipeBarrier<PIPE_V>();
+
+        ReduceMin(floatLocal, floatLocal, workLocal, static_cast<int32_t>(countAligned), false);
+        PipeBarrier<PIPE_V>();
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        float minValue = floatLocal.GetValue(0);
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+
+        ascendc_assert((minValue >= 0.0f),
+               "Index out of range in dimension %lu (index is too negative)!\n", tensorIdx);
+
+        Duplicate(boundsLocal, static_cast<int32_t>(bounds_[tensorIdx]), countAligned);
+        PipeBarrier<PIPE_V>();
+        Sub(workingLocal, workingLocal, boundsLocal, countAligned);
+        PipeBarrier<PIPE_V>();
+
+        Cast(floatLocal, workingLocal, RoundMode::CAST_NONE, countAligned);
+        PipeBarrier<PIPE_V>();
+
+        ReduceMax(floatLocal, floatLocal, workLocal, static_cast<int32_t>(countAligned), false);
+        PipeBarrier<PIPE_V>();
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        float maxValue = floatLocal.GetValue(0);
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+
+        ascendc_assert((maxValue < 0.0f),
+               "Index out of range in dimension %lu (index exceeds bounds)!\n", tensorIdx);
+
+        indicesQue_.FreeTensor(indexLocal);
+        workingQue_.FreeTensor(workingLocal);
+        tempQue_.FreeTensor(tempLocal);
+        floatQue_.FreeTensor(floatLocal);
+        workQue_.FreeTensor(workLocal);
+        boundsQue_.FreeTensor(boundsLocal);
     }
 
-    __aicore__ inline __gm__ T* GetTensorAddr(GM_ADDR indexListPtr, const int offset)
+    __aicore__ inline __gm__ T* GetTensorAddr(GM_ADDR indexListPtr, const uint64_t offset)
     {
         __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(indexListPtr);
         uint64_t tensorPtrOffset = *dataAddr;
@@ -112,14 +176,20 @@ private:
     GM_ADDR indexList_;
     GlobalTensor<T> indexGm_;
     GlobalTensor<int64_t> boundsGm_;
-    
-    TQue<TPosition::VECIN, BUFFER_NUM> indexInQue_;
-    
-    uint64_t idxAddrOffset_;
-    uint64_t blockIdx_;
-    uint64_t tensorId_;
-    uint64_t dataNum_;
-    uint64_t formerCoreNum_;
+
+    TQue<TPosition::VECCALC, BUFFER_NUM> indicesQue_;
+    TQue<TPosition::VECCALC, BUFFER_NUM> workingQue_;
+    TQue<TPosition::VECCALC, BUFFER_NUM> tempQue_;
+    TQue<TPosition::VECCALC, BUFFER_NUM> floatQue_;
+    TQue<TPosition::VECCALC, BUFFER_NUM> workQue_;
+    TQue<TPosition::VECCALC, BUFFER_NUM> boundsQue_;
+
+    uint64_t idxAddrOffset_ = 0;
+    uint64_t blockIdx_ = 0;
+    uint64_t tensorId_ = 0;
+    uint64_t dataNum_ = 0;
+    uint64_t formerCoreNum_ = 0;
+    uint64_t maxBatchSize_ = 0;
     int64_t bounds_[8];
 };
 
