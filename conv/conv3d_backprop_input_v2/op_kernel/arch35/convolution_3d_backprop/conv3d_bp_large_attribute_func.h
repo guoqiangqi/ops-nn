@@ -101,6 +101,9 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
         }
         self->ctx.curHoIdx_ = curHoIdx;
     }
+    if (!self->ctx.computeBiasOnce && self->ctx.hasBias) {
+        ComputeForBias<Intf>(self, l0a, l0b, l0c, isFirstDHWk, l0PingPongFlag);
+    }
 }
 
 template <class Intf>
