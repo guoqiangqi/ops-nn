@@ -317,52 +317,67 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
     return true;
 }
 
-void Conv3DDXV2InnerProductTiling::SetTilingCondition(
-    const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
+uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 {
-    tilingRunInfo_.enableVecTransFlag = CheckVecTransEnable(coreParams, l1Params, l0Params);
-    loadB1Condition_ = 0;
     if (tilingRunInfo_.enableC04Flag) {
-        loadB1Condition_ = ENABLE_C04;
+        return ENABLE_C04;
     } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
-        loadB1Condition_ = ENABLE_TILING_HK; // 表示load2b1时只加载wk
+        return ENABLE_TILING_HK; // 表示load2b1时只加载wk
     } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
-        loadB1Condition_ = ENABLE_TILING_HK_WK;   // 表示load2b1时hk wk均不加载，每次只加载hkwk=1的数据
+        return ENABLE_TILING_HK_WK;   // 表示load2b1时hk wk均不加载，每次只加载hkwk=1的数据
+    }
+    return 0;
+}
+
+uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2Condition(
+    const L1TilingParams& l1Params, const L0TilingParams& l0Params)
+{
+    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z && runInfo_.groups == 1) {
+        return B2_NO_TRANSPOSE_NO_REVERSE; // fractal_z格式不转置不逆序，通过fusspass做
     }
 
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
     b1DbFlag_ = l1Params.bl1Pbuffer == DB_ON;
     if (tilingRunInfo_.enableC04Flag) {
-        loadB2Condition_ = B2_NO_TRANSPOSE_NO_REVERSE; // 功能约束, 不转置不逆序
-        return;
+        return B2_NO_TRANSPOSE_NO_REVERSE; // 功能约束, 不转置不逆序
     }
 
     if (runInfo_.filterFormat == ge::FORMAT_DHWCN) {
-        loadB2Condition_ = B2_REVERSE_ONLY; // DHWCN只逆序不转置
-        return;
+        return B2_REVERSE_ONLY; // DHWCN只逆序不转置
     }
 
     if (groupConvMode_ == TILING_GROUP_MODE_ENLARGE || tilingRunInfo_.enableVecTransFlag ||
         static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT) ||
         static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8)) {
-        loadB2Condition_ = B2_REVERSE_ONLY; // 功能约束, 只逆序不转置
-        return;
+        return B2_REVERSE_ONLY; // 功能约束, 只逆序不转置
     }
 
+    return GetLoadB2ConditionByFormatAndKernel(l0Params);
+}
+
+uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2ConditionByFormatAndKernel(const L0TilingParams& l0Params)
+{
     uint32_t kernelHW = runInfo_.kernel_h * runInfo_.kernel_w;
     uint64_t kernelDHW = static_cast<uint64_t>(runInfo_.kernel_d) * kernelHW;
     if (kernelDHW == ONE_U64 && tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK && groupConvMode_ == TILING_GROUP_MODE_ORIGIN) {
-        loadB2Condition_ = B2_TRANSPOSE_ONLY; // kernel为1, 不需要逆序，DHWCN除外
-        return;
+        return B2_TRANSPOSE_ONLY; // kernel为1, 不需要逆序，DHWCN除外
     }
 
-    if (runInfo_.filterFormat == ge::FORMAT_NDHWC && l0Params.baseN * l1Params.stepN >= kernelHW) {
-        loadB2Condition_ = B2_REVERSE_ONLY; // 性能优化分支，加快格式转换效率
+    if (runInfo_.filterFormat == ge::FORMAT_NDHWC && l0Params.baseN >= kernelHW) {
+        return B2_REVERSE_ONLY; // 性能优化分支，加快格式转换效率
     } else if (runInfo_.filterFormat == ge::FORMAT_NCDHW && kernelDHW * runInfo_.dedx_cin * dtypeByteL0b_ <= BYTE_64) {
-        loadB2Condition_ = B2_REVERSE_ONLY; // 性能优化分支，加快逆序效率
+        return B2_REVERSE_ONLY; // 性能优化分支，加快逆序效率
     } else {
-        loadB2Condition_ = B2_TRANSPOSE_AND_REVERSE;
+        return B2_TRANSPOSE_AND_REVERSE;
     }
+}
+
+void Conv3DDXV2InnerProductTiling::SetTilingCondition(
+    const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
+{
+    tilingRunInfo_.enableVecTransFlag = CheckVecTransEnable(coreParams, l1Params, l0Params);
+    loadB1Condition_ = GetLoadB1Condition();
+    loadB2Condition_ = GetLoadB2Condition(l1Params, l0Params);
 }
 
 void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
@@ -389,8 +404,6 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     dxt.baseM = l0Params.baseM;
     dxt.baseK = l0Params.baseK;
     dxt.baseN = l0Params.baseN;
-    dxt.stepM = l1Params.stepM;
-    dxt.stepN = l1Params.stepN;
     dxt.stepKa = l1Params.stepKa;
     dxt.stepKb = l1Params.stepKb;
 
@@ -542,7 +555,7 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
     tilingData_.conv3DDxTiling.dk = runInfo_.kernel_d;
     tilingData_.conv3DDxTiling.hk = runInfo_.kernel_h;
     tilingData_.conv3DDxTiling.wk = runInfo_.kernel_w;
-    tilingData_.conv3DDxTiling.group = runInfo_.groups;
+    tilingData_.conv3DDxTiling.group = runInfo_.real_g;
     tilingData_.conv3DDxTiling.oriGroup = runInfo_.groups;
     tilingData_.conv3DDxTiling.strideD = runInfo_.stride_d;
     tilingData_.conv3DDxTiling.strideH = runInfo_.stride_h;
@@ -592,8 +605,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTuningData(std::shared_ptr<tuningtil
     tilingData_.conv3DDxTiling.baseM = tunerTiling->baseM;
     tilingData_.conv3DDxTiling.baseK = tunerTiling->baseK;
     tilingData_.conv3DDxTiling.baseN = tunerTiling->baseN;
-    tilingData_.conv3DDxTiling.stepM = tunerTiling->stepM;
-    tilingData_.conv3DDxTiling.stepN = tunerTiling->stepN;
     tilingData_.conv3DDxTiling.stepKa = tunerTiling->stepKa;
     tilingData_.conv3DDxTiling.stepKb = tunerTiling->stepKb;
     tilingData_.conv3DDxTiling.singleIterateDk = tunerTiling->singleIterateDk;
@@ -605,6 +616,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTuningData(std::shared_ptr<tuningtil
     tilingData_.conv3DDxKSTiling.kSUseWorkSpace = tunerTiling->kSUseWorkSpace;
     loadB1Condition_ = tunerTiling->loadB1Condition;
     loadB2Condition_ = tunerTiling->loadB2Condition;
+    kernelSplitMode_ = tunerTiling->kernelSplitMode;
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
@@ -670,7 +682,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 uint64_t Conv3DDXV2InnerProductTiling::GetTilingKey() const
 {
     const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, groupConvMode_, true, loadB1Condition_);
-    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, loadB1Condition_ is: [%u, %u]", loadB2Condition_, loadB1Condition_);
+    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, loadB1Condition_, kernelSplitMode_ is: [%u, %u, %u]", loadB2Condition_, loadB1Condition_, kernelSplitMode_);
     return tilingKey;
 }
 
@@ -700,7 +712,7 @@ void Conv3DDXV2InnerProductTiling::CalcBL1Size(
         copyLine = TWO;
     }
 
-    bL1Size = l1Params.bl1Pbuffer * dtypeByteL0b_ * l1Params.stepN * l0Params.baseN * copyLine * tilingRunInfo_.lenHkWkC0;
+    bL1Size = l1Params.bl1Pbuffer * dtypeByteL0b_ * l0Params.baseN * copyLine * tilingRunInfo_.lenHkWkC0;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Params, const L0TilingParams& l0Params)
@@ -719,7 +731,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
     bool isL1SplitHk = tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK;
     uint64_t coutNum = std::max(l1Params.stepKa * l0Params.baseK / kernelHW, ONE_U64);
-    uint64_t a1PixelNum = static_cast<uint64_t>(CalFmapH(l1Params.stepM * l0Params.baseM, isL1SplitHk)) *
+    uint64_t a1PixelNum = static_cast<uint64_t>(CalFmapH(l0Params.baseM, isL1SplitHk)) *
         runInfo_.dedy_w * runInfo_.stride_w * coutNum;
     if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
         a1PixelNum = BASIC_BLOCK_SIZE_256 * coutNum;    // 切hkwk时, 无需加载完整wo, 且此时最大baseM为256,切hk时，wi=1特殊场景
@@ -789,6 +801,14 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMWhenSmallN(uint32_t& baseM, uint32
     uint64_t alingedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
     
     uint32_t maxBaseM = CalculateMaxBaseM(baseN);
+    int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
+        (runInfo_.kernel_w - 1) * runInfo_.dilation_w - runInfo_.backprop_pad_l;
+    int64_t bpPadDown = runInfo_.dedx_h - (static_cast<int64_t>(runInfo_.dedy_h - 1) * runInfo_.stride_h + 1) +
+                        (runInfo_.kernel_h - 1) * runInfo_.dilation_h - runInfo_.backprop_pad_u;
+    if ((runInfo_.backprop_pad_l > PAD_DIM_UP || runInfo_.backprop_pad_u > PAD_DIM_UP ||
+        bpPadRight > PAD_DIM_UP || bpPadDown > PAD_DIM_UP) && maxBaseM > BASIC_BLOCK_SIZE_512) {
+        maxBaseM = BASIC_BLOCK_SIZE_512;
+    }
     uint32_t mL0cMax = ONE_U32;
     if (baseN > 0 && tilingRunInfo_.n0 > 0) {
         mL0cMax = std::max(l0cMaxNum / baseN / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
@@ -903,8 +923,6 @@ void Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params
 void Conv3DDXV2InnerProductTiling::InitL1Params(L1TilingParams& l1Params)
 {
     l1Params.iterateOrder = 1U; // 默认orderN, 暂无左矩阵全载逻辑
-    l1Params.stepM = ONE_U32;
-    l1Params.stepN = ONE_U32; // 固定1, 暂不支持其他场景
     UpdateIsBiasFullLoad(l1Params);
 }
 
@@ -1018,11 +1036,11 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
     l1Params.al1Pbuffer = DB_ON;
     l1Params.bl1Pbuffer = DB_ON;
 
-    L1TilingParams params1 = {l1Params.al1Pbuffer,  l1Params.bl1Pbuffer, l1Params.stepM, l1Params.stepN, 1, 1,
+    L1TilingParams params1 = {l1Params.al1Pbuffer,  l1Params.bl1Pbuffer, 1, 1,
                               l1Params.iterateOrder};
     EqualL1MatchStepMNK(params1, l0Params);
 
-    L1TilingParams params2 = {l1Params.al1Pbuffer,  l1Params.bl1Pbuffer, l1Params.stepM, l1Params.stepN, 1, 1,
+    L1TilingParams params2 = {l1Params.al1Pbuffer,  l1Params.bl1Pbuffer, 1, 1,
                               l1Params.iterateOrder};
     LadderMatchStepMNK(params2, l0Params);
 
@@ -1043,7 +1061,7 @@ void Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(
     uint32_t stepKa = stepKb;
     while (stepKa > ONE_U32) {
         L1TilingParams params = {
-            l1Params.al1Pbuffer,  l1Params.bl1Pbuffer, l1Params.stepM, l1Params.stepN, stepKa, stepKb,
+            l1Params.al1Pbuffer,  l1Params.bl1Pbuffer, stepKa, stepKb,
             l1Params.iterateOrder};
         if (IsL1ParamsValid(params, l0Params) && stepKb % stepKa == 0U) {
             break;
@@ -1066,7 +1084,7 @@ void Conv3DDXV2InnerProductTiling::LadderMatchStepMNK(L1TilingParams& l1Params, 
     uint32_t stepKb = stepKa;
     while (stepKa > ONE_U32 && stepKb > ONE_U32) {
         L1TilingParams params = {
-            l1Params.al1Pbuffer,  l1Params.bl1Pbuffer, l1Params.stepM, l1Params.stepN, stepKa, stepKb,
+            l1Params.al1Pbuffer,  l1Params.bl1Pbuffer, stepKa, stepKb,
             l1Params.iterateOrder};
         if (IsL1ParamsValid(params, l0Params)) {
             break;

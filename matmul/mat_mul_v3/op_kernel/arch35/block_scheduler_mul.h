@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef CMCT_BLOCK_SCHEDULER_MUL_BUILTIN_H
-#define CMCT_BLOCK_SCHEDULER_MUL_BUILTIN_H
+#pragma once
 
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/block/block_scheduler_policy.h"
@@ -40,6 +39,7 @@ public:
     int64_t baseK_{0};
     int64_t tailK_{0};
     int64_t loopK_{0};
+    int64_t loopM_{0};
     bool dataCopyMode_{false};
 
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -58,6 +58,7 @@ public:
         baseK_ = params.tilingData->baseK;
         tailK_ = params.tilingData->tailK;
         loopK_ = params.tilingData->loopK;
+        loopM_ = params.tilingData->loopM;
         dataCopyMode_ = params.tilingData->dataCopyMode;
         n_ = shape.n;
         k_ = shape.k;
@@ -76,6 +77,11 @@ public:
     __aicore__ inline int64_t GetLoopK()
     {
         return loopK_;
+    }
+
+    __aicore__ inline int64_t GetLoopM()
+    {
+        return loopM_;
     }
 
     __aicore__ inline bool GetDataCopyMode()
@@ -109,4 +115,4 @@ using SchedulerOp = BlockSchedulerMulBuiltIn<ProblemShape_, L1TileShape_, L0Tile
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-#endif
+
