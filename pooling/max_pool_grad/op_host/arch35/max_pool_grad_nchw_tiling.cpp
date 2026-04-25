@@ -59,17 +59,27 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         }
     } else {
         std::cout << "大kernel模板" << std::endl;
-        const int64_t hArgmaxInner = std::min<int64_t>(
-            inputData->hGrad, Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride));
-        const int64_t wArgmaxInner = std::min<int64_t>(
-            inputData->wGrad, Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride));
 
+        const int64_t hArgmaxInner = std::min<int64_t>(
+            inputData->hGrad,
+            Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride));
+        const int64_t wArgmaxInner = std::min<int64_t>(
+            inputData->wGrad,
+            Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride));
+
+        const int64_t wArgmaxInnerAligned = Ops::Base::CeilAlign(wArgmaxInner, baseData.maxDataNumInOneBlock);
         const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
 
+        // gradLocal 仍然按 wArgmaxInnerAligned 布局
+        const int64_t gradPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
+
+        // argmaxLocal 改成 wArgmaxInner 非对齐布局
         const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInner;
+
+        // outputLocal 仍然按 wOutputInnerAligned 布局
         const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
-        splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
+        splitData.gradBufferSize = splitData.highAxisInner * gradPlaneSizeHW * baseData.inputBytes;
         splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
         splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * BIG_FLOAT32_SIZE;
 
