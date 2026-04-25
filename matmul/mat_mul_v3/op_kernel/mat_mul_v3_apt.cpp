@@ -105,9 +105,25 @@ __global__ __aicore__ void mat_mul_v3(
         API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // 非全载TensorAPI
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulBasicKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aTran, bTran, (format_x2 != CubeFormat::NZ)>(
-            aGM, bGM, biasGM, cGM, nullptr, tilingData);
+        // A GM layout
+        using LayoutA = AscendC::Std::conditional_t<
+            A_TRANS, AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>,
+            AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>;
+        // B GM layout
+        using LayoutB = AscendC::Std::conditional_t<
+            B_TRANS,
+            AscendC::Std::conditional_t<
+                (format_x2 == CubeFormat::NZ),
+                AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>,
+                AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>>,
+            AscendC::Std::conditional_t<
+                (format_x2 == CubeFormat::NZ),
+                AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>,
+                AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>>;
+        // C GM layout      
+        using LayoutC = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>
+            MatmulV3Advanced::MatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutA, LayoutB, LayoutC>(
+                aGM, bGM, biasGM, cGM, nullptr, tilingData);
     } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // B全载基础API

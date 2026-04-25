@@ -15,17 +15,17 @@
 #ifndef MAT_MUL_PINGPONG_BASIC_TENSOR_H
 #define MAT_MUL_PINGPONG_BASIC_TENSOR_H
 
-#include "cmct_tensor/block/block_scheduler_policy.h"
-#include "cmct_tensor/block/block_scheduler_utils.h"
-#include "cmct_tensor/kernel/kernel_matmul_basic.h"
-#include "cmct_tensor/block/block_mmad_pingpong_basic.h"
-#include "cmct_tensor/block/block_scheduler_aswt.h"
-#include "cmct_tensor/policy/dispatch_policy.h"
+#include "blaze/block/block_scheduler_policy.h"
+#include "blaze/block/block_scheduler_utils.h"
+#include "blaze/kernel/kernel_matmul_basic.h"
+#include "blaze/block/block_mmad_pingpong_basic.h"
+#include "blaze/block/block_scheduler_aswt.h"
+#include "blaze/policy/dispatch_policy.h"
 
 namespace MatmulV3Advanced {
 
 template <
-    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, bool A_TRANS, bool B_TRANS, bool NDForamt,
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, classs B_LAYOUT, class C_LAYOUT, 
     uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void MatMulBasicKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
@@ -39,43 +39,31 @@ __aicore__ inline void MatMulBasicKernel(
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
 
-    // ND layout
-    using LayoutA = AscendC::Std::conditional_t<
-        A_TRANS, AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>,
-        AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>>;
-    // ND| NZ layout
-    using LayoutB = AscendC::Std::conditional_t<
-        B_TRANS,
-        AscendC::Std::conditional_t<
-            NDForamt, AscendC::Te::FrameLayoutFormat<AscendC::Te::DNExtLayoutPtn>, 
-            AscendC::Te::FrameLayoutFormat<AscendC::Te::ZNLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>>,
-        AscendC::Std::conditional_t<
-            NDForamt, AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>, 
-            AscendC::Te::FrameLayoutFormat<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<BType>>>>;
-    using LayoutC = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
-    using LayoutBias = AscendC::Te::FrameLayoutFormat<AscendC::Te::NDExtLayoutPtn>;
+    using LayoutA = A_LAYOUT;
+    using LayoutB = B_LAYOUT;
+    using LayoutC = C_LAYOUT;
+    using LayoutBias = LayoutC;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型
-    using BlockScheduler = Cmct::Tensor::Gemm::Block::BlockSchedulerAswtBuiltIn<ProblemShape, FULL_LOAD_MODE>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerAswtBuiltIn<ProblemShape, FULL_LOAD_MODE>;
 
     // 定义MMAD类型
-    using DispatchPolicy = Cmct::Tensor::Gemm::MatmulMultiBlockWithTensorApi<FULL_LOAD_MODE, FUSED_OP_TYPE>;
-    using BlockMmad = Cmct::Tensor::Gemm::Block::BlockMmadTensor<
-        DispatchPolicy, A_TRANS, B_TRANS, NDForamt, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType,
-        LayoutBias>;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockWithTensorApi<FULL_LOAD_MODE, FUSED_OP_TYPE>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmadTensor<
+        DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutBias>;
 
     // 定义Fusion类型
-    using FusionOp = Cmct::Tensor::Gemm::Block::DefaultFusion<OutType, OutType>;
+    using FusionOp = Blaze::Gemm::Block::DefaultFusion<OutType, OutType>;
 
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Cmct::Tensor::Gemm::Block::BlockEpilogueEmpty;
+    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
 
     // 定义Kernel类型
     using MatmulKernel =
-        Cmct::Tensor::Gemm::Kernel::KernelMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+        Blaze::Gemm::Kernel::KernelMatmulBasic<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape

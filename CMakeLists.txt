@@ -206,7 +206,7 @@ install(DIRECTORY ${OPS_CMCT}/
 )
  
 install(DIRECTORY ${TENSOR_CMCT}/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/cmct_tensor/
+        DESTINATION ${IMPL_INSTALL_DIR}/common/blaze/
 )
 
 install(DIRECTORY ${TENSOR_API}/

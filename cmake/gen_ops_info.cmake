@@ -546,8 +546,8 @@ function(gen_ops_info_and_python)
   add_custom_target(common_copy
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct_tensor
-    COMMAND cp -r ${TENSOR_CMCT}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct_tensor
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
+    COMMAND cp -r ${TENSOR_CMCT}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
     COMMAND cp -r ${TENSOR_API}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
@@ -561,8 +561,8 @@ function(gen_ops_info_and_python)
       DESTINATION ${IMPL_INSTALL_DIR}/common/cmct
     )
     install(
-        DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct_tensor/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/cmct_tensor
+        DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze/
+        DESTINATION ${IMPL_INSTALL_DIR}/common/blaze
       )
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/
