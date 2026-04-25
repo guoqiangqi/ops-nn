@@ -32,7 +32,6 @@ template <
     typename FusionOp_ = DefaultFusion<DataTypeOut_, DataTypeIn_>>
 class BlockEpilogueFlatQuant {
 public:
-    using FlatQuantHelper = FlatQuantNS::FlatQuantHighV2<DataTypeIn>;
     __aicore__ inline BlockEpilogueFlatQuant()
     {}
 
@@ -50,6 +49,7 @@ public:
     using DataTypeOut = DataTypeOut_;
     using DataTypeScale = DataTypeScale_;
     using FusionOp = FusionOp_;
+    using FlatQuantHelper = FlatQuantNS::FlatQuantHighV2<DataTypeIn>;
 
     // block shape
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
