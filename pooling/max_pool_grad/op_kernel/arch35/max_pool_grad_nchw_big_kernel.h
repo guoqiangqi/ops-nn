@@ -283,7 +283,7 @@ private:
                 const int64_t curhFactor = (hLoop == hLoops - 1) ? hTail : hFactor;
                 CopyInMultiRows(inputOffset, curkW, curhFactor);
                 ComputeSingleArgmax<true, false>(curkW * curhFactor, curkW, kernelOffset, bufferOffset);
-                PipeBarrier<PIPE_ALL>();
+                //PipeBarrier<PIPE_ALL>();
                 inputOffset += curhFactor * Base::wOutput_;
                 kernelOffset += curhFactor * Base::wOutput_;
             }
