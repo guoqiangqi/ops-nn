@@ -135,9 +135,6 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
     ge::DataType x1Dtype = dtypeMap[testParam[idx++]];
     ge::DataType x2Dtype = dtypeMap[testParam[idx++]];
 
-    bool hasBias = false;
-    ge::DataType biasDtype = ge::DT_FLOAT;
-
     bool hasX1Scale = true;
     ge::DataType x1ScaleDtype = ge::DT_FLOAT;
     string x1ScaleDtypeStr = testParam[idx++];
@@ -156,14 +153,8 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
         x2ScaleDtype = dtypeMap[x2ScaleDtypeStr];
     }
 
-    bool hasYScale = true;
-    ge::DataType yScaleDtype = ge::DT_FLOAT;
-    string yScaleDtypeStr = testParam[idx++];
-    if (yScaleDtypeStr == "NULL") {
-        hasYScale = false;
-    } else {
-        yScaleDtype = dtypeMap[yScaleDtypeStr];
-    }
+    // Case name may contain a legacy y-scale token; this op uses y tensor at IR index 3 (no separate y-scale input).
+    (void)testParam[idx++];
 
     bool hasX2Table = true;
     ge::DataType x2TableDtype = ge::DT_FLOAT;
@@ -189,10 +180,8 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
 
     gert::StorageShape x1Shape;
     gert::StorageShape x2Shape;
-    gert::StorageShape biasShape;
     gert::StorageShape x1ScaleShape;
     gert::StorageShape x2ScaleShape;
-    gert::StorageShape yScaleShape;
     gert::StorageShape outputShape({m, n}, {m, n});
 
     if (transA) {
@@ -217,8 +206,6 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
             x2Shape.MutableStorageShape() = gert::Shape({n1, k1, k0, n0});
         }
     }
-    biasShape.MutableOriginShape() = gert::Shape({1, n});
-    biasShape.MutableStorageShape() = gert::Shape({1, n});
     int64_t groupSize = 0;
     int64_t groupK = 0;
     int64_t groupN = 0;
@@ -238,7 +225,6 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
             }
         } 
     }
-    yScaleShape.MutableStorageShape() = gert::Shape({1, n});
     x1ScaleShape.MutableOriginShape() = gert::Shape({k1, m, 2});
     x1ScaleShape.MutableStorageShape() = gert::Shape({k1, m, 2});
     x2ScaleShape.MutableOriginShape() = gert::Shape({k1, n, 2});
@@ -274,21 +260,21 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
 
+    // IR input order: x1(0), x2(1), x2Scale(2), yRef(3), x1Scale optional(4)
+    // See quant_batch_matmul_inplace_add_host_utils.h: X1_INDEX..X1_SCALE_INDEX
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(5, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&x1Shape, &x2Shape, hasBias ? &biasShape : nullptr,
-                                    hasX1Scale ? &x1ScaleShape : nullptr, hasX2Scale ? &x2ScaleShape : nullptr,
-                                    hasYScale ? &yScaleShape : nullptr})
+                      .InputShapes({&x1Shape, &x2Shape, &x2ScaleShape, &outputShape,
+                                    hasX1Scale ? &x1ScaleShape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, x1Dtype, x1Format, x1Format)
                       .NodeInputTd(1, x2Dtype, x2Format, x2Format)
-                      .NodeInputTd(2, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(5, yScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
                                   {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
@@ -313,7 +299,7 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
-    ge:graphStatus ret = tilingFunc(tilingContext);
+    ge::graphStatus ret = tilingFunc(tilingContext);
     ASSERT_EQ(ret, param.tilingResult);
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);

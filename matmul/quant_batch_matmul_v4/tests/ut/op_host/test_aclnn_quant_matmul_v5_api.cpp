@@ -23,8 +23,8 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
-#include "test_cube_util.h"
-#include "ut_string_utils.h"
+#include "../../../../../tests/ut/common/test_cube_util.h"
+#include "../../../../../tests/ut/common/ut_string_utils.h"
 
 using namespace ut_str;
 
