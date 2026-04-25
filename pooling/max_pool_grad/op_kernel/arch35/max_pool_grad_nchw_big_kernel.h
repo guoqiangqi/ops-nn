@@ -136,7 +136,7 @@ private:
         Duplicate(argmaxLocal, T2(-1), Base::argmaxBufferSize_ / sizeof(T2));
         PipeBarrier<PIPE_ALL>();
 
-        const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxAligned_;
+        const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxActual_;
         // 遍历当前每个 tile 的 pool-output 输出点，目的是为了这个位置算出一个 argmax
         for (int64_t highIdx = 0; highIdx < Base::highAxisActual_; ++highIdx) {
             for (int64_t hIdx = 0; hIdx < Base::hArgmaxActual_; ++hIdx) {
@@ -151,7 +151,7 @@ private:
                         continue;
                     }
 
-                    const int64_t bufferOffset = highIdx * tileHW + hIdx * Base::wArgmaxAligned_ + wIdx;
+                    const int64_t bufferOffset = highIdx * tileHW + hIdx * Base::wArgmaxActual_ + wIdx;
                     if (curkH * curkW <= maxCount_) {
                         NoSplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     } else {

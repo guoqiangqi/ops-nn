@@ -66,7 +66,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 
         const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
 
-        const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInner;
+        const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
         const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
         splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
