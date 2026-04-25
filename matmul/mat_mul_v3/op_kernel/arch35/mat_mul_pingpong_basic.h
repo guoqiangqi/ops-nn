@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file mat_mul_pingpong_basic_tensor.h
+ * \file mat_mul_pingpong_basic.h
  * \brief
  */
 #ifndef MAT_MUL_PINGPONG_BASIC_TENSOR_H
