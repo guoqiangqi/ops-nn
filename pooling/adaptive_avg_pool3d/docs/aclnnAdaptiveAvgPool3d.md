@@ -153,7 +153,7 @@ aclnnStatus aclnnAdaptiveAvgPool3d(
         <td>self的维度不等于4或5。</td>
       </tr>
       <tr>
-        <td>self或out的shape的某一维不大于0。</td>
+        <td>self或out的shape的某一维不大于0。产品特例：Ascend 950PR/Ascend 950DT支持除第一维以外不大于0</td>
       </tr>
       <tr>
         <td>outputSize长度不为3。</td>
