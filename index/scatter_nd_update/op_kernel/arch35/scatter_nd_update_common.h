@@ -260,6 +260,9 @@ public:
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         ComputeOutOfset(indicesLocal, outOfstLocal, rowLen, rankSize);
+        if (tiling_.isSimdWithSort != 1) {
+            return;
+        }
         if constexpr (IsSameType<OFFSET_T, int32_t>::value) {
             IndexStatisticInt32(outOfstLocal, dstLocal, maxScore_, rowLen, afterAxis_);
         } else {

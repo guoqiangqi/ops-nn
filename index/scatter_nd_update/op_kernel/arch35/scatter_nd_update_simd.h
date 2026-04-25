@@ -127,6 +127,9 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::CopyIndiceInSplitInd
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
     WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
     this->ComputeOutOfset(indicesLocal, outOfstLocal, rowLen, rankSize);
+    if (tiling_.isSimdWithSort != 1) {
+        return;
+    }
     if constexpr (IsSameType<OFFSET_T, int32_t>::value) {
         IndexStatisticInt32(outOfstLocal, dstLocal, this->maxScore_, rowLen, tilingData_.afterAxis);
     } else {

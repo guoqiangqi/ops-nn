@@ -46,6 +46,10 @@ static constexpr int64_t ALIGN_SIZE = 32;
 static constexpr int64_t MIN_HANDLE_SIZE = 128;
 static constexpr int64_t MIN_SIZE_SIMD_NONDETERMINSTIC = 128;
 static constexpr int64_t INDICES_MIN_BLOCK_SIZE = 1024;
+static constexpr int64_t AFTER_HANDLE_THRESHOLD = 16 * 1024;
+static constexpr int64_t THRESHOLD_USE_SORT = 5;
+static constexpr int64_t SIMT_SORT_LASTDIM_LIMIT = 1024;
+static constexpr int64_t MIN_SIZE_SIMD_HANDLE = 50;
 static constexpr int64_t INT32_BYTES = 4;
 static constexpr int64_t FP32_BYTES = 4;
 static constexpr int64_t SIMT_SORT_LIMIT = 1;
@@ -267,6 +271,11 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(
     }
     if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT) {
         isSimtWithSort_ = 1;
+    }
+
+    bool choseSimd = indicesAxis_ >= MIN_SIZE_SIMD_HANDLE;
+    if (choseSimd) {
+        isSimdSort_ = 1;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -497,7 +506,8 @@ int64_t ScatterNdUpdateTiling::GetRestAvailableSize(
 
 void ScatterNdUpdateTiling::ComputeCoreSplitAfterAxis()
 {
-    eachCoreAfterAxisCount_ = Ops::Base::CeilDiv(afterAxis_, totalCoreNum_);
+    int64_t thresholdCount = AFTER_HANDLE_THRESHOLD / varTypeSize_;
+    eachCoreAfterAxisCount_ = std::min(thresholdCount, afterAxis_);
     usedCoreNumBefore_ = Ops::Base::CeilDiv(afterAxis_, eachCoreAfterAxisCount_);
     tailCoreAfterAxisCount_ = afterAxis_ - eachCoreAfterAxisCount_ * (usedCoreNumBefore_ - 1);
 }
@@ -1016,6 +1026,7 @@ void ScatterNdUpdateTiling::SetTilingData()
     tilingData->ubRowFactor = ubRowFactor_;
     tilingData->isDeterminstic = isDeterminstic_;
     tilingData->isSimtWithSort = isSimtWithSort_;
+    tilingData->isSimdWithSort = isSimdWithSort_;
     tilingData->isSimdNonDeterminstic = isSimdNonDeterminstic_;
     tilingData->isMask = isMask_;
     tilingData->IsContiguous = IsContiguous_;
@@ -1064,6 +1075,8 @@ void ScatterNdUpdateTiling::DumpTilingInfo()
     info << "isSplitOneLine: " << isSplitOneLine_ << std::endl;
     info << "ubRowFactor: " << ubRowFactor_ << std::endl;
     info << "ubQuantaIndxFactor: " << ubQuantaIndxFactor_ << std::endl;
+    info << "eachCoreAfterAxisCount_: " << eachCoreAfterAxisCount_ << std::endl;
+    info << "isSimdWithSort_: " << isSimdWithSort_ << std::endl;
     OP_LOGI(opName, "Tiling info is: %s", info.str().c_str());
 }
 

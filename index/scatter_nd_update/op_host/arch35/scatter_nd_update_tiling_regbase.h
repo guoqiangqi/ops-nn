@@ -163,6 +163,8 @@ private:
     int64_t isDeterminSimt_ = 0;
     int64_t needInt64_ = 0;
 
+    // 处理排序
+    int64_t isSimdWithSort_ = 0;
     const char* opName = "ScatterNdUpdate";
 };
 
