@@ -45,7 +45,9 @@ ge::graphStatus QuantMaxRegbase::DoQuantMaxTiling()
         (GetOpParam() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "DoQuantMaxTiling GetOpParam Failed."),
         return ge::GRAPH_FAILED);
 
-    CalcTiling();
+    OP_CHECK_IF(
+        (CalcTiling() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalcTiling Failed."),
+        return ge::GRAPH_FAILED);
     CalcTilingKey();
     return WriteTilingData();
 }
@@ -287,38 +289,55 @@ int64_t QuantMaxRegbase::CalcMaxBaseLen(int64_t ubSize) const
     return totalBytes == 0 ? DEFAULT_BASE_LEN : ubSize / totalBytes;
 }
 
-void QuantMaxRegbase::CalcPerTensorBlockFactor(int64_t size)
+ge::graphStatus QuantMaxRegbase::CalcPerTensorBlockFactor(int64_t size)
 {
     // 以一个cache为基本单位，计算block块的宽度
     blockFactor_ = CeilDiv(size, actCoreNum_);
     int64_t shape = xInputShape_.GetDim(FIRST_DIM);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
+    OP_CHECK_IF(
+        (dtypeSize <= 0), OP_LOGE(context_->GetNodeName(), "dtypeSize is invalid: %ld", dtypeSize),
+        return ge::GRAPH_FAILED);
     blockFactor_ = blockFactor_ * cacheLine_ / dtypeSize;
     blockTailFactor_ = shape - blockFactor_ * (actCoreNum_ - 1);
     blockTailFactor_ = blockTailFactor_ == 0 ? blockFactor_ : blockTailFactor_;
+    return ge::GRAPH_SUCCESS;
 }
 
-void QuantMaxRegbase::CalcPerTensorUBFactor(int64_t numPerCache)
+ge::graphStatus QuantMaxRegbase::CalcPerTensorUBFactor(int64_t numPerCache)
 {
+    OP_CHECK_IF(
+        (numPerCache <= 0), OP_LOGE(context_->GetNodeName(), "numPerCache is invalid: %ld", numPerCache),
+        return ge::GRAPH_FAILED);
     int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
     int64_t maxBase = CalcMaxBaseLen(availableUb); // 一个UB能算的数
     maxBase = FloorAlign(maxBase, numPerCache);    // 用cacheLine对齐
     int64_t blockBase = blockFactor_;              // 合成一个轴时，block块的宽度
     blockBase = CeilAlign(blockBase, numPerCache);
     baseLen_ = std::min(blockBase, maxBase);
+    return ge::GRAPH_SUCCESS;
 }
 
-void QuantMaxRegbase::CalcTiling()
+ge::graphStatus QuantMaxRegbase::CalcTiling()
 {
     int64_t shape = xInputShape_.GetDim(FIRST_DIM);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
+    OP_CHECK_IF(
+        (dtypeSize <= 0), OP_LOGE(context_->GetNodeName(), "dtypeSize is invalid: %ld", dtypeSize),
+        return ge::GRAPH_FAILED);
     int64_t cacheLineNum = CeilDiv(shape, cacheLine_ / dtypeSize);
     int64_t actCoreNum = GetCoreNum(cacheLineNum, coreNum_);
 
     actCoreNum_ = actCoreNum;
     int64_t size = cacheLineNum;
-    CalcPerTensorBlockFactor(size);
-    CalcPerTensorUBFactor(cacheLine_ / dtypeSize);
+    OP_CHECK_IF(
+        (CalcPerTensorBlockFactor(size) != ge::GRAPH_SUCCESS),
+        OP_LOGE(context_->GetNodeName(), "CalcPerTensorBlockFactor failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (CalcPerTensorUBFactor(cacheLine_ / dtypeSize) != ge::GRAPH_SUCCESS),
+        OP_LOGE(context_->GetNodeName(), "CalcPerTensorUBFactor failed."), return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
 }
 
 void QuantMaxRegbase::CalcTilingKey()
