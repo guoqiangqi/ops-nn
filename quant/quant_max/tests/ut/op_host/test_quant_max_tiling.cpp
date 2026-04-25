@@ -22,8 +22,8 @@
 #include "test_cube_util.h"
 #include "platform/platform_info.h"
 
-// Include tiling implementation to register the OpImpl via IMPL_OP_OPTILING
-#include "../../../op_host/arch35/quant_max_tiling.cpp"
+// Include tiling header for QuantMaxCompileInfo struct
+#include "../../../op_host/arch35/quant_max_tiling.h"
 
 using namespace std;
 using namespace ge;
