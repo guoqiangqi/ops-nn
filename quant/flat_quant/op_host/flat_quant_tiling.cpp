@@ -51,6 +51,8 @@ constexpr int32_t L0C_SIZE = 256 * 1024;
 
 constexpr float ZERO_FLOAT = 0.0f;
 constexpr float ONE_FLOAT = 1.0f;
+constexpr float SIX_FLOAT = 6.0f;
+constexpr float TWELVE_FLOAT = 12.0f;
 
 constexpr uint8_t MM_BASE_MODE = 1;
 constexpr uint8_t MM_DOUBLE_MODE = 2;
@@ -93,6 +95,7 @@ private:
 
     const float* clipRatio_ = nullptr;
     const int64_t* dstDtype_ = nullptr;
+    const float *dstTypeMax_ = nullptr;
     FlatQuantTilingData tilingData_;
 };
 
@@ -124,6 +127,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     hasP2_ = (p2Shape_.GetDim(INDEX_ZERO) > 0 && p2Shape_.GetDim(INDEX_ONE) > 0);
     clipRatio_ = attrs->GetAttrPointer<float>(INDEX_ZERO);
     dstDtype_ = attrs->GetAttrPointer<int64_t>(INDEX_ONE);
+    dstTypeMax_ = attrs->GetAttrPointer<float>(INDEX_TWO);
 
     int64_t M = xShape_.GetDim(INDEX_ONE);
     int64_t N = xShape_.GetDim(INDEX_TWO);
@@ -138,6 +142,15 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingData_.set_M(xShape_.GetDim(INDEX_ONE));
     tilingData_.set_N(xShape_.GetDim(INDEX_TWO));
     tilingData_.set_clipRatio(*clipRatio_);
+    float localDstTypeMax = *dstTypeMax_;
+    if ((localDstTypeMax != ZERO_FLOAT) && (localDstTypeMax < SIX_FLOAT || localDstTypeMax > TWELVE_FLOAT)) {
+        OP_LOGE(
+            tilingContext->GetNodeName(), "The dst_type_max[%f] must be 0 or in range [6, 12], please check.",
+            localDstTypeMax);
+        return ge::GRAPH_FAILED;
+    }
+    tilingData.set_dstTypeMax(localDstTypeMax);
+    tilingData.set_invDstTypeMax(localDstTypeMax != ZERO_FLOAT ? ONE_FLOAT / localDstTypeMax : ZERO_FLOAT);
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
 
     int64_t aicNum = compileInfo->coreNum;

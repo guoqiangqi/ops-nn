@@ -21,7 +21,9 @@
 #include "kernel_operator.h"
 #endif
 #include "fusion/default_fusion_op.h"
-#include "../../../../quant/flat_quant/op_kernel/tensor_utils.h"
+#include "../../../flat_quant/tensor_utils.h"
+#include "../../../flat_quant/arch35/tensor_utils_v2.h"
+#include "../../../flat_quant/arch35/flat_quant_high_v2.h"
 namespace Cmct {
 namespace Gemm {
 namespace Block {
@@ -30,6 +32,7 @@ template <
     typename FusionOp_ = DefaultFusion<DataTypeOut_, DataTypeIn_>>
 class BlockEpilogueFlatQuant {
 public:
+    using FlatQuantHelper = FlatQuantNS::FlatQuantHighV2<DataTypeIn>;
     __aicore__ inline BlockEpilogueFlatQuant()
     {}
 
@@ -61,7 +64,7 @@ public:
     // attribute
     ProblemShape problemShape_;
 
-    __aicore__ inline void Init(Params const& params, ProblemShape& problemShape)
+    __aicore__ inline void Init(Params const& params, ProblemShape& problemShape,float dstTypeMax,float invDstTypeMax)
     {
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(params.outGmAddr));
         scaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(params.scaleGmAddr));
@@ -70,10 +73,13 @@ public:
         shape_.M = Get<MNK_M>(problemShape_);
         shape_.N = Get<MNK_N>(problemShape_);
         shape_.K = Get<MNK_B>(problemShape_);
+        //接收dstTypeMax_，invDstTypeMax_参数用于typeMax计算
+        dstTypeMax_ = dstTypeMax;
+        invDstTypeMax_ = invDstTypeMax;
 
         shape_.Mceil = FlatQuantAlign(shape_.M, CEIL_SIZE);
-        shape_.Nceil = VEC_N_LEN;
-        alignM_ = FlatQuantCeilDiv(shape_.M * shape_.N, VEC_N_LEN);
+        shape_.Nceil = FlatQuantNS::VEC_N_LEN;
+        alignM_ = FlatQuantCeilDiv(shape_.M * shape_.N, FlatQuantNS::VEC_N_LEN);
 
         pipe_.InitBuffer(bufQueue_, AscendC::TOTAL_UB_SIZE);
         xTensor_ = bufQueue_.Get<bfloat16_t>();
@@ -91,7 +97,7 @@ public:
     {
         int64_t mnSize = shape_.M * shape_.N;
         uint64_t yOffset = batchIdx * static_cast<uint64_t>(mnSize);
-        uint64_t scaleOffset = batchIdx * FlatQuantCeilDiv(mnSize, MXFP_DIVISOR_SIZE) * 2;
+        uint64_t scaleOffset = batchIdx * FlatQuantCeilDiv(mnSize, FlatQuantNS::MXFP_DIVISOR_SIZE) * 2;
         uint32_t totalDataInUB = static_cast<uint32_t>(mnSize);
         uint64_t inputOffset = iterIdx * totalDataInUB;
 
@@ -118,7 +124,7 @@ public:
 
     __aicore__ inline void CopyScaleFromUbToGm(uint64_t offset, AscendC::LocalTensor<int8_t>& src)
     {
-        uint32_t blockCount = static_cast<uint32_t>(FlatQuantCeilDiv(alignM_ * shape_.Nceil, MXFP_DIVISOR_SIZE));
+        uint32_t blockCount = static_cast<uint32_t>(FlatQuantCeilDiv(alignM_ * shape_.Nceil, FlatQuantNS::MXFP_DIVISOR_SIZE));
         copy_ubuf_to_gm_align_v2(
             scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, blockCount, BLOCK_SCALE, 0,
             BLOCK_SCALE, 32); // (dstAddr,srcAddr,SID,blockCount,blockLen,l2Cache, dstGap,srcGap)
@@ -131,180 +137,43 @@ public:
     {
         uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(DataTypeIn);
         uint16_t repeatCount = static_cast<uint16_t>(FlatQuantCeilDiv(totalDataInUB, oneRepeatSize * 2));
-        uint16_t scaleNum = static_cast<uint16_t>(FlatQuantCeilDiv(totalDataInUB, GROUP_SIZE));
+        uint16_t scaleNum = static_cast<uint16_t>(FlatQuantCeilDiv(totalDataInUB, FlatQuantNS::GROUP_SIZE));
         uint16_t repeatScaleCount = static_cast<uint16_t>(FlatQuantCeilDiv(scaleNum, oneRepeatSize));
+        uint16_t repeatScaleHalfCount = static_cast<uint16_t>(FlatQuantCeilDiv(scaleNum, oneRepeatSize / 2));
 
         __ubuf__ bfloat16_t* xAddr = (__ubuf__ bfloat16_t*)xTensor.GetPhyAddr() + inputOffset;
         __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)eMaxTensor.GetPhyAddr();
-        AscendC::VF_CALL<ExpMaxVf>(maxExpAddr, xAddr, totalDataInUB, repeatCount, oneRepeatSize);
+
+        if (dstTypeMax_ >= SIX_FLOAT && dstTypeMax_ <= TWELVE_FLOAT) {
+            AscendC::VF_CALL<FlatQuantHelper::ExpMaxVfcuBLAS>(maxExpAddr, xAddr, totalDataInUB, repeatCount, oneRepeatSize);
+        } else {
+            AscendC::VF_CALL<FlatQuantHelper::ExpMaxVf>(maxExpAddr, xAddr, totalDataInUB, repeatCount, oneRepeatSize);
+        }
 
         __ubuf__ uint16_t* deScaleAddr = (__ubuf__ uint16_t*)deQuantScaleTensor.GetPhyAddr();
         __ubuf__ uint16_t* scaleAddr = (__ubuf__ uint16_t*)scaleTensor.GetPhyAddr();
-        AscendC::VF_CALL<ScaleVf>(scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleCount);
+
+        if (dstTypeMax_ == ZERO_FLOAT) {
+            AscendC::VF_CALL<FlatQuantHelper::ScaleVf>(scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleCount);
+        } else if (dstTypeMax_ == SIX_FLOAT || dstTypeMax_ == SEVEN_FLOAT) {
+            uint16_t addValueBit = (dstTypeMax_ == SIX_FLOAT) ? ADD_VALUE_FOR_BF16_MAN1 : ADD_VALUE_FOR_BF16_MAN2;
+            AscendC::VF_CALL<FlatQuantHelper::ScaleVfDynamic>(scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleCount, addValueBit);
+        } else {
+            AscendC::VF_CALL<FlatQuantHelper::ScaleVfcuBLAS>(scaleAddr, deScaleAddr, maxExpAddr, scaleNum, repeatScaleHalfCount, invDstTypeMax_);
+        }
 
         __ubuf__ int8_t* yAddr = (__ubuf__ int8_t*)yTensor.GetPhyAddr();
-        AscendC::VF_CALL<QuantVf>(yAddr, xAddr, deScaleAddr, totalDataInUB, repeatCount);
+        AscendC::VF_CALL<FlatQuantHelper::QuantVf>(yAddr, xAddr, deScaleAddr, totalDataInUB, repeatCount);
     }
 
     __aicore__ inline void ComputeTransLayout(
         LocalTensor<int8_t>& scaleTensor, LocalTensor<int8_t>& scaleBlockTensor, uint16_t M, uint16_t N)
     {
-        uint16_t scaleBlockN = FlatQuantCeilDiv(N, MXFP_DIVISOR_SIZE) * 2;
+        uint16_t scaleBlockN = FlatQuantCeilDiv(N, FlatQuantNS::MXFP_DIVISOR_SIZE) * 2;
 
         __ubuf__ int8_t* qscaleAddr = (__ubuf__ int8_t*)scaleTensor.GetPhyAddr();
         __ubuf__ int8_t* qscaleBlkAddr = (__ubuf__ int8_t*)scaleBlockTensor.GetPhyAddr();
-        AscendC::VF_CALL<TransLayoutVf>(qscaleAddr, qscaleBlkAddr, M, scaleBlockN);
-    }
-
-    static __simd_vf__ inline void ExpMaxVf(
-        __ubuf__ uint16_t* dstPtr, __ubuf__ bfloat16_t* srcPtr, uint32_t count, uint16_t repeatTimes,
-        uint32_t oneRepeatSize)
-    {
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
-        AscendC::MicroAPI::RegTensor<uint16_t> vExpExtract0;
-        AscendC::MicroAPI::RegTensor<uint16_t> vExpExtract1;
-        AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
-
-        AscendC::MicroAPI::RegTensor<uint16_t> expMaskBF16;
-        AscendC::MicroAPI::Duplicate(expMaskBF16, MAX_EXP_FOR_BF16);
-
-        AscendC::MicroAPI::MaskReg maskReg;
-        AscendC::MicroAPI::UnalignReg u1;
-        AscendC::MicroAPI::AddrReg aReg;
-
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            aReg = AscendC::MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
-            maskReg = AscendC::MicroAPI::UpdateMask<bfloat16_t>(count);
-
-            AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                vSrcReg0, vSrcReg1, srcPtr, aReg);
-            AscendC::MicroAPI::And(
-                vExpExtract0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0, expMaskBF16, maskReg);
-            AscendC::MicroAPI::And(
-                vExpExtract1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, expMaskBF16, maskReg);
-            AscendC::MicroAPI::Max(vdMaxExp, vExpExtract0, vExpExtract1, maskReg);
-            AscendC::MicroAPI::ReduceDataBlock<AscendC::MicroAPI::ReduceType::MAX>(vdMaxExp, vdMaxExp, maskReg);
-            AscendC::MicroAPI::StoreUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                dstPtr, vdMaxExp, u1, 8);
-        }
-        AscendC::MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
-    }
-
-    static __simd_vf__ inline void ScaleVf(
-        __ubuf__ uint16_t* dstPtr, __ubuf__ uint16_t* dst2Ptr, __ubuf__ uint16_t* srcPtr, uint32_t scaleNum,
-        uint16_t repeatTimes)
-    {
-        AscendC::MicroAPI::RegTensor<uint16_t> expMask, sharedExp, scaleValue, scaleBias, halfScale, fp8NanRegTensor;
-        AscendC::MicroAPI::Duplicate(expMask, MAX_EXP_FOR_BF16);
-        AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp0, vdExp1;
-        AscendC::MicroAPI::MaskReg cmpResult, zeroMask, cmpResultSub, preMaskScale;
-        AscendC::MicroAPI::RegTensor<uint16_t> maxExpValue, zeroRegTensor, nanRegTensor, specialExpRegTensor;
-        AscendC::MicroAPI::Duplicate(maxExpValue, FP4_E2M1_MAX_EXP);
-        AscendC::MicroAPI::Duplicate(scaleBias, BF16_EXP_BIAS);
-        AscendC::MicroAPI::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
-        AscendC::MicroAPI::Duplicate(zeroRegTensor, 0);
-        AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
-
-        AscendC::MicroAPI::MaskReg invalidDataMask, specialDataMask;
-        AscendC::MicroAPI::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            preMaskScale = AscendC::MicroAPI::UpdateMask<uint16_t>(scaleNum);
-            AscendC::MicroAPI::LoadAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                vdMaxExp, srcPtr, 128);
-            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(cmpResult, vdMaxExp, expMask, preMaskScale);
-            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(zeroMask, vdMaxExp, zeroRegTensor, preMaskScale);
-            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::LE>(
-                invalidDataMask, vdMaxExp, maxExpValue, preMaskScale);
-            AscendC::MicroAPI::Select<uint16_t>(vdMaxExp, maxExpValue, vdMaxExp, invalidDataMask);
-            AscendC::MicroAPI::Sub(sharedExp, vdMaxExp, maxExpValue, preMaskScale);
-            AscendC::MicroAPI::ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
-            AscendC::MicroAPI::Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
-            AscendC::MicroAPI::Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
-            AscendC::MicroAPI::StoreAlign<
-                uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(dstPtr, scaleValue, 64, preMaskScale);
-            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::EQ>(
-                specialDataMask, sharedExp, scaleBias, preMaskScale);
-
-            AscendC::MicroAPI::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
-            AscendC::MicroAPI::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
-            AscendC::MicroAPI::Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
-            AscendC::MicroAPI::Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
-            AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                dst2Ptr, halfScale, 128, preMaskScale);
-        }
-    }
-
-    static __simd_vf__ inline void QuantVf(
-        __ubuf__ int8_t* dstPtr, __ubuf__ bfloat16_t* srcPtr, __ubuf__ uint16_t* src2Ptr, uint32_t oneRepeatSize,
-        uint16_t repeatTimes)
-    {
-        AscendC::MicroAPI::MaskReg dataMask1;
-        AscendC::MicroAPI::MaskReg dataMask2;
-        AscendC::MicroAPI::RegTensor<uint16_t> halfScaleForMul;
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp0;
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp1;
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp0Convert;
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp1Convert;
-
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp0BF16;
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp1Bf16;
-
-        AscendC::MicroAPI::RegTensor<fp4x2_e2m1_t> vdExp0FP4;
-        AscendC::MicroAPI::RegTensor<fp4x2_e2m1_t> vdExp1FP4;
-
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vdBf16Exp0FP4;
-        AscendC::MicroAPI::RegTensor<bfloat16_t> vdBf16Exp1FP4;
-
-        AscendC::MicroAPI::AddrReg aReg;
-        static constexpr AscendC::MicroAPI::CastTrait castTrait = {
-            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            aReg = AscendC::MicroAPI::CreateAddrReg<uint16_t>(i, oneRepeatSize);
-            dataMask1 = AscendC::MicroAPI::UpdateMask<bfloat16_t>(oneRepeatSize);
-            dataMask2 = AscendC::MicroAPI::UpdateMask<bfloat16_t>(oneRepeatSize);
-
-            AscendC::MicroAPI::DataCopy<
-                bfloat16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                vdExp0, vdExp1, srcPtr, 128 * 2); // copy two chunks from srcAddr to regbase
-            AscendC::MicroAPI::DataCopy<
-                uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(
-                halfScaleForMul, src2Ptr, 8);
-            AscendC::MicroAPI::Mul(
-                vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
-            AscendC::MicroAPI::Mul(
-                vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
-            AscendC::MicroAPI::Interleave(vdExp0, vdExp1, vdExp0, vdExp1);
-            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, castTrait>(vdExp0FP4, vdExp0, dataMask1);
-            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, castTrait>(vdExp1FP4, vdExp1, dataMask2);
-
-            AscendC::MicroAPI::DataCopy<
-                int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                dstPtr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp0FP4, 64, dataMask1);
-            AscendC::MicroAPI::DataCopy<
-                int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                dstPtr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp1FP4, 64, dataMask2);
-        }
-    }
-
-    static __simd_vf__ inline void TransLayoutVf(
-        __ubuf__ int8_t* scaleAddr, __ubuf__ int8_t* scaleBlkAddr, uint16_t mSize, uint16_t scaleBlockN)
-    {
-        for (uint16_t mIdx = 0; mIdx < mSize; ++mIdx) {
-            uint32_t eleNum = scaleBlockN;
-            AscendC::MicroAPI::MaskReg maskScaleN = AscendC::MicroAPI::UpdateMask<int8_t>(eleNum);
-            AscendC::MicroAPI::RegTensor<int8_t> vReg0;
-            AscendC::MicroAPI::UnalignReg u0, u1;
-            auto srcUb = scaleAddr + mIdx * scaleBlockN;
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, srcUb);
-            AscendC::MicroAPI::DataCopyUnAlign(vReg0, u0, srcUb);
-            auto dstUb = scaleBlkAddr + mIdx * 32;
-            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(dstUb, vReg0, maskScaleN);
-        }
+        AscendC::VF_CALL<FlatQuantHelper::TransLayoutVf>(qscaleAddr, qscaleBlkAddr, M, scaleBlockN);
     }
 
     __aicore__ inline auto GetTensor()
@@ -353,21 +222,21 @@ private:
     event_t eventIdMte3ToV_;
 
     int64_t alignM_ = 0;
+    float dstTypeMax_ = 0.0f;
+    float invDstTypeMax_ = 0.0f;
+
     static constexpr int32_t CEIL_SIZE = 16;
-    static constexpr int32_t GROUP_SIZE = 32;
-    static constexpr int32_t VEC_N_LEN = 64;
     static constexpr int32_t MN_SIZE = 64 * 1024;
     static constexpr int32_t OUT_SIZE = 32 * 1024;
     static constexpr int32_t EMAX_SIZE = 2 * 1024;
-    static constexpr int32_t MXFP_DIVISOR_SIZE = 64;
-    static constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;
-    static constexpr uint16_t MAX_EXP_FOR_FP8 = 0x00ff;
-    static constexpr uint16_t BF16_EXP_BIAS = 0x7f00;
-    static constexpr int16_t SHR_NUM_FOR_BF16 = 7;
-    static constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
-    static constexpr uint16_t SPECIAL_EXP_THRESHOLD = 0x0040;
-    static constexpr uint16_t FP4_E2M1_MAX_EXP = 0x0100;
     static constexpr uint16_t BLOCK_SCALE = 2;
+
+    static constexpr float ZERO_FLOAT = 0.0f;
+    static constexpr float SIX_FLOAT = 6.0f;
+    static constexpr float SEVEN_FLOAT = 7.0f;
+    static constexpr float TWELVE_FLOAT = 12.0f;
+    static constexpr uint16_t ADD_VALUE_FOR_BF16_MAN1 = 0x003f;
+    static constexpr uint16_t ADD_VALUE_FOR_BF16_MAN2 = 0x001f;
 };
 } // namespace Block
 } // namespace Gemm

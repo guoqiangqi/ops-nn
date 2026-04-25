@@ -46,6 +46,8 @@ public:
     using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
     bool hasP2_{true};
+    float dstTypeMax_{0.0f};
+    float invDstTypeMax_{0.0f};
     struct Params {
         const FlatQuantTilingData* tilingData;
     };
@@ -60,6 +62,8 @@ public:
         baseK_ = 64UL;
         baseN_ = n_;
         hasP2_ = params.tilingData->hasP2 == 1;
+        dstTypeMax_ = params.tilingData->dstTypeMax;
+        invDstTypeMax_ = params.tilingData->invDstTypeMax;
         mL1_ = m_;
         kL1_ = n_;
         nL1_ = n_;
@@ -91,6 +95,14 @@ public:
     __aicore__ inline bool GetP2Flag()
     {
         return hasP2_;
+    }
+    __aicore__ inline bool GetDstTypeMax()
+    {
+        return dstTypeMax_;
+    }
+    __aicore__ inline bool GetInvDstTypeMax()
+    {
+        return invDstTypeMax_;
     }
 
     __aicore__ inline int64_t GetBlockNum(int64_t blockNum)

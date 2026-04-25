@@ -34,7 +34,6 @@
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
 #include "../epilogue/block_epilogue_flat_quant.h"
-#include "../epilogue/block_epilogue_empty.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -149,6 +148,8 @@ public:
         BlockSchedulerOp bs(params.problemShape, blockNum, params.schParams);
         int64_t tileNum = bs.GetTileNum();
         bool hasP2 = bs.GetP2Flag();
+        float dstTypeMax = bs.GetDstTypeMax();
+        float invDstTypeMax = bs.GetInvDstTypeMax();
 
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
@@ -161,13 +162,13 @@ public:
         uint64_t curML1 = Get<MNK_M>(tileL1);
         uint64_t curKL1 = Get<MNK_K>(tileL1);
 
-        epilogueOp.Init(params.epilogueParams, problemShape_);
+        epilogueOp.Init(params.epilogueParams, problemShape_,dstTypeMax,invDstTypeMax);
         auto ubLocal = epilogueOp.GetTensor();
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
             uint64_t iterBatch = Get<MNK_B>(blockShape);
             uint64_t roundIdx = tileIdx / blockNum;
-            int64_t batchOffset = bs.GetBatchOffset(tileIdx, curBlockIdx);
+            uint64_t batchOffset = bs.GetBatchOffset(tileIdx, curBlockIdx);
             if ASCEND_IS_AIC {
                 // sync with aiv
                 if (roundIdx > 0) {
@@ -177,7 +178,7 @@ public:
                         CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
                     }
                 }
-                int64_t offsetA = batchOffset * m_ * k_;
+                uint64_t offsetA = batchOffset * m_ * k_;
                 blockMmadOp.template operator()<AscendC::LocalTensor<AType>>(
                     ubLocal, aGlobal_[offsetA], p1Global_, p2Global_, blockShape, tileIdx < blockNum);
                 // skip last round
