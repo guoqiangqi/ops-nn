@@ -19,7 +19,7 @@
 using namespace PoolGradNameSpace;
 
 namespace optiling {
-static constexpr int64_t KSIZE_THRESHOLD = 4096;
+static constexpr int64_t KSIZE_THRESHOLD = 128;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
