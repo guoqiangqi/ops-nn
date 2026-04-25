@@ -25,6 +25,7 @@ TILING_DATA_FIELD_DEF(uint64_t, formerCoreNum)
 TILING_DATA_FIELD_DEF(uint64_t, formerCoreDataNum)
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreNum)
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreDataNum)
+TILING_DATA_FIELD_DEF(uint64_t, maxBatchSize)
 END_TILING_DATA_DEF
 
 REGISTER_TILING_DATA_CLASS(IndexCheckTilingParamOp, IndexCheckTilingParam)
