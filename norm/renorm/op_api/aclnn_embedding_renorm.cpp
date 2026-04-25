@@ -160,7 +160,7 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor *selfRef,
                                                  uint64_t *workspaceSize,
                                                  aclOpExecutor **executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
-
+  
   L2_DFX_PHASE_1(aclnnEmbeddingRenorm, DFX_IN(selfRef, indices, maxNorm, normType), DFX_OUT(selfRef));
 
   // 固定写法，参数检查
