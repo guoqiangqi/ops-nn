@@ -284,8 +284,8 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
 
     OP_LOGD(context_->GetNodeName(), "%s AscendC: c04 mode status is: %d",
             paramInfo_.nodeType.c_str(), flagInfo_.enableC04Flag);
-    OP_LOGD(context_->GetNodeName(), "%s AscendC: tiling key: %lu.",
-            paramInfo_.nodeType.c_str(), tilingKey_);
+    OP_LOGD(context_->GetNodeName(), "%s AscendC: tiling key: %lu, batchOne:%lu, noPad:%lu, smallWeight:%lu.",
+            paramInfo_.nodeType.c_str(), tilingKey_, tilingKeyPara_.batchOne, tilingKeyPara_.noPad, tilingKeyPara_.smallWeight);
     return ge::GRAPH_SUCCESS;
 }
 }
