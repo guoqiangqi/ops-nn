@@ -225,10 +225,12 @@ uint64_t GetMaxBaseWithLimit(
     if (isRightMatrix && args.hasBias) {
         maxBaseBlock = std::min(maxBaseBlock, compileInfo.btSize / DB_SIZE / DATA_SIZE_FP32);
     }
-    // K内轴时，要求kL1至少256B对齐
-    uint64_t kAlignUnit = !args.isATrans || args.isBTrans ?
-                              (isMemoryBound ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE) / args.aDtypeSize :
-                              BASIC_BLOCK_SIZE_16;
+    // K内轴时，要求kL1至少256B对齐,目前batchmatmul固定内轴512B对齐
+    uint64_t kAlignUnit =
+        !args.isATrans || args.isBTrans ?
+            (isMemoryBound && args.batchInfo == nullptr ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE) /
+                args.aDtypeSize :
+            BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseMNWithKInner =
         compileInfo.l1Size / (NUM_TWO * DB_SIZE * args.aDtypeSize * std::min(kAlignUnit, kAlignValue));
     maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
