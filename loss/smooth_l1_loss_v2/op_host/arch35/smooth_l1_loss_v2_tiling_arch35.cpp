@@ -171,9 +171,9 @@ ge::graphStatus SmoothL1LossV2Tiling::RunTiling(const SmoothL1LossV2CompileInfo*
     const string reductionStr = string(attrs->GetAttrPointer<char>(1));
     float sigma = (sigmaPtr == nullptr) ? 1.0 : *sigmaPtr;
     OP_CHECK_IF(
-        sigma <= 0,
+        sigma < 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "sigma",
-            std::to_string(sigma).c_str(), "The attr sigma should be positive"),
+            std::to_string(sigma).c_str(), "The attr sigma must be non-negative"),
         return ge::GRAPH_FAILED);
     tiling->Sigma = sigma;
     tiling->MultiplyValue = fabsf(sigma) < 1e-6f ? 0.0 : 1 / sigma;
