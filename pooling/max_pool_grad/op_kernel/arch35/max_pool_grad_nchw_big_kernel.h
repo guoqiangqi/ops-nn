@@ -15,7 +15,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "max_pool_grad_struct.h"
 #include "../inc/platform.h"
-#include "max_pool_grad_nchw_big_kernel.h"
+#include "max_pool_grad_nchw_big_kernel_backward_base.h"
 #include "../pool_3d_common/arch35/pool_big_kernel_utils.h"
 #include "../../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
 #include <algorithm>
@@ -283,7 +283,7 @@ private:
                 const int64_t curhFactor = (hLoop == hLoops - 1) ? hTail : hFactor;
                 CopyInMultiRows(inputOffset, curkW, curhFactor);
                 ComputeSingleArgmax<true, false>(curkW * curhFactor, curkW, kernelOffset, bufferOffset);
-                //PipeBarrier<PIPE_ALL>();
+                // PipeBarrier<PIPE_ALL>();
                 inputOffset += curhFactor * Base::wOutput_;
                 kernelOffset += curhFactor * Base::wOutput_;
             }
