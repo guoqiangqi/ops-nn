@@ -1,0 +1,5 @@
+{
+  "enabledPlugins": {
+    "ops-registry-invoke@cannbot": true
+  }
+}

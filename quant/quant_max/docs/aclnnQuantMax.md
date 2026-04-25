@@ -36,8 +36,8 @@
 aclnnStatus aclnnQuantMaxGetWorkspaceSize(
   const aclTensor  *x,
   const aclTensor  *scale,
-  int64_t           dstType,
   const char       *roundMode,
+  int64_t           dstType,
   aclTensor        *y,
   aclTensor        *amax,
   uint64_t         *workspaceSize,
@@ -99,20 +99,20 @@ aclnnStatus aclnnQuantMax(
       <td>-</td>
     </tr>
     <tr>
-      <td>dstType（int64_t）</td>
+      <td>roundMode（char*）</td>
       <td>输入</td>
-      <td>指定输出量化数据类型。34=HIFLOAT8，35=FLOAT8_E5M2，36=FLOAT8_E4M3。</td>
-      <td><ul><li>取值范围为{34, 35, 36}。</li></ul></td>
+      <td>指定舍入模式。</td>
+      <td><ul><li>取值需为Cast API支持的有效舍入模式。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>roundMode（char*）</td>
+      <td>dstType（int64_t）</td>
       <td>输入</td>
-      <td>指定舍入模式。</td>
-      <td><ul><li>取值需为Cast API支持的有效舍入模式。</li></ul></td>
+      <td>指定输出量化数据类型。34=HIFLOAT8，35=FLOAT8_E5M2，36=FLOAT8_E4M3。</td>
+      <td><ul><li>取值范围为{34, 35, 36}。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -329,12 +329,12 @@ int main()
 
     // 4. 设置算子属性
     int64_t dstType = 0;              // 0 = HIFLOAT8
-    char roundMode[] = "cast_round";  // 舍入模式
+    char roundMode[] = "rint";  // 舍入模式
 
     // 5. 调用 aclnnQuantMax 第一段接口：获取 workspaceSize 和 executor
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    auto ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnQuantMaxGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 

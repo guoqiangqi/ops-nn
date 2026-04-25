@@ -354,10 +354,6 @@ static ge::graphStatus TilingForQuantMax(gert::TilingContext* context)
 
     OP_CHECK_IF(context == nullptr, OP_LOGE("QuantMaxTiling", "Tiling context is null."), return ge::GRAPH_FAILED);
 
-    auto compile_info = reinterpret_cast<const QuantMaxCompileInfo*>(context->GetCompileInfo());
-    OP_CHECK_IF(
-        compile_info == nullptr, OP_LOGE(context->GetNodeName(), "compile_info is null."), return ge::GRAPH_FAILED);
-
     QuantMaxRegbase QuantMaxTiling(context);
 
     return QuantMaxTiling.DoQuantMaxTiling();
