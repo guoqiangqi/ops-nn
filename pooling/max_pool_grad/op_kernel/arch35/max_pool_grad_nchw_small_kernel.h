@@ -102,6 +102,7 @@ public:
     int64_t hOutputReal_ = 0;
     int64_t wOutputReal_ = 0;
     bool IS_PAD = false;
+    int64_t sharedPoolSize = 0;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -127,16 +128,16 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     Base::yGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)y);
 
     IS_PAD = tilingData_.isPad != 0;
-
-    pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
+    int64_t forwardBufferSize = tilingData_.inputBufferSize * BUFFER_NUM;
     if (IS_PAD) {
-        pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+        forwardBufferSize += tilingData_.inputBufferSize;
     }
+    int64_t backwardBufferSize =
+        Base::outputBufferSize_ * BUFFER_NUM + Base::gradBufferSize_ * BUFFER_NUM + HELP_BUFFER;
 
+    sharedPoolSize = (forwardBufferSize > backwardBufferSize) ? forwardBufferSize : backwardBufferSize;
+    pipe_.InitBufPool(shareBufPool_, sharedPoolSize);
     pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
-    pipe_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
-    pipe_.InitBuffer(Base::gradQue_, BUFFER_NUM, Base::gradBufferSize_);
-    pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -282,6 +283,15 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
 
     for (int64_t loopNum = 0; loopNum < Base::curCoreProcessNum_; loopNum++) {
         Base::ScalarCompute(loopNum);
+
+        shareBufPool_.InitBufPool(forwardPool_, sharedPoolSize);
+        shareBufPool_.InitBufPool(backwardPool_, sharedPoolSize, forwardPool_);
+
+        forwardPool_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
+        if (IS_PAD) {
+            forwardPool_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+        }
+
         PipeBarrier<PIPE_ALL>();
         if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
             Base::ProcessNoArgmaxBlock();
@@ -290,9 +300,15 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
         ForwardScalarCompute();
         ForwardCopyIn();
         Forward();
+        forwardPool_.Reset();
+        backwardPool_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
+        backwardPool_.InitBuffer(Base::gradQue_, BUFFER_NUM, Base::gradBufferSize_);
+        backwardPool_.InitBuffer(Base::helpBuf_, HELP_BUFFER);
         Base::CopyInGrad();
         Backward();
         Base::CopyOut();
+        backwardPool_.Reset();
+        shareBufPool_.Reset();
     }
 }
 
