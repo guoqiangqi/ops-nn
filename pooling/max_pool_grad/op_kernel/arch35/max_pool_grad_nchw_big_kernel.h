@@ -15,7 +15,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "max_pool_grad_struct.h"
 #include "../inc/platform.h"
-#include "max_pool_grad_nchw_backward_base.h"
+#include "max_pool_grad_nchw_big_kernel_backward_base.h"
 #include "../pool_3d_common/arch35/pool_big_kernel_utils.h"
 #include "../../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
 #include <algorithm>
@@ -62,10 +62,10 @@ public:
         Base::yGm_.SetGlobalBuffer((__gm__ T1*)y);
 
         inHW_ = Base::hOutput_ * Base::wOutput_;
-        int64_t maxCountBySize = tilingData_.inputBufferSize / static_cast<int64_t>(sizeof(T1));
+        int64_t maxCountBySize = Base::inputBufferSize_ / static_cast<int64_t>(sizeof(T1));
         maxCount_ = (maxCountBySize < 1) ? 1 : maxCountBySize;
 
-        const int64_t forwardStageBufferSize = tilingData_.inputBufferSize * BK_BUFFER_NUM + MERGE_BUF_ALIGN;
+        const int64_t forwardStageBufferSize = Base::inputBufferSize_ * BK_BUFFER_NUM + MERGE_BUF_ALIGN;
         const int64_t backwardStageBufferSize =
             Base::gradBufferSize_ * BK_BUFFER_NUM + Base::outputBufferSize_ * BK_BUFFER_NUM;
         totalStageBufferSize_ =
@@ -120,7 +120,7 @@ private:
 private:
     __aicore__ inline void InitForwardStageBuffers()
     {
-        forwardBufPool_.InitBuffer(inputQue_, BK_BUFFER_NUM, static_cast<uint32_t>(tilingData_.inputBufferSize));
+        forwardBufPool_.InitBuffer(inputQue_, BK_BUFFER_NUM, static_cast<uint32_t>(Base::inputBufferSize_));
         forwardBufPool_.InitBuffer(maxValBuf_, static_cast<uint32_t>(MERGE_BUF_ALIGN));
     }
 
