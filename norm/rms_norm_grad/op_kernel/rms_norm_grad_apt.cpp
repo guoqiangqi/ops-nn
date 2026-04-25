@@ -36,7 +36,7 @@ extern "C" __global__ __aicore__ void rms_norm_grad(
         AscendC::TPipe pipe;
         const RmsNormGradRegbaseDxTilingData* __restrict tilingDataDx = &tilingDataIn.dxTilingData;
         RmsNormGrad::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> opDX(&pipe, tilingDataDx);
-        opDX.Init(dy, x, rstd, gamma, dx, dgamma);
+        opDX.Init(dy, x, rstd, gamma, dx, dgamma, workspace);
         opDX.Process();
         AscendC::PipeBarrier<PIPE_ALL>();
         pipe.Reset();
@@ -64,21 +64,21 @@ extern "C" __global__ __aicore__ void rms_norm_grad(
         const RmsNormGradRegbaseDxTilingData* __restrict tilingDataDx = &tilingDataIn.dxTilingData;
         if (TILING_KEY_IS(7000)) {
             RmsNormGrad::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> opDX(&pipe, tilingDataDx);
-            opDX.Init(dy, x, rstd, gamma, dx, dgamma);
+            opDX.Init(dy, x, rstd, gamma, dx, dgamma, workspace);
             opDX.Process();
             AscendC::PipeBarrier<PIPE_ALL>();
             pipe.Reset();
             RmsNormGrad::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, 7000, 2> opDG(&pipe, tilingDataDgamma);
-            opDG.Init(dy, x, rstd, gamma, dx, dgamma);
+            opDG.Init(dy, x, rstd, gamma, dx, dgamma, workspace);
             opDG.Process();
         } else if (TILING_KEY_IS(7001)) {
             RmsNormGrad::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> opDX(&pipe, tilingDataDx);
-            opDX.Init(dy, x, rstd, gamma, dx, dgamma);
+            opDX.Init(dy, x, rstd, gamma, dx, dgamma, workspace);
             opDX.Process();
             AscendC::PipeBarrier<PIPE_ALL>();
             pipe.Reset();
             RmsNormGrad::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, 7001, 2> opDG(&pipe, tilingDataDgamma);
-            opDG.Init(dy, x, rstd, gamma, dx, dgamma);
+            opDG.Init(dy, x, rstd, gamma, dx, dgamma, workspace);
             opDG.ProcessWithLargeRows();
         } else if (TILING_KEY_IS(7010)) {
             RmsNormGrad::RegbaseDxSplitD<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> opDX(&pipe, tilingDataDx);
@@ -87,7 +87,7 @@ extern "C" __global__ __aicore__ void rms_norm_grad(
             AscendC::PipeBarrier<PIPE_ALL>();
             pipe.Reset();
             RmsNormGrad::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, 7000, 2> opDG(&pipe, tilingDataDgamma);
-            opDG.Init(dy, x, rstd, gamma, dx, dgamma);
+            opDG.Init(dy, x, rstd, gamma, dx, dgamma, workspace);
             opDG.Process();
         } else if (TILING_KEY_IS(7011)) {
             RmsNormGrad::RegbaseDxSplitD<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> opDX(&pipe, tilingDataDx);
@@ -96,7 +96,7 @@ extern "C" __global__ __aicore__ void rms_norm_grad(
             AscendC::PipeBarrier<PIPE_ALL>();
             pipe.Reset();
             RmsNormGrad::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, 7001, 2> opDG(&pipe, tilingDataDgamma);
-            opDG.Init(dy, x, rstd, gamma, dx, dgamma);
+            opDG.Init(dy, x, rstd, gamma, dx, dgamma, workspace);
             opDG.ProcessWithLargeRows();
         }
     }
