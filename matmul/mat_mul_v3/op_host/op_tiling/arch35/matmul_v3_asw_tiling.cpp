@@ -42,6 +42,7 @@ static double CalcMultiCoreBalance(uint64_t M, uint64_t N, uint64_t coreNum, uin
     if (baseM == 0UL || baseN == 0UL) {
         return 0.0;
     }
+    
     uint64_t mCnt = MathUtil::CeilDivision(M, baseM);
     uint64_t nCnt = MathUtil::CeilDivision(N, baseN);
     uint64_t mTail = M % baseM;
