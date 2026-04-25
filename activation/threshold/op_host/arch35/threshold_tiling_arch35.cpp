@@ -1,0 +1,183 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/* !
+ * \file threshold_tiling_arch35.cpp
+ * \brief
+ */
+
+#include "threshold_tiling_arch35.h"
+#include "log/log.h"
+#include "platform/platform_info.h"
+#include "activation/threshold/op_kernel/arch35/threshold_dag.h"
+#include "activation/threshold/op_kernel/arch35/threshold_cast_dag.h"
+#include "activation/threshold/op_kernel/arch35/threshold_tiling_struct.h"
+#include "register/op_impl_registry.h"
+#include "atvoss/elewise/elewise_tiling.h"
+#include "util/math_util.h"
+
+using namespace AscendC;
+using namespace ge;
+using namespace ThresholdV2Ns;
+using namespace Ops::Base;
+
+namespace optiling {
+const int64_t ASCEND_WORKSPACE = 16777216; // 16 * 1024 * 1024
+
+ge::graphStatus ThresholdTiling::CalcInputDtype()
+{
+    OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling CalcInputDtype enter.");
+
+    auto IsSupportedDtype = [](ge::DataType dtype) -> bool {
+        return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16 || dtype == ge::DT_INT8 || dtype == ge::DT_UINT8 ||
+               dtype == ge::DT_INT32 || dtype == ge::DT_FLOAT || dtype == ge::DT_INT64;
+    };
+
+    auto inputDesc = tilingContext->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc);
+    this->inputDtype = inputDesc->GetDataType();
+    OP_CHECK_IF(
+        !IsSupportedDtype(this->inputDtype), OP_LOGE(tilingContext->GetNodeName(), "input x dtype not support"),
+        return ge::GRAPH_FAILED);
+
+    auto thresholdDesc = tilingContext->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, thresholdDesc);
+    auto thresholdDtype = thresholdDesc->GetDataType();
+    OP_CHECK_IF(
+        !IsSupportedDtype(thresholdDtype), OP_LOGE(tilingContext->GetNodeName(), "input threshold dtype not support"),
+        return ge::GRAPH_FAILED);
+
+    auto valueDesc = tilingContext->GetInputDesc(2);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, valueDesc);
+    auto valueDtype = valueDesc->GetDataType();
+    OP_CHECK_IF(
+        !IsSupportedDtype(valueDtype), OP_LOGE(tilingContext->GetNodeName(), "input value dtype not support"),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        this->inputDtype != thresholdDtype || this->inputDtype != valueDtype,
+        OP_LOGE(tilingContext->GetNodeName(), "input not match"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ThresholdTiling::CalcOutputDtype()
+{
+    OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling CalcOutputDtype enter.");
+    auto outputDesc = tilingContext->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
+    this->outputDtype = outputDesc->GetDataType();
+    OP_CHECK_IF(
+        this->outputDtype != this->inputDtype, OP_LOGE(tilingContext->GetNodeName(), "Output dtype not same as input"),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ThresholdTiling::CheckShape()
+{
+    OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling CheckShape enter.");
+    auto xStorageShape = tilingContext->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xStorageShape);
+    const gert::Shape& inputXShape = EnsureNotScalar(xStorageShape->GetStorageShape());
+
+    auto thresholdStorageShape = tilingContext->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, thresholdStorageShape);
+    const gert::Shape& inputThresholdShape = EnsureNotScalar(thresholdStorageShape->GetStorageShape());
+
+    auto valueStorageShape = tilingContext->GetInputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, valueStorageShape);
+    const gert::Shape& inputValueShape = EnsureNotScalar(valueStorageShape->GetStorageShape());
+
+    auto outputStorageShape = tilingContext->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputStorageShape);
+    const gert::Shape& outputYShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
+
+    OP_CHECK_IF(
+        inputXShape != outputYShape || inputXShape != inputThresholdShape || inputXShape != inputValueShape,
+        OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ThresholdTiling::RunTiling()
+{
+    OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling RunTiling enter.");
+    ElewiseBaseTiling elewiseBaseTiling(tilingContext);
+
+    OP_CHECK_IF(
+        CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get input dtype failed"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get output dtype failed"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"), return ge::GRAPH_FAILED);
+
+    auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
+    OP_CHECK_IF(
+        (tiling == nullptr), OP_LOGE(tilingContext->GetNodeName(), "Get ThresholdV2Tiling from GE context failed"),
+        return ge::GRAPH_FAILED);    
+
+    ge::graphStatus res = ge::GRAPH_FAILED;
+
+    if (this->inputDtype == ge::DT_FLOAT16) {
+        dType = TPL_FP16;
+        res = elewiseBaseTiling.DoTiling<ThresholdDag<half>::OpDag>(*tiling);
+    } else if (this->inputDtype == ge::DT_BF16) {
+        dType = TPL_BF16;
+        res = elewiseBaseTiling.DoTiling<ThresholdCastDag<bfloat16_t, float>::OpDag>(*tiling);
+    } else if (this->inputDtype == ge::DT_FLOAT) {
+        dType = TPL_FP32;
+        res = elewiseBaseTiling.DoTiling<ThresholdDag<float>::OpDag>(*tiling);
+    } else if (this->inputDtype == ge::DT_INT8) {
+        dType = TPL_INT8;
+        res = elewiseBaseTiling.DoTiling<ThresholdDag<int8_t>::OpDag>(*tiling);
+    } else if (this->inputDtype == ge::DT_UINT8) {
+        dType = TPL_UINT8;
+        res = elewiseBaseTiling.DoTiling<ThresholdDag<uint8_t>::OpDag>(*tiling);
+    } else if (this->inputDtype == ge::DT_INT32) {
+        dType = TPL_INT32;
+        res = elewiseBaseTiling.DoTiling<ThresholdDag<int32_t>::OpDag>(*tiling);
+    } else if (this->inputDtype == ge::DT_INT64) {
+        dType = TPL_INT64;
+        res = elewiseBaseTiling.DoTiling<ThresholdDag<int64_t>::OpDag>(*tiling);
+    } else {
+        OP_LOGE(tilingContext->GetNodeName(), "Input dtype not support.");
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_CHECK_IF(res == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "elewiseBaseTiling failed"), return ge::GRAPH_FAILED);
+    size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    currentWorkspace[0] = ASCEND_WORKSPACE;
+
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(tiling->scheMode, dType);
+    OP_LOGD(tilingContext->GetNodeName(), "[TilingData] : tiling_Key=%ld", tilingKey);
+    tilingContext->SetTilingKey(tilingKey);
+    tilingContext->SetBlockDim(tiling->blockNum);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus TilingForThreshold(gert::TilingContext* tilingContext)
+{
+    OP_LOGD(tilingContext->GetNodeName(), "TilingForThreshold arch35 is running");
+    auto compileInfo = tilingContext->GetCompileInfo<ThresholdCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
+    ThresholdTiling baseOpTiling(tilingContext);
+    return baseOpTiling.RunTiling();
+}
+
+ge::graphStatus TilingPrepareForThreshold([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(ThresholdV2).Tiling(TilingForThreshold).TilingParse<ThresholdCompileInfo>(TilingPrepareForThreshold);
+
+} // namespace optiling
