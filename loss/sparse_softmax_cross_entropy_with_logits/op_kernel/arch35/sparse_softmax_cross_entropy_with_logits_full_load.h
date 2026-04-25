@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "sparse_softmax_cross_entropy_with_logits_tiling_data.h"
+#include "simt_api/asc_simt.h"
 
 namespace SparseSoftmaxCrossEntropyWithLogits {
 using namespace AscendC;
