@@ -619,13 +619,6 @@ void ScatterNdUpdateTiling::DoOpTilingSplitAfter()
     int64_t halfUbSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE) / DB_BUFFER);
     int64_t alignNum = ALIGN_SIZE / varTypeSize_;
     int64_t oneIndexSize = static_cast<int64_t>(rankSize_) * indicesTypeSize_;
-    if (outputStorageShapeSize_ < INT32_MAX) {
-        outOfSetTypeSize_ = indicesTypeSize_;
-        outOfSetDtype_ = indiceDtype_;
-    } else {
-        outOfSetTypeSize_ = sizeof(int64_t);
-        outOfSetDtype_ = ge::DataType::DT_INT64;
-    }
     needInt64_ = outOfSetTypeSize_ == sizeof(int64_t);
 
     int64_t indicesSize =
@@ -861,6 +854,14 @@ void ScatterNdUpdateTiling::CalculateMask()
 }
 ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
 {
+    if (outputStorageShapeSize_ < INT32_MAX) {
+        outOfSetTypeSize_ = indicesTypeSize_;
+        outOfSetDtype_ = indiceDtype_;
+    } else {
+        outOfSetTypeSize_ = sizeof(int64_t);
+        outOfSetDtype_ = ge::DataType::DT_INT64;
+    }
+
     if (isSimdNonDeterminstic_ == 1) {
         CalculateMask();
         if (isMask_ == 1) {
