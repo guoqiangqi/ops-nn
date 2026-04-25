@@ -23,7 +23,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
-#include "ut_string_utils.h"
+#include "../../../../../tests/ut/common/ut_string_utils.h"
 using namespace ut_str;
 
 static std::string GetExeDirPath()
