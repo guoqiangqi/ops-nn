@@ -78,5 +78,7 @@ public:
     int64_t tailBlockLoop = 0;
     int64_t normBlockTail = 0;
     int64_t tailBlockTail = 0;
+    
+    int64_t isSimdWithSort = 0;
 };
 #endif
