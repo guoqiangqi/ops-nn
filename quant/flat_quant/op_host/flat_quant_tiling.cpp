@@ -145,12 +145,12 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     float localDstTypeMax = *dstTypeMax_;
     if ((localDstTypeMax != ZERO_FLOAT) && (localDstTypeMax < SIX_FLOAT || localDstTypeMax > TWELVE_FLOAT)) {
         OP_LOGE(
-            tilingContext->GetNodeName(), "The dst_type_max[%f] must be 0 or in range [6, 12], please check.",
+            tilingContext_->GetNodeName(), "The dst_type_max[%f] must be 0 or in range [6, 12], please check.",
             localDstTypeMax);
         return ge::GRAPH_FAILED;
     }
-    tilingData.set_dstTypeMax(localDstTypeMax);
-    tilingData.set_invDstTypeMax(localDstTypeMax != ZERO_FLOAT ? ONE_FLOAT / localDstTypeMax : ZERO_FLOAT);
+    tilingData_.set_dstTypeMax(localDstTypeMax);
+    tilingData_.set_invDstTypeMax(localDstTypeMax != ZERO_FLOAT ? ONE_FLOAT / localDstTypeMax : ZERO_FLOAT);
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
 
     int64_t aicNum = compileInfo->coreNum;
