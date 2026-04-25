@@ -48,6 +48,7 @@ constexpr uint64_t RPC_WORKSIZE = 20UL;
 constexpr uint64_t INIT_SPLIT_CNT = 1UL;
 constexpr uint64_t INIT_SPLIT_VALUE = 0UL;
 constexpr uint64_t ALIGN_128 = 128UL;
+constexpr uint64_t SK_SPLITK_THRESHOLD = 1024UL;
 
 struct BatchMatMulV3RunInfo {
     uint64_t iterBatch = 0UL;
@@ -162,8 +163,8 @@ struct MatMulV3RunInfo {
     double defaultBalance = 0.0;    // 默认负载均衡率
     double redundantData = 0.0;    // 默认重复搬运量
     uint64_t totalDataAmount = 1UL;
-    uint64_t mergeBatchAL1 = 1UL; 
-    uint64_t mergeBatchBL1 = 1UL; 
+    uint64_t mergeBatchAL1 = 1UL;
+    uint64_t mergeBatchBL1 = 1UL;
     uint64_t mergeBatchL0 = 1UL;
     bool needNdDma = false;
     MatMulV3TailInfo tailInfo;
