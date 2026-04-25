@@ -10,7 +10,7 @@
 
 /* !
  * \file qbmmia_cube_basic_api_cmct.h
- * \brief HiFloat8 TT pertensor-pertensor kernel for QuantBatchMatmulInplaceAdd.
+ * \brief HiFloat8 T-T kernel for QuantBatchMatmulInplaceAdd.
  *        Uses BlockMmadA8W8FixpipeQuant for cube-based MMAD with FixPipe dequant.
  */
 #ifndef QBMMIA_CUBE_BASIC_API_CMCT_H

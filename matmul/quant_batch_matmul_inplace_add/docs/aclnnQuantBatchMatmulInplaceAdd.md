@@ -27,7 +27,7 @@
 
   其中，$gsK$ 代表 K 轴的量化的 block size 即 32，$x1Slice$代表$x1$第 m 行长度为 $gsK$ 的向量，$x2Slice$代表$x2$第 n 列长度为 $gsK$ 的向量，K 轴均从$j*gsK$起始切片，j 的取值范围[0, kLoops), kLoops=ceil($K_i$ / $gsK$)，支持最后的切片长度不足 $gsK$。
 
-  - **HIFLOAT8 TT（pertensor-pertensor）量化：**
+  - **HIFLOAT8 T-T 量化：**
 
     $$
     y[m,n] = (\sum_{k=0}^{K_i-1} (x1[m,k] * x2[k,n])) * (scale1 * scale2) + y[m,n]
@@ -291,7 +291,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       |:-------:|:-------:| :------- | :------ | :------ | :------ | :------ | :------ | :------ |
       |FLOAT8_E5M2/FLOAT8_E4M3FN |FLOAT8_E5M2/FLOAT8_E4M3FN| (k, m) | (k, n) | (ceil(k / 64), m, 2) | (ceil(k / 64), n, 2) | (m, n) | [1, 1, 32] | 32 |
 
-- HIFLOAT8 TT（pertensor-pertensor）场景约束：
+- HIFLOAT8 T-T 场景约束：
   - 输入和输出支持以下数据类型组合：
 
     | x1 | x2 | x1Scale | x2Scale | outRef |

@@ -123,7 +123,7 @@ static aclnnStatus CheckInputOutDims(const QBMMInplaceAdd::QuantBatchMatmulInpla
 
 static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
 {
-    if (x1Scale == nullptr) {
+    if (x1Scale == nullptr || x2Scale == nullptr) {
         return false;
     }
     return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
@@ -217,15 +217,15 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
         auto scale1LastDimValue = params.x1ScaleOptional->GetViewShape().GetDim(MX_X1_SCALE_DIM - 1);
         auto scale2LastDimValue = params.x2Scale->GetViewShape().GetDim(MX_X2_SCALE_DIM - 1);
         CHECK_COND(
-            scale1LastDimValue == 2, ACLNN_ERR_PARAM_INVALID,
+            scale1LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID,
             "The last dim of x1 scale should be 2 in mx quant mode, but actual is %ld.", scale1LastDimValue);
         CHECK_COND(
-            scale2LastDimValue == 2, ACLNN_ERR_PARAM_INVALID,
+            scale2LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID,
             "The last dim of x2 scale should be 2 in mx quant mode, but actual is %ld.", scale2LastDimValue);
-        x1ScaleExpectShape = params.transposeX1 ? op::Shape{Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), mDim, 2} :
-                                                op::Shape{mDim, Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), 2};
-        x2ScaleExpectShape = params.transposeX2 ? op::Shape{nDim, Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), 2} :
-                                                op::Shape{Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), nDim, 2};
+        x1ScaleExpectShape = params.transposeX1 ? op::Shape{Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), mDim, MXFP_MULTI_BASE_SIZE} :
+                                                op::Shape{mDim, Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE};
+        x2ScaleExpectShape = params.transposeX2 ? op::Shape{nDim, Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE} :
+                                                op::Shape{Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), nDim, MXFP_MULTI_BASE_SIZE};
     } else {
         x1ScaleExpectShape = {1};
         x2ScaleExpectShape = {1};
