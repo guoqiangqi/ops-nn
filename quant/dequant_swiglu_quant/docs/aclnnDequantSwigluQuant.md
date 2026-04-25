@@ -91,7 +91,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入待处理的数据，公式中的x。</td>
-      <td>shape为(N...,H)，最后一维需要是2的倍数，且x的维度必须大于1维。</td>
+      <td><ul><li>shape为(N...,H)，最后一维需要是2的倍数，且x的维度必须大于1维。</li></ul></td>
       <td>FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -121,7 +121,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>Matmul的bias，公式中的biasOptional。</td>
-      <td>shape支持1维，shape表示为[H]，且取值H和x最后一维保持一致。可选参数，支持传空指针。</td>
+      <td><ul><li>shape支持1维或2维，shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。</li><li>可选参数，支持传空指针。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -161,7 +161,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>activateLeft（bool）</td>
       <td>输入</td>
       <td>表示是否对输入的左半部分做swiglu激活。</td>
-      <td>当值为false时，对输入的右半部分做激活。</td>
+      <td><ul><li>当值为false时，对输入的右半部分做激活。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
