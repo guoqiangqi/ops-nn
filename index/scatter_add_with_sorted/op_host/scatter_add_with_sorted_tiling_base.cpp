@@ -120,6 +120,7 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
     if (context_->GetDeterministic() && !isUpdateScalar_ && isFloat) {
         isDeterminTemplate_ = 1;
     }
+    isDeterminTemplate_ = 1;
     return ge::GRAPH_SUCCESS;
 }
 

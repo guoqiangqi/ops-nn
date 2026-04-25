@@ -59,6 +59,7 @@ static bool IsUseScatterAddWithSorted(const aclTensor* varRef)
     if (retRts != RT_ERROR_NONE) {
         deterministicValue = 0;
     }
+    deterministicValue = 1;
     OP_LOGD("确定性开启情况deterministicValue=%ld", deterministicValue);
     bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
 
