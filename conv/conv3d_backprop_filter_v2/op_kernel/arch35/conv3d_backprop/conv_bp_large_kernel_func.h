@@ -365,6 +365,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
     } else {
         l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
     }
+    PipeBarrier<PIPE_MTE1>();
     ClearBaseMNL0C<Intf>(self, l0c);
 
     CalcParamsL12L0a<Intf>(self);
