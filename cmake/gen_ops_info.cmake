@@ -91,7 +91,7 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
   if(NOT EXISTS ${OP_DIR}/op_kernel)
     message(STATUS "[INFO] The op_kernel folder does not exist, [${op_name}] not need to compile.")
     set(${cache_key} "" CACHE INTERNAL "")
-      return()
+    return()
   endif()
 
   if(EXISTS ${binary_json})
@@ -491,26 +491,6 @@ function(gen_binary_info_config_json)
       DESTINATION ${BIN_KERNEL_CONFIG_INSTALL_DIR}/${GENBIN_INFOCFG_COMPUTE_UNIT}/${subDir} OPTIONAL
     )
   endif()
-endfunction()
-
-# ######################################################################################################################
-# check op_type is or not support in compute_unit
-# ######################################################################################################################
-function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
-  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"' {} \;")
-  execute_process(
-    COMMAND bash -c "${cmd}"
-    OUTPUT_VARIABLE op_supported_compute_unit
-    )
-  if(NOT op_supported_compute_unit)
-    set(op_supported_compute_unit FALSE)
-  else()
-    set(op_supported_compute_unit TRUE)
-  endif()
-  set(${OP_SUPPORTED_COMPUTE_UNIT}
-      ${op_supported_compute_unit}
-      PARENT_SCOPE
-    )
 endfunction()
 
 # binary compile
