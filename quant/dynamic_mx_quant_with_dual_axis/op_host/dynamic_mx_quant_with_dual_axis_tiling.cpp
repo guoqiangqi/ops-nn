@@ -39,17 +39,20 @@ constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t DIGIT_64 = 64;
 constexpr int64_t DIGIT_128 = 128;
 constexpr int64_t DIGIT_256 = 256;
-constexpr int64_t DIGIT_101 = 101;
-constexpr int64_t DIGIT_102 = 102;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t BLOCK_PER_GROUP = 2;
-constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 
 constexpr int64_t RESERVED_UB_SIZE = 1024;
 constexpr float FP4E2M1_MAX = 6.0;
+constexpr float MAX_DST_TYPE_MAX = 12.0;
+
+constexpr int64_t DST_TYPE_FLOAT8_E5M2 = 35;
+constexpr int64_t DST_TYPE_FLOAT8_E4M3FN = 36;
+constexpr int64_t DST_TYPE_FLOAT4_E2M1 = 40;
+constexpr int64_t DST_TYPE_FLOAT4_E1M2 = 41;
 
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
 const std::set<ge::DataType> INPUT_FP16_DTYPE_SET = {ge::DT_FLOAT16};
@@ -104,12 +107,13 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::GetAttr()
     tilingParams.dstType = static_cast<int64_t>(*attrDstType);
     int checkDstType = static_cast<int>(*attrDstType);
     OP_CHECK_IF(
-        (yDtype == ge::DT_FLOAT4_E2M1 && checkDstType != 40) || (yDtype == ge::DT_FLOAT4_E1M2 && checkDstType != 41) ||
-            (yDtype == ge::DT_FLOAT8_E4M3FN && checkDstType != 36) ||
-            (yDtype == ge::DT_FLOAT8_E5M2 && checkDstType != 35),
+        (yDtype == ge::DT_FLOAT4_E2M1 && checkDstType != DST_TYPE_FLOAT4_E2M1) ||
+            (yDtype == ge::DT_FLOAT4_E1M2 && checkDstType != DST_TYPE_FLOAT4_E1M2) ||
+            (yDtype == ge::DT_FLOAT8_E4M3FN && checkDstType != DST_TYPE_FLOAT8_E4M3FN) ||
+            (yDtype == ge::DT_FLOAT8_E5M2 && checkDstType != DST_TYPE_FLOAT8_E5M2),
         OP_LOGE(
             context_->GetNodeName(),
-            "y's data type [%s] and dst_type [%ld] is not corresponded, y's data type: "
+            "y's data type [%s] and dst_type [%ld] do not correspond, y's data type: "
             "FLOAT4_E2M1/FLOAT4_E1M2/FLOAT8_E4M3FN/FLOAT8_E5M2 correspond to dst_type: 40/41/36/35, please check.",
             Ops::Base::ToString(yDtype).c_str(), tilingParams.dstType),
         return ge::GRAPH_FAILED);
@@ -154,8 +158,9 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::GetAttr()
     }
 
     OP_CHECK_IF(
-        tilingParams.dstTypeMax < 0 || (tilingParams.dstTypeMax > 0 && tilingParams.dstTypeMax < 6) ||
-            tilingParams.dstTypeMax > 12,
+        tilingParams.dstTypeMax < 0 ||
+            (tilingParams.dstTypeMax > 0 && tilingParams.dstTypeMax < FP4E2M1_MAX) ||
+            tilingParams.dstTypeMax > MAX_DST_TYPE_MAX,
         OP_LOGE(
             context_->GetNodeName(), "The dstTypeMax[%f] should be one of [6,12] or equal 0, please check.",
             tilingParams.dstTypeMax),
@@ -289,7 +294,7 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::GetPlatformInfo()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(
-        (tilingParams.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to core num."),
+        (tilingParams.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get core number."),
         return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
@@ -325,14 +330,13 @@ void DynamicMxQuantWithDualAxisTiling::SplitCore(int64_t blockW, int64_t blockSi
     uint64_t y1UbSize = blockSize * BLOCK_PER_GROUP * blockW * MAX_BYTES_OF_OUTPUT_TYPE;
     uint64_t y2UbSize = blockSize * BLOCK_PER_GROUP * blockW * MAX_BYTES_OF_OUTPUT_TYPE;
     uint64_t scale2Tmp = BLOCK_PER_GROUP * blockW * BYTES_OF_INPUT_TYPE;
-    uint64_t scale1Tmp = blockSize * BLOCK_PER_GROUP *
-                         Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockW, blockSize), blockSize) * BYTES_OF_INPUT_TYPE;
+    uint64_t scale1Tmp = blockSize * BLOCK_PER_GROUP * Ops::Base::CeilDiv(blockW, blockSize) * BYTES_OF_INPUT_TYPE;
     uint64_t scale2UbSize = BLOCK_PER_GROUP * blockW * UINT8_BYTES_SIZE;
-    uint64_t scale1UbSize = blockSize * BLOCK_PER_GROUP *
-                            Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockW, blockSize), blockSize) * UINT8_BYTES_SIZE;
-    uint64_t tmpscale2UbSize = scale2Tmp;
+    uint64_t scale1UbSize = blockSize * BLOCK_PER_GROUP * Ops::Base::CeilDiv(blockW, blockSize) * UINT8_BYTES_SIZE;
+    uint64_t tmpScale2UbSize = scale2Tmp;
+    uint64_t tmpScale1MaxSize = scale1Tmp;
     tilingParams.groupPerUb = (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
-                              (xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize + tmpscale2UbSize);
+                              (xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize + tmpScale2UbSize + tmpScale1MaxSize);
 
     tilingParams.splitBlockH = BLOCK_PER_GROUP * blockSize * tilingParams.groupPerUb;
     tilingParams.dimNeg2SplitBlockNum = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.splitBlockH);
