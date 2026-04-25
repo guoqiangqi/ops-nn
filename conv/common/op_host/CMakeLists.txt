@@ -9,3 +9,10 @@
 # ----------------------------------------------------------------------------
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE common ACLNNTYPE aclnn_exclude)
+
+if(TARGET ${OPHOST_NAME}_tiling_obj)
+    string(FIND "${ASCEND_COMPUTE_UNIT}" "mc62cm12a" MDC_SOC_INDEX)
+    if(NOT ${MDC_SOC_INDEX} EQUAL -1)
+        target_compile_definitions(${OPHOST_NAME}_tiling_obj PRIVATE INFER_PERF_OPTIMIZATION)
+    endif()
+endif()
