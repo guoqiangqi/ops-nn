@@ -49,7 +49,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "threshold_apt");
+            .ExtendCfgInfo("opFile.value", "threshold_v2_apt");
         this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
