@@ -114,28 +114,28 @@
     <tr>
       <td>round_mode</td>
       <td>属性</td>
-      <td>舍入模式，用于量化时的类型转换。<br>当 dst_type 为 FLOAT4_E2M1/FLOAT4_E1M2 时，支持 "rint"、"floor"、"round"；<br>当 dst_type 为 FLOAT8_E4M3FN/FLOAT8_E5M2 时，仅支持 "rint"。默认值为 "rint"。</td>
+      <td>舍入模式，用于量化时的类型转换。<br>当 dst_type 为 FLOAT8_E4M3FN 时，仅支持 "rint"。默认值为 "rint"。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>
       <td>scale_alg</td>
       <td>属性</td>
-      <td>缩放算法：0=OCP（Microscaling Formats Specification），1=cuBLAS。默认值为 0。<br>FP4 输出类型仅支持 scale_alg=0。</td>
+      <td>缩放算法：取值为1时，表示使用cuBLAS算法。默认值为 1。<br>仅支持 scale_alg=1。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>dst_type</td>
       <td>属性</td>
-      <td>目标量化类型：40=FLOAT4_E2M1，41=FLOAT4_E1M2，36=FLOAT8_E4M3FN，35=FLOAT8_E5M2。默认值为 36。</td>
+      <td>目标量化类型：36=FLOAT8_E4M3FN。默认值为 36。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>max_dtype_value</td>
       <td>属性</td>
-      <td>预留参数，scale_alg=2 且 dst_type=FLOAT4_E1M2 时生效。默认值为 0.0。</td>
+      <td>预留参数，scale_alg=2 且 dst_type=FLOAT4_E1M2 时生效。<br>当前仅支持取值为0.0。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -143,7 +143,7 @@
       <td>y1</td>
       <td>输出</td>
       <td>-1 轴量化后的输出张量，形状为 [M, N]（SwiGLU 输出的一半）</td>
-      <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -157,7 +157,7 @@
       <td>y2</td>
       <td>输出</td>
       <td>-2 轴量化后的输出张量，形状为 [M, N]</td>
-      <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -172,10 +172,9 @@
 ## 约束说明
 
 - 输入 x 必须为 2 维张量，最后一维必须能被 2 整除（shape 为 [M, 2N]）。
-- 当 dst_type 为 FP4 类型（FLOAT4_E2M1/FLOAT4_E1M2）时，最后一维 N 必须能被 4 整除。
-- FP8 输出类型（FLOAT8_E4M3FN/FLOAT8_E5M2）仅支持 "rint" 舍入模式。
+- FP8 输出类型（FLOAT8_E4M3FN）仅支持 "rint" 舍入模式。
 - FP4 输出类型仅支持 scale_alg=0（OCP）。
-- 当 group_index 存在时，采用 cumsum 模式，每个值表示对应 group 的行数累积值。
+- 当 group_index 存在时，采用 cumsum 模式，每个值表示对应 group 的行数累积值，group_index的每个元素值需要大于0且最后一个元素值要等于M。
 
 ## 调用说明
 
