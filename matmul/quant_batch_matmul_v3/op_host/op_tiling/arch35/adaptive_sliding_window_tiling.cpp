@@ -185,7 +185,10 @@ bool AdaptiveSlidingWindowTiling::CheckCoreNum() const
     auto aivNum = compileInfo_.aivNum;
     bool isScaleVecPostProcess = inputParams_.isPerChannel &&
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
-    bool isMixScene = isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || inputParams_.isPerBlock || isSupportS4S4_;
+    bool needFp8HiF8DoubleScaleBiasPostProcess =
+        QuantBatchMatMulV3TilingUtil::IsFp8HiF8DoubleScaleFloatBias(inputParams_);
+    bool isMixScene = isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || inputParams_.isPerBlock ||
+                      isSupportS4S4_ || needFp8HiF8DoubleScaleBiasPostProcess;
     if (isMixScene && aivNum != CORE_RATIO * aicNum) {
         OP_LOGE(inputParams_.opName, "For mix template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum);
         return false;

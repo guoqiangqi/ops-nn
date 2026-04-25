@@ -68,9 +68,16 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
     bool isInt8BiasEpilogue = IsSameType<aType, int8_t>::value &&
                               (this->biasDtype_ == DT_BF16 || this->biasDtype_ == DT_FLOAT16 ||
                                this->biasDtype_ == DT_FLOAT);
-    bool isFp8HiF8BiasEpilogue = static_cast<bool>(this->tilingData_->params.isPertoken) &&
-                                 IsFp8HiF8FloatScaleBias<aType, bType, scaleType, biasType, ptScaleType>() &&
-                                 this->biasDtype_ == DT_FLOAT;
+    bool isFp8HiF8FloatScaleBias =
+        IsFp8HiF8FloatScaleBias<aType, bType, scaleType, biasType, ptScaleType>() &&
+        this->biasDtype_ == DT_FLOAT;
+    bool isFp8HiF8BiasEpilogue =
+        (static_cast<bool>(this->tilingData_->params.isPertoken) ||
+         static_cast<bool>(this->tilingData_->params.isDoubleScale)) &&
+        isFp8HiF8FloatScaleBias;
+    this->isFixpipeDequantBiasEpilogue_ =
+        hasBias && static_cast<bool>(this->tilingData_->params.isDoubleScale) &&
+        static_cast<bool>(this->tilingData_->params.isPerTensor) && isFp8HiF8FloatScaleBias;
     this->isBiasEpilogue_ = hasBias && (isInt8BiasEpilogue || isFp8HiF8BiasEpilogue);
     this->UpdateGlobalAddr(aGM, bGM, scale, bias, ptScale, cGM, workSpace);
 }
@@ -202,6 +209,9 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
     mm.SetTensorB(this->bGlobal_[this->block_.offset_.offsetB], bTrans);
     if (static_cast<bool>(this->tilingData_->matmulTiling.isBias) && !this->isBiasEpilogue_) {
         mm.SetBias(this->biasGlobal_[this->block_.offset_.offsetBias]);
+    }
+    if (this->isFixpipeDequantBiasEpilogue_) {
+        mm.SetQuantScalar(this->fixpipeScaleScalar_);
     }
 
     if (isMMultiCore_) {
