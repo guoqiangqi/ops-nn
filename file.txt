@@ -1,0 +1,7 @@
+ctc_loss_v2
+ctc_loss_v2_grad
+deformable_offsets
+deformable_offsets_grad
+nll_loss
+nll_loss_grad
+sparse_softmax_cross_entropy_with_logits
