@@ -60,6 +60,7 @@ public:
     uint32_t uniqueIdNum_ = 0;
     float maxScore_ = 0;
     int64_t varInAxis_ = 0;
+    int64_t isSimdWithSort_ = 0;
 
     AscendC::GlobalTensor<U> indicesGm_;
     AscendC::GlobalTensor<T> updatesGm_;
@@ -260,7 +261,7 @@ public:
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         ComputeOutOfset(indicesLocal, outOfstLocal, rowLen, rankSize);
-        if (tiling_.isSimdWithSort != 1) {
+        if (isSimdWithSort_ != 1) {
             return;
         }
         if constexpr (IsSameType<OFFSET_T, int32_t>::value) {

@@ -66,6 +66,7 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::Init(
     this->indexRankSize_ = tilingData_.indexRankSize;
     this->eachCoreAfterAxisCount_ = tilingData_.eachCoreAfterAxisCount;
     this->varInAxis_ = tilingData_.outputStorageShapeSize;
+    this->isSimdWithSort_ = tilingData_.isSimdWithSort;
     this->InitBaseBuffer(pipe_, tilingData_.indicesFactor, indices, updates, y);
 
     curCoreIndexCount_ = (GetBlockIdx() != (tilingData_.usedCoreNumBefore - 1) ? tilingData_.eachCoreIndexCount :
