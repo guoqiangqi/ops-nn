@@ -260,8 +260,6 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
         DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
         DataCopyPad(amaxGm_, amaxBf16Local, amaxCopyParams);
     }
-
-    PipeBarrier<PIPE_ALL>();
 }
 
 } // namespace QuantMax
