@@ -29,7 +29,8 @@ namespace Conv {
 constexpr int32_t NUM_THREE = 3;
 constexpr uint32_t NUM_FIVE = 5;
 constexpr uint32_t MAX_K_VALUE_SPLIT_K = 32768;
-constexpr uint32_t MAX_K_VALUE_TILING_KERNEL = 16384;
+// 暂定切HkWk准入为8192
+constexpr uint32_t MAX_K_VALUE_TILING_KERNEL = 8192;
 
 class Conv3DDXV2InnerProductTiling : public Conv3DBackpropInputV2TilingArch35 {
 public:
