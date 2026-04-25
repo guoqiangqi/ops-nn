@@ -36,7 +36,7 @@ protected:
     }
 };
 
-TEST_F(glu_test, test_case_1)
+TEST_F(glu_test, test_glu_case_1)
 {
 #undef DTYPE_INPUT
 #define DTYPE_INPUT DT_FP32
@@ -86,7 +86,7 @@ TEST_F(glu_test, test_case_1)
     free(path_);
 }
 
-TEST_F(glu_test, test_case_2)
+TEST_F(glu_test, test_glu_case_2)
 {
 #undef DTYPE_INPUT
 #define DTYPE_INPUT DT_FP32
@@ -136,7 +136,7 @@ TEST_F(glu_test, test_case_2)
     free(path_);
 }
 
-TEST_F(glu_test, test_case_3)
+TEST_F(glu_test, test_glu_case_3)
 {
 #undef DTYPE_INPUT
 #define DTYPE_INPUT DT_FP32

@@ -37,7 +37,9 @@ extern "C" {
 static constexpr int64_t X_DIM_NUM = 2;
 static constexpr int64_t NUM_TWO = 2;
 static constexpr int64_t SCALE_DIM_NUM = 3;
-static constexpr uint64_t NUM_ZERO = 0 ;
+static constexpr uint64_t NUM_ZERO = 0;
+static constexpr int64_t DEFAULT_SCALE_ALG = 0;
+static constexpr float DEFAULT_DST_TYPE_MAX = 0.0;
 
 static const std::initializer_list<op::DataType> X_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
@@ -164,7 +166,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantGetWorkspaceSize(const aclTensor* x, const
   CHECK_RET(groupIndexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   auto result = l0op::GroupedDynamicMxQuant(selfContiguous, groupIndexContiguous, roundMode, dstType, blocksize,
-                                 uniqueExecutor.get());
+                                            DEFAULT_SCALE_ALG, DEFAULT_DST_TYPE_MAX, uniqueExecutor.get());
   const aclTensor *yOut = std::get<0>(result);
   const aclTensor *mxscaleOut = std::get<1>(result);
   // 如果出参y是非连续Tensor，需要把计算完的连续Tensor转非连续

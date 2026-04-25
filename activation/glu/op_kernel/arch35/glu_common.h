@@ -68,6 +68,8 @@ __aicore__ inline void ComputeSigmoidAndMulCore(
     AscendC::MicroAPI::MaskReg& maskAll8,
     AscendC::MicroAPI::RegTensor<float>& vreg0)
 {
+    AscendC::MicroAPI::RegTensor<float> vreg1;
+    AscendC::MicroAPI::RegTensor<float> vreg2;
     AscendC::MicroAPI::RegTensor<float> vreg3;
     AscendC::MicroAPI::RegTensor<float> vreg4;
     AscendC::MicroAPI::RegTensor<float> vreg5;
@@ -75,64 +77,62 @@ __aicore__ inline void ComputeSigmoidAndMulCore(
     AscendC::MicroAPI::RegTensor<float> vreg7;
     AscendC::MicroAPI::RegTensor<float> vreg8;
     AscendC::MicroAPI::RegTensor<float> vreg9;
-    AscendC::MicroAPI::RegTensor<float> vreg15;
-    AscendC::MicroAPI::RegTensor<float> vreg16;
-    AscendC::MicroAPI::RegTensor<float> vreg17;
-    AscendC::MicroAPI::RegTensor<float> vreg20;
-    AscendC::MicroAPI::RegTensor<float> vreg21;
-    AscendC::MicroAPI::RegTensor<float> vreg22;
-    AscendC::MicroAPI::RegTensor<float> vreg23;
-    AscendC::MicroAPI::RegTensor<T> vreg24;
-    AscendC::MicroAPI::RegTensor<T> vreg25;
+    AscendC::MicroAPI::RegTensor<float> vreg10;
+    AscendC::MicroAPI::RegTensor<float> vreg11;
+    AscendC::MicroAPI::RegTensor<float> vreg12;
+    AscendC::MicroAPI::RegTensor<float> vreg13;
+    AscendC::MicroAPI::RegTensor<float> vreg14;
+    AscendC::MicroAPI::RegTensor<T> vreg15;
+    AscendC::MicroAPI::RegTensor<T> vreg16;
 
     if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
-        AscendC::MicroAPI::Cast<float, T, castTrait00>(vreg7, vregA, maskAll8);
-        AscendC::MicroAPI::Cast<float, T, castTrait01>(vreg8, vregA, maskAll8);
-        AscendC::MicroAPI::Cast<float, T, castTrait00>(vreg15, vregB, maskAll8);
-        AscendC::MicroAPI::Cast<float, T, castTrait01>(vreg16, vregB, maskAll8);
+        AscendC::MicroAPI::Cast<float, T, castTrait00>(vreg5, vregA, maskAll8);
+        AscendC::MicroAPI::Cast<float, T, castTrait01>(vreg6, vregA, maskAll8);
+        AscendC::MicroAPI::Cast<float, T, castTrait00>(vreg8, vregB, maskAll8);
+        AscendC::MicroAPI::Cast<float, T, castTrait01>(vreg9, vregB, maskAll8);
 
         AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg3, vreg15, static_cast<float>(-1), maskAll8);
-        AscendC::MicroAPI::Exp<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg4, vreg3, maskAll8);
+            vreg1, vreg8, static_cast<float>(-1), maskAll8);
+        AscendC::MicroAPI::Exp<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg2, vreg1, maskAll8);
         AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg5, vreg4, static_cast<float>(1), maskAll8);
+            vreg3, vreg2, static_cast<float>(1), maskAll8);
         AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg6, vreg0, vreg5, maskAll8);
+            vreg4, vreg0, vreg3, maskAll8);
 
         AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg9, vreg6, vreg7, maskAll8);
+            vreg7, vreg4, vreg5, maskAll8);
 
         AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg20, vreg16, static_cast<float>(-1), maskAll8);
-        AscendC::MicroAPI::Exp<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg21, vreg20, maskAll8);
+            vreg11, vreg9, static_cast<float>(-1), maskAll8);
+        AscendC::MicroAPI::Exp<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg12, vreg11, maskAll8);
         AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg22, vreg21, static_cast<float>(1), maskAll8);
+            vreg13, vreg12, static_cast<float>(1), maskAll8);
         AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg23, vreg0, vreg22, maskAll8);
+            vreg14, vreg0, vreg13, maskAll8);
 
         AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg17, vreg23, vreg8, maskAll8);
+            vreg10, vreg14, vreg6, maskAll8);
 
-        AscendC::MicroAPI::Cast<T, float, castTrait11>(vreg24, vreg9, maskAll8);
-        AscendC::MicroAPI::Cast<T, float, castTrait12>(vreg25, vreg17, maskAll8);
+        AscendC::MicroAPI::Cast<T, float, castTrait11>(vreg15, vreg7, maskAll8);
+        AscendC::MicroAPI::Cast<T, float, castTrait12>(vreg16, vreg10, maskAll8);
         AscendC::Reg::Or(
             (MicroAPI::RegTensor<uint16_t>&)vregOutput,
-            (MicroAPI::RegTensor<uint16_t>&)vreg24,
-            (MicroAPI::RegTensor<uint16_t>&)vreg25,
+            (MicroAPI::RegTensor<uint16_t>&)vreg15,
+            (MicroAPI::RegTensor<uint16_t>&)vreg16,
             maskAll8);
 
         AscendC::MicroAPI::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
     } else {
         AscendC::MicroAPI::Muls<T, T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg3, vregB, static_cast<T>(-1), preg0);
-        AscendC::MicroAPI::Exp<T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg4, vreg3, preg0);
+            vreg1, vregB, static_cast<T>(-1), preg0);
+        AscendC::MicroAPI::Exp<T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg2, vreg1, preg0);
         AscendC::MicroAPI::Adds<T, T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg5, vreg4, static_cast<T>(1), preg0);
+            vreg3, vreg2, static_cast<T>(1), preg0);
         AscendC::MicroAPI::Div<T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vreg6, vreg0, vreg5, preg0);
+            vreg4, vreg0, vreg3, preg0);
 
         AscendC::MicroAPI::Mul<T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-            vregOutput, vreg6, vregA, preg0);
+            vregOutput, vreg4, vregA, preg0);
 
         AscendC::MicroAPI::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
     }
