@@ -155,7 +155,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     normalCoreProcessNum_ = tilingData.normalCoreProcessNum;
     tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
     usedCoreNum_ = tilingData.usedCoreNum;
-    inputBufferSize_ = tilingData.inputBufferSize_;
+    inputBufferSize_ = tilingData.inputBufferSize;
     outputBufferSize_ = tilingData.outputBufferSize;
     gradBufferSize_ = tilingData.gradBufferSize;
     argmaxBufferSize_ = tilingData.argmaxBufferSize;
