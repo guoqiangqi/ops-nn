@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_aclnn_quant_batch_matmul_inplace_add_hif8.cpp
+ * \file test_aclnn_quant_batch_matmul_inplace_add_TT.cpp
  * \brief
  */
 
@@ -89,7 +89,7 @@ void Finalize(int32_t deviceId, aclrtStream stream)
     aclFinalize();
 }
 
-int AclnnQuantBatchMatmulInplaceAddHif8Demo(int32_t deviceId, aclrtStream& stream)
+int AclnnQuantBatchMatmulInplaceAddTTDemo(int32_t deviceId, aclrtStream& stream)
 {
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -191,9 +191,9 @@ int main()
 {
     int32_t deviceId = 0;
     aclrtStream stream;
-    auto ret = AclnnQuantBatchMatmulInplaceAddHif8Demo(deviceId, stream);
+    auto ret = AclnnQuantBatchMatmulInplaceAddTTDemo(deviceId, stream);
     CHECK_FREE_RET(ret == ACL_SUCCESS,
-                   LOG_PRINT("AclnnQuantBatchMatmulInplaceAddHif8Demo failed. ERROR: %d\n", ret); return ret);
+                   LOG_PRINT("AclnnQuantBatchMatmulInplaceAddTTDemo failed. ERROR: %d\n", ret); return ret);
 
     Finalize(deviceId, stream);
     return 0;
