@@ -134,6 +134,7 @@ static bool CheckNotNull(const aclTensor *self,
 }
 
 static bool CheckDtypeValid(const aclTensor *self,
+                            const aclTensorList* indices,
                             const aclTensor *value)
 {
   if (op::GetCurrentPlatformInfo().GetSocVersion() < op::SocVersion::ASCEND910B) {
@@ -149,6 +150,12 @@ static bool CheckDtypeValid(const aclTensor *self,
   // 检查self的数据类型是否在IndexPut算子的支持列表内
   OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
   OP_CHECK_DTYPE_NOT_SUPPORT(value, DTYPE_SUPPORT_LIST, return false);
+  // 检查indices的数据类型是否在支持列表内
+  for (size_t i = 0; i < indices->Size(); i++) {
+      if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
+          OP_CHECK_DTYPE_NOT_SUPPORT((*indices)[i], INDICES_DTYPE_SUPPORT_LIST, return false);
+      }
+  }
   return true;
 }
 
@@ -367,7 +374,7 @@ static aclnnStatus CheckParams(const aclTensor *selfRef, const aclTensorList *in
   CHECK_RET(CheckNotNull(selfRef, indices, values), ACLNN_ERR_PARAM_NULLPTR);
 
   // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-  CHECK_RET(CheckDtypeValid(selfRef, values), ACLNN_ERR_PARAM_INVALID);
+  CHECK_RET(CheckDtypeValid(selfRef, indices, values), ACLNN_ERR_PARAM_INVALID);
 
   // 3. 检查selfRef和other能否做数据类型推导以及推导的数据类型能否转换为输出数据类型
   CHECK_RET(CheckDtypeEqual(selfRef, values), ACLNN_ERR_PARAM_INVALID);
@@ -848,7 +855,7 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
     OP_LOGD("Enter IndicesBroadcast");
     bool needBroadcast = false;
     std::vector<int64_t> tensorShape;
-    CHECK_RET(ComputeBroadCastShape(allIndices, tensorShape), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(ComputeBroadCastShape(allIndices, tensorShape), false);
     uint64_t tensorShapeDim = tensorShape.size();
     auto dstDtype = op::DataType::DT_INT64;
     auto valueShapeBroad = executor->AllocIntArray(tensorShape.data(), tensorShapeDim);
@@ -946,9 +953,9 @@ static const aclTensor* SortedIndexPutProcess(const aclTensor* selfCast, const a
     auto valueSizeTensor = executor->ConvertToTensor(valueSize.data(), valueSize.size(), DataType::DT_INT32);
 
     // Indices Broadcast
-    auto ret = IndicesBroadcastUndeter(allIndices, executor);   // scalar tensor will be broadcast
+    auto ret = IndicesBroadcastUndeter(definedIndices, executor);   // scalar tensor will be broadcast
     CHECK_RET(ret, nullptr);
-    auto allIndicesTensorList = executor->AllocTensorList(allIndices.data(), allIndices.size());
+    auto allIndicesTensorList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
 
     // LinearIndexV2
     auto linearIndex = l0op::LinearIndexV2(allIndicesTensorList, strideTensor, valueSizeTensor, executor);
