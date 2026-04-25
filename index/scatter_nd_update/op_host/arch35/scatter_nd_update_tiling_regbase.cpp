@@ -237,6 +237,7 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(
 
     for (int64_t idx = 0; idx < shapeRank_; idx++) {
         outPutShape[idx] = varOriginShape.GetDim(idx);
+        OP_LOGI(opName, "outPutShape[%lld] = %lld", idx, outPutShape[idx]);
     }
 
     OP_LOGI(
