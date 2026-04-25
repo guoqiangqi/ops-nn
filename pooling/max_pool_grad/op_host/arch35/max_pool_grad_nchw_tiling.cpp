@@ -30,6 +30,7 @@ static constexpr int64_t DOUBLE = 2;
 void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 {
     if (inputData->hKernel * inputData->wKernel < KSIZE_THRESHOLD) {
+        AscendC::printf("小kernel模板");
         int64_t hInputInner =
             Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
         int64_t wInputInner =
@@ -59,6 +60,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
             splitData.totalBufferSize += splitData.inputBufferSize;
         }
     } else {
+        AscendC::printf("大kernel模板");
         const int64_t hArgmaxInner =
             std::min<int64_t>(
                 inputData->hGrad,

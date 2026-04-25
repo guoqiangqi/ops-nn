@@ -27,6 +27,7 @@ static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 
 bool MaxPoolGradTiling::IsCapable()
 {
+    AscendC::printf("Simt模板");
     return true;
 }
 
