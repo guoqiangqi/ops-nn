@@ -346,7 +346,7 @@ static __aicore__ inline void UpdateDnNum4KernelSplit(Intf *self, uint32_t curDo
 {
     bool isLastTail = (self->ctx.curBatchCoreIdx_ == self->ctx.tiling_->batch - 1) &&
         (curDoutIdx == self->ctx.tiling_->dout - 1);
-    if (isLastTail && self->ctx.tiling_->backpropPadLeft == 0 && self->ctx.kSCoutFullLoad_) {
+    if (isLastTail && self->ctx.tiling_->backpropPadLeft == 0) {
         uint64_t curStartHoWo = static_cast<uint64_t>(self->ctx.curHoStartIdx_) * self->ctx.tiling_->wo;
         uint64_t dn2nzHoWo = hoOffset + woOffset + dn2NzParams.nValue 
             + static_cast<uint64_t>(self->ctx.tiling_->wo) * (dn2NzParams.dnNum - 1);
