@@ -19,19 +19,20 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
-using namespace AscendC;
 using namespace Ops::Base;
+const int VSEL_TENSOR_TENSOR_MODE = 2;
+const int GT = 4;
 
 template <typename T>
 struct ThresholdDag {
-    using OpCopyInX = Bind<Vec::CopyIn<T>, PlaceHolder::In0<T>>;
-    using OpCopyInThreshold = Bind<Vec::CopyIn<T>, PlaceHolder::In1<T>>;
-    using OpCopyInValue = Bind<Vec::CopyIn<T>, PlaceHolder::In2<T>>;
+    using OpCopyInX = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
+    using OpCopyInThreshold = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
+    using OpCopyInValue = Bind<Vec::CopyIn<T>, Placeholder::In2<T>>;
 
-    using OpCompare = Bind<Vec::Compare<uint8_t, T, CMPMODE::GT>, OpCopyInX, OpCopyInThreshold>;
-    using OpSelectResult = Bind<Vec::Select<uint8_t, T, SELMODE::VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInX, OpCopyInValue>;
+    using OpCompare = Bind<Vec::Compare<uint8_t, T, GT>, OpCopyInX, OpCopyInThreshold>;
+    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInX, OpCopyInValue>;
 
-    using OpCopyOut = Bind<CopyOut<T>, PlaceHolder::Out0<T>, OpSelectResult>;
+    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;
 
     using Outputs = Elems<OpCopyOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;

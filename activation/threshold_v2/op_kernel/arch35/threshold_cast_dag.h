@@ -19,25 +19,27 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
-using namespace AscendC;
 using namespace Ops::Base;
+constexpr int CAST_NONE = 0;
+constexpr int CAST_RINT = 1;
 
 template <typename T, typename U>
 struct ThresholdCastDag {
-    using OpCopyInX = Bind<Vec::CopyIn<T>, PlaceHolder::In0<T>>;
-    using OpCopyInThreshold = Bind<Vec::CopyIn<T>, PlaceHolder::In1<T>>;
-    using OpCopyInValue = Bind<Vec::CopyIn<T>, PlaceHolder::In2<T>>;
+    using OpCopyInX = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
+    using OpCopyInThreshold = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
+    using OpCopyInValue = Bind<Vec::CopyIn<T>, Placeholder::In2<T>>;
 
-    using OpCopyInXCast = Bind<Vec::Cast<U, T, RoundMode::CAST_NONE>, OpCopyInX>;
-    using OpCopyInThresholdCast = Bind<Vec::Cast<U, T, RoundMode::CAST_NONE>, OpCopyInThreshold>;
-    using OpCopyInValueCast = Bind<Vec::Cast<U, T, RoundMode::CAST_NONE>, OpCopyInValue>;
+    using OpCopyInXCast = Bind<Vec::Cast<U, T, CAST_NONE>, OpCopyInX>;
+    using OpCopyInThresholdCast = Bind<Vec::Cast<U, T, CAST_NONE>, OpCopyInThreshold>;
+    using OpCopyInValueCast = Bind<Vec::Cast<U, T, CAST_NONE>, OpCopyInValue>;
 
-    using OpCompare = Bind<Vec::Compare<uint8_t, U, CMPMODE::GT>, OpCopyInXCast, OpCopyInThresholdCast>;
-    using OpSelect = Bind<Vec::Select<uint8_t, U, SELMODE::VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInXCast, OpCopyInValueCast>;
+    using OpCompare = Bind<Vec::Compare<uint8_t, U, GT>, OpCopyInXCast, OpCopyInThresholdCast>;
+    using OpSelect =
+        Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInXCast, OpCopyInValueCast>;
 
-    using OpSelectResult = Bind<Vec::Cast<T, U, RoundMode::CAST_RINT>, OpSelect>;
+    using OpSelectResult = Bind<Vec::Cast<T, U, CAST_RINT>, OpSelect>;
 
-    using OpCopyOut = Bind<CopyOut<T>, PlaceHolder::Out0<T>, OpSelectResult>;
+    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;
 
     using Outputs = Elems<OpCopyOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
