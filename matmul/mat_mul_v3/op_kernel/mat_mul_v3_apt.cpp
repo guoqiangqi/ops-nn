@@ -112,7 +112,7 @@ __global__ __aicore__ void mat_mul_v3(
               AscendC::Std::conditional_t<
                   (format_x2 == CubeFormat::NZ), AscendC::Te::ZNLayoutPtn, AscendC::Te::DNExtLayoutPtn>,
               AscendC::Std::conditional_t<
-                  (format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
+                  (format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn>>;
         // C GM layout      
         using LayoutC = AscendC::Te::NDExtLayoutPtn;
             MatmulV3Advanced::MatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutA, LayoutB, LayoutC>(
