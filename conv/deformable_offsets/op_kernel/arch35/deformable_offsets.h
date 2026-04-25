@@ -15,6 +15,7 @@
 #ifndef DEFORMABLE_OFFSET_H
 #define DEFORMABLE_OFFSET_H
 #include "kernel_operator.h"
+#include "simt_api/asc_simt.h"
 namespace DeformableOffsets {
 using namespace AscendC;
 const int32_t WIDTH_OFFSET_INDEX = 0;
