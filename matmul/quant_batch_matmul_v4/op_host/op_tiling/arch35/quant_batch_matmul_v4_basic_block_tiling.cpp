@@ -678,9 +678,12 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetLargeMDefaultTiling()
 
     const int64_t alignSize = weightNzFlag_ ? BLOCK_CUBE : NZ_BASIC_BLOCK_ALIGN_SIZE;
 
-    // Fixed baseM = baseN = 256 for large MX shapes
-    basicBlockParam_.basicBlock.baseM = DEFAULT_FALLBACK_BASEM;
-    basicBlockParam_.basicBlock.baseN = DEFAULT_FALLBACK_BASEM;
+    // Fixed baseM = 128, baseN capped by maxMNSize for safe L0C usage
+    constexpr int64_t largeMBaseM = 128L;
+    basicBlockParam_.basicBlock.baseM = largeMBaseM;
+    const int64_t maxMNSize = isMxType_ ? BASE_MN_LIMIT_BUFF_2 : BASE_MN_LIMIT_BUFF_1;
+    basicBlockParam_.basicBlock.baseN = min(DEFAULT_FALLBACK_BASEM,
+                                            (maxMNSize / largeMBaseM) / BLOCK_CUBE * BLOCK_CUBE);
 
     // M axis
     basicBlockParam_.mDim = min(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.basicBlock.baseM),
