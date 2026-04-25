@@ -176,16 +176,9 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
                 op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
         return false;
     }
+
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         auto x1_need_transpose = ((*perm_x1)[0] == 1 && (*perm_x1)[1] == 0 && (*perm_x1)[2] == 2);
-        if (x1_need_transpose && x1->GetViewShape().GetDim(1) * x1KDim >= SUPPORTED_INNER_AXIS) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch mul k should be less than 65536.");
-            return false;
-        }
-        if (!x1_need_transpose && x1KDim >= SUPPORTED_INNER_AXIS) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "K should be less than 65536.");
-            return false;
-        }
         if (N >= SUPPORTED_INNER_AXIS || batchNum >= SUPPORTED_INNER_AXIS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch and n should be less than 65536.");
             return false;
