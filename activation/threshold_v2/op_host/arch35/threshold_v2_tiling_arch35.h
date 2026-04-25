@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file threshold_tiling_arch35.h
+ * \file threshold_v2_tiling_arch35.h
  * \brief
  */
 
