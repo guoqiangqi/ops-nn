@@ -74,11 +74,11 @@ __global__ __aicore__ void quant_batch_matmul_inplace_add(
     }
 #endif
 #if QBMMIA_IS_HIF8
-    if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_WITH_MMAPI) {
+    if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_DEFAULT_LOAD_WITH_MMAPI) {
         if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
             QBMMIA_CUBE_DISPATCH(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, 0);
         }
-    } else if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_CUSTOM_GMTOAL1_WITH_MMAPI) {
+    } else if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_A_FULL_LOAD_WITH_MMAPI) {
         if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
             QBMMIA_CUBE_DISPATCH(
                 Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::A_FULL_LOAD_MODE);
