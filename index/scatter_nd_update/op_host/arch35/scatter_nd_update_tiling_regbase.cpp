@@ -275,7 +275,7 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(
 
     bool choseSimd = indicesAxis_ >= MIN_SIZE_SIMD_HANDLE;
     if (choseSimd) {
-        isSimdSort_ = 1;
+        isSimdWithSort_ = 1;
     }
     return ge::GRAPH_SUCCESS;
 }
