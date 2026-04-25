@@ -23,10 +23,10 @@
 #include "op_kernel/platform_util.h"
 #endif
 
-using namespace Ops::Base;
 namespace Glu {
-using namespace AscendC;
 using namespace Common;
+using namespace Ops::Base;
+using namespace AscendC;
 
 template <typename T>
 class GluSingleShape {

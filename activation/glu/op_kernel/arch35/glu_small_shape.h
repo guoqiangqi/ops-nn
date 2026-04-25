@@ -16,16 +16,16 @@
 #ifndef GLU_SMALL_SHAPE_H
 #define GLU_SMALL_SHAPE_H
 
-#include "kernel_operator.h"
 #include "glu_common.h"
+#include "kernel_operator.h"
 
 #ifdef __CCE_AICORE__
 #include "op_kernel/platform_util.h"
 #endif
 
-using namespace Ops::Base;
 namespace Glu {
 using namespace AscendC;
+using namespace Ops::Base;
 using namespace Common;
 
 template <typename T>
