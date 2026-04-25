@@ -120,8 +120,8 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
     ge::Graph* graphPtr = replaceGraphBuilder.GetCGraphBuilder()->GetGraph();
     GNode nonZero = es::CompliantNodeBuilder(graphPtr)
                     .OpType("NonZero")
-                    .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequied, ""}})
-                    .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequied, ""}})
+                    .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                    .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .Build();
 
     GNode xNode = *nonzeroInput.GetProducer();
