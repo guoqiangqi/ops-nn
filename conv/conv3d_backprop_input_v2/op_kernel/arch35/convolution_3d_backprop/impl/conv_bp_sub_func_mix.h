@@ -762,7 +762,7 @@ __aicore__ inline void DataCopyCastVecToOutput(Intf *self, const GlobalTensor<ty
                 static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ + // di offset
                 static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
             mte3Param.blockCount = self->ctx.baseUseN_;
-            mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
+            mte3Param.blockLen = self->ctx.realMSize_ * sizeof(typename Intf::DstT);
             mte3Param.srcStride = 0;
             mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
         } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC) {
@@ -771,7 +771,7 @@ __aicore__ inline void DataCopyCastVecToOutput(Intf *self, const GlobalTensor<ty
                 static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN +                         // cin offset
                 static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin +  // di offset
                 static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
-            mte3Param.blockCount = self->ctx.baseUseM_;
+            mte3Param.blockCount = self->ctx.realMSize_;
             mte3Param.blockLen = self->ctx.baseUseN_ * sizeof(typename Intf::DstT);
             mte3Param.srcStride = 0;
             mte3Param.dstStride = self->ctx.tiling_->cin * sizeof(typename Intf::DstT) - mte3Param.blockLen;
@@ -864,7 +864,7 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self)
     // 从workspace读取fp32数据到UB
     DataCopyExtParams mte2Param;
     mte2Param.blockCount = 1;
-    mte2Param.blockLen = self->ctx.baseUseM_ * self->ctx.baseUseN_ * sizeof(float);
+    mte2Param.blockLen = self->ctx.realMSize_ * self->ctx.baseUseN_ * sizeof(float);
     mte2Param.srcStride = 0;
     mte2Param.dstStride = 0;
     DataCopyPadExtParams<float> padParams {false, 0, 0, 0};
@@ -878,7 +878,7 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self)
     // fp32 cast到DstT
     Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(),
          self->ctx.castVecTensor_, RoundMode::CAST_RINT,
-         self->ctx.baseUseM_ * self->ctx.baseUseN_);
+         self->ctx.realMSize_ * self->ctx.baseUseN_);
 
     event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);

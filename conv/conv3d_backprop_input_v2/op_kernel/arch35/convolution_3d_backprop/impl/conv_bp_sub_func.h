@@ -390,12 +390,14 @@ static __aicore__ inline uint64_t ComputeDstOffset(Intf *self, FixpipeParamsC310
             GetBlockIdx() * singleCoreWorkspaceSize;
     } else if (self->ctx.useUbAccumForSplitK_) {
         // workspace格式: D singleCoreCin/baseN singleCoreM/baseM baseN baseM
-        // TODO 可能有踩踏
         fixPipeParams.dstStride = self->ctx.baseUseM_;
         uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
         uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
         uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->di;
-        dstOffset = GetBlockIdx() * singleCoreWorkspaceSize;
+        uint64_t realOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
+                              static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ + // di offset, remove useless data
+                              static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
+        dstOffset = GetBlockIdx() * singleCoreWorkspaceSize + realOffset;
     } else {
         // loop2_dst_stride, element, c
         fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
@@ -470,13 +472,16 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<
     LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
     uint64_t dstOffset = 0;
-    if (self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) {
+    if (self->ctx.useUbAccumForSplitK_) {
         // 计算workspace内存起始地址
         uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
         uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
         // TODO 确定SingleCoreDin是否更新和di之间有无区别
         uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->di;
-        dstOffset = GetBlockIdx() * singleCoreWorkspaceSize;
+        uint64_t realOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
+                              static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin + // di offset, remove useless data
+                              static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
+        dstOffset = GetBlockIdx() * singleCoreWorkspaceSize + realOffset;
     } else {
         dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
                  static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin + // di offset, remove useless data

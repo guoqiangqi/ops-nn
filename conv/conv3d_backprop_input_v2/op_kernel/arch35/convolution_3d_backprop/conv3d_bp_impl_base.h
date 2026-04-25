@@ -125,6 +125,7 @@ public:
         DEFINE_STUCT_FIELD(bool, enableSplitK_);
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
         DEFINE_STUCT_FIELD(bool, isLastKSegment_);
+        DEFINE_STUCT_FIELD(uint32_t, realMSize_);
 
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitWkList_, SUB_KERNEL_NUM);

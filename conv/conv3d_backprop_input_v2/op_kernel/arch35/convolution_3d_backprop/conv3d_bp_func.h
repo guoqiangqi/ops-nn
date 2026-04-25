@@ -270,6 +270,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.isLastDk_ = true;
     self->ctx.isLastKSegment_ = false;
     self->ctx.needComputeFlag_ = true;
+    self->ctx.realMSize_ = 0;
 }
 
 template <class Intf>
@@ -956,11 +957,17 @@ struct IterateAll {
                     UpdateSplitKTail<Intf>(self, kIdx);
                     // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
                     enAtomic = (kIdx == 0) ? 0 : 1;
+                    uint32_t iterCnt = 0;
                     while (self->template Iterate<sync>()) {
-                        self->template VecPreProcess<sync>(output, enAtomic);
+                        if (iterCnt++ != 0) {
+                            // 存在多轮计算
+                            self->ctx.realMSize_ = self->ctx.tiling_->singleCoreM;
+                        } else {
+                            self->ctx.realMSize_ = self->ctx.baseUseM_;
+                        }
                         self->template GetTensorC<sync>(output, enAtomic);
-                        self->template VecPostProcess<sync>(output, enAtomic);
                     }
+                    self->template VecPostProcess<sync>(output, enAtomic);
                     self->ctx.isFirstIter_ = true;
                 }
                 CalcInWorkspace<Intf>(self, output);

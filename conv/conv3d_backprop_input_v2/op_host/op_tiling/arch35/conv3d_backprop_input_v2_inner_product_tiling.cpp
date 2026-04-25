@@ -728,13 +728,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         }
     }
 
-    // 切K场景需要保证baseM=singleCoreM
-    if (tilingRunInfo_.enableSplitK) {
-        if (coreParams.singleCoreM != l0Params.baseM) {
-            coreParams.singleCoreM = l0Params.baseM;
-        }
-    }
-
     SetTilingCondition(coreParams, l1Params, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
     PrintTilingData();
