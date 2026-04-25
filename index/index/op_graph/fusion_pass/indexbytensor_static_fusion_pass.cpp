@@ -290,4 +290,4 @@ Status IndexByTensorStaticFusionPass::Run(GraphPtr& graph, CustomPassContext& pa
 
 } // namespace ops
 
-REG_FUSION_PASS(ops::IndexByTensorStaticFusionPass).Stage(CustomPassStage::kBeforeInferShape);
+REG_FUSION_PASS(IndexByTensorStaticFusionPass).Stage(CustomPassStage::kCompatibleInherited);
