@@ -246,7 +246,7 @@ double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCoreNum, ui
         batch * MathUtil::CeilDivision(args.mValue, baseM) * MathUtil::CeilDivision(args.nValue, baseN);
     uint64_t mainRound = MathUtil::CeilDivision(totalRound, usedCoreNum) - 1;
     uint64_t totalTailSplit = usedCoreNum / (totalRound - usedCoreNum * mainRound);
-    if (mainRound == 0 || baseM * baseN / totalTailSplit < 8192 || batch == 1) {
+    if (mainRound == 0 || baseM * baseN / totalTailSplit < 8192 || args.batchInfo != nullptr) {
         return (batch * static_cast<double>(args.mValue) * args.nValue / usedCoreNum) /
                ((mainRound + 1) * baseM * baseN);
     }
