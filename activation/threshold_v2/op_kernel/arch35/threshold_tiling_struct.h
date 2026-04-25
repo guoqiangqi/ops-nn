@@ -16,6 +16,8 @@
 #ifndef THRESHOLD_TILING_STRUCT_H
 #define THRESHOLD_TILING_STRUCT_H
 
+#include "ascendc/host_api/tiling/template_argument.h"
+
 namespace ThresholdV2Ns {
 using namespace Ops::Base;
 
