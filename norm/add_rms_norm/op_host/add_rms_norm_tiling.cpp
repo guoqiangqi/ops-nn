@@ -286,8 +286,6 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
                 return false);
         }
     } else if (norm_key == PRE_RMS_NORM || norm_key == POST_RMS_NORM) {
-        const size_t x1DimNum = x1_shape.GetDimNum();
-        const size_t gammaDimNum = gamma_shape.GetDimNum();
         OP_CHECK_IF(
             (gamma_shape->GetStorageShape().GetDim(0) != 1 ||
              gamma_shape->GetStorageShape().GetDim(gammaDimNum - 1) != x1_shape->GetStorageShape().GetDim(x1DimNum - 1)),
