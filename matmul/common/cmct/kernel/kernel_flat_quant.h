@@ -143,6 +143,9 @@ public:
         int64_t curBlockIdx = GetCurrentBlockIdx();
         // Get BlockNum 这里是rts获得的核数
         int64_t blockNum = AscendC::GetBlockNum();
+        if (blockNum <= 0) {
+            return;
+        }
         // Init
         Init(params);
 
