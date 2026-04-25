@@ -116,6 +116,11 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Process()
     }
 
     LocalTensor<float> tileMaxLocal = tileMaxBuf_.Get<float>();
+    // V → MTE3 同步：Compute() 中 Reg::DataCopy 写 tileMaxLocal 是 VEC 操作，
+    int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+
     DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
     DataCopyPad(gmWorkspaceFp32_[blockIdx_], tileMaxLocal, amaxCopyParams);
     PipeBarrier<PIPE_ALL>();
@@ -246,6 +251,8 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
         DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
         DataCopyPad(amaxGm_, amaxBf16Local, amaxCopyParams);
     }
+
+    PipeBarrier<PIPE_ALL>();
 }
 
 } // namespace QuantMax

@@ -159,8 +159,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 4. 设置算子属性
-    int64_t dstType = 0;             // 0 = HIFLOAT8
-    char roundMode[] = "cast_round"; // 舍入模式
+    int64_t dstType = 35;             // 35 = HIFLOAT8
+    char roundMode[] = "rint"; // 舍入模式
 
     // 5. 调用 aclnnQuantMax 第一段接口
     uint64_t workspaceSize = 0;
