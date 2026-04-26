@@ -36,13 +36,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_null_x)
     aclTensor* x = nullptr;
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2 (correct value: 35)
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_NULLPTR);
 }
 
@@ -56,13 +56,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_null_scale)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = nullptr;
     int64_t dstType = 35; // FLOAT8_E5M2 (correct value: 35)
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_NULLPTR);
 }
 
@@ -76,13 +76,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_null_y)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = nullptr;
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_NULLPTR);
 }
 
@@ -96,13 +96,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_null_amax)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = nullptr;
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_NULLPTR);
 }
 
@@ -117,13 +117,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_unsupported_dtype)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -138,13 +138,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_invalid_dst_type)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = -1; // invalid dstType
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -160,13 +160,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_fp32_to_fp8_e5m2)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -182,13 +182,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_fp16_to_fp8)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -204,13 +204,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_bf16_to_fp8)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -226,13 +226,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_empty_tensor)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -248,13 +248,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_fp32_to_fp8_e4m3fn)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 36; // FLOAT8_E4M3FN
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -270,13 +270,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_fp16_to_fp8_e4m3fn)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 36; // FLOAT8_E4M3FN
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -292,13 +292,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_bf16_to_fp8_e4m3fn)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 36; // FLOAT8_E4M3FN
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -314,13 +314,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_fp32_to_hifloat8)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 34; // HIFLOAT8
-    char roundMode[] = "Round";
+    char roundMode[] = "round";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -336,13 +336,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_fp16_to_hifloat8_round)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 34; // HIFLOAT8
-    char roundMode[] = "Round";
+    char roundMode[] = "round";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -358,13 +358,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_bf16_to_hifloat8_hybrid)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 34; // HIFLOAT8
-    char roundMode[] = "Hybrid";
+    char roundMode[] = "hybrid";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -379,13 +379,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_dst_type_out_of_range)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 37; // out of valid range [34, 35, 36]
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -401,13 +401,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_8dim_tensor)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -422,13 +422,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_invalid_scale_dtype)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -444,13 +444,13 @@ TEST_F(l2QuantMaxTest, DISABLED_l2_quant_max_large_shape)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_SUCCESS);
 }
 
@@ -465,13 +465,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_invalid_amax_shape)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -486,13 +486,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_amax_dtype_mismatch)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -507,13 +507,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_y_shape_mismatch)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -528,13 +528,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_scale_empty_tensor)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -549,13 +549,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_invalid_scale_shape)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -570,13 +570,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_roundmode_mismatch_e5m2_round)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2 should use "rint"
-    char roundMode[] = "Round"; // Invalid for FLOAT8_E5M2
+    char roundMode[] = "round"; // Invalid for FLOAT8_E5M2
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -591,13 +591,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_roundmode_mismatch_hifloat8_rint)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 34; // HIFLOAT8 should use "round" or "hybrid"
-    char roundMode[] = "Rint"; // Invalid for HIFLOAT8
+    char roundMode[] = "rint"; // Invalid for HIFLOAT8
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -612,13 +612,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_9dim_tensor)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -639,7 +639,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_roundmode_nullptr)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -660,7 +660,7 @@ TEST_F(l2QuantMaxTest, l2_quant_max_roundmode_empty_string)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -675,13 +675,13 @@ TEST_F(l2QuantMaxTest, l2_quant_max_y_dtype_mismatch_dsttype)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -700,12 +700,12 @@ TEST_F(l2QuantMaxTest, l2_quant_max_0dim_tensor)
     aclTensor* x = xDesc.ToAclTypeRawPtr();
     aclTensor* scale = scaleDesc.ToAclTypeRawPtr();
     int64_t dstType = 35; // FLOAT8_E5M2
-    char roundMode[] = "Rint";
+    char roundMode[] = "rint";
     aclTensor* y = yDesc.ToAclTypeRawPtr();
     aclTensor* amax = amaxDesc.ToAclTypeRawPtr();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, dstType, roundMode, y, amax, &workspaceSize, &executor);
+    aclnnStatus ret = aclnnQuantMaxGetWorkspaceSize(x, scale, roundMode, dstType, y, amax, &workspaceSize, &executor);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }

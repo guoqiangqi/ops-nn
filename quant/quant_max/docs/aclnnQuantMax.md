@@ -20,7 +20,8 @@
 - 计算公式：
 
   $$
-  y = \text{Cast}(x \times scale, \text{dst\_type}, \text{round\_mode})$$
+  y = \text{Cast}(x \times scale, \text{dst\_type}, \text{round\_mode})
+  $$
 
   $$
   amax = \max(|x|)

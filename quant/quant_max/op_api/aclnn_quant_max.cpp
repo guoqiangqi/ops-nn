@@ -72,38 +72,41 @@ static bool IsShapeEquals(const aclTensor* tensor1, const aclTensor* tensor2)
     return true;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* x, const aclTensor* scale, int64_t dstType, const char* roundMode, const aclTensor* y,
-    const aclTensor* amax)
+// 1. 空指针检查
+static aclnnStatus CheckNullParams(const aclTensor* x, const aclTensor* scale, const aclTensor* y, const aclTensor* amax)
 {
-    // 1. 空指针检查
     OP_CHECK_NULL(x, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(scale, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(y, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(amax, return ACLNN_ERR_PARAM_NULLPTR);
+    return ACLNN_SUCCESS;
+}
 
-    // 2. x 数据类型检查
+// 2. 输入参数检查（x 和 scale）
+static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale)
+{
+    // x 数据类型检查
     if (!CheckType(x->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "x dtype must be FLOAT/FLOAT16/BFLOAT16, got %d",
-            static_cast<int>(x->GetDataType()));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x dtype must be FLOAT/FLOAT16/BFLOAT16, got %d",
+                static_cast<int>(x->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 3. x 维度检查：1-8 维
+    // x 维度检查：1-8 维
     auto xShape = x->GetViewShape();
     if (xShape.GetDimNum() < ACLNN_MIN_SHAPE_RANK || xShape.GetDimNum() > ACLNN_MAX_SHAPE_RANK) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x dim must be in range [1, 8], got %zu", xShape.GetDimNum());
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 4. scale 数据类型检查：必须为 FLOAT
+    // scale 数据类型检查：必须为 FLOAT
     if (scale->GetDataType() != DataType::DT_FLOAT) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dtype must be FLOAT, got %d", static_cast<int>(scale->GetDataType()));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dtype must be FLOAT, got %d",
+                static_cast<int>(scale->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 5. scale shape 检查：必须为 [1]，不支持空 Tensor
+    // scale shape 检查：必须为 [1]，不支持空 Tensor
     if (scale->IsEmpty()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale does not support empty tensor");
         return ACLNN_ERR_PARAM_INVALID;
@@ -113,64 +116,110 @@ static aclnnStatus CheckParams(
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 6. dstType 检查：必须为 34/35/36
+    return ACLNN_SUCCESS;
+}
+
+// 3. dstType 检查
+static aclnnStatus CheckDstType(int64_t dstType)
+{
     if (dstType != DST_TYPE_HIFLOAT8 && dstType != DST_TYPE_FLOAT8_E5M2 && dstType != DST_TYPE_FLOAT8_E4M3FN) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "dstType must be 34(HIFLOAT8)/35(FLOAT8_E5M2)/36(FLOAT8_E4M3FN), got %ld",
-            dstType);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType must be 34(HIFLOAT8)/35(FLOAT8_E5M2)/36(FLOAT8_E4M3FN), got %ld",
+                dstType);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
+// 4. roundMode 检查
+// - FLOAT8_E5M2 (35) 或 FLOAT8_E4M3FN (36): 只支持 "rint"
+// - HIFLOAT8 (34): 支持 "round" 或 "hybrid"
+static aclnnStatus CheckRoundMode(int64_t dstType, const char* roundMode)
+{
+    // roundMode 不能为 nullptr
+    if (roundMode == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode cannot be nullptr");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 7. y 数据类型检查：必须与 dstType 对应
+    // roundMode 不能为空字符串
+    if (strlen(roundMode) == 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode cannot be empty string");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // 根据 dstType 校验 roundMode
+    if (dstType == DST_TYPE_FLOAT8_E5M2 || dstType == DST_TYPE_FLOAT8_E4M3FN) {
+        // FLOAT8_E5M2 和 FLOAT8_E4M3FN 只支持 "rint"
+        if (strcmp(roundMode, "rint") != 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "roundMode must be 'rint' for dstType FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36), got %s",
+                    roundMode);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    } else if (dstType == DST_TYPE_HIFLOAT8) {
+        // HIFLOAT8 只支持 "round" 或 "hybrid"
+        if (strcmp(roundMode, "round") != 0 && strcmp(roundMode, "hybrid") != 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "roundMode must be 'round' or 'hybrid' for dstType HIFLOAT8(34), got %s",
+                    roundMode);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+
+    return ACLNN_SUCCESS;
+}
+
+// 4. 输出参数检查（y 和 amax）
+static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* y, const aclTensor* amax, int64_t dstType)
+{
+    // y 数据类型检查：必须与 dstType 对应
     auto expectedYDtype = GetOutputDtype(dstType);
     if (y->GetDataType() != expectedYDtype) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "y dtype must be %d according to dstType, got %d",
-            static_cast<int>(expectedYDtype), static_cast<int>(y->GetDataType()));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y dtype must be %d according to dstType, got %d",
+                static_cast<int>(expectedYDtype), static_cast<int>(y->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 8. y shape 检查：必须与 x 一致
+    // y shape 检查：必须与 x 一致
     if (!IsShapeEquals(y, x)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y shape must be same as x shape");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 9. amax 数据类型检查：必须与 x 一致
+    // amax 数据类型检查：必须与 x 一致
     if (amax->GetDataType() != x->GetDataType()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "amax dtype must be same as x dtype, got amax=%d, x=%d",
-            static_cast<int>(amax->GetDataType()), static_cast<int>(x->GetDataType()));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "amax dtype must be same as x dtype, got amax=%d, x=%d",
+                static_cast<int>(amax->GetDataType()), static_cast<int>(x->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 10. amax shape 检查：必须为 [1]
+    // amax shape 检查：必须为 [1]
     if (!IsShapeEqualsOne(amax)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "amax shape must be [1]");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // 11. roundMode 检查：需要与 dstType 匹配
-    // FLOAT8_E5M2/FLOAT8_E4M3FN 只支持 "rint"
-    // HIFLOAT8 只支持 "round" 或 "hybrid"
-    if (roundMode == nullptr || strlen(roundMode) == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode cannot be null or empty");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+    return ACLNN_SUCCESS;
+}
 
-    std::string roundModeStr(roundMode);
-    if (dstType == DST_TYPE_FLOAT8_E5M2 || dstType == DST_TYPE_FLOAT8_E4M3FN) {
-        if (roundModeStr != "rint") {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "roundMode must be 'rint' for FLOAT8_E5M2/FLOAT8_E4M3FN, got '%s'", roundMode);
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    } else if (dstType == DST_TYPE_HIFLOAT8) {
-        if (roundModeStr != "round" && roundModeStr != "hybrid") {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode must be 'round' or 'hybrid' for HIFLOAT8, got '%s'", roundMode);
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
+static aclnnStatus CheckParams(
+    const aclTensor* x, const aclTensor* scale, int64_t dstType, const char* roundMode, const aclTensor* y,
+    const aclTensor* amax)
+{
+    auto ret = CheckNullParams(x, scale, y, amax);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    ret = CheckInputParams(x, scale);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    ret = CheckDstType(dstType);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    ret = CheckRoundMode(dstType, roundMode);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    ret = CheckOutputParams(x, y, amax, dstType);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     return ACLNN_SUCCESS;
 }

@@ -22,8 +22,8 @@
 #include "test_cube_util.h"
 #include "platform/platform_info.h"
 
-// Include tiling implementation to register the OpImpl via IMPL_OP_OPTILING
-#include "../../../op_host/arch35/quant_max_tiling.cpp"
+// Include tiling header for QuantMaxCompileInfo struct (implementation is linked separately)
+#include "../../../op_host/arch35/quant_max_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -136,7 +136,7 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_fp32_success) {
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}  // DT_FLOAT8_E5M2
         })
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -200,7 +200,7 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_fp16_hifloat8_success) {
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Round")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("round")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(34)}  // DT_HIFLOAT8
         })
         .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -269,7 +269,7 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_bf16_success) {
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}  // DT_FLOAT8_E5M2
         })
         .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -338,7 +338,7 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_fp8_e4m3fn_success) {
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)}  // DT_FLOAT8_E4M3FN
         })
         .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -407,7 +407,7 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_hifloat8_hybrid_success) {
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Hybrid")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("hybrid")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(34)}  // DT_HIFLOAT8
         })
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -476,7 +476,7 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_large_shape_success) {
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}  // DT_FLOAT8_E5M2
         })
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -543,7 +543,7 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_x_dtype)
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
         })
         .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)  // Invalid dtype: INT32 not supported
@@ -607,7 +607,7 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_x_dim_exceed_max)
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
         })
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -670,7 +670,7 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_scale_dim)
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
         })
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -733,7 +733,7 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_amax_dim)
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
         })
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -796,7 +796,7 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_dst_type)
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Rint")},
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(99)}  // Invalid dstType: not 34/35/36
         })
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -859,7 +859,7 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_roundmode_mismatch)
         .InputShapes({&x_shape, &scale_shape})
         .OutputShapes({&y_shape, &amax_shape})
         .NodeAttrs({
-            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("Round")},  // Invalid: FLOAT8_E5M2 should use "rint"
+            {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("round")},  // Invalid: FLOAT8_E5M2 should use "rint"
             {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}
         })
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
