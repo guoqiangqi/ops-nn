@@ -729,6 +729,16 @@ static __aicore__ inline void SetDequantScale(Intf *self)
 }
 
 template <class Intf>
+static __aicore__ inline void InitSplitKParams(Intf *self)
+{
+    // calRound多轮场景重置标志位
+    self->ctx.isLastKSegment_ = false;
+    // M轴真实搬运大小
+    self->ctx.realMSize_ = (self->ctx.tiling_->singleCoreM > self->ctx.baseUseM_) ?
+                               self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
+}
+
+template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -952,21 +962,13 @@ struct IterateAll {
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
-                // calRound多轮场景重置标志位
-                self->ctx.isLastKSegment_ = false;
+                InitSplitKParams<Intf>(self);
                 for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
                     self->ctx.curCoutStartIdx_ = kIdx;
                     UpdateSplitKTail<Intf>(self, kIdx);
                     // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
                     enAtomic = (kIdx == 0) ? 0 : 1;
-                    uint32_t iterCnt = 0;
                     while (self->template Iterate<sync>()) {
-                        if (iterCnt++ != 0) {
-                            // 存在多轮计算
-                            self->ctx.realMSize_ = self->ctx.tiling_->singleCoreM;
-                        } else {
-                            self->ctx.realMSize_ = self->ctx.baseUseM_;
-                        }
                         self->template GetTensorC<sync>(output, enAtomic);
                     }
                     self->template VecPostProcess<sync>(output, enAtomic);

@@ -875,7 +875,7 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self)
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
     WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
 
-    // fp32 cast到DstT
+    // fp32 cast to DstT
     Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(),
          self->ctx.castVecTensor_, RoundMode::CAST_RINT,
          self->ctx.realMSize_ * self->ctx.baseUseN_);
