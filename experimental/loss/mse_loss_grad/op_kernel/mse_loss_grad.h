@@ -94,9 +94,16 @@ __aicore__ inline void MseLossGrad<T>::CopyIn(int32_t progress)
 {
     LocalTensor<T> inLocal = inQueueIN.AllocTensor<T>();
 
-    DataCopy(inLocal[0], xGm[progress * this->tileDataNum], this->processDataNum);
-    DataCopy(inLocal[this->tileDataNum], yGm[progress * this->tileDataNum], this->processDataNum);
-    DataCopy(inLocal[2 * this->tileDataNum], zGm[progress * this->tileDataNum], this->processDataNum);
+    DataCopyPadParams padParams{false, 0, 0, 0};
+    DataCopyParams copyInParams;
+    copyInParams.blockCount = 1;
+    copyInParams.blockLen = this->processDataNum * sizeof(T);
+    copyInParams.srcStride = 0;
+    copyInParams.dstStride = 0;
+
+    DataCopyPad(inLocal[0], xGm[progress * this->tileDataNum], copyInParams, padParams);
+    DataCopyPad(inLocal[this->tileDataNum], yGm[progress * this->tileDataNum], copyInParams, padParams);
+    DataCopyPad(inLocal[2 * this->tileDataNum], zGm[progress * this->tileDataNum], copyInParams, padParams);
 
     inQueueIN.EnQue(inLocal);
 }
