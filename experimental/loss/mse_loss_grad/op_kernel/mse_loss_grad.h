@@ -113,7 +113,12 @@ __aicore__ inline void MseLossGrad<T>::CopyOut(int32_t progress)
 {
     LocalTensor<T> outLocal = outQueueOUT.DeQue<T>();
 
-    DataCopy(outGm[progress * this->tileDataNum], outLocal, this->processDataNum);
+    DataCopyParams copyOutParams;
+    copyOutParams.blockCount = 1;
+    copyOutParams.blockLen = this->processDataNum * sizeof(T);
+    copyOutParams.srcStride = 0;
+    copyOutParams.dstStride = 0;
+    DataCopy(outGm[progress * this->tileDataNum], outLocal, copyOutParams);
 
     outQueueOUT.FreeTensor(outLocal);
 }
