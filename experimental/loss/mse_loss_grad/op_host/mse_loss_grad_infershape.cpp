@@ -38,5 +38,13 @@ static ge::graphStatus InferShapeMseLossGrad(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MseLossGrad).InferShape(InferShapeMseLossGrad);
+ge::graphStatus InferDataType4MseLossGrad(gert::InferDataTypeContext* context) {
+    OP_LOGD(context->GetNodeName(), "InferDataType4MseLossGrad enter");
+    auto input_x_dtype = context->GetInputDataType(IDX_0);
+    context->SetOutputDataType(IDX_0, input_x_dtype);
+    OP_LOGD(context->GetNodeName(), "InferDataType4MseLossGrad end");
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(MseLossGrad).InferShape(InferShapeMseLossGrad).InferDataType(InferDataType4MseLossGrad);
 } // namespace ops
