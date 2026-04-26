@@ -21,7 +21,15 @@
 #include "kernel_operator.h"
 #endif
 #include "fusion/default_fusion_op.h"
-#include "../../../../quant/flat_quant/op_kernel/tensor_utils.h"
+
+struct FlatQuantShapeInfo {
+    int64_t K;
+    int64_t M;
+    int64_t N;
+    int64_t Mceil;
+    int64_t Nceil;
+};
+
 namespace Cmct {
 namespace Gemm {
 namespace Block {
@@ -340,7 +348,7 @@ public:
     }
 
 private:
-    FlatQuantNS::FlatQuantShapeInfo shape_;
+    FlatQuantShapeInfo shape_;
     TBuf<QuePosition::VECCALC> bufQueue_;
     AscendC::LocalTensor<bfloat16_t> xTensor_;
     AscendC::LocalTensor<int8_t> yTensor_;
