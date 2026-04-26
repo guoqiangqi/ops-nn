@@ -56,6 +56,15 @@ const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
 const size_t TRANSPOSE_ENABLE_HF32_INDEX = 7;
 
+struct DtypeFlags {
+    bool hif8flag = false;
+    bool fp8e4m3flag = false;
+    bool bf16flag = false;
+    bool f16flag = false;
+    bool f32flag = false;
+    bool int8flag = false;
+};
+
 struct TilingValueDavid {
     uint64_t coreNum;
     uint32_t batchDim;
@@ -84,8 +93,6 @@ struct TilingValueDavid {
     uint32_t baseD;
     uint32_t baseBatch;
     uint32_t baseGroup;
-    uint32_t stepM;
-    uint32_t stepN;
     uint32_t stepKa;
     uint32_t stepKb;
     uint32_t stepBatch;
@@ -167,8 +174,8 @@ struct RunInfoParaV2 {
 
     int32_t load3d_special;
     int32_t hf32_flag;
-    int32_t groups;  // 950
-    int32_t enlarge; // 950
+    int32_t groups;
+    int32_t enlarge;
     // format vars
     ge::Format outBackpropFormat;
     ge::Format filterFormat;
@@ -233,7 +240,6 @@ protected:
     bool CheckDtypeFormatAttrs(size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const;
     bool AnalyzeDtype() const;
     void SetDxTilingFromTbeTiling();
-    void PrintTilingData();
     void PrintTbeTiling();
     int32_t GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLits) const;
     int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk = false) const;
@@ -259,6 +265,9 @@ protected:
     void SetTilingValue(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams);
     ge::graphStatus SetCoreMemSizeInfo();
     void PrintRunInfoData();
+    void PrintTilingRunInfo();
+    void PrintTilingData();
+    void PrintTilingSummary();
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;
@@ -268,6 +277,7 @@ protected:
     bool hasScaleFlag_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
+    uint8_t kernelSplitMode_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     platform_ascendc::SocVersion shortSocVersion_;
 	NpuArch npuArch_;
@@ -285,12 +295,15 @@ protected:
     conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData tilingData_ = {};
     Conv3dBpInputV2RunInfo runInfo_ = {};
     PlatformInfo platformInfo_;
+    TilingRunInfo tilingRunInfo_;
 
 private:
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};
     TilingBestBaseBlock GetBestBaseBlock(uint32_t baseBlockId);
     bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
         const ge::DataType filterDtype, const ge::DataType yDtype) const;
+    DtypeFlags ComputeDtypeFlags(const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,
+        const ge::DataType yDtype) const;
     bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer = DB_ON);
     bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling);
 };
