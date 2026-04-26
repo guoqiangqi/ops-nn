@@ -58,7 +58,6 @@ private:
 template <typename T>
 __aicore__ inline void MseLossGrad<T>::Init(GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR y, const MseLossGradTilingData* tilingData)
 {
-    ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     this->cof = tilingData->cof;
     uint64_t coreId = AscendC::GetBlockIdx();
     uint64_t globalBufferIndex = tilingData->bigCoreDataNum * AscendC::GetBlockIdx();
