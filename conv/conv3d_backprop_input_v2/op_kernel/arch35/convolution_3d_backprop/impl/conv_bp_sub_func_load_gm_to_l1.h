@@ -30,9 +30,13 @@ __aicore__ inline void InitZeroValue(Intf *self, const LocalTensor<SrcType> &buf
 {
     uint32_t len = buf.GetSize() * sizeof(SrcType);
     if constexpr(std::is_same<SrcType, hifloat8_t>::value ||
-        std::is_same<SrcType, fp8_e4m3fn_t>::value ||
-        std::is_same<SrcType, int8_t>::value) {
+        std::is_same<SrcType, fp8_e4m3fn_t>::value) {
         InitConstValue(buf.template ReinterpretCast<uint16_t>(), {1, static_cast<uint16_t>(len >> 5), 0, 0});
+        } else if constexpr(std::is_same<SrcType, int8_t>::value) {
+            uint8_t offsetX = static_cast<uint8_t>(self->ctx.tiling_->offsetX);
+            uint16_t padValue = (static_cast<uint16_t>(offsetX)) << 8 |
+                                (static_cast<uint16_t>(offsetX));
+            InitConstValue(buf.template ReinterpretCast<uint16_t>(), {1, static_cast<uint16_t>(len >> 5), 0, padValue});
         } else {
             AscendC::InitConstValueParams<SrcType> initConstValueParams;
             initConstValueParams.repeatTimes = 1;
