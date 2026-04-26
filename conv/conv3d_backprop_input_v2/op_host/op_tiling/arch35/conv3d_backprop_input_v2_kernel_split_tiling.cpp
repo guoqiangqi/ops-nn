@@ -161,6 +161,10 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHW11Enable()
     if (runInfo_.dedx_cin_g <= BASIC_BLOCK_SIZE_32 || runInfo_.dedy_cout_g <= BASIC_BLOCK_SIZE_32) { // 小shape不准入
         return false;
     }
+    if (mValueForCheck * kValueForCheck * dtypeByteL0a_ <= static_cast<uint64_t>(platformInfo_.l0_ab_size) &&
+        nValueForCheck * kValueForCheck * dtypeByteL0b_ <= static_cast<uint64_t>(platformInfo_.l0_ab_size)) { // 不用切块的小shape不准入
+        return false;
+    }
     // 判断是否能走进fullload tiling模板
     bool fullLoadCondition = (runInfo_.kernel_d <= 1) &&
                             (mValueForCheck > nValueForCheck) &&
