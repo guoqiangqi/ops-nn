@@ -421,7 +421,6 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
     if (attrs->GetAttrNum() > K_OFFSET_X_CONV3D_TRANSPOSE_IDX) {
       const auto offsetX = attrs->GetAttrPointer<int64_t>(K_OFFSET_X_CONV3D_TRANSPOSE_IDX);
       OP_CHECK_IF(offsetX == nullptr, OP_LOGE(context, "failed to get offsetX attrs"), return false);
-      OP_CHECK_IF(*offsetX != 0, OP_LOGE(context, "offsetX:%ld is invalid, it should be 0", *offsetX), return false);
     }
     if (IsSocVersionFuse(context)) {
       if (attrs->GetAttrNum() > K_FUSION_MODE_CONV3D_TRANSPOSE_IDX) {
@@ -1885,8 +1884,6 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
                 "output_padding[%s] contains negative values, op can only support all non-negative inputs.",
                 DebugString(outputPaddingValue).c_str()), return false);
     }
-    OP_CHECK_IF(offsetX != nullptr && *offsetX != 0,
-                OP_LOGE(opName, "cannot support offset_x attribute parameters"), return false);
     if (!IsSocVersionFuse(context) && !IsArchAfter35(context)) {
         OP_CHECK_IF(offsetWShape != nullptr && offsetWShape->GetStorageShape().GetShapeSize() != 0,
                 OP_LOGE(opName,"cannot support offset_w input parameters"), return false);
