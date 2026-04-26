@@ -404,6 +404,11 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
         return false;
     }
 
+    const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+    if (offset != nullptr) {
+        return false; // kernel拆分不支持offsetX
+    }
+
     constexpr uint32_t bestBaseMN = 256;
 
     if (TryKernelSplitHW(bestBaseMN)) {
