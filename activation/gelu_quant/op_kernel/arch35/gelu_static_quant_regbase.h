@@ -25,8 +25,7 @@ using namespace AscendC;
 // static quant function template   单行处理或者大尾轴UB内for循环
 
 template <typename T1, typename T2>
-class GeluQuant : public GeluQuantBase
-{
+class GeluQuant : public GeluQuantBase {
 public:
     __aicore__ inline GeluQuant(){};
     __aicore__ inline void Init(
@@ -57,7 +56,8 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> offsetQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue_;
     TBuf<TPosition::VECCALC> tempQueue_;
-    TBuf<TPosition::VECCALC> castQueue_;
+    TBuf<TPosition::VECCALC> castInputFp32Queue_;
+    TBuf<TPosition::VECCALC> efrQueue_;
 
     /* global memory address */
     GlobalTensor<T1> xGm_;
@@ -97,7 +97,8 @@ __aicore__ inline void GeluQuant<T1, T2>::Init(
 
     pipe.InitBuffer(inQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(tempQueue_, coexistentNodeElementNum_ * sizeof(float));
-    pipe.InitBuffer(castQueue_, coexistentNodeElementNum_ * sizeof(float));
+    pipe.InitBuffer(castInputFp32Queue_, coexistentNodeElementNum_ * sizeof(float));
+    pipe.InitBuffer(efrQueue_, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(outQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(scaleQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(offsetQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
@@ -208,9 +209,20 @@ template <typename T1, typename T2>
 __aicore__ inline void GeluQuant<T1, T2>::ComputeGelu(LocalTensor<float>& geluRes, int32_t calCount)
 {
     LocalTensor<T1> xLocal = inQueue_.DeQue<T1>();
+    LocalTensor<float> erfFp32 = efrQueue_.Get<float>();
 
     if (approximate_ == APPROXIMATE_NONE) {
-        ComputeGeluErf(xLocal, geluRes, calCount);
+        if constexpr (IsSameType<T1, float>::value) {
+            Muls(erfFp32, xLocal, ONE_OVER_SQRT_TWO, calCount);
+            Vec::Erf(geluRes, erfFp32, calCount);
+            GeluV2ErfPost(geluRes, xLocal, geluRes, calCount);
+        } else {
+            LocalTensor<float> castInputFp32 = castInputFp32Queue_.Get<float>();
+            Cast(castInputFp32, xLocal, RoundMode::CAST_NONE, calCount);
+            Muls(erfFp32, castInputFp32, ONE_OVER_SQRT_TWO, calCount);
+            Vec::Erf(geluRes, erfFp32, calCount);
+            GeluV2ErfPost(geluRes, castInputFp32, geluRes, calCount);
+        }
     } else {
         ComputeGeluTanh(xLocal, geluRes, calCount);
     }
@@ -230,25 +242,23 @@ __aicore__ inline void GeluQuant<T1, T2>::ComputeQuant(
         Add(geluRes, geluRes, offsetLocalFp32, calCount);
     }
 
-    LocalTensor<half> castFp16 = castQueue_.Get<half>();
     LocalTensor<int8_t> outLocal = outQueue_.AllocTensor<int8_t>();
 
     if (dstType_ == DT_HIFLOAT8) {
         if (roundMode_ == AscendC::RoundMode::CAST_HYBRID) {
-            Cast<hifloat8_t, float>(outLocal.ReinterpretCast<hifloat8_t>(), geluRes, RoundMode::CAST_HYBRID, calCount);
+            CastOutLocal<hifloat8_t, AscendC::RoundMode::CAST_HYBRID>(geluRes, outLocal, calCount);
         } else if (roundMode_ == AscendC::RoundMode::CAST_ROUND) {
-            Cast<hifloat8_t, float>(outLocal.ReinterpretCast<hifloat8_t>(), geluRes, RoundMode::CAST_ROUND, calCount);
+            CastOutLocal<hifloat8_t, AscendC::RoundMode::CAST_ROUND>(geluRes, outLocal, calCount);
         }
     } else if (dstType_ == DT_FLOAT8_E5M2) {
-        Cast<fp8_e5m2_t, float>(outLocal.ReinterpretCast<fp8_e5m2_t>(), geluRes, RoundMode::CAST_RINT, calCount);
+        CastOutLocal<fp8_e5m2_t, AscendC::RoundMode::CAST_RINT>(geluRes, outLocal, calCount);
     } else if (dstType_ == DT_FLOAT8_E4M3FN) {
-        Cast<fp8_e4m3fn_t, float>(outLocal.ReinterpretCast<fp8_e4m3fn_t>(), geluRes, RoundMode::CAST_RINT, calCount);
+        CastOutLocal<fp8_e4m3fn_t, AscendC::RoundMode::CAST_RINT>(geluRes, outLocal, calCount);
     } else if (dstType_ == DT_INT8) {
-        Cast(castFp16, geluRes, RoundMode::CAST_ODD, calCount);
         if (roundMode_ == AscendC::RoundMode::CAST_RINT) {
-            Cast(outLocal, castFp16, RoundMode::CAST_RINT, calCount);
+            CastOutLocal<int8_t, AscendC::RoundMode::CAST_RINT>(geluRes, outLocal, calCount);
         } else if (roundMode_ == AscendC::RoundMode::CAST_ROUND) {
-            Cast(outLocal, castFp16, RoundMode::CAST_ROUND, calCount);
+            CastOutLocal<int8_t, AscendC::RoundMode::CAST_ROUND>(geluRes, outLocal, calCount);
         }
     }
 

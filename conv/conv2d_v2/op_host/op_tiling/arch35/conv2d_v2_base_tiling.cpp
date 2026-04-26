@@ -287,11 +287,6 @@ ge::graphStatus Conv2dBaseTiling::GetNodeType()
 {
     auto nodeType = context_->GetNodeType();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, nodeType);
-    auto iter = std::find(CONV2D_SUPPORTED_NODETYPE.begin(), CONV2D_SUPPORTED_NODETYPE.end(), nodeType);
-    if (iter == CONV2D_SUPPORTED_NODETYPE.end()) {
-         OP_LOGE(context_->GetNodeName(), "Unsupported node type %s.", nodeType);
-         return ge::GRAPH_FAILED;
-    }
     paramInfo_.nodeType = nodeType;
     flagInfo_.quantFlag = isQuantConv2D(nodeType);
     flagInfo_.extendConvFlag = isExtendConv2D(nodeType);
@@ -375,8 +370,7 @@ ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
     InitNumBlocksConstParas(convOpsConstParams_, descInfo_, shapeInfo_);
     convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, context_);
     // hf32 judgement should after get dtype
-    OP_LOGE_IF(!convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode), ge::GRAPH_FAILED,
-        context_->GetNodeName(), "%s AscendC: Update Hf32Mode failed.", paramInfo_.nodeType.c_str());
+    convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode);
     if (GetFeatureFlag() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -421,9 +415,6 @@ ge::graphStatus Conv2dBaseTiling::GetFeatureFlag()
 {
     if (CheckLoad3DLimits() != ge::GRAPH_SUCCESS ||
         CheckL1SizeLimitsKernelFullLoad(IsEnableC04()) != ge::GRAPH_SUCCESS) {
-        if (CheckDmaLimits() != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
         if (flagInfo_.disContinuousFlag) {
             OP_LOGE(context_->GetNodeName(), "%s AscendC: DMA not support disContinuous input.",
                 paramInfo_.nodeType.c_str());
@@ -449,12 +440,12 @@ ge::graphStatus Conv2dBaseTiling::GetFeatureFlag()
 
 void Conv2dBaseTiling::SetNumBlocksRes()
 {
-    numBlocksRes.batchDim = tilingData_.conv2dRunInfo.get_batchDim();
-    numBlocksRes.nDim = tilingData_.conv2dRunInfo.get_nDim();
-    numBlocksRes.hoDim = tilingData_.conv2dRunInfo.get_hoDim();
-    numBlocksRes.woDim = tilingData_.conv2dRunInfo.get_woDim();
+    numBlocksRes.batchDim = tilingData_.convRunInfo.get_batchDim();
+    numBlocksRes.nDim = tilingData_.convRunInfo.get_nDim();
+    numBlocksRes.hoDim = tilingData_.convRunInfo.get_hoDim();
+    numBlocksRes.woDim = tilingData_.convRunInfo.get_woDim();
     numBlocksRes.mDim = numBlocksRes.hoDim;
-    numBlocksRes.groupDim = tilingData_.conv2dRunInfo.get_groupDim();
+    numBlocksRes.groupDim = tilingData_.convRunInfo.get_groupDim();
 }
 
 // reset conv2d API's tilingdata
