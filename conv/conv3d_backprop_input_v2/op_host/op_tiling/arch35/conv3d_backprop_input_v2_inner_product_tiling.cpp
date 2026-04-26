@@ -123,8 +123,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
-    // 拦截c04和超大kernel
-    if (tilingRunInfo_.enableC04Flag) {
+    // 拦截c04场景和group场景
+    if (tilingRunInfo_.enableC04Flag || groupConvMode_ == TILING_GROUP_MODE_ENLARGE) {
         splitKMode_ = 0;
         tilingRunInfo_.enableSplitK = splitKMode_;
         return ge::GRAPH_FAILED;
@@ -135,13 +135,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
     uint32_t kValueThreshold = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK) ? MAX_K_VALUE_SPLIT_K : MAX_K_VALUE_TILING_KERNEL;
     if (kValue < kValueThreshold) {
         return ge::GRAPH_FAILED;
-    }
-
-    // 判断输出类型是否为fp32，非fp32需使用workspace累加
-    if (static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_FLOAT)) {
-        tilingRunInfo_.useUbAccumForSplitK = false;
-    } else {
-        tilingRunInfo_.useUbAccumForSplitK = true;
     }
 
     uint32_t hkWk;
@@ -175,12 +168,23 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
     splitKMode_ = (coutSegmentCount > 1) ? 1 : 0;
     tilingRunInfo_.enableSplitK = splitKMode_;
 
+    if (tilingRunInfo_.enableSplitK) {
+        // workspace累加支持fp16、bf16
+        if (static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_FLOAT16) ||
+            static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_BF16)) {
+            tilingRunInfo_.useUbAccumForSplitK = true;
+        }
+    } else {
+        // 未开启切K且Dtype为fp32
+        tilingRunInfo_.useUbAccumForSplitK = false;
+    }
+
     OP_LOGD(
         opName_,
         "Split K status: kValue=%lu, kSegment=%lu, kValueSegment=%lu, kSegmentTail=%lu,"
-        "splitKMode_=%u, hkWk=%lu, coutThreshold=%u, coutSegmentCount=%u, dedy_cout_g=%d",
+        "enableSplitK=%d, useUbAccumForSplitK=%d, coutThreshold=%u, coutSegmentCount=%u",
         tilingRunInfo_.kValue, tilingRunInfo_.kSegment, tilingRunInfo_.kValueSegment, tilingRunInfo_.kSegmentTail,
-        splitKMode_, hkWk, coutThreshold, coutSegmentCount, runInfo_.dedy_cout_g);
+        tilingRunInfo_.enableSplitK, tilingRunInfo_.useUbAccumForSplitK, coutThreshold, coutSegmentCount);
 
     return ge::GRAPH_SUCCESS;
 }
