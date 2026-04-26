@@ -176,7 +176,7 @@ static aclnnStatus CheckParams(
 }
 
 aclnnStatus aclnnQuantMaxGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* scale, int64_t dstType, char* roundMode, const aclTensor* y,
+    const aclTensor* x, const aclTensor* scale, char* roundMode, int64_t dstType, const aclTensor* y,
     const aclTensor* amax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnQuantMax, DFX_IN(x, scale), DFX_OUT(y, amax));
@@ -207,7 +207,7 @@ aclnnStatus aclnnQuantMaxGetWorkspaceSize(
 
     // roundMode 已在 CheckParams 中校验，直接使用
     const aclTensor* opResult = l0op::QuantMax(
-        xContiguous, scaleContiguous, dstType, roundMode, yContiguous, amaxContiguous, uniqueExecutor.get());
+        xContiguous, scaleContiguous, roundMode, dstType, yContiguous, amaxContiguous, uniqueExecutor.get());
     CHECK_RET(opResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 如果出参y是非连续Tensor，需要把计算完的连续Tensor转非连续

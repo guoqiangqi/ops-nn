@@ -116,6 +116,12 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::Process()
     }
 
     LocalTensor<float> tileMaxLocal = tileMaxBuf_.Get<float>();
+
+    // V → MTE3 同步
+    int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+
     DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
     DataCopyPad(gmWorkspaceFp32_[blockIdx_], tileMaxLocal, amaxCopyParams);
     PipeBarrier<PIPE_ALL>();
@@ -238,11 +244,19 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
     ReduceMax<float>(dstLocal, amaxFp32Local, amaxFp32Local, static_cast<int32_t>(tilingData_->numCore), false);
 
     if constexpr (IsSameType<T, float>::value) {
+        int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+        SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+        WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+
         DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
         DataCopyPad(amaxGm_, dstLocal, amaxCopyParams);
     } else if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
         LocalTensor<T> amaxBf16Local = amaxBuf_.Get<T>();
         Cast<T, float>(amaxBf16Local, dstLocal, RoundMode::CAST_RINT, 1);
+        
+        int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+        SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+        WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
         DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
         DataCopyPad(amaxGm_, amaxBf16Local, amaxCopyParams);
     }

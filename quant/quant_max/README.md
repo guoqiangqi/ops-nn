@@ -72,17 +72,17 @@ $$amax = \max(|x|)$$
       <td>ND</td>
     </tr>
     <tr>
-      <td>dst_type</td>
-      <td>属性</td>
-      <td>指定输出量化数据类型。34=HIFLOAT8，35=FLOAT8_E5M2，36=FLOAT8_E4M3。</td>
-      <td>int</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>round_mode</td>
       <td>属性</td>
       <td>取值需为Cast API支持的有效舍入模式。</td>
       <td>string</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dst_type</td>
+      <td>属性</td>
+      <td>指定输出量化数据类型。34=HIFLOAT8，35=FLOAT8_E5M2，36=FLOAT8_E4M3。</td>
+      <td>int</td>
       <td>-</td>
     </tr>
   </tbody></table>

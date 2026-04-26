@@ -20,6 +20,7 @@ using namespace Ops::NN::Optiling;
 
 struct QuantMaxCompileInfo {
     uint64_t ubSize = 0;
+    int32_t vectorCoreNum = 0;
 };
 
 enum class RoundMode
@@ -47,10 +48,10 @@ protected:
     void MergeInputShape(const gert::Shape& input);
     int64_t GetCoreNum(int64_t factor, int64_t coreNum) const;
     int64_t CalcMaxBaseLen(int64_t ubSize) const;
-    void CalcTiling();
+    ge::graphStatus CalcTiling();
     void CalcTilingKey();
-    void CalcPerTensorBlockFactor(int64_t size);
-    void CalcPerTensorUBFactor(int64_t numPerCache);
+    ge::graphStatus CalcPerTensorBlockFactor(int64_t size);
+    ge::graphStatus CalcPerTensorUBFactor(int64_t numPerCache);
     ge::graphStatus WriteTilingData();
 
 private:
