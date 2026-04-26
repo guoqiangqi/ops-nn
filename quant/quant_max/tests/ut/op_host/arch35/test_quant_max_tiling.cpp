@@ -23,7 +23,7 @@
 #include "platform/platform_info.h"
 
 // Include tiling header for QuantMaxCompileInfo struct (implementation is linked separately)
-#include "../../../op_host/arch35/quant_max_tiling.h"
+#include "../../../../op_host/arch35/quant_max_tiling.h"
 
 using namespace std;
 using namespace ge;
