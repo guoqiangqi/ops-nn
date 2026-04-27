@@ -38,6 +38,7 @@ static constexpr int64_t X_DIM_NUM = 2;
 static constexpr int64_t NUM_TWO = 2;
 static constexpr int64_t SCALE_DIM_NUM = 3;
 static constexpr uint64_t NUM_ZERO = 0;
+static constexpr double NUM_ZERO_DOUBLE = 0.0;
 
 static const std::initializer_list<op::DataType> X_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
@@ -61,7 +62,7 @@ static inline bool CheckNotNull(const aclTensor* x, const aclTensor* groupIndex,
   return true;
 }
 
-static bool CheckShape(const aclTensor* x, const aclTensor* groupIndex, int64_t blocksize, int64_t scaleAlg, double dstTypeMax, const aclTensor* y, const aclTensor* mxscale) {
+static bool CheckShape(const aclTensor* x, const aclTensor* groupIndex, int64_t blocksize, const aclTensor* y, const aclTensor* mxscale) {
   auto xShape = x->GetViewShape();
   auto groupShape = groupIndex->GetViewShape();
   auto yShape = y->GetViewShape();
@@ -112,7 +113,7 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* groupIndex, con
     OP_CHECK(scaleAlg == 0 || scaleAlg == 1,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg only support '0' or '1' now, get: %ld", scaleAlg),
             return false);
-    OP_CHECK(dstTypeMax == 0.0,
+    OP_CHECK(dstTypeMax == NUM_ZERO_DOUBLE,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstTypeMax only support '0.0' now, get: %f", dstTypeMax),
             return false);
     OP_CHECK(static_cast<int64_t>(y->GetDataType()) == dstType,
@@ -132,7 +133,7 @@ inline static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* group
                                       int64_t blocksize, int64_t scaleAlg, double dstTypeMax, const aclTensor* y, const aclTensor* mxscale) {
   CHECK_RET(CheckNotNull(x, groupIndex, roundMode, y, mxscale), ACLNN_ERR_PARAM_NULLPTR);
   CHECK_RET(CheckDtypeValid(x, groupIndex, roundMode, dstType, blocksize, scaleAlg, dstTypeMax, y, mxscale), ACLNN_ERR_PARAM_INVALID);
-  CHECK_RET(CheckShape(x, groupIndex, blocksize, scaleAlg, dstTypeMax, y, mxscale), ACLNN_ERR_PARAM_INVALID);
+  CHECK_RET(CheckShape(x, groupIndex, blocksize, y, mxscale), ACLNN_ERR_PARAM_INVALID);
   return ACLNN_SUCCESS;
 }
 
