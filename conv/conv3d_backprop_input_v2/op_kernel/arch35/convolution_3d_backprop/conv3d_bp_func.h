@@ -538,6 +538,7 @@ static __aicore__ inline void Compute(Intf *self)
     if (!self->ctx.needComputeFlag_) {
         ComputeForBias<Intf>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
         self->ctx.needComputeFlag_ = true;
+        FreeFullLoadL1Tensor<Intf>(self);
     } else {
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
             ComputeForNoTilingHWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
