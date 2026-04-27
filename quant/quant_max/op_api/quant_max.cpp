@@ -40,18 +40,18 @@ std::tuple<const aclTensor*, const aclTensor*> QuantMax(
     auto yOut = executor->AllocTensor(x->GetStorageShape(), x->GetViewShape(), yDtype,
                                        x->GetStorageFormat(), x->GetOriginalFormat());
     OP_CHECK(yOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc y tensor failed."),
-             return std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr));
+             return (std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr)));
 
     // 在内部创建输出 tensor amax (shape [1], dtype 与 x 相同)
     op::Shape amaxShape;
     amaxShape.AppendDim(1);
     auto amaxOut = executor->AllocTensor(amaxShape, x->GetDataType());
     OP_CHECK(amaxOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc amax tensor failed."),
-             return std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr));
+             return (std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr)));
 
     auto result = QuantMaxAiCore(x, scale, roundMode, dstType, yOut, amaxOut, executor);
     OP_CHECK(result != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "QuantMaxAiCore failed."),
-             return std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr));
+             return (std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr)));
 
     return std::tuple<const aclTensor*, const aclTensor*>(yOut, amaxOut);
 }
