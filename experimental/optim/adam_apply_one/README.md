@@ -138,3 +138,9 @@ $output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y}) \times input
 | 调用方式      | 调用样例                                                              | 说明                                                                                   |
 | ------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | aclnn模式调用 | [test_aclnn_adam_apply_one](./examples/test_aclnn_adam_apply_one.cpp) | 通过aclnnAdamApplyOneGetWorkspaceSize接口和aclnnAdamApplyOne接口调用AdamApplyOne算子。 |
+
+## 贡献说明
+
+| 贡献者 | 贡献方     | 贡献算子     | 贡献时间   | 贡献内容                   |
+| ------ | ---------- | ------------ | ---------- | -------------------------- |
+| CyndiZ | 个人开发者 | AdamApplyOne | 2026/04/27 | AdamApplyOne算子适配开源仓 |
