@@ -388,13 +388,18 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
         mat2DimNum == NUM_TWO);
 }
 
-void MatMulV3TilingHelper::GetRebalanceBlock(
-    const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
+void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                             MatMulV3RunInfo& runInfo, const gert::TilingContext& context)
 {
     // 获取规格，计算相关性能指标
-    double hbmBW = GetHbmBW(compileInfo, args);
-    double l2BW = GetL2BW(compileInfo, args);
-    double singleCoreComputePower = GetCoreFreq(compileInfo, args) * 8;
+    fe::PlatFormInfos* platformInfo = context.GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        OP_LOGE(context.GetNodeName(), "platformInfo is null");
+        return;
+    }
+    double hbmBW = GetHbmBW(compileInfo, args, platformInfo);
+    double l2BW = GetL2BW(compileInfo, args, platformInfo);
+    double singleCoreComputePower = GetCoreFreq(compileInfo, args, platformInfo) * 8;
     double balanceRateEdge = 0.9;
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = singleCoreComputePower * compileInfo.aicNum;
@@ -473,28 +478,32 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
     runInfo.mixInfo.ubDB = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 <= compileInfo.ubSize ? DB_SIZE : 1UL;
 }
 
-double MatMulV3TilingHelper::GetHbmBW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args)
+double MatMulV3TilingHelper::GetHbmBW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                      const fe::PlatFormInfos* platformInfo)
 {
-    if (compileInfo.npuArch == NpuArch::DAV_3510) {
-        return 1.6;
-    }
-    OP_LOGE(args.opName, "invalid soc version");
+    uint64_t coreCnt = 32;
+    double ddrRate = 31;
+    platformInfo->GetPlatformRes("SocInfo", "ai_core_cnt", coreCnt);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", hbmBW);
+    return coreCnt * ddrRate * GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
 }
 
-double MatMulV3TilingHelper::GetL2BW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args)
+double MatMulV3TilingHelper::GetL2BW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                      const fe::PlatFormInfos* platformInfo)
 {
-    if (compileInfo.npuArch == NpuArch::DAV_3510) {
-        return 5.2;
-    }
-    OP_LOGE(args.opName, "invalid soc version");
+    uint64_t coreCnt = 32;
+    double l2Rate = 100;
+    platformInfo->GetPlatformRes("SocInfo", "ai_core_cnt", coreCnt);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2BW);
+    return coreCnt * l2Rate * GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
 }
 
-double MatMulV3TilingHelper::GetCoreFreq(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args)
+double MatMulV3TilingHelper::GetCoreFreq(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                      const fe::PlatFormInfos* platformInfo)
 {
-    if (compileInfo.npuArch == NpuArch::DAV_3510) {
-        return 1.65;
-    }
-    OP_LOGE(args.opName, "invalid soc version");
+    double freq = 1650;
+    platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freq);
+    return freq / THOUSAND_NUM;
 }
 }  // namespace matmul_v3_advanced
 }  // namespace optiling

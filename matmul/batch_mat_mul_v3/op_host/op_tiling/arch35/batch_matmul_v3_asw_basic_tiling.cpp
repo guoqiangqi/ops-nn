@@ -63,7 +63,7 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
 
-    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_, context_);
     // 待matmul负载均衡上库后使用MatMulV3TilingHelper
     CalL1Tiling(compileInfo_, args_, runInfo_);
 
