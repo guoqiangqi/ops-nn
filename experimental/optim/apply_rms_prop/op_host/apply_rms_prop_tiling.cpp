@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
+#include <algorithm>
 #include <set>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
@@ -126,7 +127,8 @@ static ge::graphStatus ComputeSplit(gert::TilingContext* context, ge::DataType d
                 (long)bytesPerElem);
         return ge::GRAPH_FAILED;
     }
-    int64_t maxTileElems = FloorAlign(static_cast<int64_t>(res.ubSize) / bytesPerElem, elemPerBlock);
+    int64_t safeBytesPerElem = std::max<int64_t>(bytesPerElem, 1);
+    int64_t maxTileElems = FloorAlign(static_cast<int64_t>(res.ubSize) / safeBytesPerElem, elemPerBlock);
     OP_CHECK_IF(maxTileElems <= 0,
                 OP_LOGE(context, "ApplyRmsProp: maxTileElems=%ld <= 0 (ubSize=%lu, bytesPerElem=%ld)",
                         (long)maxTileElems, (unsigned long)res.ubSize, (long)bytesPerElem),
