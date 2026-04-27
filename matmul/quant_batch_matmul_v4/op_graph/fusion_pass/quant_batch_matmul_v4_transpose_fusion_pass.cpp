@@ -143,6 +143,10 @@ static bool RemoveNodeAndRelink(
     if (!dataNode)
         return false;
 
+    TensorDesc dataDesc;
+    if (dataNode->GetOutputDesc(dataOutputIdx, dataDesc) != GRAPH_SUCCESS)
+        return false;
+
     std::vector<GNodePtr> nodesToRemoveAfterRelink;
     size_t inputSize = nodeToRemove->GetInputsSize();
     for (size_t i = 0; i < inputSize; ++i) {
@@ -163,6 +167,9 @@ static bool RemoveNodeAndRelink(
         return false;
 
     if (graph->AddDataEdge(*dataNode, dataOutputIdx, targetNode, targetInputIdx) != GRAPH_SUCCESS)
+        return false;
+
+    if (targetNode.UpdateInputDesc(targetInputIdx, dataDesc) != GRAPH_SUCCESS)
         return false;
 
     if (graph->RemoveNode(*nodeToRemove) != GRAPH_SUCCESS)
