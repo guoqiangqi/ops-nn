@@ -365,5 +365,5 @@ IMPL_OP_OPTILING(KlDivTargetLossGrad)
     .TilingParse<KlDivTargetLossGradCompileInfo>(TilingPrepare4KlDivTargetLossGrad);
 
 REGISTER_OPS_TILING_TEMPLATE(KlDivTargetLossGrad, KlDivTargetLossGradTiling,
-    KL_DIV_LOSS_GRAD_COMMON_TILING_PRIORITY);
+    KL_DIV_TARGET_LOSS_GRAD_COMMON_TILING_PRIORITY);
 }  // namespace optiling

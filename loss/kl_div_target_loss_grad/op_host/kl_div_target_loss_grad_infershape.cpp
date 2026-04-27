@@ -30,7 +30,7 @@ ge::graphStatus CopyShapeInput2OutputWithForKlDivTargetLossGrad(gert::InferShape
 
 static ge::graphStatus InferShape4InIdx1AndOutIdx0(gert::InferShapeContext* context)
 {
-    constexpr size_t input_index = 1;
+    constexpr size_t input_index = 2;
     constexpr size_t output_index = 0;
     return CopyShapeInput2OutputWithForKlDivTargetLossGrad(context, input_index, output_index);
 }

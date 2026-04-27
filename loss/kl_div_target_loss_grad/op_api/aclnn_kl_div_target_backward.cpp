@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_kl_div_target_backward.h"
+#include "kl_div_target_loss_grad.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/reduce_sum_op.h"
@@ -36,15 +37,6 @@ using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-enum Reduction
-{
-    None = 0,
-    Mean = 1,
-    Sum = 2,
-    Batchmean = 3,
-    End
-};
 
 static const char* REDUCTION_NONE = "none";
 static const char* REDUCTION_MEAN = "mean";
@@ -281,8 +273,7 @@ static aclnnStatus ExecuteKlDivTargetBackward(
     auto selfCasted = selfContiguous;
     auto targetCasted = targetContiguous;
 
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (!(IsRegBase(npuArch) && gradOutput->GetDataType() == self->GetDataType() && gradOutput->GetDataType() == target->GetDataType())) {
+    if (!(Ops::NN::AclnnUtil::IsRegbase() && gradOutput->GetDataType() == self->GetDataType() && gradOutput->GetDataType() == target->GetDataType())) {
         auto promoteType = op::DataType::DT_FLOAT;	 
     
         // 将输入gradoutput的数据类型转换成隐式数据类型，根据具体算子语义按需调用 
@@ -306,9 +297,9 @@ static aclnnStatus ExecuteKlDivTargetBackward(
     CHECK_RET(targetBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 进行计算
-    auto grad = nullptr;
-    if (IsRegBase(npuArch)) {
-        grad = l0op::KlDivLossTargetGrad(
+    const aclTensor* grad = nullptr;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        grad = l0op::KlDivTargetLossGrad(
             gradOutputCasted, selfCasted, targetBroadcast, GetReductionStr(reduction), logTarget, executor);
     } else {
         grad = ComputeGradForKlDiv(targetBroadcast, selfCasted, gradOutputCasted, logTarget, reduction, executor);
