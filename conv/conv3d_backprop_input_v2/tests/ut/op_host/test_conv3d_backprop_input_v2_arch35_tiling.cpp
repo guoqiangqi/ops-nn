@@ -1669,12 +1669,9 @@ Conv3DBpInputV2TilingTestParam cases_params_950[] = {
     32,
     16777218,
     "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 4 1 0 1 256 28 206 226 206 226 15 13 15 13 1 3 2 10 22 9 2 2 8 1 1 9 10 1 0 0 0 0 0 0 9 1 1 7 7 9 1 1 1 226 208 1 208 64 208 32 4 2 0 1 0 208 0 0 0 0 0 "},
-};
-
-Conv3DBpInputV2TilingTestParam cases_params_950_kb[] = {
     {"conv3d_dx_ascend950_kb_case1_9589_fp32_batch64_cin128_cout256_k5x5_s2x2",
-      "Ascend950",
-      "Ascend950",
+      "3510",
+      "3510",
       COMPILE_INFO_STR_950,
       "float32",
       {5},
@@ -1703,11 +1700,11 @@ Conv3DBpInputV2TilingTestParam cases_params_950_kb[] = {
       true,
       32,
       16777218,
-      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 8 3 3 1 1 0 256 64 128 256 128 256 32 16 32 8 1 16 16 1 32 32 1 5 5 1 1 1 2 2 0 0 1 2 1 2 0 3 2 3 2 1 1 1 1 256 128 1 256 8 128 45 45 1 1 0 256 0 0 0 0 1 ",
+      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 8 3 3 1 1 0 0 64 128 256 128 256 32 16 32 8 1 16 16 1 32 32 1 5 5 1 1 1 2 2 0 0 1 2 1 2 0 3 2 3 2 1 1 1 1 256 128 1 512 16 128 25 25 1 0 1 0 512 0 0 0 0 0 ",
       ""},
     {"conv3d_dx_ascend950_kb_case2_9589_fp32_batch64_cin32_cout128_k5x5_s2x2",
-      "Ascend950",
-      "Ascend950",
+      "3510",
+      "3510",
       COMPILE_INFO_STR_950,
       "float32",
       {5},
@@ -1736,11 +1733,11 @@ Conv3DBpInputV2TilingTestParam cases_params_950_kb[] = {
       true,
       32,
       16777218,
-      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 8 3 3 1 1 0 256 64 32 128 32 128 16 4 16 2 1 32 32 1 64 64 1 5 5 1 1 1 2 2 0 0 1 2 1 2 0 3 2 3 2 1 1 1 1 128 32 1 1024 8 32 54 54 1 1 0 1024 0 0 0 0 1 ",
+      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 8 3 3 1 1 0 0 64 32 128 32 128 16 4 16 2 1 32 32 1 64 64 1 5 5 1 1 1 2 2 0 0 1 2 1 2 0 3 2 3 2 1 1 1 1 128 32 1 1024 8 32 75 75 1 0 1 0 1024 0 0 0 0 0 ",
       ""},
     {"conv3d_dx_ascend950_kb_case1_958b_fp32_batch64_cin128_cout256_k5x5_s2x2",
-      "Ascend950",
-      "Ascend950",
+      "3510",
+      "3510",
       COMPILE_INFO_STR_950,
       "float32",
       {5},
@@ -1769,11 +1766,11 @@ Conv3DBpInputV2TilingTestParam cases_params_950_kb[] = {
       true,
       32,
       16777218,
-      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 8 3 3 1 1 0 256 64 128 256 128 256 32 16 32 8 1 16 16 1 32 32 1 5 5 1 1 1 2 2 0 0 1 2 1 2 0 3 2 3 2 1 1 1 1 256 128 1 256 8 128 45 45 1 1 0 256 0 0 0 0 1 ",
+      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 8 3 3 1 1 0 0 64 128 256 128 256 32 16 32 8 1 16 16 1 32 32 1 5 5 1 1 1 2 2 0 0 1 2 1 2 0 3 2 3 2 1 1 1 1 256 128 1 512 16 128 25 25 1 0 1 0 512 0 0 0 0 0 ",
       ""},
     {"conv3d_dx_ascend950_kb_case2_958b_fp32_batch64_cin32_cout128_k5x5_s2x2",
-      "Ascend950",
-      "Ascend950",
+      "3510",
+      "3510",
       COMPILE_INFO_STR_950,
       "float32",
       {5},
@@ -1802,7 +1799,7 @@ Conv3DBpInputV2TilingTestParam cases_params_950_kb[] = {
       true,
       32,
       16777218,
-      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 8 3 3 1 1 0 256 64 32 128 32 128 16 4 16 2 1 32 32 1 64 64 1 5 5 1 1 1 2 2 0 0 1 2 1 2 0 3 2 3 2 1 1 1 1 128 32 1 1024 8 32 54 54 1 1 0 1024 0 0 0 0 1 ",
+      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 8 3 3 1 1 0 0 64 32 128 32 128 16 4 16 2 1 32 32 1 64 64 1 5 5 1 1 1 2 2 0 0 1 2 1 2 0 3 2 3 2 1 1 1 1 128 32 1 1024 8 32 75 75 1 0 1 0 1024 0 0 0 0 0 ",
       ""},
 };
 
@@ -1831,11 +1828,6 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, general_cases_params_multi_thread)
     TestMultiThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
 }
 
-TEST_F(Conv3DBackpropInputV2TilingRunTime3, general_cases_params_kb_multi_thread)
-{
-    TestMultiThread(cases_params_950_kb, sizeof(cases_params_950_kb) / sizeof(Conv3DBpInputV2TilingTestParam), 2);
-}
-
 TEST_P(Conv3DBackpropInputV2TilingRunTime3, general_cases)
 {
     TestOneParamCase(GetParam());
@@ -1843,8 +1835,5 @@ TEST_P(Conv3DBackpropInputV2TilingRunTime3, general_cases)
 
 INSTANTIATE_TEST_CASE_P(
     CONV3DDX_cases_params_950, Conv3DBackpropInputV2TilingRunTime3, testing::ValuesIn(cases_params_950));
-
-INSTANTIATE_TEST_CASE_P(
-    CONV3DDX_cases_params_950_kb, Conv3DBackpropInputV2TilingRunTime3, testing::ValuesIn(cases_params_950_kb));
 
 } // namespace
