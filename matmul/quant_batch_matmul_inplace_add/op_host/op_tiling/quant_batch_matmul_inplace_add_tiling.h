@@ -44,7 +44,7 @@ private:
     struct InputShapeInfo {
         gert::Shape x1Shape;
         gert::Shape x2Shape;
-        const gert::Shape *scaleShape = nullptr;
+        gert::Shape scaleShape;
         const gert::StorageShape *pertokenShape = nullptr;
     };
 

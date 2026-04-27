@@ -36,7 +36,7 @@ bool QuantBatchMatmulInplaceAddTiling::InitInputShapeInfo(InputShapeInfo &shapeI
 {
     shapeInfo.x1Shape = GetX1Shape(X1_INDEX);
     shapeInfo.x2Shape = GetX2Shape(X2_INDEX);
-    shapeInfo.scaleShape = &GetScaleShape(X2_SCALE_INDEX);
+    shapeInfo.scaleShape = GetScaleShape(X2_SCALE_INDEX);
     shapeInfo.pertokenShape = GetPertokenShape(X1_SCALE_INDEX);
     OP_CHECK_IF(shapeInfo.pertokenShape == nullptr, OP_LOGE(inputParams_.opName, "pertokenShape is nullptr."),
                 return false);
@@ -297,7 +297,7 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeInputs()
     }
 
     auto& x1ScaleShape = shapeInfo.pertokenShape->GetStorageShape();
-    if (!AnalyzeGroupInfo(*shapeInfo.scaleShape, shapeInfo.pertokenShape)) {
+    if (!AnalyzeGroupInfo(shapeInfo.scaleShape, shapeInfo.pertokenShape)) {
         return false;
     }
 
@@ -306,8 +306,8 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeInputs()
     AnalyzeBatchInfo(context_->GetInputShape(0)->GetOriginShape(), context_->GetInputShape(1)->GetOriginShape());
     OP_TILING_CHECK(!InferOutBatchDim(shapeInfo.x1Shape, shapeInfo.x2Shape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Batch dimension can not be broadcasted."), return false);
-    if (!SetQuantMode(*shapeInfo.scaleShape, shapeInfo.pertokenShape) ||
-        !ValidateQuantParams(x1ScaleShape, *shapeInfo.scaleShape) ||
+    if (!SetQuantMode(shapeInfo.scaleShape, shapeInfo.pertokenShape) ||
+        !ValidateQuantParams(x1ScaleShape, shapeInfo.scaleShape) ||
         !CheckShapeVaild(shapeInfo.x1Shape, shapeInfo.x2Shape)) {
         return false;
     }
