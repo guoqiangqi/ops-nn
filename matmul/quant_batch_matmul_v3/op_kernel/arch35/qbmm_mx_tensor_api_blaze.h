@@ -13,8 +13,7 @@
  * \brief
  */
 #pragma once
-#include "blaze/block/block_scheduler_policy.h"
-#include "blaze/block/block_scheduler_utils.h"
+#include "blaze/block/block_scheduler_qbmm.h"
 #include "blaze/epilogue/block_epilogue_empty.h"
 #include "blaze/block/block_mmad_mx.h"
 #include "blaze/kernel/kernel_qbmm_mx.h"
@@ -38,12 +37,13 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     using ProblemShape = MatmulShape;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = Blaze::Gemm::QuantBatchMatmulV3Scheduler<FULL_LOAD_MODE>;
+    using BlockScheduler =
+        Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
     // 定义MMAD类型
-    using DispatchPolicy = MatmulWithScale<FULL_LOAD_MODE>;
+    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE>;
     using BlockMmad =
-        Block::BlockMmadMx<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout, void>;
+        Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
 
     // 定义Kernel类型
     using MatmulKernel =
