@@ -615,7 +615,8 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
     uint64_t input_batch = batchInfo_.batchC;
     uint64_t input_k = args_.kValue;
     uint64_t input_n = args_.nValue;
-    bool support_k_n = (input_k % BLOCK_CUBE == 0UL) && (input_n % BLOCK_CUBE == 0UL);
+    // bool support_k_n = (input_k % BLOCK_CUBE == 0UL) && (input_n % BLOCK_CUBE == 0UL);
+    bool support_k_n = true;
     bool support_batch_m = true;
 
     if (transA_ == 213UL) { //213 指的是 {1,0,2} 转置
