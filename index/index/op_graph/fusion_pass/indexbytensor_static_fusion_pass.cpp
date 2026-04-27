@@ -32,12 +32,13 @@
 #include "indexbytensor_static_fusion_pass.h"
 
 using namespace ge;
+using namespace ge::fusion;
 using namespace fe;
-using namespace fusion;
 
 namespace ops {
 
 static const std::string kPassName = "IndexByTensorStaticFusionPass";
+static const size_t kMinInputSize = 2; // IndexByTensor 至少需要 x + 1个indices
 
 static bool IsDynamicShape(const std::vector<int64_t>& dims)
 {
@@ -86,9 +87,9 @@ static bool MeetRequirements(const GNode& node)
         return false;
     }
 
-    if (node.GetInputsSize() < 2) {
-        OPS_LOG_D(kPassName.c_str(), "IndexByTensor should have at least 2 inputs, got %zu.",
-                  node.GetInputsSize());
+    if (node.GetInputsSize() < kMinInputSize) {
+        OPS_LOG_D(kPassName.c_str(), "IndexByTensor should have at least %zu inputs, got %zu.",
+                  kMinInputSize, node.GetInputsSize());
         return false;
     }
 
@@ -148,7 +149,10 @@ static GraphUniqPtr Replacement(const GNode& matchedNode)
     auto indicesInfo = CollectIndicesDescs(matchedNode, indicesCount);
 
     std::vector<int64_t> indicesMask;
-    matchedNode.GetAttr("indices_mask", indicesMask);
+    if (matchedNode.GetAttr("indices_mask", indicesMask) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get indices_mask attribute in Replacement.");
+        return nullptr;
+    }
 
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
     auto rX = replaceGraphBuilder.CreateInput(0, "x", xDtype, xFormat, xShape.GetDims());
