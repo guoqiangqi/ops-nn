@@ -264,7 +264,9 @@ private:
         int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t curOriginIndex, int64_t bufferOffset)
     {
         InitMergeBuffer(bufferOffset, curOriginIndex);
-
+        if (curkW <= 0 || curkH <=0 || maxCount_ <= 0) {
+            return;
+        }
         if (curkW <= maxCount_) {
             const int64_t hFactor = maxCount_ / curkW;              
             const int64_t hLoops = (curkH + hFactor - 1) / hFactor; 
