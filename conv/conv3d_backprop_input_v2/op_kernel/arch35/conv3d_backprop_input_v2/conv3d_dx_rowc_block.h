@@ -63,6 +63,16 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetFormat(int form
     }
 }
 
+template <typename filterType>
+__aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetScaleFormat(int format)
+{
+    if (std::is_same_v<filterType, int8_t> && ((format == FORMAT_ND) || (format == FORMAT_NCHW))) {
+        return Convolution3DBackprop::CubeFormat::ND;
+    } else {
+        return Convolution3DBackprop::CubeFormat::UNSUPPORT;
+    }
+}
+
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat,
     uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -206,7 +216,7 @@ protected:
     bool enableVecTrans_ = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
-    
+
      __aicore__ inline void CrossCoreWaitVecTrans()
     {
         if (this->enableVecTrans_) {
