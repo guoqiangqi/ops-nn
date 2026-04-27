@@ -55,7 +55,7 @@ static inline int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     return shapeSize;
 }
 
-void ExcuteTestCase(const std::vector<int64_t> &xShape, const std::string &dtype,
+static void ExcuteTestCase(const std::vector<int64_t> &xShape, const std::string &dtype,
                     int64_t tilingKey, uint32_t blockNum, uint8_t *tiling)
 {
     uint32_t typeSize = 4;
@@ -68,6 +68,7 @@ void ExcuteTestCase(const std::vector<int64_t> &xShape, const std::string &dtype
     uint8_t *y = (uint8_t *)AscendC::GmAlloc((xFileSize + 31)/32*32);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
 
+    ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(softmax_v2, realBlockNum, x, y, workspace, tiling);
 
