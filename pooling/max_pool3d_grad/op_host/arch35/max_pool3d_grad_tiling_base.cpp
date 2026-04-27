@@ -351,20 +351,6 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckInputValid()
     const uint64_t dilationH = inputData.hDilation;
     const uint64_t dilationW = inputData.wDilation;
 
-    // check 1
-    OP_CHECK_IF(
-        (pDTop > (kd / 2)) || (pHTop > (kh / 2)) || (pWTop > (kw / 2)),
-        OP_LOGE(context_->GetNodeName(), "Attr size invalid, padSize should smaller than kernelSize div 2"),
-        return ge::GRAPH_FAILED);
-    // check 2
-    OP_CHECK_IF(
-        (pDTop > ((kd - 1) * dilationD + 1) / 2) || (pHTop > ((kh - 1) * dilationH + 1) / 2) ||
-            (pWTop > ((kw - 1) * dilationW + 1) / 2),
-        OP_LOGE(
-            context_->GetNodeName(),
-            "Attr size invalid, padSize should smaller than ((kernelSize - 1) * dilation + 1) / 2."),
-        return ge::GRAPH_FAILED);
-    // check 3
     // Check outerDim invalid
     auto attrs = context_->GetAttrs();
     const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
@@ -384,6 +370,12 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckInputValid()
         doExpected = (inputData.dX + inputData.dPad * 2  - inputData.dDilation * (inputData.dKernel - 1) - 1) / inputData.dStride + 1;
         hoExpected = (inputData.hX + inputData.hPad * 2  - inputData.hDilation * (inputData.hKernel - 1) - 1) / inputData.hStride + 1;
         woExpected = (inputData.wX + inputData.wPad * 2  - inputData.wDilation * (inputData.wKernel - 1) - 1) / inputData.wStride + 1;
+        OP_CHECK_IF(
+            (pDTop > ((kd - 1) * dilationD + 1)) || (pHTop > ((kh - 1) * dilationH + 1)) ||
+                (pWTop > ((kw - 1) * dilationW + 1)),
+            OP_LOGE(context_->GetNodeName(),
+                "Attr size invalid, padSize should smaller than ((kernelSize - 1) * dilation + 1)."),
+                return ge::GRAPH_FAILED);
     }
 
     OP_CHECK_IF(
