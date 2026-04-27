@@ -417,9 +417,12 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_dynamic_p
     // 如果当前实现不支持，状态可能是NOT_CHANGED
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_after_fusion_quant_bmm_v4_with_x2_dynamic_pack_reshape");
 
-    // 验证Transpose和Reshape节点是否被消除
+    // 验证Transpose、Reshape、Pack、Gather、Shape节点是否被消除
     bool findTranspose = false;
     bool findReshape = false;
+    bool findPack = false;
+    bool findGather = false;
+    bool findShape = false;
     bool findQuantBatchMatmulV4 = false;
     for (auto node : graph->GetAllNodes()) {
         AscendString type;
@@ -430,15 +433,26 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_dynamic_p
         if (type == "Reshape") {
             findReshape = true;
         }
+        if (type == "Pack") {
+            findPack = true;
+        }
+        if (type == "Gather") {
+            findGather = true;
+        }
+        if (type == "Shape") {
+            findShape = true;
+        }
         if (type == "QuantBatchMatmulV4") {
             findQuantBatchMatmulV4 = true;
         }
     }
 
-    // 动态reshape场景期望融合成功
-    // 如果新框架暂不支持Pattern5，此验证可能失败，需要补充实现
+    // 动态reshape场景期望融合成功，所有中间节点都应被消除
     EXPECT_EQ(findTranspose, false);
     EXPECT_EQ(findReshape, false);
+    EXPECT_EQ(findPack, false);
+    EXPECT_EQ(findGather, false);
+    EXPECT_EQ(findShape, false);
     EXPECT_EQ(findQuantBatchMatmulV4, true);
 }
 
@@ -512,6 +526,8 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_pack_const_i
     bool findReshape = false;
     bool findQuantBatchMatmulV4 = false;
     bool findPack = false;
+    bool findGather = false;
+    bool findShape = false;
     bool findConst = false;
     for (auto node : graph->GetAllNodes()) {
         AscendString type;
@@ -528,6 +544,12 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_pack_const_i
         if (type == "Pack") {
             findPack = true;
         }
+        if (type == "Gather") {
+            findGather = true;
+        }
+        if (type == "Shape") {
+            findShape = true;
+        }
         if (type == "Const") {
             findConst = true;
         }
@@ -536,7 +558,10 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_pack_const_i
     EXPECT_EQ(findTranspose, false);
     EXPECT_EQ(findReshape, false);
     EXPECT_EQ(findQuantBatchMatmulV4, true);
-    std::cout << "findPack: " << findPack << ", findConst: " << findConst << std::endl;
+    EXPECT_EQ(findPack, false);
+    EXPECT_EQ(findGather, false);
+    EXPECT_EQ(findShape, false);
+    std::cout << "findConst: " << findConst << std::endl;
 }
 
 /*!

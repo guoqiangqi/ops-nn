@@ -88,7 +88,7 @@ static bool X2ScaleOk(const GNode& n)
         return true;
     if (t == "Reshape")
         return IsSimpleReshape(*x) || IsReshapeValid(*x);
-    return false;
+    return true;
 }
 
 static bool CheckDtype(const GNode& n)
@@ -136,9 +136,80 @@ static bool IsTarget(const GNode& n)
     return x2 && x2->GetType(x2t) == GRAPH_SUCCESS && IsTrans(x2t) && X2ScaleOk(n);
 }
 
+static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& reshapeNode)
+{
+    if (!reshapeNode)
+        return true;
+
+    AscendString reshapeType;
+    if (reshapeNode->GetType(reshapeType) != GRAPH_SUCCESS || reshapeType != "Reshape")
+        return true;
+
+    if (!IsReshapeValid(*reshapeNode))
+        return true;
+
+    auto packNode = In(*reshapeNode, 1);
+    if (!packNode)
+        return false;
+
+    GNodePtr gatherNode = nullptr;
+    GNodePtr shapeNode = nullptr;
+
+    for (size_t i = 0; i < packNode->GetInputsSize(); ++i) {
+        auto g = In(*packNode, i);
+        AscendString gt;
+        if (g && g->GetType(gt) == GRAPH_SUCCESS && gt == "Gather") {
+            gatherNode = g;
+            shapeNode = In(*g, 0);
+            break;
+        }
+    }
+
+    // 先断开所有边（参考旧代码RelinkGraph的BreakInput逻辑）
+    // 断开reshape-pack边（第1个输入）
+    if (graph->RemoveEdge(*packNode, 0, *reshapeNode, 1) != GRAPH_SUCCESS)
+        return false;
+
+    // 断开pack-gather边
+    if (gatherNode) {
+        for (size_t i = 0; i < packNode->GetInputsSize(); ++i) {
+            auto [inNode, inOutputIdx] = packNode->GetInDataNodesAndPortIndexs(i);
+            if (inNode && inNode == gatherNode) {
+                if (graph->RemoveEdge(*gatherNode, 0, *packNode, i) != GRAPH_SUCCESS)
+                    return false;
+                break;
+            }
+        }
+    }
+
+    // 断开gather-shape边
+    if (shapeNode && gatherNode) {
+        if (graph->RemoveEdge(*shapeNode, 0, *gatherNode, 0) != GRAPH_SUCCESS)
+            return false;
+    }
+
+    // 移除节点：从叶子节点开始（Shape -> Gather -> Pack）
+    // 顺序与旧代码相反，旧代码是Pack -> Gather -> Shape
+    // 但逻辑上应该先移除没有输出边的节点
+    if (shapeNode && graph->RemoveNode(*shapeNode) != GRAPH_SUCCESS)
+        return false;
+
+    if (gatherNode && graph->RemoveNode(*gatherNode) != GRAPH_SUCCESS)
+        return false;
+
+    if (graph->RemoveNode(*packNode) != GRAPH_SUCCESS)
+        return false;
+
+    return true;
+}
+
 static bool RemoveNodeAndRelink(
     const GraphPtr& graph, const GNodePtr& nodeToRemove, GNode& targetNode, int64_t targetInputIdx)
 {
+    // 先移除Pack-Gather-Shape链（在断开reshape输入边之前）
+    if (!RemovePackGatherShapeChain(graph, nodeToRemove))
+        return false;
+
     auto [dataNode, dataOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(0);
     if (!dataNode)
         return false;
