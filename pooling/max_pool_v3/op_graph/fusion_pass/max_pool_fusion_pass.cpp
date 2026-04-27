@@ -207,6 +207,6 @@ GraphUniqPtr MaxPoolFusionPass::Replacement(const std::unique_ptr<MatchResult>& 
     return replaceGraph;
 }
 
-REG_FUSION_PASS(MaxPoolFusionPass).Stage(CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(MaxPoolFusionPass).Stage(CustomPassStage::KCompatibleInherited);
 
 } // namespace ops
