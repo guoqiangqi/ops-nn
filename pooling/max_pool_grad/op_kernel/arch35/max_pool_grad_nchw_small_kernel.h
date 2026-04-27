@@ -77,9 +77,6 @@ public:
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> inputCalcBuff_;
     TBuf<TPosition::VECCALC> argmaxBuff_;
-    TBufPool<TPosition::VECCALC> shareBufPool_;
-    TBufPool<TPosition::VECCALC> forwardPool_;
-    TBufPool<TPosition::VECCALC> backwardPool_;
 
     GlobalTensor<TYPE_ARGMAX> argmaxGm_;
     GlobalTensor<TYPE_ORIG_X> xGm_;
@@ -154,9 +151,9 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_
     LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuff_.template Get<TYPE_ARGMAX>();
     __local_mem__ TYPE_ARGMAX* argmaxAddr = (__local_mem__ TYPE_ARGMAX*)argmaxLocal.GetPhyAddr();
 
-    if (Base::wOutputActual_ * RATIO > Base::vlT2_) {
+    if (Base::wArgmaxActual_ * RATIO > Base::vlT2_) {
         SingleRowGather(computeAddr, argmaxAddr);
-    } else if (Base::hOutputActual_ * Base::wOutputActual_ * RATIO > Base::vlT2_) {
+    } else if (Base::hArgmaxActual_ * Base::wArgmaxActual_ * RATIO > Base::vlT2_) {
         MultiRowGather(computeAddr, argmaxAddr);
     } else {
         MultiNcGather(computeAddr, argmaxAddr);
