@@ -26,6 +26,8 @@ namespace optiling {
 struct GroupNormV2CompileInfo {
   int32_t coreNum;
   uint64_t ubSize;
+  int64_t blockSize = 0;
+  int64_t vectorLength = 0;
 };
 
 BEGIN_TILING_DATA_DEF(GroupNormV2TilingData)
