@@ -42,6 +42,15 @@ constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
 constexpr uint32_t USE_UB_SIZE = 32 * 1024;
+constexpr uint32_t F8_C0_BITS = 5;
+constexpr uint32_t F16_C0_BITS = 4;
+constexpr uint32_t F32_C0_BITS = 3;
+constexpr uint32_t BIT8_DATA_SIZE = 1; // for hif8 and fp8
+const int32_t kInputSizeDim = 1;
+const int32_t kConv3DbpDim = 5;
+const int32_t strideIndex = 0;
+const int32_t dilationIndex = 2;
+const int32_t groupIndex = 3;
 }
 
 namespace Ops {
