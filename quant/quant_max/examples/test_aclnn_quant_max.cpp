@@ -35,23 +35,14 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+// 计算连续 tensor 的 strides (row-major)
+std::vector<int64_t> ComputeContiguousStrides(const std::vector<int64_t>& shape)
 {
-    auto size = GetShapeSize(shape) * sizeof(T);
-    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-
-    // 传递 nullptr 作为 strides，让 aclCreateTensor 自动计算连续 stride
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, nullptr, 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
-    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed for dataType %d\n", static_cast<int>(dataType)); return -1);
-    return 0;
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
+    return strides;
 }
 
 int Init(int32_t deviceId, aclrtStream* stream)
@@ -62,6 +53,50 @@ int Init(int32_t deviceId, aclrtStream* stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
     ret = aclrtCreateStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    return 0;
+}
+
+// 创建输入 tensor（有数据）
+template <typename T>
+int CreateInputTensor(
+    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
+    aclTensor** tensor)
+{
+    auto size = GetShapeSize(shape) * sizeof(T);
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+    // 手动计算 strides 确保连续
+    auto strides = ComputeContiguousStrides(shape);
+
+    // storageShape 与 viewShape 一致，offset 为 0，确保 tensor 被识别为连续
+    *tensor = aclCreateTensor(
+        shape.data(), shape.size(), dataType, strides.data(), 0,
+        aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(), *deviceAddr);
+    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed for dataType %d\n", static_cast<int>(dataType)); return -1);
+    return 0;
+}
+
+// 创建输出 tensor（预分配内存，无需拷贝数据）
+template <typename T>
+int CreateOutputTensor(
+    const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType, aclTensor** tensor)
+{
+    auto size = GetShapeSize(shape) * sizeof(T);
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+
+    // 手动计算 strides 确保连续
+    auto strides = ComputeContiguousStrides(shape);
+
+    // storageShape 与 viewShape 一致，offset 为 0，确保 tensor 被识别为连续
+    // 不拷贝数据，仅预分配内存
+    *tensor = aclCreateTensor(
+        shape.data(), shape.size(), dataType, strides.data(), 0,
+        aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(), *deviceAddr);
+    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed for dataType %d\n", static_cast<int>(dataType)); return -1);
     return 0;
 }
 
@@ -126,7 +161,7 @@ int main()
 
     aclTensor* x = nullptr;
     void* xDeviceAddr = nullptr;
-    ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
+    ret = CreateInputTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 输入 scale: shape [1], dtype FLOAT, 值为 1.0
@@ -136,29 +171,27 @@ int main()
 
     aclTensor* scale = nullptr;
     void* scaleDeviceAddr = nullptr;
-    ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
+    ret = CreateInputTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 构造输出 tensor
-    // 输出 y: shape 与 x 相同, dtype 由 dstType 决定
-    // 此处使用 dstType=35 (FLOAT8_E5M2)，对应 roundMode 必须为 "rint"
-    std::vector<uint8_t> yHostData(totalSize, 0);
+    // 3. 构造输出 tensor（预分配内存，确保连续）
+    // 输出 y: shape 与 x 相同 [4, 8], dtype ACL_FLOAT8_E5M2
     aclTensor* y = nullptr;
     void* yDeviceAddr = nullptr;
-    ret = CreateAclTensor(yHostData, xShape, &yDeviceAddr, aclDataType::ACL_FLOAT8_E5M2, &y);
+    // FP8 类型每个元素 1 字节，用 uint8_t 作为模板参数
+    ret = CreateOutputTensor<uint8_t>(xShape, &yDeviceAddr, aclDataType::ACL_FLOAT8_E5M2, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 输出 amax: shape [1], dtype 与 x 一致 (FLOAT)
-    std::vector<float> amaxHostData = {0.0f};
+    // 输出 amax: shape [1], dtype FLOAT
     aclTensor* amax = nullptr;
     void* amaxDeviceAddr = nullptr;
-    ret = CreateAclTensor(amaxHostData, scaleShape, &amaxDeviceAddr, aclDataType::ACL_FLOAT, &amax);
+    ret = CreateOutputTensor<float>(scaleShape, &amaxDeviceAddr, aclDataType::ACL_FLOAT, &amax);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 4. 设置算子属性
-    // dstType: 34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3
+    // dstType: 34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN
     // roundMode 约束: dstType 为 35 或 36 时必须为 "rint"；dstType 为 34 时必须为 "round" 或 "hybrid"
-    int64_t dstType = 35;
+    int64_t dstType = 35;  // FLOAT8_E5M2
     char roundMode[] = "rint";
 
     // 5. 调用 aclnnQuantMaxGetWorkspaceSize 获取 workspace 大小和执行器
