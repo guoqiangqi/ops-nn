@@ -27,46 +27,26 @@ struct integral_constant {
 using true_type = integral_constant<bool, true>;
 using false_type = integral_constant<bool, false>;
 template <typename, typename>
-struct is_same : public false_type {};
+struct is_same : public false_type {
+};
 template <typename Tp>
-struct is_same<Tp, Tp> : public true_type {};
+struct is_same<Tp, Tp> : public true_type {
+};
 
-/**
- * @brief 向上取整除法
- * @param x 被除数
- * @param y 除数
- * @return 计算结果，当y>0时返回(x + y - 1) / y，否则返回0
- */
 __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
 {
     return (y > 0) ? (x + y - 1) / y : 0;
 }
 
-/**
- * @brief 获取向量寄存器可容纳的元素个数
- * @tparam T 数据类型
- * @return 返回向量寄存器长度除以类型T的大小，即向量一次可处理的元素个数
- */
 template <typename T>
 __aicore__ inline constexpr uint32_t GetVLEleNums()
 {
     return GetVecLen() / sizeof(T);
 }
 
-/**
- * @brief 将数据从本地内存拷贝到全局内存
- * @tparam T 数据类型
- * @param dst 目标全局内存张量
- * @param src 源本地内存张量
- * @param burst 数据块数量
- * @param copyNums 每块拷贝的元素个数
- * @param srcStride 源地址步长
- * @param dstStride 目标地址步长
- */
 template <typename T>
-__aicore__ inline void Copy2GmEx(
-    const GlobalTensor<T>& dst, const LocalTensor<T>& src, int64_t burst, int64_t copyNums, int64_t srcStride,
-    int64_t dstStride)
+__aicore__ inline void Copy2GmEx(const GlobalTensor<T>& dst, const LocalTensor<T>& src, int64_t burst, int64_t copyNums,
+                                 int64_t srcStride, int64_t dstStride)
 {
     if (copyNums > 0) {
         DataCopyExtParams dataCopyParams;
@@ -78,11 +58,6 @@ __aicore__ inline void Copy2GmEx(
     }
 }
 
-/**
- * @brief 简单的流水线同步函数
- * @tparam ent 硬件事件类型
- * 通过设置和等待事件标志来实现流水线同步
- */
 template <HardEvent ent>
 __aicore__ inline void SimpleNativePipeSync()
 {
@@ -91,60 +66,28 @@ __aicore__ inline void SimpleNativePipeSync()
     WaitFlag<ent>(event);
 }
 
-/**
- * @brief 根据掩码收集数据并拷贝到UB缓冲区
- * @tparam T 数据类型
- * @param dstUbAddr 目标UB地址
- * @param srcReg 源寄存器张量
- * @param tmpReg 临时寄存器张量
- * @param cmpMask 比较结果掩码
- * @param ureg 非对齐寄存器
- */
 template <typename T>
-__aicore__ inline void CollectAndCopy2Ub(
-    __ubuf__ T* dstUbAddr, MicroAPI::RegTensor<T>& srcReg, MicroAPI::RegTensor<T>& tmpReg, MicroAPI::MaskReg& cmpMask,
-    MicroAPI::UnalignReg& ureg)
+__aicore__ inline void CollectAndCopy2Ub(__ubuf__ T* dstUbAddr, MicroAPI::RegTensor<T>& srcReg,
+                                         MicroAPI::RegTensor<T>& tmpReg, MicroAPI::MaskReg& cmpMask,
+                                         MicroAPI::UnalignReg& ureg)
 {
     MicroAPI::GatherMask<T, MicroAPI::GatherMaskMode::STORE_REG>(tmpReg, srcReg, cmpMask);
     MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstUbAddr, tmpReg, ureg);
 }
 
-/**
- * @brief 收集索引数据，更新索引值后拷贝到UB缓冲区
- * @tparam IDX_INC_NUMS 索引增量值
- * @param dstUbAddr 目标UB地址
- * @param srcReg 源寄存器张量
- * @param tmpReg 临时寄存器张量
- * @param cmpMask 比较结果掩码
- * @param pregAll 全1掩码寄存器
- * @param ureg 非对齐寄存器
- */
 template <int IDX_INC_NUMS>
-__aicore__ inline void CollectIdxWithUpdateAndCopy2Ub(
-    __ubuf__ int32_t* dstUbAddr, MicroAPI::RegTensor<int32_t>& srcReg, MicroAPI::RegTensor<int32_t>& tmpReg,
-    MicroAPI::MaskReg& cmpMask, MicroAPI::MaskReg& pregAll, MicroAPI::UnalignReg& ureg)
+__aicore__ inline void CollectIdxWithUpdateAndCopy2Ub(__ubuf__ int32_t* dstUbAddr, MicroAPI::RegTensor<int32_t>& srcReg,
+                                                      MicroAPI::RegTensor<int32_t>& tmpReg, MicroAPI::MaskReg& cmpMask,
+                                                      MicroAPI::MaskReg& pregAll, MicroAPI::UnalignReg& ureg)
 {
     CollectAndCopy2Ub<int32_t>(dstUbAddr, srcReg, tmpReg, cmpMask, ureg);
     MicroAPI::Adds(srcReg, srcReg, (int32_t)IDX_INC_NUMS, pregAll);
 }
 
-/**
- * @brief 向量函数：收集连续去重后的索引位置
- * 遍历输入数据，比较相邻元素，当元素不相等时记录其索引位置
- * @tparam T 数据类型
- * @tparam T1 比较时使用的类型
- * @tparam REP_LENGTH 每次处理的元素个数
- * @param dstIdxAddr 目标索引地址
- * @param srcValueAddr 源数据地址
- * @param startCount 起始计数值
- * @param repeatTimes 循环次数
- * @param totalNums 总元素个数
- */
 // process 64 elements only
 template <typename T, typename T1, int REP_LENGTH>
-static __aicore__ inline void VFCollectPostUniqueIdx(
-    __ubuf__ int32_t* dstIdxAddr, __ubuf__ T* srcValueAddr, int32_t startCount, uint32_t repeatTimes,
-    uint32_t totalNums)
+static __aicore__ inline void VFCollectPostUniqueIdx(__ubuf__ int32_t* dstIdxAddr, __ubuf__ T* srcValueAddr,
+                                                     int32_t startCount, uint32_t repeatTimes, uint32_t totalNums)
 {
     MicroAPI::RegTensor<T> xPrev;
     MicroAPI::RegTensor<T> xNext;
@@ -171,8 +114,7 @@ static __aicore__ inline void VFCollectPostUniqueIdx(
         MicroAPI::DataCopyUnAlignPre(uregIn, curtSrcAddr);
         MicroAPI::DataCopyUnAlign(xNext, uregIn, curtSrcAddr);
 
-        MicroAPI::Compare<T1, CMPMODE::NE>(
-            cmpRet, (MicroAPI::RegTensor<T1>&)xPrev, (MicroAPI::RegTensor<T1>&)xNext, pregLoop);
+        MicroAPI::Compare<T1, CMPMODE::NE>(cmpRet, (MicroAPI::RegTensor<T1>&)xPrev, (MicroAPI::RegTensor<T1>&)xNext, pregLoop);
 
         if constexpr (sizeof(T) == 1) {
             MicroAPI::MaskReg maskQ1;
@@ -213,22 +155,10 @@ static __aicore__ inline void VFCollectPostUniqueIdx(
     MicroAPI::DataCopyUnAlignPost(dstIdxAddr, uregOut);
 }
 
-/**
- * @brief 向量函数：收集连续去重后的值
- * 遍历输入数据，比较相邻元素，收集不连续的值（即发生变化的元素）
- * 仅支持B8~B32位宽的数据，B64位宽使用其他实现
- * @tparam T 数据类型
- * @tparam T1 比较时使用的类型
- * @tparam REP_LENGTH 每次处理的元素个数
- * @param dstValueAddr 目标数据地址
- * @param srcValueAddr 源数据地址
- * @param repeatTimes 循环次数
- * @param totalNums 总元素个数
- */
 // support B8~B32 only, B64 use other implement
 template <typename T, typename T1, int REP_LENGTH>
-static __aicore__ inline void VFCollectPostUniqueValue(
-    __ubuf__ T* dstValueAddr, __ubuf__ T* srcValueAddr, uint32_t repeatTimes, uint32_t totalNums)
+static __aicore__ inline void VFCollectPostUniqueValue(__ubuf__ T* dstValueAddr, __ubuf__ T* srcValueAddr,
+                                                       uint32_t repeatTimes, uint32_t totalNums)
 {
     MicroAPI::RegTensor<T> xPrev;
     MicroAPI::RegTensor<T> xNext;
@@ -252,26 +182,17 @@ static __aicore__ inline void VFCollectPostUniqueValue(
         MicroAPI::DataCopyUnAlignPre(uregIn, curtSrcAddr);
         MicroAPI::DataCopyUnAlign(xNext, uregIn, curtSrcAddr);
 
-        MicroAPI::Compare<T1, CMPMODE::NE>(
-            cmpRet, (MicroAPI::RegTensor<T1>&)xPrev, (MicroAPI::RegTensor<T1>&)xNext, pregLoop);
+        MicroAPI::Compare<T1, CMPMODE::NE>(cmpRet, (MicroAPI::RegTensor<T1>&)xPrev, (MicroAPI::RegTensor<T1>&)xNext, pregLoop);
 
         CollectAndCopy2Ub<T>(dstValueAddr, xPrev, out, cmpRet, uregOut);
     }
     MicroAPI::DataCopyUnAlignPost(dstValueAddr, uregOut);
 }
 
-/**
- * @brief 向量函数：收集连续去重后的值（64位数据专用）
- * 针对64位数据的特殊实现，通过交错掩码操作处理高低位
- * @tparam REP_LENGTH 每次处理的元素个数
- * @param dstValueAddr 目标数据地址
- * @param srcValueAddr 源数据地址
- * @param repeatTimes 循环次数
- * @param totalNums 总元素个数
- */
 template <int REP_LENGTH>
-static __aicore__ inline void VFCollectPostUniqueValueB64(
-    __ubuf__ int32_t* dstValueAddr, __ubuf__ int32_t* srcValueAddr, uint32_t repeatTimes, uint32_t totalNums)
+static __aicore__ inline void VFCollectPostUniqueValueB64(__ubuf__ int32_t* dstValueAddr,
+                                                          __ubuf__ int32_t* srcValueAddr, uint32_t repeatTimes,
+                                                          uint32_t totalNums)
 {
     MicroAPI::RegTensor<int32_t> xPrev;
     MicroAPI::RegTensor<int32_t> xNext;
@@ -306,29 +227,14 @@ static __aicore__ inline void VFCollectPostUniqueValueB64(
     MicroAPI::DataCopyUnAlignPost(dstValueAddr, uregOut);
 }
 
-/**
- * @brief 收集连续去重后的索引位置
- * 对于输入张量x，计算mask[i] = (x[i] != x[i+1])，返回mask中非零位置的索引
- * @tparam VALUE_TYPE 值类型
- * @tparam INPUT_TYPE 输入类型
- * @tparam IS_TAIL 是否为尾部处理
- * @param dstIdx 目标索引张量
- * @param srcValue 源数据张量
- * @param startCount 起始计数值
- * @param endCount 结束计数值
- * @param nums 元素个数
- * @param rsvdCnt 输出保留的计数
- * @param position 写入位置偏移
- */
 /*
     x: tensor, length = num
     mask[i] = x[i] != x[i+1], i < num - 1
     ret = mask.nonzero()
 */
 template <typename VALUE_TYPE, typename INPUT_TYPE, bool IS_TAIL>
-__aicore__ inline void CollectPostUniqueIdx(
-    LocalTensor<int32_t>& dstIdx, LocalTensor<VALUE_TYPE>& srcValue, int32_t startCount, int32_t endCount,
-    uint32_t nums, uint64_t& rsvdCnt, uint64_t position)
+__aicore__ inline void CollectPostUniqueIdx(LocalTensor<int32_t>& dstIdx, LocalTensor<VALUE_TYPE>& srcValue,
+                                            int32_t startCount, int32_t endCount, uint32_t nums, uint64_t& rsvdCnt, uint64_t position)
 {
     // Set phy addr
     __local_mem__ VALUE_TYPE* srcValueAddr = (__local_mem__ VALUE_TYPE*)srcValue[0].GetPhyAddr();
@@ -339,8 +245,8 @@ __aicore__ inline void CollectPostUniqueIdx(
     uint32_t totalNums = nums - 1;
     uint32_t repTimes = CEIL_DIV(totalNums, repNums);
 
-    AscendC::VF_CALL<VFCollectPostUniqueIdx<VALUE_TYPE, INPUT_TYPE, repNums>>(
-        dstIdxAddr, srcValueAddr, startCount, repTimes, totalNums);
+    AscendC::VF_CALL<VFCollectPostUniqueIdx<VALUE_TYPE, INPUT_TYPE, repNums>>(dstIdxAddr, srcValueAddr, startCount, repTimes,
+                                                                  totalNums);
     rsvdCnt = GetSpr<SpecialPurposeReg::AR>() / sizeof(int32_t);
     if constexpr (IS_TAIL) {
         dstIdx.SetValue(position + rsvdCnt, endCount);
@@ -348,25 +254,14 @@ __aicore__ inline void CollectPostUniqueIdx(
     }
 }
 
-/**
- * @brief 收集连续去重后的值
- * 对于输入张量x，计算mask[i] = (x[i] != x[i+1])，返回x中mask非零位置对应的值
- * @tparam VALUE_TYPE 值类型
- * @tparam INPUT_TYPE 输入类型
- * @tparam IS_TAIL 是否为尾部处理
- * @param dstValue 目标值张量
- * @param srcValue 源数据张量
- * @param nums 元素个数
- * @param rsvdCnt 输出保留的计数
- */
 /*
     x: tensor, length = num
     mask[i] = x[i] != x[i+1], i < num - 1
     ret = x[mask.nonzero()]
 */
 template <typename VALUE_TYPE, typename INPUT_TYPE, bool IS_TAIL>
-__aicore__ inline void CollectPostUniqueValue(
-    LocalTensor<VALUE_TYPE>& dstValue, LocalTensor<VALUE_TYPE>& srcValue, uint32_t nums, uint64_t& rsvdCnt)
+__aicore__ inline void CollectPostUniqueValue(LocalTensor<VALUE_TYPE>& dstValue, LocalTensor<VALUE_TYPE>& srcValue,
+                                              uint32_t nums, uint64_t& rsvdCnt)
 {
     if constexpr (is_same<VALUE_TYPE, int64_t>::value) {
         // Set phy addr
@@ -389,8 +284,8 @@ __aicore__ inline void CollectPostUniqueValue(
         constexpr uint32_t repNums = GetVLEleNums<VALUE_TYPE>();
         uint32_t totalNums = nums - 1;
         uint32_t repTimes = CEIL_DIV(totalNums, repNums);
-        AscendC::VF_CALL<VFCollectPostUniqueValue<VALUE_TYPE, INPUT_TYPE, repNums>>(
-            dstValueAddr, srcValueAddr, repTimes, totalNums);
+        AscendC::VF_CALL<VFCollectPostUniqueValue<VALUE_TYPE, INPUT_TYPE, repNums>>(dstValueAddr, srcValueAddr, repTimes,
+                                                                        totalNums);
     }
     rsvdCnt = GetSpr<SpecialPurposeReg::AR>() / sizeof(VALUE_TYPE);
     if constexpr (IS_TAIL) {
@@ -399,104 +294,9 @@ __aicore__ inline void CollectPostUniqueValue(
     }
 }
 
-/**
- * @brief 向量函数：只统计掩码中1的数量（不做实际数据收集）
- * 遍历输入数据，比较相邻元素，统计不相等的数量
- * 参考 swiglu_mx_quant 算子的 ReduceAllVf 实现方式：
- * 使用 ReduceSum 得到计数，DataCopy(VL1 mask) 将计数写入到累加位置
- * @tparam T 数据类型
- * @tparam T1 比较时使用的类型
- * @tparam REP_LENGTH 每次处理的元素个数
- * @param srcValueAddr 源数据地址
- * @param countAddr 计数累加地址（int32_t，需要预先初始化为0）
- * @param repeatTimes 循环次数
- * @param totalNums 总元素个数（用于统计的元素对数量）
- */
-template <typename T, typename T1, int REP_LENGTH>
-static __aicore__ inline void VFCountUniqueOnly(
-    __ubuf__ T* srcValueAddr, __ubuf__ int32_t* countAddr, uint32_t repeatTimes, uint32_t totalNums)
-{
-    MicroAPI::RegTensor<T> xPrev;
-    MicroAPI::RegTensor<T> xNext;
-    MicroAPI::RegTensor<int32_t> onesReg;
-    MicroAPI::RegTensor<int32_t> countReg;
-    MicroAPI::RegTensor<int32_t> sumReg;
-    MicroAPI::RegTensor<int32_t> addReg;
-
-    MicroAPI::UnalignReg uregIn;
-
-    MicroAPI::MaskReg cmpRet;
-    MicroAPI::MaskReg pregLoop;
-    MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::VL1>();
-
-    uint32_t sreg0 = totalNums;
-
-    MicroAPI::Duplicate(onesReg, (int32_t)1);
-    MicroAPI::Duplicate(sumReg, (int32_t)0);
-
-    for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
-        pregLoop = MicroAPI::UpdateMask<T>(sreg0);
-        auto curtSrcAddr = srcValueAddr + REP_LENGTH * i + 1;
-
-        DataCopy(xPrev, srcValueAddr + REP_LENGTH * i);
-        MicroAPI::DataCopyUnAlignPre(uregIn, curtSrcAddr);
-        MicroAPI::DataCopyUnAlign(xNext, uregIn, curtSrcAddr);
-
-        MicroAPI::Compare<T1, CMPMODE::NE>(
-            cmpRet, (MicroAPI::RegTensor<T1>&)xPrev, (MicroAPI::RegTensor<T1>&)xNext, pregLoop);
-
-        MicroAPI::ReduceSum(countReg, onesReg, cmpRet);
-        MicroAPI::Add(addReg, sumReg, countReg, pregOne);
-        sumReg = addReg;
-    }
-    MicroAPI::DataCopy(countAddr, sumReg, pregOne);
-}
-
-/**
- * @brief 只统计去重数量（不做数据收集）
- * 对于输入张量x，计算mask[i] = (x[i] != x[i+1])，返回mask中1的数量
- * 参考 swiglu_mx_quant 算子的 ReduceAllVf 实现：
- * 使用 Duplicate 初始化为0，ReduceSum 统计，DataCopy(VL1) 写入结果
- * @tparam VALUE_TYPE 值类型
- * @tparam INPUT_TYPE 输入类型
- * @tparam IS_TAIL 是否为尾部处理
- * @param srcValue 源数据张量（数据存储位置，结果会写到前NUM_COUNT_SIZE字节）
- * @param nums 元素个数
- * @param cnt 输出：去重后的数量（不含尾部元素）
- */
-template <typename VALUE_TYPE, typename INPUT_TYPE, bool IS_TAIL>
-__aicore__ inline void CountUniqueOnly(LocalTensor<VALUE_TYPE>& srcValue, uint32_t nums, uint64_t& cnt)
-{
-    constexpr uint32_t NUM_COUNT_SIZE = 8;
-    __local_mem__ VALUE_TYPE* srcValueAddr = (__local_mem__ VALUE_TYPE*)srcValue[0].GetPhyAddr();
-    __ubuf__ int32_t* countAddr = (__ubuf__ int32_t*)srcValueAddr;
-
-    constexpr uint32_t repNums = GetVLEleNums<VALUE_TYPE>();
-    uint32_t totalNums = nums - 1;
-    uint32_t repTimes = CEIL_DIV(totalNums, repNums);
-
-    __ubuf__ VALUE_TYPE* adjustedSrcAddr = (__ubuf__ VALUE_TYPE*)(srcValueAddr + NUM_COUNT_SIZE);
-    AscendC::VF_CALL<VFCountUniqueOnly<VALUE_TYPE, INPUT_TYPE, repNums>>(
-        adjustedSrcAddr, countAddr, repTimes, totalNums);
-
-    cnt = srcValue.GetValue(0);
-}
-
-/**
- * @brief 向量函数：计算后向差分
- * 计算相邻元素的差值，用于生成计数信息
- * @tparam REP_LENGTH 每次处理的元素个数
- * @tparam T 数据类型
- * @param dstIdxAddr 目标地址
- * @param srcIdxAddr 源地址
- * @param repeatTimes 主循环次数
- * @param totalNums 总元素个数
- * @param hasTail 是否有尾部处理
- */
 template <int REP_LENGTH, typename T>
-static __aicore__ inline void VFPostAdjDiff(
-    __ubuf__ T* dstIdxAddr, __ubuf__ T* srcIdxAddr, uint32_t repeatTimes, uint32_t totalNums, uint16_t hasTail)
+static __aicore__ inline void VFPostAdjDiff(__ubuf__ T* dstIdxAddr, __ubuf__ T* srcIdxAddr,
+                                            uint32_t repeatTimes, uint32_t totalNums, uint16_t hasTail)
 {
     MicroAPI::RegTensor<T> idxPrev;
     MicroAPI::RegTensor<T> idxNext;
@@ -520,7 +320,8 @@ static __aicore__ inline void VFPostAdjDiff(
         MicroAPI::DataCopyUnAlignPre(uregIn, curtSrcAddr);
         MicroAPI::DataCopyUnAlign(idxNext, uregIn, curtSrcAddr);
         MicroAPI::Sub(out, idxNext, idxPrev, pregLoop);
-        MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(curtDstAddr, out, uregOut, REP_LENGTH);
+        MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(curtDstAddr, out, uregOut,
+                                                                                    REP_LENGTH);
     }
 
     // tail block
@@ -536,17 +337,6 @@ static __aicore__ inline void VFPostAdjDiff(
     MicroAPI::DataCopyUnAlignPost(curtDstAddr, uregOut, 0);
 }
 
-/**
- * @brief 计算后向差分并填充首元素
- * 对于输入索引张量srcIdx（从1开始），计算输出dstIdx使得：
- * dstIdx[0] = firstValue, dstIdx[i] = srcIdx[i] - srcIdx[i-1] (i > 0)
- * @tparam T 数据类型
- * @param dstIdx 目标索引张量
- * @param srcIdx 源索引张量
- * @param firstValue 首元素值
- * @param nums 元素个数
- * @param position 写入位置偏移
- */
 /*
     srcIdx: idx tensor which start with 1, length = num
     dstIdx[0] = firstValue
@@ -554,8 +344,8 @@ static __aicore__ inline void VFPostAdjDiff(
     consider compute dstIdx[0] in VF......
 */
 template <typename T>
-__aicore__ inline void PostAdjDiff(
-    LocalTensor<T>& dstIdx, LocalTensor<T>& srcIdx, T firstValue, uint32_t nums, uint64_t position)
+__aicore__ inline void PostAdjDiff(LocalTensor<T>& dstIdx, LocalTensor<T>& srcIdx, T firstValue,
+                                   uint32_t nums, uint64_t position)
 {
     // Set phy addr
     __local_mem__ T* srcIdxAddr = (__local_mem__ T*)srcIdx[0].GetPhyAddr();
@@ -571,20 +361,9 @@ __aicore__ inline void PostAdjDiff(
     dstIdx.SetValue(position, firstValue);
 }
 
-/**
- * @brief 向量函数：类型转换并添加偏移量
- * 将int32类型的索引转换为int64类型并加上偏移量
- * @tparam REP_LENGTH 每次处理的元素个数
- * @param dstIdxAddr 目标地址（int64类型）
- * @param srcIdxAddr 源地址（int32类型）
- * @param repeatTimes 循环次数
- * @param totalNums 总元素个数
- * @param offset 偏移量
- */
 template <int REP_LENGTH>
-static __aicore__ inline void VFCastAndAddsOffsets(
-    __ubuf__ int64_t* dstIdxAddr, __ubuf__ int32_t* srcIdxAddr, uint32_t repeatTimes, uint32_t totalNums,
-    int64_t offset)
+static __aicore__ inline void VFCastAndAddsOffsets(__ubuf__ int64_t* dstIdxAddr, __ubuf__ int32_t* srcIdxAddr,
+                                            uint32_t repeatTimes, uint32_t totalNums, int64_t offset)
 {
     MicroAPI::RegTensor<int64_t> srcReg;
     MicroAPI::RegTensor<int64_t> dstReg;
@@ -593,26 +372,15 @@ static __aicore__ inline void VFCastAndAddsOffsets(
 
     for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
         pregLoop = MicroAPI::UpdateMask<int64_t>(totalNums);
-        MicroAPI::AddrReg srcOffset = MicroAPI::CreateAddrReg<int32_t>(i, REP_LENGTH);
-        MicroAPI::AddrReg dstOffset = MicroAPI::CreateAddrReg<int64_t>(i, REP_LENGTH);
-        MicroAPI::DataCopy<int32_t, MicroAPI::LoadDist::DIST_UNPACK_B32>(
-            (MicroAPI::RegTensor<int32_t>&)srcReg, srcIdxAddr, srcOffset);
+        MicroAPI::AddrReg srcOffset = MicroAPI::CreateAddrReg<int32_t>(i,REP_LENGTH);
+        MicroAPI::AddrReg dstOffset = MicroAPI::CreateAddrReg<int64_t>(i,REP_LENGTH);
+        MicroAPI::DataCopy<int32_t, MicroAPI::LoadDist::DIST_UNPACK_B32>((MicroAPI::RegTensor<int32_t>&)srcReg, srcIdxAddr, srcOffset);
         MicroAPI::Adds(dstReg, srcReg, offset, pregLoop);
         MicroAPI::DataCopy(dstIdxAddr, dstReg, dstOffset, pregLoop);
     }
 }
 
-/**
- * @brief 类型转换并添加偏移量
- * 将int32类型的索引张量转换为int64类型并加上偏移量后写入目标张量
- * @param dstIdx 目标索引张量（int64类型）
- * @param srcIdx 源索引张量（int32类型）
- * @param nums 元素个数
- * @param position 写入位置偏移
- * @param offset 偏移量
- */
-__aicore__ inline void CastAndAddsOffsets(
-    LocalTensor<int64_t>& dstIdx, LocalTensor<int32_t>& srcIdx, uint32_t nums, uint64_t position, int64_t offset)
+__aicore__ inline void CastAndAddsOffsets(LocalTensor<int64_t>& dstIdx, LocalTensor<int32_t>& srcIdx,  uint32_t nums, uint64_t position, int64_t offset)
 {
     // Set phy addr
     __local_mem__ int32_t* srcIdxAddr = (__local_mem__ int32_t*)srcIdx[position].GetPhyAddr();
@@ -624,4 +392,4 @@ __aicore__ inline void CastAndAddsOffsets(
 
     AscendC::VF_CALL<VFCastAndAddsOffsets<repNums>>(dstIdxAddr, srcIdxAddr, repTimes, nums, offset);
 }
-#endif // UNIQUE_CONSECUTIVE_HELPER_H
+#endif  // UNIQUE_CONSECUTIVE_HELPER_H

@@ -175,40 +175,40 @@ bool UniqueConsecutiveTilingHelper::DoUbTiling()
         CeilAlign(static_cast<int64_t>(SHAPE_LEN * sizeof(uint64_t)), static_cast<int64_t>(this->blockSize_));
     this->tempUbSize_ =
         this->collectingCntBufSize_ + this->offsetCntBufSize_ + this->prevIdxBufSize_ + this->shapeBufSize_;
-    if (this->outIdxDtype_ == ge::DataType::DT_INT64) {
-        this->byteSize_ = this->dtSizeX_ + this->dtSizeX_ + static_cast<int64_t>(sizeof(int64_t)) +
-                          static_cast<int64_t>(sizeof(int64_t));
-    } else {
-        this->byteSize_ = this->dtSizeX_ + this->dtSizeX_ + static_cast<int64_t>(sizeof(int32_t)) +
-                          static_cast<int64_t>(sizeof(int32_t));
-    }
-    this->tileLength_ = (static_cast<int64_t>(this->ubSize_) - this->tempUbSize_) / this->byteSize_;
-    this->valueQueueSize_ = (this->tileLength_ * this->dtSizeX_) / static_cast<int64_t>(this->blockSize_) *
+
+    int64_t byteSizeForValue = this->dtSizeX_ + this->dtSizeX_;
+    int64_t tileLengthForValue = (static_cast<int64_t>(this->ubSize_) - this->tempUbSize_) / byteSizeForValue;
+    this->valueQueueSize_ = (tileLengthForValue * this->dtSizeX_) / static_cast<int64_t>(this->blockSize_) *
                             static_cast<int64_t>(this->blockSize_);
     int64_t alignValueLength = this->valueQueueSize_ / this->dtSizeX_;
-    int64_t alignCountLength = 0;
-    if (outIdxDtype_ == ge::DataType::DT_INT64) {
-        this->countQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int64_t))) /
-                                (static_cast<int64_t>(this->blockSize_) * ALIGNMENT_SCALE_FACTOR) *
-                                (static_cast<int64_t>(this->blockSize_) * ALIGNMENT_SCALE_FACTOR);
-        this->idxCopyInQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int64_t))) /
+
+    this->countQueueSize_ = 0;
+    this->idxCopyInQueueSize_ = 0;
+    int64_t alignCountLength = alignValueLength;
+
+    if (this->retCounts_) {
+        int64_t countDtypeSize = (this->outIdxDtype_ == ge::DataType::DT_INT64) ? sizeof(int64_t) : sizeof(int32_t);
+        int64_t byteSizeWithCount = byteSizeForValue + countDtypeSize;
+        int64_t tileLengthWithCount = (static_cast<int64_t>(this->ubSize_) - this->tempUbSize_) / byteSizeWithCount;
+
+        if (this->outIdxDtype_ == ge::DataType::DT_INT64) {
+            this->countQueueSize_ = (tileLengthWithCount * static_cast<int64_t>(sizeof(int64_t))) /
+                                    (static_cast<int64_t>(this->blockSize_) * ALIGNMENT_SCALE_FACTOR) *
+                                    (static_cast<int64_t>(this->blockSize_) * ALIGNMENT_SCALE_FACTOR);
+            alignCountLength = this->countQueueSize_ / static_cast<int64_t>(sizeof(int64_t));
+        } else {
+            this->countQueueSize_ = (tileLengthWithCount * static_cast<int64_t>(sizeof(int32_t))) /
                                     static_cast<int64_t>(this->blockSize_) * static_cast<int64_t>(this->blockSize_);
-        alignCountLength = this->countQueueSize_ / static_cast<int64_t>(sizeof(int64_t));
-    } else {
-        this->countQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int32_t))) /
-                                static_cast<int64_t>(this->blockSize_) * static_cast<int64_t>(this->blockSize_);
-        this->idxCopyInQueueSize_ = (this->tileLength_ * static_cast<int64_t>(sizeof(int32_t))) /
-                                    static_cast<int64_t>(this->blockSize_) * static_cast<int64_t>(this->blockSize_);
-        alignCountLength = this->countQueueSize_ / static_cast<int64_t>(sizeof(int32_t));
+            alignCountLength = this->countQueueSize_ / static_cast<int64_t>(sizeof(int32_t));
+        }
     }
+
     this->adjUbTileLength_ = alignValueLength < alignCountLength ? alignValueLength : alignCountLength;
     return true;
 }
 
 bool UniqueConsecutiveTilingHelper::ComputeWorkspaces()
 {
-    // 多核优化方案：Phase2只计算去重个数，Phase4重新读取GM数据去重
-    // 不需要 valueWorkSpace 和 idxWorkSpace，只需 coreWorkSpace 存储核间协调信息
     this->coreWorkSpace_ = this->useCoreNums_ * MAGIC_GM_PAGE_SIZE;
 
     OP_LOGI("ComputeWorkspaces", "coreWorkSpace=%ld", this->coreWorkSpace_);
@@ -234,8 +234,7 @@ void UniqueConsecutiveTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(Unique
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     this->useCoreNums_ = (this->useCoreNums_ > 0) ? this->useCoreNums_ : 1;
 
-    // 多核优化方案：只需 sysWorkspaceSize + coreWorkSpace
-    currentWorkspace[0] = (this->useCoreNums_ == 1) ? 0 : this->sysWorkspaceSize_ + this->coreWorkSpace_;
+    currentWorkspace[0] = (this->useCoreNums_ == 1) ? 1 : this->sysWorkspaceSize_ + this->coreWorkSpace_;
 
     uint64_t tilingKey = (this->useCoreNums_ == 1) ? TILING_KEY_SINGLE_CORE : TILING_KEY_MULTI_CORE;
     if (this->retCounts_) {
@@ -248,7 +247,9 @@ void UniqueConsecutiveTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(Unique
 
     context_->SetTilingKey(tilingKey);
 
-    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "tilingKey=%lu, useCoreNums=%ld", tilingKey, this->useCoreNums_);
+    OP_LOGI(
+        "SetTilingDataAndTilingKeyAndWorkSpace", "tilingKey=%lu, useCoreNums=%ld, workspace=%ld", tilingKey,
+        this->useCoreNums_, currentWorkspace[0]);
 
     context_->SetBlockDim(this->useCoreNums_);
     context_->SetScheduleMode(1);
