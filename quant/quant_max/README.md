@@ -3,13 +3,13 @@
 ## 产品支持情况
 
 | 产品 | 是否支持 |
-| ---- | :----:|
-|Ascend 950PR/Ascend 950DT|√|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|×|
-|Atlas A2 训练系列产品/Atlas A2 推理系列产品|×|
-|Atlas 200I/500 A2 推理产品|×|
-|Atlas 推理系列产品|×|
-|Atlas 训练系列产品|×|
+| :----------------------------------------- | :------:|
+| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
+| <term>Atlas 200I/500 A2 推理产品</term> | × |
+| <term>Atlas 推理系列产品</term> | × |
+| <term>Atlas 训练系列产品</term> | × |
 
 
 ## 功能说明
@@ -18,11 +18,15 @@
 
 - 计算公式：
 
-$$y = \text{Cast}(x \times scale, \text{dst\_type}, \text{round\_mode})$$
+  $$
+  y = \text{Cast}(x \times scale, \text{dst\_type}, \text{round\_mode})
+  $$
 
-$$amax = \max(|x|)$$
+  $$
+  amax = \max(|x|)
+  $$
 
-其中，$x$ 表示输入张量，$scale$ 表示量化缩放因子，$\text{dst\_type}$ 指定输出的 FP8 量化类型，$\text{round\_mode}$ 指定浮点到 FP8 的舍入模式，$amax$ 为输入张量所有元素绝对值的最大值。
+  其中，$x$ 表示输入张量，$scale$ 表示量化缩放因子，$\text{dst\_type}$ 指定输出类型，$\text{round\_mode}$ 指定舍入模式，$amax$ 为输入张量所有元素绝对值的最大值。
 
 
 ## 参数说明
@@ -97,5 +101,5 @@ $$amax = \max(|x|)$$
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_quant_max](./examples/test_aclnn_quant_max.cpp) | 通过[aclnnQuantMax](./docs/aclnnQuantMax.md)接口方式调用QuantMax算子。    |
+| aclnn调用 | [test_aclnn_quant_max](./examples/arch35/test_aclnn_quant_max.cpp) | 通过[aclnnQuantMax](./docs/aclnnQuantMax.md)接口方式调用QuantMax算子。    |
 | 图模式调用 | -   | 通过[算子IR](./op_graph/quant_max_proto.h)构图方式调用QuantMax算子。 |
