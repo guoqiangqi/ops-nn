@@ -15,6 +15,7 @@
 
 #include "matmul_v3_tiling_helper.h"
 #include "matmul/common/op_host/math_util.h"
+#include "platform/platform_infos_def.h"
 
 using Ops::NN::MathUtil;
 namespace {
@@ -389,12 +390,12 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
 }
 
 void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                             MatMulV3RunInfo& runInfo, const gert::TilingContext& context)
+                                             MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
     // 获取规格，计算相关性能指标
-    fe::PlatFormInfos* platformInfo = context.GetPlatformInfo();
+    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        OP_LOGE(context.GetNodeName(), "platformInfo is null");
+        OP_LOGE(context->GetNodeName(), "platformInfo is null");
         return;
     }
     double hbmBW = GetHbmBW(compileInfo, args, platformInfo);
@@ -416,11 +417,9 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
         1.0);
     runInfo.cubeBoundEdge =
         (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr - (1 + l2BW / hbmBW) / args.kValue;
-
     uint64_t baseMBest = std::min(ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_SIZE_256);
-    uint64_t baseNBest = std::min(
-        ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16),
-        ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseMBest, BASIC_BLOCK_SIZE_16));
+    uint64_t baseNBest = std::min(ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16),
+                                  ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseMBest, BASIC_BLOCK_SIZE_16));
     double cubeBoundParamBest = (1 / static_cast<double>(baseMBest)) + (1 / static_cast<double>(baseNBest));
     bool isMemoryBound = cubeBoundParamBest > runInfo.cubeBoundEdge;
     uint64_t innerAlignUnit = isMemoryBound ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_64;
@@ -481,29 +480,29 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
 double MatMulV3TilingHelper::GetHbmBW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                       const fe::PlatFormInfos* platformInfo)
 {
-    uint64_t coreCnt = 32;
-    double ddrRate = 31;
-    platformInfo->GetPlatformRes("SocInfo", "ai_core_cnt", coreCnt);
-    platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", hbmBW);
-    return coreCnt * ddrRate * GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
+    std::string coreCntStr = "";
+    std::string ddrRateStr = "";
+    platformInfo->GetPlatformRes("SocInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
+    return std::stoll(coreCntStr) * std::stoll(ddrRateStr) * GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetL2BW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                      const fe::PlatFormInfos* platformInfo)
+                                     const fe::PlatFormInfos* platformInfo)
 {
-    uint64_t coreCnt = 32;
-    double l2Rate = 100;
-    platformInfo->GetPlatformRes("SocInfo", "ai_core_cnt", coreCnt);
-    platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2BW);
-    return coreCnt * l2Rate * GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
+    std::string coreCntStr = "";
+    std::string l2RateStr = "";
+    platformInfo->GetPlatformRes("SocInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
+    return std::stoll(coreCntStr) * std::stoll(l2RateStr) * GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetCoreFreq(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                      const fe::PlatFormInfos* platformInfo)
+                                         const fe::PlatFormInfos* platformInfo)
 {
-    double freq = 1650;
-    platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freq);
-    return freq / THOUSAND_NUM;
+    std::string freqStr = "";
+    platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
+    return std::stoll(freqStr) / static_cast<double>(THOUSAND_NUM);
 }
 }  // namespace matmul_v3_advanced
 }  // namespace optiling

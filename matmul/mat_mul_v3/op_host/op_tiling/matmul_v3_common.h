@@ -66,7 +66,6 @@ constexpr uint64_t RPC_WORKSIZE = 20;
 constexpr size_t BIAS_IDX = 2;
 constexpr uint64_t NMK_N_THERS = 64;
 constexpr uint64_t NMK_M_THERS = 1920;
-constexpr uint64_t THOUSAND_NUM = 1000;
 
 enum class CalcType : int32_t
 {
