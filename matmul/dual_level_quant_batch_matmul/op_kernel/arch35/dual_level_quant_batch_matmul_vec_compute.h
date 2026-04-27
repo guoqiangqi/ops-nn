@@ -118,8 +118,8 @@ DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
 __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX1Level0ScaleToUb(
     const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params)
 {
-    uint64_t vectorShiftOffset =
-        GetSubBlockIdx() * basicBlockParam.mUbSize * basicBlockParam.level0ScaleGmGroupNum; // 不同核的偏移量
+    // 不同核的M方向偏移量
+    uint64_t vectorMOffset = GetSubBlockIdx() * basicBlockParam.mUbSize;
     uint64_t x1Level0ScaleGroupNum =
         basicBlockParam.kGmOffset + basicBlockParam.level0ScaleKUbSize > basicBlockParam.kSize ?
             Ops::Base::CeilDiv(basicBlockParam.kSize - basicBlockParam.kGmOffset, basicBlockParam.level0GroupSize) :
@@ -129,7 +129,7 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX1Level0ScaleToUb(
         uint64_t x1Level0ScaleBlockLen = basicBlockParam.mUbSize * x1Level0ScaleGroupNum;
         DataCopyPad2D<float>(
             x1Level0ScaleB32Ub_[mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET],
-            x1Level0ScaleB32Gm_[basicBlockParam.mGmOffset * basicBlockParam.level0ScaleGmGroupNum + vectorShiftOffset],
+            x1Level0ScaleB32Gm_[(basicBlockParam.mGmOffset + vectorMOffset) * basicBlockParam.level0ScaleGmGroupNum],
             1, x1Level0ScaleBlockLen, X1_SCALE_B32_OFFSET, x1Level0ScaleBlockLen);
         if (l0Params.mL0Size < l0Params.mL1Size) {
             // x1Level0ScaleBlockLen可能会导致地址32B非对齐
@@ -138,15 +138,14 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX1Level0ScaleToUb(
                 x1Level0ScaleB32Ub_
                     [mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET + x1Level0ScaleBlockLen],
                 x1Level0ScaleB32Gm_
-                    [basicBlockParam.mGmOffset * basicBlockParam.level0ScaleGmGroupNum + vectorShiftOffset +
-                     l0Params.mL0Size * basicBlockParam.level0ScaleGmGroupNum],
+                    [(basicBlockParam.mGmOffset + l0Params.mL0Size + vectorMOffset) * basicBlockParam.level0ScaleGmGroupNum],
                 1, x1Level0ScaleBlockLen, X1_SCALE_B32_OFFSET, x1Level0ScaleBlockLen);
         }
     } else {
         DataCopyPad2D<float>(
             x1Level0ScaleB32Ub_[mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET],
             x1Level0ScaleB32Gm_
-                [basicBlockParam.mGmOffset * basicBlockParam.level0ScaleGmGroupNum + vectorShiftOffset +
+                [(basicBlockParam.mGmOffset + vectorMOffset) * basicBlockParam.level0ScaleGmGroupNum +
                  basicBlockParam.kGmOffset / basicBlockParam.level0GroupSize],
             basicBlockParam.mUbSize, x1Level0ScaleGroupNum, X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE,
             basicBlockParam.level0ScaleGmGroupNum);
@@ -155,8 +154,7 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX1Level0ScaleToUb(
                 x1Level0ScaleB32Ub_
                     [mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET + X1_LEVEL0_SCALE_B32_OFFSET],
                 x1Level0ScaleB32Gm_
-                    [basicBlockParam.mGmOffset * basicBlockParam.level0ScaleGmGroupNum + vectorShiftOffset +
-                     l0Params.mL0Size * basicBlockParam.level0ScaleGmGroupNum +
+                    [(basicBlockParam.mGmOffset + l0Params.mL0Size + vectorMOffset) * basicBlockParam.level0ScaleGmGroupNum +
                      basicBlockParam.kGmOffset / basicBlockParam.level0GroupSize],
                 basicBlockParam.mUbSize, x1Level0ScaleGroupNum, X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE,
                 basicBlockParam.level0ScaleGmGroupNum);
