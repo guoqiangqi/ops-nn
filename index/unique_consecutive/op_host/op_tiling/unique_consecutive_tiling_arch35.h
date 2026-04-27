@@ -85,7 +85,6 @@ private:
 
     // UbTiling nums
     int64_t adjUbTileLength_{1};
-    int64_t tileLength_{1};
     int64_t valueQueueSize_{1};
     int64_t countQueueSize_{1};
     int64_t idxCopyInQueueSize_{1};
@@ -93,7 +92,6 @@ private:
     int64_t offsetCntBufSize_{1};
     int64_t prevIdxBufSize_{1};
     int64_t shapeBufSize_{1};
-    int64_t byteSize_{1};
     int64_t tempUbSize_{1};
 
     // BlockTiling nums
@@ -102,7 +100,6 @@ private:
     int64_t tileLengthTailCore_{1};
 
     // worksapce vars
-    // 多核优化方案：只需 coreWorkSpace 存储核间协调信息
     int64_t coreWorkSpace_{1};
 
     // debug vars
