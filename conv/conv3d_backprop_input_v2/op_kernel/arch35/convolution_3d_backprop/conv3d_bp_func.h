@@ -707,7 +707,12 @@ template <class Intf>
 static __aicore__ inline void CalcInWorkspace(Intf *self,
                                               const GlobalTensor<typename Intf::DstT> &output)
 {
+    // 无需在workspace上累加的场景不需要搬出
     if (!self->ctx.useUbAccumForSplitK_) {
+        return;
+    }
+    // 无需计算场景不需要搬出
+    if (!self->ctx.needComputeFlag_) {
         return;
     }
     if ASCEND_IS_AIV_SCALAR {
@@ -1054,7 +1059,8 @@ struct VecPostProcess {
         // workSpace累加UB cast搬出
         if (self->ctx.useUbAccumForSplitK_) {
             if ASCEND_IS_AIC_SCALAR {
-                if (self->ctx.isLastKSegment_) {
+                // splitK场景最后一段KSegment且需要计算搬出
+                if (self->ctx.isLastKSegment_ && self->ctx.needComputeFlag_) {
                     CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
                 }
             }

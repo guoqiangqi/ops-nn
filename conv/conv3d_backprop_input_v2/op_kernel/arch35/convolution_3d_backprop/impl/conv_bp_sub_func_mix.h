@@ -864,7 +864,7 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self)
     // 从workspace读取fp32数据到UB
     DataCopyExtParams mte2Param;
     mte2Param.blockCount = 1;
-    mte2Param.blockLen = self->ctx.realMSize_ * self->ctx.baseUseN_ * sizeof(float);
+    mte2Param.blockLen = self->ctx.singleShapeDin_ * self->ctx.realMSize_ * self->ctx.baseUseN_ * sizeof(float);
     mte2Param.srcStride = 0;
     mte2Param.dstStride = 0;
     DataCopyPadExtParams<float> padParams {false, 0, 0, 0};
