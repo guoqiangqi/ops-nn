@@ -20,6 +20,7 @@
 #include "platform/platform_infos_def.h"
 #include "op_host/tiling_base.h"
 #include "error_util.h"
+#include <algorithm>
 namespace optiling {
 const std::initializer_list<NpuArch> AdvancedNpuArch = {
     NpuArch::DAV_3510,
