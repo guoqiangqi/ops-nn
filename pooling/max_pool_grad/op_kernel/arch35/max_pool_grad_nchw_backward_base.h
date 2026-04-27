@@ -100,6 +100,7 @@ protected:
     int64_t tailCoreProcessNum_ = 1;
     int64_t curCoreProcessNum_ = 1;
     int64_t usedCoreNum_ = 1;
+    int64_t inputBufferSize_ = 1;
     int64_t outputBufferSize_ = 1;
     int64_t gradBufferSize_ = 1;
     int64_t argmaxBufferSize_ = 1;
@@ -154,6 +155,7 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     normalCoreProcessNum_ = tilingData.normalCoreProcessNum;
     tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
     usedCoreNum_ = tilingData.usedCoreNum;
+    inputBufferSize_ = tilingData.inputBufferSize;
     outputBufferSize_ = tilingData.outputBufferSize;
     gradBufferSize_ = tilingData.gradBufferSize;
     argmaxBufferSize_ = tilingData.argmaxBufferSize;
@@ -875,4 +877,4 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 }
 
 } // namespace MaxPoolGradNCHWBackwardBaseNameSpace
-#endif // MAX_POOL_GRAD_BACKWARD_BASE_H_
+#endif // MAX_POOL_GRAD_NCHW_BACKWARD_BASE_H_
