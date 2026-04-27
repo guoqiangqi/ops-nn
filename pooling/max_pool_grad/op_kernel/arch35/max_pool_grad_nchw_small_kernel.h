@@ -77,9 +77,6 @@ public:
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> inputCalcBuff_;
     TBuf<TPosition::VECCALC> argmaxBuff_;
-    TBufPool<TPosition::VECCALC> shareBufPool_;
-    TBufPool<TPosition::VECCALC> forwardPool_;
-    TBufPool<TPosition::VECCALC> backwardPool_;
 
     GlobalTensor<TYPE_ARGMAX> argmaxGm_;
     GlobalTensor<TYPE_ORIG_X> xGm_;

@@ -30,7 +30,6 @@ static constexpr int64_t DOUBLE = 2;
 void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
 {
     if (inputData->hKernel * inputData->wKernel < KSIZE_THRESHOLD) {
-        std::cout << "小kernel模板" << std::endl;
         int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
         int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
         int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
@@ -42,7 +41,6 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         int64_t inputPlaneSizeHW = hInputInner * wInputInnerAligned;
         int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
-        // TODO: max(正向，反向)
         splitData.inputBufferSize =
             splitData.highAxisInner *
             (splitData.hOutputInner + ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
@@ -58,8 +56,6 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
             splitData.totalBufferSize += splitData.inputBufferSize;
         }
     } else {
-        std::cout << "大kernel模板" << std::endl;
-
         const int64_t hArgmaxInner = std::min<int64_t>(
             inputData->hGrad,
             Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride));
@@ -70,13 +66,10 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         const int64_t wArgmaxInnerAligned = Ops::Base::CeilAlign(wArgmaxInner, baseData.maxDataNumInOneBlock);
         const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
 
-        // gradLocal 仍然按 wArgmaxInnerAligned 布局
         const int64_t gradPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
 
-        // argmaxLocal 改成 wArgmaxInner 非对齐布局
         const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInner;
 
-        // outputLocal 仍然按 wOutputInnerAligned 布局
         const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
         splitData.gradBufferSize = splitData.highAxisInner * gradPlaneSizeHW * baseData.inputBytes;
