@@ -330,6 +330,8 @@ protected:
                 this->dedx_.FreeB1Tensor();
             }
         }
+        // bias全载需要在最后释放
+        this->dedx_.FreeBiasTensor();
     }
 };
 }
