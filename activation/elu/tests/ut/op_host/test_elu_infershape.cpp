@@ -85,4 +85,3 @@ TEST_F(EluProtoTest, elu_infershape_same_test) {
   
   ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
-
