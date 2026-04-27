@@ -361,15 +361,21 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", version);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_NE(tilingParseFunc, nullptr);
-    ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS)
+        << "caseName: " << param.caseName;
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
     ge::graphStatus ret = tilingFunc(tilingContext);
-    ASSERT_EQ(ret, param.tilingResult);
+    ASSERT_EQ(ret, param.tilingResult)
+        << "caseName: " << param.caseName;
     if (ret == ge::GRAPH_SUCCESS) {
-        ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
+        ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey)
+            << "caseName: " << param.caseName << ", actual tilingKey: " << tilingContext->GetTilingKey()
+            << ", expected tilingKey: " << param.tilingKey;
+        ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks)
+            << "caseName: " << param.caseName << ", actual blockDim: " << tilingContext->GetBlockDim()
+            << ", expected blockDim: " << param.numBlocks;
     }
 }
 
