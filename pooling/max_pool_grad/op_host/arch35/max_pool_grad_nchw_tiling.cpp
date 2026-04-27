@@ -108,7 +108,7 @@ bool MaxPoolGradNCHWTiling::IsCapable()
         return false;
     }
     commonTiling.InitializationVars(context_, &hwInfo);
-    return commonTiling.CheckUBSize() && (inputData->isInt32Meet == 0);
+    return commonTiling.CheckUBSize() && (inputData.isInt32Meet == 0);
 }
 
 uint64_t MaxPoolGradNCHWTiling::GetTilingKey() const
