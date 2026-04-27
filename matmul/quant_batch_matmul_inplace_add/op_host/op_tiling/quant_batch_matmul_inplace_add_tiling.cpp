@@ -32,6 +32,37 @@ using Ops::NN::Optiling::TilingRegistry;
 
 namespace optiling{
 
+bool QuantBatchMatmulInplaceAddTiling::InitMatmulSize(const gert::Shape &x1Shape, const gert::Shape &x2Shape)
+{
+    auto x1ShapeLen = x1Shape.GetDimNum();
+    auto x2ShapeLen = x2Shape.GetDimNum();
+    if (x1ShapeLen < X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH) {
+        OP_LOGE(
+            context_->GetNodeName(),
+            "X1 Shape Length and x2 shape Length should be greater than 2, but actually is %lu and %lu.", x1ShapeLen,
+            x2ShapeLen);
+        return false;
+    }
+
+    auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
+    auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
+    auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
+    auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
+    inputParams_.mSize = static_cast<uint64_t>(inputParams_.transA ? x1Inner : x1Outer);
+    inputParams_.kSize = static_cast<uint64_t>(inputParams_.transA ? x1Outer : x1Inner);
+    inputParams_.nSize = static_cast<uint64_t>(inputParams_.transB ? x2Outer : x2Inner);
+    return true;
+}
+
+bool QuantBatchMatmulInplaceAddTiling::ValidateQuantParams(
+    const gert::Shape &x1ScaleShape, const gert::Shape &scaleShape)
+{
+    if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
+        return CheckParamsForMxQuant(x1ScaleShape, scaleShape);
+    }
+    return CheckParamsForPerTensorQuant(x1ScaleShape, scaleShape);
+}
+
 QuantBatchMatmulInplaceAddTiling::QuantBatchMatmulInplaceAddTiling(gert::TilingContext* context)
     : AdaptiveSlidingWindowBasicAPITiling(context), tilingData_(tilingDataSelf_)
 {
@@ -256,23 +287,9 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeInputs()
 
     inputParams_.hasBias = 0;   // qbmmia has no bias
     inputParams_.batchBias = 1; // qbmmia has no bias
-    auto x1ShapeLen = x1Shape.GetDimNum();
-    auto x2ShapeLen = x2Shape.GetDimNum();
-    if (x1ShapeLen < X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH) {
-        OP_LOGE(
-            context_->GetNodeName(),
-            "X1 Shape Length and x2 shape Length should be greater than 2, but actually is %lu and %lu.", x1ShapeLen,
-            x2ShapeLen);
+    if (!InitMatmulSize(x1Shape, x2Shape)) {
         return false;
     }
-    auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
-    auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
-    auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
-    auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
-
-    inputParams_.mSize = static_cast<uint64_t>(inputParams_.transA ? x1Inner : x1Outer);
-    inputParams_.kSize = static_cast<uint64_t>(inputParams_.transA ? x1Outer : x1Inner);
-    inputParams_.nSize = static_cast<uint64_t>(inputParams_.transB ? x2Outer : x2Inner);
     if (!AnalyzeGroupInfo(scaleShape, pertokenShape)) {
         return false;
     }
@@ -281,19 +298,9 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeInputs()
     AnalyzeBatchInfo(context_->GetInputShape(0)->GetOriginShape(), context_->GetInputShape(1)->GetOriginShape());
     OP_TILING_CHECK(!InferOutBatchDim(x1Shape, x2Shape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Batch dimension can not be broadcasted."), return false);
-    if (!SetQuantMode(scaleShape, pertokenShape)) {
-        return false;
-    }
-    if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
-        if (!CheckParamsForMxQuant(x1ScaleShape, scaleShape)) {
-            return false;
-        }
-    } else {
-        if (!CheckParamsForPerTensorQuant(x1ScaleShape, scaleShape)) {
-            return false;
-        }
-    }
-    if (!CheckShapeVaild(x1Shape, x2Shape)){
+    if (!SetQuantMode(scaleShape, pertokenShape) ||
+        !ValidateQuantParams(x1ScaleShape, scaleShape) ||
+        !CheckShapeVaild(x1Shape, x2Shape)) {
         return false;
     }
     OP_LOGD(
