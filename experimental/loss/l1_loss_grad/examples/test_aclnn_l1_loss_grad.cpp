@@ -8,11 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file test_aclnn_l1_loss_grad.cpp
- * \brief
- */
-
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

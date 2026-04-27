@@ -10,7 +10,7 @@
 
 /*!
  * \file l1_loss_grad_def.cpp
- * \brief
+ * \brief op definition
  */
 #include "register/op_def_registry.h"
 
@@ -45,18 +45,7 @@ public:
 
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
 
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "l1_loss_grad")
-            .ExtendCfgInfo("opInterface.value", "l1_loss_grad");
-
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
-        //              .AddConfig("ascend310b", aicoreConfig);
+        this->AICore().AddConfig("ascend910b");
     }
 };
 

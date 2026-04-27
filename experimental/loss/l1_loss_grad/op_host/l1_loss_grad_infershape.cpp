@@ -10,7 +10,7 @@
 
 /*!
  * \file l1_loss_grad_infershape.cpp
- * \brief
+ * \brief infer shape
  */
 #include "register/op_impl_registry.h"
 

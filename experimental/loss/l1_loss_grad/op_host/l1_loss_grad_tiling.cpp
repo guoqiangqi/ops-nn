@@ -13,8 +13,8 @@
  * \brief
  */
 #include "log/log.h"
-#include "tiling_base/tiling_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_def_registry.h"
 #include "register/op_impl_registry.h"
@@ -167,20 +167,19 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
         inputLengthAlgin, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
         smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
 
-    L1LossGradTilingData tiling;
-    tiling.set_smallCoreDataNum(smallCoreDataNum);
-    tiling.set_bigCoreDataNum(bigCoreDataNum);
-    tiling.set_tileDataNum(tileDataNum);
-    tiling.set_smallTailDataNum(smallTailDataNum);
-    tiling.set_bigTailDataNum(bigTailDataNum);
-    tiling.set_finalSmallTileNum(finalSmallTileNum);
-    tiling.set_finalBigTileNum(finalBigTileNum);
-    tiling.set_tailBlockNum(tailBlockNum);
-    tiling.set_scaleValue(scaleValue);
-    tiling.set_dtype(dtype);
-
-    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+    L1LossGradTilingData* tilingData = context->GetTilingData<L1LossGradTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
+    *tilingData = {};
+    tilingData->smallCoreDataNum = smallCoreDataNum;
+    tilingData->bigCoreDataNum = bigCoreDataNum;
+    tilingData->tileDataNum = tileDataNum;
+    tilingData->smallTailDataNum = smallTailDataNum;
+    tilingData->bigTailDataNum = bigTailDataNum;
+    tilingData->finalSmallTileNum = finalSmallTileNum;
+    tilingData->finalBigTileNum = finalBigTileNum;
+    tilingData->tailBlockNum = tailBlockNum;
+    tilingData->scaleValue = scaleValue;
+    tilingData->dtype = dtype;
 
     context->SetBlockDim(coreNum);
     uint64_t tilingKey = GET_TPL_TILING_KEY(0);

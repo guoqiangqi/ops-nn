@@ -30,8 +30,7 @@ constexpr int32_t BUFFER_NUM = 2;
 template <typename T>
 class KernelL1LossGrad {
 public:
-    __aicore__ inline KernelL1LossGrad()
-    {}
+    __aicore__ inline KernelL1LossGrad() = default;
 
     // 使用本地 tiling 数据初始化 Kernel
     __aicore__ inline void Init(
@@ -58,13 +57,13 @@ private:
     AscendC::GlobalTensor<T> labelGm;
     AscendC::GlobalTensor<T> yGm;
 
-    uint64_t coreDataNum;
-    uint64_t tileNum;
-    uint64_t tileDataNum;
-    uint64_t tailDataNum;
-    uint64_t processDataNum;
-    uint64_t copyInDataNum;
-    float scaleValue;
+    uint64_t coreDataNum = 0;
+    uint64_t tileNum = 0;
+    uint64_t tileDataNum = 0;
+    uint64_t tailDataNum = 0;
+    uint64_t processDataNum = 0;
+    uint64_t copyInDataNum = 0;
+    float scaleValue = 1.0f;
 };
 
 template <typename T>
@@ -74,7 +73,7 @@ __aicore__ inline void KernelL1LossGrad<T>::Init(
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = AscendC::GetBlockIdx();
 
-    // 直接使用宏取得的本地 tilingData（已在 kernel 入口拷贝到本地寄存器）
+    // 直接使用 kernel 入口解析出的本地 tilingData
     uint64_t smallCoreDataNum = tilingData.smallCoreDataNum;
     uint64_t bigCoreDataNum = tilingData.bigCoreDataNum;
     uint64_t finalBigTileNum = tilingData.finalBigTileNum;

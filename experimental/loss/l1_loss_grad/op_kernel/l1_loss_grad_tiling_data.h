@@ -15,25 +15,19 @@
 #ifndef L1_LOSS_GRAD_TILING_DATA_H
 #define L1_LOSS_GRAD_TILING_DATA_H
 
-#include "register/tilingdata_base.h"
+#include <cstdint>
 
-namespace optiling {
-
-BEGIN_TILING_DATA_DEF(L1LossGradTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, smallCoreDataNum);
-TILING_DATA_FIELD_DEF(uint64_t, bigCoreDataNum);
-TILING_DATA_FIELD_DEF(uint64_t, finalBigTileNum);
-TILING_DATA_FIELD_DEF(uint64_t, finalSmallTileNum);
-TILING_DATA_FIELD_DEF(uint64_t, tileDataNum);
-TILING_DATA_FIELD_DEF(uint64_t, smallTailDataNum);
-TILING_DATA_FIELD_DEF(uint64_t, bigTailDataNum);
-TILING_DATA_FIELD_DEF(uint64_t, tailBlockNum);
-TILING_DATA_FIELD_DEF(float, scaleValue);
-TILING_DATA_FIELD_DEF(uint32_t, dtype);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(L1LossGrad, L1LossGradTilingData)
-
-} // namespace optiling
+struct L1LossGradTilingData {
+    uint64_t smallCoreDataNum = 0;
+    uint64_t bigCoreDataNum = 0;
+    uint64_t finalBigTileNum = 0;
+    uint64_t finalSmallTileNum = 0;
+    uint64_t tileDataNum = 0;
+    uint64_t smallTailDataNum = 0;
+    uint64_t bigTailDataNum = 0;
+    uint64_t tailBlockNum = 0;
+    float scaleValue = 1.0f;
+    uint32_t dtype = 0;
+};
 
 #endif
