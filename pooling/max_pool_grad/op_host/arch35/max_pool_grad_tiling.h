@@ -19,6 +19,7 @@
 #include "../../op_kernel/arch35/max_pool_grad_struct.h"
 #include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
 #include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_nchw_tiling_common.h"
 #include "../../../pool_grad_common/op_host/arch35/util.h"
 #include "platform/platform_info.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
@@ -57,6 +58,37 @@ public:
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
 };
+
+class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
+public:
+    MaxPoolGradNCHWTilingHelper(MaxPoolGradWithArgmaxInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
+    {}
+
+protected:
+    void DoBufferCalculate() override;
+};
+
+class MaxPoolGradNCHWTiling : public MaxPoolGradTilingBase {
+public:
+    explicit MaxPoolGradNCHWTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
+    {}
+
+    ~MaxPoolGradNCHWTiling() override
+    {}
+
+private:
+    MaxPoolGradNCHWTilingHelper commonTiling{&inputData};
+    MaxPoolGradWithArgmaxHardwareInfo hwInfo;
+    uint64_t GetTilingKey() const override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetPlatformInfo() override;
+};
+
 } // namespace optiling
 
 #endif
