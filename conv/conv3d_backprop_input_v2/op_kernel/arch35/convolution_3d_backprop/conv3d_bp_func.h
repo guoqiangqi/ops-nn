@@ -385,11 +385,16 @@ __aicore__ inline void InitBiasTque(Intf *self)
 {
     if (self->ctx.hasBias) {
         // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
-        uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad
+        // L1: bias 全载（BT 全载 或 仅 L1 全载）时按 singleCoreCin 分配，否则按 baseN 分配
+        uint32_t biasL1Size = (self->ctx.tiling_->isBiasFullLoad || self->ctx.tiling_->isBiasL1FullLoad)
                                 ? (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6)
                                 : (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-        self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, 1, biasSize);
-        self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
+        // BT: 仅 BT 全载时整份分配，其余（含 L1 全载）按 baseN 分配
+        uint32_t biasBTSize = self->ctx.tiling_->isBiasFullLoad
+                                ? (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6)
+                                : (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
+        self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, 1, biasL1Size);
+        self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasBTSize);
     }
 }
 
@@ -908,6 +913,8 @@ struct IterateAll {
     {
         if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasBias) {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
+        } else if (self->ctx.tiling_->isBiasL1FullLoad && self->ctx.hasBias) {
+            Convolution3DBackpropFunc::FullLoadBiasToL1<Intf>(self);
         }
         if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -930,6 +937,11 @@ struct IterateAll {
             if ASCEND_IS_AIC_SCALAR {
                 self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
                 self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
+            }
+        } else if (self->ctx.tiling_->isBiasL1FullLoad && self->ctx.hasBias) {
+            // L1 全载：BT 已在 ComputeL0BForTQueData 中按 iter 释放，仅释放常驻 L1
+            if ASCEND_IS_AIC_SCALAR {
+                self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
             }
         }
 

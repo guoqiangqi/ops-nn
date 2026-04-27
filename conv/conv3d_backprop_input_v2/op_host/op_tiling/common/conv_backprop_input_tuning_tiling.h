@@ -80,6 +80,7 @@ TUNING_TILING_DATA_FIELD_DEF(uint8_t, c0BitsB);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, enlarge);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, initOutputFlag);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, isBiasFullLoad);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, isBiasL1FullLoad);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, enableVecTrans);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, enableFullLoad);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, quantMode);
@@ -134,6 +135,7 @@ DECLARE_SCHEMA(Conv3DBackpropInputTunerTiling,
   FIELD(Conv3DBackpropInputTunerTiling, enlarge),
   FIELD(Conv3DBackpropInputTunerTiling, initOutputFlag),
   FIELD(Conv3DBackpropInputTunerTiling, isBiasFullLoad),
+  FIELD(Conv3DBackpropInputTunerTiling, isBiasL1FullLoad),
   FIELD(Conv3DBackpropInputTunerTiling, enableVecTrans),
   FIELD(Conv3DBackpropInputTunerTiling, enableFullLoad),
   FIELD(Conv3DBackpropInputTunerTiling, quantMode),

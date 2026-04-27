@@ -720,7 +720,9 @@ bool Conv3DBackpropInputV2TilingArch35::CheckBaseBlockTiling(TilingValueDavid& t
                                   tilingParams.baseN * tilingParams.baseK;
         if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
             isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= platformInfo_.l1_size);
-            if (isBiasFullLoad_ || (biasNonFullLoadSize + l1UsedSize) <= platformInfo_.l1_size) {
+            isBiasL1FullLoad_ = (!isBiasFullLoad_) && (biasFullLoadSize + l1UsedSize <= platformInfo_.l1_size);
+            if (isBiasFullLoad_ || isBiasL1FullLoad_ ||
+                (biasNonFullLoadSize + l1UsedSize) <= platformInfo_.l1_size) {
                 break;
             }
         }
@@ -843,6 +845,7 @@ void Conv3DBackpropInputV2TilingArch35::CalTbeBlockTiling(TilingValueDavid& tili
                               static_cast<uint64_t>(tilingParams.bl1Pbuffer) * dtypeByteL0b_ * tilingParams.stepKb *
                                   tilingParams.baseN * tilingParams.baseK;
         isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= platformInfo_.l1_size);
+        isBiasL1FullLoad_ = (!isBiasFullLoad_) && (biasFullLoadSize + l1UsedSize <= platformInfo_.l1_size);
     }
 }
 
@@ -1044,6 +1047,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.hf32Flag = runInfo_.hf32_flag;
     dxt.initOutputFlag = runInfo_.initOutputFlag;
     dxt.isBiasFullLoad = isBiasFullLoad_;
+    dxt.isBiasL1FullLoad = isBiasL1FullLoad_;
     dxt.singleIterateDk = singleIterateDk_;
     dxt.enRelu = runInfo_.enRelu;
     dxt.quantMode = runInfo_.quantMode;
@@ -1094,6 +1098,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " hf32Flag: " << static_cast<uint32_t>(tiling.hf32Flag)
        << " initOutputFlag: " << static_cast<uint32_t>(tiling.initOutputFlag)
        << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad)
+       << " isBiasL1FullLoad: " << static_cast<uint32_t>(tiling.isBiasL1FullLoad)
        << " cinG: " << tiling.cinG
        << " coutG: " << tiling.coutG << " cout1: " << tiling.cout1 << " cin1: " << tiling.cin1
        << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G

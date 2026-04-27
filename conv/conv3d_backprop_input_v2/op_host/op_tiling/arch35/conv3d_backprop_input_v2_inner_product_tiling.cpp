@@ -421,6 +421,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
         dxt.initOutputFlag = runInfo_.initOutputFlag;
     }
     dxt.isBiasFullLoad = l1Params.isBiasFullLoad;
+    dxt.isBiasL1FullLoad = l1Params.isBiasL1FullLoad;
 }
 
 void Conv3DDXV2InnerProductTiling::SetTilingData(
@@ -593,6 +594,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(std::shared_ptr<tuningtil
     tilingData_.conv3DDxTiling.enlarge = tunerTiling->enlarge;
     tilingData_.conv3DDxTiling.initOutputFlag = tunerTiling->initOutputFlag;
     tilingData_.conv3DDxTiling.isBiasFullLoad = tunerTiling->isBiasFullLoad;
+    tilingData_.conv3DDxTiling.isBiasL1FullLoad = tunerTiling->isBiasL1FullLoad;
     tilingData_.conv3DDxTiling.enableVecTrans = tunerTiling->enableVecTrans;
     tilingData_.conv3DDxTiling.enableFullLoad = tunerTiling->enableFullLoad;
     tilingData_.conv3DDxTiling.quantMode = tunerTiling->quantMode;
@@ -926,9 +928,11 @@ void Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params
         ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
     if (runInfo_.dedx_cin * dtypeByteBtBuffer > BT_BUFFER_SIZE) {
         l1Params.isBiasFullLoad = 0U;
-        OP_LOGD(opName_, "Bias too big, disable bias full load");
+        l1Params.isBiasL1FullLoad = 1U;
+        OP_LOGD(opName_, "Bias too big for BT, fallback to L1 full load");
     } else {
         l1Params.isBiasFullLoad = 1U;
+        l1Params.isBiasL1FullLoad = 0U;
         OP_LOGD(opName_, "Enable bias full load");
     }
 }

@@ -283,6 +283,7 @@ protected:
 	NpuArch npuArch_;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
+    int32_t isBiasL1FullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
 
     int32_t blockSize_ = 16;
