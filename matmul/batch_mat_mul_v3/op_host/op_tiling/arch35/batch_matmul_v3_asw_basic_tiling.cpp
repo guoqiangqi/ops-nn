@@ -18,6 +18,7 @@
 #include "batch_matmul_v3_common_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
+#include "matmul/common/op_host/math_util.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -144,12 +145,13 @@ uint64_t BatchMatMulV3AswBasicTiling::GetNumBlocks() const
 }
 
 // 待matmul负载均衡上库后合并
-void CalL1Tiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo) const
+void BatchMatMulV3AswBasicTiling::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                              MatMulV3RunInfo& runInfo) const
 {
     bool isKInner = !args.isATrans || args.isBTrans;
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DB_SIZE * DATA_SIZE_FP32 : 0UL);
     // Shape约束 && issue queue约束
-    uint64_t maxStepK = std::min(MathUtil::CeilDivision(args.kValue, runInfo.baseK), 8UL);
+    uint64_t maxStepK = std::min(Ops::NN::MathUtil::CeilDivision(args.kValue, runInfo.baseK), 8UL);
     uint64_t kAlignUnit = isKInner ? BASIC_BLOCK_K_512_BYTE / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
     uint64_t resKL1 = 0;
     uint64_t singleMovSize = 0;
