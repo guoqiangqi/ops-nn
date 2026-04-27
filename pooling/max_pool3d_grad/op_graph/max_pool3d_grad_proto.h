@@ -48,6 +48,8 @@ namespace ge {
 * (output shape equal to input shape when stride=1). \n
 * when padding_mode is "VALID": no padding. The kernel slides only over valid regions, resulting in smaller output . \n
 * when padding_mode is "CALCULATED": use pads to calculate output shape.
+* Each pads value (pD/pH/pW) must be less than or equal to ((corresponding ksize - 1) * corresponding dilation + 1) / 2
+* (i.e., pD ≤ ((kD - 1) * dD + 1) / 2, pH ≤ ((kH - 1) * dH + 1) / 2, pW ≤ ((kW - 1) * dW + 1) / 2).
 * @li pads: A list of 6 ints. Supports only padding along the D,
 * H and W dimensions in sequence of head, tail, top, bottom, left and right.
 * to use.

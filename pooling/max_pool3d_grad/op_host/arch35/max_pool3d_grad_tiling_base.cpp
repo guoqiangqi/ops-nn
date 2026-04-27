@@ -353,18 +353,13 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckInputValid()
 
     // check 1
     OP_CHECK_IF(
-        (pDTop > (kd / 2)) || (pHTop > (kh / 2)) || (pWTop > (kw / 2)),
-        OP_LOGE(context_->GetNodeName(), "Attr size invalid, padSize should smaller than kernelSize div 2"),
-        return ge::GRAPH_FAILED);
-    // check 2
-    OP_CHECK_IF(
         (pDTop > ((kd - 1) * dilationD + 1) / 2) || (pHTop > ((kh - 1) * dilationH + 1) / 2) ||
             (pWTop > ((kw - 1) * dilationW + 1) / 2),
         OP_LOGE(
             context_->GetNodeName(),
             "Attr size invalid, padSize should smaller than ((kernelSize - 1) * dilation + 1) / 2."),
         return ge::GRAPH_FAILED);
-    // check 3
+    // check 2
     // Check outerDim invalid
     auto attrs = context_->GetAttrs();
     const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
