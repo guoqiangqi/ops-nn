@@ -78,7 +78,6 @@ public:
     TBuf<TPosition::VECCALC> inputCalcBuff_;
     TBuf<TPosition::VECCALC> argmaxBuff_;
 
-    GlobalTensor<TYPE_ARGMAX> argmaxGm_;
     GlobalTensor<TYPE_ORIG_X> xGm_;
 
     int64_t hInputActualPad_ = 0;
