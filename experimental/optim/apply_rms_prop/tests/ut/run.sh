@@ -1,5 +1,5 @@
 #!/bin/bash
-# add_example 算子 UT 测试执行脚本
+# apply_rms_prop 算子 UT 测试执行脚本
 
 set -e
 
@@ -215,20 +215,9 @@ if [ "$RUN_OP_API" = true ]; then
     echo ""
     echo ">>> 运行 op_api 测试 <<<"
     echo ""
-    cd "${BUILD_DIR}/op_api"
-    
-    if [ ! -f "./add_example_op_api_ut" ]; then
-        echo "错误: op_api UT 可执行文件不存在"
-        FAILED_TESTS+=("op_api")
-    else
-        if ./add_example_op_api_ut; then
-            PASSED_TESTS+=("op_api")
-            echo "[PASS] op_api 测试通过"
-        else
-            FAILED_TESTS+=("op_api")
-            echo "[FAIL] op_api 测试失败"
-        fi
-    fi
+    echo "提示: apply_rms_prop 当前未实现 op_api UT，且 UT CMake 默认未启用 op_api 编译。"
+    echo "如需启用，请先在 CMakeLists.txt 中开启 op_api 子目录并补齐对应用例。"
+    echo "[SKIP] op_api 测试跳过"
 fi
 
 # ============================================================================

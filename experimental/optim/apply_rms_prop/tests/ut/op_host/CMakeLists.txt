@@ -21,8 +21,8 @@ message(STATUS "Building UT for SOC_VERSION: ${SOC_VERSION}")
 # =============================================================================
 set(OP_HOST_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host)
 
-# atvoss 仅支持 arch35 / ascend950
-set(TILING_SRC ${OP_HOST_DIR}/arch35/${OP_NAME}_tiling.cpp)
+# Tiling 实现位于 op_host 根目录（非 atvoss 模板，无 arch35 子目录）
+set(TILING_SRC ${OP_HOST_DIR}/${OP_NAME}_tiling.cpp)
 
 set(OP_HOST_SRCS
     ${OP_HOST_DIR}/${OP_NAME}_def.cpp
@@ -56,8 +56,7 @@ add_library(${OP_HOST_SO} SHARED
 target_include_directories(${OP_HOST_SO} PRIVATE
     ${UT_COMMON_INCLUDE_DIRS}
     ${OP_HOST_DIR}
-    ${OP_HOST_DIR}/arch35
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel/arch35
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel
 )
 
 # Compile Definitions for .so
@@ -94,8 +93,7 @@ add_executable(${UT_EXE}
 target_include_directories(${UT_EXE} PRIVATE
     ${UT_COMMON_INCLUDE_DIRS}
     ${OP_HOST_DIR}
-    ${OP_HOST_DIR}/arch35
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel/arch35
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel
 )
 
 # Compile Definitions for UT
