@@ -55,15 +55,15 @@ static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename I
     const LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c)
 {
     // eType is bias Class
-    if (self->ctx.hasBias) {
-        if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce) {
+    if (self->ctx.hasbias_) {
+        if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce_) {
             // bias 通路，C矩阵初始值通过BT（C2）进行初始化
             self->ctx.mmad_.cmatrixInitVal = 0; //不初始化，使用bias的值
             self->ctx.mmad_.cmatrixSource = 1; // 第一次mmad，cmatrix值从BT buffer获取
             uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) : 0;
             Mmad(l0c, l0a, l0b, self->ctx.biasBTBuf_[biasOffset], self->ctx.mmad_);
             self->ctx.mmad_.cmatrixSource = 0; // 后续值从l0c读取
-            self->ctx.computeBiasOnce = true;
+            self->ctx.computeBiasOnce_ = true;
         } else {
             Mmad(l0c, l0a, l0b, self->ctx.mmad_);
         }

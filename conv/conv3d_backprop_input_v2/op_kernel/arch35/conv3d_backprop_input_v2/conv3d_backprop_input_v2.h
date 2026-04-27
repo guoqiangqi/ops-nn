@@ -99,10 +99,10 @@ public:
         yGm_.SetGlobalBuffer((__gm__ yType *)y);
 
         if (bias != nullptr) {
-            hasBias = true;
+            hasbias_ = true;
             biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-        dedx_.Init(&(tilingData->conv3DDxTiling), hasBias);
+        dedx_.Init(&(tilingData->conv3DDxTiling), hasbias_);
 
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
@@ -145,7 +145,7 @@ public:
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-                if (hasBias) {
+                if (hasbias_) {
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
 
@@ -177,7 +177,7 @@ public:
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-                if (hasBias) {
+                if (hasbias_) {
                     offsetBias_ = nCoreIdx_ * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
@@ -248,7 +248,7 @@ protected:
     uint64_t singleShapeKInGroup_ = 0;
     bool enableSplitDk_ = false;
     bool enableVecTrans_ = false;
-    bool hasBias = false;
+    bool hasbias_ = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
     const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
@@ -379,7 +379,7 @@ protected:
 
     __aicore__ inline void CalcBiasOffset(uint32_t groupIdx)
     {
-        if (hasBias) {
+        if (hasbias_) {
             // bias需要叠加额外的group偏移
             offsetBias_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
         }

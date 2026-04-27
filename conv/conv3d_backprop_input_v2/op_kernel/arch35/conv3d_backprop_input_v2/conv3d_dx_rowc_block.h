@@ -62,10 +62,10 @@ public:
         }
 
         if (bias != nullptr) {
-            this->hasBias = true;
+            this->hasbias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias);
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_);
     }
 
     __aicore__ inline void Process() {
@@ -293,7 +293,7 @@ protected:
             this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-            if (this->hasBias) {
+            if (this->hasbias_) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
             }
 

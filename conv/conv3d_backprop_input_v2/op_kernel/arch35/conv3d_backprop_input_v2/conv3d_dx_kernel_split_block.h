@@ -56,14 +56,14 @@ public:
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
 
         if (bias != nullptr) {
-            this->hasBias = true;
+            this->hasbias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
 
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
-        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias);
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
@@ -268,7 +268,7 @@ protected:
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
 
-        if (this->hasBias) {
+        if (this->hasbias_) {
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
 

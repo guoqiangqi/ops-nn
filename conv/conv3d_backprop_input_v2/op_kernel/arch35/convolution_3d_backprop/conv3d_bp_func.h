@@ -268,7 +268,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.isFreeB1_ = false;
     self->ctx.isLastDk_ = true;
     self->ctx.needComputeFlag_ = true;
-    self->ctx.computeBiasOnce = false;
+    self->ctx.computeBiasOnce_ = false;
 }
 
 template <class Intf>
@@ -383,7 +383,7 @@ __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize,
 template <class Intf>
 __aicore__ inline void InitBiasTque(Intf *self)
 {
-    if (self->ctx.hasBias) {
+    if (self->ctx.hasbias_) {
         // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
         uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad
                                 ? (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6)
@@ -484,7 +484,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         ComputeForKIter<Intf>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
-    if (!self->ctx.computeBiasOnce && self->ctx.hasBias) {
+    if (!self->ctx.computeBiasOnce_ && self->ctx.hasbias_) {
         ComputeForBias<Intf>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
     }
 }
@@ -524,7 +524,7 @@ static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::
 template <class Intf>
 static __aicore__ inline void Compute(Intf *self)
 {
-    if (!self->ctx.needComputeFlag_ && !self->ctx.hasBias) {
+    if (!self->ctx.needComputeFlag_ && !self->ctx.hasbias_) {
         FreeFullLoadL1Tensor<Intf>(self);
         return;
     }
@@ -685,9 +685,9 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasBias)
+    static __aicore__ inline void call(Intf *self, const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasbias_)
     {
-        self->ctx.hasBias = hasBias;
+        self->ctx.hasbias_ = hasbias_;
         self->ctx.tiling_ = tiling;
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
@@ -843,7 +843,7 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        self->ctx.computeBiasOnce = false;
+        self->ctx.computeBiasOnce_ = false;
         if (unlikely(self->ctx.isFirstIter_)) {
             if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
                 self->ctx.groupIterIdx_ = 0;
@@ -906,7 +906,7 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasBias) {
+        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_) {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
         if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
@@ -926,7 +926,7 @@ struct IterateAll {
             self->template IterateAllForKernelSplit<sync>(output, enAtomic);
         }
 
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasBias) {
+        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_) {
             if ASCEND_IS_AIC_SCALAR {
                 self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
                 self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
@@ -1014,7 +1014,7 @@ struct End {
             self->ctx.l0cPong_.FreeAllEvent();
         }
 
-        if (self->ctx.hasBias) {
+        if (self->ctx.hasbias_) {
             self->ctx.biasL1Que_.FreeAllEvent();
             self->ctx.biasBTQue_.FreeAllEvent();
         }
