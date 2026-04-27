@@ -10,15 +10,14 @@
  * - Pei Haobo<@xiaopei-1>
  * - Su Tonghua <@sutonghua>
  *
- * This program is free software: you can redistribute it and/or modify it.
- * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * See the LICENSE file at the root of the repository for the full text of the License.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
-
+ 
 /*!
  * \file lp_norm_v3_tiling.cpp
  * \brief
@@ -26,12 +25,12 @@
 
 #include "log/log.h"
 #include "util/math_util.h"
-#include "util/platform_util.h
+#include "op_host/util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "lp_norm_v3/op_kernel/lp_norm_v3_tiling_data.h"
-#include "lp_norm_v3/op_kernel/lp_norm_v3_tiling_key.h"
+#include "../op_kernel/lp_norm_v3_tiling_data.h"
+#include "../op_kernel/lp_norm_v3_tiling_key.h"
 
 namespace optiling {
 

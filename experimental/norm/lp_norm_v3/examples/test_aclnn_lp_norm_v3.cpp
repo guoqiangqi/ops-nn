@@ -10,13 +10,12 @@
  * - Pei Haobo<@xiaopei-1>
  * - Su Tonghua <@sutonghua>
  *
- * This program is free software: you can redistribute it and/or modify it.
- * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * See the LICENSE file at the root of the repository for the full text of the License.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <iostream>
@@ -345,7 +344,7 @@ int VerifyResult(
     float avgError = 0.0f;
     for (int64_t i = 0; i < elemNum; i++) {
         float outputVal;
-        if constexpr (std::is_same<T, uint16_t>::value) {
+        if(std::is_same<T, uint16_t>::value) {
             outputVal = aclFloat16ToFloat(hostOutput[i]); // FP16 -> float
         } else {
             outputVal = static_cast<float>(hostOutput[i]);
@@ -370,7 +369,7 @@ int VerifyResult(
         LOG_PRINT("Mismatched Elements (first 8):");
         for (int64_t i = 0; i < std::min<int64_t>(8, elemNum); i++) {
             float outputVal;
-            if constexpr (std::is_same<T, uint16_t>::value) {
+            if(std::is_same<T, uint16_t>::value) {
                 outputVal = aclFloat16ToFloat(hostOutput[i]);
             } else {
                 outputVal = static_cast<float>(hostOutput[i]);
