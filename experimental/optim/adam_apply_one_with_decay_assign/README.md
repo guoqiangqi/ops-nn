@@ -2,10 +2,8 @@
 
 ##  产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| 产品                                                     | 是否支持 |
+| :------------------------------------------------------- | :------: |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
@@ -137,7 +135,12 @@ $output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y} + input_3 \ti
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| 图模式调用 | [test_aclnn_adam_apply_one_with_decay_assign](./examples/test_aclnn_adam_apply_one_with_decay_assign.cpp)   | 通过对应算子接口调用AdamApplyOneWithDecayAssign算子。 |
-| 图模式调用 | [test_aclnn_adam_apply_one_with_decay_assign_bf16](./examples/test_aclnn_adam_apply_one_with_decay_assign_bf16.cpp)   | 通过对应算子接口调用AdamApplyOneWithDecayAssign算子，演示BF16数据类型。 |
+| 调用方式  | 调用样例                                                                                                  | 说明                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| aclnn调用 | [test_aclnn_adam_apply_one_with_decay_assign](./examples/test_aclnn_adam_apply_one_with_decay_assign.cpp) | 通过对应算子接口调用AdamApplyOneWithDecayAssign算子。 |
+
+## 贡献说明
+
+| 贡献者 | 贡献方     | 贡献算子                    | 贡献时间  | 贡献内容                                  |
+| ------ | ---------- | --------------------------- | --------- | ----------------------------------------- |
+| CyndiZ | 个人开发者 | AdamApplyOneWithDecayAssign | 2026/4/27 | AdamApplyOneWithDecayAssign算子适配开源仓 |
