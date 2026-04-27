@@ -25,7 +25,7 @@ namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 class BatchNormGradV3SplitLoadTiling : public BatchNormGradV3Base {
-    static constexpr int64_t MAX_CHANNEL_SIZE = 1024;
+    static constexpr int64_t MAX_CHANNEL_SIZE = 2048;
     static constexpr int64_t BLOCK_SIZE = 8;
     static constexpr int64_t TWO = 2;
 

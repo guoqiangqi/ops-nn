@@ -82,7 +82,7 @@ ge::graphStatus BatchNormGradV3FullLoadTiling::DoOpTiling()
     } else {
         uint64_t noRelateBlockNum = 9 * 8 * 5;
         uint64_t relateBlockNum = 9 * 4;
-        uint64_t relateAlignBlockNum = 4;
+        uint64_t relateAlignBlockNum = 6;
         ubTensorRelateChannelBlock = bAlign * sizeof(float) * relateAlignBlockNum + relateBlockNum * sizeof(float);
         ubTensorNotRelateChannelBlock = noRelateBlockNum * sizeof(float);
     }
