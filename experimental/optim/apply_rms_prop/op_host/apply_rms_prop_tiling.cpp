@@ -121,9 +121,11 @@ static ge::graphStatus ComputeSplit(gert::TilingContext* context, ge::DataType d
 
     bool isCastBranch = (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16);
     int64_t bytesPerElem = EstimateBytesPerElem(dtype, isCastBranch);
-    OP_CHECK_IF(bytesPerElem <= 0,
-                OP_LOGE(context, "ApplyRmsProp: bytesPerElem=%ld invalid", (long)bytesPerElem),
-                return ge::GRAPH_FAILED);
+    if (bytesPerElem <= 0) {
+        OP_LOGE(context, "ApplyRmsProp: bytesPerElem=%ld invalid (divide-by-zero guard)",
+                (long)bytesPerElem);
+        return ge::GRAPH_FAILED;
+    }
     int64_t maxTileElems = FloorAlign(static_cast<int64_t>(res.ubSize) / bytesPerElem, elemPerBlock);
     OP_CHECK_IF(maxTileElems <= 0,
                 OP_LOGE(context, "ApplyRmsProp: maxTileElems=%ld <= 0 (ubSize=%lu, bytesPerElem=%ld)",
