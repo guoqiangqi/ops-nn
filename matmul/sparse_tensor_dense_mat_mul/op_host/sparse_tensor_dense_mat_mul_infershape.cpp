@@ -17,6 +17,7 @@
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
+#include <algorithm>
 
 using namespace ge;
 namespace ops {
