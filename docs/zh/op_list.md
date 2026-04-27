@@ -3238,7 +3238,7 @@
   </tr>
    <tr>
     <td>quant</td>
-    <td><a href="../../quant/quant_max/README.md">quantize</a></td>
+    <td><a href="../../quant/quant_max/README.md">quant_max</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>

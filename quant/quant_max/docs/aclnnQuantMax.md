@@ -103,7 +103,7 @@ aclnnStatus aclnnQuantMax(
       <td>roundMode（char*）</td>
       <td>输入</td>
       <td>指定舍入模式。</td>
-      <td><ul><li>取值需为Cast API支持的有效舍入模式。</li></ul></td>
+      <td><ul><li>取值需为Cast API支持的有效舍入模式。支持"rint"、"round"、"hybrid"</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
