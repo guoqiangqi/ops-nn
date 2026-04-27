@@ -24,6 +24,9 @@
 namespace IndexFill {
 using namespace AscendC;
 
+constexpr int64_t DUP_ELEMENTS_MIN_THRESHOLD = 256;
+constexpr int64_t INDICES_UB_FACTOR_MIN_THRESHOLD = 512;
+
 template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T indicesNum, COM_T n, int64_t length);
 
@@ -93,7 +96,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
     DataCopyPadExtParams<INDEX_TYPE> padParams = { false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<INDEX_TYPE>(0) };
     LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.AllocTensor<INDEX_TYPE>();
     DataCopyPad(indicesLocal, indices_[offset], inParams, padParams);
-    PIPE_MTE2_S();
     indicesQueue_.EnQue(indicesLocal);
 }
 
@@ -155,12 +157,43 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
 {
     // n全载场景: 此时mask整个大小能存放到ub中.
     int64_t maskUbFactor = tilingData_->maskUbFactor;
-    int64_t indicesUbFactor = tilingData_->indicesUbFactor;
+    int64_t indicesUbFactor = AscendC::Std::min(tilingData_->indicesUbFactor, tilingData_->indicesNum);
 
-    // 索引分给所有核，每个核对分到的索引去重，去重后的结果写入mask
-    int64_t indicesPerCore = (tilingData_->indicesNum + blockNum_ - 1) / blockNum_; // 得到每个核要处理的indices数
-    int64_t tailIndicesCore = tilingData_->indicesNum / blockNum_;
-    int64_t frontCoreNum = tilingData_->indicesNum % blockNum_;
+    /**
+     * indiceNum根据indicesUbFactor大小进行切块。indicesUbFactor尽量大，如此才能更有效的达到去重和防同地址写冲突的效果；
+     * 同时，尽量多的核并行处理。
+     * 然后将切分的块分核；每个核对分到的块中索引进行去重，去重后的结果写入mask
+     */
+    while (indicesUbFactor > INDICES_UB_FACTOR_MIN_THRESHOLD && indicesUbFactor > tilingData_->n + DUP_ELEMENTS_MIN_THRESHOLD) {
+        // 说明每次ub处理，最少有256个重复元素.
+        indicesUbFactor = AscendC::Std::max(tilingData_->n + DUP_ELEMENTS_MIN_THRESHOLD, INDICES_UB_FACTOR_MIN_THRESHOLD);
+    }
+
+    int64_t totalBlocks = ops::Ceil(tilingData_->indicesNum, indicesUbFactor);
+    int64_t usedCoreNum = AscendC::Std::min(totalBlocks, static_cast<int64_t>(blockNum_));
+    int64_t tailIndicesUbFactor = tilingData_->indicesNum - (totalBlocks - 1) * indicesUbFactor; // 得到尾块大小
+    if (blockIdx_ >= usedCoreNum) {
+        return;
+    }
+
+    int64_t tailBlocksPerCore = totalBlocks / usedCoreNum;
+    int64_t frontBlocksPerCore = totalBlocks % usedCoreNum == 0 ? tailBlocksPerCore : tailBlocksPerCore + 1;
+    int64_t frontCoreNum = totalBlocks % usedCoreNum;
+    int64_t tailCoreNum = usedCoreNum - frontCoreNum;
+
+    // 表示当前核要处理的块数, 处理的块的索引范围: [start, end)
+    uint64_t loop = 0;
+    uint64_t start = 0;
+    uint64_t end = 0;
+    if (blockIdx_ < frontCoreNum) {
+        loop = frontBlocksPerCore;
+        start = frontBlocksPerCore * blockIdx_;
+        end = start + loop;
+    } else {
+        loop = tailBlocksPerCore;
+        start = frontBlocksPerCore * frontCoreNum + (blockIdx_ - frontCoreNum) * tailBlocksPerCore;
+        end = start + loop;
+    }
 
     pipe_->Reset();
     pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
@@ -172,20 +205,19 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
     Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(maskUbFactor));
     PIPE_V_S();
 
-    int64_t indicesNumForCurrentCore = (blockIdx_ < frontCoreNum) ? indicesPerCore : tailIndicesCore;
-    int64_t indicesBaseOffset = (blockIdx_ < frontCoreNum) ? blockIdx_ * indicesPerCore : (frontCoreNum * indicesPerCore) + ((blockIdx_ - frontCoreNum) * tailIndicesCore);
-    int64_t loop = (indicesNumForCurrentCore + indicesUbFactor - 1) / indicesUbFactor;
-    int64_t offset = indicesBaseOffset;
-    for (int64_t i = 0; i < loop - 1; i++) {
-        offset = indicesBaseOffset + i * indicesUbFactor;
+    int64_t offset = 0;
+    for (int64_t i = start; i < end; i++) {
+        offset = i * indicesUbFactor;
+        // 尾块场景
+        if (i == totalBlocks - 1) {
+            CopyInIndices(offset, tailIndicesUbFactor);
+            FillMaskUb(tailIndicesUbFactor, maskUb);
+            break;
+        }
+
         CopyInIndices(offset, indicesUbFactor);
         FillMaskUb(indicesUbFactor, maskUb);
     }
-
-    offset = indicesBaseOffset + (loop - 1) * indicesUbFactor;
-    int64_t tailIndicesUbFactor = indicesNumForCurrentCore - (loop - 1) * indicesUbFactor;
-    CopyInIndices(offset, tailIndicesUbFactor);
-    FillMaskUb(tailIndicesUbFactor, maskUb);
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
