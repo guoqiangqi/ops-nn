@@ -41,6 +41,7 @@ constexpr uint32_t DB_OFF = 1;
 constexpr int32_t BLOCK_CUBE = 16;
 constexpr uint32_t FP32_DATA_SIZE = 4;
 constexpr int32_t FMAP_H_NUM = 2;
+constexpr int32_t BUFFER_NUM_DB = 2;
 
 const size_t Y_INDEX = 0;
 const size_t INPUT_SIZE_INDEX = 0;
@@ -152,6 +153,7 @@ protected:
     bool c0DbFlag_ = false;
     bool hasBiasFlag_ = false;
     bool hasScaleFlag_ = false;
+    bool splitKMode_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
     uint8_t kernelSplitMode_ = 0;
