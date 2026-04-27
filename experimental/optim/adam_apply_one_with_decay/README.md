@@ -1,11 +1,9 @@
- # AdamApplyOneWithDecay
+# AdamApplyOneWithDecay
 
 ##  产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| 产品                                                     | 是否支持 |
+| :------------------------------------------------------- | :------: |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
@@ -18,7 +16,7 @@ $output_0 = input_0^2 \times mul_3\_x + input_1 \times mul_2\_x$
 
 $output_1 = input_2 \times mul_0\_x + input_0 \times mul_1\_x$
 
-$output_2 = input_3 - ((\frac{output_1}{\sqrt(output_0) + add_2\_y}) + input_3 \times mul_4\_x) \times input_4$
+$output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y} + input_3 \times mul_4\_x) \times input_4$
 
 ## 参数说明
 
@@ -102,13 +100,6 @@ $output_2 = input_3 - ((\frac{output_1}{\sqrt(output_0) + add_2\_y}) + input_3 \
     <td>ND</td>
     </tr>
     <tr>
-    <td>mul4_x</td>
-    <td>输入</td>
-    <td>待进行adam_apply_one_with_decay计算的入参，公式中的mul4_x。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
-    <td>ND</td>
-    </tr>
-    <tr>
     <td>add2_y</td>
     <td>输入</td>
     <td>待进行adam_apply_one_with_decay计算的入参，公式中的add2_y。</td>
@@ -144,6 +135,12 @@ $output_2 = input_3 - ((\frac{output_1}{\sqrt(output_0) + add_2\_y}) + input_3 \
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| 图模式调用 | [test_geir_adam_apply_one_with_decay](./examples/test_geir_adam_apply_one_with_decay.cpp)   | 通过[算子IR](./op_graph/adam_apply_one_with_decay_proto.h)构图方式调用AdamApplyOne算子。 |
+| 调用方式      | 调用样例                                                                                    | 说明                                            |
+| ------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| aclnn模式调用 | [test_aclnn_adam_apply_one_with_decay](./examples/test_aclnn_adam_apply_one_with_decay.cpp) | 通过对应算子接口调用AdamApplyOneWithDecay算子。 |
+
+## 贡献说明
+
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| CyndiZ | 个人开发者 | AdamApplyOneWithDecay | 2026/04/27 | AdamApplyOneWithDecay算子适配开源仓 |
