@@ -13,6 +13,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
 #include "opdev/make_op_executor.h"
+#include "opdev/data_type_utils.h"
 
 using namespace op;
 
@@ -31,11 +32,28 @@ static const aclTensor* QuantMaxAiCore(
     return y;
 }
 
-const aclTensor* QuantMax(
-    const aclTensor* x, const aclTensor* scale, const char* roundMode, int64_t dstType, const aclTensor* y,
-    const aclTensor* amax, aclOpExecutor* executor)
+std::tuple<const aclTensor*, const aclTensor*> QuantMax(
+    const aclTensor* x, const aclTensor* scale, const char* roundMode, int64_t dstType, aclOpExecutor* executor)
 {
-    return QuantMaxAiCore(x, scale, roundMode, dstType, y, amax, executor);
+    // 在内部创建输出 tensor y
+    auto yDtype = op::DataType(dstType);
+    auto yOut = executor->AllocTensor(x->GetStorageShape(), x->GetViewShape(), yDtype,
+                                       x->GetStorageFormat(), x->GetOriginalFormat());
+    OP_CHECK(yOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc y tensor failed."),
+             return std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr));
+
+    // 在内部创建输出 tensor amax (shape [1], dtype 与 x 相同)
+    op::Shape amaxShape;
+    amaxShape.AppendDim(1);
+    auto amaxOut = executor->AllocTensor(amaxShape, x->GetDataType());
+    OP_CHECK(amaxOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc amax tensor failed."),
+             return std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr));
+
+    auto result = QuantMaxAiCore(x, scale, roundMode, dstType, yOut, amaxOut, executor);
+    OP_CHECK(result != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "QuantMaxAiCore failed."),
+             return std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr));
+
+    return std::tuple<const aclTensor*, const aclTensor*>(yOut, amaxOut);
 }
 
 } // namespace l0op

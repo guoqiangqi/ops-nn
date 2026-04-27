@@ -160,7 +160,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 4. 设置算子属性
-    // dstType: 34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3
+    // dstType: 34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN
     // roundMode 约束: dstType 为 35 或 36 时必须为 "rint"；dstType 为 34 时必须为 "round" 或 "hybrid"
     int64_t dstType = 35;
     char roundMode[] = "rint";

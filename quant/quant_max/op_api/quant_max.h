@@ -12,12 +12,12 @@
 #define OP_API_INC_LEVEL0_QUANT_MAX_H_
 
 #include "opdev/op_executor.h"
+#include <tuple>
 
 namespace l0op {
 
-const aclTensor* QuantMax(
-    const aclTensor* x, const aclTensor* scale, const char* roundMode, int64_t dstType, const aclTensor* y,
-    const aclTensor* amax, aclOpExecutor* executor);
+std::tuple<const aclTensor*, const aclTensor*> QuantMax(
+    const aclTensor* x, const aclTensor* scale, const char* roundMode, int64_t dstType, aclOpExecutor* executor);
 
 } // namespace l0op
 

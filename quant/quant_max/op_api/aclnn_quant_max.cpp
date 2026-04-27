@@ -248,20 +248,22 @@ aclnnStatus aclnnQuantMaxGetWorkspaceSize(
     auto scaleContiguous = l0op::Contiguous(scale, uniqueExecutor.get());
     CHECK_RET(scaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto yContiguous = l0op::Contiguous(y, uniqueExecutor.get());
-    CHECK_RET(yContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto amaxContiguous = l0op::Contiguous(amax, uniqueExecutor.get());
-    CHECK_RET(amaxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // roundMode 已在 CheckParams 中校验，直接使用
-    const aclTensor* opResult = l0op::QuantMax(
-        xContiguous, scaleContiguous, roundMode, dstType, yContiguous, amaxContiguous, uniqueExecutor.get());
-    CHECK_RET(opResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // QuantMax 在内部创建输出 tensor
+    auto result = l0op::QuantMax(
+        xContiguous, scaleContiguous, roundMode, dstType, uniqueExecutor.get());
+    const aclTensor* yOut = std::get<0>(result);
+    const aclTensor* amaxOut = std::get<1>(result);
+    CHECK_RET(yOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(amaxOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 如果出参y是非连续Tensor，需要把计算完的连续Tensor转非连续
-    auto viewCopyResult = l0op::ViewCopy(opResult, y, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto viewCopyResultY = l0op::ViewCopy(yOut, y, uniqueExecutor.get());
+    CHECK_RET(viewCopyResultY != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 如果出参amax是非连续Tensor，需要把计算完的连续Tensor转非连续
+    auto viewCopyResultAmax = l0op::ViewCopy(amaxOut, amax, uniqueExecutor.get());
+    CHECK_RET(viewCopyResultAmax != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
