@@ -229,6 +229,9 @@ TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_93_fp_OK)
         node_count++;
         AscendString type;
         node.GetType(type);
+        AscendString nodename;
+        node.GetName(nodename);
+        std::cout << "node_name of use case is: " << nodename << std::endl;
         if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_FLOAT16)) {
             findAddLayerNorm = true;
         }
