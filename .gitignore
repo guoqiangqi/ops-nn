@@ -1,6 +1,6 @@
 # binary files
 *.so
-.opencode/
+
 cmake-build-debugindocker/
 .DS_Store
 # distribution and packaging
