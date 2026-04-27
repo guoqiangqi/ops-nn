@@ -135,7 +135,8 @@ private:
         WaitFlag<HardEvent::S_V>(EVENT_ID0);
 
         ascendc_assert((minValue >= 0.0f),
-               "Index out of range in dimension %lu (index is too negative)!\n", tensorIdx);
+               "Index out of range in dimension %lu: index value %f is too negative for bounds %ld!\n",
+               tensorIdx, minValue, bounds_[tensorIdx]);
 
         Duplicate(boundsLocal, static_cast<int32_t>(bounds_[tensorIdx]), countAligned);
         PipeBarrier<PIPE_V>();
@@ -154,7 +155,8 @@ private:
         WaitFlag<HardEvent::S_V>(EVENT_ID0);
 
         ascendc_assert((maxValue < 0.0f),
-               "Index out of range in dimension %lu (index exceeds bounds)!\n", tensorIdx);
+               "Index out of range in dimension %lu: index value %f exceeds bounds %ld!\n",
+               tensorIdx, maxValue, bounds_[tensorIdx]);
 
         indicesQue_.FreeTensor(indexLocal);
         workingQue_.FreeTensor(workingLocal);
