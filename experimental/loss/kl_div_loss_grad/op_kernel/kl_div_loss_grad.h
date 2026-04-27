@@ -24,7 +24,7 @@ namespace NsKlDivLossGrad {
 template <class T, template <class> class Policy>
 class KernelKlDivLossGrad
 {
-    using PolicyType = Policy<std::conditional_t<std::is_same_v<T, bfloat16_t>, float, T>>;
+    using PolicyType = Policy<float>;
 
 public:
     __aicore__ inline KernelKlDivLossGrad() {}
@@ -57,16 +57,16 @@ public:
 
         if constexpr (!PolicyType::broadcast) {
             pipe->InitBuffer(inQueGrad, 2, tileDataNum * sizeof(T));
-            if constexpr (std::is_same_v<T, bfloat16_t>) {
+            if constexpr (!std::is_same_v<T, float>) {
                 pipe->InitBuffer(gradBuf, tileDataNum * sizeof(float));
             }
         }
         pipe->InitBuffer(inQueTarget, 2, tileDataNum * sizeof(T));
-        if constexpr (std::is_same_v<T, bfloat16_t>) {
+        if constexpr (!std::is_same_v<T, float>) {
             pipe->InitBuffer(targetBuf, tileDataNum * sizeof(float));
         }
         pipe->InitBuffer(outQueY, 2, tileDataNum * sizeof(T));
-        if constexpr (std::is_same_v<T, bfloat16_t>) {
+        if constexpr (!std::is_same_v<T, float>) {
             pipe->InitBuffer(yBuf, tileDataNum * sizeof(float));
         }
 
@@ -75,13 +75,9 @@ public:
             if constexpr (std::is_same_v<T, bfloat16_t>) {
                 policy.grad = AscendC::ToFloat(gradGm.GetValue(0));
             } else {
-                policy.grad = gradGm.GetValue(0);
+                policy.grad = static_cast<float>(gradGm.GetValue(0));
             }
-            if constexpr (std::is_same_v<T, half>) {
-                policy.negCoff = AscendC::ScalarCast<float, half, AscendC::RoundMode::CAST_ODD>(-coff);
-            } else {
-                policy.negCoff = -coff;
-            }
+            policy.negCoff = -coff;
         }
     }
     __aicore__ inline void Process() {
@@ -109,7 +105,7 @@ private:
     __aicore__ inline void Compute(uint32_t processDataNum) {
         AscendC::LocalTensor<T> yLocal = outQueY.AllocTensor<T>();
         AscendC::LocalTensor<T> targetLocal = inQueTarget.DeQue<T>();
-        if constexpr (std::is_same_v<T, bfloat16_t>) {
+        if constexpr (!std::is_same_v<T, float>) {
             AscendC::LocalTensor<float> targetFp32 = targetBuf.Get<float>();
             AscendC::LocalTensor<float> yFp32 = yBuf.Get<float>();
             AscendC::Cast(targetFp32, targetLocal, AscendC::RoundMode::CAST_NONE, processDataNum);

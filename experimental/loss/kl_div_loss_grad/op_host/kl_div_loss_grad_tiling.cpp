@@ -119,8 +119,6 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
 {
-    std::cout << "CUSTOM kl_div_loss_grad\n";
-
     // 1、获取平台运行时信息
     uint64_t ubSize;
     int64_t coreNum;
@@ -153,9 +151,9 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
 
     int64_t ubTileNum;
     if (reduction == NONE) {
-        ubTileNum = (inputType == ge::DT_BF16) ? 12 : 6;
+        ubTileNum = (inputTypeLength == 2) ? 12 : 6;
     } else {
-        ubTileNum = (inputType == ge::DT_BF16) ? 8 : 4;
+        ubTileNum = (inputTypeLength == 2) ? 8 : 4;
     }
     int64_t ubBlockNum = Ops::Base::FloorDiv(ubSize, static_cast<uint64_t>(BLOCK_SIZE));
     int64_t tileBlockNum = Ops::Base::FloorDiv(ubBlockNum, ubTileNum);

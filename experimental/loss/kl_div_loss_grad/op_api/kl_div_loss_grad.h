@@ -9,19 +9,17 @@
  */
 
 /*!
- * \file kl_div_loss_grad_tiling_data.h
- * \brief tiling data struct
+ * \file kl_div_loss_grad.h
+ * \brief
  */
+#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_KL_DIV_LOSS_GRAD_OP_H_
+#define PTA_NPU_OP_API_INC_LEVEL0_OP_KL_DIV_LOSS_GRAD_OP_H_
 
-#ifndef __KL_DIV_LOSS_GRAD_CUSTOM_TILLING_DATA_H__
-#define __KL_DIV_LOSS_GRAD_CUSTOM_TILLING_DATA_H__
+#include "opdev/op_executor.h"
 
-struct KlDivLossGradCustomTilingData {
-    uint32_t bigCoreDataNum;
-    uint32_t smallCoreDataNum;
-    uint32_t tileDataNum;
-    uint32_t bigCoreNum;
-    float coff;
-};
+namespace l0op {
+const aclTensor *KlDivLossGrad(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *target,
+                               const char* reduction, bool logTarget, aclOpExecutor *executor);
+}
 
-#endif
+#endif  // PTA_NPU_OP_API_INC_LEVEL0_OP_KL_DIV_LOSS_GRAD_OP_H_
