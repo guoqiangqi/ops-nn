@@ -61,7 +61,7 @@ aclnnStatus aclnnRotateQuant(
 
 - **参数说明**
   
-  <table style="undefined;table-layout: fixed; width: 1447px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1491px"><colgroup>
   <col style="width: 162px">
   <col style="width: 121px">
   <col style="width: 332px">
@@ -69,7 +69,7 @@ aclnnStatus aclnnRotateQuant(
   <col style="width: 275px">
   <col style="width: 118px">
   <col style="width: 138px">
-  <col style="width: 101px">
+  <col style="width: 145px">
   </colgroup>
   <thead>
     <tr>
@@ -88,7 +88,7 @@ aclnnStatus aclnnRotateQuant(
       <td>x(aclTensor*)</td>
       <td>输入</td>
       <td>待旋转量化的输入张量</td>
-      <td>支持非连续Tensor，不支持空Tensor。</td>
+      <td>不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -98,7 +98,7 @@ aclnnStatus aclnnRotateQuant(
       <td>rotation(aclTensor*)</td>
       <td>输入</td>
       <td>旋转矩阵</td>
-      <td>支持非连续Tensor，不支持空Tensor。</td>
+      <td>不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2</td>
