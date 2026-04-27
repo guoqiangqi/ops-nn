@@ -30,6 +30,7 @@ DECLARE_CHECK_IMPL(SetScale);
 DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetFullLoadFlag);
+DECLARE_CHECK_IMPL(SetBatchCoreIdx);
 DECLARE_CHECK_SYNC_IMPL(Iterate);
 DECLARE_CHECK_SYNC_IMPL(IterateAll);
 DECLARE_CHECK_SYNC_IMPL(GetTensorC);
@@ -434,8 +435,13 @@ __aicore__ inline void InitTque(Intf *self)
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
 
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, (TOTAL_L0C_SIZE >> 1));
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, (TOTAL_L0C_SIZE >> 1));
+            uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
+            // L0c搬运UB需要做32Byte对齐，需要确保在L0c也做32Byte对齐，否则会有Fixpipe越界读到Pong块风险
+            if (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL && !self->ctx.kSUseWorkSpace_) {
+                l0cSize = l0cSize / ONE_BLK_SIZE * ONE_BLK_SIZE;
+            }
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, l0cSize);
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
         }
@@ -793,6 +799,15 @@ struct SetFullLoadFlag {
     {
         // 设置全载模板标志位
         self->ctx.enableFullLoad_ = enableFullLoad;
+    }
+};
+
+template <class Intf>
+struct SetBatchCoreIdx {
+    DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
+    static __aicore__ inline void call(Intf *self, uint32_t batchCoreIdx)
+    {
+        self->ctx.curBatchCoreIdx_ = batchCoreIdx;
     }
 };
 
