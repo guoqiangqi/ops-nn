@@ -12,6 +12,7 @@
 #include <thread>
 #include <fstream>
 #include <gmock/gmock.h>
+#include <algorithm>
 #include <vector>
 #include <array>
 #include <map>
@@ -23,7 +24,6 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
-#include "../../../../../tests/ut/common/test_cube_util.h"
 #include "../../../../../tests/ut/common/ut_string_utils.h"
 
 using namespace ut_str;
@@ -144,10 +144,22 @@ static aclFormat ParseAclFormat(const string &value)
     return it == formatMap.end() ? ACL_FORMAT_ND : it->second;
 }
 
+static std::string GetRepoRootPath()
+{
+    std::string sourcePath = __FILE__;
+    std::replace(sourcePath.begin(), sourcePath.end(), '\\', '/');
+    const std::string marker = "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_aclnn_quant_matmul_v5_api.cpp";
+    const auto markerPos = sourcePath.rfind(marker);
+    if (markerPos == std::string::npos) {
+        return "";
+    }
+    return sourcePath.substr(0, markerPos);
+}
+
 static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &socVersion)
 {
     std::vector<QuantBatchMatmulV5TestParam> params;
-    const std::string rootPath(GetExeDirPath() + "../../../../");
+    const std::string rootPath = GetRepoRootPath();
     const std::string casePath(
         rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_aclnn_quant_matmul_v5_api.csv");
     std::ifstream csvData(casePath, std::ios::in);
