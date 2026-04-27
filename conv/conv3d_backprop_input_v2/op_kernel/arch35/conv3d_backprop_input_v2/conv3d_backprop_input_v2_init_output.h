@@ -38,8 +38,6 @@ public:
     __aicore__ inline void Init(GM_ADDR y, const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
     {
         InitTilingData(tilingData);
-        // init global buffer
-        yGm_.SetGlobalBuffer((__gm__ yType *)y);
     }
 
     /** main logical function
@@ -50,7 +48,7 @@ public:
         return (a + b - 1) / b;
     }
 
-    __aicore__ inline void ProcessWithL0()
+    __aicore__ inline void ProcessWithL0(GM_ADDR y)
     {
         // david上数据量为128B对齐搬运效率最高，因此需对齐到128B，由于搬运的是fp32，因此搬运数量为32的倍数
         uint64_t clearSizePerCore = AlignUp(Ceil(outputSize_, GetBlockNum()), ONE_BLK_SIZE);
@@ -62,14 +60,24 @@ public:
         uint64_t offset = clearSizePerCore * GetBlockIdx();
         uint64_t realClearSize = outputSize_ - offset;
         realClearSize = realClearSize > clearSizePerCore ? clearSizePerCore : realClearSize;
-        InitOutput<yType>(yGm_[offset], realClearSize, (yType)(0));
+
+        if constexpr (IsSameType<yType, hifloat8_t>::value || IsSameType<yType, fp8_e4m3fn_t>::value) { 
+            GlobalTensor<int8_t> yGm_;
+            yGm_.SetGlobalBuffer((__gm__ int8_t *)y);
+            InitOutput<int8_t>(yGm_[offset], realClearSize, (int8_t)(0));
+        } else { 
+            GlobalTensor<yType> yGm_;
+            yGm_.SetGlobalBuffer((__gm__ yType *)y);
+            InitOutput<yType>(yGm_[offset], realClearSize, (yType)(0));
+        } 
+        
         SyncAllCores();
     }
 
-    __aicore__ inline void Process()
+    __aicore__ inline void Process(GM_ADDR y)
     {
         if ASCEND_IS_AIV {
-            ProcessWithL0();
+            ProcessWithL0(y);
         }
         if ASCEND_IS_AIC {
             CrossCoreWaitFlag(VEC_FALG_ID);
@@ -93,7 +101,6 @@ protected:
     uint64_t outputSize_;
     TPipe pipe_;
     TBuf<TPosition::CO1> localBuffer_;
-    GlobalTensor<yType> yGm_;
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
     {
