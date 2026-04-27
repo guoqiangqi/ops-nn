@@ -19,6 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "instance_norm_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
 namespace InstanceNormOps {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
@@ -970,62 +971,8 @@ public:
     __aicore__ inline void ComputeRstd(
         __local_mem__ float* varianceOutUbAddr, __local_mem__ float* rstdUbAddr, uint64_t curTileA0Len, float epsilon)
     {
-        uint16_t aLoop = static_cast<uint16_t>((curTileA0Len + VL_FP32 - 1) / VL_FP32);
-        __VEC_SCOPE__
-        {
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            RegTensor<float> var;
-            RegTensor<float> one;
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> scalar1;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
-            RegTensor<float> t1;
-            RegTensor<float> t2;
-            RegTensor<float> t3;
-            RegTensor<float> t4;
-            RegTensor<float> rstd;
-
-            MaskReg cmpRegZero;
-            MaskReg cmpRegInf;
-            MaskReg pregLoop;
-
-            Duplicate(one, 1.0, pregMain);
-            uint32_t sreg0 = static_cast<uint32_t>(curTileA0Len);
-            for (uint16_t a = 0; a < aLoop; a++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(scalar1, float(0.5), pregLoop);
-                Duplicate(scalarInf, RMS_POS_INF, pregLoop);
-                Duplicate(scalarZero, RMS_ZERO, pregLoop);
-                Duplicate(t1, float(1.5), pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
-
-                // rstd
-                DataCopy(var, varianceOutUbAddr + a * VL_FP32);
-                Adds(var, var, epsilon, pregLoop);
-                Div(r, one, var, pregLoop);
-                Sqrt(y, r, pregLoop);
-                Muls(t, var, float(-0.5), pregLoop);
-                Mul(t, t, y, pregLoop);                // -0.5 * x * y
-                Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
-                Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-                Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
-                Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
-                Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
-                Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
-                Mula(s, var, r, pregLoop);             // s + x * t
-                Mul(s, s, rstd, pregLoop);             // e * y
-                Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
-                CompareScalar(cmpRegZero, var, RMS_POS_INF, pregLoop);
-                Select(rstd, scalarZero, rstd, cmpRegZero);
-                CompareScalar(cmpRegInf, var, RMS_ZERO, pregLoop);
-                Select(rstd, scalarInf, rstd, cmpRegInf);
-                DataCopy(rstdUbAddr + a * VL_FP32, rstd, pregLoop);
-            }
-        }
+        NormCommon::ComputeRstdNewtonRaphson<false>(
+            varianceOutUbAddr, rstdUbAddr, static_cast<uint32_t>(curTileA0Len), epsilon, 1.0f, VL_FP32);
     }
 
     __aicore__ inline void CalculateY(

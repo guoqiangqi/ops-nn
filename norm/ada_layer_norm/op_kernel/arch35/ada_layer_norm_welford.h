@@ -396,7 +396,6 @@ __aicore__ inline void AdaLayerNormWelford<T, U, Y, OP_CODE>::ProcessQuant(uint3
         RegTensor<half> yFp16;
         RegTensor<Y> y;
 
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
         DataCopy<float, LoadDist::DIST_BRC_B32>(quantScale, quantScaleAddr);
         for (uint16_t j = 0; j < colLoopTimes;j ++) {

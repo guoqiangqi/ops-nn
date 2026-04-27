@@ -18,6 +18,7 @@
 
 #include "instance_norm_common.h"
 #include "op_kernel/platform_util.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
 namespace InstanceNormOps {
 using namespace AscendC;
@@ -60,7 +61,7 @@ public:
     {
         return (y != 0) ? (x + y - 1) / y : 0;
     }
-    
+
     __aicore__ inline InstanceNormARWelford(const InstanceNormARWelfordTilingData* tilingData)
     {
         this->r_ = tilingData->r;
@@ -70,13 +71,13 @@ public:
         this->blockNum_ = tilingData->blockNum;
         this->totalTiles_ = tilingData->totalTiles;
         this->tilesPerCore_ = tilingData->tilesPerCore;
-        this->a0Outer_ = tilingData->a0Outer; 
-        this->a0Inner_ = tilingData->a0Inner; 
-        this->a0Tail_ = tilingData->a0Tail; 
+        this->a0Outer_ = tilingData->a0Outer;
+        this->a0Inner_ = tilingData->a0Inner;
+        this->a0Tail_ = tilingData->a0Tail;
 
         this->welfordTileLength_ = tilingData->welfordTileLength;
         this->welfordUpdateTimes_ = tilingData->welfordUpdateTimes;
-        this->welfordUpdateTail_ = tilingData->welfordUpdateTail;   
+        this->welfordUpdateTail_ = tilingData->welfordUpdateTail;
         this->epsilon_ = tilingData->epsilon;
         this->welfordTempSize_ = tilingData->welfordTempSize;
         this->apiTempBufferSize_ = tilingData->apiTempBufferSize;
@@ -132,7 +133,7 @@ public:
         CaculateCountBuf(counts_);
 
         for (int64_t i = 0; i < processTileNum_; ++i) {
-            uint64_t aOffsetNow = aOffsetStart_ + i; 
+            uint64_t aOffsetNow = aOffsetStart_ + i;
             uint64_t a1Offest = aOffsetNow % a1_;
             uint64_t a0Offest = (aOffsetNow / a1_) * a0Inner_;
 
@@ -275,7 +276,7 @@ private:
         }
     }
 
-    __aicore__ inline void CopyoutMeanVarience(const int64_t elemCnt) 
+    __aicore__ inline void CopyoutMeanVarience(const int64_t elemCnt)
     {
         if constexpr(!IsSameType<T_MEAN, float>::value) {
             // float to bfloat16 or float16, input continue and output each repeat have only half value
@@ -371,56 +372,11 @@ private:
     {
         __local_mem__ float* batchRstdTensorAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
         __local_mem__ float* batchVarTensorAddr = (__local_mem__ float*)varianceTensor.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            RegTensor<float> var;
-            RegTensor<float> one;
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> e;
-            RegTensor<float> scalar1;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
-            RegTensor<float> t1;
-            RegTensor<float> t2;
-            RegTensor<float> t3;
-            RegTensor<float> rstd;
-            MaskReg cmpRegZero;
-            MaskReg cmpRegInf;
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            Duplicate(one, 1.0, pregOne);
-
-            DataCopy<float, LoadDist::DIST_BRC_B32>(var, ((__local_mem__ float*)batchVarTensorAddr + offset));
-            Duplicate(scalar1, float(0.5), pregOne);
-            Duplicate(scalarInf, POS_INF, pregOne);
-            Duplicate(scalarZero, float(0.0), pregOne);
-            Duplicate(t1, float(1.5), pregOne);
-            Duplicate(s, float(1.0), pregOne);
-            Adds(var, var, epsilon_, pregOne);
-            Div(r, one, var, pregOne);
-            Sqrt(y, r, pregOne);
-            Muls(t, var, float(-0.5), pregOne);
-            Mul(t, t, y, pregOne);                // -0.5 * x * y
-            Mula(t1, t, y, pregOne);              // 1.5 + (-0.5 * x * y) * y
-            Mul(rstd, y, t1, pregOne);            // y = y * (1.5 - 0.5 * x * y)
-            Muls(t2, var, float(-1.0), pregOne);  // -1 * x
-            Mula(s, t2, r, pregOne);              // 1 + (-1) * x * r
-            Muls(t3, rstd, float(-1.0), pregOne); // (-1) * y
-            Mula(r, t3, rstd, pregOne);           // r + (-1) * y * y
-            Mula(s, var, r, pregOne);             // s + x * t
-            Mul(s, s, rstd, pregOne);             // e * y
-            Mula(rstd, s, scalar1, pregOne);      // y + y * e * 0.5
-            CompareScalar(cmpRegZero, var, POS_INF, pregOne);
-            Select(rstd, scalarZero, rstd, cmpRegZero);
-            CompareScalar(cmpRegInf, var, float(0.0), pregOne);
-            Select(rstd, scalarInf, rstd, cmpRegInf);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchRstdTensorAddr + offset), rstd, pregOne);
-        }
+        NormCommon::ComputeRstdNewtonRaphson<false>(
+            batchVarTensorAddr, batchRstdTensorAddr, static_cast<uint32_t>(currentANum), epsilon_, 1.0f, VL_B32);
     }
 
-    __aicore__ inline void CopyInGammaBetta(const int64_t paramOffset, const int64_t elemCnt) 
+    __aicore__ inline void CopyInGammaBetta(const int64_t paramOffset, const int64_t elemCnt)
     {
         gammaTensor = inQueueGamma_.template AllocTensor<T_BETA>();
         CopyIn<T_BETA>(gammaTensor, gammaGm_[paramOffset], elemCnt);
@@ -528,7 +484,7 @@ private:
         yTensor = outQueueY_.template AllocTensor<T>();
 
         CalY(elemCnt, gammaUbOffset);
-    
+
         inQueueX_.FreeTensor(xTensor);
 
         outQueueY_.EnQue(yTensor);
@@ -543,12 +499,11 @@ private:
     constexpr static uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
     constexpr static uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(T_MEAN);
     constexpr static int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
-    constexpr static float POS_INF = 3.40282366920938E+38;
 
     TPipe pipe_;
 
     // GM Buffer
-    // global memory address 
+    // global memory address
     GlobalTensor<T> xGm_;
     GlobalTensor<T_BETA> gammaGm_;
     GlobalTensor<T_BETA> betaGm_;

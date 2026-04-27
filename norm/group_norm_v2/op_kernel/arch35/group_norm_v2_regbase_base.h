@@ -15,6 +15,7 @@
 #ifndef GROUP_NORM_V2_REGBASE_BASE_H_
 #define GROUP_NORM_V2_REGBASE_BASE_H_
 #include "kernel_operator.h"
+#include "../../norm_common/reduce_common_regbase.h"
 namespace GroupNormV2 {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
@@ -36,10 +37,6 @@ static constexpr int32_t GROUP_NUM = 8;
 static constexpr int32_t MAX_ONCE_NUM_PER_CORE = 2048;
 static constexpr int32_t DICHOTOMY_ADD_COEFF = 2;
 static constexpr int32_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
-static constexpr float SCALAR1 = -0.5;
-static constexpr float SCALAR2 = 1.5;
-static constexpr float SCALAR3 = 0.5;
-static constexpr float POS_INF = 3.40282366920938E+38;
 static constexpr float ZERO = 0.0f;
 constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32Even = {
     AscendC::MicroAPI::RegLayout::ZERO,  // even
@@ -157,49 +154,11 @@ __aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __local_mem__ floa
   ReduceSum(dstReg, tmpReg3, pregLoop);
 }
 
-__aicore__ inline void CalRstdByHighPrecision(RegTensor<float>& var, RegTensor<float>& rstd, float epsilon) {
-  RegTensor<float> r;
-  RegTensor<float> y;
-  RegTensor<float> s;
-  RegTensor<float> t;
-  RegTensor<float> e;
-  RegTensor<float> one;
-  RegTensor<float> scalar1;
-  RegTensor<float> scalar2;
-  RegTensor<float> scalar3;
-  RegTensor<float> t1;
-  RegTensor<float> t2;
-  RegTensor<float> t3;
-  RegTensor<float> t4;
-  MaskReg cmpReg1;
-  MaskReg cmpReg2;
-  MaskReg pregMerge = CreateMask<float, AscendC::MicroAPI::MaskPattern::VL1>();
-
-  Duplicate(one, float(1.0), pregMerge);
-  Duplicate(scalar1, SCALAR3, pregMerge);
-  Duplicate(scalar2, POS_INF, pregMerge);
-  Duplicate(scalar3, ZERO, pregMerge);
-  Duplicate(t1, SCALAR2, pregMerge);
-  Duplicate(s, float(1.0), pregMerge);
-
-  Adds(var, var, epsilon, pregMerge);
-  Div(r, one, var, pregMerge);
-  Sqrt(y, r, pregMerge);
-  Muls(t, var, SCALAR1, pregMerge);
-  Mul(t, t, y, pregMerge);                 // -0.5 * x * y
-  Mula(t1, t, y, pregMerge);               // 1.5 + (-0.5 * x * y) * y
-  Mul(rstd, y, t1, pregMerge);             // y = y * (1.5 - 0.5 * x * y)
-  Muls(t3, var, float(-1.0), pregMerge);   // -1 * x
-  Mula(s, t3, r, pregMerge);               // 1 + (-1) * x * r
-  Muls(t4, rstd, float(-1.0), pregMerge);  // (-1) * y
-  Mula(r, t4, rstd, pregMerge);            // r + (-1) * y * y
-  Mula(s, var, r, pregMerge);              // s + x * t
-  Mul(s, s, rstd, pregMerge);              // e * y
-  Mula(rstd, s, scalar1, pregMerge);       // y + y * e * 0.5
-  CompareScalar(cmpReg1, var, POS_INF, pregMerge);
-  Select(rstd, scalar3, rstd, cmpReg1);
-  CompareScalar(cmpReg2, var, ZERO, pregMerge);
-  Select(rstd, scalar2, rstd, cmpReg2);
+__aicore__ inline void CalRstdByHighPrecision(RegTensor<float>& var, RegTensor<float>& rstd, float epsilon)
+{
+    AscendC::MicroAPI::MaskReg pregMerge =
+    AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::VL1>();
+    NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, epsilon);
 }
 
 template <typename T>
