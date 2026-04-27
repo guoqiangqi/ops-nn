@@ -52,8 +52,8 @@ void MaxPoolGradNCHWTilingCommon::InitializationVars(
         baseData.isPad = 1;
     }
 
-    if (((inputData->wGrad - 1) * inputData->wStride + inputData->wKernel) != inputData->wX ||
-        ((inputData->hGrad - 1) * inputData->hStride + inputData->hKernel) != inputData->hX) {
+    if (((inputData->wGrad - 1) * inputData->wStride + inputData->wKernel) > inputData->wX ||
+        ((inputData->hGrad - 1) * inputData->hStride + inputData->hKernel) > inputData->hX) {
         baseData.isPad = 1;
     }
 
@@ -111,7 +111,7 @@ void MaxPoolGradNCHWTilingCommon::DoBufferCalculate()
     splitData.inputBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.indexBytes;
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE; // 累加需要提高精度
+    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE; 
 
     int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
@@ -282,7 +282,6 @@ void MaxPoolGradNCHWTilingCommon::SearchBestTiling()
         }
     }
 
-    // 带pad 或者overlap 或者 最小整切仍然不满足条件需要更细粒度切分HW
     splitData.isCheckRange = 1;
     SplitUnalignHW();
     return;
