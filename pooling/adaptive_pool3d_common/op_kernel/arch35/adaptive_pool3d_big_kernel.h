@@ -194,6 +194,11 @@ __aicore__ inline void AdaptivePool3dBigKernel<T>::CalcWindowSize(int64_t curOut
         curkHW_ = curkH_ * curkW_;
         curkDHW_ = curkD_ * curkHW_;
         curInOffset_ = curNc_ * inDHW_;
+
+        AlignW = ops::CeilAlign(curkW_, static_cast<int64_t>(ALIGNBLOCK/sizeof(T)));
+        AlignHW = curkH_ * AlignW;
+        AlignDHW = AlignHW * curkD_;
+
         return;
     }
     curNc_ = curOutIdx / outDHW_;
