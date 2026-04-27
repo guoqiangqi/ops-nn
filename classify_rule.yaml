@@ -1760,30 +1760,7 @@ VC1@ops-nn:
         - ops/ops-nn/quant/trans_quant_param_v2/op_kernel/trans_quant_param_v2.h
         - ops/ops-nn/index/quant_update_scatter/
         - ops/ops-nn/index/sparse_slice/
-        - ops/ops-nn/quant/quant_max/CMakeLists.txt
-        - ops/ops-nn/quant/quant_max/op_kernel/arch35/quant_max_per_tensor_regbase.h
-        - ops/ops-nn/quant/quant_max/op_kernel/arch35/quant_max_struct.h
-        - ops/ops-nn/quant/quant_max/op_kernel/arch35/quant_max_tiling_data.h
-        - ops/ops-nn/quant/quant_max/op_host/quant_max_infershape.cpp
-        - ops/ops-nn/quant/quant_max/tests/ut/op_host/CMakeLists.txt
-        - ops/ops-nn/quant/quant_max/op_kernel/arch35/quant_max_common.h
-        - ops/ops-nn/quant/quant_max/docs/aclnnQuantMax.md
-        - ops/ops-nn/quant/quant_max/tests/ut/op_kernel/test_quant_max.cpp
-        - ops/ops-nn/quant/quant_max/op_api/aclnn_quant_max.h
-        - ops/ops-nn/quant/quant_max/op_api/quant_max.cpp
-        - ops/ops-nn/quant/quant_max/op_api/aclnn_quant_max.cpp
-        - ops/ops-nn/quant/quant_max/tests/ut/CMakeLists.txt
-        - ops/ops-nn/quant/quant_max/tests/CMakeLists.txt
-        - ops/ops-nn/quant/quant_max/op_host/arch35/quant_max_tiling.h
-        - ops/ops-nn/quant/quant_max/README.md
-        - ops/ops-nn/quant/quant_max/op_host/arch35/quant_max_tiling.cpp
-        - ops/ops-nn/quant/quant_max/op_graph/quant_max_proto.h
-        - ops/ops-nn/quant/quant_max/examples/test_aclnn_quant_max.cpp
-        - ops/ops-nn/quant/quant_max/tests/ut/op_host/arch35/test_quant_max_tiling.cpp
-        - ops/ops-nn/quant/quant_max/tests/ut/op_api/CMakeLists.txt
-        - ops/ops-nn/quant/quant_max/tests/ut/op_api/test_aclnn_quant_max.cpp
-        - ops/ops-nn/quant/quant_max/tests/ut/op_host/quant_max_infershape.cpp
-        - ops/ops-nn/quant/quant_max/tests/ut/op_host/arch35/CMakeLists.txt
+        - ops/ops-nn/quant/quant_max/
       opensource_style: null
       kernel_style: null
     unrelease:
