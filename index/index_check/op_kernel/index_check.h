@@ -102,7 +102,8 @@ private:
         LocalTensor<int32_t> boundsLocal = boundsQue_.AllocTensor<int32_t>();
 
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        uint32_t rightPadCount = countAligned - count;
+        DataCopyPadExtParams<T> padParams{true, 0, rightPadCount, static_cast<T>(0)};
         DataCopyPad(indexLocal, indexGm_[offset], copyParams, padParams);
         SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
