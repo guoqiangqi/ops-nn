@@ -41,7 +41,7 @@ ge::graphStatus IsEinsumMode(gert::TilingContext* context)
 {
     constexpr size_t BATCH_IDX = 0;
     constexpr size_t K_IDX = 2;
-    constexpr uint64_t SUPPORTED_INNER_AXIS = 65536;
+    constexpr int64_t SUPPORTED_INNER_AXIS = 65536;
     constexpr size_t ALLOW_DIM = 3;
     constexpr size_t ATTR_NUM = 5;
     constexpr bool EINSUM_SUPPORT_ENABLE_HF32 = false;
@@ -87,7 +87,7 @@ ge::graphStatus IsEinsumMode(gert::TilingContext* context)
     if (K >= SUPPORTED_INNER_AXIS || Batch * K >= SUPPORTED_INNER_AXIS) {
         return ge::GRAPH_SUCCESS;
     }
-    if (PermDecode(perm_x1, aPermList_->GetSize()) == 132L) {
+    if (PermDecode(perm_x2, bPermList_->GetSize()) == 132L) {
         return ge::GRAPH_SUCCESS;
     }
     const size_t aDimNum = aShape.GetDimNum();
