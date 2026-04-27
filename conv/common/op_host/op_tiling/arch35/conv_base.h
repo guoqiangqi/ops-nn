@@ -247,9 +247,10 @@ struct pair_hash {
     }
 };
 
-ge::graphStatus ShapeAttrSynthesisCheck(ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo, gert::TilingContext* context);
+ge::graphStatus ShapeAttrSynthesisCheck(ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo,
+                                        ConvParamInfo paramInfo, gert::TilingContext* context);
 ge::graphStatus ShapeAttrSynthesisCheckAux(const ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo,
-                                           const gert::TilingContext* context);
+                                           ConvParamInfo paramInfo, const gert::TilingContext* context);
 void GetSupportedDataTypes(bool hasBias, bool quantFlag, std::vector<std::vector<ConvDtype>>& supportTypes);
 void GetSupportedDataTypes(const NpuArch& socVersion, bool quantFlag,
                            ge::Format fMapFormat, bool exendConvFlag,
@@ -290,7 +291,7 @@ public:
     ConvBase() {};
     explicit ConvBase(gert::TilingContext* context) : context_(context) {};
     void ConvBaseInit(ConvAscendcShapesInfo shapeInfo, ConvAscendcDescInfo descInfo, ConvAscendcTilingFlag flagInfo,
-                      gert::TilingContext* context);
+                      ConvParamInfo paramInfo, gert::TilingContext* context);
     void ConvBaseInitOpInfo(const ConvTilingParseInfo* opInfo);
     void ConvBaseInitFeatureFlag(const ConvAscendcFeatureFlag featureFlagInfo);
     void InitGroupInfo(ConvOriGroupInfo convOriGroupInfo,
@@ -314,6 +315,7 @@ public:
 private:
     gert::TilingContext* context_ = nullptr;
     const ConvTilingParseInfo* opInfo_ = nullptr;
+    ConvParamInfo paramInfo_;
 };
 }
 }
