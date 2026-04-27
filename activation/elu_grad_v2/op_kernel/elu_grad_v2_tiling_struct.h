@@ -15,12 +15,13 @@
 namespace EluGradV2Ns {
 using namespace Ops::Base;
 
-struct EluGradV2TilingData {
-    EleBaseTilingData baseTiling;
-	float negcoef;
-	float scale;
-	float inputScale;
-	uint32_t alignHolder;
+struct EluGradV2TilingData { 
+    EleBaseTilingData baseTiling; 
+    float negcoef; 
+    float scale; 
+    float inputScale; 
+    uint32_t alignHolder;
 };
 }
+
 #endif // OPS_NN_DEV_ELUGRADV2_STRUCT_H
