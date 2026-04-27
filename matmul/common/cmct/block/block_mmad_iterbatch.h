@@ -454,6 +454,7 @@ public:
                         }
                         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0EventID_ & 0x1);
                         uint64_t alignedNL0 = CeilAlign(curNL0, AscendC::BLOCK_CUBE);
+                        // lifei baseN_ * sizeof(int32)关于64B对齐
                         CopyInC2(biasBt_[baseN * (biasEventID_ & 0x1)],
                                  biasL1Local[alignedN_ * (abL1EventID_ & 0x1) + iterNL0 * baseN], alignedNL0,
                                  (isBias_ && iterML0 == 0 && iterKL0 == 0));

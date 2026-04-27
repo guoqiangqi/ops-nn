@@ -152,6 +152,7 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     alignNValue_ = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
     uint64_t alignBiasSize = 0UL;
     if (args_.hasBias) {
+        // lifei biasSize L1上 64B对齐
         alignBiasSize = alignNValue_ * GetSizeByDataType(args_.biasType);
     }
     if (((alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize + alignBiasSize) * DB_SIZE >

@@ -38,6 +38,7 @@ void MatMulV3BasicAswtTiling::FullLoadPre()
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
     isSingleRound_ = mCnt * nCnt <= compileInfo_.aicNum;
+    // lifei biasSize L1上 64B对齐, 这个biasSize_没有被用到过
     biasSize_ = args_.hasBias ? runInfo_.baseN * runInfo_.stepN * GetSizeByDataType(args_.biasType) : 0;
     return;
 }
@@ -60,6 +61,7 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoadDav3510(const uint64_t kAlignedVal
     if (args_.mValue >= maxStepM * runInfo_.baseM) {
         return false;
     }
+    // lifei biasSize L1上 64B对齐
     uint64_t biasSize = args_.hasBias ? GetAFullLoadBasicNL1() * GetSizeByDataType(args_.biasType) : 0;
     // 3/4L1 = 384M
     if (al1Size + biasSize > compileInfo_.l1Size * 3UL / 4UL) {
@@ -133,6 +135,7 @@ void MatMulV3BasicAswtTiling::AdjustAL1Tiling3510Basic([[maybe_unused]] uint64_t
     uint64_t aL1Size = kAlignedValue * mAlignedValue * args_.aDtypeSize;
     // bl1 LoadSize
     uint64_t bL1loadSize = runInfo_.baseK * runInfo_.depthB1 * runInfo_.baseN * args_.bDtypeSize;
+    // lifei biasSize L1上 64B对齐
     uint64_t baseBiasSize = args_.hasBias ? GetAFullLoadBasicNL1() * GetSizeByDataType(args_.biasType) : 0;
     // Check L1 load size
     while (bL1loadSize > compileInfo_.l1Size - baseBiasSize - aL1Size) {
@@ -161,6 +164,7 @@ void MatMulV3BasicAswtTiling::AdjustAL1Tiling3510Basic([[maybe_unused]] uint64_t
     }
     // b矩阵开启4buffer
     uint64_t bL14Buffer = runInfo_.baseK * runInfo_.stepKb * runInfo_.baseN * args_.aDtypeSize * BASIC_L1_BUFFER_NUM;
+    // lifei biasSize L1上 64B对齐
     runInfo_.l1BufferNum =
         bL14Buffer + aL1Size + baseBiasSize * BASIC_L1_BUFFER_NUM > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.singleCoreN = runInfo_.baseN;
@@ -192,6 +196,7 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoadDav3510(const uint64_t kAlignedVal
     if (args_.nValue >= maxStepN * runInfo_.baseN) {
         return false;
     }
+    // lifei biasSize L1上 64B对齐
     uint64_t biasSize = args_.hasBias ? nAlignedValue * GetSizeByDataType(args_.biasType) : 0;
     // 3/4L1 = 384M
     if (bl1Size + biasSize > compileInfo_.l1Size * 3UL / 4UL) {
@@ -229,8 +234,10 @@ void MatMulV3BasicAswtTiling::AdjustBL1Tiling3510Basic([[maybe_unused]] uint64_t
     uint64_t nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
     uint64_t bL1Size = kAlignedValue * nAlignedValue * args_.bDtypeSize;
     uint64_t aL1LoadSize = runInfo_.baseK * runInfo_.depthA1 * runInfo_.baseM * args_.aDtypeSize;
+    // lifei biasSize L1上 64B对齐
     uint64_t baseBiasSize = args_.hasBias ? nAlignedValue * GetSizeByDataType(args_.biasType) : 0;
     // Check L1 load size
+    // lifei biasSize L1上 64B对齐
     while (aL1LoadSize > compileInfo_.l1Size - baseBiasSize - bL1Size) {
         // 第一轮有限调整stepK为2， 进一步的调整baseM
         runInfo_.baseM = (runInfo_.stepKa == std::min(runInfo_.stepKb, 2UL)) ? runInfo_.baseM >> 1 : runInfo_.baseM;

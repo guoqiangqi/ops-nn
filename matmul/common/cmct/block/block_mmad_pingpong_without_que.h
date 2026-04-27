@@ -300,6 +300,7 @@ public:
     {
         AscendC::DataCopyPadParams padParams;
         // 单位为Byte
+        // lifei 保证bias L1 64B对齐，补零
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(curNL1 * sizeof(Bias_T)), 0, 0};
         AscendC::DataCopyPad(cl1Local, biasGlobal, biasParam, padParams);
     }
@@ -618,6 +619,7 @@ public:
                     biasL1LocalInit = l1Local_[(l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
                         HALF_L1_SIZE * l1BufId + aL1OneBuffer_ + bL1OneBuffer_ :
                         aL1OneBuffer_ * l1BufNum_ + bL1OneBuffer_ * l1BufNum_].template ReinterpretCast<Bias_T>();
+                    // lifei nL1_ * sizeof(biasType)需要64B对齐
                     biasL1Local = biasL1LocalInit[(l1BufNum_ == DOUBLE_BUFFER_COUNT) ? 0 : nL1_ * l1BufId];
                     CopyInC1(biasGlobal, biasL1Local, curNL1);
                 }
@@ -656,6 +658,7 @@ public:
                 offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
                 // copy bias to bt
                 CopyInC2(
+                    // lifei baseN_ * sizeof(int32)关于64B对齐
                     biasL1Local, biasBt_[baseN_ * biasBufId], Cmct::Gemm::Align(mmadParams.n, AscendC::BLOCK_CUBE),
                     NeedBias(iter0, iter1));
                 uint64_t offsetBl1 = 0;
