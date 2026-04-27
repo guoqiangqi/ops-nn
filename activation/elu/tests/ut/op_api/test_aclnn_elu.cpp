@@ -736,3 +736,443 @@ TEST_F(l2_elu_test, ascend950_l2_elu_normal_BF16_ND)
     // precision simulate
     ut.TestPrecision();
 }
+
+// 正常场景_大尺寸tensor_FLOAT_ND
+TEST_F(l2_elu_test, l2_elu_normal_large_tensor_FLOAT_ND)
+{
+    auto selfDesc = TensorDesc({1024, 1024}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({1024, 1024}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_5D_FLOAT_ND
+TEST_F(l2_elu_test, l2_elu_normal_5D_FLOAT_ND)
+{
+    auto selfDesc = TensorDesc({2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_6D_FLOAT16_ND
+TEST_F(l2_elu_test, l2_elu_normal_6D_FLOAT16_ND)
+{
+    auto selfDesc = TensorDesc({2, 2, 2, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2, 2, 2, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_7D_FLOAT_ND
+TEST_F(l2_elu_test, l2_elu_normal_7D_FLOAT_ND)
+{
+    auto selfDesc = TensorDesc({2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_8D_FLOAT_ND
+TEST_F(l2_elu_test, l2_elu_normal_8D_FLOAT_ND)
+{
+    auto selfDesc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_边界值测试_极大值
+TEST_F(l2_elu_test, l2_elu_normal_boundary_max_value)
+{
+    auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(10000, 100000);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_边界值测试_极小值
+TEST_F(l2_elu_test, l2_elu_normal_boundary_min_value)
+{
+    auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-100000, -10000);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_特殊参数组合_alpha_scale_inputScale组合
+TEST_F(l2_elu_test, l2_elu_normal_special_params_combination)
+{
+    auto selfDesc = TensorDesc({4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 0.3;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 0.7;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.5;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_alpha_zero_FLOAT_ND
+TEST_F(l2_elu_test, l2_elu_normal_alpha_zero_FLOAT_ND)
+{
+    auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 0.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_scale_zero_FLOAT_ND
+TEST_F(l2_elu_test, l2_elu_normal_scale_zero_FLOAT_ND)
+{
+    auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 0.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_input_scale_zero_FLOAT_ND
+TEST_F(l2_elu_test, l2_elu_normal_input_scale_zero_FLOAT_ND)
+{
+    auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 0.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_DOUBLE数据类型_更多组合测试
+TEST_F(l2_elu_test, l2_elu_normal_DOUBLE_more_tests)
+{
+    auto selfDesc = TensorDesc({3, 3, 3}, ACL_DOUBLE, ACL_FORMAT_ND);
+    float alpha = 2.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.5;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 0.8;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({3, 3, 3}, ACL_DOUBLE, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_inplace操作_更多维度测试
+TEST_F(l2_elu_test, l2_elu_normal_inplace_more_dims)
+{
+    auto selfDesc = TensorDesc({4, 4, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+
+    auto ut = OP_API_UT(aclnnInplaceElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT());
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// ascend910B平台测试_FLOAT16_ND
+TEST_F(l2_elu_test, ascend910B_l2_elu_normal_FLOAT16_ND)
+{
+    auto selfDesc = TensorDesc({128, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({128, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// ascend910B平台测试_BF16_ND
+TEST_F(l2_elu_test, ascend910B_l2_elu_normal_BF16_ND)
+{
+    auto selfDesc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_类型转换测试_BF16到FLOAT
+TEST_F(l2_elu_test, l2_elu_normal_type_conversion_bf16_to_float)
+{
+    auto selfDesc = TensorDesc({8, 8}, ACL_BF16, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({8, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_类型转换测试_FLOAT16到FLOAT
+TEST_F(l2_elu_test, l2_elu_normal_type_conversion_fp16_to_float)
+{
+    auto selfDesc = TensorDesc({8, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({8, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_negative_alpha测试
+TEST_F(l2_elu_test, l2_elu_normal_negative_alpha)
+{
+    auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = -1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_negative_scale测试
+TEST_F(l2_elu_test, l2_elu_normal_negative_scale)
+{
+    auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = -1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_negative_input_scale测试
+TEST_F(l2_elu_test, l2_elu_normal_negative_input_scale)
+{
+    auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = -1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 正常场景_超大tensor_维度接近上限
+TEST_F(l2_elu_test, l2_elu_normal_large_tensor_near_limit)
+{
+    auto selfDesc = TensorDesc({256, 256, 256}, ACL_FLOAT, ACL_FORMAT_ND);
+    float alpha = 1.0;
+    auto alphaDesc = ScalarDesc(alpha);
+    float scale = 1.0;
+    auto scaleDesc = ScalarDesc(scale);
+    float inputScale = 1.0;
+    auto inputScaleDesc = ScalarDesc(inputScale);
+    auto outDesc = TensorDesc({256, 256, 256}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+
+    ut.TestPrecision();
+}
