@@ -18,10 +18,6 @@
 
 #include <algorithm>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
-#include "ge/fusion/graph_rewriter.h"
-#include "ge/ge_utils.h"
-#include "es_nn_ops.h"
-#include "es_math_ops.h"
 #include "quant_batch_matmul_v4_transpose_fusion_pass.h"
 
 using namespace ge;
@@ -38,14 +34,17 @@ static GNodePtr In(const GNode& n, int64_t i)
 {
     return n.GetInDataNodesAndPortIndexs(i).first;
 }
+
 static bool IsTrans(const AscendString& t)
 {
     return t == "Transpose" || t == "TransposeD";
 }
+
 static bool Legal(DataType d, const std::vector<DataType>& l)
 {
     return std::find(l.begin(), l.end(), d) != l.end();
 }
+
 static bool UpDesc(const GNode& n, int64_t i, TensorDesc& d)
 {
     auto p = n.GetInDataNodesAndPortIndexs(i);
@@ -69,6 +68,7 @@ static bool IsReshapeValid(const GNode& n)
     }
     return false;
 }
+
 static bool IsSimpleReshape(const GNode& n)
 {
     TensorDesc d;
@@ -77,6 +77,7 @@ static bool IsSimpleReshape(const GNode& n)
     auto s = d.GetShape();
     return s.GetDimNum() == 2 && (s.GetDim(0) == 1 || s.GetDim(1) == 1);
 }
+
 static bool X2ScaleOk(const GNode& n)
 {
     auto x = In(n, kX2Scale);
@@ -89,6 +90,7 @@ static bool X2ScaleOk(const GNode& n)
         return IsSimpleReshape(*x) || IsReshapeValid(*x);
     return false;
 }
+
 static bool CheckDtype(const GNode& n)
 {
     int64_t d = DT_BF16;
@@ -117,6 +119,7 @@ static bool CheckDtype(const GNode& n)
     }
     return true;
 }
+
 static bool IsTarget(const GNode& n)
 {
     AscendString t;
@@ -133,120 +136,43 @@ static bool IsTarget(const GNode& n)
     return x2 && x2->GetType(x2t) == GRAPH_SUCCESS && IsTrans(x2t) && X2ScaleOk(n);
 }
 
-static auto MakeBoundary(const GNode& n)
+static bool RemoveNodeAndRelink(
+    const GraphPtr& graph, const GNodePtr& nodeToRemove, GNode& targetNode, int64_t targetInputIdx)
 {
-    auto b = std::make_unique<SubgraphBoundary>();
-    SubgraphInput i;
-    i.AddInput(NodeIo{n, kX1});
-    b->AddInput(0, std::move(i));
-    auto x2 = In(n, kX2);
-    if (!x2)
-        return decltype(b){nullptr};
-    i = SubgraphInput();
-    i.AddInput(NodeIo{*x2, 0});
-    b->AddInput(1, std::move(i));
-    size_t idx = 2;
-    if (In(n, kBias)) {
-        i = SubgraphInput();
-        i.AddInput(NodeIo{n, kBias});
-        b->AddInput(idx++, std::move(i));
-    }
-    if (In(n, kX1Scale)) {
-        i = SubgraphInput();
-        i.AddInput(NodeIo{n, kX1Scale});
-        b->AddInput(idx++, std::move(i));
-    }
-    auto xs = In(n, kX2Scale);
-    if (!xs)
-        return decltype(b){nullptr};
-    i = SubgraphInput();
-    i.AddInput(NodeIo{*xs, 0});
-    b->AddInput(idx++, std::move(i));
-    if (In(n, kYScale)) {
-        i = SubgraphInput();
-        i.AddInput(NodeIo{n, kYScale});
-        b->AddInput(idx++, std::move(i));
-    }
-    if (In(n, kX1Offset)) {
-        i = SubgraphInput();
-        i.AddInput(NodeIo{n, kX1Offset});
-        b->AddInput(idx++, std::move(i));
-    }
-    if (In(n, kX2Offset)) {
-        i = SubgraphInput();
-        i.AddInput(NodeIo{n, kX2Offset});
-        b->AddInput(idx++, std::move(i));
-    }
-    if (In(n, kYOffset)) {
-        i = SubgraphInput();
-        i.AddInput(NodeIo{n, kYOffset});
-        b->AddInput(idx++, std::move(i));
-    }
-    if (In(n, kX2Table)) {
-        i = SubgraphInput();
-        i.AddInput(NodeIo{n, kX2Table});
-        b->AddInput(idx++, std::move(i));
-    }
-    b->AddOutput(0, SubgraphOutput(NodeIo{n, 0}));
-    return b;
-}
-static GraphUniqPtr MakeReplacement(const std::vector<SubgraphInput>& in, const GNode& n)
-{
-    if (in.empty())
-        return GraphUniqPtr{nullptr};
-    std::vector<Shape> sh;
-    std::vector<DataType> dt;
-    std::vector<Format> fm;
-    for (auto& item : in) {
-        auto allInputs = item.GetAllInputs();
-        if (allInputs.empty())
+    auto [dataNode, dataOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(0);
+    if (!dataNode)
+        return false;
+
+    std::vector<GNodePtr> nodesToRemoveAfterRelink;
+    size_t inputSize = nodeToRemove->GetInputsSize();
+    for (size_t i = 0; i < inputSize; ++i) {
+        auto [inNode, inOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(i);
+        if (!inNode)
             continue;
-        TensorDesc desc;
-        if (allInputs[0].node.GetInputDesc(allInputs[0].index, desc) != GRAPH_SUCCESS)
-            continue;
-        sh.emplace_back(desc.GetShape());
-        dt.emplace_back(desc.GetDataType());
-        fm.emplace_back(desc.GetFormat());
+        if (graph->RemoveEdge(*inNode, inOutputIdx, *nodeToRemove, i) != GRAPH_SUCCESS)
+            return false;
+        if (i > 0) {
+            AscendString inType;
+            if (inNode->GetType(inType) == GRAPH_SUCCESS && inType == "Const") {
+                nodesToRemoveAfterRelink.push_back(inNode);
+            }
+        }
     }
-    if (sh.size() != in.size())
-        return GraphUniqPtr{nullptr};
-    auto builder = es::EsGraphBuilder("replacement");
-    std::vector<es::EsTensorHolder> tensors;
-    for (size_t i = 0; i < in.size(); ++i)
-        tensors.emplace_back(builder.CreateInput(
-            static_cast<int64_t>(i), ("input_" + std::to_string(i)).c_str(), dt[i], fm[i], sh[i].GetDims()));
-    bool transposeX1 = false;
-    int64_t dtypeAttr = DT_BF16, computeType = -1, groupSize = 32;
-    n.GetAttr("transpose_x1", transposeX1);
-    n.GetAttr("dtype", dtypeAttr);
-    n.GetAttr("compute_type", computeType);
-    n.GetAttr("group_size", groupSize);
 
-    bool hasBias = In(n, kBias) != nullptr;
-    bool hasX1Scale = In(n, kX1Scale) != nullptr;
-    bool hasYScale = In(n, kYScale) != nullptr;
-    bool hasX1Offset = In(n, kX1Offset) != nullptr;
-    bool hasX2Offset = In(n, kX2Offset) != nullptr;
-    bool hasYOffset = In(n, kYOffset) != nullptr;
-    bool hasX2Table = In(n, kX2Table) != nullptr;
+    if (graph->RemoveEdge(*nodeToRemove, 0, targetNode, targetInputIdx) != GRAPH_SUCCESS)
+        return false;
 
-    size_t idx = 2;
-    auto biasTensor = hasBias ? tensors[idx++] : es::EsTensorHolder();
-    auto x1ScaleTensor = hasX1Scale ? tensors[idx++] : es::EsTensorHolder();
-    auto x2ScaleTensor = tensors[idx++];
-    auto yScaleTensor = hasYScale ? tensors[idx++] : es::EsTensorHolder();
-    auto x1OffsetTensor = hasX1Offset ? tensors[idx++] : es::EsTensorHolder();
-    auto x2OffsetTensor = hasX2Offset ? tensors[idx++] : es::EsTensorHolder();
-    auto yOffsetTensor = hasYOffset ? tensors[idx++] : es::EsTensorHolder();
-    auto x2TableTensor = hasX2Table ? tensors[idx++] : es::EsTensorHolder();
+    if (graph->AddDataEdge(*dataNode, dataOutputIdx, targetNode, targetInputIdx) != GRAPH_SUCCESS)
+        return false;
 
-    auto newNode = es::QuantBatchMatmulV4(
-        tensors[0], tensors[1], biasTensor, x1ScaleTensor, x2ScaleTensor, yScaleTensor, x1OffsetTensor, x2OffsetTensor,
-        yOffsetTensor, x2TableTensor, dtypeAttr, computeType, transposeX1, true, groupSize);
-    auto graph = builder.BuildAndReset({newNode});
-    if (graph == nullptr || GeUtils::InferShape(*graph, sh) != SUCCESS)
-        return GraphUniqPtr{nullptr};
-    return graph;
+    if (graph->RemoveNode(*nodeToRemove) != GRAPH_SUCCESS)
+        return false;
+
+    for (auto& extraNode : nodesToRemoveAfterRelink) {
+        graph->RemoveNode(*extraNode);
+    }
+
+    return true;
 }
 
 Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&)
@@ -258,15 +184,31 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
             tg.emplace_back(n);
     if (tg.empty())
         return SUCCESS;
+
     for (auto& n : tg) {
-        auto b = MakeBoundary(n);
-        std::vector<SubgraphInput> in;
-        if (!b || b->GetAllInputs(in) != SUCCESS) {
+        auto x2Trans = In(n, kX2);
+        auto x2ScaleNode = In(n, kX2Scale);
+
+        AscendString x2ScaleType;
+        bool hasX2ScaleTranspose =
+            x2ScaleNode && x2ScaleNode->GetType(x2ScaleType) == GRAPH_SUCCESS && IsTrans(x2ScaleType);
+        bool hasX2ScaleReshape =
+            x2ScaleNode && x2ScaleNode->GetType(x2ScaleType) == GRAPH_SUCCESS && x2ScaleType == "Reshape";
+
+        if (!RemoveNodeAndRelink(graph, x2Trans, n, kX2)) {
             *graph = orig;
             return FAILED;
         }
-        auto r = MakeReplacement(in, n);
-        if (!r || SubgraphRewriter::Replace(*b, *r) != SUCCESS) {
+
+        if (hasX2ScaleTranspose || hasX2ScaleReshape) {
+            if (!RemoveNodeAndRelink(graph, x2ScaleNode, n, kX2Scale)) {
+                *graph = orig;
+                return FAILED;
+            }
+        }
+
+        bool transposeX2 = true;
+        if (n.SetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
             *graph = orig;
             return FAILED;
         }
