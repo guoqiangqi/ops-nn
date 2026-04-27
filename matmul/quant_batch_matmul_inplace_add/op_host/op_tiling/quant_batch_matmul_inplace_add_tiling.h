@@ -41,6 +41,13 @@ protected:
     void Reset();
 
 private:
+    struct InputShapeInfo {
+        gert::Shape x1Shape;
+        gert::Shape x2Shape;
+        const gert::Shape *scaleShape = nullptr;
+        const gert::StorageShape *pertokenShape = nullptr;
+    };
+
     bool AnalyzeAttrs() override;
     bool AnalyzeDtype() override;
     bool AnalyzeInputs() override;
@@ -50,6 +57,9 @@ private:
     bool CheckParamsForMxQuant(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape) const;
     bool CheckParamsForPerTensorQuant(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape) const;
     bool CheckShapeVaild(const gert::Shape &x1Shape, const gert::Shape &x2Shape) const;
+    bool InitInputShapeInfo(InputShapeInfo &shapeInfo);
+    bool InitMatmulSize(const gert::Shape &x1Shape, const gert::Shape &x2Shape);
+    bool ValidateQuantParams(const gert::Shape &x1ScaleShape, const gert::Shape &scaleShape);
     uint64_t GetKernelType() const override;
     QMMIA::QuantBatchMatmulInplaceAddTilingData tilingDataSelf_;
     QMMIA::QuantBatchMatmulInplaceAddTilingData& tilingData_;

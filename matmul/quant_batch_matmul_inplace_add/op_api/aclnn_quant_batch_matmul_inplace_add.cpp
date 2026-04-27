@@ -177,79 +177,120 @@ Actual groupSize: %ld(torch api group_sizes is [%lu, %lu, %lu]).",
     return true;
 }
 
+struct MatmulShapeInfo {
+    int64_t mDim;
+    int64_t kDim;
+    int64_t nDim;
+    int64_t yRefMDim;
+    int64_t yRefNDim;
+};
+
+static MatmulShapeInfo GetMatmulShapeInfo(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
+{
+    int64_t x1DimNum = params.x1->GetViewShape().GetDimNum();
+    int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
+    return {
+        params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
+                             params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM),
+        params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) :
+                             params.x1->GetViewShape().GetDim(x1DimNum - 1),
+        params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
+                             params.x2->GetViewShape().GetDim(x2DimNum - 1),
+        params.yRef->GetViewShape().GetDim(0),
+        params.yRef->GetViewShape().GetDim(1)};
+}
+
+static aclnnStatus CheckShapeInfoMatch(
+    const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, const MatmulShapeInfo& shapeInfo)
+{
+    int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
+    int64_t x2KDim = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - 1) :
+                                          params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM);
+    CHECK_COND(
+        shapeInfo.kDim == x2KDim, ACLNN_ERR_PARAM_INVALID,
+        "The k value of x1/x2 should be equal, but the actual is %ld/%ld.", shapeInfo.kDim, x2KDim);
+    CHECK_COND(
+        shapeInfo.mDim == shapeInfo.yRefMDim, ACLNN_ERR_PARAM_INVALID,
+        "The m value of x1/yRef should be equal, but the actual is %ld/%ld.", shapeInfo.mDim, shapeInfo.yRefMDim);
+    CHECK_COND(
+        shapeInfo.nDim == shapeInfo.yRefNDim, ACLNN_ERR_PARAM_INVALID,
+        "The n value of x2/yRef should be equal, but the actual is %ld/%ld.", shapeInfo.nDim, shapeInfo.yRefNDim);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckMxScaleLastDim(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
+{
+    if (!IsMicroScaling(params.x1ScaleOptional, params.x2Scale)) {
+        return ACLNN_SUCCESS;
+    }
+
+    auto scale1LastDimValue = params.x1ScaleOptional->GetViewShape().GetDim(MX_X1_SCALE_DIM - 1);
+    auto scale2LastDimValue = params.x2Scale->GetViewShape().GetDim(MX_X2_SCALE_DIM - 1);
+    CHECK_COND(
+        scale1LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID,
+        "The last dim of x1 scale should be 2 in mx quant mode, but actual is %ld.", scale1LastDimValue);
+    CHECK_COND(
+        scale2LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID,
+        "The last dim of x2 scale should be 2 in mx quant mode, but actual is %ld.", scale2LastDimValue);
+    return ACLNN_SUCCESS;
+}
+
+static void GetExpectedScaleShape(
+    const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, const MatmulShapeInfo& shapeInfo,
+    op::Shape& x1ScaleExpectShape, op::Shape& x2ScaleExpectShape)
+{
+    if (!IsMicroScaling(params.x1ScaleOptional, params.x2Scale)) {
+        x1ScaleExpectShape = {1};
+        x2ScaleExpectShape = {1};
+        return;
+    }
+
+    x1ScaleExpectShape = params.transposeX1 ?
+        op::Shape{Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), shapeInfo.mDim, MXFP_MULTI_BASE_SIZE} :
+        op::Shape{shapeInfo.mDim, Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE};
+    x2ScaleExpectShape = params.transposeX2 ?
+        op::Shape{shapeInfo.nDim, Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE} :
+        op::Shape{Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), shapeInfo.nDim, MXFP_MULTI_BASE_SIZE};
+}
+
+static aclnnStatus CheckExpectedShapes(
+    const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, const MatmulShapeInfo& shapeInfo)
+{
+    op::Shape x1ExpectShape = params.transposeX1 ? op::Shape{shapeInfo.kDim, shapeInfo.mDim} :
+                                                  op::Shape{shapeInfo.mDim, shapeInfo.kDim};
+    op::Shape x2ExpectShape = params.transposeX2 ? op::Shape{shapeInfo.nDim, shapeInfo.kDim} :
+                                                  op::Shape{shapeInfo.kDim, shapeInfo.nDim};
+    op::Shape x1ScaleExpectShape;
+    op::Shape x2ScaleExpectShape;
+    GetExpectedScaleShape(params, shapeInfo, x1ScaleExpectShape, x2ScaleExpectShape);
+    op::Shape yExpectShape = {shapeInfo.mDim, shapeInfo.nDim};
+
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.x1, x1ExpectShape, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(
+        params.x1ScaleOptional, x1ScaleExpectShape, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.x2, x2ExpectShape, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.x2Scale, x2ScaleExpectShape, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.yRef, yExpectShape, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.yRef, yExpectShape, return ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
     CHECK_COND(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check CheckInputOutDims failed.");
     CHECK_COND(params.transposeX1 == true && params.transposeX2 == false, ACLNN_ERR_PARAM_INVALID,
         "Only support transposeX1=true and transposeX2=false, but actually is %s and %s.",
         params.transposeX1 ? "true" : "false", params.transposeX2 ? "true" : "false");
-    int64_t x1DimNum = params.x1->GetViewShape().GetDimNum();
-    int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
-    int64_t mDim = params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
-                                        params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
-    int64_t x1KDim = params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) :
-                                          params.x1->GetViewShape().GetDim(x1DimNum - 1);
-    int64_t nDim = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
-                                        params.x2->GetViewShape().GetDim(x2DimNum - 1);
-    int64_t x2KDim = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - 1) :
-                                          params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM);
-    int64_t yRefMDim = params.yRef->GetViewShape().GetDim(0);
-    int64_t yRefNDim = params.yRef->GetViewShape().GetDim(1);
-    CHECK_COND(
-        x1KDim == x2KDim, ACLNN_ERR_PARAM_INVALID, "The k value of x1/x2 should be equal, but the actual is %ld/%ld.",
-        x1KDim, x2KDim);
-    CHECK_COND(
-        mDim == yRefMDim, ACLNN_ERR_PARAM_INVALID, "The m value of x1/yRef should be equal, but the actual is %ld/%ld.",
-        mDim, yRefMDim);
-    CHECK_COND(
-        nDim == yRefNDim, ACLNN_ERR_PARAM_INVALID, "The n value of x2/yRef should be equal, but the actual is %ld/%ld.",
-        nDim, yRefNDim);
+    MatmulShapeInfo shapeInfo = GetMatmulShapeInfo(params);
+    CHECK_COND(CheckShapeInfoMatch(params, shapeInfo) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
+        "CheckShapeInfoMatch failed.");
 
-    if (!CheckMKN(mDim, x1KDim, nDim)) {
+    if (!CheckMKN(shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN failed.");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    op::Shape x1ExpectShape = params.transposeX1 ? op::Shape{x1KDim, mDim} : op::Shape{mDim, x1KDim};
-    op::Shape x2ExpectShape = params.transposeX2 ? op::Shape{nDim, x1KDim} : op::Shape{x1KDim, nDim};
-    op::Shape x1ScaleExpectShape;
-    op::Shape x2ScaleExpectShape;
-    if (IsMicroScaling(params.x1ScaleOptional, params.x2Scale)) {
-        auto scale1LastDimValue = params.x1ScaleOptional->GetViewShape().GetDim(MX_X1_SCALE_DIM - 1);
-        auto scale2LastDimValue = params.x2Scale->GetViewShape().GetDim(MX_X2_SCALE_DIM - 1);
-        CHECK_COND(
-            scale1LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID,
-            "The last dim of x1 scale should be 2 in mx quant mode, but actual is %ld.", scale1LastDimValue);
-        CHECK_COND(
-            scale2LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID,
-            "The last dim of x2 scale should be 2 in mx quant mode, but actual is %ld.", scale2LastDimValue);
-        x1ScaleExpectShape = params.transposeX1 ? op::Shape{Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), mDim, MXFP_MULTI_BASE_SIZE} :
-                                                op::Shape{mDim, Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE};
-        x2ScaleExpectShape = params.transposeX2 ? op::Shape{nDim, Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE} :
-                                                op::Shape{Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), nDim, MXFP_MULTI_BASE_SIZE};
-    } else {
-        x1ScaleExpectShape = {1};
-        x2ScaleExpectShape = {1};
-    }
-    // y_input的shape期望为[M, N]
-    op::Shape yInputExpectShape = {yRefMDim, yRefNDim};
-    // y_output的shape期望为[M, N]
-    op::Shape yOutputExpectShape = {mDim, nDim};
-
-    const aclTensor* x1 = params.x1;
-    const aclTensor* x1Scale = params.x1ScaleOptional;
-    const aclTensor* x2 = params.x2;
-    const aclTensor* x2Scale = params.x2Scale;
-    const aclTensor* yInput = params.yRef;
-    const aclTensor* yOutput = params.yRef;
-
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(x1, x1ExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(x1Scale, x1ScaleExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(x2, x2ExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(x2Scale, x2ScaleExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(yInput, yInputExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(yOutput, yOutputExpectShape, return ACLNN_ERR_PARAM_INVALID);
-
-    return ACLNN_SUCCESS;
+    CHECK_COND(CheckMxScaleLastDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckMxScaleLastDim failed.");
+    return CheckExpectedShapes(params, shapeInfo);
 }
 
 static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, aclOpExecutor* executor)
