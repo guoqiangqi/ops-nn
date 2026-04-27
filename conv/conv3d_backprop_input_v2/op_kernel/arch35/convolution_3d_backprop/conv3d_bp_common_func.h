@@ -179,7 +179,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf *self, uint32_t l0bKIdx
         (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
         self->ctx.isLoadB1_ = true;
         self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
-        if (!self->ctx.tiling_->isBiasFullLoad) {
+        if (self->ctx.hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
             self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
         }
     }
@@ -248,7 +248,9 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
         ComputeL1B<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx);
         ComputeL1APreLoad<Intf>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1BPreLoad<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx);
-        ComputeBTBias<Intf>(self);
+        if (self->ctx.hasBias) {
+            ComputeBTBias<Intf>(self);
+        }
 
         if ASCEND_IS_AIC_SCALAR {
             WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
