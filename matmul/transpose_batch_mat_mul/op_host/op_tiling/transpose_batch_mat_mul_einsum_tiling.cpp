@@ -62,12 +62,13 @@ ge::graphStatus IsEinsumMode(gert::TilingContext* context)
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
     idx = static_cast<size_t>(0);
     auto aPermList_ = attrs->GetAttrPointer<gert::ContinuousVector>(idx);
+    auto bPermList_ = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const int64_t* perm_x1 = reinterpret_cast<const int64_t*>(aPermList_->GetData());
+    const int64_t* perm_x2 = reinterpret_cast<const int64_t*>(bPermList_->GetData());
     OP_TILING_CHECK((PermDecode(perm_x1, aPermList_->GetSize()) != 213L),
         OP_LOGI(context->GetNodeName(), "Einsum mode only support permA={1,0,2}"),
         return ge::GRAPH_FAILED);
     if (attrs->GetAttrNum() >= ATTR_NUM) {
-        idx++;
         OP_TILING_CHECK(
             (*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - idx)) != EINSUM_SUPPORT_BATCHSPLIT_FACTOR),
             OP_LOGI(context->GetNodeName(), "Einsum mode only support batch_split_factor=1"),
@@ -84,6 +85,9 @@ ge::graphStatus IsEinsumMode(gert::TilingContext* context)
     int64_t Batch = aShape[aPerm[BATCH_IDX]];
     int64_t K = aShape[aPerm[K_IDX]];
     if (K >= SUPPORTED_INNER_AXIS || Batch * K >= SUPPORTED_INNER_AXIS) {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (PermDecode(perm_x1, aPermList_->GetSize()) == 132L) {
         return ge::GRAPH_SUCCESS;
     }
     const size_t aDimNum = aShape.GetDimNum();
