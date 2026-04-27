@@ -736,3 +736,4 @@ TEST_F(l2_elu_test, ascend950_l2_elu_normal_BF16_ND)
     // precision simulate
     ut.TestPrecision();
 }
+
