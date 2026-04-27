@@ -360,10 +360,38 @@ std::vector<PatternUniqPtr> AddLayerNormV4FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> pattern_graphs;
     // 遍历所有参数情况
-    for (int i = 0; i < 32; ++i) {
-        std::array<bool, 5> param_config{(i & 1) != 0, (i & 2) != 0, (i & 4) != 0, (i & 8) != 0, (i & 16) != 0};
-        pattern_graphs.emplace_back(MakePatternForLayernormV4(param_config));
-    }
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, true, true, true, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, true, true, true, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, true, true, false, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, true, false, true, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, false, true, true, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, true, true, true, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, true, true, false, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, true, false, true, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, false, true, true, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, true, true, true, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, true, false, false, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, false, true, false, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, true, true, false, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, false, false, true, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, true, false, true, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, false, true, true, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, true, false, false, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, false, true, false, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, true, true, false, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, false, false, true, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, true, false, true, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, false, true, true, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, false, false, false, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, true, false, false, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, false, true, false, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, false, false, true, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({true, false, false, false, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, true, false, false, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, false, true, false, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, false, false, true, false}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, false, false, false, true}));
+    pattern_graphs.emplace_back(MakePatternForLayernormV4({false, false, false, false, false}));
     return pattern_graphs;
 }
 
