@@ -228,7 +228,7 @@ uint64_t Conv2dBaseTiling::GetNoPad() const
         return CONV_NO_PAD;
     }
 
-    return CONV_HAS_PAD;
+    return CONV_NO_PAD_DISABLE;
 }
 
 ge::graphStatus Conv2dBaseTiling::SetTilingKey()
@@ -279,7 +279,10 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
                                         tilingKeyPara_.weightUbTrans,
                                         tilingKeyPara_.fmapCppyMode,
                                         tilingKeyPara_.innerBatch,
-                                        tilingKeyPara_.disContinuous);
+                                        tilingKeyPara_.disContinuous,
+                                        0,
+                                        0,
+                                        0);
     }
 
     OP_LOGD(context_->GetNodeName(), "%s AscendC: c04 mode status is: %d",
