@@ -29,7 +29,8 @@ using namespace fusion;
 
 namespace ops {
 
-constexpr int64_t kX1 = 0, kX2 = 1, kX2Scale = 4, kYScale = 5;
+constexpr int64_t kX1 = 0, kX2 = 1, kBias = 2, kX1Scale = 3, kX2Scale = 4, kYScale = 5;
+constexpr int64_t kX1Offset = 6, kX2Offset = 7, kYOffset = 8, kX2Table = 9;
 static const std::vector<DataType> kLegalX1 = {DT_FLOAT8_E4M3FN}, kLegalX2 = {DT_FLOAT4_E2M1, DT_FLOAT},
                                    kLegalOut = {DT_BF16, DT_FLOAT16};
 
@@ -145,9 +146,14 @@ static auto MakeBoundary(const GNode& n)
     i.AddInput(NodeIo{*x2, 0});
     b->AddInput(1, std::move(i));
     size_t idx = 2;
-    if (In(n, kYScale)) {
+    if (In(n, kBias)) {
         i = SubgraphInput();
-        i.AddInput(NodeIo{n, kYScale});
+        i.AddInput(NodeIo{n, kBias});
+        b->AddInput(idx++, std::move(i));
+    }
+    if (In(n, kX1Scale)) {
+        i = SubgraphInput();
+        i.AddInput(NodeIo{n, kX1Scale});
         b->AddInput(idx++, std::move(i));
     }
     auto xs = In(n, kX2Scale);
@@ -156,46 +162,91 @@ static auto MakeBoundary(const GNode& n)
     i = SubgraphInput();
     i.AddInput(NodeIo{*xs, 0});
     b->AddInput(idx++, std::move(i));
+    if (In(n, kYScale)) {
+        i = SubgraphInput();
+        i.AddInput(NodeIo{n, kYScale});
+        b->AddInput(idx++, std::move(i));
+    }
+    if (In(n, kX1Offset)) {
+        i = SubgraphInput();
+        i.AddInput(NodeIo{n, kX1Offset});
+        b->AddInput(idx++, std::move(i));
+    }
+    if (In(n, kX2Offset)) {
+        i = SubgraphInput();
+        i.AddInput(NodeIo{n, kX2Offset});
+        b->AddInput(idx++, std::move(i));
+    }
+    if (In(n, kYOffset)) {
+        i = SubgraphInput();
+        i.AddInput(NodeIo{n, kYOffset});
+        b->AddInput(idx++, std::move(i));
+    }
+    if (In(n, kX2Table)) {
+        i = SubgraphInput();
+        i.AddInput(NodeIo{n, kX2Table});
+        b->AddInput(idx++, std::move(i));
+    }
     b->AddOutput(0, SubgraphOutput(NodeIo{n, 0}));
     return b;
 }
-static auto MakeReplacement(const std::vector<SubgraphInput>& in, const GNode& n)
+static GraphUniqPtr MakeReplacement(const std::vector<SubgraphInput>& in, const GNode& n)
 {
     if (in.empty())
         return GraphUniqPtr{nullptr};
     std::vector<Shape> sh;
     std::vector<DataType> dt;
     std::vector<Format> fm;
-    for (auto& i : in) {
-        auto a = i.GetAllInputs();
-        if (a.empty())
+    for (auto& item : in) {
+        auto allInputs = item.GetAllInputs();
+        if (allInputs.empty())
             continue;
-        TensorDesc d;
-        a[0].node.GetInputDesc(a[0].index, d);
-        sh.emplace_back(d.GetShape());
-        dt.emplace_back(d.GetDataType());
-        fm.emplace_back(d.GetFormat());
+        TensorDesc desc;
+        if (allInputs[0].node.GetInputDesc(allInputs[0].index, desc) != GRAPH_SUCCESS)
+            continue;
+        sh.emplace_back(desc.GetShape());
+        dt.emplace_back(desc.GetDataType());
+        fm.emplace_back(desc.GetFormat());
     }
-    auto b = es::EsGraphBuilder("replacement");
-    std::vector<es::EsTensorHolder> ts;
-    for (size_t i = 0; i < in.size(); ++i)
-        ts.emplace_back(b.CreateInput(
-            static_cast<int64_t>(i), ("input_" + std::to_string(i)).c_str(), i < dt.size() ? dt[i] : DT_FLOAT,
-            i < fm.size() ? fm[i] : FORMAT_ND, i < sh.size() ? sh[i].GetDims() : std::vector<int64_t>{}));
-    bool tx1 = false;
-    int64_t d = DT_BF16, c = -1, g = 32;
-    n.GetAttr("transpose_x1", tx1);
-    n.GetAttr("dtype", d);
-    n.GetAttr("compute_type", c);
-    n.GetAttr("group_size", g);
-    auto yScale = in.size() > 3 ? ts[2] : es::EsTensorHolder();
-    auto node = es::QuantBatchMatmulV4(
-        ts[0], ts[1], nullptr, nullptr, ts[in.size() - 1], yScale, nullptr, nullptr, nullptr, nullptr, d, c, tx1, true,
-        g);
-    auto gr = b.BuildAndReset({node});
-    if (GeUtils::InferShape(*gr, sh) != SUCCESS)
+    if (sh.size() != in.size())
         return GraphUniqPtr{nullptr};
-    return gr;
+    auto builder = es::EsGraphBuilder("replacement");
+    std::vector<es::EsTensorHolder> tensors;
+    for (size_t i = 0; i < in.size(); ++i)
+        tensors.emplace_back(builder.CreateInput(
+            static_cast<int64_t>(i), ("input_" + std::to_string(i)).c_str(), dt[i], fm[i], sh[i].GetDims()));
+    bool transposeX1 = false;
+    int64_t dtypeAttr = DT_BF16, computeType = -1, groupSize = 32;
+    n.GetAttr("transpose_x1", transposeX1);
+    n.GetAttr("dtype", dtypeAttr);
+    n.GetAttr("compute_type", computeType);
+    n.GetAttr("group_size", groupSize);
+
+    bool hasBias = In(n, kBias) != nullptr;
+    bool hasX1Scale = In(n, kX1Scale) != nullptr;
+    bool hasYScale = In(n, kYScale) != nullptr;
+    bool hasX1Offset = In(n, kX1Offset) != nullptr;
+    bool hasX2Offset = In(n, kX2Offset) != nullptr;
+    bool hasYOffset = In(n, kYOffset) != nullptr;
+    bool hasX2Table = In(n, kX2Table) != nullptr;
+
+    size_t idx = 2;
+    auto biasTensor = hasBias ? tensors[idx++] : es::EsTensorHolder();
+    auto x1ScaleTensor = hasX1Scale ? tensors[idx++] : es::EsTensorHolder();
+    auto x2ScaleTensor = tensors[idx++];
+    auto yScaleTensor = hasYScale ? tensors[idx++] : es::EsTensorHolder();
+    auto x1OffsetTensor = hasX1Offset ? tensors[idx++] : es::EsTensorHolder();
+    auto x2OffsetTensor = hasX2Offset ? tensors[idx++] : es::EsTensorHolder();
+    auto yOffsetTensor = hasYOffset ? tensors[idx++] : es::EsTensorHolder();
+    auto x2TableTensor = hasX2Table ? tensors[idx++] : es::EsTensorHolder();
+
+    auto newNode = es::QuantBatchMatmulV4(
+        tensors[0], tensors[1], biasTensor, x1ScaleTensor, x2ScaleTensor, yScaleTensor, x1OffsetTensor, x2OffsetTensor,
+        yOffsetTensor, x2TableTensor, dtypeAttr, computeType, transposeX1, true, groupSize);
+    auto graph = builder.BuildAndReset({newNode});
+    if (graph == nullptr || GeUtils::InferShape(*graph, sh) != SUCCESS)
+        return GraphUniqPtr{nullptr};
+    return graph;
 }
 
 Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&)

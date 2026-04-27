@@ -579,11 +579,16 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x1_scale)
 
     CustomPassContext passContext;
     ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_quant_bmm_v4_with_x1_scale");
     Status status = pass.Run(graph, passContext);
+    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_afterpass_graph_for_quant_bmm_v4_with_x1_scale");
     EXPECT_EQ(status, SUCCESS);
 
     bool findTranspose = false;
     bool findQuantBatchMatmulV4 = false;
+    size_t quantBmmv4InputCount = 0;
+    bool hasX1ScaleInput = false;
+    bool transposeX2Attr = false;
     for (auto node : graph->GetAllNodes()) {
         AscendString type;
         node.GetType(type);
@@ -592,11 +597,18 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x1_scale)
         }
         if (type == "QuantBatchMatmulV4") {
             findQuantBatchMatmulV4 = true;
+            quantBmmv4InputCount = node.GetInputsSize();
+            auto x1ScaleNode = node.GetInDataNodesAndPortIndexs(3).first;
+            hasX1ScaleInput = (x1ScaleNode != nullptr);
+            node.GetAttr("transpose_x2", transposeX2Attr);
         }
     }
 
     EXPECT_EQ(findTranspose, false);
     EXPECT_EQ(findQuantBatchMatmulV4, true);
+    EXPECT_GE(quantBmmv4InputCount, 4);
+    EXPECT_EQ(hasX1ScaleInput, true);
+    EXPECT_EQ(transposeX2Attr, true);
 }
 
 /*!
