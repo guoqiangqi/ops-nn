@@ -52,30 +52,33 @@ ge::graphStatus KlDivLossGradTiling::CalcInputDtype()
     auto inputGradDesc = context_->GetInputDesc(INPUT_GRAD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputGradDesc);
     this->inputGradDtype = inputGradDesc->GetDataType();
-    OP_CHECK_IF(
-        this->inputGradDtype != ge::DT_FLOAT16 && this->inputGradDtype != ge::DT_BF16 && this->inputGradDtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "grad", ToString(this->inputGradDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (this->inputGradDtype != ge::DT_FLOAT16 && this->inputGradDtype != ge::DT_BF16 && this->inputGradDtype != ge::DT_FLOAT) {
+        std::string dtypeStr = ToString(this->inputGradDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "grad", dtypeStr.c_str(),
+            "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
 
     auto inputInputDesc = context_->GetInputDesc(INPUT_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputInputDesc);
     this->inputInputDtype = inputInputDesc->GetDataType();
-    OP_CHECK_IF(
-        this->inputInputDtype != ge::DT_FLOAT16 && this->inputInputDtype != ge::DT_BF16 && this->inputInputDtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "input", ToString(this->inputInputDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (this->inputInputDtype != ge::DT_FLOAT16 && this->inputInputDtype != ge::DT_BF16 && this->inputInputDtype != ge::DT_FLOAT) {
+        std::string dtypeStr = ToString(this->inputInputDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "input", dtypeStr.c_str(),
+            "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
 
     auto inputTargetDesc = context_->GetInputDesc(INPUT_TARGET_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputTargetDesc);
     this->inputTargetDtype = inputTargetDesc->GetDataType();
-    OP_CHECK_IF(
-        this->inputTargetDtype != ge::DT_FLOAT16 && this->inputTargetDtype != ge::DT_BF16 &&
-        this->inputTargetDtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "target", ToString(this->inputTargetDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (this->inputTargetDtype != ge::DT_FLOAT16 && this->inputTargetDtype != ge::DT_BF16 &&
+        this->inputTargetDtype != ge::DT_FLOAT) {
+        std::string dtypeStr = ToString(this->inputTargetDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "target", dtypeStr.c_str(),
+            "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -122,11 +125,12 @@ ge::graphStatus KlDivLossGradTiling::CalcOutputDtype()
     auto outputYDesc = context_->GetOutputDesc(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYDesc);
     this->outputYDtype = outputYDesc->GetDataType();
-    OP_CHECK_IF(
-        this->outputYDtype != ge::DT_FLOAT16 && this->outputYDtype != ge::DT_BF16 && this->outputYDtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y", ToString(this->outputYDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (this->outputYDtype != ge::DT_FLOAT16 && this->outputYDtype != ge::DT_BF16 && this->outputYDtype != ge::DT_FLOAT) {
+        std::string dtypeStr = ToString(this->outputYDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y", dtypeStr.c_str(),
+            "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
     if (this->outputYDtype != this->inputGradDtype) {
         std::string dtypeMsg = ToString(this->outputYDtype) + " and " + ToString(this->inputGradDtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y and grad",
@@ -159,8 +163,9 @@ float KlDivLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelShape)
             if (inputLabelShape.GetDim(i) != 0) {
                 dimVal = dimVal * inputLabelShape.GetDim(i);
             } else {
+                std::string shapeStr = ToString(inputLabelShape);
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "input",
-                    ToString(inputLabelShape).c_str(),
+                    shapeStr.c_str(),
                     "The shape of parameter input can not be an empty tensor when the attribute reduction is mean");
                 return negReductionCof;
             }
@@ -169,11 +174,12 @@ float KlDivLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelShape)
         if (inputLabelShape.GetDim(0) != 0) {
             dimVal = dimVal * inputLabelShape.GetDim(0);
         } else {
-            std::string reasonMsg = 
+            std::string reasonMsg =
                 "The dim N of parameter input can not be 0 when the attribute reduction is batchmean, "
                 "where N refers to the 0th axis";
+            std::string shapeStr = ToString(inputLabelShape);
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "input",
-                ToString(inputLabelShape).c_str(), reasonMsg.c_str());
+                shapeStr.c_str(), reasonMsg.c_str());
             return negReductionCof;
         }
     }
@@ -229,8 +235,9 @@ ge::graphStatus KlDivLossGradTiling::DoOpTiling()
                         OP_LOGE(context_->GetNodeName(), "get input dtype failed"),
                         return ge::GRAPH_FAILED);
     } else {
+        std::string dtypeStr = ToString(input0DType);
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "grad",
-            ToString(input0DType).c_str(), "FLOAT, FLOAT16 or BF16");
+            dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
             return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

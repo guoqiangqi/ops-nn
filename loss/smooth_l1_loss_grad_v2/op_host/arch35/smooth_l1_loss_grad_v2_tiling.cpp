@@ -48,10 +48,12 @@ ge::graphStatus SmoothL1LossGradV2TilingClass::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
 
     ge::DataType predictDType = predictDesc->GetDataType();
-    OP_CHECK_IF(predictDType != ge::DT_FLOAT16 && predictDType != ge::DT_BF16 && predictDType != ge::DT_FLOAT,
+    if (predictDType != ge::DT_FLOAT16 && predictDType != ge::DT_BF16 && predictDType != ge::DT_FLOAT) {
+        std::string dtypeStr = ToString(predictDType);
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "predict",
-            ToString(predictDType).c_str(), "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+            dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
     ge::DataType labelDType = labelDesc->GetDataType();
     ge::DataType doutDType = doutDesc->GetDataType();
     ge::DataType outputDType = outputDesc->GetDataType();
@@ -120,8 +122,9 @@ ge::graphStatus SmoothL1LossGradV2TilingClass::CalcReduceMeanCof()
             if (inputShape.GetDim(i) != 0) {
                 dimVal = dimVal * inputShape.GetDim(i);
             } else {
+                std::string shapeStr = ToString(inputShape);
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "predict",
-                    ToString(inputShape).c_str(),
+                    shapeStr.c_str(),
                     "The shape of input predict can not be an empty tensor when the attr reduction is mean");
                 return ge::GRAPH_FAILED;
             }
@@ -139,10 +142,12 @@ ge::graphStatus SmoothL1LossGradV2TilingClass::CalcSigma()
  
     const float* sigmaPtr = attrs->GetAttrPointer<float>(0);
     this->sigma = (sigmaPtr == nullptr) ? 1.0 : *sigmaPtr;
-    OP_CHECK_IF(this->sigma < 0,
+    if (this->sigma < 0) {
+        std::string valueStr = std::to_string(this->sigma);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "sigma",
-            std::to_string(this->sigma).c_str(), "The attr sigma must be non-negative"),
-        return ge::GRAPH_FAILED);
+            valueStr.c_str(), "The attr sigma must be non-negative");
+        return ge::GRAPH_FAILED;
+    }
     this->negSigma = NEGTIVE_ONE * this->sigma;
     this->invertSigma = fabsf(this->sigma) < 1e-6f ? NAN : 1 / this->sigma;
     OP_LOGD(context_->GetNodeName(), "[TilingData] : sigma = %f, negSigma = %f, invertSigma = %f", 
@@ -174,8 +179,9 @@ ge::graphStatus SmoothL1LossGradV2TilingClass::DoScalarDagOpTiling()
     } else if (this->inputDtype == ge::DT_FLOAT) {
         return DoScalarDagTilingForType<float>();
     } else {
+        std::string dtypeStr = ToString(this->inputDtype);
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "predict",
-            ToString(this->inputDtype).c_str(), "FLOAT, FLOAT16 or BF16");
+            dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
 }
@@ -205,8 +211,9 @@ ge::graphStatus SmoothL1LossGradV2TilingClass::DoTensorDagOpTiling()
     } else if (this->inputDtype == ge::DT_FLOAT) {
         return DoDagTilingForType<float>();
     } else {
+        std::string dtypeStr = ToString(this->inputDtype);
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "predict",
-            ToString(this->inputDtype).c_str(), "FLOAT, FLOAT16 or BF16");
+            dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
 }

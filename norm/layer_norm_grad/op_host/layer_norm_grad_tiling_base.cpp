@@ -79,24 +79,27 @@ ge::graphStatus LayerNormGradTilingBase::InputDtypeCheck(
     ge::DataType meanDtype, ge::DataType gammaDtype)
 {
     // input check
-    OP_CHECK_IF(
-        (dyDtype != ge::DataType::DT_FLOAT) && (dyDtype != ge::DataType::DT_FLOAT16) && (dyDtype != ge::DataType::DT_BF16),
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dy", ToString(dyDtype).c_str(), "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if ((dyDtype != ge::DataType::DT_FLOAT) && (dyDtype != ge::DataType::DT_FLOAT16) && (dyDtype != ge::DataType::DT_BF16)) {
+        std::string dtypeStr = ToString(dyDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dy", dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
     if (xDtype != dyDtype) {
         std::string dtypeMsg = ToString(xDtype) + " and " + ToString(dyDtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x and dy", dtypeMsg.c_str(),
             "The dtypes of input x and input dy should be the same");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(
-        varianceDtype != ge::DataType::DT_FLOAT, 
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "variance", ToString(varianceDtype).c_str(), "FLOAT"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        meanDtype != ge::DataType::DT_FLOAT, 
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mean", ToString(meanDtype).c_str(), "FLOAT"),
-        return ge::GRAPH_FAILED);
+    if (varianceDtype != ge::DataType::DT_FLOAT) {
+        std::string dtypeStr = ToString(varianceDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "variance", dtypeStr.c_str(), "FLOAT");
+        return ge::GRAPH_FAILED;
+    }
+    if (meanDtype != ge::DataType::DT_FLOAT) {
+        std::string dtypeStr = ToString(meanDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mean", dtypeStr.c_str(), "FLOAT");
+        return ge::GRAPH_FAILED;
+    }
     if ((gammaDtype != dyDtype) && (gammaDtype != ge::DataType::DT_FLOAT)) {
         std::string dtypeMsg = ToString(gammaDtype) + " and " + ToString(dyDtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "gamma and dy", dtypeMsg.c_str(),
@@ -159,11 +162,12 @@ ge::graphStatus LayerNormGradTilingBase::GetShapeAttrsInfo()
     int64_t row = 1;
     int64_t col = 1;
     for (int64_t i = 0; i < dyDimNum; i++) {
-        OP_CHECK_IF(
-            (dyShape.GetDim(i) <= 0),
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", ToString(dyShape).c_str(),
-                "The shape of input dy can not be an empty tensor or an invalid tensor with a negative dim"),
-            return ge::GRAPH_FAILED);
+        if ((dyShape.GetDim(i) <= 0)) {
+            std::string shapeStr = ToString(dyShape);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", shapeStr.c_str(),
+                "The shape of input dy can not be an empty tensor or an invalid tensor with a negative dim");
+            return ge::GRAPH_FAILED;
+        }
         if (i < dyDimNum - gammaDimNum) {
             row *= dyShape.GetDim(i);
         } else {

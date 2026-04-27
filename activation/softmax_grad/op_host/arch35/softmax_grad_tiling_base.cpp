@@ -67,11 +67,12 @@ ge::graphStatus SoftmaxGradTilingBase::GetAndCheckDtypes()
             "The dtypes of input softmax, input grad_softmax and output grad_x should be the same");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(
-        xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_FLOAT && xDtype_ != ge::DT_BF16,
+    if (xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_FLOAT && xDtype_ != ge::DT_BF16) {
+        std::string dtypeStr = ToString(xDtype_);
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "softmax", ToString(xDtype_).c_str(), "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+            context_->GetNodeName(), "softmax", dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
 
     if (xDtype_ == ge::DT_FLOAT) {
         xDtypeSize_ = FLOAT32_BYTES;
@@ -111,8 +112,9 @@ ge::graphStatus SoftmaxGradTilingBase::GetDimsAndCheckShapeValid()
 
     if (xShapeSize_ > MAX_DIMS) {
         std::string reasonMsg = "The dimension number of input softmax can not be greater than " + std::to_string(MAX_DIMS);
+        std::string dimStr = std::to_string(xShapeSize_);
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "softmax",
-            std::to_string(xShapeSize_).c_str(), reasonMsg.c_str());
+            dimStr.c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
     
@@ -131,12 +133,13 @@ ge::graphStatus SoftmaxGradTilingBase::GetDimsAndCheckShapeValid()
                 context_->GetNodeName(), "softmax, grad_softmax and grad_x", shapesMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
-        OP_CHECK_IF(
-            xStorageShape.GetDim(i) <= CONST_ZERO,
+        if (xStorageShape.GetDim(i) <= CONST_ZERO) {
+            std::string shapeStr = ToString(xStorageShape);
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "softmax", ToString(xStorageShape).c_str(),
-                "The shape of input softmax can not be an empty tensor or an invalid tensor with a negative dim"),
-            return ge::GRAPH_FAILED);
+                context_->GetNodeName(), "softmax", shapeStr.c_str(),
+                "The shape of input softmax can not be an empty tensor or an invalid tensor with a negative dim");
+            return ge::GRAPH_FAILED;
+        }
         xShape_[i] = xStorageShape.GetDim(i);
     }
 
@@ -161,8 +164,9 @@ ge::graphStatus SoftmaxGradTilingBase::GetAndCheckAxes()
         if (reduceAxes_ < -xShapeSize_ || reduceAxes_ > xShapeSize_ - CONST_ONE) {
             std::string reasonMsg = "The value of attr axes should be in the range of [-" +
                 std::to_string(xShapeSize_) + ", " + std::to_string(xShapeSize_) + ")";
+            std::string valueStr = std::to_string(reduceAxes_);
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                context_->GetNodeName(), "axes", std::to_string(reduceAxes_).c_str(),
+                context_->GetNodeName(), "axes", valueStr.c_str(),
                 reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }

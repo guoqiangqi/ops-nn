@@ -93,10 +93,12 @@ ge::graphStatus SoftmaxV2TilingBase::GetAndCheckDtypes()
                 "The dtypes of input x and output y should be the same when attr half_to_float is false");
             return ge::GRAPH_FAILED;
         }
-        OP_CHECK_IF(xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_FLOAT && xDtype_ != ge::DT_BF16,
-                        OP_LOGE_FOR_INVALID_DTYPE(
-                            context_->GetNodeName(), "x", ToString(xDtype_).c_str(), "FLOAT, FLOAT16 or BF16"),
-                        return ge::GRAPH_FAILED);
+        if (xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_FLOAT && xDtype_ != ge::DT_BF16) {
+            std::string dtypeStr = ToString(xDtype_);
+            OP_LOGE_FOR_INVALID_DTYPE(
+                context_->GetNodeName(), "x", dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
+            return ge::GRAPH_FAILED;
+        }
     } else {
         if (xDtype_ != ge::DT_FLOAT16 || yDtype_ != ge::DT_FLOAT) {
             std::string dtypeMsg = ToString(xDtype_) + " and " + ToString(yDtype_);
@@ -146,8 +148,9 @@ ge::graphStatus SoftmaxV2TilingBase::GetDimsAndCheckShapeValid()
 
     if (xShapeSize_ > MAX_DIMS) {
         std::string reasonMsg = "The dimension number of input x can not be greater than " + std::to_string(MAX_DIMS);
+        std::string dimStr = std::to_string(xShapeSize_);
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
-            std::to_string(xShapeSize_).c_str(), reasonMsg.c_str());
+            dimStr.c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(
@@ -164,11 +167,13 @@ ge::graphStatus SoftmaxV2TilingBase::GetDimsAndCheckShapeValid()
                 "The shapes of input x and output y should be the same");
             return ge::GRAPH_FAILED;
         }
-        OP_CHECK_IF(xStorageShape.GetDim(i) <= 0,
+        if (xStorageShape.GetDim(i) <= 0) {
+            std::string shapeStr = ToString(xStorageShape);
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
-                "The shape of input x can not be an empty tensor or an invalid tensor with a negative dim"),
-            return ge::GRAPH_FAILED);
+                context_->GetNodeName(), "x", shapeStr.c_str(),
+                "The shape of input x can not be an empty tensor or an invalid tensor with a negative dim");
+            return ge::GRAPH_FAILED;
+        }
         xShape_[i] = xStorageShape.GetDim(i);
     }
 
@@ -184,16 +189,19 @@ ge::graphStatus SoftmaxV2TilingBase::GetAndCheckAxes()
         // 默认-1轴reduce
         reduceAxes_ = xShapeSize_ - 1;
     } else {
-        OP_CHECK_IF(axisListPtr->GetSize() != 1,
-                    OP_LOGE_WITH_INVALID_ATTR_SIZE(context_->GetNodeName(),
-                        "axes", std::to_string(axisListPtr->GetSize()).c_str(), "1"),
-                        return ge::GRAPH_FAILED);
+        if (axisListPtr->GetSize() != 1) {
+            std::string attrStr = std::to_string(axisListPtr->GetSize());
+            OP_LOGE_WITH_INVALID_ATTR_SIZE(context_->GetNodeName(),
+                "axes", attrStr.c_str(), "1");
+            return ge::GRAPH_FAILED;
+        }
         reduceAxes_ = axisListPtr->GetData()[0];
         if (reduceAxes_ < -xShapeSize_ || reduceAxes_ > xShapeSize_ - 1) {
             std::string reasonMsg = "The value of attr axes should be in range [-" + std::to_string(xShapeSize_) + ", "
                 + std::to_string(xShapeSize_) + ")";
+            std::string valueStr = std::to_string(reduceAxes_);
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                context_->GetNodeName(), "axes", std::to_string(reduceAxes_).c_str(), reasonMsg.c_str());
+                context_->GetNodeName(), "axes", valueStr.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
 

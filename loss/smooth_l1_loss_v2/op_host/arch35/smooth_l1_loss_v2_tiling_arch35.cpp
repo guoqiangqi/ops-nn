@@ -52,11 +52,12 @@ ge::graphStatus SmoothL1LossV2Tiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
     auto iter = DTYEP_2_INT_KEY.find(this->outputDtype);
-    OP_CHECK_IF(
-        iter == DTYEP_2_INT_KEY.end(),
-        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", ToString(this->outputDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (iter == DTYEP_2_INT_KEY.end()) {
+        std::string dtypeStr = ToString(this->outputDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", dtypeStr.c_str(),
+            "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
     if (inputPDesc->GetDataType() != inputLDesc->GetDataType()) {
         std::string dtypeMsg = ToString(inputPDesc->GetDataType()) + " and " + ToString(inputLDesc->GetDataType());
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "predict and label",
@@ -109,7 +110,8 @@ ge::graphStatus SmoothL1LossV2Tiling::TilingEle()
                 ge::GRAPH_SUCCESS,
             OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for fp32"), return ge::GRAPH_FAILED);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", ToString(this->outputDtype).c_str(),
+        std::string dtypeStr = ToString(this->outputDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", dtypeStr.c_str(),
             "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
@@ -170,11 +172,12 @@ ge::graphStatus SmoothL1LossV2Tiling::RunTiling(const SmoothL1LossV2CompileInfo*
     const float* sigmaPtr = attrs->GetAttrPointer<float>(0);
     const string reductionStr = string(attrs->GetAttrPointer<char>(1));
     float sigma = (sigmaPtr == nullptr) ? 1.0 : *sigmaPtr;
-    OP_CHECK_IF(
-        sigma < 0,
+    if (sigma < 0) {
+        std::string valueStr = std::to_string(sigma);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "sigma",
-            std::to_string(sigma).c_str(), "The attr sigma must be non-negative"),
-        return ge::GRAPH_FAILED);
+            valueStr.c_str(), "The attr sigma must be non-negative");
+        return ge::GRAPH_FAILED;
+    }
     tiling->Sigma = sigma;
     tiling->MultiplyValue = fabsf(sigma) < 1e-6f ? 0.0 : 1 / sigma;
     tiling->AddsValue = NEGTIVE_CONST_HALF * sigma;

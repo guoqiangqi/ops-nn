@@ -44,10 +44,12 @@ ge::graphStatus LogSoftmaxGradTilingBase::GetAndCheckDtypes()
             "The dtypes of input grad, input x and output y should be the same");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF((xDtype_ != ge::DT_FLOAT16) && (xDtype_ != ge::DT_FLOAT) && (xDtype_ != ge::DT_BF16),
-                    OP_LOGE_FOR_INVALID_DTYPE(
-                        context_->GetNodeName(), "x", ToString(xDtype_).c_str(), "FLOAT, FLOAT16 or BF16"),
-                    return ge::GRAPH_FAILED);
+    if ((xDtype_ != ge::DT_FLOAT16) && (xDtype_ != ge::DT_FLOAT) && (xDtype_ != ge::DT_BF16)) {
+        std::string dtypeStr = ToString(xDtype_);
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context_->GetNodeName(), "x", dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
 
     xDtypeSize_ = xDtype_ == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;
     yDtypeSize_ = xDtypeSize_;

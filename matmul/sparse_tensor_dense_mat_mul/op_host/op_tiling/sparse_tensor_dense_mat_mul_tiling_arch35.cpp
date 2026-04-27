@@ -408,29 +408,34 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
 
     // x1_indices
     auto x1IndicesRanks = static_cast<int64_t>(x1IndicesShape_.GetDimNum());
-    OP_CHECK_IF(
-        x1IndicesRanks != RANKS_X1_INDICES,
+    if (x1IndicesRanks != RANKS_X1_INDICES) {
+        std::string dimStr = std::to_string(x1IndicesRanks);
+        std::string dimStr2 = std::to_string(RANKS_X1_INDICES);
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "x1_indices", 
-            std::to_string(x1IndicesRanks).c_str(), std::to_string(RANKS_X1_INDICES).c_str()),
-        return ge::GRAPH_FAILED);
+            context_->GetNodeName(), "x1_indices",
+            dimStr.c_str(), dimStr2.c_str());
+        return ge::GRAPH_FAILED;
+    }
     auto x1IndicesDim0 = static_cast<int64_t>(x1IndicesShape_.GetDim(0));
     auto x1IndicesDim1 = static_cast<int64_t>(x1IndicesShape_.GetDim(1));
     if (x1IndicesDim1 != DIM1_X1_INDICES) {
         std::string reasonMsg = "The 1st dim of input x1_indices should be " + std::to_string(DIM1_X1_INDICES);
+        std::string shapeStr = ToString(x1IndicesShape_);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "x1_indices", ToString(x1IndicesShape_).c_str(), reasonMsg.c_str());
+            context_->GetNodeName(), "x1_indices", shapeStr.c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
 
     // x1_values
     auto x1ValuesRanks = static_cast<int64_t>(x1ValuesShape_.GetDimNum());
-    OP_CHECK_IF(
-        x1ValuesRanks != RANKS_X1_VALUES,
+    if (x1ValuesRanks != RANKS_X1_VALUES) {
+        std::string dimStr = std::to_string(x1ValuesRanks);
+        std::string dimStr2 = std::to_string(RANKS_X1_VALUES);
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "x1_values", 
-            std::to_string(x1ValuesRanks).c_str(), std::to_string(RANKS_X1_VALUES).c_str()),
-        return ge::GRAPH_FAILED);
+            context_->GetNodeName(), "x1_values",
+            dimStr.c_str(), dimStr2.c_str());
+        return ge::GRAPH_FAILED;
+    }
     auto x1valuesDim0 = static_cast<int64_t>(x1ValuesShape_.GetDim(0));
     if (x1valuesDim0 != x1IndicesDim0) {
         std::string shapeMsg = ToString(x1ValuesShape_) + " and " + ToString(x1IndicesShape_);
@@ -442,27 +447,33 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
 
     // x1_shape
     auto x1ShapeRanks = static_cast<int64_t>(x1ShapeShape_.GetDimNum());
-    OP_CHECK_IF(
-        x1ShapeRanks != RANKS_X1_SHAPE,
+    if (x1ShapeRanks != RANKS_X1_SHAPE) {
+        std::string dimStr = std::to_string(x1ShapeRanks);
+        std::string dimStr2 = std::to_string(RANKS_X1_SHAPE);
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "x1_shape", std::to_string(x1ShapeRanks).c_str(),
-            std::to_string(RANKS_X1_SHAPE).c_str()),
-        return ge::GRAPH_FAILED);
+            context_->GetNodeName(), "x1_shape", dimStr.c_str(),
+            dimStr2.c_str());
+        return ge::GRAPH_FAILED;
+    }
     auto x1ShapeDim0 = static_cast<int64_t>(x1ShapeShape_.GetDim(0));
     if (x1ShapeDim0 != DIM0_x1_SHAPE) {
+        std::string sizeStr = std::to_string(x1ShapeDim0);
+        std::string sizeStr2 = std::to_string(DIM0_x1_SHAPE);
         OP_LOGE_FOR_INVALID_SHAPESIZE(
-            context_->GetNodeName(), "x1_shape", std::to_string(x1ShapeDim0).c_str(),
-            std::to_string(DIM0_x1_SHAPE).c_str());
+            context_->GetNodeName(), "x1_shape", sizeStr.c_str(),
+            sizeStr2.c_str());
         return ge::GRAPH_FAILED;
     }
 
     // x2
     auto x2Ranks = static_cast<int64_t>(x2Shape_.GetDimNum());
-    OP_CHECK_IF(
-        x2Ranks != RANKS_X2,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), 
-            "x2", std::to_string(x2Ranks).c_str(), std::to_string(RANKS_X2).c_str()),
-        return ge::GRAPH_FAILED);
+    if (x2Ranks != RANKS_X2) {
+        std::string dimStr = std::to_string(x2Ranks);
+        std::string dimStr2 = std::to_string(RANKS_X2);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(),
+            "x2", dimStr.c_str(), dimStr2.c_str());
+        return ge::GRAPH_FAILED;
+    }
     // 对x2的dim0、dim1的check延后到GetAndCheckInputParams，因为要先取得m、n的值
 
     return ge::GRAPH_SUCCESS;
@@ -478,25 +489,28 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputDTypes()
         ge::DataType::DT_FLOAT16, ge::DataType::DT_FLOAT, ge::DataType::DT_INT32};
 
     // x1_indices
-    OP_CHECK_IF(
-        SUPPORTED_INDICES_DTYPES.count(x1IndicesDType_) == 0,
+    if (SUPPORTED_INDICES_DTYPES.count(x1IndicesDType_) == 0) {
+        std::string dtypeStr = ToString(x1IndicesDType_);
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x1_indices", ToString(x1IndicesDType_).c_str(), "INT32 or INT64"),
-        return ge::GRAPH_FAILED);
+            context_->GetNodeName(), "x1_indices", dtypeStr.c_str(), "INT32 or INT64");
+        return ge::GRAPH_FAILED;
+    }
 
     // x1_values
-    OP_CHECK_IF(
-        SUPPORTED_VALUES_DTYPES.count(x1ValuesDType_) == 0,
+    if (SUPPORTED_VALUES_DTYPES.count(x1ValuesDType_) == 0) {
+        std::string dtypeStr = ToString(x1ValuesDType_);
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x1_values", ToString(x1ValuesDType_).c_str(), "FLOAT16, FLOAT or INT32"),
-        return ge::GRAPH_FAILED);
+            context_->GetNodeName(), "x1_values", dtypeStr.c_str(), "FLOAT16, FLOAT or INT32");
+        return ge::GRAPH_FAILED;
+    }
 
     // x1_shape
-    OP_CHECK_IF(
-        x1ShapeDType_ != ge::DataType::DT_INT64,
+    if (x1ShapeDType_ != ge::DataType::DT_INT64) {
+        std::string dtypeStr = ToString(x1ShapeDType_);
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x1_shape", ToString(x1ShapeDType_).c_str(), "INT64"),
-        return ge::GRAPH_FAILED);
+            context_->GetNodeName(), "x1_shape", dtypeStr.c_str(), "INT64");
+        return ge::GRAPH_FAILED;
+    }
 
     // x2
     if (x2DType_ != x1ValuesDType_) {
@@ -553,7 +567,8 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
     if (nnz_ < 0 || nnz_ >= INT32_MAX_INTEGER) {
         std::string reasonMsg = "The 0th dim of input x1_indices (i.e., the number of non-zero elements of x1) "
             "should be in the range of [0, INT32_MAX)";
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x1_indices", ToString(x1IndicesShape_).c_str(),
+        std::string shapeStr = ToString(x1IndicesShape_);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x1_indices", shapeStr.c_str(),
             reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
@@ -618,11 +633,13 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckOutputShapes()
 
     // y ranks
     auto yRanks = static_cast<int64_t>(yShape_.GetDimNum());
-    OP_CHECK_IF(
-        yRanks != RANKS_Y,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y", 
-            std::to_string(yRanks).c_str(), std::to_string(RANKS_Y).c_str()),
-        return ge::GRAPH_FAILED);
+    if (yRanks != RANKS_Y) {
+        std::string dimStr = std::to_string(yRanks);
+        std::string dimStr2 = std::to_string(RANKS_Y);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y",
+            dimStr.c_str(), dimStr2.c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     // y dims
     auto yDim0 = static_cast<int64_t>(yShape_.GetDim(0));

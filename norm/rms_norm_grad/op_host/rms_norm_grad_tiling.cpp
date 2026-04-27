@@ -168,16 +168,18 @@ static void LargeNLargeD(
 
 static bool CheckInputDim(const gert::TilingContext* context, size_t dyDimNum, size_t xDimNum, size_t gammaDimNum)
 {
-    OP_CHECK_IF(
-        xDimNum > MAX_DIM_NUM || xDimNum < MIN_DIM_X,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
-            "The dimNum of input x should be in the range of [1, 8]"),
-        return false);
-    OP_CHECK_IF(
-        gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(),
-            "The dimNum of input gamma should be in the range of [1, 8]"),
-        return false);
+    if (xDimNum > MAX_DIM_NUM || xDimNum < MIN_DIM_X) {
+        std::string dimStr = std::to_string(xDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", dimStr.c_str(),
+            "The dimNum of input x should be in the range of [1, 8]");
+        return false;
+    }
+    if (gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA) {
+        std::string dimStr = std::to_string(gammaDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", dimStr.c_str(),
+            "The dimNum of input gamma should be in the range of [1, 8]");
+        return false;
+    }
     if (gammaDimNum > xDimNum) {
         std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(xDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and x", dimsMsg.c_str(),

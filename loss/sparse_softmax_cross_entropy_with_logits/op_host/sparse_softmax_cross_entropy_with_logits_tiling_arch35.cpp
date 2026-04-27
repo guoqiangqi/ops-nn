@@ -131,18 +131,20 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::CheckInputDtype()
     auto labelsDtype = input->GetDataType();
 
     bool validDtype = featuresDtype == ge::DT_BF16 || featuresDtype == ge::DT_FLOAT || featuresDtype == ge::DT_FLOAT16;
-    OP_CHECK_IF(
-        (!validDtype),
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "features", ToString(featuresDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (!validDtype) {
+        std::string dtypeStr = ToString(featuresDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "features", dtypeStr.c_str(),
+            "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
 
     validDtype = labelsDtype == ge::DT_INT32 || labelsDtype == ge::DT_INT64;
-    OP_CHECK_IF(
-        (!validDtype),
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "labels", ToString(labelsDtype).c_str(),
-            "INT32 or INT64"),
-        return ge::GRAPH_FAILED);
+    if (!validDtype) {
+        std::string dtypeStr = ToString(labelsDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "labels", dtypeStr.c_str(),
+            "INT32 or INT64");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -378,8 +380,9 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::DoTiling()
     if (baseTiling_.r <= 0) {
         std::string reasonMsg = "The reduce axis of output backprop should be positive, "
             "where reduce axis refers to the last dim";
+        std::string shapeStr = ToString(outputShape);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "backprop",
-            ToString(outputShape).c_str(), reasonMsg.c_str());
+            shapeStr.c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
     baseTiling_.a = outputShape.GetShapeSize() / baseTiling_.r;

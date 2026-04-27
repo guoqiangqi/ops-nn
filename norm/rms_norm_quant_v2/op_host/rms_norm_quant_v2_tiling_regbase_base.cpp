@@ -150,10 +150,11 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputShapeDim()
     }
     for(auto &[inputName, inputDimNum] : inputNames){
         if (inputDimNum > MAX_DIM_CNT) {
-            std::string reasonMsg = "The dimNum of input " + inputName + 
+            std::string reasonMsg = "The dimNum of input " + inputName +
                 "is invalid, all input dimNums should be less than or equal to " + std::to_string(MAX_DIM_CNT);
+            std::string dimStr = std::to_string(inputDimNum);
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), inputName.c_str(),
-                std::to_string(inputDimNum).c_str(), reasonMsg.c_str());
+                dimStr.c_str(), reasonMsg.c_str());
             return false;
         }
     }
@@ -315,7 +316,8 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
         size_t xDimNum = xShape.GetDimNum();
         int64_t xlastDimValue = xShape.GetDim(xDimNum - 1);
         if (xlastDimValue % 2 != 0) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xShape).c_str(),
+            std::string shapeStr = ToString(xShape);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", shapeStr.c_str(),
                 "When output dtype is int4, last dimension of x must be even.");
             return false;
         }
@@ -425,8 +427,9 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
     //check support dtypes 
     if(xDtype == ge::DataType::DT_FLOAT){
         if(scales1Dtype != ge::DataType::DT_FLOAT){
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1", 
-                ToString(scales1Dtype).c_str(), "When input x dtype is fp32, scales1 dtype should be fp32.");
+            std::string dtypeStr = ToString(scales1Dtype);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1",
+                dtypeStr.c_str(), "When input x dtype is fp32, scales1 dtype should be fp32.");
             return false;
         }
         if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT){
@@ -445,8 +448,9 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
                 return false;
             }
         }else {
+            std::string dtypeStr = ToString(scales1Dtype);
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1",
-                ToString(scales1Dtype).c_str(), "Input x dtype is fp16, scales1 dtype should be fp32 or fp16.");
+                dtypeStr.c_str(), "Input x dtype is fp16, scales1 dtype should be fp32 or fp16.");
             return false;
         }
     }else if(xDtype == ge::DataType::DT_BF16){
@@ -461,8 +465,9 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
                 return false;
             }
         }else {
+            std::string dtypeStr = ToString(scales1Dtype);
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1",
-                ToString(scales1Dtype).c_str(), "Input x dtype is bf16, scales1 dtype should be fp32 or bf16.");
+                dtypeStr.c_str(), "Input x dtype is bf16, scales1 dtype should be fp32 or bf16.");
             return false;
         }
     }

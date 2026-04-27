@@ -80,10 +80,11 @@ ge::graphStatus InputDtypeCheck(
     ge::DataType rstdDtype, ge::DataType meanDtype, ge::DataType gammaDtype)
 {
     // input check
-    OP_CHECK_IF(
-        (dyDtype != ge::DataType::DT_FLOAT) && (dyDtype != ge::DataType::DT_FLOAT16) && (dyDtype != ge::DataType::DT_BF16),
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dy", ToString(dyDtype).c_str(), "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if ((dyDtype != ge::DataType::DT_FLOAT) && (dyDtype != ge::DataType::DT_FLOAT16) && (dyDtype != ge::DataType::DT_BF16)) {
+        std::string dtypeStr = ToString(dyDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dy", dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
 
     if (xDtype != dyDtype) {
         std::string dtypeMsg = ToString(xDtype) + " and " + ToString(dyDtype);
@@ -91,14 +92,16 @@ ge::graphStatus InputDtypeCheck(
             "The dtypes of input x and input dy should be the same");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(
-        rstdDtype != ge::DataType::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "rstd", ToString(rstdDtype).c_str(), "FLOAT"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        meanDtype != ge::DataType::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mean", ToString(meanDtype).c_str(), "FLOAT"),
-        return ge::GRAPH_FAILED);
+    if (rstdDtype != ge::DataType::DT_FLOAT) {
+        std::string dtypeStr = ToString(rstdDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "rstd", dtypeStr.c_str(), "FLOAT");
+        return ge::GRAPH_FAILED;
+    }
+    if (meanDtype != ge::DataType::DT_FLOAT) {
+        std::string dtypeStr = ToString(meanDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mean", dtypeStr.c_str(), "FLOAT");
+        return ge::GRAPH_FAILED;
+    }
     if ((gammaDtype != dyDtype) && (gammaDtype != ge::DataType::DT_FLOAT)) {
         std::string dtypeMsg = ToString(gammaDtype) + " and " + ToString(dyDtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -163,12 +166,13 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
     int64_t row = 1;
     int64_t col = 1;
     for (int64_t i = 0; i < dyDimNum; i++) {
-        OP_CHECK_IF(
-            (dyShape.GetDim(i) <= 0),
+        if ((dyShape.GetDim(i) <= 0)) {
+            std::string shapeStr = ToString(dyShape);
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "dy", ToString(dyShape).c_str(),
-                "The shape of input dy can not be an empty tensor or an invalid tensor with a negative dim"),
-            return ge::GRAPH_FAILED);
+                context_->GetNodeName(), "dy", shapeStr.c_str(),
+                "The shape of input dy can not be an empty tensor or an invalid tensor with a negative dim");
+            return ge::GRAPH_FAILED;
+        }
         if (i < dyDimNum - gammaDimNum) {
             row *= dyShape.GetDim(i);
         } else {
@@ -192,12 +196,14 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
         commonParams.pdgammaIsRequire = true;
         commonParams.pdbetaIsRequire = true;
     } else {
-        OP_CHECK_IF(
-            (outputMask->GetSize() != GRAD_OUT_NUM),
+        if ((outputMask->GetSize() != GRAD_OUT_NUM)) {
+            std::string attrSizeStr = std::to_string(outputMask->GetSize());
+            std::string attrSizeStr2 = std::to_string(GRAD_OUT_NUM);
             OP_LOGE_WITH_INVALID_ATTR_SIZE(
                 context_->GetNodeName(), "output_mask",
-                std::to_string(outputMask->GetSize()).c_str(), std::to_string(GRAD_OUT_NUM).c_str()),
-            return ge::GRAPH_FAILED);
+                attrSizeStr.c_str(), attrSizeStr2.c_str());
+            return ge::GRAPH_FAILED;
+        }
         auto outputMaskData = static_cast<const bool*>(outputMask->GetData());
         commonParams.pdxIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_ZERO]);
         commonParams.pdgammaIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_ONE]);

@@ -176,8 +176,9 @@ inline bool GetLengthByType(int32_t dtype, uint32_t& dsize) {
         if (inDim < -dimNum || inDim >= dimNum) {
             std::string reasonMsg = "The value of attr dim should be in the range of [-" +
                 std::to_string(dimNum) + ", " + std::to_string(dimNum) + ")";
+            std::string valueStr = std::to_string(inDim);
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_.c_str(), "dim",
-                std::to_string(inDim).c_str(), reasonMsg.c_str());
+                valueStr.c_str(), reasonMsg.c_str());
             return false;
         }
         int64_t splitDim = inDim < 0 ? dimNum + inDim : inDim; // inDim default -1

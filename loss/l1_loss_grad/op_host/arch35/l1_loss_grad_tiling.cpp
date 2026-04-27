@@ -69,10 +69,12 @@ ge::graphStatus L1LossGradTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
    
-    OP_CHECK_IF(inputPredictDtype != ge::DT_FLOAT16 && inputPredictDtype != ge::DT_BF16 && inputPredictDtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "predict", ToString(inputPredictDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (inputPredictDtype != ge::DT_FLOAT16 && inputPredictDtype != ge::DT_BF16 && inputPredictDtype != ge::DT_FLOAT) {
+        std::string dtypeStr = ToString(inputPredictDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "predict", dtypeStr.c_str(),
+            "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
 
     if (outputDtype != inputGradsDtype) {
         std::string dtypeMsg = ToString(outputDtype) + " and " + ToString(inputGradsDtype);
@@ -123,8 +125,9 @@ ge::graphStatus L1LossGradTiling::CaluateReduceElts()
                 reduceEltsTemp = reduceEltsTemp / inputLabelShape.GetDim(i);
                 this->reduceElts_ = reduceEltsTemp;
             } else {
+                std::string shapeStr = ToString(inputLabelShape);
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "label",
-                    ToString(inputLabelShape).c_str(),
+                    shapeStr.c_str(),
                     "The shape of input label can not be an empty tensor when the attr reduction is mean");
                 return ge::GRAPH_FAILED;
             }

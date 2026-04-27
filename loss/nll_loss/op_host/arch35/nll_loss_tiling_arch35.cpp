@@ -241,11 +241,12 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
         auto hsize = xShape.GetDim(NUMBER_TWO);
         auto wsize = xShape.GetDim(NUMBER_THREE);
 
-        OP_CHECK_IF(
-            (xShape.GetShapeSize() < 0),
-            OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "x", ToString(xShape).c_str(),
-                "greater than or equal to 0"),
-            return ge::GRAPH_FAILED);
+        if (xShape.GetShapeSize() < 0) {
+            std::string sizeStr = ToString(xShape);
+            OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "x", sizeStr.c_str(),
+                "greater than or equal to 0");
+            return ge::GRAPH_FAILED;
+        }
         if (targetShape.GetDim(0) < nsize) {
             std::string reasonMsg =
                 "The 0th dim of input target should be greater than or equal to the N axis of input x, "
@@ -301,21 +302,23 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
         tilingParams.xDimN = 1;
         tilingParams.xDimC = xShape.GetDim(0);
     }
-    OP_CHECK_IF(
-        xTypeKeyMap.count(xType) == 0,
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", ToString(xType).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (xTypeKeyMap.count(xType) == 0) {
+        std::string dtypeStr = ToString(xType);
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", dtypeStr.c_str(),
+            "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
     tilingParams.dtypeSize = sizeof(xType);
 
     auto targetTensorType = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, targetTensorType);
     auto targetType = targetTensorType->GetDataType();
-    OP_CHECK_IF(
-        targetTypeKeyMap.count(targetType) == 0,
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "target", ToString(targetType).c_str(),
-            "INT32, INT64 or UINT8"),
-        return ge::GRAPH_FAILED);
+    if (targetTypeKeyMap.count(targetType) == 0) {
+        std::string dtypeStr = ToString(targetType);
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "target", dtypeStr.c_str(),
+            "INT32, INT64 or UINT8");
+        return ge::GRAPH_FAILED;
+    }
 
     auto weightShape = context->GetOptionalInputShape(WEIGHT_INDEX);
     if (weightShape == nullptr) {

@@ -130,10 +130,11 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
 ge::graphStatus LayerNormV3TilingBase::InputDtypeCheck(
     ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType betaDtype)
 {
-    OP_CHECK_IF(
-        !isFloatDtype(xDtype),
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ToString(xDtype).c_str(), "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (!isFloatDtype(xDtype)) {
+        std::string dtypeStr = ToString(xDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
 
     if (gammaDtype != betaDtype) {
         std::string dtypeMsg = ToString(gammaDtype) + " and " + ToString(betaDtype);
@@ -230,8 +231,9 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
     if (LN_DTYPE_SIZE_MAP.find(commonParams.tensorDtype) != LN_DTYPE_SIZE_MAP.end()) {
         alignment = BLOCK_SIZE / LN_DTYPE_SIZE_MAP.at(commonParams.tensorDtype);
     } else {
+        std::string dtypeStr = ToString(commonParams.tensorDtype);
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-            ToString(commonParams.tensorDtype).c_str(), "FLOAT, FLOAT16 or BF16");
+            dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
     commonParams.rowAlign = (commonParams.rowSize + alignment - 1) / alignment * alignment;

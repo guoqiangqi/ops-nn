@@ -107,7 +107,8 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape0 = EnsureNotScalar(inputShape->GetStorageShape());
     if (CheckShapeAllPositive(storageShape0) != ge::GRAPH_SUCCESS) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", ToString(storageShape0).c_str(),
+        std::string shapeStr = ToString(storageShape0);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", shapeStr.c_str(),
             "The shape of input dy can not be an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
@@ -117,7 +118,8 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape1 = EnsureNotScalar(inputShape->GetStorageShape());
     if (CheckShapeAllPositive(storageShape1) != ge::GRAPH_SUCCESS) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(storageShape1).c_str(),
+        std::string shapeStr = ToString(storageShape1);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", shapeStr.c_str(),
             "The shape of input x can not be an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
@@ -135,7 +137,8 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape2 = EnsureNotScalar(inputShape->GetStorageShape());
     if (CheckShapeAllPositive(storageShape2) != ge::GRAPH_SUCCESS) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "rstd", ToString(storageShape2).c_str(),
+        std::string shapeStr = ToString(storageShape2);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "rstd", shapeStr.c_str(),
             "The shape of input rstd can not be an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
@@ -145,7 +148,8 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape3 = EnsureNotScalar(inputShape->GetStorageShape());
     if (CheckShapeAllPositive(storageShape3) != ge::GRAPH_SUCCESS) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "gamma", ToString(storageShape3).c_str(),
+        std::string shapeStr = ToString(storageShape3);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "gamma", shapeStr.c_str(),
             "The shape of input gamma can not be an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
@@ -163,14 +167,16 @@ ge::graphStatus RmsNormGradEmptyTiling::CheckInputsDtypeAndFormat()
         // check format
         auto format = inputDesc->GetFormat().GetStorageFormat();
         if (format != ge::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), inputNames[i].c_str(), ToString(format).c_str(), "ND");
+            std::string formatStr = ToString(format);
+            OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), inputNames[i].c_str(), formatStr.c_str(), "ND");
             return ge::GRAPH_FAILED;
         }
         // check dtype
         auto dtype = inputDesc->GetDataType();
         if (dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT) {
+            std::string dtypeStr = ToString(dtype);
             OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), inputNames[i].c_str(),
-                ToString(dtype).c_str(), "FLOAT, FLOAT16 or BF16");
+                dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
             return ge::GRAPH_FAILED;
         }
     }

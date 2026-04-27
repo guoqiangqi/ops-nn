@@ -112,8 +112,9 @@ ge::graphStatus GetCommonShapeAttrsInfo(
     if (DTYPE_SIZE_MAP.find(commonParams.tensorDtype) != DTYPE_SIZE_MAP.end()) {
         alignment = BLOCK_SIZE / DTYPE_SIZE_MAP.at(commonParams.tensorDtype);
     } else {
+        std::string dtypeStr = ToString(commonParams.tensorDtype);
         OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
-            ToString(commonParams.tensorDtype).c_str(), "FLOAT, FLOAT16 or BF16");
+            dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
     commonParams.rowAlign = (commonParams.rowSize + alignment - 1) / alignment * alignment;

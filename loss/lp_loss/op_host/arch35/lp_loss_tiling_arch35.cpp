@@ -71,10 +71,12 @@ ge::graphStatus LpLossTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
     auto iter = DTYEP_2_INT_KEY.find(this->outputDtype);
-    OP_CHECK_IF(iter == DTYEP_2_INT_KEY.end(),
-        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", ToString(this->outputDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    if (iter == DTYEP_2_INT_KEY.end()) {
+        std::string dtypeStr = ToString(this->outputDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", dtypeStr.c_str(),
+            "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
     if (inputPDesc->GetDataType() != inputLDesc->GetDataType()) {
         std::string dtypeMsg = ToString(inputPDesc->GetDataType()) + " and " + ToString(inputLDesc->GetDataType());
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "predict and label",
@@ -122,7 +124,8 @@ ge::graphStatus LpLossTiling::TilingEle()
                         OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for fp32"),
                         return ge::GRAPH_FAILED);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", ToString(this->outputDtype).c_str(),
+        std::string dtypeStr = ToString(this->outputDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", dtypeStr.c_str(),
             "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
@@ -178,9 +181,11 @@ ge::graphStatus LpLossTiling::RunTiling(const ReduceOpCompileInfo* compileInfo)
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
     auto P = attrs->GetAttrPointer<int>(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, P);
-    OP_CHECK_IF(*P != 1,
-        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "p", std::to_string(*P).c_str(), "1"),
-        return ge::GRAPH_FAILED);
+    if (*P != 1) {
+        std::string attrStr = std::to_string(*P);
+        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "p", attrStr.c_str(), "1");
+        return ge::GRAPH_FAILED;
+    }
     const string reductionStr = string(attrs->GetAttrPointer<char>(1));
     auto iter = STR_2_INT.find(reductionStr);
     OP_CHECK_IF(iter == STR_2_INT.end(),

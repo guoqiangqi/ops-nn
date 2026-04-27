@@ -125,10 +125,12 @@ ge::graphStatus SoftmaxCrossEntropyWithLogitsRegbaseTiling::CheckInputDtype()
         return ge::GRAPH_FAILED;
     }
     bool validDtype = featuresDtype == ge::DT_BF16 || featuresDtype == ge::DT_FLOAT || featuresDtype == ge::DT_FLOAT16;
-    OP_CHECK_IF(!validDtype,
-                OP_LOGE_FOR_INVALID_DTYPE(
-                    context_->GetNodeName(), "features", ToString(featuresDtype).c_str(), "FLOAT, FLOAT16 or BF16"),
-                return ge::GRAPH_FAILED);
+    if (!validDtype) {
+        std::string dtypeStr = ToString(featuresDtype);
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context_->GetNodeName(), "features", dtypeStr.c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
