@@ -66,3 +66,4 @@ TEST_F(HardtanhGradInfershapeTest, hardtanh_grad_infershape_diff_test2){
     op.UpdateInputDesc("grad", tensor_desc2);
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 }
+
