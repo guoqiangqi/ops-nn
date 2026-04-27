@@ -500,6 +500,9 @@ static const aclTensor* GetMatMulOp(
     const bool transposeX1, const bool transposeX2, const bool offsetX,
     const int64_t opImplModeEnum, aclOpExecutor* executor)
 {
+    bool enableFp32Output = NeedEnable3510Fp32Output(
+        mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_dtype,
+        KEEP_DTYPE, bias);
     if (IsShapeValid(x1, x2, transposeX1, transposeX2) || CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
         (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo))) {
         OP_LOGI("Hit matmul_v3 scenario.");

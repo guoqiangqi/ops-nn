@@ -422,6 +422,10 @@ const aclTensor* GetBatchMatmulOp(
     bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor, bool isBaddbmm)
 {
     auto bmmOpOut = selfTransdata;
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool enable3510Fp32Output = NeedEnable3510Fp32Output(
+        matmulOpInfo.support_info.self_dtype, matmulOpInfo.support_info.mat2_dtype,
+        matmulOpInfo.support_info.output_dtype, KEEP_DTYPE, bias);
     if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2) || IsShapeValid3D(selfTransdata, mat2Transdata, adjX1, adjX2)) {
         auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
         if ((npuArch == NpuArch::DAV_3510) && // 1.多维*2维(左非转置)2.多维*多维batch为1
