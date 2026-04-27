@@ -240,7 +240,7 @@ uint64_t GetMaxBaseWithLimit(
     uint64_t maxBaseMNWithKInner =
         compileInfo.l1Size / (NUM_TWO * DB_SIZE * args.aDtypeSize * std::min(kAlignUnit, kAlignValue));
     maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
-    // 输入shape约束
+    // 输入shape约束 
     maxBaseBlock =
         std::min(ops::CeilAlign(shapeValue, baseAlignUnit), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
     return maxBaseBlock;
