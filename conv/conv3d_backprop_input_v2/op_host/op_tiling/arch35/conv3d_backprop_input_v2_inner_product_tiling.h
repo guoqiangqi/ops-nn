@@ -84,6 +84,12 @@ protected:
     virtual void AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
     virtual void SetTilingData(
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
+    int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk = false) const;
+    void SetGroupConvMode(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+
+    void SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    void SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    void SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
 
     // 确保L1参数在合法范围内，并进行必要的调整以避免越界或资源超限
     virtual void LegalProtection(L1TilingParams& l1Params, L0TilingParams& l0Params);
