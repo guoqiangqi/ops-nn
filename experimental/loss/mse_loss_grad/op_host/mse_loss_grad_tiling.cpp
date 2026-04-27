@@ -107,8 +107,8 @@ static ge::graphStatus MseLossGradTilingFunc(gert::TilingContext* context)
     float cof = 1.0;
     MseLossGradTilingData* tiling = context->GetTilingData<MseLossGradTilingData>();
 
-    auto inputStorageShape = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputStorageShape);
+    auto inputStorageShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputStorageShape);
     gert::Shape& shape_reduction = inputStorageShape->GetStorageShape();
 
     int32_t dimNum = shape_reduction.GetDimNum();
