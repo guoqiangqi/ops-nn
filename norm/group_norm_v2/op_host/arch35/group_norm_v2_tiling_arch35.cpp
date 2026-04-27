@@ -16,6 +16,7 @@
 #include "op_api/runtime2_util.h"
 #include "error_util.h"
 #include <nlohmann/json.hpp>
+#include "op_common/op_host/util/platform_util.h"
 
 using namespace ge;
 using namespace std;
@@ -33,8 +34,8 @@ static const uint64_t INPUT_IDX_X = 0;
 static const uint64_t INPUT_IDX_GAMMA = 1;
 static const uint64_t INPUT_IDX_BETA = 2;
 static const uint64_t PROCESSSIZE = 8192;
-static const uint64_t BLOCK_SIZE = 32U;
-static const uint64_t VECTOR_LENGTH = 256U;
+static const uint32_t BLOCK_SIZE = 32U;
+static const uint32_t VECTOR_LENGTH = 256U;
 static const uint64_t RESERVED_WORKSPACE_SIZE_950 = 16UL * 1024UL * 1024UL;
 static const uint64_t FOUR_BUFFER = 4;
 static const uint64_t BUFFER_NUM = 2;
@@ -669,6 +670,8 @@ static ge::graphStatus TilingPrepare4GroupNormV2(gert::TilingParseContext *conte
         uint64_t ubSize;
         ascendc_platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
         compile_info->ubSize = static_cast<int64_t>(ubSize);
+        compile_info->blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
+        compile_info->vectorLength = static_cast<int64_t>(Ops::Base::GetVRegSize(context));
         return ge::GRAPH_SUCCESS;
     }
     return ge::GRAPH_FAILED;
