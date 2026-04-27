@@ -24,6 +24,18 @@ using namespace conv_tiling;
 namespace optiling {
 namespace conv_ops_tiling {
 
+template<typename T, typename ToStringFunc>
+std::string VectorToString(const std::vector<T>& vec, ToStringFunc toStringFunc) {
+    std::ostringstream oss;
+    oss << "[" << vec.size() << "]: [";
+    for (size_t i = 0; i < vec.size(); ++i) {
+        oss << toStringFunc(vec[i]);
+        if (i < vec.size() - 1) oss << ", ";
+    }
+    oss << "]";
+    return oss.str();
+}
+
 ge::graphStatus ShapeAttrSynthesisCheck(ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo, gert::TilingContext* context)
 {
     int64_t cmpHo = ConvComputeHo(oriShapeAttrInfo.oriFmapH, oriShapeAttrInfo.oriWeightH, oriShapeAttrInfo.oriPadTop,
@@ -73,6 +85,13 @@ ge::graphStatus ShapeAttrSynthesisCheckAux(const ConvAscendcOriginShapeAttrInfo 
     if (oriShapeAttrInfo.oriWeightN % oriShapeAttrInfo.oriGroups != 0) {
         OP_LOGE(context->GetNodeName(), "%s AscendC: weight Cout (%ld) mod groups (%ld) != 0",
             context->GetNodeType(), oriShapeAttrInfo.oriWeightN, oriShapeAttrInfo.oriGroups);
+        std::string reason = "this param's shape[0] must fully divided by attr groups 3";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "filter",
+            VectorToString({oriShapeAttrInfo.oriWeightN,
+                            oriShapeAttrInfo.oriWeightC,
+                            oriShapeAttrInfo.oriWeightH,
+                            oriShapeAttrInfo.oriWeightW}, std::to_string),
+            reason);
         return ge::GRAPH_FAILED;
     }
     if (oriShapeAttrInfo.oriFmapC != oriShapeAttrInfo.oriWeightC * oriShapeAttrInfo.oriGroups) {
