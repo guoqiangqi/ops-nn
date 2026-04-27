@@ -21,6 +21,8 @@
 #include "conv3d_backprop_input_v2_base_tiling.h"
 #include "conv3d_backprop_input_v2_common.h"
 #include "../common/conv_backprop_input_tuning_tiling.h"
+#include "../common/conv_backprop_input_context_utils.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 
 namespace Ops {
 namespace NN {
@@ -32,17 +34,23 @@ constexpr uint32_t MAX_K_VALUE_SPLIT_K = 32768;
 // 暂定切HkWk准入为8192
 constexpr uint32_t MAX_K_VALUE_TILING_KERNEL = 8192;
 
-class Conv3DDXV2InnerProductTiling : public Conv3DBackpropInputV2TilingArch35 {
+class Conv3DDXV2InnerProductTiling : public TilingBaseClass {
 public:
-    explicit Conv3DDXV2InnerProductTiling(gert::TilingContext* context) : Conv3DBackpropInputV2TilingArch35(context)
+    explicit Conv3DDXV2InnerProductTiling(gert::TilingContext* context) : TilingBaseClass(context)
     {
         Reset();
     }
     ~Conv3DDXV2InnerProductTiling() override = default;
+    void Reset(gert::TilingContext* context) override
+    {
+        TilingBaseClass::Reset(context);
+        Reset();
+    }
 
 protected:
     bool IsCapable() override;
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
+    ge::graphStatus GetPlatformInfo() override;
     // 2、获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
     // 3、计算数据切分TilingData
@@ -54,7 +62,9 @@ protected:
     // 6、计算Workspace 大小
     ge::graphStatus GetWorkspaceSize() override;
     // 7、保存Tiling数据
+    ge::graphStatus PostTiling() override;
 
+    void Reset();
     ge::graphStatus GetPublicShapeAttrsInfo();
     void EqualL1MatchStepMNKCore(
         L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t curHiWiSize,
@@ -98,6 +108,11 @@ protected:
     void TranslateTilingRunInfo(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
     bool isGetTilingFromRepo = false;
 
+    void PrintRunInfoData();
+    void PrintTilingRunInfo();
+    void PrintTilingData();
+    void PrintTilingSummary();
+    bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling);
 private:
     bool CheckC04Enable();
     bool CheckVecTrans16bitPlus(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
