@@ -273,11 +273,11 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
     uint32_t dConcurrentCount = dArgmaxActual_ / curDProBatchSize_;
 
-    if (wOutputActual_ * RATIO > vlT2_) {
+    if (wArgmaxActual_ * RATIO > vlT2_) {
         SingleRowGather(computeAddr,argmaxAddr);
-    } else if (hOutputActual_ * wOutputActual_ * RATIO > vlT2_) {
+    } else if (hArgmaxActual_ * wArgmaxActual_ * RATIO > vlT2_) {
         MultiRowGather(computeAddr,argmaxAddr);
-    } else if( dOutputActual_ * hOutputActual_ * wOutputActual_ * RATIO > vlT2_){
+    } else if( dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_ * RATIO > vlT2_){
         MultiDepGather(computeAddr,argmaxAddr);
     }else {
         MultiNcGather(computeAddr, argmaxAddr);
