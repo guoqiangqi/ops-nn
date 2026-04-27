@@ -174,8 +174,8 @@ struct RunInfoParaV2 {
 
     int32_t load3d_special;
     int32_t hf32_flag;
-    int32_t groups;
-    int32_t enlarge;
+    int32_t groups;  // 950
+    int32_t enlarge; // 950
     // format vars
     ge::Format outBackpropFormat;
     ge::Format filterFormat;
@@ -240,6 +240,7 @@ protected:
     bool CheckDtypeFormatAttrs(size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const;
     bool AnalyzeDtype() const;
     void SetDxTilingFromTbeTiling();
+    void PrintTilingData();
     void PrintTbeTiling();
     int32_t GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLits) const;
     int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk = false) const;
@@ -265,9 +266,6 @@ protected:
     void SetTilingValue(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams);
     ge::graphStatus SetCoreMemSizeInfo();
     void PrintRunInfoData();
-    void PrintTilingRunInfo();
-    void PrintTilingData();
-    void PrintTilingSummary();
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;
@@ -275,7 +273,6 @@ protected:
     bool enableSplitDk_ = false;
     bool hasBiasFlag_ = false;
     bool hasScaleFlag_ = false;
-    bool splitKMode_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
     uint8_t kernelSplitMode_ = 0;
@@ -296,7 +293,6 @@ protected:
     conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData tilingData_ = {};
     Conv3dBpInputV2RunInfo runInfo_ = {};
     PlatformInfo platformInfo_;
-    TilingRunInfo tilingRunInfo_;
 
 private:
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};

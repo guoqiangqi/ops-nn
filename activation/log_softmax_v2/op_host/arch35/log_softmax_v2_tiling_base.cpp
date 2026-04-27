@@ -17,7 +17,6 @@
 
 namespace optiling
 {
-using namespace Ops::Base;
 ge::graphStatus LogSoftmaxV2TilingBase::GetAndCheckDtypes()
 {
     OP_LOGD("LogSoftmaxV2TilingBase", "check dtypes enter");
@@ -32,16 +31,17 @@ ge::graphStatus LogSoftmaxV2TilingBase::GetAndCheckDtypes()
     OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     yDtype_ = yDesc->GetDataType();
 
-    if (xDtype_ != yDtype_) {
-        std::string dtypeMsg = ToString(xDtype_) + " and " + ToString(yDtype_);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context_->GetNodeName(), "logits and logsoftmax", dtypeMsg.c_str(),
-            "The dtypes of input logits and output logsoftmax should be the same");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(xDtype_ != yDtype_,
+                    OP_LOGE(context_->GetNodeName(),
+                                                    "Input x dtype [%s] and Output y dtype [%s] should be same.",
+                                                    ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str(),
+                                                    ge::TypeUtils::DataTypeToSerialString(yDtype_).c_str()),
+                    return ge::GRAPH_FAILED);
     OP_CHECK_IF(xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_FLOAT && xDtype_ != ge::DT_BF16,
-                    OP_LOGE_FOR_INVALID_DTYPE(
-                        context_->GetNodeName(), "logits", ToString(xDtype_).c_str(), "FLOAT, FLOAT16 or BF16"),
+                    OP_LOGE(
+                        context_->GetNodeName(),
+                        "Input x dtype is [%s], only support dtype ge::ge::DT_FLOAT16, ge::DT_FLOAT or ge::DT_BF16.",
+                        ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str()),
                     return ge::GRAPH_FAILED);
 
     xDtypeSize_ = xDtype_ == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;

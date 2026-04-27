@@ -1760,7 +1760,6 @@ VC1@ops-nn:
         - ops/ops-nn/quant/trans_quant_param_v2/op_kernel/trans_quant_param_v2.h
         - ops/ops-nn/index/quant_update_scatter/
         - ops/ops-nn/index/sparse_slice/
-        - ops/ops-nn/quant/quant_max/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -1968,8 +1967,6 @@ VC8@ops-nn:
         - ops/ops-nn/index/scatter_elements_v2/op_kernel/scatter_elements.h
         - ops/ops-nn/index/masked_scatter/op_host/arch35/
         - ops/ops-nn/index/masked_scatter/op_kernel/arch35/
-        - ops/ops-nn/index/bucketize_v2/op_host/arch35/
-        - ops/ops-nn/index/bucketize_v2/op_kernel/arch35/
         - ops/ops-nn/index/scatter_nd_add/op_host/arch35/
         - ops/ops-nn/index/scatter_nd_add/op_kernel/arch35/
         - ops/ops-nn/index/reverse_v2/op_host/
@@ -2006,8 +2003,6 @@ VC8@ops-nn:
       test_code: 
         - ops/ops-nn/index/scatter_elements/examples/
         - ops/ops-nn/index/scatter_elements/tests/
-        - ops/ops-nn/index/bucketize_v2/examples/
-        - ops/ops-nn/index/bucketize_v2/tests/
         - ops/ops-nn/index/scatter_elements_v2/examples/
         - ops/ops-nn/index/scatter_elements_v2/tests/
         - ops/ops-nn/index/masked_scatter/examples/

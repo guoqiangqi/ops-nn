@@ -35,11 +35,7 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
         return false;
     }
 
-    if (Conv3DDXV2KernelSplitFullLoadTiling::GetTilingFromRepo()) {
-        isGetTilingFromRepo = true;
-    }
-
-    if (!tilingRunInfo_.enableSplitKernelFlag) {
+    if (!enableSplitKernel_) {
         return false;
     }
 
@@ -53,9 +49,9 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 ge::graphStatus Conv3DDXV2KernelSplitFullLoadTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable kernel split full load tiling");
-    if (isGetTilingFromRepo) {
+    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: KernelSplitFullLoad get tiling from knowledge_tiling success.");
-        PrintTilingSummary();
+        PrintTilingData();
         return ge::GRAPH_SUCCESS;
     }
 
@@ -85,7 +81,7 @@ ge::graphStatus Conv3DDXV2KernelSplitFullLoadTiling::DoLibApiTiling()
     }
     Conv3DDXV2KernelSplitTiling::UpdateWorkSpaceSize(l0Params);
     Conv3DDXV2KernelSplitTiling::SetTilingData(coreParams, l1Params, l0Params);
-    PrintTilingSummary();
+    PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -135,7 +131,7 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
             // 耦合架构下cin小，kernel拆分 scalar bound严重，理论建模失效，在负载均衡下尽可能减少计算轮次
             uint64_t maxSingleCoreM = Base::CeilDiv(tilingRunInfo.mValue, static_cast<uint64_t>(coreNum_));
             maxSingleCoreM = Ops::Base::CeilAlign(maxSingleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
-            maxBaseM = std::min(static_cast<uint64_t>(kernelSplitPara_.isA16W8 ? MAX_BASE_MN_A16W8 : MAX_BASE_MN), maxSingleCoreM);
+            maxBaseM = std::min(static_cast<uint64_t>(MAX_BASE_MN), maxSingleCoreM);
         }
         uint32_t mL0cMax = std::max(l0cMaxNum / baseN / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
         baseM = std::min(maxBaseM, mL0cMax);

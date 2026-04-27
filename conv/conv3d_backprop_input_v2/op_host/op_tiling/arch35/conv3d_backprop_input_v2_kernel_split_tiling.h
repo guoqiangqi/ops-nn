@@ -35,8 +35,6 @@ struct KernelSplitPara {
     uint32_t maxSplitKw;
     uint32_t curWi;
     bool isKernelSplitOnlyH;
-    bool isA16W8 = false;
-    bool isA16W8GroupNoEnlarge = false;
 };
 
 class Conv3DDXV2KernelSplitTiling : public Conv3DDXV2InnerProductTiling {
@@ -85,15 +83,11 @@ protected:
     void UpdateWorkSpaceSize(L0TilingParams& l0Params);
 
     // for kernel split param
+    bool enableSplitKernel_ = false;
     uint32_t kSCoutFullLoad_ = 0;
     uint32_t kSUseWorkSpace_ = 0;
     uint64_t usrSpaceSizeForKernelSplit_ = 0;
     KernelSplitPara kernelSplitPara_ = {};
-
-    bool GetTilingFromRepo();
-    void TranslateTilingRunInfo(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
-    void PrintTilingRunInfo();
-    void PrintTilingSummary();
 
 private:
     void SetParamForKernelSplit(bool isKernelSplitOnlyH = true);
