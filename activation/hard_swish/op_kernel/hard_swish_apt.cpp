@@ -8,47 +8,35 @@
 * See LICENSE in the root of the software repository for the full text of the License.
 */
 
-/**
-* NOTE: Portions of this code were AI-generated and have been
-* technically reviewed for functional accuracy and security
-*/
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "arch35/hard_swish_dag.h"
+#include "atvoss/elewise/elewise_base_struct.h"
+#include "atvoss/elewise/elewise_sch_16b.h"
 
-/**
- * \file hard_swish_arch35.cpp
- * \brief HardSwish 算子 kernel 入口（arch35 - Ascend950）
- *
- * 模板分发：
- *   schMode=0 (FP32): HardSwish<float>
- *   schMode=1 (FP16): HardSwishFp16（提升至 fp32 计算）
- *   schMode=2 (BF16): HardSwishBf16（提升至 fp32 计算）
- */
+using namespace AscendC;
+using namespace HardSwishOp;
+using namespace Ops::Base;
 
-#include "arch35/hard_swish.h"
+namespace {
+}
 
-enum class HardSwishTilingKey : uint32_t {
-    TILING_KEY_FP32 = 0,
-    TILING_KEY_FP16 = 1,
-    TILING_KEY_BF16 = 2,
-};
-
-template <uint32_t schMode>
 __global__ __aicore__ void hard_swish(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(HardSwishTilingData);
-    GET_TILING_DATA_WITH_STRUCT(HardSwishTilingData, tilingData, tiling);
-    if constexpr (schMode == static_cast<uint32_t>(HardSwishTilingKey::TILING_KEY_FP32)) {
-        NsHardSwish::HardSwish<float> op;
-        op.Init(x, y, &tilingData);
-        op.Process();
-    }
-    if constexpr (schMode == static_cast<uint32_t>(HardSwishTilingKey::TILING_KEY_FP16)) {
-        NsHardSwish::HardSwishFp16 op;
-        op.Init(x, y, &tilingData);
-        op.Process();
-    }
-    if constexpr (schMode == static_cast<uint32_t>(HardSwishTilingKey::TILING_KEY_BF16)) {
-        NsHardSwish::HardSwishBf16 op;
-        op.Init(x, y, &tilingData);
-        op.Process();
+    REGISTER_TILING_DEFAULT(EleBaseTilingData16B);
+    GET_TILING_DATA_PTR_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    if (TILING_KEY_IS(0UL)) {
+        ElementwiseSch16B<0UL, GraphHardSwish<half, float>::OpDag> sch(tilingData);
+        sch.Init(x, y);
+        sch.Process();
+    } else if (TILING_KEY_IS(1UL)) {
+        ElementwiseSch16B<0UL, GraphHardSwish<bfloat16_t, float>::OpDag> sch(tilingData);
+        sch.Init(x, y);
+        sch.Process();
+    } else if (TILING_KEY_IS(2UL)) {
+        ElementwiseSch16B<0UL, GraphHardSwish<float, float>::OpDag> sch(tilingData);
+        sch.Init(x, y);
+        sch.Process();
     }
 }

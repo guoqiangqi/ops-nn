@@ -70,3 +70,21 @@ TEST_F(elugrad, elugrad_infer_same_test) {
     gert::Shape expected_output_shape = {1, 3, 4};
     ASSERT_EQ(Ops::Base::ToString(*output_desc), Ops::Base::ToString(expected_output_shape));
 }
+
+TEST_F(elugrad, elugrad_infer_shape_mismatch_failed) {
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EluGrad")->infer_shape;
+    gert::StorageShape gradsShape = {{1, 3, 4}, {1, 3, 4}};
+    gert::StorageShape activationsShape = {{1, 3, 5}, {1, 3, 5}};
+    gert::StorageShape yShape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&gradsShape, &activationsShape})
+                      .OutputShapes({&yShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

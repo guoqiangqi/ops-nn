@@ -79,7 +79,7 @@ TEST_F(l2_elu_test, l2_elu_inf_FLOAT_ND)
     // ut.TestPrecision();
 }
 
-// alpha = inf场景_DOUBLE_ND
+// alpha = inf场景_DOUBLE_ND（不支持DOUBLE）
 TEST_F(l2_elu_test, l2_elu_inf_DOUBLE_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_DOUBLE, ACL_FORMAT_ND);
@@ -96,7 +96,7 @@ TEST_F(l2_elu_test, l2_elu_inf_DOUBLE_ND)
     // only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
     // precision simulate
     // ut.TestPrecision();
@@ -724,7 +724,7 @@ TEST_F(l2_elu_test, ascend950_l2_elu_normal_BF16_ND)
     auto scaleDesc = ScalarDesc(scale);
     float inputScale = 1.0;
     auto inputScaleDesc = ScalarDesc(inputScale);
-    auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto outDesc = TensorDesc({2}, ACL_BF16, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnElu, INPUT(selfDesc, alphaDesc, scaleDesc, inputScaleDesc), OUTPUT(outDesc));
 

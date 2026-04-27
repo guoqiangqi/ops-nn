@@ -101,6 +101,14 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
         OP_LOGE(context, "invalid dtype");
         return ge::GRAPH_FAILED;
     }
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    auto outDtype = outputDesc->GetDataType();
+    if (supportedDtype.count(outDtype) == 0) {
+        OP_LOGE(context, "invalid output dtype");
+        return ge::GRAPH_FAILED;
+    }
+    OP_CHECK_IF(dataType != outDtype, OP_LOGE(context, "input/output dtype should be same"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -144,7 +152,7 @@ static ge::graphStatus HardSwishV2TilingFunc(gert::TilingContext* context)
 
     // 4、设置tiling信息
     HardSwishV2TilingData* tiling = context->GetTilingData<HardSwishV2TilingData>();
-    //OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(HardSwishV2TilingData), 0, sizeof(HardSwishV2TilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     // --- safer numeric types ---

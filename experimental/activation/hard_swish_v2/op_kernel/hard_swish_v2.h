@@ -89,7 +89,7 @@ __aicore__ inline void HardSwishV2<T>::Init(GM_ADDR x, GM_ADDR z, const HardSwis
 
     pipe.InitBuffer(inputQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(outputQueueZ, BUFFER_NUM, this->tileDataNum * sizeof(T));
-    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value){
+    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value || AscendC::Std::is_same<T, float16_t>::value){
         pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpBuf1, this->tileDataNum * sizeof(float));
     }else{
@@ -119,30 +119,26 @@ __aicore__ inline void HardSwishV2<T>::Compute(int32_t progress)
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
     if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value || AscendC::Std::is_same<T, float16_t>::value) {
-        AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
-        AscendC::LocalTensor<float> tmp1 = tmpBuf1.Get<float>(); 
-        // 将输入从bfloat16转换为float
-        AscendC::Cast(tmp0, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Cast(tmp1, zLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        AscendC::LocalTensor<float> xFp32 = tmpBuf0.Get<float>();
+        AscendC::LocalTensor<float> tmpFp32 = tmpBuf1.Get<float>();
+        // y = x * min(max(x + 3, 0), 6) / 6 (fp16/bf16 path uses fp32 compute)
+        AscendC::Cast(xFp32, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
         PipeBarrier<PIPE_V>();
-        // 执行计算 (使用float类型)
-        AscendC::Adds(tmp1, tmp0, 3.0f, this->processDataNum);
+        AscendC::Adds(tmpFp32, xFp32, 3.0f, this->processDataNum);
         PipeBarrier<PIPE_V>();
-        AscendC::Maxs(tmp1, tmp1, 0.0f, this->processDataNum);
+        AscendC::Maxs(tmpFp32, tmpFp32, 0.0f, this->processDataNum);
         PipeBarrier<PIPE_V>();
-        AscendC::Mins(tmp1, tmp1, 6.0f, this->processDataNum);
+        AscendC::Mins(tmpFp32, tmpFp32, 6.0f, this->processDataNum);
         PipeBarrier<PIPE_V>();
-        AscendC::Duplicate<float>(tmp0, 6.0f, this->processDataNum);
+        AscendC::Muls(tmpFp32, tmpFp32, 1.0f / 6.0f, this->processDataNum);
         PipeBarrier<PIPE_V>();
-        AscendC::Div(tmp1, tmp1, tmp0, this->processDataNum);
-        PipeBarrier<PIPE_V>();
-        AscendC::Mul(tmp1, tmp0, tmp1, this->processDataNum); // 使用原始x值
+        AscendC::Mul(tmpFp32, xFp32, tmpFp32, this->processDataNum);
         PipeBarrier<PIPE_V>();
         // 将结果从float转换回bfloat16或float16
         if(AscendC::Std::is_same<T, bfloat16_t>::value){
-            AscendC::Cast(zLocal, tmp1,AscendC::RoundMode::CAST_RINT, this->processDataNum);
+            AscendC::Cast(zLocal, tmpFp32,AscendC::RoundMode::CAST_RINT, this->processDataNum);
         }else{
-            AscendC::Cast(zLocal, tmp1, AscendC::RoundMode::CAST_NONE, this->processDataNum);     
+            AscendC::Cast(zLocal, tmpFp32, AscendC::RoundMode::CAST_NONE, this->processDataNum);     
         }
     }else{
         AscendC::LocalTensor<T> tmp0 = tmpBuf0.Get<T>();

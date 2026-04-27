@@ -269,6 +269,22 @@ function(gen_cust_optiling_symbol)
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
     -Wl,-Bsymbolic
     )
+
+  if(EXISTS "${CMAKE_BINARY_DIR}/libcust_opmaster_rt2.0.so" AND NOT EXISTS "${CMAKE_BINARY_DIR}/liboptiling.so")
+    execute_process(
+      COMMAND ln -sf ${CMAKE_BINARY_DIR}/libcust_opmaster_rt2.0.so ${CMAKE_BINARY_DIR}/liboptiling.so
+    )
+  endif()
+
+  add_custom_command(
+    OUTPUT ${CMAKE_BINARY_DIR}/liboptiling.so
+    COMMAND ${CMAKE_COMMAND} -E create_symlink
+            ${CMAKE_BINARY_DIR}/libcust_opmaster_rt2.0.so
+            ${CMAKE_BINARY_DIR}/liboptiling.so
+    DEPENDS ${CMAKE_BINARY_DIR}/libcust_opmaster_rt2.0.so
+    COMMENT "Create liboptiling.so compatibility link for custom package install"
+  )
+  add_custom_target(custom_optiling_link ALL DEPENDS ${CMAKE_BINARY_DIR}/liboptiling.so)
 endfunction()
 
 function(gen_cust_proto_symbol)

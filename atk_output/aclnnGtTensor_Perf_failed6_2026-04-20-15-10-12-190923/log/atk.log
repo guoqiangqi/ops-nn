@@ -1,0 +1,230 @@
+[2026-04-20 15:10:12,513] [INFO] [MainProcess] [24661] [decorators.py:33]  task_output_path: /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923
+[2026-04-20 15:10:12,513] [INFO] [MainProcess] [24661] [decorators.py:33]  start atk task: namespace(case='/home/tyt/atk/aclnnGtTensor/aclnnGtTensor_Perf_failed6.json', nodes='/home/tyt/atk/aclnnGtTensor/nodes_aclnnGtTensor_Perf_card6_single.yaml', plugin_path='/home/tyt/atk/aclnnGtTensor/execute_aclnnGtTensor.py', task=['performance_device'], bind_cpu_type='0', log='info', fast_case=None, celery_log='warning', save_data=None, print_data='', start=None, end=None, acl_json='', white_list=None, black_list=None, random_nums=None, random_align_32b_nums=None, bm_device=<BenchmarkDevice.CPU: 'cpu'>, syc_dataset=False, single_process=False, mssanitizer=False, ms_log_path=None, max_task=100, trace=False, timeout=None, db_timeout=None, db_path=None, xrun_whl=None, boundary_filter='default', keyword_filter=None, cpp_func_signature_type_path=False, triton_ut_path=None, atb_api_path=None, input_data=None, experimental_config_path=None, bm_output_path=None, sqlite_web_port='8881', loop_nums=1, disable_id_seed=False, dc_loop_nums=50, performance_data=[], atc_config=None, need_time=True, ct_tool=False, nodes_list={})
+[2026-04-20 15:10:12,636] [INFO] [MainProcess] [24661] [decorators.py:33]  execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 15:10:12,637] [INFO] [MainProcess] [24661] [decorators.py:33]  Module execute_aclnnGtTensor has been registered.
+[2026-04-20 15:10:12,637] [INFO] [MainProcess] [24661] [decorators.py:33]  pycalnn_execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 15:10:12,637] [INFO] [MainProcess] [24661] [execute_aclnnGtTensor.py:10]  execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 15:10:12,637] [INFO] [MainProcess] [24661] [execute_aclnnGtTensor.py:23]  pycalnn_execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 15:10:12,727] [INFO] [127.0.0.1:9090@create_dataset] [24829] [process.py:315]  start run {'queues': '127.0.0.1:9090@create_dataset', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 15:10:12,867] [INFO] [127.0.0.1:9090@device_run_6] [24844] [process.py:315]  start run {'queues': '127.0.0.1:9090@device_run_6', 'pool': 'solo', 'concurrency': 1, 'autoscale': '1,1', 'prefetch_multiplier': 16}
+[2026-04-20 15:10:13,016] [INFO] [127.0.0.1:9090@cpu_run] [24847] [process.py:315]  start run {'queues': '127.0.0.1:9090@cpu_run', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 15:10:13,156] [INFO] [127.0.0.1:9090@compare] [24862] [process.py:315]  start run {'queues': '127.0.0.1:9090@compare', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 15:10:13,290] [WARNING] [SqliteWebProcess-6] [24876] [process.py:315]  Sqlite web service start failed, error_message is [Errno 2] No such file or directory
+[2026-04-20 15:10:13,317] [INFO] [MainProcess] [24661] [decorators.py:33]  create_tasks start!!!, case_config_name:torch.gt, all_cases_num: 6
+[2026-04-20 15:10:13,477] [INFO] [MainProcess] [24661] [decorators.py:33]  create_tasks over!!!, case_config_name:torch.gt, all_cases_num: 6
+[2026-04-20 15:10:14,014] [INFO] [ForkPoolWorker-2] [24833] [trace.py:736]  [case 7104] start CREATE DATASET.
+[2026-04-20 15:10:14,019] [INFO] [ForkPoolWorker-4] [24837] [trace.py:736]  [case 9281] start CREATE DATASET.
+[2026-04-20 15:10:14,023] [INFO] [ForkPoolWorker-3] [24835] [trace.py:736]  [case 8773] start CREATE DATASET.
+[2026-04-20 15:10:14,028] [INFO] [ForkPoolWorker-1] [24831] [trace.py:736]  [case 4891] start CREATE DATASET.
+[2026-04-20 15:10:14,056] [INFO] [ForkPoolWorker-1] [24831] [trace.py:736]  [case 4891] SUCCESS CREATE DATASET.
+[2026-04-20 15:10:14,145] [INFO] [ForkPoolWorker-1] [24831] [trace.py:736]  [case 9313] start CREATE DATASET.
+[2026-04-20 15:10:14,284] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 4891] start run CPU OPP TASK.
+[2026-04-20 15:10:14,292] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 4891][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:14,292] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 4891][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:14,292] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 4891][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 15:10:14,299] [INFO] [ForkPoolWorker-2] [24833] [trace.py:736]  [case 7104] SUCCESS CREATE DATASET.
+[2026-04-20 15:10:14,324] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 4891][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:10:14,326] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 4891] SUCCESS run CPU OPP TASK.
+[2026-04-20 15:10:14,392] [INFO] [ForkPoolWorker-2] [24833] [trace.py:736]  [case 9334] start CREATE DATASET.
+[2026-04-20 15:10:15,006] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 4891] start run PYACLNN OPP TASK.
+[2026-04-20 15:10:15,031] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  在 /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so 中找到接口：aclnnGtTensorGetWorkspaceSize
+[2026-04-20 15:10:15,032] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  import aclnnGtTensorGetWorkspaceSize  from /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so success!
+[2026-04-20 15:10:15,292] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 7104] start run CPU OPP TASK.
+[2026-04-20 15:10:15,392] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 7104][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:15,392] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 7104][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:15,392] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 7104][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 15:10:15,445] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 7104][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:10:15,446] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 7104] SUCCESS run CPU OPP TASK.
+[2026-04-20 15:10:16,323] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 4891][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:16,325] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 4891][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:16,325] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 4891][RUN OPP TASK] Start Execute OPP on ['performance_device']
+[2026-04-20 15:10:16,667] [INFO] [ForkPoolWorker-3] [24835] [trace.py:736]  [case 8773] SUCCESS CREATE DATASET.
+[2026-04-20 15:10:16,697] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  =完成 warmup 阶段==
+[2026-04-20 15:10:16,842] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  =完成自定义pyaclnn api阶段==
+[2026-04-20 15:10:17,224] [INFO] [ForkPoolWorker-4] [24837] [trace.py:736]  [case 9281] SUCCESS CREATE DATASET.
+[2026-04-20 15:10:17,310] [INFO] [ForkPoolWorker-3] [24853] [trace.py:736]  [case 8773] start run CPU OPP TASK.
+[2026-04-20 15:10:18,322] [INFO] [ForkPoolWorker-4] [24855] [trace.py:736]  [case 9281] start run CPU OPP TASK.
+[2026-04-20 15:10:18,361] [INFO] [ForkPoolWorker-3] [24853] [trace.py:736]  [case 8773][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:18,362] [INFO] [ForkPoolWorker-3] [24853] [trace.py:736]  [case 8773][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:18,362] [INFO] [ForkPoolWorker-3] [24853] [trace.py:736]  [case 8773][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 15:10:18,544] [INFO] [ForkPoolWorker-3] [24853] [trace.py:736]  [case 8773][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:10:18,578] [INFO] [ForkPoolWorker-3] [24853] [trace.py:736]  [case 8773] SUCCESS run CPU OPP TASK.
+[2026-04-20 15:10:18,746] [INFO] [ForkPoolWorker-4] [24855] [trace.py:736]  [case 9281][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:18,747] [INFO] [ForkPoolWorker-4] [24855] [trace.py:736]  [case 9281][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:18,747] [INFO] [ForkPoolWorker-4] [24855] [trace.py:736]  [case 9281][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 15:10:18,964] [INFO] [ForkPoolWorker-4] [24855] [trace.py:736]  [case 9281][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:10:19,037] [INFO] [ForkPoolWorker-4] [24855] [trace.py:736]  [case 9281] SUCCESS run CPU OPP TASK.
+[2026-04-20 15:10:19,792] [INFO] [ForkPoolWorker-1] [24831] [trace.py:736]  [case 9313] SUCCESS CREATE DATASET.
+[2026-04-20 15:10:20,300] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 9313] start run CPU OPP TASK.
+[2026-04-20 15:10:20,670] [INFO] [ForkPoolWorker-2] [24833] [trace.py:736]  [case 9334] SUCCESS CREATE DATASET.
+[2026-04-20 15:10:21,316] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 9334] start run CPU OPP TASK.
+[2026-04-20 15:10:22,178] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 9313][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:22,179] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 9313][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:22,179] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 9313][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 15:10:22,781] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 9313][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:10:22,849] [INFO] [ForkPoolWorker-1] [24849] [trace.py:736]  [case 9313] SUCCESS run CPU OPP TASK.
+[2026-04-20 15:10:22,867] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 4891] Start parsing Profiling files.
+[2026-04-20 15:10:22,870] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 4891] End to parses training profiler. Duration:0.00 second.
+[2026-04-20 15:10:22,871] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  The memory file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/4891/tpr_24844_20260420151016703_ascend_pt/ASCEND_PROFILER_OUTPUT/memory_record.csv is not exist. 
+[2026-04-20 15:10:22,871] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  Failed to parse summary file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/4891/tpr_24844_20260420151016703_ascend_pt/PROF_000001_20260420151016750_00024844EPJPLIAG/mindstudio_profiler_output/op_summary_20260420151020.csv, error: 'aicore_time(us)' is not in list
+[2026-04-20 15:10:22,876] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 4891] NPU AVG Profiler Time:1050.218 us, max memory allocated: 0 MB, max memory reserved: 0 MB, NPU std_deviation: 14.526439205806762, TFlops_e2e: 0, TFlops_cube: 0, MFU: 0
+[2026-04-20 15:10:22,878] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 4891][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:10:22,879] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 4891] SUCCESS run PYACLNN OPP TASK.
+[2026-04-20 15:10:22,933] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 7104] start run PYACLNN OPP TASK.
+[2026-04-20 15:10:22,935] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  在 /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so 中找到接口：aclnnGtTensorGetWorkspaceSize
+[2026-04-20 15:10:22,935] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  import aclnnGtTensorGetWorkspaceSize  from /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so success!
+[2026-04-20 15:10:23,054] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 7104][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:23,055] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 7104][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:23,055] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 7104][RUN OPP TASK] Start Execute OPP on ['performance_device']
+[2026-04-20 15:10:23,493] [INFO] [ForkPoolWorker-1] [24864] [trace.py:736]  [case 4891] start POST PROCESS, task:['performance_device'].
+[2026-04-20 15:10:23,494] [INFO] [ForkPoolWorker-1] [24864] [trace.py:736]  [case 4891] SUCCESS POST PROCESS.
+[2026-04-20 15:10:23,514] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 9334][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:23,515] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 9334][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:23,515] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 9334][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 15:10:23,551] [INFO] [ForkPoolWorker-1] [24864] [task.py:411]  [case 4891] start clean pyaclnn output data
+[2026-04-20 15:10:23,579] [INFO] [ForkPoolWorker-1] [24864] [task.py:411]  [case 4891] SUCCESS clean pyaclnn output data
+[2026-04-20 15:10:23,581] [INFO] [ForkPoolWorker-1] [24864] [task.py:411]  [case 4891] start clean cpu output data
+[2026-04-20 15:10:23,583] [INFO] [ForkPoolWorker-1] [24864] [task.py:411]  [case 4891] SUCCESS clean cpu output data
+[2026-04-20 15:10:24,164] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 9334][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:10:24,302] [INFO] [ForkPoolWorker-2] [24851] [trace.py:736]  [case 9334] SUCCESS run CPU OPP TASK.
+[2026-04-20 15:10:24,400] [INFO] [ResultProcess-5] [24879] [process.py:315]  
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+|  id_4891  | pyaclnn_0_input_bytes | pyaclnn_0_output_bytes | pyaclnn_0_std_deviation | pyaclnn_0_cube_computation | pyaclnn_0_api_statistic | device_perf(us) | perf_device_result |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+| pyaclnn_0 |          None         |          None          |    14.526439205806762   |      [0.0, 0.0, 0.0]       |           None          |   1050.218000   |         -          |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+[2026-04-20 15:10:28,471] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  =完成 warmup 阶段==
+[2026-04-20 15:10:28,652] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  =完成自定义pyaclnn api阶段==
+[2026-04-20 15:10:34,976] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 7104] Start parsing Profiling files.
+[2026-04-20 15:10:34,979] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 7104] End to parses training profiler. Duration:0.00 second.
+[2026-04-20 15:10:34,979] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  The memory file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/7104/tpr_24844_20260420151028490_ascend_pt/ASCEND_PROFILER_OUTPUT/memory_record.csv is not exist. 
+[2026-04-20 15:10:34,980] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  Failed to parse summary file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/7104/tpr_24844_20260420151028490_ascend_pt/PROF_000002_20260420151028542_00024844OKOHGOJQ/mindstudio_profiler_output/op_summary_20260420151032.csv, error: 'aicore_time(us)' is not in list
+[2026-04-20 15:10:34,987] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 7104] NPU AVG Profiler Time:18007.921 us, max memory allocated: 0 MB, max memory reserved: 0 MB, NPU std_deviation: 100.73438191104349, TFlops_e2e: 0, TFlops_cube: 0, MFU: 0
+[2026-04-20 15:10:34,989] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 7104][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:10:34,990] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 7104] SUCCESS run PYACLNN OPP TASK.
+[2026-04-20 15:10:35,035] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 8773] start run PYACLNN OPP TASK.
+[2026-04-20 15:10:35,036] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  在 /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so 中找到接口：aclnnGtTensorGetWorkspaceSize
+[2026-04-20 15:10:35,036] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  import aclnnGtTensorGetWorkspaceSize  from /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so success!
+[2026-04-20 15:10:35,584] [INFO] [ForkPoolWorker-2] [24866] [trace.py:736]  [case 7104] start POST PROCESS, task:['performance_device'].
+[2026-04-20 15:10:35,585] [INFO] [ForkPoolWorker-2] [24866] [trace.py:736]  [case 7104] SUCCESS POST PROCESS.
+[2026-04-20 15:10:35,610] [INFO] [ForkPoolWorker-2] [24866] [task.py:411]  [case 7104] start clean pyaclnn output data
+[2026-04-20 15:10:35,621] [INFO] [ForkPoolWorker-2] [24866] [task.py:411]  [case 7104] SUCCESS clean pyaclnn output data
+[2026-04-20 15:10:35,622] [INFO] [ForkPoolWorker-2] [24866] [task.py:411]  [case 7104] start clean cpu output data
+[2026-04-20 15:10:35,624] [INFO] [ForkPoolWorker-2] [24866] [task.py:411]  [case 7104] SUCCESS clean cpu output data
+[2026-04-20 15:10:36,128] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 8773][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:36,129] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 8773][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:36,130] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 8773][RUN OPP TASK] Start Execute OPP on ['performance_device']
+[2026-04-20 15:10:36,474] [INFO] [ResultProcess-5] [24879] [process.py:315]  
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+|  id_7104  | pyaclnn_0_input_bytes | pyaclnn_0_output_bytes | pyaclnn_0_std_deviation | pyaclnn_0_cube_computation | pyaclnn_0_api_statistic | device_perf(us) | perf_device_result |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+| pyaclnn_0 |          None         |          None          |    100.73438191104349   |      [0.0, 0.0, 0.0]       |           None          |   18007.921000  |         -          |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+[2026-04-20 15:10:56,222] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 8773] Start parsing Profiling files.
+[2026-04-20 15:10:56,224] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 8773] End to parses training profiler. Duration:0.00 second.
+[2026-04-20 15:10:56,225] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  The memory file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/8773/tpr_24844_20260420151046223_ascend_pt/ASCEND_PROFILER_OUTPUT/memory_record.csv is not exist. 
+[2026-04-20 15:10:56,225] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  Failed to parse summary file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/8773/tpr_24844_20260420151046223_ascend_pt/PROF_000003_20260420151046269_00024844LRPFHLEP/mindstudio_profiler_output/op_summary_20260420151053.csv, error: 'aicore_time(us)' is not in list
+[2026-04-20 15:10:56,234] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 8773] NPU AVG Profiler Time:143885.582 us, max memory allocated: 0 MB, max memory reserved: 0 MB, NPU std_deviation: 631.0150485971008, TFlops_e2e: 0, TFlops_cube: 0, MFU: 0
+[2026-04-20 15:10:56,236] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 8773][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:10:56,237] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 8773] SUCCESS run PYACLNN OPP TASK.
+[2026-04-20 15:10:56,281] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9281] start run PYACLNN OPP TASK.
+[2026-04-20 15:10:56,283] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  在 /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so 中找到接口：aclnnGtTensorGetWorkspaceSize
+[2026-04-20 15:10:56,283] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  import aclnnGtTensorGetWorkspaceSize  from /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so success!
+[2026-04-20 15:10:56,749] [INFO] [ForkPoolWorker-3] [24868] [trace.py:736]  [case 8773] start POST PROCESS, task:['performance_device'].
+[2026-04-20 15:10:56,750] [INFO] [ForkPoolWorker-3] [24868] [trace.py:736]  [case 8773] SUCCESS POST PROCESS.
+[2026-04-20 15:10:56,779] [INFO] [ForkPoolWorker-3] [24868] [task.py:411]  [case 8773] start clean pyaclnn output data
+[2026-04-20 15:10:56,803] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9281][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:10:56,804] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9281][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:10:56,804] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9281][RUN OPP TASK] Start Execute OPP on ['performance_device']
+[2026-04-20 15:10:56,895] [INFO] [ForkPoolWorker-3] [24868] [task.py:411]  [case 8773] SUCCESS clean pyaclnn output data
+[2026-04-20 15:10:56,896] [INFO] [ForkPoolWorker-3] [24868] [task.py:411]  [case 8773] start clean cpu output data
+[2026-04-20 15:10:56,911] [INFO] [ForkPoolWorker-3] [24868] [task.py:411]  [case 8773] SUCCESS clean cpu output data
+[2026-04-20 15:10:57,163] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  =完成 warmup 阶段==
+[2026-04-20 15:10:57,294] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  =完成自定义pyaclnn api阶段==
+[2026-04-20 15:10:57,557] [INFO] [ResultProcess-5] [24879] [process.py:315]  
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+|  id_8773  | pyaclnn_0_input_bytes | pyaclnn_0_output_bytes | pyaclnn_0_std_deviation | pyaclnn_0_cube_computation | pyaclnn_0_api_statistic | device_perf(us) | perf_device_result |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+| pyaclnn_0 |          None         |          None          |    631.0150485971008    |      [0.0, 0.0, 0.0]       |           None          |  143885.582000  |         -          |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+[2026-04-20 15:11:03,318] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9281] Start parsing Profiling files.
+[2026-04-20 15:11:03,321] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9281] End to parses training profiler. Duration:0.00 second.
+[2026-04-20 15:11:03,321] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  The memory file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/9281/tpr_24844_20260420151057165_ascend_pt/ASCEND_PROFILER_OUTPUT/memory_record.csv is not exist. 
+[2026-04-20 15:11:03,322] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  task_duration: 519.0049999999999, aicore_time: 0.0, aic_mac_ratio: 0.0
+[2026-04-20 15:11:03,322] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  cal_cube_computation() is not custom defined, TFlops_e2e,TFlops_cube,MFU return 0,0,0 as default.
+[2026-04-20 15:11:03,326] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9281] NPU AVG Profiler Time:519.005 us, max memory allocated: 0 MB, max memory reserved: 0 MB, NPU std_deviation: 1.5143298848005442, TFlops_e2e: 0, TFlops_cube: 0, MFU: 0
+[2026-04-20 15:11:03,328] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9281][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:11:03,330] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9281] SUCCESS run PYACLNN OPP TASK.
+[2026-04-20 15:11:03,377] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9313] start run PYACLNN OPP TASK.
+[2026-04-20 15:11:03,378] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  在 /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so 中找到接口：aclnnGtTensorGetWorkspaceSize
+[2026-04-20 15:11:03,379] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  import aclnnGtTensorGetWorkspaceSize  from /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so success!
+[2026-04-20 15:11:03,806] [INFO] [ForkPoolWorker-4] [24870] [trace.py:736]  [case 9281] start POST PROCESS, task:['performance_device'].
+[2026-04-20 15:11:03,807] [INFO] [ForkPoolWorker-4] [24870] [trace.py:736]  [case 9281] SUCCESS POST PROCESS.
+[2026-04-20 15:11:03,836] [INFO] [ForkPoolWorker-4] [24870] [task.py:411]  [case 9281] start clean pyaclnn output data
+[2026-04-20 15:11:03,965] [INFO] [ForkPoolWorker-4] [24870] [task.py:411]  [case 9281] SUCCESS clean pyaclnn output data
+[2026-04-20 15:11:03,967] [INFO] [ForkPoolWorker-4] [24870] [task.py:411]  [case 9281] start clean cpu output data
+[2026-04-20 15:11:03,984] [INFO] [ForkPoolWorker-4] [24870] [task.py:411]  [case 9281] SUCCESS clean cpu output data
+[2026-04-20 15:11:04,590] [INFO] [ResultProcess-5] [24879] [process.py:315]  
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+|  id_9281  | pyaclnn_0_input_bytes | pyaclnn_0_output_bytes | pyaclnn_0_std_deviation | pyaclnn_0_cube_computation | pyaclnn_0_api_statistic | device_perf(us) | perf_device_result |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+| pyaclnn_0 |          None         |          None          |    1.5143298848005442   |      [0.0, 0.0, 0.0]       |           None          |    519.005000   |         -          |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+[2026-04-20 15:11:05,455] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9313][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:11:05,457] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9313][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:11:05,457] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9313][RUN OPP TASK] Start Execute OPP on ['performance_device']
+[2026-04-20 15:11:36,845] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9313] Start parsing Profiling files.
+[2026-04-20 15:11:36,848] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9313] End to parses training profiler. Duration:0.00 second.
+[2026-04-20 15:11:36,848] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  The memory file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/9313/tpr_24844_20260420151115694_ascend_pt/ASCEND_PROFILER_OUTPUT/memory_record.csv is not exist. 
+[2026-04-20 15:11:36,849] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  Failed to parse summary file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/9313/tpr_24844_20260420151115694_ascend_pt/PROF_000005_20260420151115750_00024844DAAOFJDO/mindstudio_profiler_output/op_summary_20260420151132.csv, error: 'aicore_time(us)' is not in list
+[2026-04-20 15:11:36,866] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9313] NPU AVG Profiler Time:393858.92000000004 us, max memory allocated: 0 MB, max memory reserved: 0 MB, NPU std_deviation: 926.6358566772521, TFlops_e2e: 0, TFlops_cube: 0, MFU: 0
+[2026-04-20 15:11:36,868] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9313][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:11:36,869] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9313] SUCCESS run PYACLNN OPP TASK.
+[2026-04-20 15:11:36,917] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9334] start run PYACLNN OPP TASK.
+[2026-04-20 15:11:36,918] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  在 /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so 中找到接口：aclnnGtTensorGetWorkspaceSize
+[2026-04-20 15:11:36,919] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  import aclnnGtTensorGetWorkspaceSize  from /usr/local/Ascend/cann-8.5.0-beta.1/opp/../aarch64-linux/lib64/libopapi_math.so success!
+[2026-04-20 15:11:37,004] [INFO] [ForkPoolWorker-1] [24864] [trace.py:736]  [case 9313] start POST PROCESS, task:['performance_device'].
+[2026-04-20 15:11:37,005] [INFO] [ForkPoolWorker-1] [24864] [trace.py:736]  [case 9313] SUCCESS POST PROCESS.
+[2026-04-20 15:11:37,019] [INFO] [ForkPoolWorker-1] [24864] [task.py:411]  [case 9313] start clean pyaclnn output data
+[2026-04-20 15:11:37,158] [INFO] [ForkPoolWorker-1] [24864] [task.py:411]  [case 9313] SUCCESS clean pyaclnn output data
+[2026-04-20 15:11:37,159] [INFO] [ForkPoolWorker-1] [24864] [task.py:411]  [case 9313] start clean cpu output data
+[2026-04-20 15:11:37,197] [INFO] [ForkPoolWorker-1] [24864] [task.py:411]  [case 9313] SUCCESS clean cpu output data
+[2026-04-20 15:11:37,707] [INFO] [ResultProcess-5] [24879] [process.py:315]  
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+|  id_9313  | pyaclnn_0_input_bytes | pyaclnn_0_output_bytes | pyaclnn_0_std_deviation | pyaclnn_0_cube_computation | pyaclnn_0_api_statistic | device_perf(us) | perf_device_result |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+| pyaclnn_0 |          None         |          None          |    926.6358566772521    |      [0.0, 0.0, 0.0]       |           None          |  393858.920000  |         -          |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+[2026-04-20 15:11:39,808] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9334][RUN OPP TASK] START Init by input data.
+[2026-04-20 15:11:39,810] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9334][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 15:11:39,810] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9334][RUN OPP TASK] Start Execute OPP on ['performance_device']
+[2026-04-20 15:12:12,833] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9334] Start parsing Profiling files.
+[2026-04-20 15:12:12,836] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9334] End to parses training profiler. Duration:0.00 second.
+[2026-04-20 15:12:12,836] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  The memory file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/9334/tpr_24844_20260420151150028_ascend_pt/ASCEND_PROFILER_OUTPUT/memory_record.csv is not exist. 
+[2026-04-20 15:12:12,837] [WARNING] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  Failed to parse summary file /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/profile/pyaclnn_0/aclnnGtTensor_Perf_failed6/9334/tpr_24844_20260420151150028_ascend_pt/PROF_000006_20260420151150074_00024844DDQBFMMM/mindstudio_profiler_output/op_summary_20260420151208.csv, error: 'aicore_time(us)' is not in list
+[2026-04-20 15:12:12,859] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9334] NPU AVG Profiler Time:464318.95599999995 us, max memory allocated: 0 MB, max memory reserved: 0 MB, NPU std_deviation: 2842.8784173200143, TFlops_e2e: 0, TFlops_cube: 0, MFU: 0
+[2026-04-20 15:12:12,861] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9334][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 15:12:12,862] [INFO] [127.0.0.1:9090@device_run_6] [24844] [trace.py:736]  [case 9334] SUCCESS run PYACLNN OPP TASK.
+[2026-04-20 15:12:13,278] [INFO] [ForkPoolWorker-2] [24866] [trace.py:736]  [case 9334] start POST PROCESS, task:['performance_device'].
+[2026-04-20 15:12:13,278] [INFO] [ForkPoolWorker-2] [24866] [trace.py:736]  [case 9334] SUCCESS POST PROCESS.
+[2026-04-20 15:12:13,291] [INFO] [ForkPoolWorker-2] [24866] [task.py:411]  [case 9334] start clean pyaclnn output data
+[2026-04-20 15:12:13,447] [INFO] [ForkPoolWorker-2] [24866] [task.py:411]  [case 9334] SUCCESS clean pyaclnn output data
+[2026-04-20 15:12:13,448] [INFO] [ForkPoolWorker-2] [24866] [task.py:411]  [case 9334] start clean cpu output data
+[2026-04-20 15:12:13,489] [INFO] [ForkPoolWorker-2] [24866] [task.py:411]  [case 9334] SUCCESS clean cpu output data
+[2026-04-20 15:12:13,861] [INFO] [ResultProcess-5] [24879] [process.py:315]  
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+|  id_9334  | pyaclnn_0_input_bytes | pyaclnn_0_output_bytes | pyaclnn_0_std_deviation | pyaclnn_0_cube_computation | pyaclnn_0_api_statistic | device_perf(us) | perf_device_result |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+| pyaclnn_0 |          None         |          None          |    2842.8784173200143   |      [0.0, 0.0, 0.0]       |           None          |  464318.956000  |         -          |
++-----------+-----------------------+------------------------+-------------------------+----------------------------+-------------------------+-----------------+--------------------+
+[2026-04-20 15:12:13,868] [INFO] [ResultProcess-5] [24879] [process.py:315]  start write report ...
+[2026-04-20 15:12:13,883] [INFO] [ResultProcess-5] [24879] [process.py:315]  
+++
+||
+++
+++
+[2026-04-20 15:12:13,885] [INFO] [ResultProcess-5] [24879] [process.py:315]  Total Task: 6, success 6, failed 0
+[2026-04-20 15:12:13,885] [INFO] [ResultProcess-5] [24879] [process.py:315]  Summary info: acc_pass_result:None	is_acc_dc_pass:None	is_e2e_perf_pass:None	is_benchmark_perf_pass:None	is_device_perf_pass:None	is_device_memory_pass:None	is_memory_check_pass:None .
+[2026-04-20 15:12:13,928] [INFO] [ResultProcess-5] [24879] [process.py:315]  save result excel file: /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Perf_failed6_2026-04-20-15-10-12-190923/report/aclnnGtTensor_Perf_failed6_reports_2026-04-20-15-10-13.xlsx
+[2026-04-20 15:12:13,966] [INFO] [MainProcess] [24661] [decorators.py:33]  atk task success!
+[2026-04-20 15:12:17,583] [INFO] [MainProcess] [24661] [decorators.py:33]  atk task finish. cost time: 125 s

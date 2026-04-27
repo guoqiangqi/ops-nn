@@ -1,0 +1,32 @@
+[2026-04-20 02:15:00,502] [INFO] [MainProcess] [2] [decorators.py:33]  task_output_path: /home/tyt/cann/ops-nn/atk_output/all_aclnnElu_Accu_2026-04-20-10-14-59-926017
+[2026-04-20 02:15:00,502] [INFO] [MainProcess] [2] [decorators.py:33]  start atk task: namespace(case='/home/tyt/atk/aclnnElu/all_aclnnElu_Accu.json', nodes='/home/tyt/atk/aclnnElu/nodes_aclnnElu_Accu.yaml', plugin_path='/home/tyt/atk/aclnnElu/gdd_exec_aclnnElu.py', task=['accuracy'], start=0, end=2, log='info', fast_case=None, celery_log='warning', save_data=None, print_data='', acl_json='', white_list=None, black_list=None, random_nums=None, random_align_32b_nums=None, bm_device=<BenchmarkDevice.CPU: 'cpu'>, syc_dataset=False, single_process=False, mssanitizer=False, ms_log_path=None, max_task=100, trace=False, timeout=None, db_timeout=None, db_path=None, xrun_whl=None, bind_cpu_type='1', boundary_filter='default', keyword_filter=None, cpp_func_signature_type_path=False, triton_ut_path=None, atb_api_path=None, input_data=None, experimental_config_path=None, bm_output_path=None, sqlite_web_port='8881', loop_nums=1, disable_id_seed=False, dc_loop_nums=50, performance_data=[], atc_config=None, need_time=True, ct_tool=False, nodes_list={})
+[2026-04-20 02:15:00,633] [INFO] [MainProcess] [2] [gdd_exec_aclnnElu.py:39]  function_elu is already registered, repeated registration will coverage it, new module path is gdd_exec_aclnnElu
+[2026-04-20 02:15:00,633] [INFO] [MainProcess] [2] [gdd_exec_aclnnElu.py:67]  function_elu_discontinuous is already registered, repeated registration will coverage it, new module path is gdd_exec_aclnnElu
+[2026-04-20 02:15:00,635] [WARNING] [MainProcess] [2] [decorators.py:33]  NPU or GPU devices are not found in /dev
+[2026-04-20 02:15:00,956] [INFO] [127.0.0.1:9090@device_run_0] [133] [process.py:315]  start run {'queues': '127.0.0.1:9090@device_run_0', 'pool': 'solo', 'concurrency': 1, 'autoscale': '1,1', 'prefetch_multiplier': 16}
+[2026-04-20 02:15:01,093] [INFO] [127.0.0.1:9090@cpu_run] [135] [process.py:315]  start run {'queues': '127.0.0.1:9090@cpu_run', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:15:01,232] [INFO] [127.0.0.1:9090@compare] [139] [process.py:315]  start run {'queues': '127.0.0.1:9090@compare', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:15:01,362] [WARNING] [SqliteWebProcess-6] [149] [process.py:315]  Sqlite web service start failed, error_message is [Errno 2] No such file or directory
+[2026-04-20 02:15:01,385] [INFO] [MainProcess] [2] [decorators.py:33]  create_tasks start!!!, case_config_name:torch.nn.functional.elu, all_cases_num: 2
+[2026-04-20 02:15:01,537] [INFO] [MainProcess] [2] [decorators.py:33]  create_tasks over!!!, case_config_name:torch.nn.functional.elu, all_cases_num: 2
+[2026-04-20 02:26:02,995] [INFO] [ResultProcess-5] [156] [process.py:315]  start retry_create_timeout_task task success, case_op: torch.nn.functional.elu_0
+[2026-04-20 02:26:03,150] [INFO] [ResultProcess-5] [156] [process.py:315]  start retry_create_timeout_task task success, case_op: torch.nn.functional.elu_1
+[2026-04-20 02:37:04,507] [WARNING] [ResultProcess-5] [156] [process.py:315]  task retry timeout again. case: torch.nn.functional.elu_0
+[2026-04-20 02:37:04,514] [ERROR] [ResultProcess-5] [156] [process.py:315]  update process failed. case: torch.nn.functional.elu_0
+[2026-04-20 02:37:04,514] [ERROR] [ResultProcess-5] [156] [process.py:315]  argument of type 'NoneType' is not iterable
+Traceback (most recent call last):
+  File "atk/tasks/result_process.py", line 113, in atk.tasks.result_process.ResultProcess.update_process
+  File "atk/tasks/report/reports.py", line 135, in atk.tasks.report.reports.ResultsReport.print
+TypeError: argument of type 'NoneType' is not iterable
+[2026-04-20 02:37:04,515] [INFO] [ResultProcess-5] [156] [process.py:315]  start write report ...
+[2026-04-20 02:37:04,534] [INFO] [ResultProcess-5] [156] [process.py:315]  
++-------+----------+------------------+------------------+--------------+----------------------+--------+--------------+
+|  名称 | 总用例数 | 执行成功用例个数 | 执行失败用例个数 | 通过用例个数 | 错误信息匹配用例个数 | 通过率 | 精度是否达标 |
++-------+----------+------------------+------------------+--------------+----------------------+--------+--------------+
+| cpu_0 |    1     |        0         |        1         |      0       |          -           |  0.0   |    Failed    |
++-------+----------+------------------+------------------+--------------+----------------------+--------+--------------+
+[2026-04-20 02:37:04,551] [INFO] [ResultProcess-5] [156] [process.py:315]  Total Task: 1, success 0, failed 1
+[2026-04-20 02:37:04,552] [INFO] [ResultProcess-5] [156] [process.py:315]  Summary info: acc_pass_result:Failed	is_acc_dc_pass:None	is_e2e_perf_pass:None	is_benchmark_perf_pass:None	is_device_perf_pass:None	is_device_memory_pass:None	is_memory_check_pass:None .
+[2026-04-20 02:37:04,595] [INFO] [ResultProcess-5] [156] [process.py:315]  save result excel file: /home/tyt/cann/ops-nn/atk_output/all_aclnnElu_Accu_2026-04-20-10-14-59-926017/report/all_aclnnElu_Accu_reports_2026-04-20-02-15-01.xlsx
+[2026-04-20 02:37:04,645] [INFO] [MainProcess] [2] [decorators.py:33]  atk task success!
+[2026-04-20 02:37:08,859] [INFO] [MainProcess] [2] [decorators.py:33]  atk task finish. cost time: 1328 s

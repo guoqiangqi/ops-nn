@@ -46,6 +46,34 @@ static ge::graphStatus TilingParseForEluGrad([[maybe_unused]] gert::TilingParseC
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus CheckInputOutput(gert::TilingContext* context)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(0));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(1));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetOutputShape(0));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(0));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(1));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetOutputDesc(0));
+
+    const gert::Shape& gradsShape = context->GetInputShape(0)->GetStorageShape();
+    const gert::Shape& activationsShape = context->GetInputShape(1)->GetStorageShape();
+    const gert::Shape& yShape = context->GetOutputShape(0)->GetStorageShape();
+    OP_CHECK_IF(gradsShape != activationsShape, OP_LOGE(context, "grads and activations shape should be same"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradsShape != yShape, OP_LOGE(context, "grads and y shape should be same"), return ge::GRAPH_FAILED);
+
+    ge::DataType gradsDtype = context->GetInputDesc(0)->GetDataType();
+    ge::DataType activationsDtype = context->GetInputDesc(1)->GetDataType();
+    ge::DataType yDtype = context->GetOutputDesc(0)->GetDataType();
+    OP_CHECK_IF(gradsDtype != activationsDtype, OP_LOGE(context, "grads and activations dtype should be same"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradsDtype != yDtype, OP_LOGE(context, "grads and y dtype should be same"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradsDtype != ge::DT_FLOAT && gradsDtype != ge::DT_FLOAT16 && gradsDtype != ge::DT_BF16,
+        OP_LOGE(context, "unsupported dtype, only FLOAT/FLOAT16/BFLOAT16 are supported"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 // 获取平台信息如ubSize, coreNum
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -156,6 +184,8 @@ static ge::graphStatus CalculateCoreBlockNums(
 // tiling 分发入口
 static ge::graphStatus EluGradTilingFunc(gert::TilingContext* context)
 {
+    OP_CHECK_IF(CheckInputOutput(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckInputOutput error"),
+        return ge::GRAPH_FAILED);
     // 1、获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;

@@ -1,0 +1,45 @@
+[2026-04-20 02:48:59,740] [INFO] [MainProcess] [2] [decorators.py:33]  task_output_path: /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Accu_O1_2026-04-20-10-48-59-178479
+[2026-04-20 02:48:59,740] [INFO] [MainProcess] [2] [decorators.py:33]  start atk task: namespace(case='/home/tyt/atk/aclnnGtTensor/aclnnGtTensor_Accu_O1.json', nodes='/home/tyt/atk/aclnnGtTensor/nodes_aclnnGtTensor_cpu_only.yaml', plugin_path='/home/tyt/atk/aclnnGtTensor/execute_aclnnGtTensor.py', task=['accuracy'], bind_cpu_type='0', log='info', fast_case=None, celery_log='warning', save_data=None, print_data='', start=None, end=None, acl_json='', white_list=None, black_list=None, random_nums=None, random_align_32b_nums=None, bm_device=<BenchmarkDevice.CPU: 'cpu'>, syc_dataset=False, single_process=False, mssanitizer=False, ms_log_path=None, max_task=100, trace=False, timeout=None, db_timeout=None, db_path=None, xrun_whl=None, boundary_filter='default', keyword_filter=None, cpp_func_signature_type_path=False, triton_ut_path=None, atb_api_path=None, input_data=None, experimental_config_path=None, bm_output_path=None, sqlite_web_port='8881', loop_nums=1, disable_id_seed=False, dc_loop_nums=50, performance_data=[], atc_config=None, need_time=True, ct_tool=False, nodes_list={})
+[2026-04-20 02:48:59,867] [INFO] [MainProcess] [2] [decorators.py:33]  execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 02:48:59,867] [INFO] [MainProcess] [2] [decorators.py:33]  Module execute_aclnnGtTensor has been registered.
+[2026-04-20 02:48:59,868] [INFO] [MainProcess] [2] [decorators.py:33]  pycalnn_execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 02:48:59,868] [INFO] [MainProcess] [2] [execute_aclnnGtTensor.py:10]  execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 02:48:59,868] [INFO] [MainProcess] [2] [execute_aclnnGtTensor.py:23]  pycalnn_execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 02:48:59,869] [WARNING] [MainProcess] [2] [decorators.py:33]  NPU or GPU devices are not found in /dev
+[2026-04-20 02:48:59,964] [INFO] [127.0.0.1:9090@create_dataset] [130] [process.py:315]  start run {'queues': '127.0.0.1:9090@create_dataset', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:49:00,095] [INFO] [127.0.0.1:9090@cpu_run] [140] [process.py:315]  start run {'queues': '127.0.0.1:9090@cpu_run', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:49:00,227] [INFO] [127.0.0.1:9090@compare] [150] [process.py:315]  start run {'queues': '127.0.0.1:9090@compare', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:49:00,360] [WARNING] [SqliteWebProcess-5] [160] [process.py:315]  Sqlite web service start failed, error_message is [Errno 2] No such file or directory
+[2026-04-20 02:49:00,380] [INFO] [MainProcess] [2] [decorators.py:33]  create_tasks start!!!, case_config_name:torch.gt, all_cases_num: 1
+[2026-04-20 02:49:00,522] [INFO] [MainProcess] [2] [decorators.py:33]  create_tasks over!!!, case_config_name:torch.gt, all_cases_num: 1
+[2026-04-20 02:49:01,253] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 0] start CREATE DATASET.
+[2026-04-20 02:49:01,266] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 0] SUCCESS CREATE DATASET.
+[2026-04-20 02:49:02,378] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0] start run CPU OPP TASK.
+[2026-04-20 02:49:02,384] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:49:02,384] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:49:02,385] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:49:02,388] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:49:02,388] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:49:03,530] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 0] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:49:03,531] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 0] use md5 Standard.
+[2026-04-20 02:49:03,531] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 0] SUCCESS POST PROCESS.
+[2026-04-20 02:49:03,551] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 0] start clean cpu output data
+[2026-04-20 02:49:03,552] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 0] SUCCESS clean cpu output data
+[2026-04-20 02:49:04,427] [ERROR] [ResultProcess-4] [161] [process.py:315]  no perf standard exist for current device: None, please add in DefaultStandards, now will use default config [1.0, 1.0]
+[2026-04-20 02:49:04,442] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_0 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:49:04,454] [INFO] [ResultProcess-4] [161] [process.py:315]  start write report ...
+[2026-04-20 02:49:04,466] [INFO] [ResultProcess-4] [161] [process.py:315]  
+++
+||
+++
+++
+[2026-04-20 02:49:04,468] [INFO] [ResultProcess-4] [161] [process.py:315]  Total Task: 1, success 1, failed 0
+[2026-04-20 02:49:04,468] [INFO] [ResultProcess-4] [161] [process.py:315]  Summary info: acc_pass_result:None	is_acc_dc_pass:None	is_e2e_perf_pass:None	is_benchmark_perf_pass:None	is_device_perf_pass:None	is_device_memory_pass:None	is_memory_check_pass:None .
+[2026-04-20 02:49:04,506] [INFO] [ResultProcess-4] [161] [process.py:315]  save result excel file: /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Accu_O1_2026-04-20-10-48-59-178479/report/aclnnGtTensor_Accu_O1_reports_2026-04-20-02-49-00.xlsx
+[2026-04-20 02:49:04,538] [INFO] [MainProcess] [2] [decorators.py:33]  atk task success!
+[2026-04-20 02:49:08,350] [INFO] [MainProcess] [2] [decorators.py:33]  atk task finish. cost time: 8 s

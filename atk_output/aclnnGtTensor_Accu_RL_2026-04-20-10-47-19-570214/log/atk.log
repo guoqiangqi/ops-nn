@@ -1,0 +1,1773 @@
+[2026-04-20 02:47:20,117] [INFO] [MainProcess] [2] [decorators.py:33]  task_output_path: /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Accu_RL_2026-04-20-10-47-19-570214
+[2026-04-20 02:47:20,117] [INFO] [MainProcess] [2] [decorators.py:33]  start atk task: namespace(case='/home/tyt/atk/aclnnGtTensor/aclnnGtTensor_Accu_RL.json', nodes='/home/tyt/atk/aclnnGtTensor/nodes_aclnnGtTensor_cpu_only.yaml', plugin_path='/home/tyt/atk/aclnnGtTensor/execute_aclnnGtTensor.py', task=['accuracy'], bind_cpu_type='0', log='info', fast_case=None, celery_log='warning', save_data=None, print_data='', start=None, end=None, acl_json='', white_list=None, black_list=None, random_nums=None, random_align_32b_nums=None, bm_device=<BenchmarkDevice.CPU: 'cpu'>, syc_dataset=False, single_process=False, mssanitizer=False, ms_log_path=None, max_task=100, trace=False, timeout=None, db_timeout=None, db_path=None, xrun_whl=None, boundary_filter='default', keyword_filter=None, cpp_func_signature_type_path=False, triton_ut_path=None, atb_api_path=None, input_data=None, experimental_config_path=None, bm_output_path=None, sqlite_web_port='8881', loop_nums=1, disable_id_seed=False, dc_loop_nums=50, performance_data=[], atc_config=None, need_time=True, ct_tool=False, nodes_list={})
+[2026-04-20 02:47:20,242] [INFO] [MainProcess] [2] [decorators.py:33]  execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 02:47:20,242] [INFO] [MainProcess] [2] [decorators.py:33]  Module execute_aclnnGtTensor has been registered.
+[2026-04-20 02:47:20,242] [INFO] [MainProcess] [2] [decorators.py:33]  pycalnn_execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 02:47:20,243] [INFO] [MainProcess] [2] [execute_aclnnGtTensor.py:10]  execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 02:47:20,243] [INFO] [MainProcess] [2] [execute_aclnnGtTensor.py:23]  pycalnn_execute_aclnnGtTensor is already registered, repeated registration will coverage it, new module path is execute_aclnnGtTensor
+[2026-04-20 02:47:20,244] [WARNING] [MainProcess] [2] [decorators.py:33]  NPU or GPU devices are not found in /dev
+[2026-04-20 02:47:20,343] [INFO] [127.0.0.1:9090@create_dataset] [130] [process.py:315]  start run {'queues': '127.0.0.1:9090@create_dataset', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:47:20,485] [INFO] [127.0.0.1:9090@cpu_run] [140] [process.py:315]  start run {'queues': '127.0.0.1:9090@cpu_run', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:47:20,615] [INFO] [127.0.0.1:9090@compare] [150] [process.py:315]  start run {'queues': '127.0.0.1:9090@compare', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:47:20,755] [WARNING] [SqliteWebProcess-5] [160] [process.py:315]  Sqlite web service start failed, error_message is [Errno 2] No such file or directory
+[2026-04-20 02:47:20,776] [INFO] [MainProcess] [2] [decorators.py:33]  create_tasks start!!!, case_config_name:torch.gt, all_cases_num: 92
+[2026-04-20 02:47:21,652] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 0] start CREATE DATASET.
+[2026-04-20 02:47:21,655] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 1] start CREATE DATASET.
+[2026-04-20 02:47:21,659] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 3] start CREATE DATASET.
+[2026-04-20 02:47:21,664] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 2] start CREATE DATASET.
+[2026-04-20 02:47:21,671] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 0] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,671] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 1] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,671] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 3] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,674] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 2] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,744] [INFO] [MainProcess] [2] [decorators.py:33]  create_tasks over!!!, case_config_name:torch.gt, all_cases_num: 92
+[2026-04-20 02:47:21,751] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 4] start CREATE DATASET.
+[2026-04-20 02:47:21,755] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 4] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,757] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 5] start CREATE DATASET.
+[2026-04-20 02:47:21,762] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 6] start CREATE DATASET.
+[2026-04-20 02:47:21,774] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 7] start CREATE DATASET.
+[2026-04-20 02:47:21,780] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 8] start CREATE DATASET.
+[2026-04-20 02:47:21,838] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 7] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,869] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 9] start CREATE DATASET.
+[2026-04-20 02:47:21,884] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 9] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,889] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 6] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,895] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 5] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,912] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 10] start CREATE DATASET.
+[2026-04-20 02:47:21,917] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 11] start CREATE DATASET.
+[2026-04-20 02:47:21,922] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 12] start CREATE DATASET.
+[2026-04-20 02:47:21,938] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 10] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,955] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 11] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:21,966] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 13] start CREATE DATASET.
+[2026-04-20 02:47:21,985] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 14] start CREATE DATASET.
+[2026-04-20 02:47:22,501] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 8] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:22,532] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 15] start CREATE DATASET.
+[2026-04-20 02:47:22,642] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 12] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:22,675] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 16] start CREATE DATASET.
+[2026-04-20 02:47:22,679] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 13] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:22,690] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 14] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:22,720] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 17] start CREATE DATASET.
+[2026-04-20 02:47:22,725] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 18] start CREATE DATASET.
+[2026-04-20 02:47:22,763] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0] start run CPU OPP TASK.
+[2026-04-20 02:47:22,768] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 2] start run CPU OPP TASK.
+[2026-04-20 02:47:22,770] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,770] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,770] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,773] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,774] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 0] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,774] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 2][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,774] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 2][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,774] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 2][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,776] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 1] start run CPU OPP TASK.
+[2026-04-20 02:47:22,777] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 2][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,777] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 2] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,781] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 3] start run CPU OPP TASK.
+[2026-04-20 02:47:22,782] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 1][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,782] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 1][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,782] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 1][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,785] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 1][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,786] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 1] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,787] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 3][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,787] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 3][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,788] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 3][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,790] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 3][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,791] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 3] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,863] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 4] start run CPU OPP TASK.
+[2026-04-20 02:47:22,865] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 4][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,865] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 4][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,865] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 4][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,866] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 4][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,867] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 4] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,871] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 7] start run CPU OPP TASK.
+[2026-04-20 02:47:22,874] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 9] start run CPU OPP TASK.
+[2026-04-20 02:47:22,876] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 7][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,876] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 7][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,876] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 7][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,877] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 9][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,877] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 9][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,877] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 9][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,903] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 7][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,905] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 7] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,907] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 9][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,908] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 9] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,908] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 6] start run CPU OPP TASK.
+[2026-04-20 02:47:22,916] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 6][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,917] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 6][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,917] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 6][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,930] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 5] start run CPU OPP TASK.
+[2026-04-20 02:47:22,939] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 10] start run CPU OPP TASK.
+[2026-04-20 02:47:22,946] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 11] start run CPU OPP TASK.
+[2026-04-20 02:47:22,945] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 1] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:22,946] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 10][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,947] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 10][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,947] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 10][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,947] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 1] use md5 Standard.
+[2026-04-20 02:47:22,947] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 1] SUCCESS POST PROCESS.
+[2026-04-20 02:47:22,947] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 5][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,948] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 6][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,949] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 5][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,950] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 5][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,951] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 6] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,956] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 11][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:22,957] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 11][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:22,957] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 11][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:22,961] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 10][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,962] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 10] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,971] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 11][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,972] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 11] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,974] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 3] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:22,975] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 3] use md5 Standard.
+[2026-04-20 02:47:22,975] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 3] SUCCESS POST PROCESS.
+[2026-04-20 02:47:22,975] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 0] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:22,977] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 0] use md5 Standard.
+[2026-04-20 02:47:22,977] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 0] SUCCESS POST PROCESS.
+[2026-04-20 02:47:22,978] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 5][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:22,979] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 5] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:22,984] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 1] start clean cpu output data
+[2026-04-20 02:47:22,987] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 1] SUCCESS clean cpu output data
+[2026-04-20 02:47:22,995] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 8] start run CPU OPP TASK.
+[2026-04-20 02:47:22,999] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 0] start clean cpu output data
+[2026-04-20 02:47:23,000] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 3] start clean cpu output data
+[2026-04-20 02:47:23,008] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 14] start run CPU OPP TASK.
+[2026-04-20 02:47:23,005] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 13] start run CPU OPP TASK.
+[2026-04-20 02:47:23,000] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 0] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,000] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 12] start run CPU OPP TASK.
+[2026-04-20 02:47:23,010] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 3] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,036] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 8][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:23,037] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 8][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:23,037] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 8][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:23,042] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 12][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:23,043] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 12][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:23,043] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 13][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:23,043] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 12][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:23,043] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 13][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:23,043] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 13][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:23,044] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 14][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:23,045] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 14][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:23,045] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 14][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:23,087] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 8][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:23,095] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 8] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:23,101] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 12][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:23,101] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 13][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:23,102] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 14][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:23,110] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 14] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:23,110] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 12] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:23,111] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 13] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:23,241] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 15] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:23,270] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 19] start CREATE DATASET.
+[2026-04-20 02:47:23,374] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 16] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:23,391] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 18] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:23,404] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 20] start CREATE DATASET.
+[2026-04-20 02:47:23,406] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 17] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:23,421] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 21] start CREATE DATASET.
+[2026-04-20 02:47:23,435] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 22] start CREATE DATASET.
+[2026-04-20 02:47:23,829] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_0 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:23,842] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_1 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:23,849] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_3 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:23,875] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 2] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,875] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 2] use md5 Standard.
+[2026-04-20 02:47:23,875] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 2] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,878] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 7] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,878] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 7] use md5 Standard.
+[2026-04-20 02:47:23,878] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 7] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,883] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 9] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,883] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 9] use md5 Standard.
+[2026-04-20 02:47:23,884] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 9] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,888] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 2] start clean cpu output data
+[2026-04-20 02:47:23,889] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 2] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,890] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 19] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:23,893] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 7] start clean cpu output data
+[2026-04-20 02:47:23,896] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 7] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,897] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 9] start clean cpu output data
+[2026-04-20 02:47:23,897] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 6] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,898] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 6] use md5 Standard.
+[2026-04-20 02:47:23,898] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 6] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,898] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 9] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,903] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 10] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,903] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 10] use md5 Standard.
+[2026-04-20 02:47:23,904] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 10] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,909] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 11] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,909] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 11] use md5 Standard.
+[2026-04-20 02:47:23,910] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 11] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,911] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 6] start clean cpu output data
+[2026-04-20 02:47:23,914] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 6] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,916] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 23] start CREATE DATASET.
+[2026-04-20 02:47:23,916] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 10] start clean cpu output data
+[2026-04-20 02:47:23,918] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 10] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,924] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 11] start clean cpu output data
+[2026-04-20 02:47:23,924] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 5] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,925] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 5] use md5 Standard.
+[2026-04-20 02:47:23,925] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 5] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,925] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 11] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,928] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 4] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,930] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 4] use md5 Standard.
+[2026-04-20 02:47:23,930] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 4] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,930] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 8] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,931] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 8] use md5 Standard.
+[2026-04-20 02:47:23,931] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 8] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,937] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 14] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,938] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 14] use md5 Standard.
+[2026-04-20 02:47:23,938] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 14] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,938] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 5] start clean cpu output data
+[2026-04-20 02:47:23,942] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 5] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,945] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 8] start clean cpu output data
+[2026-04-20 02:47:23,953] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 12] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,953] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 12] use md5 Standard.
+[2026-04-20 02:47:23,953] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 12] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,955] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 14] start clean cpu output data
+[2026-04-20 02:47:23,958] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 4] start clean cpu output data
+[2026-04-20 02:47:23,960] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 4] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,961] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 8] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,968] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 12] start clean cpu output data
+[2026-04-20 02:47:23,971] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 14] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,975] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 13] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:23,976] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 13] use md5 Standard.
+[2026-04-20 02:47:23,976] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 13] SUCCESS POST PROCESS.
+[2026-04-20 02:47:23,984] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 12] SUCCESS clean cpu output data
+[2026-04-20 02:47:23,989] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 13] start clean cpu output data
+[2026-04-20 02:47:24,010] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 13] SUCCESS clean cpu output data
+[2026-04-20 02:47:24,017] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 15] start run CPU OPP TASK.
+[2026-04-20 02:47:24,022] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 16] start run CPU OPP TASK.
+[2026-04-20 02:47:24,027] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 18] start run CPU OPP TASK.
+[2026-04-20 02:47:24,030] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 17] start run CPU OPP TASK.
+[2026-04-20 02:47:24,035] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 20] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:24,043] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 21] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:24,049] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 15][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:24,049] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 15][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:24,050] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 15][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:24,050] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 22] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:24,062] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 16][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:24,063] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 16][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:24,063] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 16][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:24,066] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 18][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:24,066] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 18][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:24,067] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 18][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:24,074] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 17][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:24,075] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 17][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:24,075] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 17][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:24,080] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 24] start CREATE DATASET.
+[2026-04-20 02:47:24,091] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 15][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:24,092] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 25] start CREATE DATASET.
+[2026-04-20 02:47:24,096] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 15] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:24,098] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 18][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:24,100] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 16][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:24,102] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 18] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:24,103] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 26] start CREATE DATASET.
+[2026-04-20 02:47:24,105] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 16] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:24,108] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 17][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:24,116] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 17] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:24,125] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 19] start run CPU OPP TASK.
+[2026-04-20 02:47:24,132] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 20] start run CPU OPP TASK.
+[2026-04-20 02:47:24,137] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 21] start run CPU OPP TASK.
+[2026-04-20 02:47:24,153] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 22] start run CPU OPP TASK.
+[2026-04-20 02:47:24,158] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 19][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:24,158] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 19][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:24,158] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 19][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:24,168] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 20][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:24,169] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 20][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:24,169] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 20][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:24,180] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 21][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:24,181] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 21][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:24,181] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 21][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:24,186] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 19][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:24,195] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 19] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:24,197] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 22][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:24,198] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 22][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:24,198] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 22][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:24,202] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 20][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:24,207] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 20] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:24,208] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 21][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:24,212] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 21] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:24,223] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 22][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:24,228] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 22] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:24,502] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 23] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:24,533] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 27] start CREATE DATASET.
+[2026-04-20 02:47:24,656] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 26] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:24,661] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 25] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:24,663] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 24] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:24,685] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 28] start CREATE DATASET.
+[2026-04-20 02:47:24,690] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 29] start CREATE DATASET.
+[2026-04-20 02:47:24,693] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 30] start CREATE DATASET.
+[2026-04-20 02:47:24,868] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_2 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,875] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_4 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,881] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_5 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,887] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_6 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,893] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_7 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,899] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_8 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,905] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_9 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,911] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_10 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,917] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_11 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,923] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_12 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,928] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_13 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,936] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_14 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:24,980] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 15] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:24,981] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 15] use md5 Standard.
+[2026-04-20 02:47:24,981] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 15] SUCCESS POST PROCESS.
+[2026-04-20 02:47:24,984] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 18] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:24,984] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 18] use md5 Standard.
+[2026-04-20 02:47:24,985] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 18] SUCCESS POST PROCESS.
+[2026-04-20 02:47:24,986] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 16] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:24,986] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 16] use md5 Standard.
+[2026-04-20 02:47:24,986] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 16] SUCCESS POST PROCESS.
+[2026-04-20 02:47:24,993] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 17] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:24,993] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 17] use md5 Standard.
+[2026-04-20 02:47:24,993] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 17] SUCCESS POST PROCESS.
+[2026-04-20 02:47:24,994] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 15] start clean cpu output data
+[2026-04-20 02:47:24,997] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 18] start clean cpu output data
+[2026-04-20 02:47:25,000] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 16] start clean cpu output data
+[2026-04-20 02:47:25,006] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 17] start clean cpu output data
+[2026-04-20 02:47:25,009] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 15] SUCCESS clean cpu output data
+[2026-04-20 02:47:25,013] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 18] SUCCESS clean cpu output data
+[2026-04-20 02:47:25,015] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 16] SUCCESS clean cpu output data
+[2026-04-20 02:47:25,019] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 19] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:25,019] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 19] use md5 Standard.
+[2026-04-20 02:47:25,019] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 19] SUCCESS POST PROCESS.
+[2026-04-20 02:47:25,023] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 20] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:25,023] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 20] use md5 Standard.
+[2026-04-20 02:47:25,023] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 20] SUCCESS POST PROCESS.
+[2026-04-20 02:47:25,026] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 17] SUCCESS clean cpu output data
+[2026-04-20 02:47:25,027] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 21] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:25,028] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 21] use md5 Standard.
+[2026-04-20 02:47:25,028] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 21] SUCCESS POST PROCESS.
+[2026-04-20 02:47:25,032] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 19] start clean cpu output data
+[2026-04-20 02:47:25,037] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 22] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:25,037] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 20] start clean cpu output data
+[2026-04-20 02:47:25,037] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 22] use md5 Standard.
+[2026-04-20 02:47:25,037] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 22] SUCCESS POST PROCESS.
+[2026-04-20 02:47:25,039] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 21] start clean cpu output data
+[2026-04-20 02:47:25,047] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 19] SUCCESS clean cpu output data
+[2026-04-20 02:47:25,050] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 22] start clean cpu output data
+[2026-04-20 02:47:25,052] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 20] SUCCESS clean cpu output data
+[2026-04-20 02:47:25,053] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 21] SUCCESS clean cpu output data
+[2026-04-20 02:47:25,065] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 27] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:25,071] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 22] SUCCESS clean cpu output data
+[2026-04-20 02:47:25,093] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 31] start CREATE DATASET.
+[2026-04-20 02:47:25,163] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 23] start run CPU OPP TASK.
+[2026-04-20 02:47:25,165] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 26] start run CPU OPP TASK.
+[2026-04-20 02:47:25,168] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 25] start run CPU OPP TASK.
+[2026-04-20 02:47:25,172] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 24] start run CPU OPP TASK.
+[2026-04-20 02:47:25,194] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 26][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:25,194] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 26][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:25,195] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 26][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:25,195] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 25][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:25,196] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 25][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:25,196] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 25][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:25,197] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 23][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:25,198] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 23][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:25,199] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 23][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:25,200] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 29] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:25,199] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 24][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:25,201] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 24][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:25,202] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 24][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:25,209] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 30] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:25,216] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 28] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:25,233] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 26][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:25,234] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 26] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:25,239] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 25][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:25,239] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 32] start CREATE DATASET.
+[2026-04-20 02:47:25,240] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 25] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:25,241] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 24][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:25,242] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 23][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:25,242] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 24] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:25,243] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 23] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:25,244] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 33] start CREATE DATASET.
+[2026-04-20 02:47:25,248] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 34] start CREATE DATASET.
+[2026-04-20 02:47:25,268] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 27] start run CPU OPP TASK.
+[2026-04-20 02:47:25,276] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 29] start run CPU OPP TASK.
+[2026-04-20 02:47:25,282] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 30] start run CPU OPP TASK.
+[2026-04-20 02:47:25,286] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 28] start run CPU OPP TASK.
+[2026-04-20 02:47:25,292] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 27][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:25,293] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 27][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:25,293] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 27][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:25,296] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 29][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:25,298] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 29][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:25,299] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 29][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:25,308] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 30][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:25,308] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 30][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:25,308] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 30][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:25,317] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 27][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:25,318] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 27] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:25,321] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 28][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:25,322] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 28][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:25,322] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 28][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:25,330] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 29][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:25,330] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 30][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:25,331] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 30] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:25,332] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 29] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:25,340] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 28][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:25,341] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 28] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:25,575] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 31] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:25,602] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 35] start CREATE DATASET.
+[2026-04-20 02:47:25,709] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 33] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:25,718] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 32] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:25,719] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 34] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:25,737] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 36] start CREATE DATASET.
+[2026-04-20 02:47:25,744] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 37] start CREATE DATASET.
+[2026-04-20 02:47:25,749] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 38] start CREATE DATASET.
+[2026-04-20 02:47:25,951] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_15 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:25,958] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_16 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:25,965] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_17 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:25,971] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_18 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:25,977] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_19 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:25,983] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_20 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:25,989] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_21 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:25,995] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_22 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:26,035] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 35] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,045] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 26] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:26,045] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 26] use md5 Standard.
+[2026-04-20 02:47:26,045] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 26] SUCCESS POST PROCESS.
+[2026-04-20 02:47:26,049] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 25] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:26,049] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 25] use md5 Standard.
+[2026-04-20 02:47:26,049] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 25] SUCCESS POST PROCESS.
+[2026-04-20 02:47:26,051] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 24] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:26,052] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 24] use md5 Standard.
+[2026-04-20 02:47:26,052] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 24] SUCCESS POST PROCESS.
+[2026-04-20 02:47:26,055] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 23] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:26,055] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 23] use md5 Standard.
+[2026-04-20 02:47:26,056] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 23] SUCCESS POST PROCESS.
+[2026-04-20 02:47:26,058] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 26] start clean cpu output data
+[2026-04-20 02:47:26,061] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 25] start clean cpu output data
+[2026-04-20 02:47:26,063] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 24] start clean cpu output data
+[2026-04-20 02:47:26,068] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 23] start clean cpu output data
+[2026-04-20 02:47:26,072] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 26] SUCCESS clean cpu output data
+[2026-04-20 02:47:26,075] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 25] SUCCESS clean cpu output data
+[2026-04-20 02:47:26,076] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 24] SUCCESS clean cpu output data
+[2026-04-20 02:47:26,081] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 27] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:26,081] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 27] use md5 Standard.
+[2026-04-20 02:47:26,082] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 27] SUCCESS POST PROCESS.
+[2026-04-20 02:47:26,082] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 23] SUCCESS clean cpu output data
+[2026-04-20 02:47:26,084] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 39] start CREATE DATASET.
+[2026-04-20 02:47:26,088] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 30] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:26,088] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 30] use md5 Standard.
+[2026-04-20 02:47:26,089] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 30] SUCCESS POST PROCESS.
+[2026-04-20 02:47:26,095] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 27] start clean cpu output data
+[2026-04-20 02:47:26,097] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 29] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:26,097] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 29] use md5 Standard.
+[2026-04-20 02:47:26,098] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 29] SUCCESS POST PROCESS.
+[2026-04-20 02:47:26,101] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 28] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:26,101] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 30] start clean cpu output data
+[2026-04-20 02:47:26,102] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 28] use md5 Standard.
+[2026-04-20 02:47:26,102] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 28] SUCCESS POST PROCESS.
+[2026-04-20 02:47:26,109] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 27] SUCCESS clean cpu output data
+[2026-04-20 02:47:26,109] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 29] start clean cpu output data
+[2026-04-20 02:47:26,115] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 30] SUCCESS clean cpu output data
+[2026-04-20 02:47:26,115] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 28] start clean cpu output data
+[2026-04-20 02:47:26,122] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 29] SUCCESS clean cpu output data
+[2026-04-20 02:47:26,132] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 28] SUCCESS clean cpu output data
+[2026-04-20 02:47:26,144] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 38] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,150] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 37] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,163] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 36] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,178] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 40] start CREATE DATASET.
+[2026-04-20 02:47:26,182] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 41] start CREATE DATASET.
+[2026-04-20 02:47:26,190] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 42] start CREATE DATASET.
+[2026-04-20 02:47:26,304] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 31] start run CPU OPP TASK.
+[2026-04-20 02:47:26,306] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 33] start run CPU OPP TASK.
+[2026-04-20 02:47:26,309] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 32] start run CPU OPP TASK.
+[2026-04-20 02:47:26,314] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 34] start run CPU OPP TASK.
+[2026-04-20 02:47:26,320] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 33][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:26,321] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 33][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:26,321] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 33][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:26,322] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 31][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:26,322] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 31][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:26,322] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 31][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:26,337] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 32][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:26,337] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 32][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:26,338] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 32][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:26,343] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 33][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:26,345] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 33] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:26,345] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 34][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:26,346] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 34][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:26,346] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 34][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:26,363] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 31][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:26,363] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 32][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:26,364] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 31] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:26,364] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 32] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:26,364] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 34][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:26,365] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 34] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:26,379] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 35] start run CPU OPP TASK.
+[2026-04-20 02:47:26,393] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 35][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:26,394] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 35][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:26,394] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 35][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:26,405] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 38] start run CPU OPP TASK.
+[2026-04-20 02:47:26,410] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 37] start run CPU OPP TASK.
+[2026-04-20 02:47:26,416] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 35][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:26,417] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 35] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:26,417] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 36] start run CPU OPP TASK.
+[2026-04-20 02:47:26,420] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 38][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:26,420] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 38][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:26,420] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 38][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:26,424] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 37][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:26,425] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 37][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:26,425] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 37][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:26,440] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 36][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:26,441] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 36][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:26,441] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 36][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:26,448] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 37][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:26,449] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 37] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:26,452] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 38][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:26,453] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 38] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:26,469] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 36][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:26,470] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 36] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:26,484] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 39] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,519] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 43] start CREATE DATASET.
+[2026-04-20 02:47:26,551] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 42] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,556] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 41] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,560] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 40] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,580] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 44] start CREATE DATASET.
+[2026-04-20 02:47:26,585] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 45] start CREATE DATASET.
+[2026-04-20 02:47:26,588] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 46] start CREATE DATASET.
+[2026-04-20 02:47:26,848] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 43] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,870] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 46] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,879] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 47] start CREATE DATASET.
+[2026-04-20 02:47:26,890] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 45] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,891] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 44] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:26,899] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 48] start CREATE DATASET.
+[2026-04-20 02:47:26,917] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 49] start CREATE DATASET.
+[2026-04-20 02:47:26,922] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 50] start CREATE DATASET.
+[2026-04-20 02:47:27,012] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_23 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:27,020] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_24 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:27,027] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_25 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:27,033] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_26 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:27,040] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_27 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:27,047] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_28 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:27,053] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_29 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:27,060] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_30 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:27,110] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 33] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:27,111] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 33] use md5 Standard.
+[2026-04-20 02:47:27,111] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 33] SUCCESS POST PROCESS.
+[2026-04-20 02:47:27,114] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 32] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:27,114] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 32] use md5 Standard.
+[2026-04-20 02:47:27,114] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 32] SUCCESS POST PROCESS.
+[2026-04-20 02:47:27,118] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 31] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:27,118] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 31] use md5 Standard.
+[2026-04-20 02:47:27,119] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 31] SUCCESS POST PROCESS.
+[2026-04-20 02:47:27,120] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 34] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:27,120] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 34] use md5 Standard.
+[2026-04-20 02:47:27,120] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 34] SUCCESS POST PROCESS.
+[2026-04-20 02:47:27,125] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 33] start clean cpu output data
+[2026-04-20 02:47:27,128] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 32] start clean cpu output data
+[2026-04-20 02:47:27,131] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 31] start clean cpu output data
+[2026-04-20 02:47:27,134] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 34] start clean cpu output data
+[2026-04-20 02:47:27,137] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 33] SUCCESS clean cpu output data
+[2026-04-20 02:47:27,143] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 32] SUCCESS clean cpu output data
+[2026-04-20 02:47:27,144] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 31] SUCCESS clean cpu output data
+[2026-04-20 02:47:27,145] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 34] SUCCESS clean cpu output data
+[2026-04-20 02:47:27,147] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 35] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:27,147] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 35] use md5 Standard.
+[2026-04-20 02:47:27,148] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 35] SUCCESS POST PROCESS.
+[2026-04-20 02:47:27,153] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 37] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:27,154] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 37] use md5 Standard.
+[2026-04-20 02:47:27,154] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 37] SUCCESS POST PROCESS.
+[2026-04-20 02:47:27,158] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 38] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:27,158] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 38] use md5 Standard.
+[2026-04-20 02:47:27,158] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 38] SUCCESS POST PROCESS.
+[2026-04-20 02:47:27,161] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 35] start clean cpu output data
+[2026-04-20 02:47:27,163] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 50] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,164] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 47] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,165] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 48] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,168] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 37] start clean cpu output data
+[2026-04-20 02:47:27,169] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 49] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,170] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 38] start clean cpu output data
+[2026-04-20 02:47:27,170] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 36] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:27,171] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 36] use md5 Standard.
+[2026-04-20 02:47:27,171] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 36] SUCCESS POST PROCESS.
+[2026-04-20 02:47:27,175] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 35] SUCCESS clean cpu output data
+[2026-04-20 02:47:27,179] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 38] SUCCESS clean cpu output data
+[2026-04-20 02:47:27,180] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 37] SUCCESS clean cpu output data
+[2026-04-20 02:47:27,183] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 36] start clean cpu output data
+[2026-04-20 02:47:27,190] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 51] start CREATE DATASET.
+[2026-04-20 02:47:27,193] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 36] SUCCESS clean cpu output data
+[2026-04-20 02:47:27,195] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 52] start CREATE DATASET.
+[2026-04-20 02:47:27,200] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 53] start CREATE DATASET.
+[2026-04-20 02:47:27,203] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 54] start CREATE DATASET.
+[2026-04-20 02:47:27,401] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 54] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,412] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 53] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,414] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 52] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,420] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 51] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,424] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 39] start run CPU OPP TASK.
+[2026-04-20 02:47:27,428] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 55] start CREATE DATASET.
+[2026-04-20 02:47:27,430] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 42] start run CPU OPP TASK.
+[2026-04-20 02:47:27,433] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 41] start run CPU OPP TASK.
+[2026-04-20 02:47:27,439] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 40] start run CPU OPP TASK.
+[2026-04-20 02:47:27,440] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 39][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,440] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 39][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,441] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 39][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,448] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 42][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,449] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 42][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,449] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 42][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,463] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 41][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,463] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 41][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,464] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 41][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,469] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 39][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,470] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 39] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,470] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 40][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,471] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 40][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,471] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 40][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,471] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 42][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,472] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 42] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,476] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 56] start CREATE DATASET.
+[2026-04-20 02:47:27,485] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 57] start CREATE DATASET.
+[2026-04-20 02:47:27,487] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 41][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,487] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 41] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,488] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 40][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,489] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 40] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,490] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 58] start CREATE DATASET.
+[2026-04-20 02:47:27,505] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 43] start run CPU OPP TASK.
+[2026-04-20 02:47:27,514] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 46] start run CPU OPP TASK.
+[2026-04-20 02:47:27,517] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 45] start run CPU OPP TASK.
+[2026-04-20 02:47:27,521] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 44] start run CPU OPP TASK.
+[2026-04-20 02:47:27,524] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 43][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,525] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 43][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,525] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 43][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,528] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 46][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,529] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 46][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,529] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 46][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,540] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 45][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,541] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 45][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,541] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 45][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,543] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 43][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,543] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 44][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,543] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 44][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,543] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 43] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,544] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 44][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,549] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 46][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,550] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 46] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,556] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 45][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,557] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 45] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,558] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 44][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,559] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 44] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,576] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 50] start run CPU OPP TASK.
+[2026-04-20 02:47:27,583] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 47] start run CPU OPP TASK.
+[2026-04-20 02:47:27,586] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 48] start run CPU OPP TASK.
+[2026-04-20 02:47:27,589] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 49] start run CPU OPP TASK.
+[2026-04-20 02:47:27,591] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 50][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,591] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 50][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,592] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 50][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,600] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 47][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,601] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 47][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,601] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 47][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,608] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 48][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,608] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 48][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,609] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 48][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,609] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 49][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,609] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 49][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,609] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 49][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,618] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 47][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,619] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 50][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,619] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 47] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,620] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 50] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,625] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 49][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,626] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 49] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,628] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 48][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,629] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 48] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,643] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 55] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,652] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 54] start run CPU OPP TASK.
+[2026-04-20 02:47:27,656] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 58] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,657] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 56] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,658] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 53] start run CPU OPP TASK.
+[2026-04-20 02:47:27,662] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 57] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,662] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 54][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,663] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 54][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,663] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 54][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,673] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 53][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,673] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 53][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,674] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 53][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,674] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 52] start run CPU OPP TASK.
+[2026-04-20 02:47:27,679] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 54][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,681] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 54] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,682] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 51] start run CPU OPP TASK.
+[2026-04-20 02:47:27,687] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 53][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,687] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 59] start CREATE DATASET.
+[2026-04-20 02:47:27,687] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 53] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,690] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 52][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,690] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 52][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,690] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 52][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,694] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 60] start CREATE DATASET.
+[2026-04-20 02:47:27,695] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 51][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,696] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 51][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,696] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 51][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,700] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 52][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,701] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 52] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,708] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 61] start CREATE DATASET.
+[2026-04-20 02:47:27,708] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 51][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,708] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 51] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,713] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 62] start CREATE DATASET.
+[2026-04-20 02:47:27,721] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 55] start run CPU OPP TASK.
+[2026-04-20 02:47:27,729] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 58] start run CPU OPP TASK.
+[2026-04-20 02:47:27,733] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 55][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,733] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 55][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,733] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 55][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,736] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 57] start run CPU OPP TASK.
+[2026-04-20 02:47:27,744] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 58][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,744] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 58][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,744] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 58][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,746] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 55][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,748] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 55] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,753] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 58][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,754] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 58] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,754] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 57][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,754] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 57][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,755] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 57][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,760] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 56] start run CPU OPP TASK.
+[2026-04-20 02:47:27,761] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 57][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,762] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 57] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,769] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 56][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:27,769] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 56][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:27,770] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 56][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:27,786] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 56][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:27,787] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 56] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:27,798] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 62] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,805] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 61] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,810] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 59] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,815] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 60] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,828] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 63] start CREATE DATASET.
+[2026-04-20 02:47:27,833] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 64] start CREATE DATASET.
+[2026-04-20 02:47:27,839] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 65] start CREATE DATASET.
+[2026-04-20 02:47:27,843] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 65] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,844] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 66] start CREATE DATASET.
+[2026-04-20 02:47:27,849] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 66] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,873] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 67] start CREATE DATASET.
+[2026-04-20 02:47:27,877] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 67] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,877] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 64] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,878] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 68] start CREATE DATASET.
+[2026-04-20 02:47:27,882] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 68] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,893] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 63] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,903] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 69] start CREATE DATASET.
+[2026-04-20 02:47:27,907] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 69] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,907] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 70] start CREATE DATASET.
+[2026-04-20 02:47:27,911] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 70] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,914] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 71] start CREATE DATASET.
+[2026-04-20 02:47:27,922] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 71] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,925] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 72] start CREATE DATASET.
+[2026-04-20 02:47:27,929] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 72] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,933] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 73] start CREATE DATASET.
+[2026-04-20 02:47:27,938] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 74] start CREATE DATASET.
+[2026-04-20 02:47:27,941] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 73] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,947] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 74] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,954] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 75] start CREATE DATASET.
+[2026-04-20 02:47:27,958] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 76] start CREATE DATASET.
+[2026-04-20 02:47:27,961] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 75] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,961] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 76] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:27,966] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 77] start CREATE DATASET.
+[2026-04-20 02:47:27,974] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 78] start CREATE DATASET.
+[2026-04-20 02:47:27,986] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 79] start CREATE DATASET.
+[2026-04-20 02:47:27,990] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 80] start CREATE DATASET.
+[2026-04-20 02:47:27,997] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 77] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,005] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 78] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,033] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 81] start CREATE DATASET.
+[2026-04-20 02:47:28,038] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 82] start CREATE DATASET.
+[2026-04-20 02:47:28,043] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 82] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,072] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 83] start CREATE DATASET.
+[2026-04-20 02:47:28,076] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 83] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,080] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_31 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:28,086] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_32 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:28,092] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_33 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:28,098] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_34 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:28,104] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 84] start CREATE DATASET.
+[2026-04-20 02:47:28,105] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_35 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:28,109] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 84] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,111] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_36 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:28,117] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_37 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:28,123] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_38 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:28,135] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 85] start CREATE DATASET.
+[2026-04-20 02:47:28,139] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 85] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,168] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 86] start CREATE DATASET.
+[2026-04-20 02:47:28,173] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 86] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,178] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 39] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,179] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 39] use md5 Standard.
+[2026-04-20 02:47:28,179] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 39] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,183] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 42] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,184] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 42] use md5 Standard.
+[2026-04-20 02:47:28,184] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 42] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,185] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 41] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,185] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 41] use md5 Standard.
+[2026-04-20 02:47:28,185] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 41] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,191] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 40] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,191] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 40] use md5 Standard.
+[2026-04-20 02:47:28,191] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 40] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,195] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 39] start clean cpu output data
+[2026-04-20 02:47:28,195] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 42] start clean cpu output data
+[2026-04-20 02:47:28,198] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 41] start clean cpu output data
+[2026-04-20 02:47:28,201] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 87] start CREATE DATASET.
+[2026-04-20 02:47:28,203] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 40] start clean cpu output data
+[2026-04-20 02:47:28,204] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 39] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,205] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 42] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,206] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 87] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,207] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 41] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,213] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 40] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,213] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 43] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,213] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 43] use md5 Standard.
+[2026-04-20 02:47:28,214] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 43] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,220] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 46] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,221] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 46] use md5 Standard.
+[2026-04-20 02:47:28,221] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 46] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,223] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 45] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,224] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 45] use md5 Standard.
+[2026-04-20 02:47:28,224] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 45] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,225] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 43] start clean cpu output data
+[2026-04-20 02:47:28,228] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 44] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,228] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 44] use md5 Standard.
+[2026-04-20 02:47:28,229] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 44] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,232] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 46] start clean cpu output data
+[2026-04-20 02:47:28,232] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 88] start CREATE DATASET.
+[2026-04-20 02:47:28,233] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 43] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,235] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 45] start clean cpu output data
+[2026-04-20 02:47:28,237] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 88] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,240] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 46] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,240] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 44] start clean cpu output data
+[2026-04-20 02:47:28,243] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 45] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,244] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 47] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,245] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 47] use md5 Standard.
+[2026-04-20 02:47:28,245] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 47] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,248] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 50] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,248] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 50] use md5 Standard.
+[2026-04-20 02:47:28,249] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 50] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,249] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 44] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,257] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 49] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,257] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 49] use md5 Standard.
+[2026-04-20 02:47:28,257] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 47] start clean cpu output data
+[2026-04-20 02:47:28,257] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 49] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,260] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 50] start clean cpu output data
+[2026-04-20 02:47:28,261] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 48] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,261] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 48] use md5 Standard.
+[2026-04-20 02:47:28,261] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 48] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,264] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 89] start CREATE DATASET.
+[2026-04-20 02:47:28,264] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 47] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,266] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 50] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,268] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 89] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,272] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 49] start clean cpu output data
+[2026-04-20 02:47:28,273] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 54] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,273] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 54] use md5 Standard.
+[2026-04-20 02:47:28,273] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 54] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,274] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 48] start clean cpu output data
+[2026-04-20 02:47:28,278] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 49] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,278] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 53] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,278] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 53] use md5 Standard.
+[2026-04-20 02:47:28,279] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 53] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,280] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 48] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,286] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 54] start clean cpu output data
+[2026-04-20 02:47:28,287] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 52] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,287] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 52] use md5 Standard.
+[2026-04-20 02:47:28,287] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 52] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,291] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 54] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,292] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 53] start clean cpu output data
+[2026-04-20 02:47:28,293] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 51] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,293] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 51] use md5 Standard.
+[2026-04-20 02:47:28,293] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 51] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,297] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 53] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,299] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 52] start clean cpu output data
+[2026-04-20 02:47:28,299] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 90] start CREATE DATASET.
+[2026-04-20 02:47:28,301] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 55] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,301] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 55] use md5 Standard.
+[2026-04-20 02:47:28,301] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 55] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,303] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 90] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,305] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 52] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,308] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 51] start clean cpu output data
+[2026-04-20 02:47:28,309] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 58] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,309] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 58] use md5 Standard.
+[2026-04-20 02:47:28,309] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 58] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,313] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 57] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,313] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 57] use md5 Standard.
+[2026-04-20 02:47:28,313] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 55] start clean cpu output data
+[2026-04-20 02:47:28,314] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 57] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,314] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 51] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,318] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 55] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,321] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 58] start clean cpu output data
+[2026-04-20 02:47:28,322] [INFO] [ForkPoolWorker-2] [132] [trace.py:736]  [case 81] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,325] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 58] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,326] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 56] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:28,326] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 56] use md5 Standard.
+[2026-04-20 02:47:28,326] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 56] SUCCESS POST PROCESS.
+[2026-04-20 02:47:28,326] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 57] start clean cpu output data
+[2026-04-20 02:47:28,331] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 57] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,335] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 91] start CREATE DATASET.
+[2026-04-20 02:47:28,338] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 56] start clean cpu output data
+[2026-04-20 02:47:28,339] [INFO] [ForkPoolWorker-1] [131] [trace.py:736]  [case 91] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,343] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 56] SUCCESS clean cpu output data
+[2026-04-20 02:47:28,376] [INFO] [ForkPoolWorker-3] [133] [trace.py:736]  [case 80] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,508] [INFO] [ForkPoolWorker-4] [134] [trace.py:736]  [case 79] SUCCESS CREATE DATASET.
+[2026-04-20 02:47:28,774] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 62] start run CPU OPP TASK.
+[2026-04-20 02:47:28,778] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 61] start run CPU OPP TASK.
+[2026-04-20 02:47:28,780] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 62][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,780] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 62][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,780] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 62][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,782] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 59] start run CPU OPP TASK.
+[2026-04-20 02:47:28,785] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 61][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,787] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 61][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,787] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 61][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,794] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 62][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,795] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 62] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,796] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 59][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,796] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 59][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,796] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 59][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,797] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 60] start run CPU OPP TASK.
+[2026-04-20 02:47:28,797] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 61][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,798] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 61] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,801] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 59][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,802] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 59] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,803] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 60][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,804] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 60][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,804] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 60][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,820] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 60][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,821] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 60] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,828] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 65] start run CPU OPP TASK.
+[2026-04-20 02:47:28,830] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 65][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,830] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 65][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,831] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 65][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,832] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 65][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,832] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 65] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,833] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 66] start run CPU OPP TASK.
+[2026-04-20 02:47:28,836] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 66][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,836] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 66][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,836] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 66][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,837] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 66][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,838] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 66] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,839] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 67] start run CPU OPP TASK.
+[2026-04-20 02:47:28,841] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 67][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,841] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 67][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,841] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 67][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,842] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 67][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,843] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 67] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,850] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 64] start run CPU OPP TASK.
+[2026-04-20 02:47:28,854] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 64][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,854] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 64][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,854] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 64][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,863] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 68] start run CPU OPP TASK.
+[2026-04-20 02:47:28,864] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 68][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,864] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 68][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,865] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 68][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,865] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 64][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,865] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 64] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,866] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 68][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,866] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 68] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,871] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 63] start run CPU OPP TASK.
+[2026-04-20 02:47:28,875] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 63][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,875] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 63][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,875] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 63][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,876] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 69] start run CPU OPP TASK.
+[2026-04-20 02:47:28,878] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 69][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,879] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 69][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,879] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 69][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,882] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 69][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,887] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 69] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,888] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 63][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,891] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 63] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,896] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 70] start run CPU OPP TASK.
+[2026-04-20 02:47:28,898] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 70][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,898] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 70][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,898] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 70][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,900] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 70][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,900] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 70] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,902] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 71] start run CPU OPP TASK.
+[2026-04-20 02:47:28,904] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 71][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,904] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 71][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,904] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 71][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,906] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 71][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,906] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 71] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,927] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 72] start run CPU OPP TASK.
+[2026-04-20 02:47:28,929] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 72][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,929] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 72][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,929] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 72][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,931] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 72][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,931] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 72] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,932] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 73] start run CPU OPP TASK.
+[2026-04-20 02:47:28,934] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 73][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,934] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 73][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,934] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 73][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,942] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 73][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,943] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 74] start run CPU OPP TASK.
+[2026-04-20 02:47:28,943] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 73] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,946] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 74][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,946] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 74][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,946] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 74][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,946] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 75] start run CPU OPP TASK.
+[2026-04-20 02:47:28,949] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 74][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,949] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 75][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,950] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 75][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,950] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 74] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,950] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 75][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,952] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 75][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,953] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 75] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,969] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 76] start run CPU OPP TASK.
+[2026-04-20 02:47:28,972] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 76][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,972] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 76][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,972] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 76][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,974] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 76][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,974] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 76] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,981] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 77] start run CPU OPP TASK.
+[2026-04-20 02:47:28,984] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 77][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,984] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 77][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,985] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 77][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,988] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 78] start run CPU OPP TASK.
+[2026-04-20 02:47:28,992] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 82] start run CPU OPP TASK.
+[2026-04-20 02:47:28,993] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 78][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,993] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 78][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,993] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 78][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,994] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 82][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:28,994] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 82][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:28,994] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 82][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:28,995] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 77][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,996] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 78][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,996] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 82][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:28,997] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 78] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,998] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 82] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:28,999] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 77] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,016] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 83] start run CPU OPP TASK.
+[2026-04-20 02:47:29,018] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 83][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,018] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 83][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,019] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 83][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,020] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 83][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,020] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 83] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,023] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 84] start run CPU OPP TASK.
+[2026-04-20 02:47:29,025] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 84][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,025] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 84][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,025] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 84][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,026] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 84][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,027] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 84] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,034] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 85] start run CPU OPP TASK.
+[2026-04-20 02:47:29,036] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 85][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,036] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 85][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,036] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 85][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,038] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 85][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,038] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 85] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,058] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 86] start run CPU OPP TASK.
+[2026-04-20 02:47:29,060] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 86][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,060] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 86][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,060] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 86][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,062] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 86][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,062] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 86] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,064] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 87] start run CPU OPP TASK.
+[2026-04-20 02:47:29,067] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 87][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,067] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 87][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,067] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 87][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,067] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 88] start run CPU OPP TASK.
+[2026-04-20 02:47:29,069] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 87][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,069] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 87] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,069] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 88][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,070] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 88][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,070] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 88][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,071] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 88][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,072] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 88] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,074] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 89] start run CPU OPP TASK.
+[2026-04-20 02:47:29,076] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 89][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,076] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 89][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,076] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 89][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,077] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 89][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,078] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 89] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,091] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 90] start run CPU OPP TASK.
+[2026-04-20 02:47:29,092] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 90][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,092] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 90][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,093] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 90][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,094] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 90][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,094] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 90] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,099] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 81] start run CPU OPP TASK.
+[2026-04-20 02:47:29,102] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 91] start run CPU OPP TASK.
+[2026-04-20 02:47:29,104] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 91][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,104] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 91][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,104] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 91][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,105] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 91][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,106] [INFO] [ForkPoolWorker-1] [141] [trace.py:736]  [case 91] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,110] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 81][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,111] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 81][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,111] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 80] start run CPU OPP TASK.
+[2026-04-20 02:47:29,111] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 81][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,124] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 81][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,124] [INFO] [ForkPoolWorker-2] [142] [trace.py:736]  [case 81] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,125] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 80][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,125] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 80][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,125] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 80][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,126] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 79] start run CPU OPP TASK.
+[2026-04-20 02:47:29,142] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 80][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,142] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_39 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,142] [INFO] [ForkPoolWorker-4] [144] [trace.py:736]  [case 80] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,148] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_40 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,154] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_41 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,156] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 79][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:47:29,157] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 79][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:47:29,157] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 79][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:47:29,162] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_42 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,170] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_43 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,176] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_44 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,183] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_45 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,189] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_46 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,193] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 79][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:47:29,194] [INFO] [ForkPoolWorker-3] [143] [trace.py:736]  [case 79] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:47:29,196] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_47 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,202] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_48 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,208] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_49 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,215] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_50 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,220] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_51 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,227] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_52 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,233] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_53 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,240] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_54 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,246] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_55 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,254] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_56 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,260] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_57 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,266] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_58 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:29,345] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 62] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,345] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 62] use md5 Standard.
+[2026-04-20 02:47:29,346] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 62] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,348] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 61] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,349] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 61] use md5 Standard.
+[2026-04-20 02:47:29,349] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 61] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,353] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 59] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,354] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 59] use md5 Standard.
+[2026-04-20 02:47:29,354] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 59] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,357] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 60] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,357] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 60] use md5 Standard.
+[2026-04-20 02:47:29,357] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 62] start clean cpu output data
+[2026-04-20 02:47:29,357] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 60] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,360] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 61] start clean cpu output data
+[2026-04-20 02:47:29,360] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 62] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,363] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 61] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,366] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 59] start clean cpu output data
+[2026-04-20 02:47:29,369] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 65] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,370] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 65] use md5 Standard.
+[2026-04-20 02:47:29,370] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 59] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,370] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 65] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,371] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 60] start clean cpu output data
+[2026-04-20 02:47:29,374] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 60] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,375] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 66] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,375] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 66] use md5 Standard.
+[2026-04-20 02:47:29,375] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 66] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,379] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 67] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,379] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 67] use md5 Standard.
+[2026-04-20 02:47:29,379] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 67] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,382] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 65] start clean cpu output data
+[2026-04-20 02:47:29,383] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 65] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,384] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 68] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,384] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 68] use md5 Standard.
+[2026-04-20 02:47:29,384] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 68] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,388] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 66] start clean cpu output data
+[2026-04-20 02:47:29,389] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 66] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,392] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 67] start clean cpu output data
+[2026-04-20 02:47:29,392] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 64] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,393] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 67] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,393] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 64] use md5 Standard.
+[2026-04-20 02:47:29,393] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 64] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,396] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 68] start clean cpu output data
+[2026-04-20 02:47:29,397] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 68] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,397] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 69] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,398] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 69] use md5 Standard.
+[2026-04-20 02:47:29,398] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 69] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,404] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 63] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,404] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 63] use md5 Standard.
+[2026-04-20 02:47:29,404] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 63] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,405] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 64] start clean cpu output data
+[2026-04-20 02:47:29,407] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 64] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,409] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 70] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,409] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 70] use md5 Standard.
+[2026-04-20 02:47:29,410] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 70] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,410] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 69] start clean cpu output data
+[2026-04-20 02:47:29,411] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 69] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,415] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 71] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,416] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 71] use md5 Standard.
+[2026-04-20 02:47:29,416] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 71] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,416] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 63] start clean cpu output data
+[2026-04-20 02:47:29,419] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 63] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,420] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 72] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,420] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 72] use md5 Standard.
+[2026-04-20 02:47:29,420] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 72] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,422] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 70] start clean cpu output data
+[2026-04-20 02:47:29,423] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 70] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,428] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 73] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,428] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 73] use md5 Standard.
+[2026-04-20 02:47:29,428] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 73] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,429] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 71] start clean cpu output data
+[2026-04-20 02:47:29,430] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 71] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,432] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 72] start clean cpu output data
+[2026-04-20 02:47:29,432] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 74] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,432] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 74] use md5 Standard.
+[2026-04-20 02:47:29,432] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 74] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,433] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 72] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,438] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 75] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,438] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 75] use md5 Standard.
+[2026-04-20 02:47:29,438] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 75] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,442] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 73] start clean cpu output data
+[2026-04-20 02:47:29,442] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 76] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,443] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 76] use md5 Standard.
+[2026-04-20 02:47:29,443] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 76] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,443] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 73] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,445] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 74] start clean cpu output data
+[2026-04-20 02:47:29,446] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 74] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,451] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 75] start clean cpu output data
+[2026-04-20 02:47:29,452] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 75] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,453] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 82] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,453] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 82] use md5 Standard.
+[2026-04-20 02:47:29,454] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 82] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,456] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 76] start clean cpu output data
+[2026-04-20 02:47:29,457] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 76] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,457] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 78] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,458] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 78] use md5 Standard.
+[2026-04-20 02:47:29,458] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 78] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,462] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 83] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,462] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 83] use md5 Standard.
+[2026-04-20 02:47:29,462] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 83] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,465] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 82] start clean cpu output data
+[2026-04-20 02:47:29,466] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 84] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,466] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 84] use md5 Standard.
+[2026-04-20 02:47:29,466] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 84] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,466] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 82] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,470] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 78] start clean cpu output data
+[2026-04-20 02:47:29,471] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 78] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,475] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 77] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,476] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 77] use md5 Standard.
+[2026-04-20 02:47:29,476] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 77] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,477] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 83] start clean cpu output data
+[2026-04-20 02:47:29,478] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 84] start clean cpu output data
+[2026-04-20 02:47:29,478] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 83] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,479] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 84] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,481] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 85] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,482] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 85] use md5 Standard.
+[2026-04-20 02:47:29,482] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 85] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,486] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 86] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,486] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 86] use md5 Standard.
+[2026-04-20 02:47:29,486] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 86] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,489] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 77] start clean cpu output data
+[2026-04-20 02:47:29,489] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 87] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,490] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 87] use md5 Standard.
+[2026-04-20 02:47:29,490] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 87] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,491] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 77] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,494] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 85] start clean cpu output data
+[2026-04-20 02:47:29,495] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 85] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,500] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 88] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,500] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 88] use md5 Standard.
+[2026-04-20 02:47:29,500] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 88] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,501] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 87] start clean cpu output data
+[2026-04-20 02:47:29,502] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 87] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,503] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 86] start clean cpu output data
+[2026-04-20 02:47:29,504] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 86] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,508] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 89] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,508] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 89] use md5 Standard.
+[2026-04-20 02:47:29,508] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 89] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,510] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 90] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,511] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 90] use md5 Standard.
+[2026-04-20 02:47:29,511] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 90] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,514] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 88] start clean cpu output data
+[2026-04-20 02:47:29,515] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 88] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,516] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 91] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,516] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 91] use md5 Standard.
+[2026-04-20 02:47:29,516] [INFO] [ForkPoolWorker-1] [151] [trace.py:736]  [case 91] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,520] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 89] start clean cpu output data
+[2026-04-20 02:47:29,521] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 89] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,523] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 90] start clean cpu output data
+[2026-04-20 02:47:29,524] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 90] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,525] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 81] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,525] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 81] use md5 Standard.
+[2026-04-20 02:47:29,525] [INFO] [ForkPoolWorker-3] [153] [trace.py:736]  [case 81] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,529] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 91] start clean cpu output data
+[2026-04-20 02:47:29,530] [INFO] [ForkPoolWorker-1] [151] [task.py:411]  [case 91] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,531] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 80] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,532] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 80] use md5 Standard.
+[2026-04-20 02:47:29,532] [INFO] [ForkPoolWorker-4] [154] [trace.py:736]  [case 80] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,535] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 79] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:47:29,535] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 79] use md5 Standard.
+[2026-04-20 02:47:29,535] [INFO] [ForkPoolWorker-2] [152] [trace.py:736]  [case 79] SUCCESS POST PROCESS.
+[2026-04-20 02:47:29,538] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 81] start clean cpu output data
+[2026-04-20 02:47:29,546] [INFO] [ForkPoolWorker-3] [153] [task.py:411]  [case 81] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,547] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 80] start clean cpu output data
+[2026-04-20 02:47:29,548] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 79] start clean cpu output data
+[2026-04-20 02:47:29,557] [INFO] [ForkPoolWorker-4] [154] [task.py:411]  [case 80] SUCCESS clean cpu output data
+[2026-04-20 02:47:29,561] [INFO] [ForkPoolWorker-2] [152] [task.py:411]  [case 79] SUCCESS clean cpu output data
+[2026-04-20 02:47:30,282] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_59 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,289] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_60 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,295] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_61 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,302] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_62 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,307] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_63 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,313] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_64 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,319] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_65 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,325] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_66 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,331] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_67 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,337] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_68 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,343] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_69 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,349] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_70 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,355] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_71 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,367] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_72 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,373] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_73 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,380] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_74 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,385] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_75 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,393] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_76 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,399] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_77 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,405] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_78 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,411] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_79 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,417] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_80 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,423] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_81 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,429] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_82 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,435] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_83 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,441] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_84 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,447] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_85 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,453] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_86 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,459] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_87 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,465] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_88 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,470] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_89 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,477] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_90 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,483] [INFO] [ResultProcess-4] [161] [process.py:315]  
++-------+-------------------+--------------------+----------+
+| id_91 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:47:30,487] [INFO] [ResultProcess-4] [161] [process.py:315]  start write report ...
+[2026-04-20 02:47:30,510] [INFO] [ResultProcess-4] [161] [process.py:315]  
+++
+||
+++
+++
+[2026-04-20 02:47:30,511] [INFO] [ResultProcess-4] [161] [process.py:315]  Total Task: 92, success 92, failed 0
+[2026-04-20 02:47:30,511] [INFO] [ResultProcess-4] [161] [process.py:315]  Summary info: acc_pass_result:None	is_acc_dc_pass:None	is_e2e_perf_pass:None	is_benchmark_perf_pass:None	is_device_perf_pass:None	is_device_memory_pass:None	is_memory_check_pass:None .
+[2026-04-20 02:47:30,586] [INFO] [ResultProcess-4] [161] [process.py:315]  save result excel file: /home/tyt/cann/ops-nn/atk_output/aclnnGtTensor_Accu_RL_2026-04-20-10-47-19-570214/report/aclnnGtTensor_Accu_RL_reports_2026-04-20-02-47-20.xlsx
+[2026-04-20 02:47:30,621] [INFO] [MainProcess] [2] [decorators.py:33]  atk task success!
+[2026-04-20 02:47:34,638] [INFO] [MainProcess] [2] [decorators.py:33]  atk task finish. cost time: 14 s

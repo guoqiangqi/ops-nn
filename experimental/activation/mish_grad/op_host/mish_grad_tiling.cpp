@@ -46,6 +46,50 @@ static ge::graphStatus TilingParseForMishGrad([[maybe_unused]] gert::TilingParse
     return ge::GRAPH_SUCCESS;
 }
 
+static inline bool HasOptionalTanhx(gert::TilingContext* context)
+{
+    if (context == nullptr || context->GetInputShape(tanhxIndex) == nullptr || context->GetInputDesc(tanhxIndex) == nullptr) {
+        return false;
+    }
+    return context->GetInputShape(tanhxIndex)->GetStorageShape().GetDimNum() > 0;
+}
+
+static ge::graphStatus CheckInputOutput(gert::TilingContext* context)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(0));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(1));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetOutputShape(0));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(0));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(1));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetOutputDesc(0));
+
+    const gert::Shape& gradShape = context->GetInputShape(0)->GetStorageShape();
+    const gert::Shape& xShape = context->GetInputShape(1)->GetStorageShape();
+    const gert::Shape& xGradShape = context->GetOutputShape(0)->GetStorageShape();
+    OP_CHECK_IF(gradShape != xShape, OP_LOGE(context, "grad and x shape should be same"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradShape != xGradShape, OP_LOGE(context, "grad and x_grad shape should be same"), return ge::GRAPH_FAILED);
+
+    ge::DataType gradDtype = context->GetInputDesc(0)->GetDataType();
+    ge::DataType xDtype = context->GetInputDesc(1)->GetDataType();
+    ge::DataType xGradDtype = context->GetOutputDesc(0)->GetDataType();
+    OP_CHECK_IF(gradDtype != xDtype, OP_LOGE(context, "grad and x dtype should be same"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradDtype != xGradDtype, OP_LOGE(context, "grad and x_grad dtype should be same"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradDtype != ge::DT_FLOAT && gradDtype != ge::DT_FLOAT16 && gradDtype != ge::DT_BF16,
+        OP_LOGE(context, "unsupported dtype, only FLOAT/FLOAT16/BFLOAT16 are supported"), return ge::GRAPH_FAILED);
+
+    if (HasOptionalTanhx(context)) {
+        const gert::Shape& tanhxShape = context->GetInputShape(tanhxIndex)->GetStorageShape();
+        ge::DataType tanhxDtype = context->GetInputDesc(tanhxIndex)->GetDataType();
+        OP_CHECK_IF(tanhxShape != gradShape, OP_LOGE(context, "tanhx and grad shape should be same"),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(tanhxDtype != gradDtype, OP_LOGE(context, "tanhx and grad dtype should be same"),
+            return ge::GRAPH_FAILED);
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
 // 获取平台信息如ubSize, coreNum
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -80,7 +124,7 @@ static ge::graphStatus GetShapeAttrsInfo(
         context == nullptr || context->GetInputShape(0) == nullptr, OP_LOGE(context, "context is nullptr"),
         return ge::GRAPH_FAILED);
     inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
-    haveTanhx = context->GetInputShape(tanhxIndex) == nullptr ? notTanhx : Tanhx;
+    haveTanhx = HasOptionalTanhx(context) ? Tanhx : notTanhx;
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
     uint64_t inputLength = inputNum * typeLength;
@@ -142,6 +186,8 @@ static ge::graphStatus CalculateCoreBlockNums(
 // tiling 分发入口
 static ge::graphStatus MishGradTilingFunc(gert::TilingContext* context)
 {
+    OP_CHECK_IF(CheckInputOutput(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckInputOutput error"),
+        return ge::GRAPH_FAILED);
     // 1、获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;

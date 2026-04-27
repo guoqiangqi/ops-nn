@@ -19,8 +19,6 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
-constexpr int COMPARE_MODE_LT = 0;
-constexpr int SELECT_MODE_T_T = 2;
 template <typename T>
 struct EluGradDag {
     // 通过Compute构造计算图
@@ -32,11 +30,10 @@ struct EluGradDag {
     using OpCopyIn1 = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In1<T>>;
     using Cast0 = Ops::Base::Bind<Ops::Base::Vec::Cast<float, T, 0>, OpCopyIn0>;
     using Cast1 = Ops::Base::Bind<Ops::Base::Vec::Cast<float, T, 0>, OpCopyIn1>;
-    using OpAdds = Ops::Base::Bind<Ops::Base::Vec::Adds<float>, Cast1, ConstValue1>;
+    using OpMins = Ops::Base::Bind<Ops::Base::Vec::Mins<float>, Cast1, ConstValue>;
+    using OpAdds = Ops::Base::Bind<Ops::Base::Vec::Adds<float>, OpMins, ConstValue1>;
     using OpMuls = Ops::Base::Bind<Ops::Base::Vec::Mul<float>, Cast0, OpAdds>;
-    using OpCompare = Ops::Base::Bind<Ops::Base::Vec::Compare<uint8_t, float, COMPARE_MODE_LT>, Cast1, ConstValue>;
-    using OpSelect = Ops::Base::Bind<Ops::Base::Vec::Select<uint8_t, float, SELECT_MODE_T_T>, OpCompare, OpMuls, Cast0>;
-    using OpResultCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, float, 1>, OpSelect>;
+    using OpResultCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, float, 1>, OpMuls>;
 
     using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out0<T>, OpResultCast>;
 

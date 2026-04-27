@@ -15,7 +15,6 @@
 #include "register/tilingdata_base.h"
 #include "activation/mish_grad/op_kernel/arch35/mish_grad_dag.h"
 #include "activation/mish_grad/op_kernel/arch35/mish_grad_struct.h"
-#include <iostream>
 
 using namespace ge;
 using namespace Ops::Base;
@@ -85,8 +84,26 @@ ge::graphStatus MishGradTiling::CheckShape()
 
     OP_CHECK_IF(
         inputYShape != outputZShape,
-        OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
+        OP_LOGE(tilingContext->GetNodeName(), "input grad and output x_grad shape not same"),
         return ge::GRAPH_FAILED);
+
+    auto inputStorageShape1 = tilingContext->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputStorageShape1);
+    const gert::Shape& inputXShape = EnsureNotScalar(inputStorageShape1->GetStorageShape());
+    OP_CHECK_IF(
+        inputXShape != outputZShape,
+        OP_LOGE(tilingContext->GetNodeName(), "input x and output x_grad shape not same"),
+        return ge::GRAPH_FAILED);
+
+    if (!unfullCompute) {
+        auto inputStorageShape2 = tilingContext->GetInputShape(THIRD);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputStorageShape2);
+        const gert::Shape& inputTanhxShape = EnsureNotScalar(inputStorageShape2->GetStorageShape());
+        OP_CHECK_IF(
+            inputTanhxShape != outputZShape,
+            OP_LOGE(tilingContext->GetNodeName(), "input tanhx and output x_grad shape not same"),
+            return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -112,7 +129,8 @@ ge::graphStatus MishGradTiling::RunTiling()
     OP_LOGD(tilingContext->GetNodeName(), "MishGradTiling RunTiling enter.");
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     
-    if (tilingContext->GetInputDesc(THIRD) != nullptr) {
+    if (tilingContext->GetInputDesc(THIRD) != nullptr && tilingContext->GetInputShape(THIRD) != nullptr &&
+        tilingContext->GetInputShape(THIRD)->GetStorageShape().GetDimNum() > 0) {
         unfullCompute = false;
     }
     OP_CHECK_IF(

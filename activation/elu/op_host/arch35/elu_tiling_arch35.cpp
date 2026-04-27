@@ -22,7 +22,6 @@
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
-#include <iostream>
 
 using namespace Ops::Base;
 using namespace ge;

@@ -19,20 +19,34 @@ using namespace ge;
 
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
+static constexpr int64_t IDX_2 = 2;
 
 static ge::graphStatus InferShapeMishGrad(gert::InferShapeContext* context)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeMishGrad");
 
     // get input shapes
-    const gert::Shape* xShape = context->GetInputShape(IDX_0);
+    const gert::Shape* gradShape = context->GetInputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
+    const gert::Shape* xShape = context->GetInputShape(IDX_1);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(*gradShape != *xShape, OP_LOGE(context->GetNodeName(), "grad and x shape should be same"),
+        return ge::GRAPH_FAILED);
+
+    const gert::Shape* tanhxShape = context->GetInputShape(IDX_2);
+    if (tanhxShape != nullptr && tanhxShape->GetDimNum() > 0) {
+        OP_CHECK_IF(*gradShape != *tanhxShape,
+            OP_LOGE(context->GetNodeName(), "tanhx and grad shape should be same when tanhx is provided"),
+            return ge::GRAPH_FAILED);
+    }
 
     // get output shapes
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    *yShape = *xShape;  
+    *yShape = *gradShape;
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeMishGrad");
     return GRAPH_SUCCESS;

@@ -9,7 +9,6 @@
  */
 
 #include "elu.h"
-#include "opdev/aicpu/aicpu_task.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
@@ -24,20 +23,6 @@ using namespace op;
 
 namespace l0op {
 OP_TYPE_REGISTER(Elu);
-
-static const std::initializer_list<DataType> AICORE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
-
-static const std::initializer_list<DataType> AICORE_DTYPE_SUPPORT_LIST_WITH_BF16 = {
-    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
-
-// 根据芯片类型、dtype判断算子是否支持走aicore
-static inline bool IsAiCoreSupport(const aclTensor* self)
-{
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
-        return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_WITH_BF16);
-    }
-    return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
-}
 
 // AICORE算子kernel
 static inline const aclTensor* EluAiCore(
@@ -54,25 +39,6 @@ static inline const aclTensor* EluAiCore(
     return out;
 }
 
-// AICPU算子kernel
-static inline const aclTensor* EluAiCpu(
-    const aclTensor* self, float alpha, float scale, float inputScale, aclTensor* out, aclOpExecutor* executor)
-{
-    L0_DFX(EluAiCpu, self, alpha, scale, inputScale, out);
-
-    static internal::AicpuTaskSpace space("Elu");
-
-    // 使用框架宏ADD_TO_LAUNCHER_LIST_AICPU，将AiCpu Elu算子加入任务队列
-    // Elu是算子的OpType，self是算子的输入，out是算子的输出
-    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(
-        Elu, OP_ATTR_NAMES({"alpha", "scale", "input_scale"}), OP_INPUT(self), OP_OUTPUT(out),
-        OP_ATTR(alpha, scale, inputScale));
-    OP_CHECK(
-        ret == ACL_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "EluAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
-        return nullptr);
-    return out;
-}
-
 const aclTensor* Elu(const aclTensor* self, float alpha, float scale, float inputScale, aclOpExecutor* executor)
 {
     // 根据输入shape申请输出tensor
@@ -81,11 +47,6 @@ const aclTensor* Elu(const aclTensor* self, float alpha, float scale, float inpu
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor failed.");
         return nullptr;
     }
-
-    if (IsAiCoreSupport(self)) {
-        return EluAiCore(self, alpha, scale, inputScale, out, executor);
-    } else {
-        return EluAiCpu(self, alpha, scale, inputScale, out, executor);
-    }
+    return EluAiCore(self, alpha, scale, inputScale, out, executor);
 }
 } // namespace l0op

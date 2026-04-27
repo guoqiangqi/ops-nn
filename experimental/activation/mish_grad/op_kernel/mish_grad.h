@@ -82,7 +82,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Init(GM_ADDR grad, GM_ADDR x, GM_
     if (this->haveTanhx == 1) {
         tanhxGm.SetGlobalBuffer((__gm__ TYPE_X *)tanhx + globalBufferIndex, this->coreDataNum);
         pipe.InitBuffer(inQueueTanhx, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
-        if constexpr (!std::is_same_v<TYPE_X, float32_t>) {
+        if constexpr (!std::is_same_v<TYPE_X, float>) {
             pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
             pipe.InitBuffer(tmpQueue3, this->tileDataNum * sizeof(float));
         }
@@ -93,7 +93,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Init(GM_ADDR grad, GM_ADDR x, GM_
         pipe.InitBuffer(tmpQueueMask2, this->tileDataNum * sizeof(uint8_t));
         pipe.InitBuffer(tmpQueueMask3, this->tileDataNum * sizeof(half));
         pipe.InitBuffer(tmpQueueMask4, this->tileDataNum * sizeof(half));
-        if constexpr (!std::is_same_v<TYPE_X, float32_t>) {
+        if constexpr (!std::is_same_v<TYPE_X, float>) {
             pipe.InitBuffer(tmpQueue4, this->tileDataNum * sizeof(float));
             pipe.InitBuffer(tmpQueue5, this->tileDataNum * sizeof(float));
         }
@@ -134,7 +134,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
 {
     AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
     AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
-    if constexpr (std::is_same_v<TYPE_X, float16_t> || std::is_same_v<TYPE_X, bfloat16_t>) {
+    if constexpr (std::is_same_v<TYPE_X, half> || std::is_same_v<TYPE_X, bfloat16_t>) {
         AscendC::LocalTensor<TYPE_X> gradLocal = inQueueGrad.DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> outLocal = outQueueGrad.AllocTensor<TYPE_X>();

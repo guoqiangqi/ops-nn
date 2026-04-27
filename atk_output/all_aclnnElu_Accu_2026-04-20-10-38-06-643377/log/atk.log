@@ -1,0 +1,61 @@
+[2026-04-20 02:38:07,165] [INFO] [MainProcess] [2] [decorators.py:33]  task_output_path: /home/tyt/cann/ops-nn/atk_output/all_aclnnElu_Accu_2026-04-20-10-38-06-643377
+[2026-04-20 02:38:07,166] [INFO] [MainProcess] [2] [decorators.py:33]  start atk task: namespace(case='/home/tyt/atk/aclnnElu/all_aclnnElu_Accu.json', nodes='/home/tyt/atk/aclnnElu/nodes_aclnnElu_cpu_only.yaml', plugin_path='/home/tyt/atk/aclnnElu/gdd_exec_aclnnElu.py', task=['accuracy'], start=0, end=2, bind_cpu_type='0', log='info', fast_case=None, celery_log='warning', save_data=None, print_data='', acl_json='', white_list=None, black_list=None, random_nums=None, random_align_32b_nums=None, bm_device=<BenchmarkDevice.CPU: 'cpu'>, syc_dataset=False, single_process=False, mssanitizer=False, ms_log_path=None, max_task=100, trace=False, timeout=None, db_timeout=None, db_path=None, xrun_whl=None, boundary_filter='default', keyword_filter=None, cpp_func_signature_type_path=False, triton_ut_path=None, atb_api_path=None, input_data=None, experimental_config_path=None, bm_output_path=None, sqlite_web_port='8881', loop_nums=1, disable_id_seed=False, dc_loop_nums=50, performance_data=[], atc_config=None, need_time=True, ct_tool=False, nodes_list={})
+[2026-04-20 02:38:07,288] [INFO] [MainProcess] [2] [gdd_exec_aclnnElu.py:39]  function_elu is already registered, repeated registration will coverage it, new module path is gdd_exec_aclnnElu
+[2026-04-20 02:38:07,289] [INFO] [MainProcess] [2] [gdd_exec_aclnnElu.py:67]  function_elu_discontinuous is already registered, repeated registration will coverage it, new module path is gdd_exec_aclnnElu
+[2026-04-20 02:38:07,290] [WARNING] [MainProcess] [2] [decorators.py:33]  NPU or GPU devices are not found in /dev
+[2026-04-20 02:38:07,462] [INFO] [127.0.0.1:9090@create_dataset] [131] [process.py:315]  start run {'queues': '127.0.0.1:9090@create_dataset', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:38:07,591] [INFO] [127.0.0.1:9090@cpu_run] [141] [process.py:315]  start run {'queues': '127.0.0.1:9090@cpu_run', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:38:07,722] [INFO] [127.0.0.1:9090@compare] [151] [process.py:315]  start run {'queues': '127.0.0.1:9090@compare', 'pool': 'prefork', 'concurrency': 4, 'autoscale': '4,4', 'prefetch_multiplier': 16}
+[2026-04-20 02:38:07,854] [WARNING] [SqliteWebProcess-5] [161] [process.py:315]  Sqlite web service start failed, error_message is [Errno 2] No such file or directory
+[2026-04-20 02:38:07,872] [INFO] [MainProcess] [2] [decorators.py:33]  create_tasks start!!!, case_config_name:torch.nn.functional.elu, all_cases_num: 2
+[2026-04-20 02:38:08,015] [INFO] [MainProcess] [2] [decorators.py:33]  create_tasks over!!!, case_config_name:torch.nn.functional.elu, all_cases_num: 2
+[2026-04-20 02:38:08,726] [INFO] [ForkPoolWorker-1] [132] [trace.py:736]  [case 0] start CREATE DATASET.
+[2026-04-20 02:38:08,741] [INFO] [ForkPoolWorker-2] [133] [trace.py:736]  [case 1] start CREATE DATASET.
+[2026-04-20 02:38:08,746] [INFO] [ForkPoolWorker-1] [132] [trace.py:736]  [case 0] SUCCESS CREATE DATASET.
+[2026-04-20 02:38:08,760] [INFO] [ForkPoolWorker-2] [133] [trace.py:736]  [case 1] SUCCESS CREATE DATASET.
+[2026-04-20 02:38:09,867] [INFO] [ForkPoolWorker-1] [142] [trace.py:736]  [case 0] start run CPU OPP TASK.
+[2026-04-20 02:38:09,875] [INFO] [ForkPoolWorker-2] [143] [trace.py:736]  [case 1] start run CPU OPP TASK.
+[2026-04-20 02:38:09,883] [INFO] [ForkPoolWorker-1] [142] [trace.py:736]  [case 0][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:38:09,883] [INFO] [ForkPoolWorker-1] [142] [trace.py:736]  [case 0][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:38:09,883] [INFO] [ForkPoolWorker-1] [142] [trace.py:736]  [case 0][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:38:09,886] [INFO] [ForkPoolWorker-2] [143] [trace.py:736]  [case 1][RUN OPP TASK] START Init by input data.
+[2026-04-20 02:38:09,887] [INFO] [ForkPoolWorker-2] [143] [trace.py:736]  [case 1][RUN OPP TASK] SUCCESS Init by input data.
+[2026-04-20 02:38:09,887] [INFO] [ForkPoolWorker-2] [143] [trace.py:736]  [case 1][RUN OPP TASK] Start Execute OPP on ['accuracy']
+[2026-04-20 02:38:09,893] [INFO] [ForkPoolWorker-2] [143] [trace.py:736]  [case 1][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:38:09,893] [INFO] [ForkPoolWorker-1] [142] [trace.py:736]  [case 0][RUN OPP TASK] SUCCESS Execute OPP.
+[2026-04-20 02:38:09,894] [INFO] [ForkPoolWorker-2] [143] [trace.py:736]  [case 1] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:38:09,894] [INFO] [ForkPoolWorker-1] [142] [trace.py:736]  [case 0] SUCCESS run CPU OPP TASK.
+[2026-04-20 02:38:10,997] [INFO] [ForkPoolWorker-2] [153] [trace.py:736]  [case 0] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:38:10,998] [INFO] [ForkPoolWorker-2] [153] [trace.py:736]  [case 0] use default Standard.
+[2026-04-20 02:38:10,999] [INFO] [ForkPoolWorker-2] [153] [trace.py:736]  [case 0] SUCCESS POST PROCESS.
+[2026-04-20 02:38:11,000] [INFO] [ForkPoolWorker-1] [152] [trace.py:736]  [case 1] start POST PROCESS, task:['accuracy'].
+[2026-04-20 02:38:11,001] [INFO] [ForkPoolWorker-1] [152] [trace.py:736]  [case 1] use default Standard.
+[2026-04-20 02:38:11,001] [INFO] [ForkPoolWorker-1] [152] [trace.py:736]  [case 1] SUCCESS POST PROCESS.
+[2026-04-20 02:38:11,018] [INFO] [ForkPoolWorker-2] [153] [task.py:411]  [case 0] start clean cpu output data
+[2026-04-20 02:38:11,019] [INFO] [ForkPoolWorker-2] [153] [task.py:411]  [case 0] SUCCESS clean cpu output data
+[2026-04-20 02:38:11,026] [INFO] [ForkPoolWorker-1] [152] [task.py:411]  [case 1] start clean cpu output data
+[2026-04-20 02:38:11,027] [INFO] [ForkPoolWorker-1] [152] [task.py:411]  [case 1] SUCCESS clean cpu output data
+[2026-04-20 02:38:11,921] [ERROR] [ResultProcess-4] [162] [process.py:315]  no perf standard exist for current device: None, please add in DefaultStandards, now will use default config [1.0, 1.0]
+[2026-04-20 02:38:11,937] [INFO] [ResultProcess-4] [162] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_0 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:38:11,952] [INFO] [ResultProcess-4] [162] [process.py:315]  
++-------+-------------------+--------------------+----------+
+|  id_1 | cpu_0_input_bytes | cpu_0_output_bytes | accuracy |
++-------+-------------------+--------------------+----------+
+| cpu_0 |        None       |        None        |    -     |
++-------+-------------------+--------------------+----------+
+[2026-04-20 02:38:11,963] [INFO] [ResultProcess-4] [162] [process.py:315]  start write report ...
+[2026-04-20 02:38:11,976] [INFO] [ResultProcess-4] [162] [process.py:315]  
+++
+||
+++
+++
+[2026-04-20 02:38:11,978] [INFO] [ResultProcess-4] [162] [process.py:315]  Total Task: 2, success 2, failed 0
+[2026-04-20 02:38:11,978] [INFO] [ResultProcess-4] [162] [process.py:315]  Summary info: acc_pass_result:None	is_acc_dc_pass:None	is_e2e_perf_pass:None	is_benchmark_perf_pass:None	is_device_perf_pass:None	is_device_memory_pass:None	is_memory_check_pass:None .
+[2026-04-20 02:38:12,016] [INFO] [ResultProcess-4] [162] [process.py:315]  save result excel file: /home/tyt/cann/ops-nn/atk_output/all_aclnnElu_Accu_2026-04-20-10-38-06-643377/report/all_aclnnElu_Accu_reports_2026-04-20-02-38-07.xlsx
+[2026-04-20 02:38:12,043] [INFO] [MainProcess] [2] [decorators.py:33]  atk task success!
+[2026-04-20 02:38:15,855] [INFO] [MainProcess] [2] [decorators.py:33]  atk task finish. cost time: 8 s

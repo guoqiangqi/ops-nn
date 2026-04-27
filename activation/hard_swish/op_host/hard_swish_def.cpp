@@ -19,7 +19,7 @@
  *
  * 算子功能：y = x * clamp(x + 3, 0, 6) / 6
  * 支持数据类型：fp16, fp32, bf16
- * 目标芯片：Ascend950 (arch35)
+ * 目标芯片：Ascend950 / mc62cm12a (arch35)
  */
 #include "register/op_def_registry.h"
 
@@ -41,15 +41,16 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        OpAICoreConfig aicoreConfig950;
-        aicoreConfig950.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "hard_swish_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig950);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("mc62cm12a", aicoreConfig);
     }
 };
 OP_ADD(HardSwish);

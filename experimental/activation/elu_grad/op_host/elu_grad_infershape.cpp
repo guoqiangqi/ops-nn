@@ -19,6 +19,7 @@ using namespace ge;
 
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
 
 static ge::graphStatus InferShapeEluGrad(gert::InferShapeContext* context)
 {
@@ -26,15 +27,22 @@ static ge::graphStatus InferShapeEluGrad(gert::InferShapeContext* context)
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeEluGrad");
 
     // get input shapes
-    const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    const gert::Shape* gradsShape = context->GetInputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsShape);
+    const gert::Shape* activationsShape = context->GetInputShape(IDX_1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, activationsShape);
+
+    OP_CHECK_IF(
+        *gradsShape != *activationsShape,
+        OP_LOGE(context->GetNodeName(), "grads and activations shape should be same"),
+        return ge::GRAPH_FAILED);
 
     // get output shapes
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
     // 填充输出shape大小
-    *yShape = *xShape;
+    *yShape = *gradsShape;
     OP_LOGD(context->GetNodeName(), "End to do InferShapeEluGrad");
     return GRAPH_SUCCESS;
 }

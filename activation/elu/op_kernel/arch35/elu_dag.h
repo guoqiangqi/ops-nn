@@ -50,17 +50,30 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
             __VEC_SCOPE__
             {
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
-                    mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
+                    uint32_t processed = static_cast<uint32_t>(loopIdx) * vlSize;
+                    uint32_t curCount = (count > processed) ? (count - processed) : 0;
+                    if (curCount > vlSize) {
+                        curCount = vlSize;
+                    }
+                    mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(curCount);
                     // OpCopyIn
                     MicroAPI::DataCopy(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
-                    MicroAPI::Muls(vregNeg, vregInput, inputScale, mask);
+                    if (inputScale == 1.0f) {
+                        MicroAPI::DataCopy(vregNeg, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                    } else {
+                        MicroAPI::Muls(vregNeg, vregInput, inputScale, mask);
+                    }
                     MicroAPI::Exp(vregNeg, vregNeg, mask);
                     MicroAPI::Adds(vregNeg, vregNeg, constNegOne, mask);
-                    MicroAPI::Muls(vregNeg, vregNeg, alpha, mask);
+                    if (alpha != 1.0f) {
+                        MicroAPI::Muls(vregNeg, vregNeg, alpha, mask);
+                    }
 
                     MicroAPI::CompareScalar<T, CMPMODE::GT>(cmpMask, vregInput, (float)0.0, mask);
                     MicroAPI::Select<T>(vregOutput, vregInput, vregNeg, cmpMask);
-                    MicroAPI::Muls(vregOutput, vregOutput, scale, mask);
+                    if (scale != 1.0f) {
+                        MicroAPI::Muls(vregOutput, vregOutput, scale, mask);
+                    }
 
                     // OpCopyOut
                     MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
@@ -91,4 +104,3 @@ struct EluDag {
 
 } // namespace EluOp
 #endif // CANN_CUSTOM_OPS_ELU_DAG_H
-

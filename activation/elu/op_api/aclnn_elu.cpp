@@ -10,8 +10,6 @@
 
 #include "aclnn_elu.h"
 #include "elu.h"
-#include "level0/threshold.h"
-#include "level0/muls.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/cast.h"
@@ -33,7 +31,7 @@ static constexpr size_t MAX_DIM_LEN = 8;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_DOUBLE, DataType::DT_BF16};
+    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 
 static inline bool CheckNotNull(
     const aclTensor* self, const aclScalar* alpha, const aclScalar* scale, const aclScalar* inputScale,
@@ -79,8 +77,8 @@ static inline bool CheckDtypeValid(
         return false;
     }
 
-    // 检查self的数据类型能否转换为out的数据类型
-    OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), out->GetDataType(), return false);
+    // 检查self与out的数据类型是否一致
+    OP_CHECK_DTYPE_NOT_MATCH(self, out->GetDataType(), return false);
 
     return true;
 }
@@ -135,52 +133,21 @@ static aclnnStatus GetWorkspaceSizeCommon(
     auto contiguousSelf = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(contiguousSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用Elu算子kernel
-    const aclTensor* eluOut;
-    if (std::isinf(alpha->ToFloat()) || std::isnan(alpha->ToFloat()) || std::isinf(inputScale->ToFloat()) ||
-        std::isnan(inputScale->ToFloat())) {
-        aclDataType dataType = aclDataType::ACL_DT_UNDEFINED;
-        aclGetDataType(contiguousSelf, &dataType);
-        auto oriDataType = dataType;
-        if (oriDataType == aclDataType::ACL_DOUBLE || oriDataType == aclDataType::ACL_FLOAT16 ||
-            oriDataType == aclDataType::ACL_BF16) {
-            dataType = aclDataType::ACL_FLOAT;
-        }
-        float zeroValue = 0.0f;
-        const aclScalar* zeroScalar = aclCreateScalar(&zeroValue, dataType);
-
-        float negAlpha = (alpha->ToFloat()) * float(-1.0);
-        const aclScalar* negAlphaScalar = aclCreateScalar(&negAlpha, dataType);
-        const aclTensor* thresholdOut;
-        if (oriDataType == aclDataType::ACL_DOUBLE || oriDataType == aclDataType::ACL_FLOAT16 ||
-            oriDataType == aclDataType::ACL_BF16) {
-            auto castSelf = l0op::Cast(contiguousSelf, op::DataType::DT_FLOAT, uniqueExecutor.get());
-            CHECK_RET(castSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-            thresholdOut = l0op::Threshold(castSelf, zeroScalar, negAlphaScalar, uniqueExecutor.get());
-        } else {
-            thresholdOut = l0op::Threshold(contiguousSelf, zeroScalar, negAlphaScalar, uniqueExecutor.get());
-        }
-        CHECK_RET(thresholdOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        eluOut = l0op::Muls(thresholdOut, scale->ToFloat(), uniqueExecutor.get());
-
-        // 释放资源
-        aclDestroyScalar(zeroScalar);
-        aclDestroyScalar(negAlphaScalar);
-    } else {
-        eluOut =
-            l0op::Elu(contiguousSelf, alpha->ToFloat(), scale->ToFloat(), inputScale->ToFloat(), uniqueExecutor.get());
-    }
-
+    // 调用 Elu 算子 kernel，统一通过 Elu 自身的 AiCore/AiCPU 路径处理属性组合
+    const aclTensor* eluOut =
+        l0op::Elu(contiguousSelf, alpha->ToFloat(), scale->ToFloat(), inputScale->ToFloat(), uniqueExecutor.get());
     CHECK_RET(eluOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，将计算结果转换成输出out的数据类型
-    auto castOut = l0op::Cast(eluOut, out->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 仅在dtype不一致时进行Cast，避免无效转换带来的额外开销
+    const aclTensor* finalOut = eluOut;
+    if (eluOut->GetDataType() != out->GetDataType()) {
+        auto castOut = l0op::Cast(eluOut, out->GetDataType(), uniqueExecutor.get());
+        CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        finalOut = castOut;
+    }
 
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-    auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
+    auto viewCopyResult = l0op::ViewCopy(finalOut, out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小

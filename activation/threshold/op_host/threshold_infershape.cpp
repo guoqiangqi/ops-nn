@@ -8,23 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OPS_NN_ACTIVATION_ELU_AICPU_H
-#define OPS_NN_ACTIVATION_ELU_AICPU_H
+#include "register/op_impl_registry.h"
+#include "log/log.h"
 
-#include "cpu_kernel.h"
+namespace ops {
+static ge::graphStatus InferShapeThresholdV2(gert::InferShapeContext* context)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    auto selfShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, selfShape);
+    auto outShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
+    *outShape = *selfShape;
+    return ge::GRAPH_SUCCESS;
+}
 
-namespace aicpu {
-struct EluAttrInfo {
-  float alpha;
-  float scale;
-  float inputScale;
-};
-
-class EluCpuKernel : public CpuKernel {
- public:
-  EluCpuKernel() = default;
-  ~EluCpuKernel() override = default;
-  uint32_t Compute(CpuKernelContext &ctx) override;
-};
-}  // namespace aicpu
-#endif  // OPS_NN_ACTIVATION_ELU_AICPU_H
+IMPL_OP_INFERSHAPE(ThresholdV2).InferShape(InferShapeThresholdV2);
+} // namespace ops

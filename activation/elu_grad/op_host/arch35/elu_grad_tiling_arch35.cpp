@@ -17,7 +17,6 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include <iostream>
 #include "../op_kernel/arch35/elu_grad_dag.h"
 #include "../op_kernel/arch35/elu_grad_struct.h"
 
@@ -86,7 +85,7 @@ ge::graphStatus EluGradTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outStorageShape);
     const gert::Shape& outputShape = EnsureNotScalar(outStorageShape->GetStorageShape());
 
-    OP_CHECK_IF(gradsShape != outputShape && gradsShape != activationsShape,
+    OP_CHECK_IF(gradsShape != outputShape || gradsShape != activationsShape,
                OP_LOGE(tilingContext->GetNodeName(), "Input grads, activations and output y shape not same"),
                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

@@ -8,175 +8,109 @@
 * See LICENSE in the root of the software repository for the full text of the License.
 */
 
-/**
-* NOTE: Portions of this code were AI-generated and have been
-* technically reviewed for functional accuracy and security
-*/
-
-/**
- * \file hard_swish_tiling.cpp
- * \brief HardSwish Tiling 实现 (arch35 - Ascend950)
- *
- * 负责：
- *   1. 获取平台信息（UB 大小、AI Core 数量）
- *   2. 获取输入 shape 和 dtype
- *   3. 计算多核切分参数（blockFactor）和 UB 切分参数（ubFactor）
- *   4. 根据 dtype 选择 TilingKey 分支
- */
-
 #include "register/op_def_registry.h"
+#include "register/op_impl_registry.h"
+#include "platform/platform_ascendc.h"
 #include "op_common/log/log.h"
-#include "op_common/op_host/util/math_util.h"
-#include "op_common/op_host/util/platform_util.h"
-#include "../../op_kernel/arch35/hard_swish_tiling_data.h"
-#include "../../op_kernel/arch35/hard_swish_tiling_key.h"
+#include "op_common/atvoss/elewise/elewise_tiling.h"
+#include "activation/hard_swish/op_kernel/arch35/hard_swish_dag.h"
 
 namespace optiling {
+using namespace ge;
+using namespace Ops::Base;
+using namespace HardSwishOp;
 
-using Ops::Base::CeilDiv;
-using Ops::Base::FloorDiv;
-using Ops::Base::FloorAlign;
-using Ops::Base::GetUbBlockSize;
-
-constexpr uint32_t WS_SYS_SIZE = 0U;
-
-// BUFFER_NUM for fp32: inputX(x2 double buffer) + tmpBuf(x2) + outputY(x2) = 6
-constexpr int64_t BUFFER_NUM_FP32 = 6;
-// BUFFER_NUM for fp16: inputFp16(x2) + inputFp32(x2) + tmpFp32(x2) + outputFp16(x2) = 8
-// (fp16 now promotes to fp32 for intermediate computation, same as bf16)
-constexpr int64_t BUFFER_NUM_FP16 = 8;
-// BUFFER_NUM for bf16: inputBf16(x2) + inputFp32(x2) + tmpFp32(x2) + outputBf16(x2) = 8
-constexpr int64_t BUFFER_NUM_BF16 = 8;
-
-static const gert::Shape g_vec_1_shape = {1};
-
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
-{
-    if (inShape.GetDimNum() == 0) {
-        return g_vec_1_shape;
-    }
-    return inShape;
+namespace {
+constexpr uint64_t SYS_WORKSPACE = 16777216;
+constexpr uint64_t HARDSWISH_TILING_KEY_FP16 = 0;
+constexpr uint64_t HARDSWISH_TILING_KEY_BF16 = 1;
+constexpr uint64_t HARDSWISH_TILING_KEY_FP32 = 2;
 }
 
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
+struct HardSwishCompileInfo {
+    uint64_t coreNum;
+    uint64_t ubSize;
+};
+
+class HardSwishTiling {
+public:
+    explicit HardSwishTiling(gert::TilingContext* context) : tilingContext_(context) {}
+
+    ge::graphStatus RunTiling()
+    {
+        auto tiling = tilingContext_->GetTilingData<EleBaseTilingData16B>();
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tiling);
+        ElewiseBaseTiling elewiseBaseTiling(tilingContext_);
+        OP_CHECK_IF(CalcOutputDtype() != ge::GRAPH_SUCCESS,
+            OP_LOGE(tilingContext_, "get output dtype failed"),
+            return ge::GRAPH_FAILED);
+
+        ge::graphStatus res = ge::GRAPH_FAILED;
+        if (outputDtype_ == ge::DT_FLOAT16) {
+            res = elewiseBaseTiling.DoTiling<GraphHardSwish<half, float>::OpDag>(*tiling);
+            tilingContext_->SetTilingKey(HARDSWISH_TILING_KEY_FP16);
+        } else if (outputDtype_ == ge::DT_BF16) {
+            res = elewiseBaseTiling.DoTiling<GraphHardSwish<bfloat16_t, float>::OpDag>(*tiling);
+            tilingContext_->SetTilingKey(HARDSWISH_TILING_KEY_BF16);
+        } else if (outputDtype_ == ge::DT_FLOAT) {
+            res = elewiseBaseTiling.DoTiling<GraphHardSwish<float, float>::OpDag>(*tiling);
+            tilingContext_->SetTilingKey(HARDSWISH_TILING_KEY_FP32);
+        } else {
+            OP_LOGE(tilingContext_, "unsupported dtype %d", static_cast<int>(outputDtype_));
+            return ge::GRAPH_FAILED;
+        }
+
+        OP_CHECK_IF(res != ge::GRAPH_SUCCESS,
+            OP_LOGE(tilingContext_, "DoTiling failed"),
+            return ge::GRAPH_FAILED);
+
+        size_t* workspace = tilingContext_->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, workspace);
+        workspace[0] = SYS_WORKSPACE;
+        tilingContext_->SetBlockDim(elewiseBaseTiling.GetBlockDim());
+        return ge::GRAPH_SUCCESS;
+    }
+
+private:
+    ge::graphStatus CalcOutputDtype()
+    {
+        auto inputDesc = tilingContext_->GetInputDesc(0);
+        auto outputDesc = tilingContext_->GetOutputDesc(0);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputDesc);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outputDesc);
+        auto inputDtype = inputDesc->GetDataType();
+        outputDtype_ = outputDesc->GetDataType();
+        OP_CHECK_IF(inputDtype != outputDtype_,
+            OP_LOGE(tilingContext_, "input/output dtype mismatch"),
+            return ge::GRAPH_FAILED);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    gert::TilingContext* tilingContext_;
+    ge::DataType outputDtype_ = ge::DT_UNDEFINED;
+};
+
+static ge::graphStatus TilingForHardSwish(gert::TilingContext* context)
 {
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetCompileInfo<HardSwishCompileInfo>());
+    HardSwishTiling tiling(context);
+    return tiling.RunTiling();
+}
+
+static ge::graphStatus TilingParseForHardSwish(gert::TilingParseContext* context)
+{
+    auto compileInfoPtr = context->GetCompiledInfo<HardSwishCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
+    auto platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     return ge::GRAPH_SUCCESS;
 }
-
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalNum, ge::DataType& dataType)
-{
-    auto inputX = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
-
-    totalNum = inputShapeX.GetShapeSize();
-
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    dataType = inputDesc->GetDataType();
-    if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "HardSwish: unsupported dtype %d", static_cast<int>(dataType));
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
-{
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus HardSwishTilingFunc(gert::TilingContext* context)
-{
-    // 1. Get platform info
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
-
-    // 2. Get shape and dtype
-    int64_t totalNum;
-    ge::DataType dataType;
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"),
-        return ge::GRAPH_FAILED);
-
-    // 3. Get workspace size
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
-
-    // 4. Fill TilingData
-    HardSwishTilingData* tiling = context->GetTilingData<HardSwishTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(HardSwishTilingData), 0, sizeof(HardSwishTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"),
-        return ge::GRAPH_FAILED);
-
-    // Multi-core split
-    tiling->totalNum = totalNum;
-    tiling->blockFactor = CeilDiv(totalNum, coreNum);
-    int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
-
-    // UB split based on dtype
-    int64_t ubCanUse = static_cast<int64_t>(ubSize);
-    int64_t ubBlockSize = GetUbBlockSize(context);
-    uint64_t tilingKey = 0;
-
-    if (dataType == ge::DT_FLOAT) {
-        int64_t typeSize = static_cast<int64_t>(sizeof(float));  // 4
-        tiling->ubFactor = FloorAlign(FloorDiv(ubCanUse / typeSize, BUFFER_NUM_FP32), ubBlockSize);
-        tilingKey = GET_TPL_TILING_KEY(HARDSWISH_TPL_SCH_MODE_FP32);
-    } else if (dataType == ge::DT_FLOAT16) {
-        int64_t typeSize = static_cast<int64_t>(sizeof(float));  // compute in fp32 = 4
-        tiling->ubFactor = FloorAlign(FloorDiv(ubCanUse / typeSize, BUFFER_NUM_FP16), ubBlockSize);
-        tilingKey = GET_TPL_TILING_KEY(HARDSWISH_TPL_SCH_MODE_FP16);
-    } else if (dataType == ge::DT_BF16) {
-        int64_t typeSize = static_cast<int64_t>(sizeof(float));  // compute in fp32 = 4
-        tiling->ubFactor = FloorAlign(FloorDiv(ubCanUse / typeSize, BUFFER_NUM_BF16), ubBlockSize);
-        tilingKey = GET_TPL_TILING_KEY(HARDSWISH_TPL_SCH_MODE_BF16);
-    } else {
-        OP_LOGE(context, "HardSwish: unsupported dtype");
-        return ge::GRAPH_FAILED;
-    }
-
-    if (tiling->ubFactor <= 0) {
-        OP_LOGE(context, "HardSwish: ubFactor is %ld after FloorAlign, ubSize=%lu dtype=%d",
-                tiling->ubFactor, ubSize, static_cast<int>(dataType));
-        return ge::GRAPH_FAILED;
-    }
-
-    context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(tilingKey);
-
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus TilingParseForHardSwish([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-struct HardSwishCompileInfo {};
 
 IMPL_OP_OPTILING(HardSwish)
-    .Tiling(HardSwishTilingFunc)
+    .Tiling(TilingForHardSwish)
     .TilingParse<HardSwishCompileInfo>(TilingParseForHardSwish);
 
 } // namespace optiling
