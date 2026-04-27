@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file block_batch_matmul_to_mul.h
+ * \file block_batch_matmul_to_mul.h 
  * \brief
  */
 
