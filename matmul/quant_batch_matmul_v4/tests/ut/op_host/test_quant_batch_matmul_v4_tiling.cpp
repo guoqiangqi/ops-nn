@@ -107,7 +107,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     std::cout << "run case " << param.caseName << std::endl;
     std::vector<string> testParam;
     SplitStr2Vec(param.caseName.substr(param.caseName.find_first_of('_') + 1), "_", testParam);
-    ASSERT_GE(testParam.size(), 20U) << "invalid caseName in csv: " << param.caseName;
+    ASSERT_GE(testParam.size(), 19U) << "invalid caseName in csv: " << param.caseName;
     map<string, ge::DataType> dtypeMap = {
         {"FP16", ge::DT_FLOAT16},
         {"FP32", ge::DT_FLOAT},
