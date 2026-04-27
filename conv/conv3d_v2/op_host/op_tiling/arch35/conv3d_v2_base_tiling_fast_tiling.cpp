@@ -46,7 +46,7 @@ ge::graphStatus Conv3dBaseTilingV2::PrepareTiling()
         CheckBiasShape() != ge::GRAPH_SUCCESS || CheckOutputShape() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (ShapeAttrSynthesisCheck(oriShapeAttrInfo_, context_) != ge::GRAPH_SUCCESS) {
+    if (ShapeAttrSynthesisCheck(oriShapeAttrInfo_, paramInfo_, context_) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckInstructionLimits() != ge::GRAPH_SUCCESS) {

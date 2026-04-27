@@ -433,8 +433,8 @@ bool Conv3dTiling::CheckInputParam()
     if (!CheckInputFormat()) {
         return false;
     }
-    if (!CheckDtype()) {
-        return false;
+    if (!CheckDtype()) { 
+        return false; 
     }
     if (!CheckInstructionLimits()) {
         return false;

@@ -264,7 +264,7 @@ protected:
     int64_t CheckTilingRes();
     bool CheckQuantUniqueAttr();
     bool CheckGroups();
-    bool CheckDtype();
+    bool CheckDtype(); 
     std::vector<std::vector<ConvDtype>> GetSupportedDataTypes() const;
     bool CheckLoad3DLimits();
     uint32_t GetBandWidthCof() const;

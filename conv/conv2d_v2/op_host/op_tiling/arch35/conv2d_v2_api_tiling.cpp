@@ -133,8 +133,8 @@ bool Conv2dTiling::CheckParams()
     if (!CheckFormat()) {
         return false;
     }
-    if (!CheckDtype()) {
-        return false;
+    if (!CheckDtype()) { 
+        return false; 
     }
     if (!CheckInstructionLimits()) {
         return false;
@@ -156,8 +156,8 @@ bool Conv2dTiling::CheckParamsBBModePhase1()
     if (!CheckFormat()) {
         return false;
     }
-    if (!CheckDtype()) {
-        return false;
+    if (!CheckDtype()) { 
+        return false; 
     }
     if (!CheckInstructionLimits()) {
         return false;
