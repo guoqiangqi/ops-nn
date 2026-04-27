@@ -126,6 +126,73 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
  *
  * 期望结果: Transpose节点被融合消除，QuantBatchMatmulV4节点的transpose_x2属性翻转
  */
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_transpose_shape_check)
+{
+    std::vector<int64_t> dimsX1{128, 256};
+    std::vector<int64_t> dimsX2{64, 256};
+    std::vector<int64_t> dimsX2Scale{64};
+    std::vector<int64_t> dimsYScale{64};
+    std::vector<int64_t> dimsY{128, 64};
+
+    Shape x1Shape(dimsX1);
+    Shape x2Shape(dimsX2);
+    Shape x2ScaleShape(dimsX2Scale);
+    Shape yScaleShape(dimsYScale);
+    Shape yShape(dimsY);
+
+    auto graphBuilder = es::EsGraphBuilder("quant_bmm_v4_shape_check");
+
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, x1Shape.GetDims());
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, x2Shape.GetDims());
+    auto x2Scale = graphBuilder.CreateInput(2, "x2_scale", DT_FLOAT, FORMAT_ND, x2ScaleShape.GetDims());
+    auto yScale = graphBuilder.CreateInput(3, "y_scale", DT_FLOAT, FORMAT_ND, yScaleShape.GetDims());
+
+    std::vector<int64_t> permShape{2};
+    auto permX2Tensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
+    auto transposeX2 = es::Transpose(x2, permX2Tensor);
+    auto permX2ScaleTensor = graphBuilder.CreateConst(std::vector<int32_t>({0}), permShape, DT_INT32, FORMAT_ND);
+    auto transposeX2Scale = es::Transpose(x2Scale, permX2ScaleTensor);
+
+    auto quantBmmv4 = es::QuantBatchMatmulV4(
+        x1, transposeX2, nullptr, nullptr, transposeX2Scale, yScale, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1,
+        false, false, 32);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+    ASSERT_NE(graph, nullptr);
+
+    std::vector<Shape> inputShapes = {x1Shape, x2Shape, x2ScaleShape, yScaleShape};
+    GeUtils::InferShape(*graph, inputShapes);
+
+    CustomPassContext passContext;
+    ops::QuantBatchMatmulV4TransposeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, SUCCESS);
+
+    bool findQuantBatchMatmulV4 = false;
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (type == "QuantBatchMatmulV4") {
+            findQuantBatchMatmulV4 = true;
+            TensorDesc x2InputDesc;
+            EXPECT_EQ(node.GetInputDesc(1, x2InputDesc), GRAPH_SUCCESS);
+            Shape x2InputShape = x2InputDesc.GetShape();
+            EXPECT_EQ(x2InputShape.GetDim(0), 64);
+            EXPECT_EQ(x2InputShape.GetDim(1), 256);
+
+            TensorDesc x2ScaleInputDesc;
+            EXPECT_EQ(node.GetInputDesc(4, x2ScaleInputDesc), GRAPH_SUCCESS);
+            Shape x2ScaleInputShape = x2ScaleInputDesc.GetShape();
+            EXPECT_EQ(x2ScaleInputShape.GetDim(0), 64);
+
+            bool transposeX2 = false;
+            EXPECT_EQ(node.GetAttr("transpose_x2", transposeX2), GRAPH_SUCCESS);
+            EXPECT_EQ(transposeX2, true);
+        }
+    }
+    EXPECT_EQ(findQuantBatchMatmulV4, true);
+}
+
 TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_transpose_inherited)
 {
     // 动态shape定义
