@@ -136,62 +136,6 @@ bool ConvTilingBase::CheckGroups()
     return true;
 }
 
-bool ConvTilingBase::CheckDtype()
-{
-    vector<ConvDtype> paramsType;
-    if (hasBias) {
-        paramsType = {descInfo.fMapType.dtype, descInfo.weightType.dtype,
-                      descInfo.biasType.dtype, descInfo.outputType.dtype};
-    } else {
-        paramsType = {descInfo.fMapType.dtype, descInfo.weightType.dtype,
-                      descInfo.outputType.dtype};
-    }
-    auto supportedTypesList = GetSupportedDataTypes();
-    for (uint64_t kindsId = 0; kindsId < supportedTypesList.size(); ++kindsId) {
-        if (supportedTypesList[kindsId].size() == 0) {
-            continue;
-        }
-        if (IsEqual(paramsType, supportedTypesList[kindsId], supportedTypesList[kindsId].size())) {
-            return true;
-        }
-    }
-    if (hasBias) {
-        OP_LOGE(nodeType, "unSupported params data type [fmap, weight, bias, output]: [%s, %s, %s, %s].",
-            DTYPE_TO_STR.at(descInfo.fMapType.dtype).c_str(),
-            DTYPE_TO_STR.at(descInfo.weightType.dtype).c_str(),
-            DTYPE_TO_STR.at(descInfo.biasType.dtype).c_str(),
-            DTYPE_TO_STR.at(descInfo.outputType.dtype).c_str());
-    } else {
-        OP_LOGE(nodeType, "unSupported params data type [fmap, weight, output]: [%s, %s, %s].",
-            DTYPE_TO_STR.at(descInfo.fMapType.dtype).c_str(),
-            DTYPE_TO_STR.at(descInfo.weightType.dtype).c_str(),
-            DTYPE_TO_STR.at(descInfo.outputType.dtype).c_str());
-    }
-    return false;
-}
-
-vector<vector<ConvDtype>> ConvTilingBase::GetSupportedDataTypes() const
-{
-    vector<vector<ConvDtype>> res;
-    if (hasBias) {
-        // [fmap, weight, bias, output]
-        if (extendConvFlag || quantConvFlag) {
-            res = EXTENDCONV_QUANTCONV_SUPPORTED_TYPES_WITH_BIAS;
-        } else {
-            res = CONV_SUPPORTED_TYPES_WITH_BIAS;
-        }
-    } else {
-        // [fmap, weight, output]
-        if (extendConvFlag || quantConvFlag) {
-            res = EXTENDCONV_QUANTCONV_SUPPORTED_TYPES_WITHOUT_BIAS;
-        } else {
-            res = CONV_SUPPORTED_TYPES_WITHOUT_BIAS;
-        }
-    }
-
-    return res;
-}
-
 bool ConvTilingBase::CheckLoad3DLimits()
 {
     if (static_cast<uint32_t>(attrInfo.strideH) > LOAD3D_MAX_STRIDE_H_W ||
