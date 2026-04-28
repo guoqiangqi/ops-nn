@@ -29,6 +29,7 @@ DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetFullLoadFlag);
 DECLARE_CHECK_IMPL(SetBatchCoreIdx);
+DECLARE_CHECK_IMPL(FreeBiasTensor);
 DECLARE_CHECK_SYNC_IMPL(Iterate);
 DECLARE_CHECK_SYNC_IMPL(IterateAll);
 DECLARE_CHECK_SYNC_IMPL(GetTensorC);
@@ -48,7 +49,7 @@ template <class Intf>
 __aicore__ inline void CheckTiling(Intf *self)
 {
 #ifdef __CCE_KT_TEST__
-    ascendc_assert((self->ctx.tiling_->batch > 0), 
+    ascendc_assert((self->ctx.tiling_->batch > 0),
         "orignal batch is %d , which should be larger than 0", self->ctx.tiling_->batch);
     ascendc_assert((self->ctx.tiling_->cin > 0),
         "orignal cin is %d , which should be larger than 0", self->ctx.tiling_->cin);
@@ -273,6 +274,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.needComputeFlag_ = true;
     self->ctx.realMSize_ = 0;
     self->ctx.computeBiasOnce_ = false;
+    self->ctx.isLoadBias_ = true;
 }
 
 template <class Intf>
@@ -482,7 +484,7 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf *self) {
 template <class Intf>
 static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<typename Intf::SrcAT> &l0a,
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
-{ 
+{
     bool isFirstDk = (self->ctx.curDkIdx_ == 0);
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_; curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
@@ -767,6 +769,20 @@ struct Init {
 };
 
 template <class Intf>
+struct FreeBiasTensor {
+    DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
+    static __aicore__ inline void call(Intf *self)
+    {
+        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_) {
+            if ASCEND_IS_AIC_SCALAR {
+                self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
+                self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
+            }
+        }
+    }
+};
+
+template <class Intf>
 struct SetWeight {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::SrcBT> &weight)
@@ -972,8 +988,9 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_) {
+        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_ && self->ctx.isLoadBias_) {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
+            self->ctx.isLoadBias_ = false;
         }
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
@@ -1003,12 +1020,6 @@ struct IterateAll {
             }
         } else {
             self->template IterateAllForKernelSplit<sync>(output, enAtomic);
-        }
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_) {
-            if ASCEND_IS_AIC_SCALAR {
-                self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
-                self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
-            }
         }
 
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
@@ -1095,7 +1106,7 @@ struct End {
 
         self->ctx.inQueL1A_.FreeAllEvent();
         self->ctx.inQueL1B_.FreeAllEvent();
-        
+
         self->ctx.l0cPing_.FreeAllEvent();
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPong_.FreeAllEvent();
