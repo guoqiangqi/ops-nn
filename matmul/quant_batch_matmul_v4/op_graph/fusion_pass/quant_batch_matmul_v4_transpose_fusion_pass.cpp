@@ -17,14 +17,14 @@
  *
  * parse nodes matched in mapping and call graph DoFusion. fusion rule like this:
  *
- * 
+ *
  *                     x2          x2_scale
  *                      |             /
- *            x1     transpose    transpose                    x1          x2     x2_scale 
+ *            x1     transpose    transpose                    x1          x2     x2_scale
  *             \        |           /                             \         |          /
  *              \       |          /                               \        |         /
  *               quantBatchMatmulV4                                 quantBatchMatmulV4
- *                      |                    -------->                      |  
+ *                      |                    -------->                      |
  *                      |                                                   |
  *                      |                                                   |
  *                     out                                                 out
@@ -32,43 +32,45 @@
  *
  *                      x2          x2_scale
  *                      |             /
- *            x1     transpose      reshape                       x1          x2     x2_scale 
+ *            x1     transpose      reshape                       x1          x2     x2_scale
  *             \        |           /                             \         |          /
  *              \       |          /                               \        |         /
  *               quantBatchMatmulV4                                 quantBatchMatmulV4
- *                      |                    -------->                      |  
+ *                      |                    -------->                      |
  *                      |                                                   |
  *                      |                                                   |
- *                     out                                                 out 
- * 
+ *                     out                                                 out
+ *
  *                                    x2_scale
  *                                    |    \
- *                                    |     \                        
+ *                                    |     \
  *                                    |     shape
  *                                    |       /
  *                                    |    gather
  *                                    |     /
  *                      x2            |   pack
  *                      |             |   /
- *            x1     transpose      reshape                       x1          x2     x2_scale 
+ *            x1     transpose      reshape                       x1          x2     x2_scale
  *             \        |           /                             \         |          /
  *              \       |          /                               \        |         /
  *               quantBatchMatmulV4                                 quantBatchMatmulV4
- *                      |                    -------->                      |  
+ *                      |                    -------->                      |
  *                      |                                                   |
  *                      |                                                   |
- *                     out                                                 out                 
+ *                     out                                                 out
  *
  */
 
 #include <algorithm>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "log/log.h"
 #include "quant_batch_matmul_v4_transpose_fusion_pass.h"
 
 using namespace ge;
 using namespace fusion;
 
 namespace ops {
+static const char* kFusedOpType = "QuantBatchMatmulV4TransposeFusionPass";
 
 constexpr int64_t kX1 = 0, kX2 = 1, kBias = 2, kX1Scale = 3, kX2Scale = 4, kYScale = 5;
 constexpr int64_t kX1Offset = 6, kX2Offset = 7, kYOffset = 8, kX2Table = 9;
@@ -192,18 +194,29 @@ static bool IsTarget(const GNode& n)
         return false;
     }
     if (!CheckDtype(n)) {
+        OP_LOGW(kFusedOpType, "CheckDtype failed for QuantBatchMatmulV4 node");
         return false;
     }
     bool tx2 = false;
     if (n.GetAttr("transpose_x2", tx2) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to get transpose_x2 attribute");
         return false;
     }
     if (tx2) {
+        OP_LOGD(kFusedOpType, "transpose_x2 is already true, skip fusion");
         return false;
     }
     auto x2 = In(n, kX2);
     AscendString x2t;
-    return x2 && x2->GetType(x2t) == GRAPH_SUCCESS && IsTrans(x2t) && X2ScaleOk(n);
+    if (!x2 || x2->GetType(x2t) != GRAPH_SUCCESS || !IsTrans(x2t)) {
+        OP_LOGD(kFusedOpType, "x2 input is not a Transpose node");
+        return false;
+    }
+    if (!X2ScaleOk(n)) {
+        OP_LOGW(kFusedOpType, "X2Scale check failed");
+        return false;
+    }
+    return true;
 }
 
 static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& reshapeNode)
@@ -221,62 +234,76 @@ static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& re
         return true;
     }
 
+    OP_LOGD(kFusedOpType, "Removing Pack-Gather-Shape chain for dynamic reshape");
     auto packNode = In(*reshapeNode, 1);
     if (!packNode) {
+        OP_LOGW(kFusedOpType, "Failed to get pack node");
         return false;
     }
 
     auto gatherNode = In(*packNode, 0);
     if (!gatherNode) {
+        OP_LOGW(kFusedOpType, "Failed to get gather node");
         return false;
     }
 
     auto shapeNode = In(*gatherNode, 0);
     if (!shapeNode) {
+        OP_LOGW(kFusedOpType, "Failed to get shape node");
         return false;
     }
 
     if (graph->RemoveEdge(*packNode, 0, *reshapeNode, 1) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to remove edge between pack and reshape");
         return false;
     }
 
     if (graph->RemoveEdge(*gatherNode, 0, *packNode, 0) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to remove edge between gather and pack");
         return false;
     }
 
     if (graph->RemoveEdge(*shapeNode, 0, *gatherNode, 0) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to remove edge between shape and gather");
         return false;
     }
 
     if (graph->RemoveNode(*packNode) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to remove pack node");
         return false;
     }
 
     if (graph->RemoveNode(*gatherNode) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to remove gather node");
         return false;
     }
 
     if (graph->RemoveNode(*shapeNode) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to remove shape node");
         return false;
     }
 
+    OP_LOGD(kFusedOpType, "Successfully removed Pack-Gather-Shape chain");
     return true;
 }
 
 static bool RemoveNodeAndRelink(
     const GraphPtr& graph, const GNodePtr& nodeToRemove, GNode& targetNode, int64_t targetInputIdx)
 {
+    OP_LOGD(kFusedOpType, "Removing node and relinking to input %ld of target node", targetInputIdx);
     if (!RemovePackGatherShapeChain(graph, nodeToRemove)) {
         return false;
     }
 
     auto [dataNode, dataOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(0);
     if (!dataNode) {
+        OP_LOGW(kFusedOpType, "Failed to get input data node of node to remove");
         return false;
     }
 
     TensorDesc dataDesc;
     if (dataNode->GetOutputDesc(dataOutputIdx, dataDesc) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to get output desc of data node");
         return false;
     }
 
@@ -287,31 +314,38 @@ static bool RemoveNodeAndRelink(
             continue;
         }
         if (graph->RemoveEdge(*inNode, inOutputIdx, *nodeToRemove, i) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to remove edge from input node at index %zu", i);
             return false;
         }
     }
 
     if (graph->RemoveEdge(*nodeToRemove, 0, targetNode, targetInputIdx) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to remove edge from node to remove to target");
         return false;
     }
 
     if (graph->AddDataEdge(*dataNode, dataOutputIdx, targetNode, targetInputIdx) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to add data edge from data node to target");
         return false;
     }
 
     if (targetNode.UpdateInputDesc(targetInputIdx, dataDesc) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to update input desc of target node");
         return false;
     }
 
     if (graph->RemoveNode(*nodeToRemove) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to remove node");
         return false;
     }
 
+    OP_LOGD(kFusedOpType, "Successfully removed node and relinked");
     return true;
 }
 
 Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&)
 {
+    OP_LOGD(kFusedOpType, "Enter QuantBatchMatmulV4TransposeFusionPass");
     Graph orig = *graph;
     std::vector<GNode> tg;
     for (auto& n : graph->GetDirectNode()) {
@@ -320,12 +354,16 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
         }
     }
     if (tg.empty()) {
+        OP_LOGD(kFusedOpType, "No matched QuantBatchMatmulV4 node found, exit fusion pass");
         return SUCCESS;
     }
 
+    OP_LOGD(kFusedOpType, "Found %zu QuantBatchMatmulV4 nodes to fuse", tg.size());
     for (auto& n : tg) {
+        OP_LOGD(kFusedOpType, "Processing QuantBatchMatmulV4 node");
         auto x2Trans = In(n, kX2);
         if (!x2Trans) {
+            OP_LOGW(kFusedOpType, "Failed to get x2 transpose node");
             *graph = orig;
             return FAILED;
         }
@@ -337,33 +375,44 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
         bool hasX2ScaleReshape =
             x2ScaleNode && x2ScaleNode->GetType(x2ScaleType) == GRAPH_SUCCESS && x2ScaleType == "Reshape";
 
+        OP_LOGD(kFusedOpType, "hasX2ScaleTranspose: %d, hasX2ScaleReshape: %d", hasX2ScaleTranspose, hasX2ScaleReshape);
+
         if (!RemoveNodeAndRelink(graph, x2Trans, n, kX2)) {
+            OP_LOGW(kFusedOpType, "Failed to remove x2 transpose node and relink");
             *graph = orig;
             return FAILED;
         }
+        OP_LOGD(kFusedOpType, "Successfully removed x2 transpose node");
 
         if (hasX2ScaleTranspose || hasX2ScaleReshape) {
             if (!x2ScaleNode) {
+                OP_LOGW(kFusedOpType, "x2ScaleNode is null but hasX2ScaleTranspose or hasX2ScaleReshape is true");
                 *graph = orig;
                 return FAILED;
             }
             if (!RemoveNodeAndRelink(graph, x2ScaleNode, n, kX2Scale)) {
+                OP_LOGW(kFusedOpType, "Failed to remove x2_scale node and relink");
                 *graph = orig;
                 return FAILED;
             }
+            OP_LOGD(kFusedOpType, "Successfully removed x2_scale transpose/reshape node");
         }
 
         bool transposeX2 = false;
         if (n.GetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to get transpose_x2 attribute before update");
             *graph = orig;
             return FAILED;
         }
         transposeX2 = !transposeX2;
         if (n.SetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to set transpose_x2 attribute");
             *graph = orig;
             return FAILED;
         }
+        OP_LOGD(kFusedOpType, "Successfully set transpose_x2 to %d", transposeX2);
     }
+    OP_LOGD(kFusedOpType, "QuantBatchMatmulV4TransposeFusionPass completed successfully");
     return SUCCESS;
 }
 
