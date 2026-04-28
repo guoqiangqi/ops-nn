@@ -141,7 +141,7 @@ ge::graphStatus FlatQuantTiling::SetBasicTilingData()
     int64_t N = xShape_.GetDim(INDEX_TWO);
     nAlign_ = CeilA2B(N, CEIL_SIZE) * CEIL_SIZE;
     mAlign_ = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
-    if (!CheckShapes() || !CheckClipRatio() || (dstTypeMax_ != nullptr && !CheckDstTypeMax())) {
+    if (!CheckShapes() || !CheckClipRatio() || !CheckDstDtype() || (dstTypeMax_ != nullptr && !CheckDstTypeMax())) {
         return ge::GRAPH_FAILED;
     }
     // 设置基本的tiling数据

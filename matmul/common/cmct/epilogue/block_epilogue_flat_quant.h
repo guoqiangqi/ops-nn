@@ -144,7 +144,7 @@ public:
         LocalTensor<int8_t>& scaleTensor, LocalTensor<uint16_t>& deQuantScaleTensor, uint32_t totalDataInUB,
         uint64_t inputOffset)
     {
-        uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(DataTypeIn);
+        uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(bfloat16_t);
         uint16_t repeatCount = static_cast<uint16_t>(FlatQuantCeilDiv(totalDataInUB, oneRepeatSize * 2));
         uint16_t scaleNum = static_cast<uint16_t>(FlatQuantCeilDiv(totalDataInUB, GROUP_SIZE));
         uint16_t repeatScaleCount = static_cast<uint16_t>(FlatQuantCeilDiv(scaleNum, oneRepeatSize));
