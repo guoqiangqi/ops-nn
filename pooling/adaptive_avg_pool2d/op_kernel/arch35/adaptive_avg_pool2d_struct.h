@@ -84,6 +84,7 @@ struct AdaptivePool2DSimtTilingData {
     int64_t wInDim = 0;
     int64_t hOutDim = 0;
     int64_t wOutDim = 0;
+    int64_t threads = 0;
 };
 
 class AdaptivePool2dBigKernelTilingData {
