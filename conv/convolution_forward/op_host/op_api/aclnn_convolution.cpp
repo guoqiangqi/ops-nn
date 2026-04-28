@@ -1024,7 +1024,7 @@ public:
         DataType inputDtype = engine.meta.input.dataType;
         DataType weightDtype = engine.meta.weight.dataType;
         DataType outputDtype = engine.meta.output.dataType;
-        DataType biasDtype = engine.meta.bias.dataType;
+        DataType biasDtype = inputDtype;
 
         if (engine.params.bias != nullptr) {
             biasDtype = engine.meta.bias.dataType;
@@ -1339,7 +1339,7 @@ private:
         FVector<int64_t> outputShape = engine.meta.output.shape;
         // NCL,NCHW,NCDHW
         if (weightShape[0] <= 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Weigt N should not be zero in transpose mode");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Weight N should not be zero in transpose mode");
             return ACLNN_ERR_PARAM_INVALID;
         }
         for (size_t i = 1; i < inputShape.size(); ++i) {
@@ -4416,7 +4416,7 @@ public:
             auto input2dND = l0op::ReFormat(input2d, op::Format::FORMAT_ND);
             auto permutWeightND = l0op::ReFormat(permutWeight, op::Format::FORMAT_ND);
             // matmul (x,weight) to shape n*w/s Cout
-            auto mmOut = ExecMmOp(input2dND, permutWeightND, 0, executor);
+            auto mmOut = ExecMmOp(input2dND, permutWeightND, nullptr, 0, executor);
             CHECK_RET(mmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
             // matmul output reshape to shape n w/s Cout
