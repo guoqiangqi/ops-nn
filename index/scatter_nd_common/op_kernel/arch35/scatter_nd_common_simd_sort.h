@@ -112,7 +112,7 @@ __aicore__ inline void ScatterNdCommonSimdSort<T, U, CAST_T, OFFSET_T, castType,
                 event_t eventIdMte2ToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
                 SetFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
                 WaitFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
-                this->CopyOutSplitAfter(outOfstLocal, updatesLocal, rowIdx, rowDataLen, colDataLen);
+                this->CopyOutSplitAfter(outOfstLocal, updatesLocal, rowDataLen, colDataLen, colIdx);
                 this->dataQueue_.template FreeTensor(updatesLocal);
             }
         }

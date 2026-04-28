@@ -132,6 +132,10 @@ ge::graphStatus ScatterNdCommonSimtTiling::PostTiling()
 {
     OP_LOGD("ScatterNdCommonSimtTiling::PostTiling begin");
     context_->SetBlockDim(blockNum_);
+    if (indiceShapeSize_ == 0 || updateShapeSize_ == 0) {
+        // 输入为空tensor时，设置blockNum为1，在kernel中直接返回
+        context_->SetBlockDim(1);
+    }
 
     auto res = context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS),

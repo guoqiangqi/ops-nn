@@ -565,7 +565,7 @@ public:
         }
     }
 
-    __aicore__ inline void  ComputeUpdateSum(int64_t rowLen, int64_t colLen)
+    __aicore__ inline void  ComputeUpdateSum(int64_t rowLen, int64_t colLen) // rowLen 不用
     {
         LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.DeQue<int32_t>(); // 存放每个排好序的 非重复的 indices的个数
         LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.DeQue<uint32_t>(); // 排序之后的indices的索引
@@ -788,7 +788,7 @@ public:
     }
 
     __aicore__ inline void ComputeSortInOutSingleCol(
-        int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen)
+        int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen) // rowLen 不用
     {
         // rowIdx 可以改为indicesOffset， splitAfter和SplitBefore通用 colIdx 同理
         int64_t indicesOffset = GetBlockIdx() * eachCoreIndexCount_ + rowIdx * indicesFactor_;
@@ -878,7 +878,7 @@ public:
         dataQueue_.EnQue(updatesLocal);
     }
 
-    __aicore__ inline void ComputeOutSplitAfter(int64_t colIdx, int64_t rowLen, int64_t colLen)
+    __aicore__ inline void ComputeOutSplitAfter(int64_t colIdx, int64_t rowLen, int64_t colLen) // rowLen 不用
     {
         LocalTensor<T> updatesLocal = dataQueue_.DeQue<T>();
         LocalTensor<OFFSET_T> updateSumIdxLocal = updateSumIdxQue_.DeQue<OFFSET_T>();
@@ -900,7 +900,7 @@ public:
         updateSumIdxQue_.EnQue(updateSumIdxLocal);
     }
 
-    __aicore__ inline void ComputeOutSplitIndices(int64_t colIdx, int64_t rowLen, int64_t colLen)
+    __aicore__ inline void ComputeOutSplitIndices(int64_t colIdx, int64_t rowLen, int64_t colLen) // rowLen 不用
     {
         LocalTensor<OFFSET_T> updateSumIdxLocal = updateSumIdxQue_.DeQue<OFFSET_T>();
         LocalTensor<T> updatesLocal = dataQueue_.DeQue<T>();
