@@ -68,51 +68,57 @@ struct Conv3DBackpropInputArgs {
 #pragma pack(pop)
 
 BEGIN_TUNING_TILING_DEF(Conv3DBackpropInputTunerTiling)
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, al0Pbuffer);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, bl0Pbuffer);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, cl0Pbuffer);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, al1Pbuffer);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, bl1Pbuffer);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, iterateOrder);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, c0);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, c0BitsA);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, c0BitsB);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, enlarge);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, initOutputFlag);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, isBiasFullLoad);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, enableVecTrans);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, enableFullLoad);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, quantMode);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, cinG);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, coutG);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, cout1);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, cin1);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, cout1G);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, cin1G);
-TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadTail);
-TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadUp);
-TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadDown);
-TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadLeft);
-TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadRight);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreGroup);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreCout);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreCin);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreDin);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, baseM);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, baseK);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, baseN);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, stepKa);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, stepKb);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleIterateDk);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, al0Pbuffer);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, bl0Pbuffer);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, cl0Pbuffer);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, al1Pbuffer);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, bl1Pbuffer);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, iterateOrder);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, c0);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, c0BitsA);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, c0BitsB);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, enlarge);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, initOutputFlag);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, isBiasFullLoad);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, enableVecTrans);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, enableFullLoad);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, quantMode);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, cinG);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, coutG);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, cout1);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, cin1);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, cout1G);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, cin1G);
+TUNING_TILING_DATA_FIELD_DEF(int32_t, backpropPadTail);
+TUNING_TILING_DATA_FIELD_DEF(int32_t, backpropPadUp);
+TUNING_TILING_DATA_FIELD_DEF(int32_t, backpropPadDown);
+TUNING_TILING_DATA_FIELD_DEF(int32_t, backpropPadLeft);
+TUNING_TILING_DATA_FIELD_DEF(int32_t, backpropPadRight);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreCout);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreCin);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreDin);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, baseM);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, baseK);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, baseN);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, stepKa);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, stepKb);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleIterateDk);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreBatch);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreM);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, enRelu);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, coreNum);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSCoutFullLoad);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSUseWorkSpace);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, kSCoutFullLoad);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, kSUseWorkSpace);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB2Condition);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB1Condition);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, kernelSplitMode);
+TUNING_TILING_DATA_FIELD_DEF(bool, enableC04Flag);
+TUNING_TILING_DATA_FIELD_DEF(bool, enableFullLoadTiling);
+TUNING_TILING_DATA_FIELD_DEF(bool, enableVecTransFlag);
+TUNING_TILING_DATA_FIELD_DEF(bool, enableSplitKernelFlag);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, tilingHkWkMode);
+TUNING_TILING_DATA_FIELD_DEF(uint64_t, usrSpaceSizeForKernelSplit);
 END_TUNING_TILING_DEF
 
 DECLARE_SCHEMA(Conv3DBackpropInputTunerTiling,
@@ -160,6 +166,12 @@ DECLARE_SCHEMA(Conv3DBackpropInputTunerTiling,
   FIELD(Conv3DBackpropInputTunerTiling, kSUseWorkSpace),
   FIELD(Conv3DBackpropInputTunerTiling, loadB2Condition),
   FIELD(Conv3DBackpropInputTunerTiling, loadB1Condition),
-  FIELD(Conv3DBackpropInputTunerTiling, kernelSplitMode));
+  FIELD(Conv3DBackpropInputTunerTiling, kernelSplitMode),
+  FIELD(Conv3DBackpropInputTunerTiling, enableC04Flag),
+  FIELD(Conv3DBackpropInputTunerTiling, enableFullLoadTiling),
+  FIELD(Conv3DBackpropInputTunerTiling, enableVecTransFlag),
+  FIELD(Conv3DBackpropInputTunerTiling, enableSplitKernelFlag),
+  FIELD(Conv3DBackpropInputTunerTiling, tilingHkWkMode),
+  FIELD(Conv3DBackpropInputTunerTiling, usrSpaceSizeForKernelSplit));
 }  // namespace tuningtiling
 #endif
