@@ -223,7 +223,9 @@ public:
             }
             AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
         }
-        uint32_t uniqueIdNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
+        int32_t elementCount = AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>() / sizeof(int32_t);
+        elementCount = elementCount <= 0 ? 1 : elementCount;
+        uint32_t uniqueIdNum = static_cast<uint32_t>(elementCount - 1);
         return uniqueIdNum;
     }
 
